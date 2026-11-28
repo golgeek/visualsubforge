@@ -107,8 +107,10 @@ PCM samples each. The `setts` bitstream filter shifts packet timestamps on an
 exact 1/8000-second clock. The generator probes every packet PTS and size, and
 checks the concatenated payload against the original samples by SHA-256.
 
-With a 10 ms hard-compensation threshold, FFmpeg 8.1.2 and 9.0.2 fill the tested
-15 ms and 60 ms gaps with silence and preserve the ±0.5 ms jitter control.
+With a 10 ms hard-compensation threshold, the waveform tests pass on Ubuntu
+24.04’s FFmpeg 6.1.1-3ubuntu5 and on macOS with FFmpeg 8.1.2 and 9.0.2.
+The tested 15 ms and 60 ms gaps are filled with silence. The ±0.5 ms jitter
+control retains the clean sample count and bitwise-identical peaks.
 Negative starts, compressed encoder delay and multichannel discontinuities
 still need fixtures.
 
