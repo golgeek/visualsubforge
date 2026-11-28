@@ -533,6 +533,8 @@ pub async fn finish_exit(
             revision.get(),
             discard,
         )?;
+        app.state::<std::sync::Arc<crate::clipboard::ClipboardOwner>>()
+            .shutdown();
         app.state::<crate::resync::Resync>().shutdown();
         app.state::<crate::extraction::Extraction>().shutdown();
         app.state::<crate::project::Projects>().imports.shutdown()?;

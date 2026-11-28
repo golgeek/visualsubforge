@@ -94,6 +94,17 @@ desktop and CLI callers. It delegates SRT syntax and writing to `subtitle-format
 and performs no clipboard or file IO. The editor allocates identities and owns
 history when a caller applies the replacement plan.
 
+The desktop clipboard owner lazily starts one thread. That thread alone opens,
+uses and drops the arboard handle, serializing text requests from blocking
+document commands. Copy captures a revision's selected cues under the document
+lock, then serializes and writes after releasing it. Paste reads and prepares
+cues off-lock, rechecks generation, revision and source format, then validates
+and commits one editor edit. Its reply identifies the inserted cues in final
+order. IPC carries document operations and their results. On Linux, serving
+the selection requires a live owner. Retention after exit depends on another
+clipboard manager taking ownership. Exit closes the request channel and joins
+the worker outside both the clipboard and document locks.
+
 These boundaries are partly logical. Desktop document-session coordination still
 lives in `src-tauri/src/document.rs` and its submodules, alongside IPC projections.
 `App.svelte` is the workspace composition root: it constructs sessions, wires

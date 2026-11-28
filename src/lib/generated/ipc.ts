@@ -27,6 +27,20 @@ export const commands = {
       'document_action',
       { action, generation, revision, textSession },
     ),
+  copyCues: (generation: number, revision: number, ids: number[]) =>
+    __TAURI_INVOKE<visualsubforge_document_cue_clipboard_CueTransferSummary>(
+      'copy_cues',
+      { generation, revision, ids },
+    ),
+  pasteCues: (
+    generation: number,
+    revision: number,
+    placement: visualsubforge_document_cue_clipboard_Placement,
+  ) =>
+    __TAURI_INVOKE<visualsubforge_document_cue_clipboard_CuePasteReply_Serialize>(
+      'paste_cues',
+      { generation, revision, placement },
+    ),
   cueGroupActions: (generation: number, revision: number, ids: number[]) =>
     __TAURI_INVOKE<vsf_application_subtitle_operations_GroupActions>(
       'cue_group_actions',
@@ -1538,6 +1552,20 @@ export type vsf_application_quality_check_CueMetrics = {
   gapMs: number | null;
 };
 
+export type visualsubforge_document_cue_clipboard_CuePasteReply =
+  | visualsubforge_document_cue_clipboard_CuePasteReply_Serialize
+  | visualsubforge_document_cue_clipboard_CuePasteReply_Deserialize;
+
+export type visualsubforge_document_cue_clipboard_CuePasteReply_Deserialize = {
+  document: visualsubforge_document_Snapshot_Deserialize;
+  insertedIds: number[];
+} & visualsubforge_document_cue_clipboard_CueTransferSummary;
+
+export type visualsubforge_document_cue_clipboard_CuePasteReply_Serialize = {
+  document: visualsubforge_document_Snapshot_Serialize;
+  insertedIds: number[];
+} & visualsubforge_document_cue_clipboard_CueTransferSummary;
+
 export type visualsubforge_resync_view_CueRow = {
   id: string;
   text: string;
@@ -1560,6 +1588,12 @@ export type vsf_application_comparison_CueSnapshot = {
   characters: number;
   cps: vsf_application_quality_metrics_Rate;
   reading_speed: vsf_application_quality_metrics_Rate;
+};
+
+export type visualsubforge_document_cue_clipboard_CueTransferSummary = {
+  count: number;
+  startMs: number;
+  endMs: number;
 };
 
 export type visualsubforge_document_CueView =
@@ -2587,6 +2621,9 @@ export type visualsubforge_timing_review_Phase =
   | 'failed'
   | 'accepted'
   | 'closed';
+
+export type visualsubforge_document_cue_clipboard_Placement =
+  { kind: 'original' } | { kind: 'atCursor'; cursorMs: number };
 
 export type visualsubforge_plugin_review_Preferences = {
   minimumBlankMs: number;
