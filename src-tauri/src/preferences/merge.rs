@@ -6,7 +6,28 @@ pub(super) fn merge(
     baseline: &Preferences,
     draft: &Preferences,
 ) -> Result<Preferences> {
-    if baseline.version != latest.version || draft.version != latest.version {
+    // Adding a field requires choosing a Settings section or a dedicated writer.
+    // Update `sections` in src/lib/settings/settings-session.svelte.ts to match.
+    let Preferences {
+        version,
+        // Settings sections, grouped as in the section! calls below.
+        appearance: _,
+        shortcuts: _,
+        quality: _,
+        timing: _,
+        show_quality_metrics: _,
+        zoom_waveform_to_cue: _,
+        auto_scan_scenes: _,
+        scene_detail: _,
+        review_name: _,
+        // Settings applies a delta to the latest personal word lists.
+        personal_words: _,
+        // Dedicated writers own these fields. Preserve their latest values.
+        layout: _,
+        timing_repair: _,
+        automatic_updates: _,
+    } = latest;
+    if baseline.version != *version || draft.version != *version {
         return Err("Unsupported settings version".into());
     }
     let mut result = latest.clone();
