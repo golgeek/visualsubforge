@@ -314,6 +314,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (action.kind === 'seek') {
             media.positionSeconds = action.seconds;
             host.dataset.lastSeek = String(action.seconds);
+            host.dataset.seekCount = String(
+              Number(host.dataset.seekCount ?? 0) + 1,
+            );
           }
           return structuredClone(media);
         }

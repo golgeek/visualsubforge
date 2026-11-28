@@ -123,7 +123,7 @@ export class CueMenu {
     y: number,
     cueId: number | null,
     inRange: boolean,
-    target: { row: HTMLButtonElement } | { clickedMs: number },
+    target: { row: HTMLButtonElement } | { clickedMs: number | null },
   ) {
     if (this.committing || !this.workspace.canAct || this.video.disposed)
       return;

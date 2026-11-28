@@ -13,7 +13,7 @@ reason. Retry never blindly replays an unknown outcome: it first refreshes Rust'
 state, then asks you to review before another mutation. If the target was removed
 or replaced, retained text remains available to copy without attaching to a new cue.
 
-Right mouse-down seeks to the clicked waveform time, including during playback, and preserves the selected range. The context menu opens when it has an action for that point.
+Right-clicking the waveform (or Control-clicking on macOS) seeks on press, including during playback, and keeps the selected range. Opening the context menu from the keyboard targets the cue and range at the current playhead without moving it. The menu opens when an action applies.
 
 On the waveform, a hand marks a cue that a click will select. Its timing edges show a horizontal resize cursor. A crosshair marks a seek or range selection, including a click inside the selected cue when its exact range is already active.
 

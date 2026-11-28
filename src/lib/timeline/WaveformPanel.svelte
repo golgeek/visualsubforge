@@ -74,7 +74,7 @@
         y: number,
         id: number | null,
         inRange: boolean,
-        clickedMs: number,
+        clickedMs: number | null,
       ) => Promise<void>;
     };
   } = $props();
