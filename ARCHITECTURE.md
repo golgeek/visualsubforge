@@ -684,7 +684,12 @@ and mpv link against that SDK. The packager checks every FFmpeg load command
 against the SDK before relocation and records the final loader-relative target.
 Hosted builds also enforce the macOS 15.0 ceiling across the assembled bundle.
 Failed stages retain evidence. Packaging uses a new directory and publishes only
-after the platform assembler succeeds, retaining the previous completed package.
+after the platform assembler succeeds. Build publication and macOS/Windows installation
+rename the previous output into a sibling `.<output-name>.backups/previous-<pid>`
+on the same filesystem so rollback is a rename. The publisher rotates entries only
+inside the directory identified by its top-level `.visualsubforge-publisher` marker.
+Keeping the marker outside the bundle preserves its code signature. Legacy sibling
+backups are left in place as described in the [build guide](docs/build.md#rebuilds-and-diagnostics).
 The preview workflows call the same `make app` prerequisites and consume a
 recorded SDK/Cargo-path manifest before release-specific assembly and audits.
 On macOS the assembly ZIP supplies signing and decoder checks. The release job
