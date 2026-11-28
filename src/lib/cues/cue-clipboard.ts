@@ -20,13 +20,9 @@ export function clipboardReason(
   clickedMs: number | null,
 ): string | null {
   if (!doc.loaded) return 'Open subtitles first';
-  if (doc.format?.name !== 'srt')
-    return (
-      'Whole-cue clipboard operations require SRT' +
-      (doc.format
-        ? ' (current format: ' + doc.format.name.toUpperCase() + ')'
-        : '')
-    );
+  // Rust omits the format projection for loaded SRT documents.
+  if (doc.format && doc.format.name !== 'srt')
+    return `Whole-cue clipboard operations require SRT (current format: ${doc.format.name.toUpperCase()})`;
   if (action === 'copyCues' && !selected) return 'Select at least one cue';
   if (action !== 'pasteCuesAtCursor') return null;
   if (clickedMs === null && !media.loaded) return 'Open media first';

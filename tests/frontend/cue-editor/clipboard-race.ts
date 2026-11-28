@@ -11,7 +11,7 @@ export async function clipboardRace(
   let doc = {
     ...emptyDocument,
     loaded: true,
-    format: { name: 'srt', styles: [], scriptInfo: [], timeStepMs: 1 },
+    format: null,
     generation: 1,
     revision: 0,
   };

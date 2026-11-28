@@ -12,7 +12,7 @@ import {
 
 const doc = {
   loaded: true,
-  format: { name: 'srt', styles: [], scriptInfo: [], timeStepMs: 1 },
+  format: null,
 };
 const media = {
   loaded: true,
@@ -29,7 +29,10 @@ test('clipboard reasons require an SRT document, a selection for copy and an ava
     assert.match(
       clipboardReason(
         action,
-        { ...doc, format: { ...doc.format, name: 'ass' } },
+        {
+          ...doc,
+          format: { styles: [], scriptInfo: [], timeStepMs: 10, name: 'ass' },
+        },
         1,
         media,
         false,

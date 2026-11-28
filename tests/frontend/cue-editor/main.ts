@@ -81,8 +81,6 @@ if (new URLSearchParams(location.search).has('midpoint')) {
   original.cues[1]!.endMs = 5001;
 }
 const clipboardTrial = new URLSearchParams(location.search).has('clipboard');
-if (clipboardTrial)
-  original.format = { name: 'srt', timeStepMs: 1, styles: [], scriptInfo: [] };
 let clipboardCalls = 0;
 let statusReads = 0;
 const groupTrial = new URLSearchParams(location.search).has('groupMenu');
