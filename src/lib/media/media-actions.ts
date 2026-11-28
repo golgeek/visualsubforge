@@ -48,6 +48,7 @@ export async function runMediaAction(
         break;
       }
       case 'closeMedia':
+        if (!(await projects.protectRuleChanges())) return;
         await commandMedia(owners, { kind: 'close' });
         media.path = '';
         await projects.detach();
@@ -153,6 +154,7 @@ export async function openMediaPath(
     throw new Error(
       'Opening media requires a build with native playback enabled.',
     );
+  if (!(await projects.protectRuleChanges())) return false;
   timeline.reset(true);
   if (
     !(await commandMedia(owners, {

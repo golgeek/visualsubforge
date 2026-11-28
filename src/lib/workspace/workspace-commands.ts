@@ -171,8 +171,8 @@ export class WorkspaceCommands {
         await workspace.task(async () => {
           const session = new SettingsSession(
             preferences.preferences,
-            (value) => {
-              if (!workspace.disposed) preferences.accept(value);
+            (value, projectOwned) => {
+              if (!workspace.disposed) preferences.accept(value, projectOwned);
             },
             () => null,
           );

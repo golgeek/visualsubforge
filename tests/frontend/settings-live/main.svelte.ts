@@ -31,14 +31,17 @@ async function run() {
   let release: (() => void) | null = null;
   let hold = false;
   const accepted: Preferences[] = [];
+  const project = copy(builtinQualityProfiles[1]!);
   const client = {
     getPreferences: async () => copy(saved),
     getQualitySettings: async () => ({
       current: {
         epoch,
-        profile: copy(saved.quality),
-        timing: copy(saved.timing),
+        profile: project,
+        timing: { ...saved.timing, ...project.timing },
       },
+      projectOwned: true,
+      defaults: { profile: copy(saved.quality), timing: copy(saved.timing) },
       builtins: builtinQualityProfiles,
     }),
     getLanguageWords: async () => ({
@@ -73,6 +76,11 @@ async function run() {
   );
   await session.load();
   check(session.ready && !calls, 'Loading settings is read-only');
+  check(
+    session.draft.quality.id === saved.quality.id &&
+      session.draft.timing.cueGapMs === saved.timing.cueGapMs,
+    'Loading attached project settings seeds the draft from defaults',
+  );
   session.draft.autoScanScenes = false;
   void session.changed();
   session.draft.showQualityMetrics = false;
@@ -217,7 +225,13 @@ async function run() {
   const load = late.load();
   late.dispose();
   finish({
-    current: { epoch, profile: saved.quality, timing: saved.timing },
+    projectOwned: true,
+    defaults: { profile: saved.quality, timing: saved.timing },
+    current: {
+      epoch,
+      profile: project,
+      timing: { ...saved.timing, ...project.timing },
+    },
     builtins: builtinQualityProfiles,
   });
   await load;

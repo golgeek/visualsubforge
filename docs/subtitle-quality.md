@@ -81,13 +81,23 @@ Profile selection also changes the three shared cue/scene timing thresholds.
 Changing those thresholds or importing a version-1 timing preset makes a custom
 profile while preserving every quality rule and coverage limitation. Interaction
 options such as snapping stay in Timing and snapping. Valid edits apply after a
-short pause: Rust validates the pair, atomically saves defaults and accepts the
-current policy. Dismissing an uncertain Settings draft clears cached quality results
+short pause. Settings edits the global defaults. Rust validates the profile and
+timing together and atomically saves them. An attached project keeps its own
+effective rules, even when those rules originally matched the defaults. Dismissing an uncertain Settings draft clears cached quality results
 until Rust reports the current policy. Undo restores the previous confirmed settings. Invalid inputs and
 failed writes retain their drafts without changing subtitle history. Stale or
 uncertain saves require Check saved settings before an explicit Retry; no mutation
 is replayed automatically. Live per-rule counts describe distinct cues in the
 accepted report, including related cues, and are unavailable while checks are stale.
+
+With a project attached, choose **Edit project rules** on the Quality profile,
+Timing and snapping, or Spelling and language page. **Rules for this project**
+opens the same controls with the project’s effective values. **Cancel** drops
+the draft. **Apply project rules** changes the active checks and timing. Save
+Project writes the snapshot. Closing or switching with unsaved rules offers a
+project save. Discard restores the saved project rules if the project stays
+attached. To revise an applied change, reopen the editor. Settings Undo
+covers global preferences, and subtitle Undo covers subtitle edits.
 
 Projects save Rust's accepted effective profile snapshot, including its source,
 revision and limitations. Restoring one applies that snapshot only after its media
@@ -137,7 +147,7 @@ issue column keeps accepted-state checking enabled while a document is loaded,
 even when editor metrics and Problems are hidden. A ready report supplies the complete issue index in one read, including related cues.
 The Problems list and visible cue metrics use bounded pages. **Issues**
 filters the list independently of the Problems rule/severity filters.
-No profile or check action changes subtitle history, dirty state or save policy.
+Profile and check actions leave subtitle history, subtitle dirty state and subtitle save policy unchanged.
 
 The Issues dock keeps its filters and tabs visible while findings scroll.
 The filters keep the matching issue and cue counts visible while findings scroll.

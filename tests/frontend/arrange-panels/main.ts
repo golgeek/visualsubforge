@@ -1,3 +1,4 @@
+import { qualitySettingsData } from '../quality-settings-data';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { pauseChecks } from './pause';
 import { ownerChecks } from './owners';
@@ -173,14 +174,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'recovery_status':
           return { entries: [], error: null };
         case 'quality_settings':
-          return {
-            current: {
+          return qualitySettingsData(
+            {
               epoch: 1,
               profile: defaultPreferences.quality,
               timing: defaultPreferences.timing,
             },
-            builtins: [defaultPreferences.quality],
-          };
+            [defaultPreferences.quality],
+          );
         case 'language_words':
           return {
             epoch: 1,

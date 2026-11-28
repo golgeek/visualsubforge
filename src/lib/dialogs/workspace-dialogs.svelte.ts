@@ -1,5 +1,12 @@
 import { tick } from 'svelte';
-import type { Preferences, TextOperation, DocumentSnapshot } from '../client';
+import { getQualitySettings } from '../client';
+import type {
+  QualityProfile,
+  TimingSettings,
+  Preferences,
+  TextOperation,
+  DocumentSnapshot,
+} from '../client';
 import type {
   WorkspaceView,
   TimingKind,
@@ -45,9 +52,30 @@ export class WorkspaceDialogsState {
     this.alive = false;
   }
 
-  acceptSettings(value: Preferences) {
+  async applyProjectRules(
+    epoch: number,
+    profile: QualityProfile,
+    timing: TimingSettings,
+  ) {
+    try {
+      if (!(await this.subtitles.applyProjectRules(epoch, profile, timing)))
+        return;
+    } catch (error) {
+      // A lost IPC reply can follow acceptance. Refresh the unsaved-project
+      // guard and effective timing before the user leaves the editor.
+      await this.subtitles.command({ kind: 'status' }, { preserveDraft: true });
+      const data = await getQualitySettings();
+      if (this.alive) this.preferences.restoreTiming(data.current.timing);
+      throw error;
+    }
+    this.preferences.restoreTiming(timing);
+    this.workspace.notice = this.subtitles.snapshot.projectRulesDirty
+      ? 'Rules applied · Save Project to keep these changes'
+      : 'Project rules match the saved project';
+  }
+  acceptSettings(value: Preferences, projectOwned: boolean) {
     if (!this.alive || this.modal.identity !== 'settings') return;
-    this.preferences.accept(value);
+    this.preferences.accept(value, projectOwned);
     this.workspace.notice = 'Settings saved';
   }
   async closeSettings(policyUncertain: boolean) {

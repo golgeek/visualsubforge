@@ -264,7 +264,7 @@ impl Store {
                 .as_ref()
                 .map_or(0, |d| d.editor.revision())
                 .try_into()?,
-            epoch: self.quality.epoch().try_into()?,
+            epoch: self.quality.effective_epoch().try_into()?,
             loaded: self.loaded.is_some(),
         })
     }

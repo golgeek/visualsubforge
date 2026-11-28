@@ -7,7 +7,7 @@ pub(crate) use vsf_application::quality::Profile;
 
 type Result<T> = std::result::Result<T, String>;
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, specta::Type)]
 pub(crate) struct Policy {
     pub profile: Profile,
     pub timing: Timing,
@@ -58,8 +58,14 @@ pub(crate) struct Context {
     pub timing: Timing,
 }
 #[derive(Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct SettingsData {
     pub current: Context,
+    pub defaults: Policy,
+    pub project_owned: bool,
+    /// Available to the unsaved-work dialog when Discard must restore project rules.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saved_project_rules: Option<Policy>,
     pub builtins: Vec<Profile>,
 }
 
@@ -67,12 +73,22 @@ pub(crate) struct SettingsData {
 #[specta::specta]
 pub(crate) async fn quality_settings(app: tauri::AppHandle) -> Result<SettingsData> {
     tauri::async_runtime::spawn_blocking(move || {
-        Ok(SettingsData {
-            current: app
-                .state::<crate::document::Documents>()
-                .quality_context()?,
-            builtins: Profile::builtins(),
-        })
+        app.state::<crate::document::Documents>().quality_settings()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn project_quality_apply(
+    app: tauri::AppHandle,
+    epoch: crate::ipc_number::SafeU64,
+    profile: Profile,
+    timing: Timing,
+) -> Result<crate::document::Snapshot> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::document::Documents>()
+            .apply_project_policy(epoch.get(), Policy::new(profile, timing)?)
     })
     .await
     .map_err(|e| e.to_string())?

@@ -33,6 +33,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             crate::recent::recent_capture,
             crate::recent::recent_forget,
             quality_profile::quality_settings,
+            quality_profile::project_quality_apply,
             crate::language_tools::language_words,
             crate::language_tools::language_words_change,
             crate::language_tools::language_notices,

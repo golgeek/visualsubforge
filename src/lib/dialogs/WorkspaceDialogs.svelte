@@ -11,7 +11,6 @@
   import type { MediaSession } from '../media/media-session.svelte';
   import type { QualitySession } from '../quality/quality-session.svelte';
   import type { Preferences } from '../client';
-  import type { TimingSettings } from '../timing/magnetic-timing';
   import type { UpdateSession } from '../updates/update-session.svelte';
   let {
     dialogs,
@@ -23,7 +22,6 @@
     sceneState,
     preferences,
     updates,
-    timingSettings,
   }: {
     dialogs: WorkspaceDialogsState;
     quality: QualitySession;
@@ -34,7 +32,6 @@
     sceneState: { qualityKey: string };
     preferences: Preferences;
     updates: UpdateSession;
-    timingSettings: TimingSettings;
   } = $props();
   const workspaceModal = $derived(dialogs.modal);
   const doc = $derived(subtitles.snapshot);
@@ -96,9 +93,11 @@
   <SettingsDialog
     {updates}
     {preferences}
-    timing={timingSettings}
     checks={quality}
-    onapply={(value) => dialogs.acceptSettings(value)}
+    onprojectapply={(epoch, profile, timing) =>
+      dialogs.applyProjectRules(epoch, profile, timing)}
+    onapply={(value, projectOwned) =>
+      dialogs.acceptSettings(value, projectOwned)}
     onclose={(policyUncertain) => void dialogs.closeSettings(policyUncertain)}
   />
 {/if}

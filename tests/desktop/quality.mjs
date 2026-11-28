@@ -1,6 +1,7 @@
 // Real Settings UI, generated IPC and isolated filesystem. This does not replace
 // the controlled-response browser tests or native media/GPU validation.
 import assert from 'node:assert/strict';
+import { saveAppearance } from './start-appearance.mjs';
 import { mkdir, readFile, rmdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -210,4 +211,99 @@ export async function qualitySettings({
     documentUnchanged: true,
   });
   return stored.quality;
+}
+
+export async function projectRuleIsolation({
+  browser,
+  menu,
+  invoke,
+  status,
+  until,
+  evidence,
+  record,
+  subtitleProject,
+  persistedQuality,
+}) {
+  async function editRules(id) {
+    await menu('settings');
+    await browser.$('button=Quality profile').click();
+    await browser.$('button=Edit project rules').click();
+    await until('project rule editor', () =>
+      browser.$('button=Apply project rules').isExisting(),
+    );
+    await browser.execute((id) => {
+      const select = document.querySelector(
+        'select[aria-label="Quality profile"]',
+      );
+      select.value = id;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }, id);
+    await browser.$('button=Apply project rules').click();
+    await until(
+      'unsaved project rules',
+      async () => (await status()).projectRulesDirty,
+    );
+  }
+  const defaultsBeforeAppearance = (await invoke('quality_settings')).defaults;
+  assert.deepEqual(defaultsBeforeAppearance.profile, persistedQuality);
+  await editRules('vsf-default');
+  await menu('quit');
+  const unsavedRules = await browser.$(
+    'dialog[aria-label="Unsaved project changes"]',
+  );
+  await until('project save prompt for rules alone', () =>
+    unsavedRules.isDisplayed(),
+  );
+  await unsavedRules.$('button=Cancel').click();
+  await until(
+    'cancel retains the dirty project',
+    async () =>
+      !(await unsavedRules.isDisplayed()) && (await status()).projectRulesDirty,
+  );
+  await menu('saveProject');
+  await until(
+    'saved project rules',
+    async () => !(await status()).projectRulesDirty,
+  );
+  const projectBytes = await readFile(subtitleProject);
+  const projectOptions = JSON.parse(projectBytes).options;
+  assert.equal(projectOptions.quality.id, 'vsf-default');
+  assert.notEqual(
+    projectOptions.timing.cueGapMs,
+    defaultsBeforeAppearance.timing.cueGapMs,
+  );
+  await saveAppearance({ browser, menu, invoke, until, evidence, record });
+  const afterAppearance = await invoke('quality_settings');
+  assert.equal(afterAppearance.projectOwned, true);
+  assert.deepEqual(afterAppearance.defaults, defaultsBeforeAppearance);
+  assert.deepEqual(afterAppearance.current.profile, projectOptions.quality);
+  assert.deepEqual(afterAppearance.current.timing, projectOptions.timing);
+  assert.ok(!(await status()).projectRulesDirty);
+  // The same project stays attached when reopening its own subtitle. Discard
+  // must restore its saved rules even though no subsequent attach reloads them.
+  await editRules('sw3-uk-vo-subset');
+  const generation = (await status()).generation;
+  await menu('openSubtitles');
+  await until('rules-only discard prompt', () =>
+    browser
+      .$('dialog[open][aria-label="Unsaved project changes"]')
+      .isExisting(),
+  );
+  const discardDialog = await browser.$(
+    'dialog[open][aria-label="Unsaved project changes"]',
+  );
+  await discardDialog.$('button=Discard changes').click();
+  await until(
+    'same project after discard',
+    async () => (await status()).generation > generation,
+  );
+  const restoredRules = await invoke('quality_settings');
+  assert.ok(restoredRules.projectOwned);
+  assert.deepEqual(restoredRules.current.profile, projectOptions.quality);
+  assert.deepEqual(restoredRules.current.timing, projectOptions.timing);
+  assert.ok(!(await status()).projectRulesDirty);
+  await record({
+    step: 'Appearance saved while attached to a different-limit project; default and project rules preserved',
+  });
+  return { projectBytes, defaultsBeforeAppearance };
 }

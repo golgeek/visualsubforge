@@ -627,6 +627,13 @@ export async function savePreferences(
 ): Promise<number> {
   return commands.preferencesSave(preferences, epoch);
 }
+export function applyProjectRules(
+  epoch: number,
+  profile: QualityProfile,
+  timing: TimingSettings,
+): Promise<DocumentSnapshot> {
+  return commands.projectQualityApply(epoch, profile, timing);
+}
 export function getQualitySettings(): Promise<QualitySettingsData> {
   return commands.qualitySettings();
 }

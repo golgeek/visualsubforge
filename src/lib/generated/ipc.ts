@@ -112,6 +112,15 @@ export const commands = {
     __TAURI_INVOKE<visualsubforge_quality_profile_SettingsData_Serialize>(
       'quality_settings',
     ),
+  projectQualityApply: (
+    epoch: number,
+    profile: vsf_application_quality_profile_Profile_Deserialize,
+    timing: visualsubforge_timing_preset_Settings,
+  ) =>
+    __TAURI_INVOKE<visualsubforge_document_Snapshot_Serialize>(
+      'project_quality_apply',
+      { epoch, profile, timing },
+    ),
   languageWords: () =>
     __TAURI_INVOKE<visualsubforge_language_tools_Words>('language_words'),
   languageWordsChange: (
@@ -2625,6 +2634,20 @@ export type visualsubforge_timing_review_Phase =
 export type visualsubforge_document_cue_clipboard_Placement =
   { kind: 'original' } | { kind: 'atCursor'; cursorMs: number };
 
+export type visualsubforge_quality_profile_Policy =
+  | visualsubforge_quality_profile_Policy_Serialize
+  | visualsubforge_quality_profile_Policy_Deserialize;
+
+export type visualsubforge_quality_profile_Policy_Deserialize = {
+  profile: vsf_application_quality_profile_Profile_Deserialize;
+  timing: visualsubforge_timing_preset_Settings;
+};
+
+export type visualsubforge_quality_profile_Policy_Serialize = {
+  profile: vsf_application_quality_profile_Profile_Serialize;
+  timing: visualsubforge_timing_preset_Settings;
+};
+
 export type visualsubforge_plugin_review_Preferences = {
   minimumBlankMs: number;
   minimumDurationMs: number;
@@ -3436,11 +3459,19 @@ export type visualsubforge_quality_profile_SettingsData =
 
 export type visualsubforge_quality_profile_SettingsData_Deserialize = {
   current: visualsubforge_quality_profile_Context_Deserialize;
+  defaults: visualsubforge_quality_profile_Policy_Deserialize;
+  projectOwned: boolean;
+  /**  Available to the unsaved-work dialog when Discard must restore project rules. */
+  savedProjectRules: visualsubforge_quality_profile_Policy_Deserialize | null;
   builtins: vsf_application_quality_profile_Profile_Deserialize[];
 };
 
 export type visualsubforge_quality_profile_SettingsData_Serialize = {
   current: visualsubforge_quality_profile_Context_Serialize;
+  defaults: visualsubforge_quality_profile_Policy_Serialize;
+  projectOwned: boolean;
+  /**  Available to the unsaved-work dialog when Discard must restore project rules. */
+  savedProjectRules?: visualsubforge_quality_profile_Policy_Serialize | null;
   builtins: vsf_application_quality_profile_Profile_Serialize[];
 };
 
@@ -3482,6 +3513,7 @@ export type vsf_application_review_package_threads_SnapshotCue = {
 };
 
 export type visualsubforge_document_Snapshot_Deserialize = {
+  projectRulesDirty: boolean;
   suggestedSavePath: string | null;
   translation: visualsubforge_document_translation_Summary | null;
   extractedFrom: vsf_application_subtitle_extraction_Provenance | null;
@@ -3499,6 +3531,7 @@ export type visualsubforge_document_Snapshot_Deserialize = {
 };
 
 export type visualsubforge_document_Snapshot_Serialize = {
+  projectRulesDirty?: boolean;
   suggestedSavePath?: string | null;
   translation?: visualsubforge_document_translation_Summary | null;
   extractedFrom?: vsf_application_subtitle_extraction_Provenance | null;

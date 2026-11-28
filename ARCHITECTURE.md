@@ -217,7 +217,15 @@ Follow the cue-edit walkthrough below, then read these entry points in order:
 `Documents` owns a mutex-protected `Store`. Its loaded document contains one
 `Editor<Source>`, the source path and saved-byte baseline, save-protection flags,
 and translation context. The store also coordinates quality policy and feature
-jobs. The frontend and analysis workers do not own the live accepted editor.
+jobs. Quality keeps the user defaults, the effective policy, and an optional
+saved project baseline under this lock. A baseline identifies project ownership
+even when the two policies match. Project creation, restoration and successful
+publication establish that baseline. Detachment and media reset resume the latest
+defaults. A project rule change compares against the baseline for the existing
+project save prompt. Subtitle history stays independent. The Settings epoch
+serializes writers. The check epoch changes when effective rules or words change,
+so saving appearance or inactive defaults retains a valid report.
+The frontend and analysis workers do not own the live accepted editor.
 
 `Editor<Source>` owns cues, immutable format properties, revision and undo/redo
 history. Cue IDs remain stable independently of table position. History records
@@ -282,7 +290,7 @@ from confirmed rejection. Error types add no worker, lock or document owner.
 | `CueNavigation` | Selection/focus/reveal orchestration, dock cue links and cue-following effects; uses workspace tasks without assigning the gate. |
 | `TimingReviewSelection` | Review-scoped checkbox toggles, disclosures, proposal/manual page positions and the scroll anchor keyed by row identity. WorkspaceView holds the selection while tabs change. |
 | `WorkspaceView` / `WorkspaceLayout` | Panel visibility/rules and measured pane sizes/splitter constraints, respectively. |
-| `WorkspacePreferences` | Saved defaults, effective project timing, metric visibility and quality-context invalidation, updated through initialization, acceptance and restore methods. |
+| `WorkspacePreferences` | Projects Rust’s saved defaults and effective timing separately. Settings acceptance updates the default policy and display preferences. Project Apply updates effective timing and refreshes checks. |
 | `WorkspaceScenes` | Scene visibility, cuts, controls, status and restored-generation projection. |
 | `UnsavedChanges` | Subtitle save and the unsaved-changes guard; each caller supplies its project-save continuation. |
 | `TranslationReference` | Protected reference attach/copy/offset/detach actions and lifetime guards. |

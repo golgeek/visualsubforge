@@ -34,10 +34,10 @@ export async function stateOwnerCases(passed: (message: string) => void) {
       preferences.qualityContext === 1,
     'Media replacement restores saved timing without a quality-context bump',
   );
-  preferences.accept({ ...saved, showQualityMetrics: false });
+  preferences.accept({ ...saved, showQualityMetrics: false }, false);
   assert(
-    !preferences.showQualityMetrics && preferences.qualityContext === 2,
-    'Settings acceptance updates visibility and invalidates quality once',
+    !preferences.showQualityMetrics && preferences.qualityContext === 1,
+    'Display preferences update visibility and preserve the quality report',
   );
   saved.timing.cueGapMs = 999;
   assert(

@@ -3,17 +3,29 @@ import { UpdateSession } from '../../../src/lib/updates/update-session.svelte';
 import SettingsDialog from '../../../src/lib/settings/SettingsDialog.svelte';
 import ActionBrowser from '../../../src/lib/workspace/ActionBrowser.svelte';
 import {
+  applyProjectRules,
+  emptyDocument,
   defaultPreferences,
   type Preferences,
   type QualityProfile,
   type QualitySettingsData,
 } from '../../../src/lib/client';
 import { builtinQualityProfiles } from '../../../src/lib/generated/quality-defaults';
-const host = document.querySelector('#test')!;
+const host = document.querySelector<HTMLElement>('#test')!;
 const initial = structuredClone(defaultPreferences);
 const input = structuredClone(initial);
 let current = structuredClone(initial);
 let epoch = 1;
+let project: QualitySettingsData['defaults'] | null = null;
+function settings(): QualitySettingsData {
+  const defaults = { profile: current.quality, timing: current.timing };
+  return structuredClone({
+    current: { epoch, ...(project ?? defaults) },
+    projectOwned: !!project,
+    defaults,
+    builtins: builtinQualityProfiles,
+  });
+}
 let failure: 'none' | 'before' | 'after' = 'none';
 let importFailure = false;
 let path: string | null = '/profile.vsfpreset';
@@ -31,6 +43,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         preferences?: Preferences;
         epoch?: number;
         profile?: QualityProfile;
+        timing?: Preferences['timing'];
       },
     ) => {
       switch (command) {
@@ -50,16 +63,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             sources: 'Pinned source fixture',
           };
         case 'quality_settings':
-          return (
-            reads ?? {
-              current: {
-                epoch,
-                profile: structuredClone(current.quality),
-                timing: structuredClone(current.timing),
-              },
-              builtins: structuredClone(builtinQualityProfiles),
-            }
-          );
+          return reads ?? settings();
+        case 'project_quality_apply':
+          if (!project || args.epoch !== epoch)
+            throw new Error('Stale project');
+          project = structuredClone({
+            profile: args.profile!,
+            timing: args.timing!,
+          });
+          ++epoch;
+          return { ...emptyDocument, projectRulesDirty: true };
         case 'choose_file':
           return path;
         case 'quality_profile_open':
@@ -159,7 +172,9 @@ async function open() {
         () => current.automaticUpdates === true,
       ),
       preferences: structuredClone(current),
-      timing: current.timing,
+      onprojectapply: async (epoch, profile, timing) => {
+        await applyProjectRules(epoch, profile, timing);
+      },
       onapply: (value) => applied.push(value),
       onclose: () => {
         closed++;
@@ -184,7 +199,11 @@ async function run() {
   await page('Quality profile');
   check(
     selected() === 'sw3-uk-vo-subset' && field('Between cues').value === '160',
-    'Settings loads the accepted project policy instead of global defaults',
+    'Settings loads the accepted default policy',
+  );
+  check(
+    host.innerText.includes('Used for new media and new projects.'),
+    'Default rules name their destination without a project',
   );
   check(
     host.textContent!.includes('Partial coverage'),
@@ -523,6 +542,65 @@ async function run() {
   );
   await unmount(app);
   app = null;
+  const baseline = structuredClone(current);
+  const different = builtinQualityProfiles.find(
+    (p) => p.id !== current.quality.id,
+  )!;
+  project = {
+    profile: different,
+    timing: { ...current.timing, ...different.timing },
+  };
+  const projectBefore = JSON.stringify(project);
+  await open();
+  await page('Appearance');
+  const theme = host.querySelector<HTMLSelectElement>('[aria-label="Theme"]')!;
+  theme.value = current.appearance.theme === 'light' ? 'dark' : 'light';
+  theme.dispatchEvent(new Event('change', { bubbles: true }));
+  await until(() => current.appearance.theme !== baseline.appearance.theme);
+  check(
+    JSON.stringify(current.quality) === JSON.stringify(baseline.quality) &&
+      JSON.stringify(current.timing) === JSON.stringify(baseline.timing) &&
+      JSON.stringify(project) === projectBefore,
+    'An appearance-only edit preserves both policies',
+  );
+  button('Undo settings change').click();
+  await until(() => current.appearance.theme === baseline.appearance.theme);
+  check(
+    JSON.stringify(current) === JSON.stringify(baseline) &&
+      JSON.stringify(project) === projectBefore,
+    'Appearance Undo preserves both policies',
+  );
+  await page('Quality profile');
+  await until(() => !button('Edit project rules').disabled);
+  check(
+    button('Edit project rules')
+      .closest('section')
+      ?.innerText.includes('The attached project uses its own rules.'),
+    'Default rules explain the attached project beside its edit action',
+  );
+  button('Edit project rules').click();
+  await until(
+    () =>
+      host.querySelector('h2')?.textContent?.trim() ===
+      'Rules for this project',
+  );
+  check(
+    host.querySelector('header span')?.textContent?.trim() ===
+      'Saved with the project' && selected() === different.id,
+    'The project editor identifies its destination and starts with project rules',
+  );
+  const replacement = builtinQualityProfiles.find(
+    (p) => p.id !== different.id,
+  )!;
+  choose(replacement.id);
+  await tick();
+  button('Apply project rules').click();
+  await until(() => project?.profile.id === replacement.id);
+  check(
+    JSON.stringify(current) === JSON.stringify(baseline) &&
+      project.timing.cueGapMs === replacement.timing.cueGapMs,
+    'Applying project rules changes only the project policy',
+  );
   let resolve!: (value: QualitySettingsData) => void;
   reads = new Promise((done) => {
     resolve = done;
@@ -532,10 +610,7 @@ async function run() {
   button('Close').click();
   await unmount(app!);
   app = null;
-  resolve({
-    current: { epoch, profile: current.quality, timing: current.timing },
-    builtins: builtinQualityProfiles,
-  });
+  resolve(settings());
   await tick();
   await Promise.resolve();
   check(

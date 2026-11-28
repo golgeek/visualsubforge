@@ -103,6 +103,9 @@ impl Store {
         }
         let empty = translation::Context::default();
         let empty_review = super::review::Context::default();
+        // Each publication replaces the attachment token, including Save As.
+        // Reserve its writer epoch before committing bytes.
+        let epoch = self.quality.next_epoch()?;
         let result = publish(
             &self.quality.context(),
             self.loaded
@@ -116,6 +119,7 @@ impl Store {
                 .as_ref()
                 .map_or(&empty_review, |loaded| &loaded.review),
         )?;
+        self.quality.project_published(epoch);
         if let Some(loaded) = &mut self.loaded {
             loaded.translation.dirty = false;
             loaded.review.reference.dirty = false;

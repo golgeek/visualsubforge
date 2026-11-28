@@ -1,3 +1,4 @@
+import { qualitySettingsData } from '../quality-settings-data';
 import { mount, tick, unmount } from 'svelte';
 import { UpdateSession } from '../../../src/lib/updates/update-session.svelte';
 import SettingsDialog from '../../../src/lib/settings/SettingsDialog.svelte';
@@ -45,10 +46,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'preferences_get':
           return structuredClone(saved);
         case 'quality_settings':
-          return {
-            current: { epoch, profile: saved.quality, timing: saved.timing },
-            builtins: [saved.quality],
-          };
+          return qualitySettingsData(
+            { epoch, profile: saved.quality, timing: saved.timing },
+            [saved.quality],
+          );
         case 'language_words':
           return {
             epoch,
@@ -111,7 +112,9 @@ function open() {
         () => saved.automaticUpdates === true,
       ),
       preferences: structuredClone(saved),
-      timing: saved.timing,
+      onprojectapply: async () => {
+        throw new Error('No project attached');
+      },
       onapply: (value) => owner.apply(value.appearance),
       onclose: () => {
         closed = true;

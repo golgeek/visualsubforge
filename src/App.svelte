@@ -286,8 +286,12 @@
   );
 
   const unsaved = disposeWithComponent(
-    new UnsavedChanges(workspace, subtitles, subtitleDecision, () =>
-      confirmation!.showModal(),
+    new UnsavedChanges(
+      workspace,
+      subtitles,
+      subtitleDecision,
+      () => confirmation!.showModal(),
+      (timing) => preferences.restoreTiming(timing),
     ),
   );
 
@@ -468,7 +472,10 @@
       mediaOpened: (path) => projectMediaOpened(projectViewOwners, path),
       restoreOptions: (options, check) =>
         restoreProjectOptions(projectViewOwners, options, check),
-      detachLayout: (check) => layout.restoreProject(null, check),
+      detachLayout: async (check) => {
+        preferences.restoreTiming();
+        await layout.restoreProject(null, check);
+      },
       restoreScenes: (session, generation) =>
         scenes.restore(session, generation),
       protect: unsaved.protect,
@@ -538,7 +545,7 @@
   review.saveName = async (name) => {
     const session = new SettingsSession(
       preferences.preferences,
-      (p) => preferences.accept(p),
+      (p, projectOwned) => preferences.accept(p, projectOwned),
       () => null,
     );
     try {
@@ -1536,7 +1543,6 @@
     qualityContext={preferences.qualityContext}
     sceneState={scenes.sceneState}
     preferences={preferences.preferences}
-    timingSettings={preferences.timingSettings}
   />
   <WorkspaceLegacyImport {legacyDecision} {media} {projects} />
   {#if workspaceModal.identity === 'recovery'}

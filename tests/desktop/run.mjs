@@ -3,7 +3,7 @@ import {
   submitCreateProject,
 } from './create-project.mjs';
 import { commitCue, installEditorInput } from './editor-input.mjs';
-import { startChrome, saveAppearance } from './start-appearance.mjs';
+import { startChrome } from './start-appearance.mjs';
 // Real webview + Tauri IPC + filesystem. Only file selection and app-data paths
 // are supplied by the optional desktop-e2e build; document commands are not mocked.
 import assert from 'node:assert/strict';
@@ -25,7 +25,7 @@ import { parseArgs } from 'node:util';
 import { remote } from 'webdriverio';
 import { autoCommit } from './auto-commit.mjs';
 import { waitForDesktopDriver } from './driver-readiness.mjs';
-import { qualitySettings } from './quality.mjs';
+import { qualitySettings, projectRuleIsolation } from './quality.mjs';
 import { qualityChecking } from './checks.mjs';
 import { gapReview } from './gaps.mjs';
 import { actionDiscovery } from './discovery.mjs';
@@ -367,6 +367,7 @@ try {
     { kind: 'saveSubtitles', path: invalid },
     { kind: 'saveSubtitles', path: copy },
     { kind: 'subtitles', path: copy },
+    { kind: 'subtitles', path: copy },
   ]);
   await startChrome({ browser, until, evidence, record });
   await menu('openSubtitles');
@@ -463,7 +464,19 @@ try {
       .getText()
       .then((text) => text.includes('Project created')),
   );
-  const projectBytes = await readFile(subtitleProject);
+  const { projectBytes, defaultsBeforeAppearance } = await projectRuleIsolation(
+    {
+      browser,
+      menu,
+      invoke,
+      status,
+      until,
+      evidence,
+      record,
+      subtitleProject,
+      persistedQuality,
+    },
+  );
   await menu('closeSubtitles');
   await chooseProjectReference(browser, 'Cancel');
   await until('close cancellation releases the workspace', () =>
@@ -496,7 +509,6 @@ try {
       (entry) => samePath(entry.path, copy) && entry.summary?.cues === 2,
     );
   });
-  await saveAppearance({ browser, menu, invoke, until, evidence, record });
   await edit('Recovery 世界');
   await until('durable recovery checkpoint', async () => {
     for (const entry of await readdir(join(root, 'recovery-v1'), {
@@ -562,6 +574,10 @@ try {
   ]);
   await startChrome({ browser, until, evidence, record, restart: true });
   const recover = await browser.$('button=Recover');
+  assert.deepEqual(
+    (await invoke('quality_settings')).defaults,
+    defaultsBeforeAppearance,
+  );
   assert.deepEqual(
     (await invoke('quality_settings')).current.profile,
     persistedQuality,

@@ -23,6 +23,9 @@ impl Capture {
 pub(super) struct State {
     initialized: bool,
     epoch: u64,
+    effective_epoch: u64,
+    // Some even when the attached project exactly matches the defaults.
+    project_baseline: Option<Policy>,
     defaults: Policy,
     current: Policy,
     personal: WordLists,
@@ -40,10 +43,19 @@ impl State {
     pub(super) fn lexicon(&self) -> Arc<Lexicon> {
         self.lexicon.clone()
     }
-    pub(super) fn epoch(&self) -> u64 {
-        self.epoch
+    pub(super) fn effective_epoch(&self) -> u64 {
+        self.effective_epoch
     }
-    fn next_epoch(&self) -> Result<u64> {
+    pub(super) fn unsaved_project_baseline(&self) -> Option<&Policy> {
+        self.project_baseline
+            .as_ref()
+            .filter(|saved| *saved != &self.current)
+    }
+    pub(super) fn project_published(&mut self, epoch: u64) {
+        self.epoch = epoch;
+        self.project_baseline = Some(self.current.clone());
+    }
+    pub(super) fn next_epoch(&self) -> Result<u64> {
         self.epoch
             .checked_add(1)
             .filter(|&n| n <= crate::ipc_number::MAX_SAFE_INTEGER)
@@ -75,7 +87,8 @@ impl Documents {
     ) -> Result<()> {
         use crate::language_tools::Change;
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
-        if store.quality.epoch != epoch {
+        // The Problems panel submits the report identity; Settings reads the writer identity.
+        if epoch != store.quality.effective_epoch && epoch != store.quality.epoch {
             return Err("Language settings changed; refresh before changing words".into());
         }
         if !store.quality.initialized {
@@ -107,9 +120,35 @@ impl Documents {
         store.quality.ignored = ignored;
         store.quality.lexicon = Arc::new(lexicon);
         store.quality.epoch = next;
+        store.quality.effective_epoch = next;
         store.invalidate_checks();
         Ok(())
     }
+    pub(crate) fn quality_settings(&self) -> Result<crate::quality_profile::SettingsData> {
+        let store = self.0.lock().map_err(|_| "Document state unavailable")?;
+        Ok(crate::quality_profile::SettingsData {
+            current: store.quality.context(),
+            defaults: store.quality.defaults.clone(),
+            project_owned: store.quality.project_baseline.is_some(),
+            saved_project_rules: store.quality.unsaved_project_baseline().cloned(),
+            builtins: crate::quality_profile::Profile::builtins(),
+        })
+    }
+    pub(crate) fn apply_project_policy(&self, epoch: u64, policy: Policy) -> Result<Snapshot> {
+        let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
+        if store.quality.epoch != epoch || store.quality.project_baseline.is_none() {
+            return Err("Project rules changed; reopen the rule editor".into());
+        }
+        if store.quality.current != policy {
+            let next = store.quality.next_epoch()?;
+            store.quality.current = policy;
+            store.quality.epoch = next;
+            store.quality.effective_epoch = next;
+            store.invalidate_checks();
+        }
+        Ok(store.snapshot())
+    }
+    #[cfg(test)]
     pub(crate) fn quality_context(&self) -> Result<Context> {
         Ok(self
             .0
@@ -133,7 +172,10 @@ impl Documents {
             let lexicon =
                 Lexicon::new(&personal, &store.quality.ignored).map_err(|e| e.to_string())?;
             store.quality.epoch = store.quality.next_epoch()?;
-            store.quality.current = policy.clone();
+            if store.quality.project_baseline.is_none() {
+                store.quality.current = policy.clone();
+            }
+            store.quality.effective_epoch = store.quality.epoch;
             store.quality.defaults = policy;
             store.quality.initialized = true;
             store.quality.personal = personal;
@@ -159,15 +201,28 @@ impl Documents {
             );
         }
         let next = store.quality.next_epoch()?;
-        let lexicon = Lexicon::new(&personal, &store.quality.ignored).map_err(|e| e.to_string())?;
+        let words_changed = store.quality.personal != personal;
+        let lexicon = if words_changed {
+            Arc::new(Lexicon::new(&personal, &store.quality.ignored).map_err(|e| e.to_string())?)
+        } else {
+            store.quality.lexicon()
+        };
+        let follows_defaults = store.quality.project_baseline.is_none();
+        let effective_changed =
+            (follows_defaults && store.quality.current != policy) || words_changed;
         persist()?;
-        store.quality.defaults = policy.clone();
-        store.quality.current = policy;
+        if follows_defaults {
+            store.quality.current = policy.clone();
+        }
+        store.quality.defaults = policy;
         store.quality.epoch = next;
         store.quality.initialized = true;
         store.quality.personal = personal;
-        store.quality.lexicon = Arc::new(lexicon);
-        store.invalidate_checks();
+        store.quality.lexicon = lexicon;
+        if effective_changed {
+            store.quality.effective_epoch = next;
+            store.invalidate_checks();
+        }
         Ok(next)
     }
     #[cfg(test)]
@@ -187,8 +242,10 @@ impl Documents {
     pub(crate) fn reset_quality(&self) -> Result<()> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
         let next = store.quality.next_epoch()?;
+        store.quality.project_baseline = None;
         store.quality.current = store.quality.defaults.clone();
         store.quality.epoch = next;
+        store.quality.effective_epoch = next;
         store.invalidate_checks();
         Ok(())
     }
@@ -244,6 +301,8 @@ impl Documents {
             media_path,
             subtitle_path.as_deref(),
             |policy, translation, review| {
+                store.quality.project_baseline = Some(policy.clone());
+                store.quality.effective_epoch = next;
                 store.quality.current = policy.clone();
                 store.quality.epoch = next;
                 if let Some(loaded) = &mut store.loaded {
@@ -261,8 +320,10 @@ impl Documents {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
         let next = store.quality.next_epoch()?;
         projects.detach()?;
+        store.quality.project_baseline = None;
         store.quality.current = store.quality.defaults.clone();
         store.quality.epoch = next;
+        store.quality.effective_epoch = next;
         store.invalidate_checks();
         Ok(())
     }
@@ -311,6 +372,28 @@ mod tests {
             ),
             (0, 0, false, false)
         );
+    }
+
+    #[test]
+    fn unchanged_effective_rules_keep_report_and_language_action_identity() {
+        let docs = Documents::default();
+        docs.initialize_quality(custom()).unwrap();
+        let key = docs.0.lock().unwrap().quality_key().unwrap();
+        let next = docs
+            .apply_preferences(key.epoch.get(), custom(), WordLists::default(), || Ok(()))
+            .unwrap();
+        assert!(next > key.epoch.get());
+        assert_eq!(docs.0.lock().unwrap().quality_key().unwrap(), key);
+        docs.language_words_change(
+            key.epoch.get(),
+            crate::language_tools::Change::Ignore {
+                language: vsf_application::language::Language::EnglishUs,
+                word: "localword".into(),
+            },
+            |_| panic!("ignore is session-only"),
+        )
+        .unwrap();
+        assert_ne!(docs.0.lock().unwrap().quality_key().unwrap(), key);
     }
 
     #[test]
