@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { defaultTiming, snapBoundary, snapGuide } from './magnetic-timing.ts';
+import snapCases from '../../../tests/fixtures/magnetic-snap.json' with { type: 'json' };
+import { previewBoundary } from './cue-timing.ts';
+import { planCueOperation } from '../cues/cue-operations.ts';
+
 const settings = { ...defaultTiming, enabled: true };
 const cues = [
   { id: 1, startMs: 1000, endMs: 2000, text: 'Previous' },
@@ -151,4 +155,190 @@ test('snap labels use original cue numbers and describe the actual legal buffer 
     ),
     null,
   );
+});
+
+for (const scenario of snapCases) {
+  test(`ASS snap on the format grid: ${scenario.name}`, () => {
+    const { boundary, timeStepMs } = scenario;
+    assert.ok(boundary === 'start' || boundary === 'end');
+    const cues = scenario.cues.map((cue, id) => ({ ...cue, id, text: '' }));
+    const edited = cues[0]!;
+    const result = snapBoundary(
+      scenario.pointerMs,
+      boundary,
+      boundary === 'start' ? edited.endMs : edited.startMs,
+      edited.id,
+      cues,
+      scenario.cutsMs.map((ms) => ms / 1000),
+      { ...settings, ...scenario.settings },
+      20,
+      10000,
+      false,
+      timeStepMs,
+    );
+    assert.equal(result.milliseconds, scenario.expectedMs);
+    assert.equal(
+      result.target,
+      scenario.cutsMs.length ? 'scene buffer' : 'cue gap',
+    );
+    const edit = {
+      generation: 1,
+      revision: 0,
+      mediaSession: 1,
+      original: edited,
+      preview: edited,
+      timeStepMs,
+    };
+    const preview = previewBoundary(
+      edit,
+      boundary,
+      result.milliseconds,
+    ).preview;
+    assert.equal(
+      preview[boundary === 'start' ? 'startMs' : 'endMs'],
+      scenario.expectedMs,
+    );
+  });
+}
+
+function sceneSnap(
+  boundary: 'start' | 'end',
+  pointer: number,
+  opposite: number,
+  cuts: number[],
+  { tolerance = 10, duration = 10000, step = 10 } = {},
+) {
+  return snapBoundary(
+    pointer,
+    boundary,
+    opposite,
+    null,
+    [],
+    cuts,
+    settings,
+    tolerance,
+    duration,
+    false,
+    step,
+  );
+}
+
+test('Scene guide measures the ASS landing and preserves the 1 ms SRT landing', () => {
+  for (const [step, ms, label] of [
+    [10, 2140, '137 ms after scene change'],
+    [1, 2133, '130 ms after scene change'],
+  ] as const) {
+    const snap = sceneSnap('start', 2133, 4000, [2.003], { step });
+    assert.deepEqual(snapGuide(snap, new Map()), { milliseconds: ms, label });
+  }
+});
+
+test('Exact grid edges survive floating-point cut conversion and touching windows', () => {
+  // 8.05 * 1000 is just above 8050; 2.01 * 1000 is just below 2010.
+  assert.equal(sceneSnap('start', 8181, 9000, [8.05]).milliseconds, 8180);
+  assert.equal(sceneSnap('end', 1881, 1000, [2.01]).milliseconds, 1880);
+  // The two open windows meet at 2140. It is the only legal point in tolerance.
+  const snap = sceneSnap('start', 2140, 4000, [2.01, 2.27]);
+  assert.deepEqual(snap, {
+    milliseconds: 2140,
+    target: 'scene buffer',
+    reference: { cueId: null, milliseconds: 2010 },
+  });
+});
+
+test('A grid landing inside a neighbouring scene window is skipped', () => {
+  // The first window ends at 2133. The next begins at 2135, before the 2140 tick.
+  const snap = sceneSnap('start', 2133, 4000, [2.003, 2.265]);
+  assert.deepEqual(snap, { milliseconds: 2133, target: null });
+});
+
+test('Cue collisions and equal-distance targets use the grid landing', () => {
+  const neighbour = { id: 1, startMs: 2140, endMs: 3000, text: '' };
+  const blocked = snapBoundary(
+    2133,
+    'start',
+    4000,
+    null,
+    [neighbour],
+    [2.003],
+    settings,
+    10,
+    10000,
+    false,
+    10,
+  );
+  assert.deepEqual(blocked, { milliseconds: 2133, target: null });
+  // The cut is closer before rounding, but both targets land at 2100.
+  const tie = snapBoundary(
+    2091,
+    'start',
+    4000,
+    null,
+    [{ ...neighbour, startMs: 1000, endMs: 2010 }],
+    [2.091],
+    { ...settings, cueGapMs: 84, sceneBeforeMs: 0, sceneAfterMs: 0 },
+    10,
+    10000,
+    false,
+    10,
+  );
+  assert.deepEqual(tie, {
+    milliseconds: 2100,
+    target: 'cue gap',
+    reference: { cueId: 1, milliseconds: 2010 },
+  });
+});
+
+test('Grid landings must fit tolerance, media bounds and one whole tick of duration', () => {
+  for (const [tolerance, duration, opposite] of [
+    [6, 4000, 3000],
+    [10, 2139, 3000],
+    [10, 4000, 2149],
+  ] as const) {
+    assert.deepEqual(
+      sceneSnap('start', 2133, opposite, [2.003], { tolerance, duration }),
+      { milliseconds: 2133, target: null },
+    );
+  }
+  assert.equal(
+    sceneSnap('start', 2133, 2150, [2.003], { tolerance: 7, duration: 4000 })
+      .milliseconds,
+    2140,
+  );
+  assert.deepEqual(sceneSnap('end', 4877, 4861, [5.007], { duration: 6000 }), {
+    milliseconds: 4877,
+    target: null,
+  });
+});
+
+test('A cut beyond the subtitle time limit cannot promise a clamped end', () => {
+  const snap = sceneSnap('end', 36_000_000_000, 1000, [36_000_000.13], {
+    duration: 36_000_001_000,
+  });
+  assert.deepEqual(snap, { milliseconds: 36_000_000_000, target: null });
+});
+
+test('Creating an ASS cue preserves both snapped range endpoints', () => {
+  const cuts = [2.003, 5.007];
+  const start = sceneSnap('start', 2133, 4877, cuts, { duration: 6000 });
+  const end = sceneSnap('end', 4877, start.milliseconds, cuts, {
+    duration: 6000,
+  });
+  const { action } = planCueOperation('createCue', {
+    cues: [],
+    selected: null,
+    loaded: true,
+    draftDirty: false,
+    positionSeconds: null,
+    timeStepMs: 10,
+    range: [start.milliseconds / 1000, end.milliseconds / 1000],
+  });
+  assert.deepEqual([start.milliseconds, end.milliseconds], [2140, 4870]);
+  assert.deepEqual(action, {
+    kind: 'create',
+    afterId: null,
+    startMs: 2140,
+    endMs: 4870,
+    text: '',
+  });
 });

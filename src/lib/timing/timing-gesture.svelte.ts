@@ -205,6 +205,7 @@ export class TimingGesture {
           this.magnets.settings.snapDistancePx,
         Math.floor(this.timeline.duration * 1000),
         !pointer || pointer.bypass,
+        this.edit.timeStepMs,
       );
       this.snap = snapGuide(result, this.magnets.cueNumbers);
       this.snapHint = this.snap ? `Snapped to ${this.snap.label}` : '';

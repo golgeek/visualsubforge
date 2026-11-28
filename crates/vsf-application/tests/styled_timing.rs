@@ -276,3 +276,70 @@ fn scene_grid_window_construction_remains_cancellable() {
     );
     assert!(matches!(result, Err(quality::Error::Cancelled)));
 }
+
+#[test]
+fn magnetic_landings_pass_ass_quality_and_previous_landings_fail() {
+    use quality::Rule;
+
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct SnapCase {
+        name: String,
+        cues: Vec<Endpoints>,
+        cuts_ms: Vec<u64>,
+        settings: quality::profile::Timing,
+        time_step_ms: u64,
+        boundary: String,
+        expected_ms: u64,
+        pre_fix_ms: u64,
+        pre_fix_rule: Rule,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Endpoints {
+        start_ms: u64,
+        end_ms: u64,
+    }
+
+    let cases: Vec<SnapCase> =
+        serde_json::from_str(include_str!("../../../tests/fixtures/magnetic-snap.json")).unwrap();
+    for case in cases {
+        let mut p = profile();
+        p.timing = case.settings;
+        let scenes = scene::Scenes::Complete(case.cuts_ms.into_iter().map(ms).collect());
+        for (landing, expected_rule) in [
+            (case.expected_ms, None),
+            (case.pre_fix_ms, Some(case.pre_fix_rule)),
+        ] {
+            // The first cue is the one being dragged. Other cues supply gap targets.
+            let mut rows: Vec<_> = case
+                .cues
+                .iter()
+                .map(|c| (c.start_ms, c.end_ms, "Text"))
+                .collect();
+            match case.boundary.as_str() {
+                "start" => rows[0].0 = landing,
+                "end" => rows[0].1 = landing,
+                other => panic!("Unknown boundary {other}"),
+            }
+            let (document, source) = fixture("ass", &rows);
+            assert_eq!(source.format().time_step_ms(), case.time_step_ms);
+            source.serialize(&document).unwrap();
+            let context = quality::Evaluation::from(&p).with_format(source.format());
+            let report =
+                quality::evaluate_with_scenes(&document, context, &scenes, |_, _| Ok(())).unwrap();
+            let rules: Vec<_> = report
+                .findings
+                .iter()
+                .map(|f| f.rule)
+                .filter(|r| matches!(r, Rule::SceneStart | Rule::SceneEnd | Rule::Gap))
+                .collect();
+            assert_eq!(
+                rules,
+                expected_rule.as_slice(),
+                "{} at {landing} ms",
+                case.name
+            );
+        }
+    }
+}
