@@ -565,12 +565,12 @@
               disabled={session.loading}
               onclick={() => void session.reconcile()}
               >Check saved settings</button
-            >{:else if session.dirty && session.notice.includes('draft is retained')}<button
+            >{:else if session.needsRetry}<button
               type="button"
               disabled={disabled || session.saving}
-              onclick={() => void session.flush()}>Retry save</button
+              onclick={() => void session.flush(true)}>Retry save</button
             >{/if}
-          {#if session.validation || session.error || session.uncertain}<button
+          {#if session.validation || session.error || session.uncertain || session.needsRetry}<button
               type="button"
               disabled={session.saving || importing}
               onclick={() => onclose(session.uncertain)}

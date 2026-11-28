@@ -3,9 +3,14 @@
 //! hold the returned lease through comparison, replacement and state publication.
 //! Advisory locking excludes cooperating VSF instances, not external editors.
 use crate::file_lease::FileLease;
-use std::{fs, path::Path};
+use std::{fs, path::Path, time::Duration};
 
 pub fn acquire(path: &Path) -> Result<FileLease, String> {
+    acquire_with_wait(path, Duration::ZERO)
+}
+
+/// Wait only for contention on independently opened handles, never for another IO error.
+pub fn acquire_with_wait(path: &Path, wait: Duration) -> Result<FileLease, String> {
     match fs::metadata(path) {
         Ok(metadata) if !metadata.is_file() => {
             return Err("Save destination must be a regular file".into());
@@ -27,11 +32,16 @@ pub fn acquire(path: &Path) -> Result<FileLease, String> {
         .truncate(false)
         .open(path.with_file_name(name))
         .map_err(|e| format!("Cannot lock file for saving: {e}"))?;
-    match FileLease::try_lock(file) {
+    match FileLease::try_lock_for(file, wait) {
         Ok(lease) => Ok(lease),
-        Err(std::fs::TryLockError::WouldBlock) => {
+        Err(fs::TryLockError::WouldBlock) if wait.is_zero() => {
             Err("File is being saved by another instance; retry when it finishes".into())
         }
+        Err(fs::TryLockError::WouldBlock) => Err(format!(
+            "Timed out after {} ms waiting for the writer of {}; check the saved file and retry",
+            wait.as_millis(),
+            path.display()
+        )),
         Err(error) => Err(format!("Cannot lock file for saving: {error}")),
     }
 }

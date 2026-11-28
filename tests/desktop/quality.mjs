@@ -182,7 +182,8 @@ export async function qualitySettings({
   const current = (await invoke('quality_settings')).current;
   // Advance the real accepted epoch while the real dialog retains its draft.
   await invoke('preferences_save', {
-    preferences: stored,
+    baseline: stored,
+    draft: stored,
     epoch: current.epoch,
   });
   await click('Timing and snapping');

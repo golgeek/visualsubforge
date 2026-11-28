@@ -1,5 +1,8 @@
 //! Scoped ownership of an OS advisory lock; no UI or native-media affinity.
-use std::fs::{File, TryLockError};
+use std::{
+    fs::{File, TryLockError},
+    time::{Duration, Instant},
+};
 
 pub struct FileLease(File);
 
@@ -10,8 +13,23 @@ impl FileLease {
     }
 
     pub fn try_lock(file: File) -> Result<Self, TryLockError> {
-        file.try_lock()?;
-        Ok(Self(file))
+        Self::try_lock_for(file, Duration::ZERO)
+    }
+
+    pub(super) fn try_lock_for(file: File, wait: Duration) -> Result<Self, TryLockError> {
+        let start = Instant::now();
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(Self(file)),
+                Err(TryLockError::WouldBlock) if start.elapsed() < wait => {
+                    std::thread::sleep(
+                        wait.saturating_sub(start.elapsed())
+                            .min(Duration::from_millis(10)),
+                    );
+                }
+                Err(error) => return Err(error),
+            }
+        }
     }
 }
 

@@ -74,7 +74,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         state?: Parameters<typeof updateMenu>[0];
         request?: Record<string, unknown>;
         preset?: unknown;
-        preferences?: Preferences;
+        baseline?: Preferences;
+        draft?: Preferences;
       },
     ) {
       calls.push(command);
@@ -122,9 +123,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           );
         case 'preferences_save':
           if (failSettings) throw new Error('Cannot save settings');
-          savedSettings = args.preferences!;
+          savedSettings = args.draft!;
           settingsEpoch++;
-          return settingsEpoch;
+          return {
+            epoch: settingsEpoch,
+            preferences: savedSettings,
+            previous: args.baseline!,
+          };
         case 'plugin:event|unlisten':
           return;
         case 'update_menu':

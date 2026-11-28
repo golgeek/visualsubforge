@@ -40,7 +40,7 @@ layout row outside the native video surface.
 
 The desktop service reads and atomically writes consent through the preferences
 writer. Settings and the startup notice use the same consent command. General
-preference saves preserve stored consent and layout under the writer lock. A separate bounded `update-check-v1.json` records attempts and the last
+preference saves preserve stored consent and layout under the settings lease. A separate bounded `update-check-v1.json` records attempts and the last
 dismissed version. An OS file lock shared across app processes reserves the 24-hour interval before the
 request, including failed attempts. Disk operations use blocking workers. A
 manual request cancels a previous request. The exit gate cancels in-flight work,
@@ -222,8 +222,7 @@ saved project baseline under this lock. A baseline identifies project ownership
 even when the two policies match. Project creation, restoration and successful
 publication establish that baseline. Detachment and media reset resume the latest
 defaults. A project rule change compares against the baseline for the existing
-project save prompt. Subtitle history stays independent. The Settings epoch
-serializes writers. The check epoch changes when effective rules or words change,
+project save prompt. Subtitle history stays independent. The Settings epoch rejects stale in-process submissions. The check epoch changes when effective rules or words change,
 so saving appearance or inactive defaults retains a valid report.
 The frontend and analysis workers do not own the live accepted editor.
 
@@ -750,10 +749,8 @@ snapshot. Save acknowledgments update saved preferences without replacing newer
 transient geometry or invalidating quality. Failures keep the current layout and
 report an error. The narrow `layout_save` command performs blocking persistence
 outside the UI thread and never acquires the document lock or accepts a quality
-policy. All production settings-file writes serialize read/modify/write under one
-writer mutex, preserving unrelated layout, profile and personal-word fields.
-Document preference/word operations acquire the document lock before this writer;
-layout writes acquire only the writer. Atomic publication permits concurrent reads
+policy. Layout writes acquire only the shared sibling settings lease and replace the
+layout field in the latest preferences. Atomic publication permits concurrent reads
 of either complete version. Versions 1–5 migrate in memory to version 6; the historical
 settings filename remains valid. Custom arrangements use a bounded version-1
 row schema: seven distinct panel kinds, at most two per row, finite weights
@@ -904,25 +901,43 @@ Apply under the existing locks.
 
 `SettingsSession` owns the mounted dialog draft, last confirmed preference snapshot,
 one settings Undo checkpoint and a 250ms debounce. It serializes writes, retaining
-only the newest unsent draft. Rust validates and persists the complete policy and
-returns its next epoch; accepted policy/history remain Rust-owned. Invalid raw
-controls remain mounted across sidebar changes and prevent persistence. A failed
-or missing save reply blocks automatic writes; read-only reconciliation checks the
-stored preferences and effective policy/word epoch. Only explicit Retry sends a
-new mutation. Disposal ignores late replies without claiming cancellation of an
-already dispatched Rust operation. Settings Undo changes preferences, not subtitle
-history. Closing flushes valid drafts. Users can explicitly discard an invalid
-draft. On dismissal of an uncertain save, WorkspaceDialogs invalidates the
-quality context before closing Settings. This retires cached metrics, findings
-and in-flight quality replies while Rust reads the current policy.
+only the newest unsent draft. A save sends the confirmed baseline, draft and
+process-local epoch. Rust merges appearance, shortcuts, quality and timing as
+one policy, cue metrics visibility, waveform zoom, scene scan options and
+review name independently. Unedited sections retain the latest disk value.
+An edit already present succeeds. Any other divergence in an edited section
+rejects the entire save and names the conflicts. Personal word additions and
+removals apply per language to the latest list, including Remember and Forget.
+Ignored words remain session-local. Layout, timing-repair options and update
+consent have dedicated writers.
 
-Native accelerator publication runs in the existing blocking preference operation.
-Tauri marshals menu changes to its UI thread; no filesystem work moves there.
-Lock ordering is document → shortcut runtime → settings writer; layout writes
-acquire only the writer. All accelerators are cleared before new primary global
-bindings are installed. Publication or persistence failure restores the last
-confirmed accelerator set; failed rollback reports that restart is required.
-The runtime advances only after successful persistence. Scoped and alternate
+Every writer resolves the destination and holds the persistent sibling
+`.settings-v1.json.vsf-lock` across read, validation and atomic replacement.
+Independently opened handles contend within and across processes. The OS
+lease releases on drop. Writers poll contended acquisition at 10 ms intervals
+for up to two seconds so short, overlapping writes can finish. Blocking workers
+acquire the document mutex when needed, then the settings lease, then the
+native shortcut runtime. No callback takes the document mutex under the lease.
+Tauri marshals native menu changes to its UI thread.
+
+Rust validates the merged preferences and publishes their native shortcuts,
+personal lexicon and default policy. The effective policy follows defaults
+only without a project owner. Accelerator changes roll back on persistence
+failure. The reply contains the new epoch, the merged values and the actual
+previous values when the write changed the file. Undo submits this inverse
+through the same merge. An already-applied edit produces no Undo of its own.
+
+Settings adopts the reply and carries forward edits typed during the save.
+Invalid controls retain their draft. A failure blocks further writes until
+**Check saved settings** reads disk and reconciles outstanding edits. Only
+**Retry save** resubmits them. Rust keeps one in-process receipt identified by
+the submission ID so a lost reply can recover the correct Undo checkpoint.
+Disposal ignores late replies. Dismissing an uncertain save retires cached
+quality results while Rust reads the effective policy. Subtitle history stays
+independent.
+
+All accelerators are cleared before new primary global bindings are installed.
+Failed accelerator rollback reports that restart is required. Scoped and alternate
 bindings dispatch in the webview; primary native bindings use menus, with the
 existing unconsumed Windows fallback. Text formatting/history, Escape and OS keys
 retain their owners. Ordinary cue-row focus belongs to the list shortcut mode;

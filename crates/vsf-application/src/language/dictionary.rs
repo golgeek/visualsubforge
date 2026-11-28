@@ -33,6 +33,34 @@ impl WordLists {
         }
         Ok(())
     }
+    /// Replay the editor's membership changes on the current lists. Retain the
+    /// original spelling and order of entries already supplied by another writer.
+    pub fn with_delta(mut self, baseline: &Self, draft: &Self) -> Result<Self> {
+        baseline.validate()?;
+        draft.validate()?;
+        for (latest, before, after) in [
+            (
+                &mut self.english_us,
+                &baseline.english_us,
+                &draft.english_us,
+            ),
+            (&mut self.french, &baseline.french, &draft.french),
+        ] {
+            let old: HashSet<_> = before.iter().collect();
+            let new: HashSet<_> = after.iter().collect();
+            let removed: HashSet<_> = old.difference(&new).map(|word| key(word)).collect();
+            latest.retain(|word| new.contains(word) || !removed.contains(&key(word)));
+            let mut present: HashSet<_> = latest.iter().map(|w| key(w)).collect();
+            for word in after {
+                let k = key(word);
+                if !old.contains(word) && present.insert(k) {
+                    latest.push(word.clone());
+                }
+            }
+        }
+        self.validate()?;
+        Ok(self)
+    }
     pub fn words_mut(&mut self, language: Language) -> &mut Vec<String> {
         match language {
             Language::EnglishUs => &mut self.english_us,

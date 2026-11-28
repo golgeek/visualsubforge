@@ -352,8 +352,17 @@ impl Documents {
             .timing_options
             .get_or_insert(stored))
     }
+    #[cfg(test)]
     pub(crate) fn set_timing_options(&self, value: timing_fix::Options) -> Result<()> {
+        self.save_timing_options(value, || Ok(()))
+    }
+    pub(crate) fn save_timing_options(
+        &self,
+        value: timing_fix::Options,
+        persist: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
+        persist()?;
         let previous = store.timing_options.replace(value).unwrap_or_default();
         if let Some(job) = &mut store.timing_repairs.job
             && (matches!(&job.operation,Operation::Fix(input) if input.options!=value)

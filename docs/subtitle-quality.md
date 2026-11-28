@@ -84,10 +84,13 @@ options such as snapping stay in Timing and snapping. Valid edits apply after a
 short pause. Settings edits the global defaults. Rust validates the profile and
 timing together and atomically saves them. An attached project keeps its own
 effective rules, even when those rules originally matched the defaults. Dismissing an uncertain Settings draft clears cached quality results
-until Rust reports the current policy. Undo restores the previous confirmed settings. Invalid inputs and
-failed writes retain their drafts without changing subtitle history. Stale or
-uncertain saves require Check saved settings before an explicit Retry; no mutation
-is replayed automatically. Live per-rule counts describe distinct cues in the
+until Rust reports the current policy. If two instances edit the default policy
+differently, Settings identifies the conflict and leaves the file intact.
+**Check saved settings** retains your pending edits for review. Choose **Retry
+save** to apply them against the values just read. **Undo settings change**
+reverses the sections and dictionary entries changed by your last save. A later
+edit to the same policy can also conflict during Undo. Invalid inputs and failed
+writes retain their drafts without changing subtitle history. Live per-rule counts describe distinct cues in the
 accepted report, including related cues, and are unavailable while checks are stale.
 
 With a project attached, choose **Edit project rules** on the Quality profile,

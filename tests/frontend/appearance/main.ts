@@ -40,7 +40,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
   value: {
     invoke: async (
       command: string,
-      args: { preferences?: Preferences; epoch?: number },
+      args: { baseline?: Preferences; draft?: Preferences; epoch?: number },
     ) => {
       switch (command) {
         case 'preferences_get':
@@ -59,9 +59,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'preferences_save':
           if (failure) throw new Error('Appearance save rejected');
           if (args.epoch !== epoch) throw new Error('Stale settings');
-          saved = JSON.parse(JSON.stringify(args.preferences)) as Preferences;
+          saved = JSON.parse(JSON.stringify(args.draft)) as Preferences;
           ++saves;
-          return ++epoch;
+          return {
+            epoch: ++epoch,
+            preferences: saved,
+            previous: args.baseline!,
+          };
         default:
           throw new Error('Unexpected command: ' + command);
       }
