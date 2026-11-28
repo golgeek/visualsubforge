@@ -93,8 +93,14 @@ jobs:
           clang++ -std=c++17 -Wall -Wextra -Werror -municode tests/native/windows-dll-reload-probe.cpp -o "$RUNNER_TEMP/dll-reload-probe.exe"
       - name: Install and verify resources, offline resync and DLL teardown
         run: python tests/release/windows-install.py --package "$env:RUNNER_TEMP/candidate" --installer-dir "$env:RUNNER_TEMP/candidate" --probe "$env:RUNNER_TEMP/dll-reload-probe.exe" --fixtures "$env:RUNNER_TEMP/fixtures/resync" --output "$env:RUNNER_TEMP/install-check"
-      - name: Exercise production GUI commands and ordered native shutdown
-        run: python tests/release/packaged-gui.py --executable "$env:RUNNER_TEMP/install-check/Installed Preview/visualsubforge.exe" --fixture "$env:RUNNER_TEMP/fixtures/vfr-offset.mkv" --output "$env:RUNNER_TEMP/install-check/gui" --environment "Windows Server 2022 hosted runner; pinned Scream virtual WASAPI device; renderer must be read from logs"
+      - name: Compile the GUI-subsystem console recorder and control helper
+        run: |
+          $compiler = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $source = (Resolve-Path tests/release/ConsoleRecorder.cs).Path
+          $output = Join-Path $env:RUNNER_TEMP ConsoleRecorder.exe
+          & $compiler /nologo /target:winexe /reference:System.Management.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll "/out:$output" $source
+      - name: Record console hosts and windows during installed waveform and scene analysis
+        run: python tests/release/packaged-gui.py --console-recorder "$env:RUNNER_TEMP/ConsoleRecorder.exe" --executable "$env:RUNNER_TEMP/install-check/Installed Preview/visualsubforge.exe" --fixture "$env:RUNNER_TEMP/fixtures/vfr-offset.mkv" --output "$env:RUNNER_TEMP/install-check/gui" --environment "Windows Server 2022 hosted runner; pinned Scream virtual WASAPI device; renderer must be read from logs"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         if: inputs.reference_run != ''
         with:

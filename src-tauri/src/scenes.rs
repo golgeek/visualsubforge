@@ -156,13 +156,13 @@ impl Job {
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneView {
-    mode: Option<Mode>,
+    pub(crate) mode: Option<Mode>,
     scanning: Option<Mode>,
     #[serde(with = "crate::ipc_number")]
     #[specta(type = crate::ipc_number::SafeU64)]
     generation: u64,
-    running: bool,
-    error: Option<String>,
+    pub(crate) running: bool,
+    pub(crate) error: Option<String>,
     #[serde(serialize_with = "crate::ipc_number::serialize_usize")]
     #[specta(type = crate::ipc_number::SafeU64)]
     total: usize,
@@ -176,7 +176,7 @@ pub struct SceneView {
     #[serde(with = "crate::ipc_number::finite")]
     #[specta(type = crate::ipc_number::finite::FiniteF64)]
     progress: f64,
-    partial: bool,
+    pub(crate) partial: bool,
     note: Option<String>,
 }
 #[derive(Clone, Serialize, Deserialize, specta::Type)]

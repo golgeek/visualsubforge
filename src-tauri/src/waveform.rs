@@ -121,8 +121,8 @@ pub struct WaveformView {
     #[serde(with = "crate::ipc_number")]
     #[specta(type = crate::ipc_number::SafeU64)]
     generation: u64,
-    running: bool,
-    error: Option<String>,
+    pub(crate) running: bool,
+    pub(crate) error: Option<String>,
     #[serde(with = "crate::ipc_number::finite")]
     #[specta(type = crate::ipc_number::finite::FiniteF64)]
     duration_seconds: f64,
@@ -138,7 +138,7 @@ pub struct WaveformView {
     seconds_per_peak: f64,
     #[serde(serialize_with = "crate::ipc_number::finite::serialize_peaks")]
     #[specta(type = Vec<[crate::ipc_number::finite::FiniteF64; 2]>)]
-    peaks: Vec<[f32; 2]>,
+    pub(crate) peaks: Vec<[f32; 2]>,
 }
 impl Waveforms {
     /// Called on a blocking worker before process exit, so FFmpeg children are

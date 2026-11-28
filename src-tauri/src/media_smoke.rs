@@ -5,7 +5,16 @@ use tauri::Manager;
 
 pub fn start(app: tauri::AppHandle, path: String) {
     tauri::async_runtime::spawn_blocking(move || {
-        let result = run(&app.state::<Media>(), &path);
+        let result = run(&app.state::<Media>(), &path).and_then(|()| {
+            if std::env::var("VSF_ANALYSIS_SMOKE").as_deref() == Ok("1") {
+                tauri::async_runtime::block_on(async {
+                    tokio::time::timeout(Duration::from_secs(45), analysis(&app, &path))
+                        .await
+                        .map_err(|_| "Timed out waiting for packaged analysis")?
+                })?;
+            }
+            Ok(())
+        });
         let success = result.is_ok();
         match result {
             Ok(()) => eprintln!(
@@ -15,6 +24,50 @@ pub fn start(app: tauri::AppHandle, path: String) {
         }
         crate::diagnostic_exit(&app, success);
     });
+}
+// The playback smoke leaves its recovered fixture selected. Use the desktop
+// commands so admission, bundled-tool discovery and result publication all run.
+async fn analysis(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
+    use crate::{scenes, waveform};
+    let session = app.state::<Media>().current_session().try_into()?;
+    let start = 0.0.try_into()?;
+    let end = 1.0.try_into()?;
+    let wave = waveform::waveform_start(app.clone(), path.into(), 0, session).await?;
+    loop {
+        let view = waveform::waveform_view(app.state(), wave, start, end, 100).await?;
+        if let Some(error) = view.error {
+            return Err(error);
+        }
+        if !view.running {
+            require(!view.peaks.is_empty(), "Waveform returned no fixture peaks")?;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let scan = scenes::scenes_start(
+        app.clone(),
+        path.into(),
+        session,
+        scenes::Mode::Visual,
+        None,
+    )
+    .await?;
+    loop {
+        let view = scenes::scenes_view(app.state(), scan, start, end, start).await?;
+        if let Some(error) = view.error {
+            return Err(error);
+        }
+        if !view.running {
+            require(
+                view.mode == Some(scenes::Mode::Visual) && !view.partial,
+                "Scene scan did not finish",
+            )?;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    eprintln!("VSF ANALYSIS SMOKE: PASS");
+    Ok(())
 }
 pub(super) fn wait(media: &Media, predicate: impl Fn(&Status) -> bool) -> Result<Status, String> {
     let start = Instant::now();
