@@ -46,6 +46,23 @@ pub struct Source {
     crlf: bool,
     bom: bool,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineEnding {
+    Lf,
+    Crlf,
+}
+
+impl Source {
+    /// Renumber all cues and omit the BOM, independently of any imported source.
+    pub fn canonical(ending: LineEnding) -> Self {
+        Self {
+            labels: Vec::new(),
+            crlf: ending == LineEnding::Crlf,
+            bom: false,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Parsed {
     pub document: Document,

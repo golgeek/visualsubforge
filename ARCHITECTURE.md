@@ -88,6 +88,12 @@ accepts an injected executor; it does not depend on the JavaScript engine crate.
 Optional schema derives support desktop bindings without pulling Tauri into
 shared operations. Actual build dependencies are declared in each `Cargo.toml`.
 
+The pure `vsf-application::cue_transfer` module owns bounded SRT text transfer,
+stable chronological ordering, group shifts, paste planning and combine for
+desktop and CLI callers. It delegates SRT syntax and writing to `subtitle-formats`
+and performs no clipboard or file IO. The editor allocates identities and owns
+history when a caller applies the replacement plan.
+
 These boundaries are partly logical. Desktop document-session coordination still
 lives in `src-tauri/src/document.rs` and its submodules, alongside IPC projections.
 `App.svelte` is the workspace composition root: it constructs sessions, wires
