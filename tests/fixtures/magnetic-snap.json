@@ -1,0 +1,94 @@
+[
+  {
+    "name": "start after a cut",
+    "cues": [
+      {
+        "startMs": 1800,
+        "endMs": 4000
+      }
+    ],
+    "cutsMs": [2003],
+    "settings": {
+      "cueGapMs": 80,
+      "sceneBeforeMs": 130,
+      "sceneAfterMs": 130
+    },
+    "timeStepMs": 10,
+    "boundary": "start",
+    "pointerMs": 2133,
+    "expectedMs": 2140,
+    "preFixMs": 2130,
+    "preFixRule": "scene_start"
+  },
+  {
+    "name": "end before a cut",
+    "cues": [
+      {
+        "startMs": 3000,
+        "endMs": 4900
+      }
+    ],
+    "cutsMs": [5007],
+    "settings": {
+      "cueGapMs": 80,
+      "sceneBeforeMs": 130,
+      "sceneAfterMs": 130
+    },
+    "timeStepMs": 10,
+    "boundary": "end",
+    "pointerMs": 4877,
+    "expectedMs": 4870,
+    "preFixMs": 4880,
+    "preFixRule": "scene_end"
+  },
+  {
+    "name": "start after a cue",
+    "cues": [
+      {
+        "startMs": 1200,
+        "endMs": 2500
+      },
+      {
+        "startMs": 0,
+        "endMs": 1000
+      }
+    ],
+    "cutsMs": [],
+    "settings": {
+      "cueGapMs": 84,
+      "sceneBeforeMs": 130,
+      "sceneAfterMs": 130
+    },
+    "timeStepMs": 10,
+    "boundary": "start",
+    "pointerMs": 1084,
+    "expectedMs": 1090,
+    "preFixMs": 1080,
+    "preFixRule": "gap"
+  },
+  {
+    "name": "end before a cue",
+    "cues": [
+      {
+        "startMs": 1000,
+        "endMs": 2700
+      },
+      {
+        "startMs": 3000,
+        "endMs": 4500
+      }
+    ],
+    "cutsMs": [],
+    "settings": {
+      "cueGapMs": 85,
+      "sceneBeforeMs": 130,
+      "sceneAfterMs": 130
+    },
+    "timeStepMs": 10,
+    "boundary": "end",
+    "pointerMs": 2915,
+    "expectedMs": 2910,
+    "preFixMs": 2920,
+    "preFixRule": "gap"
+  }
+]

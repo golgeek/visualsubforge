@@ -165,9 +165,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             scanning: null,
             running: false,
             error: null,
-            total: 1,
+            total: project.scenes!.cuts.length,
             truncated: false,
-            cuts: [4.5],
+            cuts: project.scenes!.cuts,
             previous: 1,
             next: 20,
           };
@@ -198,14 +198,27 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             doc = {
               ...doc,
               loaded: true,
-              path: '/captions.srt',
-              generation: 1,
+              path: action.path,
+              format: action.path.endsWith('.ass')
+                ? { name: 'ass', timeStepMs: 10, styles: [], scriptInfo: [] }
+                : { name: 'srt', timeStepMs: 1, styles: [], scriptInfo: [] },
+              generation: doc.generation + 1,
               cues: [
                 { id: 1, startMs: 1000, endMs: 2000, text: 'Previous' },
                 { id: 2, startMs: 3000, endMs: 4000, text: 'Edited' },
                 { id: 3, startMs: 5000, endMs: 6000, text: 'Next' },
               ],
             };
+          if (action.kind === 'create') {
+            edits.push(action);
+            doc.cues.push({
+              id: 4,
+              startMs: action.startMs,
+              endMs: action.endMs,
+              text: action.text,
+            });
+            doc.revision++;
+          }
           if (action.kind === 'edit') {
             edits.push(action);
             doc.cues = doc.cues.map((c) =>
@@ -546,8 +559,50 @@ async function run() {
         .cueGapMs === 200,
       'Failed import preserves policy and project save retains settings',
     );
+    failOpen = false;
+    project.subtitlePath = '/captions.ass';
+    project.scenes!.cuts = [7.007, 8.003];
+    menuAction('openProject');
+    await until(
+      () =>
+        doc.path === '/captions.ass' &&
+        !!menuState?.enabled.includes('settings') &&
+        !!host.textContent?.includes('Project restored'),
+    );
+    host.querySelectorAll<HTMLButtonElement>('.cue-row')[1]!.click();
+    await until(
+      () =>
+        !!host
+          .querySelector('.cue-row.selected')
+          ?.textContent?.includes('Edited'),
+    );
+    await drag('end', 6877);
+    assert(
+      doc.cues[1]!.endMs === 6870,
+      'ASS edge drag commits the grid tick outside the scene buffer',
+    );
+
+    pointer(canvas, 'pointerdown', at(8133));
+    pointer(canvas, 'pointermove', at(9000));
+    await tick();
+    const guide = canvas.getAttribute('aria-describedby');
+    const hint = guide && document.getElementById(guide)?.textContent;
+    pointer(canvas, 'pointerup', at(9000));
+    await tick();
+    const rangeShown = host.textContent?.includes('Range 8.140–9.000 s');
+    menuAction('createCue');
+    await until(() => edits.at(-1)?.kind === 'create');
+    const created = edits.at(-1)!;
+    assert(
+      hint === 'Snapped to 137 ms after scene change' &&
+        rangeShown === true &&
+        created.kind === 'create' &&
+        created.startMs === 8140 &&
+        created.endMs === 9000,
+      'ASS range guide, selected range and Create cue agree on the grid landing',
+    );
     document.querySelector('#result')!.textContent =
-      'PASS: all 15 magnetic timing checks';
+      'PASS: all 17 magnetic timing checks';
   } catch (e) {
     document.querySelector('#result')!.textContent = 'FAIL: ' + String(e);
   } finally {
