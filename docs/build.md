@@ -139,8 +139,19 @@ remove the affected cache directory to rebuild a damaged cache.
 
 One build per platform is admitted at a time, including separate Make processes.
 Failed stages keep their logs and are moved aside on retry. Failed packaging
-leaves the last completed app intact. A successful replacement retains the previous
-package next to it as `package.previous-*` and removes older backups. A locked backup is reported and cleanup is retried on the next successful package build. After a forced kill, check that all build
+leaves the last completed app intact. After a successful replacement, the build retains the previous
+package in `target/native/<platform>/<profile>/.package.backups/previous-<pid>`.
+macOS and Windows installs use the same layout in the chosen install directory,
+under `.VisualSubForge.app.backups/` and `.VisualSubForge.backups/` respectively.
+The publisher marks the backup directory with a regular file named
+`.visualsubforge-publisher`. It refuses to use an unmarked directory or a symlink.
+Backup names gain a `-1` suffix on collision and never end in `.app`.
+
+The next successful publish retries cleanup of any older, locked backups it reported.
+Older publishers left sibling directories such as `package.previous-*` or
+`VisualSubForge.app.previous-*`. Their ownership is unknown. The publisher leaves
+them in place in both build and install directories. You can remove them by hand
+after checking their contents. After a forced kill, check that all build
 processes stopped before removing `target/native/<platform>/build.lock`.
 
 `make build JOBS=3` limits native compilation parallelism (1–16 jobs). `make -j` does not run
