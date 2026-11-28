@@ -198,3 +198,21 @@ fn cue_budget_counts_blocks_independently_of_labels() {
     input.push_str(BLOCK);
     assert!(read_srt_text(&input).unwrap_err().contains("100,000"));
 }
+
+#[test]
+fn paste_budget_counts_existing_and_incoming_without_mutating_the_destination() {
+    let destination = read_srt_text(BLOCK).unwrap();
+    let before = destination.clone();
+    let incoming = vec![destination.cues()[0].clone(); 100_000];
+    let subtitle_core::Edit::ReplaceCues { cues } =
+        paste_plan(&destination, &incoming[..99_999]).unwrap()
+    else {
+        panic!("expected one replacement edit");
+    };
+    assert_eq!(cues.len(), 100_000);
+    assert_eq!(
+        paste_plan(&destination, &incoming).err().as_deref(),
+        Some("Combined transfer exceeds 100,000 cues")
+    );
+    assert_eq!(destination, before);
+}

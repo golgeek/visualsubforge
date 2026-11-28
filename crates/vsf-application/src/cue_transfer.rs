@@ -126,6 +126,9 @@ pub fn paste_plan(destination: &Document, incoming: &[Cue]) -> Result<Edit> {
     if incoming.is_empty() {
         return Err("Cannot paste an empty cue group".into());
     }
+    if existing.len().saturating_add(incoming.len()) > MAX_CUES {
+        return Err("Combined transfer exceeds 100,000 cues".into());
+    }
     let all = existing.iter().chain(incoming);
     if all.clone().any(|cue| cue.metadata().is_some()) {
         return Err("SRT paste cannot carry event metadata".into());
