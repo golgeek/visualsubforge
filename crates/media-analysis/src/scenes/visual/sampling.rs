@@ -1,6 +1,7 @@
 //! Bounded frame sampling through sequential FFmpeg passes. Timestamps and
 //! pixels are paired before normalization; neither FPS nor frame indexes set time.
 use super::{Anchor, PIXELS};
+use crate::tool_command::ToolLaunch;
 use crate::{
     Cancellation, Error, Result, Tools, process,
     scenes::{Source, inspect},
@@ -8,7 +9,6 @@ use crate::{
 use std::{
     io::Write,
     path::Path,
-    process::Command,
     time::{Duration, Instant},
 };
 
@@ -247,7 +247,7 @@ fn read_samples(
     let metadata_file = prepare(metadata_suffix)?;
     let images_file = prepare(images_suffix)?;
     let command = |suffix: &str, file: &Option<tempfile::NamedTempFile>, raw: bool| {
-        let mut command = Command::new(&tools.ffmpeg);
+        let mut command = ToolLaunch::Normal.command(&tools.ffmpeg);
         command.args(["-v", "error", "-nostdin", "-threads", "2", "-copyts"]);
         if matches!(start, DecodeStart::NearEnd) && source.duration > 5. {
             command.args(["-sseof", "-5"]);

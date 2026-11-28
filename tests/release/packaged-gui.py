@@ -22,7 +22,14 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--environment', required=True, help='Describe the actual runner/display/audio setup')
     parser.add_argument('--library-audit', action='store_true', help='Check the Linux GUI loader trace and mappings')
+    parser.add_argument('--console-recorder', type=Path, help='Windows event recorder for installed analysis')
     args = parser.parse_args()
+    recorder = None
+    if args.console_recorder:
+        if os.name != 'nt':
+            parser.error('--console-recorder requires Windows')
+        from windows_console import Recorder, DETACHED_PROCESS
+        recorder = Recorder(args.console_recorder.resolve(strict=True), args.output.resolve())
     executable = args.executable.resolve(strict=True)
     fixture = args.fixture.resolve(strict=True)
     args.output.mkdir(parents=True, exist_ok=False)
@@ -43,9 +50,14 @@ def main():
                    LD_DEBUG_OUTPUT=str(Path(trace.name) / 'loader'))
     process, mapped = None, set()
     try:
+        if recorder:
+            recorder.start(executable.with_name('ffprobe.exe'))
+            env['VSF_ANALYSIS_SMOKE'] = '1'
         with (args.output / 'stdout.log').open('wb') as stdout, (args.output / 'stderr.log').open('wb') as stderr:
             process = subprocess.Popen([executable], cwd=args.output, env=env, stdout=stdout, stderr=stderr,
-                                       start_new_session=os.name != 'nt')
+                                       start_new_session=os.name != 'nt', creationflags=DETACHED_PROCESS if recorder else 0)
+            if recorder:
+                recorder.observe_gui(process.pid)
             deadline = time.monotonic() + 90
             while process.poll() is None:
                 if time.monotonic() > deadline:
@@ -67,6 +79,8 @@ def main():
                 audit(lines, mapped, executable.parent.parent / 'lib', args.output / 'library-bindings.json')
         if process.returncode != 0 or 'VSF GPU SMOKE: PASS' not in log or 'VSF GPU SMOKE: FAIL' in log:
             raise ValueError(f'Packaged native smoke failed (exit {process.returncode}); inspect stderr.log')
+        if recorder and 'VSF ANALYSIS SMOKE: PASS' not in log:
+            raise ValueError('Missing waveform and scene analysis completion')
         if hashlib.sha256(fixture.read_bytes()).hexdigest() != evidence['fixture_sha256']:
             raise ValueError('Native smoke changed its input fixture')
         if sys.platform.startswith('linux'):
@@ -87,6 +101,8 @@ def main():
         if trace:
             trace.cleanup()
         (args.output / 'packaged-gui-check.json').write_text(json.dumps(evidence, indent=2) + '\n')
+        if recorder:
+            recorder.finish()
 
 
 if __name__ == '__main__':

@@ -6,6 +6,10 @@ static SCRIPT_LIFECYCLE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(unix)]
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Uses kill -0 to check that the test child was reaped"
+)]
 fn cancellation_and_timeout_reap_the_extraction_child_without_a_result() {
     use media_analysis::{Cancellation, Error, Tools, subtitle_tracks};
     use std::{
