@@ -101,8 +101,9 @@ budgets; generating a fixture does not satisfy them.
 
 The analysis CLI produces one resolution; the desktop separately caches a peak pyramid for display. It downmixes to mono (opposite-phase channels can cancel), and resamples to 8 kHz; peaks are for timing inspection, not mastering measurements. Explicit container origins must be finite. A single-stream PCM WAV with an absent container start requires a separate bounded first-packet probe proving PTS zero for that stream. Other unknown origins remain refused; BWF recording metadata does not replace playback timestamps.
 
-The resampler trims audio before project time zero. Tests cover positive start offsets and
-single-stream PCM WAV/BWF origins. The NUT fixtures use 100 packets of 160 mono
+The resampler trims audio before project time zero and fills positive start offsets
+with silence. Tests cover positive start offsets and single-stream PCM WAV/BWF
+origins. The NUT fixtures use 100 packets of 160 mono
 PCM samples each. The `setts` bitstream filter shifts packet timestamps on an
 exact 1/8000-second clock. The generator probes every packet PTS and size, and
 checks the concatenated payload against the original samples by SHA-256.
