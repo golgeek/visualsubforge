@@ -957,6 +957,11 @@ accepted cue issue severities come from `QualitySession`. Gap colors and cut
 warnings describe the effective profile, without adding a frontend quality
 report or changing accepted timing. `snapBoundary` returns the reference for its
 selected legal endpoint; captured original cue indices supply descriptive labels.
+TimingGesture captures a nonreactive, format-grid index when an enabled edge drag
+begins. Waveform captures a range index at pointerdown, deferring it for a potential
+edge transfer. Each index folds the captured cue gaps and scene windows into two
+sorted lists of legal landings. Both ends of a range share its index. Release,
+cancellation or disposal drops the gesture capture; Alt bypasses lookup for that move.
 Waveform coalesces invalidations into one animation frame. A component-local
 canvas retains cue fills, issue stripes, clipped labels, ruler and waveform.
 A second raster adds the range, buffers and timing marks in their original

@@ -15,7 +15,9 @@ import {
   type CueBoundary,
 } from './cue-timing';
 import {
+  buildSnapIndex,
   snapBoundary,
+  type SnapIndex,
   snapGuide,
   type SnapGuide,
   type TimingSettings,
@@ -24,7 +26,7 @@ import {
   planCueOperation,
   type CueOperationPlan,
 } from '../cues/cue-operations';
-import type { Cue, DocumentAction } from '../client';
+import type { DocumentAction } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
 import type { MediaSession } from '../media/media-session.svelte';
 import type { TimelineView } from '../timeline/timeline-view.svelte';
@@ -57,9 +59,8 @@ export class TimingGesture {
   private alive = true;
   private pressedAt = 0;
   private magnets: {
-    cues: Cue[];
-    cuts: number[];
-    settings: TimingSettings;
+    index: SnapIndex | null;
+    distancePx: number;
     cueNumbers: ReadonlyMap<number, number>;
   } | null = null;
   private rangeBefore: [number, number] | null = null;
@@ -164,14 +165,24 @@ export class TimingGesture {
         this.subtitles.dirty,
       );
       this.rangeBefore = this.timeline.range;
+      const settings = this.effects.settings();
       this.magnets = {
-        cues: this.subtitles.snapshot.cues,
-        cuts: [...this.effects.cuts()],
-        settings: { ...this.effects.settings() },
+        index: buildSnapIndex(
+          this.subtitles.snapshot.cues,
+          this.effects.cuts(),
+          settings,
+          this.edit.original.id,
+          this.edit.timeStepMs,
+        ),
+        distancePx: settings.snapDistancePx,
         // Immutable index captured with the gesture, not a reactive collection.
         // eslint-disable-next-line svelte/prefer-svelte-reactivity
         cueNumbers: new Map(
-          this.subtitles.snapshot.cues.map((cue, index) => [cue.id, index + 1]),
+          settings.enabled && settings.snapCues
+            ? this.subtitles.snapshot.cues.map(
+                (cue, index) => [cue.id, index + 1] as const,
+              )
+            : [],
         ),
       };
       this.active = true;
@@ -192,20 +203,15 @@ export class TimingGesture {
   ) {
     if (this.alive && this.edit && this.magnets) {
       const result = snapBoundary(
+        this.magnets.index,
         milliseconds,
         boundary,
         boundary === 'start'
           ? this.edit.preview.endMs
           : this.edit.preview.startMs,
-        this.edit.original.id,
-        this.magnets.cues,
-        this.magnets.cuts,
-        this.magnets.settings,
-        (pointer?.millisecondsPerPixel ?? 0) *
-          this.magnets.settings.snapDistancePx,
+        (pointer?.millisecondsPerPixel ?? 0) * this.magnets.distancePx,
         Math.floor(this.timeline.duration * 1000),
         !pointer || pointer.bypass,
-        this.edit.timeStepMs,
       );
       this.snap = snapGuide(result, this.magnets.cueNumbers);
       this.snapHint = this.snap ? `Snapped to ${this.snap.label}` : '';

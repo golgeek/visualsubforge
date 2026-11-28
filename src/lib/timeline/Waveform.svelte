@@ -1,7 +1,9 @@
 <script lang="ts">
   import {
     defaultTiming,
+    buildSnapIndex,
     snapBoundary,
+    type SnapIndex,
     snapGuide,
     type SnapGuide,
     type TimingSettings,
@@ -107,9 +109,8 @@
   let gesture = $state.raw<{
     pointer: number;
     cues: Cue[];
-    cuts: number[];
-    timing: TimingSettings;
-    timeStepMs: number;
+    rangeIndex: () => SnapIndex | null;
+    distancePx: number;
     anchorX: number;
     cueId: number | null;
     edge: { cue: Cue; boundary: 'start' | 'end' } | null;
@@ -652,20 +653,31 @@
     };
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(e.pointerId);
+    const hit = onedge ? edgeAt(locate(e), mapping, cues) : null;
+    // An edge drag transfers to TimingGesture, which excludes the selected cue.
+    // Only a release without an intervening move can turn that hit into a range.
+    const captureRange = buildSnapIndex.bind(
+      null,
+      cues,
+      [...sceneCuts],
+      { ...timing },
+      null,
+      timeStepMs,
+    );
+    const index = hit ? null : captureRange();
     gesture = {
       ...mapping,
       pointer: e.pointerId,
       cues,
-      cuts: [...sceneCuts],
-      timing: { ...timing },
-      timeStepMs,
+      rangeIndex: hit ? captureRange : () => index,
+      distancePx: timing.snapDistancePx,
       anchor: time(e, mapping),
       anchorX: e.clientX,
       cueId:
         e.clientY - rect.top >= 20
           ? (cueAt(cues, selected, time(e, mapping))?.id ?? null)
           : null,
-      edge: onedge ? edgeAt(locate(e), mapping, cues) : null,
+      edge: hit,
       preview: null,
       guides: [],
     };
@@ -681,32 +693,25 @@
       mapping.duration,
     );
     const tolerance =
-      ((mapping.span * 1000) / mapping.width) * mapping.timing.snapDistancePx;
+      ((mapping.span * 1000) / mapping.width) * mapping.distancePx;
+    const index = mapping.rangeIndex();
     const first = snapBoundary(
+      index,
       Math.round(raw[0] * 1000),
       'start',
       Math.round(raw[1] * 1000),
-      null,
-      mapping.cues,
-      mapping.cuts,
-      mapping.timing,
       tolerance,
       Math.floor(mapping.duration * 1000),
       e.altKey,
-      mapping.timeStepMs,
     );
     const last = snapBoundary(
+      index,
       Math.round(raw[1] * 1000),
       'end',
       first.milliseconds,
-      null,
-      mapping.cues,
-      mapping.cuts,
-      mapping.timing,
       tolerance,
       Math.floor(mapping.duration * 1000),
       e.altKey,
-      mapping.timeStepMs,
     );
     mapping.guides = [
       snapGuide(first, cueNumbers),
