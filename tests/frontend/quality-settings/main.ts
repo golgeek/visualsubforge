@@ -11,7 +11,7 @@ import {
   type QualitySettingsData,
 } from '../../../src/lib/client';
 import { builtinQualityProfiles } from '../../../src/lib/generated/quality-defaults';
-const host = document.querySelector('#test')!;
+const host = document.querySelector<HTMLElement>('#test')!;
 const initial = structuredClone(defaultPreferences);
 const input = structuredClone(initial);
 let current = structuredClone(initial);
@@ -200,6 +200,10 @@ async function run() {
   check(
     selected() === 'sw3-uk-vo-subset' && field('Between cues').value === '160',
     'Settings loads the accepted default policy',
+  );
+  check(
+    host.innerText.includes('Used for new media and new projects.'),
+    'Default rules name their destination without a project',
   );
   check(
     host.textContent!.includes('Partial coverage'),
@@ -568,6 +572,12 @@ async function run() {
   );
   await page('Quality profile');
   await until(() => !button('Edit project rules').disabled);
+  check(
+    button('Edit project rules')
+      .closest('section')
+      ?.innerText.includes('The attached project uses its own rules.'),
+    'Default rules explain the attached project beside its edit action',
+  );
   button('Edit project rules').click();
   await until(
     () =>

@@ -347,11 +347,14 @@
           <section>
             <h3>Default rules</h3>
             {#if session.projectOwned}
+              <p>The attached project uses its own rules.</p>
               <button
                 type="button"
                 disabled={disabled || session.uncertain || session.saving}
                 onclick={editProject}>Edit project rules</button
               >
+            {:else}
+              <p>Used for new media and new projects.</p>
             {/if}
           </section>
         {/if}
