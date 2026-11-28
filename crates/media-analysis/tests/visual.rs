@@ -141,6 +141,10 @@ fn final_frame_uses_decoded_pts_including_the_container_origin() {
 
 #[test]
 #[ignore = "requires FFmpeg"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Generates a fixture independently of the media tool under test"
+)]
 fn final_frame_handles_short_video_and_does_not_guess_from_a_longer_audio_track() {
     let directory = tempfile::tempdir().unwrap();
     let tools = tools();

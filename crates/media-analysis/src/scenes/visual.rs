@@ -4,10 +4,10 @@
 //! the other retains only 16x16 grayscale images. No full-resolution frame is
 //! retained or published. The paired count is checked before returning results.
 use super::{Detail, cut_filter, detect_with_threads, inspect};
+use crate::tool_command::ToolLaunch;
 use crate::{Cancellation, Error, Result, Tools, process};
 use std::{
     path::Path,
-    process::Command,
     time::{Duration, Instant},
 };
 
@@ -43,7 +43,7 @@ pub fn extract(
     if cuts.seconds.len() > MAX_ANCHORS {
         return Err(Error::Message("Visual anchor count exceeds 20,000".into()));
     }
-    let mut command = Command::new(&tools.ffmpeg);
+    let mut command = ToolLaunch::Normal.command(&tools.ffmpeg);
     command
         .args(["-v", "error", "-nostdin", "-threads", "2", "-copyts", "-i"])
         .arg(&source.path)

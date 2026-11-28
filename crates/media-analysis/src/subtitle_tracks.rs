@@ -1,11 +1,11 @@
 //! Bounded embedded-text extraction. Blocking; callers supply worker ownership.
 //! FFmpeg rebases packet timestamps to container start (project time zero).
 //! Do not add -copyts: ASS header comments are not packets and must not shift.
+use crate::tool_command::ToolLaunch;
 use crate::{Cancellation, Error, Result, Tools, process};
 use serde::{Deserialize, Serialize};
 use std::{
     path::Path,
-    process::Command,
     time::{Duration, Instant},
 };
 
@@ -146,7 +146,7 @@ pub fn list(
     if !path.is_file() {
         return Err(Error::Message("Video must be a regular file".into()));
     }
-    let mut command = Command::new(&tools.ffprobe);
+    let mut command = ToolLaunch::Normal.command(&tools.ffprobe);
     command.args(["-v", "error", "-show_entries", "stream=index,codec_type,codec_name:stream_tags=language,title,filename,mimetype:stream_disposition=default,forced,hearing_impaired", "-of", "json"]).arg(path);
     parse_listing(&process::run(command, cancel, timeout, |r| {
         process::limited(r, 1024 * 1024)
@@ -180,7 +180,7 @@ pub fn extract(
         Some(format) => format,
         None => return Err(Error::Message("Unsupported subtitle track".into())),
     };
-    let mut command = Command::new(&tools.ffmpeg);
+    let mut command = ToolLaunch::Normal.command(&tools.ffmpeg);
     command
         .args(["-v", "error", "-nostdin", "-i"])
         .arg(path)
@@ -241,7 +241,7 @@ pub fn extract_font(
             "Selected stream is not a supported font attachment".into(),
         ));
     }
-    let mut command = Command::new(&tools.ffmpeg);
+    let mut command = ToolLaunch::Normal.command(&tools.ffmpeg);
     command
         .args([
             "-v",

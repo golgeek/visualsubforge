@@ -3,12 +3,12 @@
 mod quick;
 pub mod visual;
 
+use crate::tool_command::ToolLaunch;
 use crate::{Cancellation, Error, Result, Tools, process};
 use serde::{Deserialize, Serialize};
 use std::{
     io::{BufRead, BufReader, Read},
     path::{Path, PathBuf},
-    process::Command,
     time::{Duration, Instant},
 };
 
@@ -89,7 +89,7 @@ fn detect_with_threads(
         origin,
         ..
     } = inspect(tools, path, cancellation, timeout)?;
-    let mut decode = Command::new(&tools.ffmpeg);
+    let mut decode = ToolLaunch::Normal.command(&tools.ffmpeg);
     let threads = threads.to_string();
     decode
         .args([
@@ -180,42 +180,6 @@ fn scan_budget(available: usize) -> ScanBudget {
     }
 }
 
-#[cfg(unix)]
-fn unix_scan_command(tool: &Path, nice: &Path, available: &std::sync::OnceLock<bool>) -> Command {
-    use std::os::unix::fs::PermissionsExt;
-
-    if !available.get_or_init(|| {
-        nice.metadata()
-            .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
-    }) {
-        return Command::new(tool);
-    }
-
-    let mut command = Command::new(nice);
-    command.args(["-n", "5"]).arg(tool);
-    command
-}
-
-/// Lower only the scan subprocess's scheduling priority. On Unix nice execs
-/// the tool in place, so the supervisor still kills and reaps the decoder PID.
-fn scan_command(tool: &Path) -> Command {
-    #[cfg(unix)]
-    {
-        static NICE_AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        unix_scan_command(tool, Path::new("/usr/bin/nice"), &NICE_AVAILABLE)
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x4000;
-        let mut command = Command::new(tool);
-        command.creation_flags(BELOW_NORMAL_PRIORITY_CLASS);
-        command
-    }
-    #[cfg(not(any(unix, windows)))]
-    Command::new(tool)
-}
-
 /// Quick, image-verified non-key I pictures followed by a gentle whole-video
 /// scan. Neither absence nor presence of I candidates establishes coverage.
 /// Callbacks run on analysis/pipe-reader workers, never on the UI thread.
@@ -280,7 +244,7 @@ fn scan_with_budget(
         cuts: cuts.clone(),
         note: note.clone(),
     });
-    let mut command = scan_command(&tools.ffmpeg);
+    let mut command = ToolLaunch::SceneScan.command(&tools.ffmpeg);
     command
         .args([
             "-v",
@@ -422,7 +386,7 @@ fn inspect(
     if !path.is_file() {
         return Err(Error::Message("Media must be a local file".into()));
     }
-    let mut probe = Command::new(&tools.ffprobe);
+    let mut probe = ToolLaunch::Normal.command(&tools.ffprobe);
     // Uppercase V excludes cover art / attached pictures.
     probe
         .args([
@@ -476,7 +440,7 @@ pub fn keyframes(
         origin,
         ..
     } = inspect(tools, path, cancellation, timeout)?;
-    let mut command = Command::new(&tools.ffprobe);
+    let mut command = ToolLaunch::Normal.command(&tools.ffprobe);
     command
         .args([
             "-v",
@@ -595,34 +559,6 @@ mod tests {
                 }
             );
         }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn scan_launch_checks_the_optional_nice_program_once() {
-        use std::os::unix::fs::PermissionsExt;
-        use std::sync::OnceLock;
-
-        let dir = tempfile::tempdir().unwrap();
-        let nice = dir.path().join("nice");
-        let tool = Path::new("ffmpeg");
-        let available = OnceLock::new();
-        let direct = unix_scan_command(tool, &nice, &available);
-        assert_eq!(direct.get_program(), tool);
-        assert_eq!(direct.get_args().count(), 0);
-
-        std::fs::write(&nice, "#!/bin/sh\n").unwrap();
-        std::fs::set_permissions(&nice, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(
-            unix_scan_command(tool, &nice, &available).get_program(),
-            tool
-        );
-        let lowered = unix_scan_command(tool, &nice, &OnceLock::new());
-        assert_eq!(lowered.get_program(), nice);
-        assert_eq!(
-            lowered.get_args().collect::<Vec<_>>(),
-            ["-n", "5", "ffmpeg"]
-        );
     }
 
     #[test]

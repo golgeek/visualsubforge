@@ -4,6 +4,7 @@ pub mod alignment;
 mod process;
 pub mod scenes;
 pub mod subtitle_tracks;
+mod tool_command;
 pub mod tools;
 
 use serde::{Deserialize, Serialize};
@@ -11,13 +12,13 @@ use std::{
     fmt,
     io::{BufReader, Read},
     path::{Path, PathBuf},
-    process::Command,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
+use tool_command::ToolLaunch;
 
 pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug)]
@@ -181,7 +182,7 @@ pub fn analyze(
         return Err(Error::Message("Media must be a local file".into()));
     }
     let start = std::time::Instant::now();
-    let mut probe = Command::new(&tools.ffprobe);
+    let mut probe = ToolLaunch::Normal.command(&tools.ffprobe);
     probe.args([
         "-v",
         "error",
@@ -208,7 +209,7 @@ pub fn analyze(
             // WAV can omit format.start_time. Verify demuxed sample zero rather
             // than guessing an origin for every format with missing metadata.
             // One packet and the original job deadline bound this extra probe.
-            let mut packet = Command::new(&tools.ffprobe);
+            let mut packet = ToolLaunch::Normal.command(&tools.ffprobe);
             packet.args([
                 "-v",
                 "error",
@@ -229,7 +230,7 @@ pub fn analyze(
             verified_wav_sample_zero(&bytes, stream.index)?
         }
     };
-    let mut decode = Command::new(&tools.ffmpeg);
+    let mut decode = ToolLaunch::Normal.command(&tools.ffmpeg);
     // Waveform may coexist with resync; bound its decoder/filter threads too.
     decode.args(["-v", "error", "-nostdin", "-threads", "2", "-copyts", "-i"]);
     decode.arg(&path);
@@ -396,6 +397,10 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Uses kill -0 to check that the test child was reaped"
+    )]
     fn wav_packet_verification_obeys_cancellation_and_the_overall_deadline() {
         use std::{fs, os::unix::fs::symlink, process::Stdio, thread, time::Instant};
         for cancel in [false, true] {
@@ -443,7 +448,7 @@ mod tests {
             assert!(started.elapsed() < Duration::from_secs(5));
             let pid = fs::read_to_string(marker).unwrap();
             assert!(
-                !Command::new("kill")
+                !std::process::Command::new("kill")
                     .args(["-0", &pid])
                     .stderr(Stdio::null())
                     .status()

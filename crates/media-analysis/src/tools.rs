@@ -1,9 +1,9 @@
 //! Shared packaged/development discovery and supervised tool identity queries.
+use crate::tool_command::ToolLaunch;
 use crate::{Cancellation, Error, Result, Tools, process};
 use serde::Serialize;
 use std::{
     path::PathBuf,
-    process::Command,
     time::{Duration, Instant},
 };
 
@@ -52,7 +52,7 @@ impl Tools {
     pub fn versions(&self, cancel: &Cancellation, timeout: Duration) -> Result<Versions> {
         let started = Instant::now();
         let version = |path: &PathBuf| -> Result<String> {
-            let mut command = Command::new(path);
+            let mut command = ToolLaunch::Normal.command(path);
             command.arg("-version");
             let bytes = process::run(
                 command,

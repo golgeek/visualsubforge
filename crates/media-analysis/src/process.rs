@@ -154,6 +154,10 @@ mod tests {
         }
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Launches the test harness as a controlled child"
+    )]
     fn child_command(mode: &str) -> Command {
         let mut command = Command::new(std::env::current_exe().unwrap());
         command.args(["--exact", "process::tests::child", "--nocapture"]);
