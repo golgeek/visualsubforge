@@ -108,3 +108,18 @@ The group menu shows the format’s reason beside each unavailable action.
 line breaks within each side and keeps existing hyphens and en/em dashes.
 ASS/SSA retain leading overrides before each speaker prefix and use `\N{\r}`
 between the two sides.
+
+## Combine SRT files in the CLI
+
+`vsf combine part3.srt part1.srt part2.srt -o combined.srt` writes a new
+UTF-8 SRT with LF endings, contiguous numbering and no BOM. Cue times stay
+absolute. The result sorts by start and end time. Exact ties retain input order,
+including duplicate cues. Each named input supplies its own file boundary.
+
+With no paths, pipe UTF-8 SRT to `vsf combine -o combined.srt`. A blank line
+is required between cues when piping, including where parts meet. Stdin accepts
+mixed LF/CRLF and a BOM before a part's first label. A timing line inside cue
+text is ambiguous on stdin and is rejected with a line number. Pass paths
+instead to preserve literal timing-line dialogue. Existing output files are
+refused. Exit codes are 0 for success, 2 for invalid arguments, input or limits,
+5 for IO errors and 130 for cancellation.

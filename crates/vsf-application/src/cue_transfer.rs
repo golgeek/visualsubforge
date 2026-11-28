@@ -156,28 +156,34 @@ pub fn inserted_ids(before: &Document, after: &Document) -> Vec<CueId> {
         .collect()
 }
 
-/// Each input can have its own labels and IDs. The temporary output document
-/// needs unique IDs only for serialization.
-pub fn combine(inputs: &[Document]) -> Result<String> {
-    let mut count = 0;
-    for input in inputs {
-        count += input.cues().len();
-        if count > MAX_CUES {
-            return Err("Combined transfer exceeds 100,000 cues".into());
-        }
+/// Validate a part before retaining it alongside earlier inputs. The CLI can
+/// attach its path to the error while using the same limits as combine.
+pub fn combine_part_count(previous: usize, input: &Document) -> Result<usize> {
+    let count = previous.saturating_add(input.cues().len());
+    if count > MAX_CUES {
+        return Err("Combined transfer exceeds 100,000 cues".into());
     }
-    if count == 0 {
-        return Err("Cannot combine empty subtitle input".into());
-    }
-    let mut cues = Vec::with_capacity(count);
-    let mut payload_bytes = 0;
-    for (index, cue) in chronological_order(inputs.iter().flat_map(Document::cues)) {
+    for cue in input.cues() {
         if cue.metadata().is_some() {
             return Err("SRT combine cannot carry event metadata".into());
         }
         if cue.text().len() > MAX_CUE_BYTES {
             return Err("Cue text exceeds 64 KiB".into());
         }
+    }
+    Ok(count)
+}
+
+/// Each input can have its own labels and IDs. The temporary output document
+/// needs unique IDs only for serialization.
+pub fn combine(inputs: &[Document]) -> Result<String> {
+    let count = inputs.iter().try_fold(0, combine_part_count)?;
+    if count == 0 {
+        return Err("Cannot combine empty subtitle input".into());
+    }
+    let mut cues = Vec::with_capacity(count);
+    let mut payload_bytes = 0;
+    for (index, cue) in chronological_order(inputs.iter().flat_map(Document::cues)) {
         // Bound copied payloads even when the inputs are separate, valid files.
         // The writer budgets the final labels, timestamps and separators too.
         payload_bytes += cue.text().len();

@@ -15,12 +15,24 @@ impl Prepared {
     /// Some filesystems can leave the temporary hard link after a crash; neither
     /// this nor replacement promises directory durability across power loss.
     pub fn commit_new(self) -> Result<()> {
+        self.commit_new_checked().map_err(|e| e.to_string())
+    }
+
+    /// Keep the kernel's collision result, including when another writer races
+    /// the initial resolve. Existing callers retain their string error contract.
+    pub fn commit_new_checked(self) -> std::result::Result<(), crate::new_output::Error> {
+        use crate::new_output::Error;
         self.temp.persist_noclobber(&self.path).map_err(|e| {
-            format!(
+            let message = format!(
                 "Cannot publish new file {}: {}",
                 self.path.display(),
                 e.error
-            )
+            );
+            if e.error.kind() == std::io::ErrorKind::AlreadyExists {
+                Error::InvalidInput(message)
+            } else {
+                Error::Io(message)
+            }
         })?;
         Ok(())
     }

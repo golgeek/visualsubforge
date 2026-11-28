@@ -1,18 +1,32 @@
 //! Bounded subtitle IO shared by desktop and CLI. Format parsing has no IO.
 use crate::srt_limits;
-use std::{fs, io::Read, path::Path};
+use std::{
+    fs,
+    io::{self, Read},
+    path::Path,
+};
 use subtitle_formats::srt;
 
 pub fn read(path: &Path) -> Result<Vec<u8>, String> {
-    let file = fs::File::open(path).map_err(|e| format!("Cannot read subtitles: {e}"))?;
-    if !file.metadata().map_err(|e| e.to_string())?.is_file() {
-        return Err("Subtitles must be a regular file".into());
+    read_bounded(path).map_err(|e| e.to_string())
+}
+
+/// Preserve the IO/invalid-input distinction for callers with separate exit codes.
+pub fn read_bounded(path: &Path) -> io::Result<Vec<u8>> {
+    let read_error = |e: io::Error| io::Error::new(e.kind(), format!("Cannot read subtitles: {e}"));
+    let file = fs::File::open(path).map_err(read_error)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Subtitles must be a regular file",
+        ));
     }
     let mut bytes = Vec::new();
     file.take(srt_limits::MAX_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|e| format!("Cannot read subtitles: {e}"))?;
-    srt_limits::validate_size(bytes.len())?;
+        .map_err(read_error)?;
+    srt_limits::validate_size(bytes.len())
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     Ok(bytes)
 }
 

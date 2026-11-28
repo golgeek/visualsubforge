@@ -2,6 +2,7 @@
 //! validation and file publication; this process never loads desktop settings.
 pub(crate) mod args;
 mod check;
+mod combine;
 mod compare;
 mod extract;
 mod plugins;
@@ -52,6 +53,7 @@ pub(crate) fn main() -> ExitCode {
     // Returning from main drops all owned state. Do not exit from a signal
     // handler: the current synchronous call must reap children/clean temporaries.
     let result = match cli.command {
+        Command::Combine { files, output } => combine::run(&files, &output, &cancel),
         Command::Extract(args) => extract::run(args, &cancel),
         Command::Review(args) => review::run(args, &cancel),
         Command::Compare(args) => compare::run(args, &cancel),
