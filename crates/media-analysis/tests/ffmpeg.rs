@@ -1,5 +1,5 @@
 //! Opt-in tests require synthetic fixtures and FFmpeg, never a codec pack or Tauri.
-use media_analysis::{Cancellation, Error, Tools, analyze};
+use media_analysis::{Cancellation, Error, Tools, Waveform, analyze};
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
@@ -69,6 +69,65 @@ fn pcm_wav_and_broadcast_wav_use_verified_sample_zero() {
         let first = waveform.peaks.iter().position(|p| p.max > 0.1);
         assert_eq!(first, Some(125), "{file}");
         assert!((waveform.peaks[125].max - 0.75).abs() < 0.001, "{file}");
+    }
+}
+
+fn analyze_packets(file: &str) -> Waveform {
+    analyze(
+        &tools(),
+        &fixture(file),
+        0,
+        &Cancellation::default(),
+        Duration::from_secs(30),
+    )
+    .unwrap()
+}
+
+fn assert_pulses(wave: &Waveform, indices: &[usize], sample_count: u64) {
+    let pulses: Vec<_> = wave
+        .peaks
+        .iter()
+        .enumerate()
+        .filter(|(_, peak)| peak.min.abs().max(peak.max.abs()) > 0.1)
+        .map(|(index, peak)| (index, peak.min, peak.max))
+        .collect();
+    let expected = indices.iter().map(|&i| (i, 0.0, 0.75)).collect();
+    assert_eq!((pulses, wave.sample_count), (expected, sample_count));
+}
+
+#[test]
+#[ignore = "requires generated fixtures and FFmpeg; see tests/fixtures/README.md"]
+fn waveform_places_pulse_after_60ms_gap() {
+    assert_pulses(&analyze_packets("gap-60ms.nut"), &[106], 16_480);
+}
+
+#[test]
+#[ignore = "requires generated fixtures and FFmpeg; see tests/fixtures/README.md"]
+fn waveform_places_each_pulse_after_successive_60ms_gaps() {
+    assert_pulses(&analyze_packets("gaps-3x60ms.nut"), &[58, 104, 150], 17_440);
+}
+
+#[test]
+#[ignore = "requires generated fixtures and FFmpeg; see tests/fixtures/README.md"]
+fn waveform_places_pulse_after_15ms_gap() {
+    assert_pulses(&analyze_packets("gap-15ms.nut"), &[101], 16_120);
+}
+
+#[test]
+#[ignore = "requires generated fixtures and FFmpeg; see tests/fixtures/README.md"]
+fn waveform_ignores_submillisecond_packet_jitter() {
+    let clean = analyze_packets("packet-clean.nut");
+    let jitter = analyze_packets("packet-jitter.nut");
+    assert_pulses(&clean, &[51, 100, 132], 16_000);
+    assert_eq!(jitter.sample_count, clean.sample_count);
+    assert_eq!(clean.peaks.len(), 200);
+    assert_eq!(jitter.peaks.len(), clean.peaks.len());
+    for (index, (a, b)) in clean.peaks.iter().zip(&jitter.peaks).enumerate() {
+        assert_eq!(
+            (a.min.to_bits(), a.max.to_bits()),
+            (b.min.to_bits(), b.max.to_bits()),
+            "peak {index}"
+        );
     }
 }
 

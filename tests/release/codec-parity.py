@@ -103,7 +103,7 @@ def waveform_samples(bundle, fixture, waveform):
     origin = waveform['container_origin_seconds']
     pcm = run([tool(bundle, 'ffmpeg'), '-v', 'error', '-nostdin', '-threads', '2', '-copyts', '-i', fixture,
                '-map', f"0:{waveform['audio_stream_index']}", '-vn', '-sn', '-dn', '-ac', '1',
-               '-filter_threads', '1', '-af', f'asetpts=PTS-({origin})/TB,aresample=8000:async=1:first_pts=0',
+               '-filter_threads', '1', '-af', f'asetpts=PTS-({origin})/TB,aresample=8000:async=1:first_pts=0:min_hard_comp=0.01',
                '-ar', '8000', '-threads', '1', '-f', 'f32le', 'pipe:1'])
     samples = [v for v, in struct.iter_unpack('<f', pcm)]
     size = waveform['samples_per_peak']
