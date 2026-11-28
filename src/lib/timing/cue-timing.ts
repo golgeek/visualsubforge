@@ -9,7 +9,7 @@ export interface TimingEdit {
   preview: Cue;
   timeStepMs?: number;
 }
-const maximumTime = 9_999 * 3_600_000 + 3_599_999;
+export const maximumCueTimeMs = 9_999 * 3_600_000 + 3_599_999;
 
 export function beginTimingEdit(
   document: DocumentSnapshot,
@@ -51,7 +51,7 @@ export function previewBoundary(
   else
     preview.endMs = Math.max(
       preview.startMs + step,
-      Math.min(rounded, Math.floor(maximumTime / step) * step),
+      Math.min(rounded, Math.floor(maximumCueTimeMs / step) * step),
     );
   return { ...edit, preview };
 }

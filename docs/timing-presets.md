@@ -9,15 +9,18 @@ cancels the preview and restores an enabled loop. Changing settings never retime
 existing cues or runs a batch quality check.
 
 - Between cues: a start snaps to another cue's end plus the gap; an end snaps to
-  another cue's start minus the gap. Hatched bands show these targets while dragging.
+  another cue's start minus the gap. Hatched bands show these gaps while dragging.
 - Before cut: a cue end can snap this many milliseconds before a scene marker.
 - After cut: a cue start can snap this many milliseconds after a scene marker.
   Violet ruler brackets remain visible at rest; hatched bands appear during a drag. Hide **Scenes** to remove scene targets too.
 - Snap distance is measured in logical pixels, so zoom controls timing precision.
+  Starts round up and ends round down to the format grid (10 ms for ASS/SSA,
+  1 ms for SRT/WebVTT) before targets are checked or ranked. The snap guide
+  shows the landing and its actual distance from the cue or cut.
   Nearest valid target wins; ties prefer a cue gap, then the earlier timestamp.
   Targets inside another cue/gap, inside an overlapping scene buffer, outside
-  media or producing zero duration are skipped. Intentional manual overlaps remain
-  possible. An entire cue/range may still span other cues or cuts.
+  media or leaving less than one format tick are skipped. Intentional manual
+  overlaps remain possible. An entire cue/range may still span other cues or cuts.
 
 Defaults are optional/off, with 80 ms between cues, 130 ms before/after cuts and
 8 px snap distance. These are starting values, not a broadcaster's standard.

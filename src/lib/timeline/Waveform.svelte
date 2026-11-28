@@ -48,6 +48,7 @@
     ongesture,
     sceneCuts = [],
     timing = defaultTiming,
+    timeStepMs = 1,
     editingCueId = null,
     externalGuide = null,
     cueNumbers = new Map(),
@@ -62,6 +63,7 @@
     gaps?: readonly GapMark[];
     sceneCuts?: number[];
     timing?: TimingSettings;
+    timeStepMs?: number;
     editingCueId?: number | null;
     view: WaveformView | null;
     start: number;
@@ -107,6 +109,7 @@
     cues: Cue[];
     cuts: number[];
     timing: TimingSettings;
+    timeStepMs: number;
     anchorX: number;
     cueId: number | null;
     edge: { cue: Cue; boundary: 'start' | 'end' } | null;
@@ -655,6 +658,7 @@
       cues,
       cuts: [...sceneCuts],
       timing: { ...timing },
+      timeStepMs,
       anchor: time(e, mapping),
       anchorX: e.clientX,
       cueId:
@@ -689,6 +693,7 @@
       tolerance,
       Math.floor(mapping.duration * 1000),
       e.altKey,
+      mapping.timeStepMs,
     );
     const last = snapBoundary(
       Math.round(raw[1] * 1000),
@@ -701,6 +706,7 @@
       tolerance,
       Math.floor(mapping.duration * 1000),
       e.altKey,
+      mapping.timeStepMs,
     );
     mapping.guides = [
       snapGuide(first, cueNumbers),

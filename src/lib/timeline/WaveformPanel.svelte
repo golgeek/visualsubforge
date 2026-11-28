@@ -230,6 +230,7 @@
       {warningTiming}
       externalGuide={gestures.snap}
       timing={timingSettings}
+      timeStepMs={subtitles.snapshot.format?.timeStepMs ?? 1}
       editingCueId={timingEdit?.original.id ?? null}
       enabled={!busy && !confirming && !mediaPending && status.loaded}
       {start}

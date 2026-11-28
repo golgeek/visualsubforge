@@ -1,6 +1,6 @@
 import type { Cue, TimingSettings } from '../client';
 export type { TimingSettings } from '../client';
-import type { CueBoundary } from './cue-timing';
+import { maximumCueTimeMs, type CueBoundary } from './cue-timing.ts';
 
 // Optional editing aid, not an enforced delivery standard.
 export const defaultTiming: TimingSettings = {
@@ -31,6 +31,7 @@ export function snapBoundary(
   toleranceMs: number,
   durationMs: number,
   bypass = false,
+  timeStepMs = 1,
 ): SnapResult {
   const unchanged: SnapResult = { milliseconds, target: null };
   if (
@@ -41,32 +42,35 @@ export function snapBoundary(
   )
     return unchanged;
   const others = cues.filter((c) => c.id !== selected);
+  const cutTimesMs = settings.snapScenes
+    ? cuts.map((seconds) => Math.round(seconds * 1000))
+    : [];
+  const roundOutward = boundary === 'start' ? Math.ceil : Math.floor;
   let best: SnapResult = unchanged;
   let distance = Infinity;
   const consider = (
-    candidate: number,
+    endpointMs: number,
     target: NonNullable<SnapResult['target']>,
     reference: NonNullable<SnapResult['reference']>,
   ) => {
-    candidate = Math.round(candidate);
+    const candidate = roundOutward(endpointMs / timeStepMs) * timeStepMs;
     if (
       !Number.isSafeInteger(candidate) ||
       candidate < 0 ||
-      candidate > durationMs ||
-      (boundary === 'start' ? candidate >= oppositeMs : candidate <= oppositeMs)
+      candidate > Math.min(durationMs, maximumCueTimeMs) ||
+      (boundary === 'start'
+        ? candidate > oppositeMs - timeStepMs
+        : candidate < oppositeMs + timeStepMs)
     )
       return;
     const delta = Math.abs(candidate - milliseconds);
     if (delta > toleranceMs || delta > distance) return;
     if (
-      settings.snapScenes &&
-      cuts.some((seconds) => {
-        const cut = Math.round(seconds * 1000);
-        return (
+      cutTimesMs.some(
+        (cut) =>
           candidate > cut - settings.sceneBeforeMs &&
-          candidate < cut + settings.sceneAfterMs
-        );
-      })
+          candidate < cut + settings.sceneAfterMs,
+      )
     )
       return;
     // A magnetic landing must not be inside another cue or its requested gap.
@@ -104,16 +108,15 @@ export function snapBoundary(
           milliseconds: boundary === 'start' ? cue.endMs : cue.startMs,
         },
       );
-  if (settings.snapScenes)
-    for (const seconds of cuts)
-      consider(
-        seconds * 1000 +
-          (boundary === 'start'
-            ? settings.sceneAfterMs
-            : -settings.sceneBeforeMs),
-        'scene buffer',
-        { cueId: null, milliseconds: Math.round(seconds * 1000) },
-      );
+  for (const cut of cutTimesMs)
+    consider(
+      cut +
+        (boundary === 'start'
+          ? settings.sceneAfterMs
+          : -settings.sceneBeforeMs),
+      'scene buffer',
+      { cueId: null, milliseconds: cut },
+    );
   return best;
 }
 
