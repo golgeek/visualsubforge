@@ -1,9 +1,40 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { defaultTiming, snapBoundary, snapGuide } from './magnetic-timing.ts';
+import {
+  defaultTiming,
+  buildSnapIndex,
+  snapBoundary as lookup,
+  snapGuide,
+} from './magnetic-timing.ts';
 import snapCases from '../../../tests/fixtures/magnetic-snap.json' with { type: 'json' };
 import { previewBoundary } from './cue-timing.ts';
 import { planCueOperation } from '../cues/cue-operations.ts';
+
+import type { snapBoundary as linearSnap } from '../../../tests/oracles/magnetic-timing.ts';
+
+// Exercise indexed lookup with the original R08 examples and call signatures.
+const snapBoundary: typeof linearSnap = (
+  ms,
+  side,
+  opposite,
+  selected,
+  cues,
+  cuts,
+  policy,
+  tolerance,
+  duration,
+  bypass,
+  step,
+) =>
+  lookup(
+    buildSnapIndex(cues, cuts, policy, selected, step),
+    ms,
+    side,
+    opposite,
+    tolerance,
+    duration,
+    bypass,
+  );
 
 const settings = { ...defaultTiming, enabled: true };
 const cues = [
