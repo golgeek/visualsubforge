@@ -10,6 +10,8 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             media::media_action,
             crate::extraction::extraction_action,
             document::document_action,
+            document::cue_clipboard::copy_cues,
+            document::cue_clipboard::paste_cues,
             document::group_actions::cue_group_actions,
             document::group_actions::cue_split_midpoint,
             document::translation::translation_action,

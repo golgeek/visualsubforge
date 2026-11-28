@@ -4,6 +4,7 @@ mod atomic_file;
 #[cfg(all(feature = "media-prototype", target_os = "macos"))]
 mod audio_smoke;
 mod batch_timing;
+mod clipboard;
 mod conversion_review;
 mod cue_fixes;
 mod desktop;
@@ -127,6 +128,7 @@ fn main() {
                 .join("recovery-v1");
             documents.start_recovery(recovery_root)?;
             app.manage(documents);
+            app.manage(std::sync::Arc::new(clipboard::ClipboardOwner::default()));
             app.manage(project::Projects::default());
             app.manage(desktop::ExitGate::default());
             app.manage(waveform::Waveforms::default());
@@ -265,6 +267,8 @@ fn diagnostic_exit(app: &tauri::AppHandle, success: bool) {
         app.state::<desktop::ExitGate>()
             .0
             .store(true, Ordering::Release);
+        app.state::<std::sync::Arc<clipboard::ClipboardOwner>>()
+            .shutdown();
         app.state::<resync::Resync>().shutdown();
         app.state::<extraction::Extraction>().shutdown();
         let _ = app.state::<project::Projects>().imports.shutdown();

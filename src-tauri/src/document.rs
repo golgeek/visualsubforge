@@ -14,6 +14,7 @@ use vsf_application::subtitle_operations::GroupOperation;
 mod autosave;
 mod checks;
 mod create_project;
+pub(crate) mod cue_clipboard;
 pub(crate) mod extraction;
 pub(crate) mod group_actions;
 mod plugins;

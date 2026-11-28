@@ -16,6 +16,24 @@ means that its declared inputs were captured; it is not, by itself, a review of
 all code embedded in a binary. Release publication and manual runtime acceptance
 remain separate gates in [releases.md](releases.md).
 
+## Desktop text clipboard
+
+The desktop shell pins **arboard 3.7.0** (MIT OR Apache-2.0) with default
+features disabled. Only Linux enables `wayland-data-control`. The desktop
+uses the Rust text API. The locked platform dependencies are:
+
+| Target | Backends and platform transitives |
+| --- | --- |
+| macOS | `objc2` 0.6.4 and the AppKit and Foundation bindings 0.3.2 access the system pasteboard. |
+| Windows | `clipboard-win` 5.4.3 (BSL-1.0) depends on `error-code` 3.4.0. arboard also uses `windows-sys` 0.61.2 and its `windows-link` dependency. |
+| Linux | `x11rb` and `x11rb-protocol` 0.13.2 (MIT OR Apache-2.0) support X11, with `gethostname` and `rustix`. `wl-clipboard-rs` 0.9.5 (MIT OR Apache-2.0) adds Wayland client, backend and protocol crates, including `wayland-protocols-wlr`, plus `os_pipe` and `tree_magic_mini`. A Wayland session without a supported data-control protocol needs an accessible XWayland clipboard. |
+
+The application source collector follows Cargo's target-specific dependency
+graph and records each resolved registry archive, lockfile checksum and notice.
+The published `clipboard-win` crate omits its license file, so the collector
+retrieves the notices from the upstream revision recorded in the crate. See the pinned
+[arboard platform implementation](https://github.com/1Password/arboard/tree/5f5c8637911ba219edee619105a19b4f74e66a9f/src/platform).
+
 ## Windows release inventory and signing preparation
 
 The Windows release uses **tauri-winres 0.3.6** (MIT), already locked through
