@@ -15,7 +15,7 @@ use std::{
 /// Each detail level identifies fixed resolution/threshold semantics in saved
 /// projects. Decoder thread count does not change those semantics.
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Detail {
     #[default]

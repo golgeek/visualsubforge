@@ -17,11 +17,15 @@ const input = structuredClone(initial);
 let current = structuredClone(initial);
 let epoch = 1;
 let project: QualitySettingsData['defaults'] | null = null;
-function settings(): QualitySettingsData {
+let lastSave: QualitySettingsData['recoveredSave'];
+let lastId: string | undefined;
+function settings(recoverSave?: string): QualitySettingsData {
   const defaults = { profile: current.quality, timing: current.timing };
   return structuredClone({
     current: { epoch, ...(project ?? defaults) },
     projectOwned: !!project,
+    recoveredSave:
+      recoverSave && lastId === recoverSave ? (lastSave ?? null) : null,
     defaults,
     builtins: builtinQualityProfiles,
   });
@@ -40,7 +44,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     invoke: async (
       command: string,
       args: {
-        preferences?: Preferences;
+        draft?: Preferences;
+        recoverSave?: string;
+        saveId?: string;
         epoch?: number;
         profile?: QualityProfile;
         timing?: Preferences['timing'];
@@ -63,7 +69,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             sources: 'Pinned source fixture',
           };
         case 'quality_settings':
-          return reads ?? settings();
+          return reads ?? settings(args.recoverSave);
         case 'project_quality_apply':
           if (!project || args.epoch !== epoch)
             throw new Error('Stale project');
@@ -95,10 +101,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (failure === 'before') throw new Error('Cannot save settings');
           if (args.epoch !== epoch)
             throw new Error('Workspace settings changed; reopen Settings');
-          current = structuredClone(args.preferences!);
+          const previous = current;
+          current = structuredClone(args.draft!);
           epoch++;
+          lastSave = { epoch, preferences: current, previous };
+          lastId = args.saveId;
           if (failure === 'after') throw new Error('Lost settings reply');
-          return epoch;
+          return lastSave;
         }
         default:
           throw new Error(`Unexpected command ${command}`);

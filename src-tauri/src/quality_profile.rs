@@ -66,14 +66,20 @@ pub(crate) struct SettingsData {
     /// Available to the unsaved-work dialog when Discard must restore project rules.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saved_project_rules: Option<Policy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovered_save: Option<crate::preferences::SavedPreferences>,
     pub builtins: Vec<Profile>,
 }
 
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn quality_settings(app: tauri::AppHandle) -> Result<SettingsData> {
+pub(crate) async fn quality_settings(
+    app: tauri::AppHandle,
+    recover_save: Option<String>,
+) -> Result<SettingsData> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<crate::document::Documents>().quality_settings()
+        app.state::<crate::document::Documents>()
+            .quality_settings_for(recover_save.as_deref())
     })
     .await
     .map_err(|e| e.to_string())?

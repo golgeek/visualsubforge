@@ -233,7 +233,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           storedLayout = structuredClone(args.layout as typeof storedLayout);
           return;
         case 'preferences_save':
-          return 2;
+          return { epoch: 2, preferences: args.draft, previous: args.baseline };
         case 'preferences_get':
           return structuredClone({
             ...defaultPreferences,

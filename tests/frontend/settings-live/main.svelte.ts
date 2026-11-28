@@ -32,9 +32,15 @@ async function run() {
   let hold = false;
   const accepted: Preferences[] = [];
   const project = copy(builtinQualityProfiles[1]!);
+  let lastSave:
+    | { epoch: number; preferences: Preferences; previous: Preferences }
+    | undefined;
+  let lastId: string | undefined;
   const client = {
     getPreferences: async () => copy(saved),
-    getQualitySettings: async () => ({
+    getQualitySettings: async (recoverSave?: string | null) => ({
+      recoveredSave:
+        recoverSave && recoverSave === lastId ? (lastSave ?? null) : null,
       current: {
         epoch,
         profile: project,
@@ -49,7 +55,12 @@ async function run() {
       personal: copy(saved.personalWords),
       ignored: { englishUs: [], french: [] },
     }),
-    savePreferences: async (value: Preferences, captured: number) => {
+    savePreferences: async (
+      baseline: Preferences,
+      value: Preferences,
+      captured: number,
+      id: string,
+    ) => {
       calls++;
       maximum = Math.max(maximum, ++active);
       try {
@@ -61,8 +72,14 @@ async function run() {
         if (captured !== epoch) throw new Error('Stale settings');
         saved = copy(value);
         ++epoch;
+        lastSave = {
+          epoch,
+          preferences: copy(saved),
+          previous: copy(baseline),
+        };
+        lastId = id;
         if (loseReply) throw new Error('Lost accepted reply');
-        return epoch;
+        return lastSave;
       } finally {
         active--;
       }
@@ -150,7 +167,7 @@ async function run() {
     calls === failed,
     'Late change events after reconciliation cannot automatically replay the failed mutation',
   );
-  await session.flush();
+  await session.flush(true);
   check(
     !saved.autoScanScenes && !session.dirty,
     'Explicit retry uses the reconciled identity',
@@ -187,7 +204,7 @@ async function run() {
       session.notice.includes('draft is retained'),
     'A newer draft after a lost accepted reply retains explicit Retry and never saves automatically',
   );
-  await session.flush();
+  await session.flush(true);
   check(
     saved.sceneDetail === 'standard' && !session.dirty,
     'Explicit retry accepts the newer retained draft once',
@@ -225,6 +242,7 @@ async function run() {
   const load = late.load();
   late.dispose();
   finish({
+    recoveredSave: null,
     projectOwned: true,
     defaults: { profile: saved.quality, timing: saved.timing },
     current: {

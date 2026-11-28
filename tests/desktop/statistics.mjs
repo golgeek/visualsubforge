@@ -273,7 +273,11 @@ export async function statisticsWorkflow({
   const old = await report();
   const current = (await invoke('quality_settings')).current;
   const preferences = await invoke('preferences_get');
-  await invoke('preferences_save', { preferences, epoch: current.epoch });
+  await invoke('preferences_save', {
+    baseline: preferences,
+    draft: preferences,
+    epoch: current.epoch,
+  });
   const stale = await invoke('statistics_view', {
     id: old.id,
     offset: 0,

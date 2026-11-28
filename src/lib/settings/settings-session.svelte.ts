@@ -17,14 +17,58 @@ const api = {
 };
 const copy = (value: Preferences): Preferences =>
   structuredClone($state.snapshot(value));
-const identity = (value: Preferences) =>
-  JSON.stringify({ ...value, layout: null }, (_, item) =>
+const identity = (value: unknown) =>
+  JSON.stringify(value, (_, item) =>
     item && typeof item === 'object' && !Array.isArray(item)
       ? Object.fromEntries(
           Object.entries(item).sort(([a], [b]) => a.localeCompare(b)),
         )
       : item,
   );
+
+// Same units as the Rust merger. Carry only local intent onto a new checkpoint.
+const sections = [
+  ['appearance'],
+  ['shortcuts'],
+  ['quality', 'timing'],
+  ['showQualityMetrics'],
+  ['zoomWaveformToCue'],
+  ['autoScanScenes', 'sceneDetail'],
+  ['reviewName'],
+] as const;
+function carryEdits(
+  from: Preferences,
+  to: Preferences,
+  latest: Preferences,
+): Preferences {
+  const next = copy(latest);
+  for (const section of sections) {
+    if (section.some((key) => identity(from[key]) !== identity(to[key]))) {
+      for (const key of section) Object.assign(next, { [key]: to[key] });
+    }
+  }
+  const key = (word: string) =>
+    word.replaceAll('’', "'").normalize().toLowerCase().normalize();
+  for (const language of ['englishUs', 'french'] as const) {
+    const before = new Set(from.personalWords[language]);
+    const after = new Set(to.personalWords[language]);
+    const removed = new Set(
+      [...before].filter((word) => !after.has(word)).map(key),
+    );
+    const kept = next.personalWords[language].filter(
+      (word) => after.has(word) || !removed.has(key(word)),
+    );
+    const present = new Set(kept.map(key));
+    next.personalWords[language] = [
+      ...kept,
+      ...to.personalWords[language].filter(
+        (word) => !before.has(word) && !present.has(key(word)),
+      ),
+    ];
+  }
+  return copy(next);
+}
+type Receipt = Awaited<ReturnType<typeof savePreferences>>;
 export const SETTINGS_DELAY_MS = 250;
 /** Dialog draft and confirmed preference checkpoints only. Rust owns policy,
  * persistence and epochs. A failed mutation is reconciled read-only, never replayed. */
@@ -48,15 +92,20 @@ export class SettingsSession {
   validation = $state('');
   uncertain = $state(false);
   private confirmed = $state.raw<Preferences>(null!);
-  private undoValue = $state.raw<Preferences | null>(null);
+  private undoValue = $state.raw<Receipt | null>(null);
   private epoch: number | null = null;
   private alive = true;
   private sequence = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pending: Promise<boolean> | null = null;
   private failedAttempt: Preferences | null = null;
+  private failedBaseline: Preferences | null = null;
   private failedRemember = false;
-  private retryRequired = false;
+  private failedId: string | null = null;
+  private retryRequired = $state(false);
+  get needsRetry() {
+    return this.retryRequired && this.dirty && !this.uncertain;
+  }
   constructor(
     initial: Preferences,
     private accepted: (value: Preferences, projectOwned: boolean) => void,
@@ -101,7 +150,13 @@ export class SettingsSession {
     return identity(this.draft) !== identity(this.confirmed);
   }
   get canUndo() {
-    return !!this.undoValue && !this.saving && !this.loading && !this.uncertain;
+    return (
+      !!this.undoValue &&
+      !this.saving &&
+      !this.loading &&
+      !this.uncertain &&
+      !this.retryRequired
+    );
   }
   private clearTimer() {
     if (this.timer !== null) clearTimeout(this.timer);
@@ -124,7 +179,7 @@ export class SettingsSession {
       if (!this.retryRequired && !this.uncertain) void this.flush();
     }, SETTINGS_DELAY_MS);
   }
-  async flush(): Promise<boolean> {
+  async flush(retry = false): Promise<boolean> {
     this.clearTimer();
     if (this.pending) {
       if (!(await this.pending)) return false;
@@ -134,36 +189,57 @@ export class SettingsSession {
     this.validation = this.valid() ?? shortcutError(this.draft.shortcuts) ?? '';
     if (this.validation) return false;
     if (!this.dirty) return true;
-    return this.save(copy(this.draft), true);
+    if (this.retryRequired && !retry) return false;
+    return this.save(
+      this.confirmed,
+      copy(this.draft),
+      this.retryRequired ? this.failedRemember : true,
+    );
   }
-  private save(value: Preferences, remember: boolean): Promise<boolean> {
+  private save(
+    baseline: Preferences,
+    value: Preferences,
+    remember: boolean,
+  ): Promise<boolean> {
     if (!this.alive || this.epoch === null || this.pending)
       return Promise.resolve(false);
     this.saving = true;
     this.error = '';
-    const before = copy(this.confirmed);
+    const id = crypto.randomUUID();
     const pending = (async () => {
       await Promise.resolve();
       try {
         if (!this.alive) return false;
-        const epoch = await this.client.savePreferences(value, this.epoch!);
+        const receipt = await this.client.savePreferences(
+          copy(baseline),
+          value,
+          this.epoch!,
+          id,
+        );
         if (!this.alive) return false;
-        if (!Number.isSafeInteger(epoch) || epoch <= this.epoch!)
+        if (
+          !Number.isSafeInteger(receipt?.epoch) ||
+          receipt.epoch <= this.epoch! ||
+          !receipt.preferences
+        )
           throw new Error(
             'Missing confirmed settings identity. Check saved settings before retrying.',
           );
-        this.epoch = epoch;
-        this.confirmed = copy(value);
+        this.epoch = receipt.epoch;
+        this.draft = carryEdits(value, this.draft, receipt.preferences);
+        this.confirmed = copy(receipt.preferences);
         this.retryRequired = false;
-        this.undoValue = remember ? before : null;
+        this.undoValue = remember && receipt.previous ? receipt : null;
         this.notice = remember ? 'Settings saved' : 'Settings change undone';
-        this.accepted(copy(value), this.projectOwned);
+        this.accepted(copy(this.confirmed), this.projectOwned);
         return true;
       } catch (error) {
         if (this.alive) {
           this.error = String(error);
           this.uncertain = true;
           this.retryRequired = true;
+          this.failedId = id;
+          this.failedBaseline = baseline;
           this.failedAttempt = value;
           this.failedRemember = remember;
           this.clearTimer();
@@ -183,10 +259,12 @@ export class SettingsSession {
   async undo() {
     if (!this.canUndo || !this.undoValue) return;
     this.clearTimer();
-    const previous = copy(this.undoValue);
+    if (!this.undoValue.previous) return;
+    const baseline = this.undoValue.preferences;
+    const previous = copy(this.undoValue.previous);
     this.draft = copy(previous);
     this.validation = '';
-    await this.save(previous, false);
+    await this.save(baseline, previous, false);
   }
   async reconcile() {
     if (!this.alive || this.saving || this.loading || !this.uncertain) return;
@@ -195,7 +273,7 @@ export class SettingsSession {
     try {
       const saved = await this.client.getPreferences();
       const [data, words] = await Promise.all([
-        this.client.getQualitySettings(),
+        this.client.getQualitySettings(this.failedId),
         this.client.getLanguageWords(),
       ]);
       if (!this.alive) return;
@@ -207,11 +285,20 @@ export class SettingsSession {
         timing: data.defaults.timing,
         personalWords: words.personal,
       });
-      const wasAccepted =
-        this.failedAttempt &&
-        identity(current) === identity(this.failedAttempt);
-      if (wasAccepted)
-        this.undoValue = this.failedRemember ? copy(this.confirmed) : null;
+      const receipt = data.recoveredSave;
+      const wasAccepted = !!receipt;
+      // Once acknowledged, only edits typed after submission remain pending.
+      // A rejected write retains its changed sections against today's disk values.
+      this.draft = carryEdits(
+        wasAccepted && this.failedAttempt
+          ? this.failedAttempt
+          : (this.failedBaseline ?? this.confirmed),
+        this.draft,
+        current,
+      );
+      if (receipt)
+        this.undoValue =
+          this.failedRemember && receipt.previous ? receipt : null;
       else if (identity(current) !== identity(this.confirmed))
         this.undoValue = null;
       this.confirmed = current;
@@ -220,6 +307,8 @@ export class SettingsSession {
       this.epoch = data.current.epoch;
       this.uncertain = false;
       this.failedAttempt = null;
+      this.failedBaseline = null;
+      this.failedId = null;
       this.accepted(copy(current), this.projectOwned);
       this.error = '';
       this.notice = this.dirty

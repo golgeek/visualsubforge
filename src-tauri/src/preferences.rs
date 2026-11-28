@@ -2,7 +2,10 @@
 //! Projects retain their own timing policy and never write these defaults.
 pub mod appearance;
 pub mod layout;
+mod merge;
 pub mod shortcuts;
+#[cfg(test)]
+mod writer_tests;
 use crate::timing_preset::Settings as Timing;
 use layout::LayoutPreferences;
 use media_analysis::scenes::Detail;
@@ -11,12 +14,12 @@ use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
-    sync::Mutex,
+    time::Duration,
 };
 use tauri::Manager;
 type Result<T> = std::result::Result<T, String>;
 
-#[derive(Clone, Serialize, Deserialize, specta::Type)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Preferences {
     version: u32,
@@ -63,6 +66,18 @@ impl Default for Preferences {
     }
 }
 impl Preferences {
+    #[cfg(test)]
+    pub(crate) fn from_policy(
+        policy: crate::quality_profile::Policy,
+        personal_words: vsf_application::language::WordLists,
+    ) -> Self {
+        Self {
+            quality: policy.profile,
+            timing: policy.timing,
+            personal_words,
+            ..Self::default()
+        }
+    }
     fn validate(&self) -> Result<()> {
         if self.version != 6 {
             return Err("Unsupported settings version".into());
@@ -76,7 +91,7 @@ impl Preferences {
         self.personal_words.validate().map_err(|e| e.to_string())?;
         self.policy().map(|_| ())
     }
-    fn policy(&self) -> Result<crate::quality_profile::Policy> {
+    pub(crate) fn policy(&self) -> Result<crate::quality_profile::Policy> {
         crate::quality_profile::Policy::new(self.quality.clone(), self.timing.clone())
     }
 }
@@ -188,80 +203,119 @@ pub(crate) fn write(path: &Path, value: &Preferences) -> Result<()> {
         .map_err(|e| e.to_string())?;
     crate::atomic_file::write_private(path, &bytes)
 }
-// All production preference writes use this read/modify/write lock. Document
-// operations acquire their document lock first; layout saves never acquire it.
-// Atomic publication permits concurrent readers to see either complete version.
-static WRITER: Mutex<()> = Mutex::new(());
+// Blocking workers only. If needed, acquire the document mutex BEFORE this lease.
+// The shortcut runtime comes last. Never acquire a document lock from these callbacks.
+// Independent opens contend even in one process (flock / LockFileEx).
+const SETTINGS_WAIT: Duration = Duration::from_secs(2);
+
+pub(crate) fn with_writer<T>(
+    path: &Path,
+    change: impl FnOnce(&Path, Preferences) -> Result<T>,
+) -> Result<T> {
+    fs::create_dir_all(path.parent().ok_or("Settings path has no parent")?)
+        .map_err(|e| e.to_string())?;
+    let target = vsf_application::document_save::resolve_path(path)?;
+    let _lease = vsf_application::save_lease::acquire_with_wait(&target, SETTINGS_WAIT)?;
+    change(&target, read(&target)?)
+}
 pub(crate) fn update(path: &Path, change: impl FnOnce(&mut Preferences)) -> Result<()> {
-    let _writer = WRITER.lock().map_err(|_| "Settings writer lock failed")?;
-    let mut value = read(path)?;
-    change(&mut value);
-    write(path, &value)
+    with_writer(path, |target, mut value| {
+        change(&mut value);
+        write(target, &value)
+    })
+}
+
+fn save_layout(path: &Path, layout: LayoutPreferences) -> Result<()> {
+    update(path, |p| p.layout = layout)
+}
+
+pub(crate) fn save_consent(path: &Path, enabled: bool) -> Result<()> {
+    update(path, |p| p.automatic_updates = Some(enabled))
+}
+
+fn save_repair_options(
+    path: &Path,
+    docs: &crate::document::Documents,
+    options: vsf_application::quality::timing_fix::Options,
+) -> Result<()> {
+    options.validate().map_err(|e| e.to_string())?;
+    docs.save_timing_options(options, || update(path, |p| p.timing_repair = options))
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn layout_save(app: tauri::AppHandle, layout: LayoutPreferences) -> Result<()> {
-    tauri::async_runtime::spawn_blocking(move || {
-        layout.validate()?;
-        update(&settings_path(&app)?, |value| value.layout = layout)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || save_layout(&settings_path(&app)?, layout))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn preferences_get(app: tauri::AppHandle) -> Result<Preferences> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut value = read(&settings_path(&app)?)?;
-        value.timing_repair = app
-            .state::<crate::document::Documents>()
-            .initialize_timing_options(value.timing_repair)?;
-        app.state::<crate::document::Documents>()
-            .initialize_preferences(value.policy()?, value.personal_words.clone())?;
-        crate::desktop::with_shortcuts(&app, &value.shortcuts, || Ok(()))?;
-        Ok(value)
+        let path = settings_path(&app)?;
+        let docs = app.state::<crate::document::Documents>();
+        let mut saved = docs
+            .sync_preferences(None, || {
+                let value = read(&path)?;
+                crate::desktop::with_shortcuts(&app, &value.shortcuts, || Ok(()))?;
+                Ok((value, None))
+            })?
+            .preferences;
+        saved.timing_repair = docs.initialize_timing_options(saved.timing_repair)?;
+        Ok(saved)
     })
     .await
     .map_err(|e| e.to_string())?
 }
-fn save_general_preferences(path: &Path, preferences: Preferences) -> Result<()> {
-    update(path, |current| {
-        *current = Preferences {
-            timing_repair: current.timing_repair,
-            layout: current.layout.clone(),
-            automatic_updates: current.automatic_updates,
-            ..preferences
-        };
+
+#[derive(Clone, Serialize, specta::Type)]
+pub(crate) struct SavedPreferences {
+    pub epoch: crate::ipc_number::SafeU64,
+    pub preferences: Preferences,
+    /// Actual preimage under the lease, for Undo of changes made by this write.
+    pub previous: Option<Preferences>,
+}
+
+fn save_general_preferences(
+    path: &Path,
+    baseline: &Preferences,
+    draft: &Preferences,
+    publish: impl FnOnce(&shortcuts::Shortcuts, &mut dyn FnMut() -> Result<()>) -> Result<()>,
+) -> Result<(Preferences, Option<Preferences>)> {
+    with_writer(path, |target, latest| {
+        let merged = merge::merge(&latest, baseline, draft)?;
+        let changed = latest != merged;
+        publish(&merged.shortcuts, &mut || {
+            if changed {
+                write(target, &merged)?;
+            }
+            Ok(())
+        })?;
+        Ok((merged, changed.then_some(latest)))
     })
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn preferences_save(
+pub(crate) async fn preferences_save(
     app: tauri::AppHandle,
-    preferences: Preferences,
+    baseline: Preferences,
+    draft: Preferences,
+    save_id: Option<String>,
     epoch: crate::ipc_number::SafeU64,
-) -> Result<crate::ipc_number::SafeU64> {
+) -> Result<SavedPreferences> {
     tauri::async_runtime::spawn_blocking(move || {
-        preferences.validate()?;
         let path = settings_path(&app)?;
-        let policy = preferences.policy()?;
-        let shortcuts = preferences.shortcuts.clone();
-        let next = app
-            .state::<crate::document::Documents>()
-            .apply_preferences(
-                epoch.get(),
-                policy,
-                preferences.personal_words.clone(),
-                || {
-                    crate::desktop::with_shortcuts(&app, &shortcuts, || {
-                        save_general_preferences(&path, preferences)
-                    })
-                },
-            )?;
-        crate::ipc_number::SafeU64::try_from(next).map_err(str::to_owned)
+        app.state::<crate::document::Documents>().sync_preferences(
+            Some((epoch.get(), save_id)),
+            || {
+                save_general_preferences(&path, &baseline, &draft, |shortcuts, persist| {
+                    crate::desktop::with_shortcuts(&app, shortcuts, persist)
+                })
+            },
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -286,10 +340,11 @@ pub(crate) async fn timing_repair_options_save(
     options: vsf_application::quality::timing_fix::Options,
 ) -> Result<()> {
     tauri::async_runtime::spawn_blocking(move || {
-        options.validate().map_err(|e| e.to_string())?;
-        app.state::<crate::document::Documents>()
-            .set_timing_options(options)?;
-        update(&settings_path(&app)?, |p| p.timing_repair = options)
+        save_repair_options(
+            &settings_path(&app)?,
+            &app.state::<crate::document::Documents>(),
+            options,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -298,6 +353,9 @@ pub(crate) async fn timing_repair_options_save(
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn save_draft(path: &Path, draft: Preferences) -> Result<()> {
+        save_general_preferences(path, &read(path)?, &draft, |_, persist| persist()).map(|_| ())
+    }
     #[test]
     fn cue_metrics_default_on_and_preserve_saved_visibility() {
         let dir = tempfile::tempdir().unwrap();
@@ -358,7 +416,7 @@ mod tests {
         previous.mac_key = Some("Shift+.".into());
         let bytes = serde_json::to_vec(&saved).unwrap();
         fs::write(&path, &bytes).unwrap();
-        let error = read(&path).err().expect("ambiguous macOS binding");
+        let error = read(&path).expect_err("ambiguous macOS binding");
         assert!(
             error.contains("previousFrame") && error.contains("nextFrame"),
             "{error}"
@@ -424,7 +482,7 @@ mod tests {
             ..Default::default()
         };
         update(&path, |p| p.timing_repair = options).unwrap();
-        save_general_preferences(&path, Preferences::default()).unwrap();
+        save_draft(&path, Preferences::default()).unwrap();
         assert_eq!(read(&path).unwrap().timing_repair, options);
     }
 
@@ -439,7 +497,7 @@ mod tests {
                 show_quality_metrics: true,
                 ..Preferences::default()
             };
-            save_general_preferences(&path, stale).unwrap();
+            save_draft(&path, stale).unwrap();
             let stored = read(&path).unwrap();
             assert_eq!(stored.automatic_updates, consent);
             assert!(stored.show_quality_metrics);
@@ -732,12 +790,11 @@ mod tests {
         let mut preferences = read(&path).unwrap();
         preferences.appearance.theme = appearance::Theme::Light;
         let save = |value: Preferences| {
-            docs.apply_preferences(
-                docs.quality_settings().unwrap().current.epoch,
-                value.policy().unwrap(),
-                value.personal_words.clone(),
-                || save_general_preferences(&path, value),
-            )
+            let epoch = docs.quality_settings().unwrap().current.epoch;
+            let baseline = read(&path).unwrap();
+            docs.sync_preferences(Some((epoch, None)), || {
+                save_general_preferences(&path, &baseline, &value, |_, write| write())
+            })
         };
         save(preferences.clone()).unwrap();
         assert_eq!(read(&path).unwrap().policy().unwrap(), original);
@@ -836,7 +893,7 @@ mod tests {
         docs.apply_quality_defaults(
             docs.quality_context().unwrap().epoch,
             changed_defaults.policy().unwrap(),
-            || save_general_preferences(&path, changed_defaults),
+            || save_draft(&path, changed_defaults),
         )
         .unwrap();
         assert_eq!(
@@ -910,11 +967,7 @@ mod tests {
                 language: Language::French,
                 word: "Namex".into(),
             },
-            |words| {
-                let mut p = read(&path)?;
-                p.personal_words = words.clone();
-                write(&path, &p)
-            },
+            |edit| edit.persist(&path),
         )
         .unwrap();
         let fresh = Documents::default();

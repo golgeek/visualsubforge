@@ -242,9 +242,7 @@ pub async fn update_check(app: tauri::AppHandle, manual: bool) -> Outcome {
 #[specta::specta]
 pub async fn update_consent(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        preferences::update(&preferences::settings_path(&app)?, |p| {
-            p.automatic_updates = Some(enabled)
-        })
+        preferences::save_consent(&preferences::settings_path(&app)?, enabled)
     })
     .await
     .map_err(|e| e.to_string())?

@@ -97,7 +97,8 @@ export async function languagePerformance({
               'false',
           ),
         );
-        const preferences = await invoke('preferences_get'),
+        const beforeSettings = await invoke('preferences_get');
+        const preferences = structuredClone(beforeSettings),
           context = (await invoke('quality_settings')).current;
         preferences.quality = {
           ...preferences.quality,
@@ -119,7 +120,11 @@ export async function languagePerformance({
           ...preferences.quality.timing,
         };
         preferences.personalWords = { englishUs: [], french: [] };
-        await invoke('preferences_save', { preferences, epoch: context.epoch });
+        await invoke('preferences_save', {
+          baseline: beforeSettings,
+          draft: preferences,
+          epoch: context.epoch,
+        });
         await menu('settings');
         await until('scale Settings loaded', () =>
           browser.$('button=Close').then((b) => b.isEnabled()),

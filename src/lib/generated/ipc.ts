@@ -88,9 +88,15 @@ export const commands = {
       'preferences_get',
     ),
   preferencesSave: (
-    preferences: visualsubforge_preferences_Preferences_Deserialize,
+    baseline: visualsubforge_preferences_Preferences_Deserialize,
+    draft: visualsubforge_preferences_Preferences_Deserialize,
+    saveId: string | null,
     epoch: number,
-  ) => __TAURI_INVOKE<number>('preferences_save', { preferences, epoch }),
+  ) =>
+    __TAURI_INVOKE<visualsubforge_preferences_SavedPreferences_Serialize>(
+      'preferences_save',
+      { baseline, draft, saveId, epoch },
+    ),
   timingRepairOptionsSave: (
     options: vsf_application_quality_timing_fix_Options,
   ) => __TAURI_INVOKE<null>('timing_repair_options_save', { options }),
@@ -108,9 +114,10 @@ export const commands = {
       kind,
       entryPath,
     }),
-  qualitySettings: () =>
+  qualitySettings: (recoverSave: string | null) =>
     __TAURI_INVOKE<visualsubforge_quality_profile_SettingsData_Serialize>(
       'quality_settings',
+      { recoverSave },
     ),
   projectQualityApply: (
     epoch: number,
@@ -3347,6 +3354,24 @@ export type visualsubforge_scenes_Saved =
   | visualsubforge_scenes_Saved_Serialize
   | visualsubforge_scenes_Saved_Deserialize;
 
+export type visualsubforge_preferences_SavedPreferences =
+  | visualsubforge_preferences_SavedPreferences_Serialize
+  | visualsubforge_preferences_SavedPreferences_Deserialize;
+
+export type visualsubforge_preferences_SavedPreferences_Deserialize = {
+  epoch: number;
+  preferences: visualsubforge_preferences_Preferences_Deserialize;
+  /**  Actual preimage under the lease, for Undo of changes made by this write. */
+  previous: visualsubforge_preferences_Preferences_Deserialize | null;
+};
+
+export type visualsubforge_preferences_SavedPreferences_Serialize = {
+  epoch: number;
+  preferences: visualsubforge_preferences_Preferences_Serialize;
+  /**  Actual preimage under the lease, for Undo of changes made by this write. */
+  previous: visualsubforge_preferences_Preferences_Serialize | null;
+};
+
 export type visualsubforge_scenes_Saved_Deserialize = {
   version: number;
   mode: visualsubforge_scenes_Mode;
@@ -3463,6 +3488,7 @@ export type visualsubforge_quality_profile_SettingsData_Deserialize = {
   projectOwned: boolean;
   /**  Available to the unsaved-work dialog when Discard must restore project rules. */
   savedProjectRules: visualsubforge_quality_profile_Policy_Deserialize | null;
+  recoveredSave: visualsubforge_preferences_SavedPreferences_Deserialize | null;
   builtins: vsf_application_quality_profile_Profile_Deserialize[];
 };
 
@@ -3472,6 +3498,7 @@ export type visualsubforge_quality_profile_SettingsData_Serialize = {
   projectOwned: boolean;
   /**  Available to the unsaved-work dialog when Discard must restore project rules. */
   savedProjectRules?: visualsubforge_quality_profile_Policy_Serialize | null;
+  recoveredSave?: visualsubforge_preferences_SavedPreferences_Serialize | null;
   builtins: vsf_application_quality_profile_Profile_Serialize[];
 };
 

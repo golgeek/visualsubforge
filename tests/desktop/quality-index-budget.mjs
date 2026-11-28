@@ -49,14 +49,19 @@ export async function qualityIndexBudget({
     } else {
       await copyFile(join(root, 'quality-10000.srt'), path);
       if (english) {
-        const preferences = await invoke('preferences_get');
+        const beforeSettings = await invoke('preferences_get');
+        const preferences = structuredClone(beforeSettings);
         preferences.quality = {
           ...current.profile,
           id: 'budget-en-us',
           name: 'Budget English',
           languageTools: tools,
         };
-        await invoke('preferences_save', { preferences, epoch: current.epoch });
+        await invoke('preferences_save', {
+          baseline: beforeSettings,
+          draft: preferences,
+          epoch: current.epoch,
+        });
       }
     }
     if (distinct) {

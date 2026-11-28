@@ -18,6 +18,25 @@ pub(crate) enum Change {
     Forget { language: Language, word: String },
     ClearIgnored,
 }
+pub(crate) enum PersonalEdit {
+    Remember(Language, String),
+    Forget(Language, String),
+}
+impl PersonalEdit {
+    pub(crate) fn persist(self, path: &std::path::Path) -> Result<WordLists, String> {
+        crate::preferences::with_writer(path, |target, mut latest| {
+            let words = &mut latest.personal_words;
+            match self {
+                Self::Remember(language, word) => words.insert(language, &word),
+                Self::Forget(language, word) => words.remove(language, &word),
+            }
+            .map_err(|e| e.to_string())?;
+            crate::preferences::write(target, &latest)?;
+            Ok(latest.personal_words)
+        })
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn language_words(app: tauri::AppHandle) -> Result<Words, String> {
@@ -35,11 +54,7 @@ pub(crate) async fn language_words_change(
     tauri::async_runtime::spawn_blocking(move || {
         let path = crate::preferences::settings_path(&app)?;
         app.state::<Documents>()
-            .language_words_change(epoch.get(), change, |personal| {
-                crate::preferences::update(&path, |preferences| {
-                    preferences.personal_words = personal.clone();
-                })
-            })
+            .language_words_change(epoch.get(), change, |edit| edit.persist(&path))
     })
     .await
     .map_err(|e| e.to_string())?

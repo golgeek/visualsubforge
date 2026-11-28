@@ -20,8 +20,8 @@ waveform, not WebView scale. Older bundled presets receive unassigned zoom
 bindings when conflict-free; custom bindings are preserved.
 
 Valid changes save after a short pause without closing Settings. The footer shows
-confirmation and **Undo settings change**, which restores the previous confirmed
-preferences without changing subtitle Undo history. Close finishes a valid pending
+confirmation and **Undo settings change**, which restores only the sections and dictionary entries changed by your last save.
+Edits made in another app instance to other sections are preserved. Close finishes a valid pending
 change. Invalid values remain in their fields, including across page navigation,
 with a reason; **Close without saving draft** discards only unaccepted values.
 Imports use this same validation path. Export writes the current draft explicitly.
@@ -29,7 +29,11 @@ Imports use this same validation path. Export writes the current draft explicitl
 A failed or missing reply does not trigger automatic retries. **Check saved
 settings** reads Rust's current policy and saved preferences, keeping the draft.
 If the first write succeeded, it is recognized without a duplicate write.
-Otherwise review the draft and choose **Retry save**. A newer policy epoch cannot
+If two instances edit the same section differently, the whole save stops and
+names the conflicting sections. The shortcuts table is one section, and quality
+and timing form another. Personal word additions and removals combine per
+language. Review retained edits and choose **Retry save** to apply them. Undo
+uses the same conflict check. A newer policy epoch cannot
 be overwritten by a stale dialog. Quality-rule counts represent distinct cues in
 the accepted report, including related cues, and are unavailable while checking
 or stale. They do not count findings or unsaved cue text.

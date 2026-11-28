@@ -206,7 +206,8 @@ export async function languageTools({
           (d) => samePath(d.path, source) && d.cues.length === 2,
         );
         await ready();
-        const preferences = await invoke('preferences_get');
+        const beforeSettings = await invoke('preferences_get');
+        const preferences = structuredClone(beforeSettings);
         const context = (await invoke('quality_settings')).current;
         preferences.quality = {
           ...preferences.quality,
@@ -232,7 +233,11 @@ export async function languageTools({
           ...preferences.quality.timing,
         };
         preferences.personalWords = { englishUs: [], french: [] };
-        await invoke('preferences_save', { preferences, epoch: context.epoch });
+        await invoke('preferences_save', {
+          baseline: beforeSettings,
+          draft: preferences,
+          epoch: context.epoch,
+        });
         await menu('settings');
         await click('Spelling and language');
         await click('Customize a copy');

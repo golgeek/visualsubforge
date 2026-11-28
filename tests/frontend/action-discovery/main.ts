@@ -85,7 +85,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         action?: MediaAction | DocumentAction;
         handler?: number;
         event?: string;
-        preferences?: Preferences;
+        baseline?: Preferences;
+        draft?: Preferences;
         state?: Parameters<typeof updateMenu>[0];
       },
     ) {
@@ -110,8 +111,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'preferences_get':
           return structuredClone(preferences);
         case 'preferences_save':
-          preferences = structuredClone(args.preferences!);
-          return ++settingsEpoch;
+          preferences = structuredClone(args.draft!);
+          return {
+            epoch: ++settingsEpoch,
+            preferences: preferences,
+            previous: args.baseline!,
+          };
         case 'document_action':
           if (args.action?.kind === 'create') {
             creations++;

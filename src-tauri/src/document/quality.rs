@@ -24,6 +24,8 @@ pub(super) struct State {
     initialized: bool,
     epoch: u64,
     effective_epoch: u64,
+    // Preimage of the latest local save, for recovery of a lost acknowledgement.
+    last_save: Option<(String, crate::preferences::SavedPreferences)>,
     // Some even when the attached project exactly matches the defaults.
     project_baseline: Option<Policy>,
     defaults: Policy,
@@ -83,7 +85,7 @@ impl Documents {
         &self,
         epoch: u64,
         change: crate::language_tools::Change,
-        persist: impl FnOnce(&WordLists) -> Result<()>,
+        persist: impl FnOnce(crate::language_tools::PersonalEdit) -> Result<WordLists>,
     ) -> Result<()> {
         use crate::language_tools::Change;
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
@@ -94,28 +96,28 @@ impl Documents {
         if !store.quality.initialized {
             return Err("Load user settings before changing language words".into());
         }
-        let mut personal = store.quality.personal.clone();
+        let next = store.quality.next_epoch()?;
         let mut ignored = store.quality.ignored.clone();
-        match change {
+        let personal = match change {
             Change::Ignore { language, word } => {
-                ignored.insert(language, &word).map_err(|e| e.to_string())?
+                ignored.insert(language, &word).map_err(|e| e.to_string())?;
+                store.quality.personal.clone()
             }
-            Change::Remember { language, word } => personal
-                .insert(language, &word)
-                .map_err(|e| e.to_string())?,
-            Change::Forget { language, word } => personal
-                .remove(language, &word)
-                .map_err(|e| e.to_string())?,
-            Change::ClearIgnored => ignored = WordLists::default(),
-        }
+            Change::Remember { language, word } => persist(
+                crate::language_tools::PersonalEdit::Remember(language, word),
+            )?,
+            Change::Forget { language, word } => {
+                persist(crate::language_tools::PersonalEdit::Forget(language, word))?
+            }
+            Change::ClearIgnored => {
+                ignored = WordLists::default();
+                store.quality.personal.clone()
+            }
+        };
         if personal == store.quality.personal && ignored == store.quality.ignored {
             return Ok(());
         }
-        let next = store.quality.next_epoch()?;
         let lexicon = Lexicon::new(&personal, &ignored).map_err(|e| e.to_string())?;
-        if personal != store.quality.personal {
-            persist(&personal)?;
-        }
         store.quality.personal = personal;
         store.quality.ignored = ignored;
         store.quality.lexicon = Arc::new(lexicon);
@@ -124,13 +126,26 @@ impl Documents {
         store.invalidate_checks();
         Ok(())
     }
+    #[cfg(test)]
     pub(crate) fn quality_settings(&self) -> Result<crate::quality_profile::SettingsData> {
+        self.quality_settings_for(None)
+    }
+    pub(crate) fn quality_settings_for(
+        &self,
+        recover_save: Option<&str>,
+    ) -> Result<crate::quality_profile::SettingsData> {
         let store = self.0.lock().map_err(|_| "Document state unavailable")?;
         Ok(crate::quality_profile::SettingsData {
             current: store.quality.context(),
             defaults: store.quality.defaults.clone(),
             project_owned: store.quality.project_baseline.is_some(),
             saved_project_rules: store.quality.unsaved_project_baseline().cloned(),
+            recovered_save: store
+                .quality
+                .last_save
+                .as_ref()
+                .filter(|(id, _)| Some(id.as_str()) == recover_save)
+                .map(|(_, p)| p.clone()),
             builtins: crate::quality_profile::Profile::builtins(),
         })
     }
@@ -166,41 +181,56 @@ impl Documents {
             .defaults
             .clone())
     }
-    pub(crate) fn initialize_preferences(&self, policy: Policy, personal: WordLists) -> Result<()> {
-        let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
-        if !store.quality.initialized {
-            let lexicon =
-                Lexicon::new(&personal, &store.quality.ignored).map_err(|e| e.to_string())?;
-            store.quality.epoch = store.quality.next_epoch()?;
-            if store.quality.project_baseline.is_none() {
-                store.quality.current = policy.clone();
-            }
-            store.quality.effective_epoch = store.quality.epoch;
-            store.quality.defaults = policy;
-            store.quality.initialized = true;
-            store.quality.personal = personal;
-            store.quality.lexicon = Arc::new(lexicon);
-            store.invalidate_checks();
-        }
-        Ok(())
-    }
-    /// Called on a blocking worker. Reserve the identity and perform persistence
-    /// before changing either defaults or the current workspace. Locking serializes
-    /// this with project attach, checks and edits; failed writes leave all intact.
-    pub(crate) fn apply_preferences(
+    /// The blocking operation reads or merges under the document mutex. Writers
+    /// acquire the settings lease next, and publish merged accelerators last.
+    pub(crate) fn sync_preferences(
         &self,
-        epoch: u64,
-        policy: Policy,
-        personal: WordLists,
-        persist: impl FnOnce() -> Result<()>,
-    ) -> Result<u64> {
+        expected: Option<(u64, Option<String>)>,
+        load: impl FnOnce() -> Result<(
+            crate::preferences::Preferences,
+            Option<crate::preferences::Preferences>,
+        )>,
+    ) -> Result<crate::preferences::SavedPreferences> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
-        if store.quality.epoch != epoch {
+        if expected
+            .as_ref()
+            .is_some_and(|(epoch, _)| *epoch != store.quality.epoch)
+        {
             return Err(
-                "Workspace settings changed; reopen Settings before applying this draft".into(),
+                "Workspace settings changed; check saved settings before applying this draft"
+                    .into(),
             );
         }
         let next = store.quality.next_epoch()?;
+        // The reader and writer both validate policy and personal words before
+        // publication. Session ignores were independently validated on insertion.
+        let (preferences, previous) = load()?;
+        let policy = preferences.policy()?;
+        let personal = preferences.personal_words.clone();
+        if expected.is_some()
+            || !store.quality.initialized
+            || store.quality.defaults != policy
+            || store.quality.personal != personal
+        {
+            Self::adopt_preferences(&mut store, next, policy, personal)?;
+        }
+        let saved = crate::preferences::SavedPreferences {
+            epoch: store.quality.epoch.try_into()?,
+            preferences,
+            previous,
+        };
+        if let Some((_, id)) = expected {
+            store.quality.last_save = id.map(|id| (id, saved.clone()));
+        }
+        Ok(saved)
+    }
+
+    fn adopt_preferences(
+        store: &mut Store,
+        next: u64,
+        policy: Policy,
+        personal: WordLists,
+    ) -> Result<()> {
         let words_changed = store.quality.personal != personal;
         let lexicon = if words_changed {
             Arc::new(Lexicon::new(&personal, &store.quality.ignored).map_err(|e| e.to_string())?)
@@ -208,9 +238,9 @@ impl Documents {
             store.quality.lexicon()
         };
         let follows_defaults = store.quality.project_baseline.is_none();
-        let effective_changed =
-            (follows_defaults && store.quality.current != policy) || words_changed;
-        persist()?;
+        let effective_changed = !store.quality.initialized
+            || (follows_defaults && store.quality.current != policy)
+            || words_changed;
         if follows_defaults {
             store.quality.current = policy.clone();
         }
@@ -223,7 +253,17 @@ impl Documents {
             store.quality.effective_epoch = next;
             store.invalidate_checks();
         }
-        Ok(next)
+        Ok(())
+    }
+    #[cfg(test)]
+    pub(crate) fn initialize_preferences(&self, policy: Policy, personal: WordLists) -> Result<()> {
+        self.sync_preferences(None, || {
+            Ok((
+                crate::preferences::Preferences::from_policy(policy, personal),
+                None,
+            ))
+        })
+        .map(|_| ())
     }
     #[cfg(test)]
     pub(crate) fn initialize_quality(&self, policy: Policy) -> Result<()> {
@@ -236,8 +276,14 @@ impl Documents {
         policy: Policy,
         persist: impl FnOnce() -> Result<()>,
     ) -> Result<()> {
-        self.apply_preferences(epoch, policy, WordLists::default(), persist)
-            .map(|_| ())
+        self.sync_preferences(Some((epoch, None)), || {
+            persist()?;
+            Ok((
+                crate::preferences::Preferences::from_policy(policy, WordLists::default()),
+                None,
+            ))
+        })
+        .map(|_| ())
     }
     pub(crate) fn reset_quality(&self) -> Result<()> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
@@ -359,8 +405,10 @@ mod tests {
         let epoch = docs.quality_context().unwrap().epoch;
         docs.apply_quality_defaults(epoch, custom(), || Ok(()))
             .unwrap();
-        // A delayed startup read cannot overwrite an already applied choice.
-        docs.initialize_quality(Policy::default()).unwrap();
+        // A read of the acknowledged defaults preserves the writer epoch.
+        let accepted_epoch = docs.quality_context().unwrap().epoch;
+        docs.initialize_quality(custom()).unwrap();
+        assert_eq!(docs.quality_context().unwrap().epoch, accepted_epoch);
         assert_eq!(docs.quality_context().unwrap().profile.name, "Mine");
         let snapshot = docs.0.lock().unwrap().snapshot();
         assert_eq!(
@@ -379,10 +427,9 @@ mod tests {
         let docs = Documents::default();
         docs.initialize_quality(custom()).unwrap();
         let key = docs.0.lock().unwrap().quality_key().unwrap();
-        let next = docs
-            .apply_preferences(key.epoch.get(), custom(), WordLists::default(), || Ok(()))
+        docs.apply_quality_defaults(key.epoch.get(), custom(), || Ok(()))
             .unwrap();
-        assert!(next > key.epoch.get());
+        assert!(docs.quality_context().unwrap().epoch > key.epoch.get());
         assert_eq!(docs.0.lock().unwrap().quality_key().unwrap(), key);
         docs.language_words_change(
             key.epoch.get(),

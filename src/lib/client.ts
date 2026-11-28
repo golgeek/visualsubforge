@@ -622,10 +622,12 @@ export function getPreferences(): Promise<Preferences> {
   return commands.preferencesGet();
 }
 export async function savePreferences(
-  preferences: Preferences,
+  baseline: Preferences,
+  draft: Preferences,
   epoch: number,
-): Promise<number> {
-  return commands.preferencesSave(preferences, epoch);
+  saveId: string,
+) {
+  return commands.preferencesSave(baseline, draft, saveId, epoch);
 }
 export function applyProjectRules(
   epoch: number,
@@ -634,8 +636,10 @@ export function applyProjectRules(
 ): Promise<DocumentSnapshot> {
   return commands.projectQualityApply(epoch, profile, timing);
 }
-export function getQualitySettings(): Promise<QualitySettingsData> {
-  return commands.qualitySettings();
+export function getQualitySettings(
+  recoverSave: string | null = null,
+): Promise<QualitySettingsData> {
+  return commands.qualitySettings(recoverSave);
 }
 export type LanguageWords = Awaited<ReturnType<typeof commands.languageWords>>;
 export type LanguageWordChange = Parameters<

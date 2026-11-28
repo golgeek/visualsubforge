@@ -42,7 +42,9 @@ Personal words persist in user preferences; ignored words last for this app sess
 including across document changes, and Problems can clear them. Each list permits
 2048 total words across languages, with normalized duplicate detection and the same
 word bounds. Settings retains its 256KiB file limit: overflow/failure rejects the
-whole save. Persistence succeeds before Rust adopts new personal words. Changes
+whole save. Remember, Forget and Settings apply word additions and removals to the latest
+saved list under the settings lease. Concurrent additions from other instances
+survive. Persistence succeeds before Rust adopts new personal words. Changes
 advance the quality epoch and invalidate reports and open text/timing/statistics
 proposals without changing subtitle history. Profiles never contain personal words.
 Report `languageCoverage.personalized` identifies user-specific analysis; CLI checks

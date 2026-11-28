@@ -531,6 +531,29 @@ try {
     }
     return false;
   });
+  const staleSettings = await invoke('preferences_get');
+  const otherDraft = structuredClone(staleSettings);
+  otherDraft.personalWords.englishUs.push('Restartword');
+  otherDraft.shortcuts.preset = 'custom';
+  otherDraft.shortcuts.bindings = otherDraft.shortcuts.bindings.filter(
+    (binding) => binding.action !== 'previousFrame',
+  );
+  const otherSave = await invoke('preferences_save', {
+    baseline: staleSettings,
+    draft: otherDraft,
+    epoch: (await invoke('quality_settings')).current.epoch,
+  });
+  const nameDraft = { ...staleSettings, reviewName: 'Restart reviewer' };
+  const mergedSave = await invoke('preferences_save', {
+    baseline: staleSettings,
+    draft: nameDraft,
+    epoch: otherSave.epoch,
+  });
+  assert.deepEqual(mergedSave.preferences.shortcuts, otherDraft.shortcuts);
+  assert.deepEqual(
+    mergedSave.preferences.personalWords,
+    otherDraft.personalWords,
+  );
   await terminate(); // abrupt loss, not ordinary close/discard
   await record({
     step: 'checkpoint durable before abrupt owned-process termination',
@@ -582,8 +605,15 @@ try {
     (await invoke('quality_settings')).current.profile,
     persistedQuality,
   );
+  const restarted = await invoke('preferences_get');
+  assert.equal(restarted.reviewName, nameDraft.reviewName);
+  assert.deepEqual(restarted.shortcuts, otherDraft.shortcuts);
+  assert.deepEqual(
+    (await invoke('language_words')).personal,
+    otherDraft.personalWords,
+  );
   await record({
-    step: 'quality profile restored after actual process restart',
+    step: 'merged defaults, shortcuts, review name and personal words restored after actual process restart',
   });
   await until('recoverable checkpoint', () => recover.isEnabled());
   await recover.click();
