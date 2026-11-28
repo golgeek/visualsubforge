@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Generate synthetic task-003 fixtures and verify their timestamp contracts."""
 import argparse
+import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -69,6 +70,44 @@ for name, metadata in [('zero-start.wav', []), ('bwf-zero-start.wav',
     if metadata and first['format']['tags'].get('time_reference') != '480000':
         raise RuntimeError(f'{name}: missing nonzero BWF recording metadata')
 
+
+def timestamp_fixture(name, pulses, gaps=(), jitter=False):
+    # Each NUT packet holds 160 mono PCM samples. setts changes only its clock.
+    # Pulses are source sample indices; each gap is (first shifted packet, ticks).
+    path = args.output / f'{name}.nut'
+    signal = '+'.join(f'eq(n,{sample})' for sample in pulses)
+    timestamp = 'PTS' + ''.join(f'+{ticks}*gte(N,{packet})' for packet, ticks in gaps)
+    if jitter:
+        timestamp += '+if(eq(N,0),0,if(mod(N,2),4,-4))'
+    run(base + ['-f', 'lavfi', '-i', f"aevalsrc='0.75*({signal})':s=8000:d=2:n=160",
+                '-c:a', 'pcm_s16le', '-bsf:a', f"setts=ts='{timestamp}'", str(path)])
+
+    packets = probe(path, 'stream=time_base:packet=pts,size', 'a:0')
+    if packets['streams'][0]['time_base'] != '1/8000' or len(packets['packets']) != 100:
+        raise RuntimeError(f'{name}: expected 100 packets on the 8 kHz sample clock')
+    for i, packet in enumerate(packets['packets']):
+        offset = sum(ticks for start, ticks in gaps if i >= start)
+        if jitter and i:
+            offset += 4 if i % 2 else -4
+        if packet['pts'] != i * 160 + offset or int(packet['size']) != 320:
+            raise RuntimeError(f'{name}: unexpected timestamp or payload size at packet {i}: {packet}')
+
+    # Hash concatenated packet payloads without resampling or timestamp correction.
+    pcm = bytearray(16_000 * 2)
+    for sample in pulses:
+        pcm[2 * sample:2 * sample + 2] = (24_576).to_bytes(2, 'little')  # 0.75 in s16le
+    checksum = run(base + ['-i', str(path), '-map', '0:a:0', '-c:a', 'copy',
+                           '-f', 'hash', '-hash', 'sha256', '-']).strip()
+    if checksum != 'SHA256=' + hashlib.sha256(pcm).hexdigest():
+        raise RuntimeError(f'{name}: PCM differs from the uninterrupted source pulses')
+
+
+timestamp_fixture('gap-60ms', [8000], [(50, 480)])
+timestamp_fixture('gaps-3x60ms', [4160, 7360, 10560], [(26, 480), (46, 480), (66, 480)])
+timestamp_fixture('gap-15ms', [8000], [(50, 120)])
+for name, jitter in [('packet-clean', False), ('packet-jitter', True)]:
+    timestamp_fixture(name, [4159, 8000, 10560], jitter=jitter)
+
 run(base + ['-f', 'lavfi', '-i',
     r'aevalsrc=if(between(t\,7199\,7199.02)\,0.75\,0):s=8000:d=7200',
     '-c:a', 'flac', str(args.output / 'long.flac')])
@@ -118,4 +157,4 @@ run(['python3', 'scripts/subtitle-edge-fixtures.py', str(subtitles)])
 
 (args.output / 'generation.json').write_text(json.dumps({'versions': versions, 'commands': commands}, indent=2) + '\n')
 print(json.dumps(versions))
-print('Verified CFR/VFR timestamps, two audio offsets, PCM WAV/BWF zero PTS, and 7200-second duration.')
+print('Verified CFR/VFR timestamps, two audio offsets, PCM WAV/BWF zero PTS, gap/jitter packet clocks and PCM, and 7200-second duration.')

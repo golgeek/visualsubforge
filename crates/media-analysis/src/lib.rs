@@ -244,7 +244,8 @@ pub fn analyze(
         "-filter_threads",
         "1",
         "-af",
-        &format!("asetpts=PTS-({origin})/TB,aresample={SAMPLE_RATE}:async=1:first_pts=0"),
+        // A 10 ms threshold fills 15–60 ms gaps while tolerating ±0.5 ms packet jitter.
+        &format!("asetpts=PTS-({origin})/TB,aresample={SAMPLE_RATE}:async=1:first_pts=0:min_hard_comp=0.01"),
         "-ar",
         "8000",
         "-threads",
