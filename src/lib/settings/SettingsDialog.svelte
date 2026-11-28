@@ -26,16 +26,20 @@
   let {
     preferences,
     updates,
-    timing,
+    onprojectapply,
     checks,
     onapply,
     onclose,
   }: {
     preferences: Preferences;
     updates: UpdateSession;
-    timing: TimingSettings;
+    onprojectapply: (
+      epoch: number,
+      profile: QualityProfile,
+      timing: TimingSettings,
+    ) => Promise<void>;
     checks?: QualitySession;
-    onapply: (value: Preferences) => void;
+    onapply: (value: Preferences, projectOwned: boolean) => void;
     onclose: (policyUncertain: boolean) => void;
   } = $props();
   let dialog: HTMLDialogElement;
@@ -47,8 +51,8 @@
   const session = untrack(
     () =>
       new SettingsSession(
-        { ...preferences, timing: { ...timing } },
-        (value) => onapply(value),
+        preferences,
+        (value, projectOwned) => onapply(value, projectOwned),
         () => {
           if (importing) return 'Wait for the profile transfer to finish';
           const invalid = form?.querySelector<
@@ -61,7 +65,41 @@
       ),
   );
   const draft = $derived(session.draft);
-  const disabled = $derived(!session.ready || session.loading || importing);
+  let project = $state<ReturnType<SettingsSession['projectRules']>>(null);
+  let applying = $state(false);
+  const ruleProfile = $derived(project?.profile ?? draft.quality);
+  const ruleTiming = $derived(project?.timing ?? draft.timing);
+  function changed() {
+    if (!project) void session.changed();
+  }
+  async function editProject() {
+    if (!(await session.flush()) || !alive) return;
+    project = session.projectRules();
+    query = '';
+    page = 'quality';
+    transferError = '';
+    transferNotice = '';
+  }
+  async function applyProject() {
+    if (!project || applying || !form.reportValidity()) return;
+    applying = true;
+    transferError = '';
+    try {
+      await onprojectapply(
+        project.epoch,
+        $state.snapshot(project.profile),
+        $state.snapshot(project.timing),
+      );
+      if (alive) onclose(false);
+    } catch (error) {
+      if (alive) transferError = String(error);
+    } finally {
+      applying = false;
+    }
+  }
+  const disabled = $derived(
+    !session.ready || session.loading || importing || applying,
+  );
   const counts = $derived(
     checks && !checks.stale && checks.view?.phase === 'ready'
       ? (checks.view.ruleCues ?? [])
@@ -117,10 +155,13 @@
   let page = $state<Page>('editing');
   let query = $state('');
   const matching = $derived(
-    pages.filter((item) =>
-      `${item.label} ${item.keywords}`
-        .toLocaleLowerCase()
-        .includes(query.trim().toLocaleLowerCase()),
+    pages.filter(
+      (item) =>
+        (!project ||
+          ['quality', 'language', 'timing', 'advanced'].includes(item.id)) &&
+        `${item.label} ${item.keywords}`
+          .toLocaleLowerCase()
+          .includes(query.trim().toLocaleLowerCase()),
     ),
   );
   $effect(() => {
@@ -140,18 +181,27 @@
       session.dispose();
     };
   });
+  function setRules(profile: QualityProfile, timing: TimingSettings) {
+    if (project) {
+      project = { ...project, profile, timing };
+    } else {
+      draft.quality = profile;
+      draft.timing = timing;
+      void session.changed();
+    }
+  }
   function profile(value: QualityProfile) {
-    draft.quality = value;
-    draft.timing = profileTiming(value, draft.timing);
-    void session.changed();
+    setRules(value, profileTiming(value, ruleTiming));
   }
   function updateTiming(value: TimingSettings) {
-    draft.quality = withTiming(draft.quality, value);
-    draft.timing = value;
-    void session.changed();
+    setRules(withTiming(ruleProfile, value), value);
   }
   async function close() {
-    if (session.saving || importing) return;
+    if (session.saving || importing || applying) return;
+    if (project) {
+      onclose(false);
+      return;
+    }
     if (!session.ready || (await session.flush())) onclose(false);
   }
   async function transfer(kind: 'timing' | 'quality', importingFile: boolean) {
@@ -172,7 +222,7 @@
           ? null
           : kind === 'timing'
             ? 'timing.vsfpreset'
-            : `${draft.quality.id}.vsfpreset`,
+            : `${ruleProfile.id}.vsfpreset`,
       );
       if (!path || !alive) return;
       if (importingFile) {
@@ -191,11 +241,11 @@
         await exportTimingPreset(path, {
           version: 1,
           name: 'Custom timing',
-          timing: draft.timing,
+          timing: ruleTiming,
         });
         if (alive) transferNotice = 'Timing preset exported';
       } else {
-        await exportQualityProfile(path, $state.snapshot(draft.quality));
+        await exportQualityProfile(path, $state.snapshot(ruleProfile));
         if (alive) transferNotice = 'Quality profile exported';
       }
     } catch (error) {
@@ -203,7 +253,7 @@
     } finally {
       if (alive) {
         importing = false;
-        if (importingFile) void session.changed();
+        if (importingFile) changed();
       }
     }
   }
@@ -220,12 +270,18 @@
   <form
     bind:this={form}
     onsubmit={(event) => event.preventDefault()}
-    oninput={() => void session.changed()}
-    onchange={() => void session.changed()}
+    oninput={changed}
+    onchange={changed}
   >
     <header>
-      <h2 id="settings-title">Settings</h2>
-      <span>Changes save automatically</span>
+      <h2 id="settings-title">
+        {project ? 'Rules for this project' : 'Settings'}
+      </h2>
+      <span
+        >{project
+          ? 'Saved with the project'
+          : 'Changes save automatically'}</span
+      >
     </header>
     <div class="body">
       <nav aria-label="Settings pages">
@@ -280,14 +336,26 @@
         </section>
         <div hidden={!shown('timing')}>
           <TimingSettingsPanel
-            value={draft.timing}
+            value={ruleTiming}
             {disabled}
             onchange={updateTiming}
             onimport={() => void transfer('timing', true)}
             onexport={() => void transfer('timing', false)}
           />
         </div>
-        <section hidden={!shown('advanced')}>
+        {#if !project && (shown('quality') || shown('timing') || shown('language'))}
+          <section>
+            <h3>Default rules</h3>
+            {#if session.projectOwned}
+              <button
+                type="button"
+                disabled={disabled || session.uncertain || session.saving}
+                onclick={editProject}>Edit project rules</button
+              >
+            {/if}
+          </section>
+        {/if}
+        <section hidden={!!project || !shown('advanced')}>
           <h3>Version updates</h3>
           <label
             ><input
@@ -312,7 +380,7 @@
           hidden={!(shown('quality') || shown('language') || shown('advanced'))}
         >
           <QualitySettings
-            value={draft.quality}
+            value={ruleProfile}
             page={page === 'language'
               ? 'language'
               : page === 'advanced'
@@ -328,9 +396,9 @@
         <section hidden={!shown('quality')} class="rule-counts">
           <h4>Cues flagged now</h4>
           <p>
-            Counts describe the saved rules and accepted subtitle document,
-            including related cues. Unsaved or invalid settings are not
-            included.
+            Counts describe the effective workspace rules and accepted subtitle
+            document, including related cues. Unsaved or invalid settings are
+            not included.
           </p>
           {#if counts === null}<p role="status">
               {checks?.error || 'Waiting for an accepted quality report…'}
@@ -343,7 +411,7 @@
                 </div>{/each}
             </dl>{/if}
         </section>
-        <section hidden={!shown('language')}>
+        <section hidden={!!project || !shown('language')}>
           <h4>Personal spelling words</h4>
           <p>
             One word per line, up to 32 characters each and 2048 total. Saved
@@ -468,40 +536,49 @@
             {session.error || transferError}
           </p>{/if}
         <p>
-          {session.saving
-            ? 'Saving…'
-            : session.notice ||
-              transferNotice ||
-              (session.dirty ? 'Unsaved changes' : 'Settings are up to date')}
+          {project
+            ? transferNotice
+            : session.saving
+              ? 'Saving…'
+              : session.notice ||
+                transferNotice ||
+                (session.dirty ? 'Unsaved changes' : 'Settings are up to date')}
         </p>
       </div>
       <div class="footer-actions">
-        <button
-          type="button"
-          disabled={!session.canUndo || importing}
-          onclick={() => void session.undo()}>Undo settings change</button
-        >
-        {#if session.uncertain}<button
+        {#if project}
+          <button type="button" {disabled} onclick={close}>Cancel</button>
+          <button type="button" {disabled} onclick={applyProject}
+            >Apply project rules</button
+          >
+        {:else}
+          <button
             type="button"
-            disabled={session.loading}
-            onclick={() => void session.reconcile()}
-            >Check saved settings</button
-          >{:else if session.dirty && session.notice.includes('draft is retained')}<button
-            type="button"
-            disabled={disabled || session.saving}
-            onclick={() => void session.flush()}>Retry save</button
-          >{/if}
-        {#if session.validation || session.error || session.uncertain}<button
+            disabled={!session.canUndo || importing}
+            onclick={() => void session.undo()}>Undo settings change</button
+          >
+          {#if session.uncertain}<button
+              type="button"
+              disabled={session.loading}
+              onclick={() => void session.reconcile()}
+              >Check saved settings</button
+            >{:else if session.dirty && session.notice.includes('draft is retained')}<button
+              type="button"
+              disabled={disabled || session.saving}
+              onclick={() => void session.flush()}>Retry save</button
+            >{/if}
+          {#if session.validation || session.error || session.uncertain}<button
+              type="button"
+              disabled={session.saving || importing}
+              onclick={() => onclose(session.uncertain)}
+              >Close without saving draft</button
+            >{/if}
+          <button
             type="button"
             disabled={session.saving || importing}
-            onclick={() => onclose(session.uncertain)}
-            >Close without saving draft</button
-          >{/if}
-        <button
-          type="button"
-          disabled={session.saving || importing}
-          onclick={() => void close()}>Close</button
-        >
+            onclick={() => void close()}>Close</button
+          >
+        {/if}
       </div>
     </footer>
   </form>

@@ -1,3 +1,4 @@
+import { qualitySettingsData } from '../quality-settings-data';
 import { fixtureIssueIndex } from '../empty-quality';
 import { chooseCommand } from '../command-discovery';
 import { mount, unmount, tick } from 'svelte';
@@ -231,14 +232,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             showQualityMetrics: true,
           };
         case 'quality_settings':
-          return {
-            current: {
+          return qualitySettingsData(
+            {
               epoch: base.key.epoch,
               profile: base.profile,
               timing: defaultPreferences.timing,
             },
-            builtins: [base.profile],
-          };
+            [base.profile],
+          );
         case 'language_words':
           return {
             epoch: base.key.epoch,

@@ -250,6 +250,9 @@ validation/save path; export writes the current draft explicitly. The pure
 `quality-profile.ts` helpers prepare custom drafts; they do not evaluate quality
 or own accepted state. Built-in values come from Rust-generated
 `generated/quality-defaults.ts`, avoiding a second handwritten rule definition.
+Settings loads and reconciles the default profile and timing. The project rule
+editor keeps a separate draft until Apply. DocumentSession adopts the returned
+project dirty state and WorkspacePreferences updates effective timing.
 ProjectWorkflow restores timing/view projections after Rust accepts the staged
 project profile; the profile itself remains Rust-owned and is captured there on
 project save. See the [quality guide](../../docs/subtitle-quality.md).

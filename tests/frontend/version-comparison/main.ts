@@ -1,3 +1,4 @@
+import { qualitySettingsData } from '../quality-settings-data';
 import { mount, tick, unmount } from 'svelte';
 import App from '../../../src/App.svelte';
 import {
@@ -243,14 +244,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'quality_cancel':
           return null;
         case 'quality_settings':
-          return {
-            current: {
+          return qualitySettingsData(
+            {
               epoch: 1,
               profile: defaultPreferences.quality,
               timing: defaultPreferences.timing,
             },
-            builtins: [defaultPreferences.quality],
-          };
+            [defaultPreferences.quality],
+          );
         case 'language_words':
           return {
             epoch: 1,

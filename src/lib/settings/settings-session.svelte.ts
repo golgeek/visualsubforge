@@ -4,6 +4,7 @@ import {
   getQualitySettings,
   getLanguageWords,
   savePreferences,
+  type QualitySettingsData,
   type Preferences,
   type QualityProfile,
 } from '../client';
@@ -29,6 +30,15 @@ export const SETTINGS_DELAY_MS = 250;
  * persistence and epochs. A failed mutation is reconciled read-only, never replayed. */
 export class SettingsSession {
   draft: Preferences = $state(null!);
+  private project = $state.raw<QualitySettingsData['current'] | null>(null);
+  get projectOwned() {
+    return this.project !== null;
+  }
+  projectRules() {
+    return this.project && this.epoch !== null
+      ? structuredClone({ ...this.project, epoch: this.epoch })
+      : null;
+  }
   builtins = $state.raw<QualityProfile[]>([]);
   ready = $state(false);
   saving = $state(false);
@@ -49,7 +59,7 @@ export class SettingsSession {
   private retryRequired = false;
   constructor(
     initial: Preferences,
-    private accepted: (value: Preferences) => void,
+    private accepted: (value: Preferences, projectOwned: boolean) => void,
     private valid: () => string | null,
     private client = api,
   ) {
@@ -72,11 +82,12 @@ export class SettingsSession {
         );
       this.draft = copy({
         ...this.confirmed,
-        quality: data.current.profile,
-        timing: data.current.timing,
+        quality: data.defaults.profile,
+        timing: data.defaults.timing,
         personalWords: words.personal,
       });
       this.confirmed = copy(this.draft);
+      this.project = data.projectOwned ? data.current : null;
       this.epoch = data.current.epoch;
       this.builtins = data.builtins;
       this.ready = true;
@@ -146,7 +157,7 @@ export class SettingsSession {
         this.retryRequired = false;
         this.undoValue = remember ? before : null;
         this.notice = remember ? 'Settings saved' : 'Settings change undone';
-        this.accepted(copy(value));
+        this.accepted(copy(value), this.projectOwned);
         return true;
       } catch (error) {
         if (this.alive) {
@@ -192,8 +203,8 @@ export class SettingsSession {
         throw new Error('Settings changed during refresh; check again.');
       const current = copy({
         ...saved,
-        quality: data.current.profile,
-        timing: data.current.timing,
+        quality: data.defaults.profile,
+        timing: data.defaults.timing,
         personalWords: words.personal,
       });
       const wasAccepted =
@@ -205,10 +216,11 @@ export class SettingsSession {
         this.undoValue = null;
       this.confirmed = current;
       this.retryRequired = this.dirty;
+      this.project = data.projectOwned ? data.current : null;
       this.epoch = data.current.epoch;
       this.uncertain = false;
       this.failedAttempt = null;
-      this.accepted(copy(current));
+      this.accepted(copy(current), this.projectOwned);
       this.error = '';
       this.notice = this.dirty
         ? 'Saved settings checked. Your draft is retained; review it, then retry.'

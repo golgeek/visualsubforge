@@ -98,6 +98,12 @@ export class ProjectWorkflow {
     if (session !== undefined && this.media.status.session !== session)
       throw new Error('Media changed during project operation');
   }
+  async protectRuleChanges() {
+    return (
+      !this.document.snapshot.projectRulesDirty ||
+      this.workspace.protect(() => this.save(false))
+    );
+  }
   async detach() {
     const operation = ++this.operation;
     const attached = this.attachment !== null;
@@ -105,6 +111,12 @@ export class ProjectWorkflow {
       await this.client.detachProject();
       this.check(operation);
       this.attachment = null;
+      if (this.document.snapshot.projectRulesDirty)
+        await this.document.command(
+          { kind: 'status' },
+          { preserveDraft: true },
+        );
+      this.check(operation);
       await this.workspace.detachLayout?.(() => this.check(operation));
       this.check(operation);
     }
@@ -459,6 +471,7 @@ export class ProjectWorkflow {
     const operation = ++this.operation;
     this.check(operation);
     const contextWasDirty =
+      this.document.snapshot.projectRulesDirty ||
       this.document.snapshot.translation?.dirty === true ||
       this.document.snapshot.review?.dirty === true;
     let discarded = false;

@@ -1,3 +1,4 @@
+import { qualitySettingsData } from '../quality-settings-data';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { emptyQuality } from '../empty-quality';
 import { mount, tick, unmount } from 'svelte';
@@ -129,14 +130,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'recovery_status':
           return { entries: [], error: null };
         case 'quality_settings':
-          return {
-            current: {
+          return qualitySettingsData(
+            {
               epoch: settingsEpoch,
               profile: preferences.quality,
               timing: preferences.timing,
             },
-            builtins: [defaultPreferences.quality],
-          };
+            [defaultPreferences.quality],
+          );
         case 'language_words':
           return {
             epoch: settingsEpoch,

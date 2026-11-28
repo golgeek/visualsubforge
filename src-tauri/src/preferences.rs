@@ -688,6 +688,179 @@ mod tests {
         assert!(!saved.auto_scan_scenes);
         assert_eq!(saved.quality, Preferences::default().quality);
     }
+    fn attached_rules(
+        root: &Path,
+    ) -> (
+        crate::document::Documents,
+        crate::project::Projects,
+        crate::quality_profile::Policy,
+    ) {
+        let docs = crate::document::Documents::default();
+        let defaults = Preferences::default();
+        write(&root.join("settings-v1.json"), &defaults).unwrap();
+        docs.initialize_quality(defaults.policy().unwrap()).unwrap();
+        let media = root.join("clip.mkv");
+        fs::write(&media, b"fixture").unwrap();
+        let media = media.canonicalize().unwrap();
+        let profile = crate::quality_profile::Profile::builtin("sw3-uk-vo-subset").unwrap();
+        let timing = Timing {
+            cue_gap_ms: 160,
+            scene_before_ms: 120,
+            scene_after_ms: 120,
+            ..Timing::default()
+        };
+        let policy = crate::quality_profile::Policy::new(profile, timing).unwrap();
+        let path = root.join("rules.vsfproject");
+        fs::write(&path, serde_json::to_vec(&serde_json::json!({
+            "version":1,"mediaPath":"clip.mkv","mediaIdentity":crate::project::identify(&media).unwrap(),
+            "positionSeconds":0, "options":{"waveformStart":0,"waveformSpan":20,
+            "followPlayback":false,"followSubtitle":false,"showScenes":true,"timing":policy.timing,"quality":policy.profile}
+        })).unwrap()).unwrap();
+        let projects = crate::project::Projects::default();
+        let staged = projects.open(&path).unwrap();
+        docs.attach_quality_project(&projects, staged.token, 0, 0, Some(&media), 0)
+            .unwrap();
+        (docs, projects, policy)
+    }
+
+    #[test]
+    fn attached_appearance_and_default_saves_preserve_project_rules_until_detach() {
+        let dir = tempfile::tempdir().unwrap();
+        let (docs, projects, project) = attached_rules(dir.path());
+        let path = dir.path().join("settings-v1.json");
+        let original = Preferences::default().policy().unwrap();
+        let mut preferences = read(&path).unwrap();
+        preferences.appearance.theme = appearance::Theme::Light;
+        let save = |value: Preferences| {
+            docs.apply_preferences(
+                docs.quality_settings().unwrap().current.epoch,
+                value.policy().unwrap(),
+                value.personal_words.clone(),
+                || save_general_preferences(&path, value),
+            )
+        };
+        save(preferences.clone()).unwrap();
+        assert_eq!(read(&path).unwrap().policy().unwrap(), original);
+        assert_eq!(
+            read(&path).unwrap().appearance.theme,
+            appearance::Theme::Light
+        );
+        assert_eq!(docs.default_quality_policy().unwrap(), original);
+        assert_eq!(docs.quality_context().unwrap().profile, project.profile);
+        assert_eq!(docs.quality_context().unwrap().timing, project.timing);
+        preferences.quality = preferences
+            .quality
+            .custom("alternate".into(), "Alternate".into());
+        preferences.quality.rules.lines.maximum_characters = 57;
+        preferences.timing.cue_gap_ms = 96;
+        preferences.quality.timing.cue_gap_ms = 96;
+        let updated = preferences.policy().unwrap();
+        save(preferences).unwrap();
+        assert_eq!(read(&path).unwrap().policy().unwrap(), updated);
+        let state = docs.quality_settings().unwrap();
+        assert!(state.project_owned);
+        assert_eq!(state.defaults, updated);
+        assert_eq!(state.current.profile, project.profile);
+        assert_eq!(state.current.timing, project.timing);
+        let status = docs.apply(crate::document::Action::Status, 0, 0).unwrap();
+        assert!(
+            serde_json::to_value(status)
+                .unwrap()
+                .get("projectRulesDirty")
+                .is_none()
+        );
+        docs.detach_quality_project(&projects).unwrap();
+        let detached = docs.quality_settings().unwrap();
+        assert!(!detached.project_owned);
+        assert_eq!(detached.current.profile, updated.profile);
+        assert_eq!(detached.current.timing, updated.timing);
+    }
+
+    #[test]
+    fn failed_defaults_write_preserves_attached_settings_and_epoch() {
+        let dir = tempfile::tempdir().unwrap();
+        let (docs, _, _) = attached_rules(dir.path());
+        let before = docs.quality_settings().unwrap();
+        let different = crate::quality_profile::Policy::new(
+            before.current.profile.clone(),
+            before.current.timing.clone(),
+        )
+        .unwrap();
+        let bytes = fs::read(dir.path().join("settings-v1.json")).unwrap();
+        assert!(
+            docs.apply_quality_defaults(before.current.epoch, different, || Err(
+                "failed persist".into()
+            ))
+            .is_err()
+        );
+        assert_eq!(
+            serde_json::to_value(docs.quality_settings().unwrap()).unwrap(),
+            serde_json::to_value(before).unwrap()
+        );
+        assert_eq!(
+            fs::read(dir.path().join("settings-v1.json")).unwrap(),
+            bytes
+        );
+    }
+
+    #[test]
+    fn project_apply_guards_epoch_marks_unsaved_and_preserves_settings_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (docs, _, _) = attached_rules(dir.path());
+        let path = dir.path().join("settings-v1.json");
+        let before = fs::read(&path).unwrap();
+        let state = docs.quality_settings().unwrap();
+        let edited = docs
+            .apply_project_policy(state.current.epoch, state.defaults.clone())
+            .unwrap();
+        let edited = serde_json::to_value(edited).unwrap();
+        assert_eq!(edited["projectRulesDirty"], true);
+        assert_eq!(edited["dirty"], false);
+        assert_eq!(edited["canUndo"], false);
+        assert!(
+            docs.apply(crate::document::Action::Close { discard: false }, 0, 0)
+                .is_err()
+        );
+        assert!(
+            docs.apply_project_policy(state.current.epoch, state.defaults.clone())
+                .is_err()
+        );
+        assert!(docs.quality_settings().unwrap().project_owned);
+        assert_eq!(docs.default_quality_policy().unwrap(), state.defaults);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        // The edited project now has values equal to defaults but is still project-owned.
+        let mut changed_defaults = read(&path).unwrap();
+        changed_defaults.quality = changed_defaults
+            .quality
+            .custom("new-default".into(), "New default".into());
+        docs.apply_quality_defaults(
+            docs.quality_context().unwrap().epoch,
+            changed_defaults.policy().unwrap(),
+            || save_general_preferences(&path, changed_defaults),
+        )
+        .unwrap();
+        assert_eq!(
+            docs.quality_context().unwrap().profile,
+            state.defaults.profile
+        );
+        assert!(
+            docs.with_project_subtitle::<()>(None, |_, _, _, _| Err("failed publication".into()))
+                .is_err()
+        );
+        assert!(
+            docs.apply(crate::document::Action::Close { discard: false }, 0, 0)
+                .is_err()
+        );
+        docs.with_project_subtitle(None, |ctx, _, _, _| {
+            assert_eq!(ctx.profile, state.defaults.profile);
+            assert_eq!(ctx.timing, state.defaults.timing);
+            Ok(())
+        })
+        .unwrap();
+        docs.apply(crate::document::Action::Close { discard: false }, 0, 0)
+            .unwrap();
+    }
+
     #[test]
     fn personal_words_roundtrip_but_ignores_are_session_only_and_failed_writes_preserve_both() {
         use crate::{document::Documents, language_tools::Change};

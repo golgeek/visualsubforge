@@ -1,3 +1,4 @@
+import { qualitySettingsData } from '../quality-settings-data';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { emptyQuality } from '../empty-quality';
 import { chooseCommand } from '../command-discovery';
@@ -168,14 +169,14 @@ async function fixture(variant: (typeof variants)[number], above = true) {
           return { ...structuredClone(statisticsView), id: 999 };
         if (command === 'statistics_cancel') return;
         if (command === 'quality_settings')
-          return {
-            current: {
+          return qualitySettingsData(
+            {
               epoch: 1,
               profile: defaultPreferences.quality,
               timing: defaultPreferences.timing,
             },
-            builtins: [defaultPreferences.quality],
-          };
+            [defaultPreferences.quality],
+          );
         if (command === 'language_words')
           return {
             epoch: 1,

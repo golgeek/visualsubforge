@@ -218,6 +218,8 @@ pub enum Action {
 #[derive(Serialize, Debug, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    project_rules_dirty: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     suggested_save_path: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -368,6 +370,7 @@ impl Store {
             .filter(|d| d.path.is_none())
             .and_then(|d| d.extracted_from.as_ref());
         Snapshot {
+            project_rules_dirty: self.quality.unsaved_project_baseline().is_some(),
             translation: self.translation_summary(),
             suggested_save_path: extracted_from
                 .map(|origin| origin.media_path.with_file_name(&origin.suggested_name))
@@ -735,6 +738,9 @@ impl Store {
             .ok_or_else(|| "Open subtitles first".into())
     }
     fn check_discard(&self, discard: bool) -> Result<()> {
+        if !discard && self.quality.unsaved_project_baseline().is_some() {
+            return Err("Save project rules or explicitly discard the changes first".into());
+        }
         if !discard
             && self
                 .loaded

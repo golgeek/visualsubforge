@@ -44,14 +44,24 @@ export class WorkspacePreferences {
   acceptLayout(layout: Preferences['layout']) {
     this.saved = { ...this.saved, layout };
   }
-  accept(value: Preferences) {
-    this.initialize({
+  accept(value: Preferences, projectOwned: boolean) {
+    const policyChanged =
+      !projectOwned &&
+      (JSON.stringify(value.quality) !== JSON.stringify(this.saved.quality) ||
+        JSON.stringify(value.timing) !== JSON.stringify(this.saved.timing));
+    const wordsChanged =
+      JSON.stringify(value.personalWords) !==
+      JSON.stringify(this.saved.personalWords);
+    this.saved = {
       ...value,
+      timing: { ...value.timing },
       layout: this.saved.layout,
       automaticUpdates: this.saved.automaticUpdates,
       timingRepair: this.saved.timingRepair,
-    });
-    this.invalidateQuality();
+    };
+    this.showQualityMetrics = value.showQualityMetrics;
+    if (policyChanged) this.timing = { ...value.timing };
+    if (policyChanged || wordsChanged) this.invalidateQuality();
   }
   restoreTiming(value?: TimingSettings | null) {
     this.invalidateQuality();

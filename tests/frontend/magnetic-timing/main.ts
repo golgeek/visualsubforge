@@ -1,3 +1,4 @@
+import { qualitySettingsData } from '../quality-settings-data';
 import { emptyQuality } from '../empty-quality';
 import type { updateMenu } from '../../../src/lib/client';
 import { defaultPreferences, type Preferences } from '../../../src/lib/client';
@@ -103,8 +104,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           eventHandler = args.handler!;
           return 1;
         case 'quality_settings':
-          return {
-            current: {
+          return qualitySettingsData(
+            {
               epoch: settingsEpoch,
               profile: structuredClone(
                 savedSettings?.quality ?? defaultPreferences.quality,
@@ -113,8 +114,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 savedSettings?.timing ?? project.options.timing,
               ),
             },
-            builtins: structuredClone(builtinQualityProfiles),
-          };
+            structuredClone(builtinQualityProfiles),
+            {
+              profile: savedSettings?.quality ?? defaultPreferences.quality,
+              timing: savedSettings?.timing ?? defaultPreferences.timing,
+            },
+          );
         case 'preferences_save':
           if (failSettings) throw new Error('Cannot save settings');
           savedSettings = args.preferences!;
@@ -556,8 +561,8 @@ async function run() {
     );
     assert(
       (saves[0]!.options as { timing: { cueGapMs: number } }).timing
-        .cueGapMs === 200,
-      'Failed import preserves policy and project save retains settings',
+        .cueGapMs === project.options.timing!.cueGapMs,
+      'Saving defaults leaves the attached project timing intact',
     );
     failOpen = false;
     project.subtitlePath = '/captions.ass';

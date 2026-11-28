@@ -1,5 +1,8 @@
 import {
   DocumentFailure,
+  applyProjectRules,
+  type QualityProfile,
+  type TimingSettings,
   extractionAction,
   reviewAction,
   type ReviewAction,
@@ -175,6 +178,15 @@ export class DocumentSession {
       options,
       action.kind === 'status',
     );
+  }
+  applyProjectRules(
+    epoch: number,
+    profile: QualityProfile,
+    timing: TimingSettings,
+  ) {
+    return this.update(() => applyProjectRules(epoch, profile, timing), {
+      preserveDraft: true,
+    });
   }
   async changeReview(
     action: ReviewAction,
