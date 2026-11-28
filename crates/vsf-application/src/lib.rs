@@ -16,6 +16,7 @@ pub mod new_output;
 pub mod plugin_files;
 pub mod plugins;
 pub mod quality;
+pub mod regular_file;
 pub mod resync;
 pub mod review_file;
 mod review_files;

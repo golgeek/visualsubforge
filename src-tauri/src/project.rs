@@ -4,12 +4,14 @@ use crate::document::translation::{
     Context as TranslationContext, ProjectContext, ReferenceIssue, ReferenceOverride,
 };
 use serde::{Deserialize, Serialize};
+#[cfg(test)]
+use std::fs;
 use std::{
-    fs,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
 };
 use tauri::Manager;
+use vsf_application::regular_file::{OpenError, open_regular_file};
 pub(crate) mod create;
 pub(crate) mod import;
 mod store;
@@ -28,11 +30,11 @@ pub struct MediaIdentity {
     sample_hash: String,
 }
 pub fn identify(path: &Path) -> Result<MediaIdentity> {
-    let mut file = fs::File::open(path).map_err(|e| format!("Cannot read media: {e}"))?;
-    let before = file.metadata().map_err(|e| e.to_string())?;
-    if !before.is_file() {
-        return Err("Media must be a local file".into());
-    }
+    let (mut file, before) = open_regular_file(path).map_err(|error| match error {
+        OpenError::NotRegular => "Media must be a local file".to_string(),
+        OpenError::Open(error) => format!("Cannot read media: {error}"),
+        OpenError::Metadata(error) => error.to_string(),
+    })?;
     let modified = before.modified().map_err(|e| e.to_string())?;
     let mut hash = 0xcbf29ce484222325u64;
     let size = before.len();
@@ -222,9 +224,12 @@ pub(crate) fn portable(base: &Path, path: &Path) -> String {
 }
 fn read_bytes(path: &Path) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    fs::File::open(path)
-        .map_err(|e| format!("Cannot open project: {e}"))?
-        .take(128 * 1024 * 1024 + 1)
+    let (file, _) = open_regular_file(path).map_err(|error| match error {
+        OpenError::NotRegular => "Project must be a regular file".to_string(),
+        OpenError::Open(error) => format!("Cannot open project: {error}"),
+        OpenError::Metadata(error) => error.to_string(),
+    })?;
+    file.take(128 * 1024 * 1024 + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
     if bytes.len() > 128 * 1024 * 1024 {
@@ -671,6 +676,21 @@ fn write(path: &Path, project: &Project) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn media_identity_refuses_fifo_without_a_writer() {
+        let error = crate::fifo_test::read_without_writer(identify).unwrap_err();
+        assert_eq!(error, "Media must be a local file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn project_json_refuses_fifo_without_a_writer() {
+        let error = crate::fifo_test::read_without_writer(read_bytes).unwrap_err();
+        assert_eq!(error, "Project must be a regular file");
+    }
+
     pub(super) fn fixture(root: &Path) -> Project {
         let media = root.join("clip.mkv");
         fs::write(&media, b"synthetic media identity").unwrap();

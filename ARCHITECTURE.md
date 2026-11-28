@@ -588,7 +588,10 @@ Engine limits are not an OS sandbox. See the [plugin contract](docs/plugin-host.
 ## Persistence and recovery
 
 Format adapters preserve supported source information; application policy owns
-bounded reads and serialization limits. `vsf-application::document_save` owns
+bounded reads and serialization limits. Subtitle, quality, project JSON, media
+identity and timing-preset readers check the path is a regular file before
+opening it, then verify the opened handle. Symlinks to regular files are accepted.
+`vsf-application::document_save` owns
 loaded-editor Save/Save As eligibility and publication, borrowing the existing
 editor, path, byte baseline and protection flags exclusively. The desktop supplies
 reference/copied-source paths and keeps the document mutex locked on its blocking
