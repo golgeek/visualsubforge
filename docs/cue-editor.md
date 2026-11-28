@@ -125,3 +125,12 @@ text is ambiguous on stdin and is rejected with a line number. Pass paths
 instead to preserve literal timing-line dialogue. Existing output files are
 refused. Exit codes are 0 for success, 2 for invalid arguments, input or limits,
 5 for IO errors and 130 for cancellation.
+
+
+## Copy and paste whole cues
+
+In an SRT document, select one or more rows and choose **Copy Cues** to put numbered SRT text on the clipboard in document order. Use **Paste Cues** to keep the original times. Paste sorts the destination by start and then end. Exact ties keep existing rows first and pasted rows in clipboard order. Duplicate cues and overlaps survive. Paste selects every inserted row, reveals the first, and is one Undo step.
+
+**Paste Cues at Cursor** shifts the group together so the first cue in clipboard order starts at the anchor. The waveform menu uses the point you right-clicked. The cue list, Cue menu, command discovery and an assigned shortcut use the paused, settled playhead. A shift outside the supported time range is refused.
+
+Use a blank line between cues in pasted text. A complete SRT timing line inside cue text is ambiguous and is rejected. When combining files containing such text, pass separate paths to `vsf combine`. Clipboard input is limited to 16 MiB, cue text to 64 KiB, and the resulting document to 100,000 cues.

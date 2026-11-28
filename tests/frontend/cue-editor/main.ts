@@ -5,6 +5,7 @@ import {
   defaultPreferences,
   emptyDocument,
   emptyStatus,
+  type ClipboardPlacement,
   type DocumentAction,
   type DocumentSnapshot,
   type MediaAction,
@@ -79,6 +80,11 @@ if (new URLSearchParams(location.search).has('midpoint')) {
   original.cues[0]!.endMs = 4001;
   original.cues[1]!.endMs = 5001;
 }
+const clipboardTrial = new URLSearchParams(location.search).has('clipboard');
+if (clipboardTrial)
+  original.format = { name: 'srt', timeStepMs: 1, styles: [], scriptInfo: [] };
+let clipboardCalls = 0;
+let statusReads = 0;
 const groupTrial = new URLSearchParams(location.search).has('groupMenu');
 const explanationsTrial = new URLSearchParams(location.search).has(
   'explanations',
@@ -183,6 +189,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         revision?: number;
         generation?: number;
         ids?: number[];
+        placement?: ClipboardPlacement;
       },
     ) {
       switch (command) {
@@ -358,9 +365,67 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             deleteMany: null,
           };
         }
+        case 'copy_cues':
+        case 'paste_cues': {
+          host.dataset.transfer = JSON.stringify({
+            command,
+            ids: args.ids,
+            placement: args.placement,
+            revision: args.revision,
+          });
+          host.dataset.clipboardCalls = String(++clipboardCalls);
+          if (command === 'copy_cues')
+            return { count: args.ids!.length, startMs: 1000, endMs: 12000 };
+          const failure = new URLSearchParams(location.search).get(
+            'clipboardError',
+          );
+          if (failure === 'staleRevision')
+            throw { kind: failure, message: 'Stale subtitle revision' };
+          const start =
+            args.placement?.kind === 'atCursor'
+              ? args.placement.cursorMs
+              : 2000;
+          const next = Math.max(...snapshot.cues.map((c) => c.id)) + 1;
+          const added = [
+            {
+              id: next,
+              startMs: start,
+              endMs: start + 500,
+              text: 'Inserted one',
+            },
+            {
+              id: next + 1,
+              startMs: start + 6000,
+              endMs: start + 6500,
+              text: 'Inserted two',
+            },
+          ];
+          snapshot = {
+            ...snapshot,
+            revision: snapshot.revision + 1,
+            cues: [...snapshot.cues, ...added].sort(
+              (a, b) => a.startMs - b.startMs,
+            ),
+            dirty: true,
+            canUndo: true,
+          };
+          if (failure === 'outcomeUnknown')
+            throw { kind: failure, message: 'Lost paste reply' };
+          return {
+            document: structuredClone(snapshot),
+            insertedIds: added.map((c) => c.id),
+            count: 2,
+            startMs: start,
+            endMs: start + 6500,
+          };
+        }
         case 'document_action': {
           const action = args.action as DocumentAction;
-          if (action.kind === 'status') return structuredClone(snapshot);
+          if (action.kind === 'status') {
+            if (clipboardTrial)
+              host.dataset.statusReads = String(++statusReads);
+            return structuredClone(snapshot);
+          }
           commands.push(action.kind);
           if (action.kind === 'edit') {
             if (groupTrial)
@@ -459,6 +524,9 @@ async function select(id: number) {
 async function run() {
   const app = mount(App, { target: host });
   if (groupTrial) {
+    host.addEventListener('fixture-native-clipboard', (e) =>
+      callbacks.get(handler)?.({ payload: (e as CustomEvent<string>).detail }),
+    );
     host.addEventListener('fixture-native-midpoint', () =>
       callbacks.get(handler)?.({ payload: 'splitInHalf' }),
     );

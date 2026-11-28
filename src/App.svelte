@@ -52,6 +52,7 @@
   import { WorkspaceOpen } from './lib/start/workspace-open';
   import { openSubtitlePath } from './lib/workspace/workspace-file-actions';
   import { openMediaPath } from './lib/media/media-actions';
+  import { CueClipboard } from './lib/cues/cue-clipboard-session';
   import { CueMenu } from './lib/cues/cue-menu.svelte';
   import FontDiagnostics from './lib/authoring/FontDiagnostics.svelte';
   import PlaybackDiagnostics from './lib/media/PlaybackDiagnostics.svelte';
@@ -62,6 +63,7 @@
   import { runCueAction, formatCueText } from './lib/cues/cue-actions';
   import { runViewAction } from './lib/workspace/view-actions';
   import {
+    workspaceClipboardEvent,
     workspaceKeydown,
     workspaceKeyup,
   } from './lib/workspace/workspace-keys';
@@ -412,8 +414,16 @@
     ),
   );
 
+  const clipboard = new CueClipboard(
+    workspace,
+    subtitles,
+    media,
+    cueEditing,
+    navigation,
+  );
   const cueMenu = disposeWithComponent(
     new CueMenu(workspace, subtitles, media, timeline, gestures, navigation, {
+      clipboard,
       retireTooltip: () => tooltips.hide(),
       occlude: (value) => media.occlude(value),
       remainingOcclusion: videoOccluded,
@@ -872,6 +882,10 @@
     if (tooltipActive) await tooltipClosed;
     if (!workspace.canAct || cueMenu.context || timeline.interacting) return;
     switch (action) {
+      case 'copyCues':
+      case 'pasteCues':
+      case 'pasteCuesAtCursor':
+        return clipboard.run(action);
       case 'extractSubtitles':
         return workspace.task(() => extraction.open()).then(() => {});
       case 'closeSubtitles':
@@ -980,6 +994,7 @@
   };
 
   const commands: WorkspaceCommands = new WorkspaceCommands({
+    clipboard,
     review,
     preferences,
     layout,
@@ -1071,6 +1086,8 @@
   onkeyup={(event) => workspaceKeyup(event, gestures)}
   onfocusin={navigation.focusEntered}
   onfocusout={() => (navigation.textFocused = false)}
+  oncopy={(event) => workspaceClipboardEvent(event, keys)}
+  onpaste={(event) => workspaceClipboardEvent(event, keys)}
   onkeydown={(event) => workspaceKeydown(event, keys)}
 />
 <main

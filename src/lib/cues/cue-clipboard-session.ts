@@ -1,0 +1,144 @@
+import { tick } from 'svelte';
+import { copyCues, DocumentFailure } from '../client';
+import type { DocumentSession } from '../document/document-session.svelte';
+import type { MediaSession } from '../media/media-session.svelte';
+import type { Workspace } from '../workspace/workspace.svelte';
+import type { CueEditing } from './cue-editing.svelte';
+import type { CueNavigation } from './cue-navigation.svelte';
+import {
+  clipboardReason,
+  cursorAnchor,
+  type CueClipboardAction,
+} from './cue-clipboard';
+import { formatTime } from '../timeline/timeline';
+
+export class CueClipboard {
+  private pending = false;
+  constructor(
+    private workspace: Pick<
+      Workspace,
+      'confirming' | 'disposed' | 'task' | 'notice'
+    >,
+    private subtitles: Pick<
+      DocumentSession,
+      'snapshot' | 'selectedIds' | 'pasteCues' | 'command'
+    >,
+    private media: Pick<MediaSession, 'status' | 'pending'>,
+    private editing: Pick<CueEditing, 'composing' | 'flush'>,
+    private navigation: Pick<
+      CueNavigation,
+      'suspendFollowing' | 'revealSelection' | 'focusDraftField'
+    >,
+  ) {}
+  reason(action: CueClipboardAction, clickedMs: number | null = null) {
+    return clipboardReason(
+      action,
+      this.subtitles.snapshot,
+      this.subtitles.selectedIds.size,
+      this.media.status,
+      this.media.pending,
+      clickedMs,
+    );
+  }
+  async run(action: CueClipboardAction, clickedMs: number | null = null) {
+    if (
+      this.pending ||
+      this.workspace.confirming ||
+      this.workspace.disposed ||
+      this.editing.composing
+    )
+      return;
+    const reason = this.reason(action, clickedMs);
+    if (reason) {
+      this.workspace.notice = reason;
+      return;
+    }
+    this.pending = true;
+    const generation = this.subtitles.snapshot.generation;
+    const initialSession = this.media.status.session;
+    try {
+      await this.workspace.task(async () => {
+        try {
+          if (!(await this.editing.flush())) return;
+        } catch (error) {
+          await this.navigation.focusDraftField();
+          throw error;
+        }
+        const expected = this.subtitles.snapshot;
+        const session = this.media.status.session;
+        const ids = [...this.subtitles.selectedIds];
+        const placement =
+          action === 'pasteCuesAtCursor'
+            ? {
+                kind: 'atCursor' as const,
+                cursorMs: cursorAnchor(
+                  clickedMs,
+                  this.media.status.positionSeconds,
+                ),
+              }
+            : { kind: 'original' as const };
+        // Flush reactive state from draft settlement before admitting the IPC call.
+        await tick();
+        if (
+          this.workspace.disposed ||
+          this.workspace.confirming ||
+          this.editing.composing
+        )
+          return;
+        if (
+          initialSession !== session ||
+          generation !== expected.generation ||
+          expected.generation !== this.subtitles.snapshot.generation ||
+          expected.revision !== this.subtitles.snapshot.revision ||
+          session !== this.media.status.session
+        )
+          throw new Error(
+            'The document or media changed. Review the current selection and invoke the command again.',
+          );
+        const unavailable = this.reason(action, clickedMs);
+        if (unavailable) throw new Error(unavailable);
+        try {
+          const reply =
+            action === 'copyCues'
+              ? await copyCues(expected, ids)
+              : await this.subtitles.pasteCues(expected, placement);
+          if (!reply || this.workspace.disposed) return;
+          if (action !== 'copyCues') {
+            this.navigation.suspendFollowing();
+            await this.navigation.revealSelection();
+          }
+          this.workspace.notice = `${action === 'copyCues' ? 'Copied' : 'Pasted'} ${reply.count} ${reply.count === 1 ? 'cue' : 'cues'} · ${formatTime(reply.startMs)} – ${formatTime(reply.endMs)}`;
+        } catch (error) {
+          if (
+            action === 'copyCues' &&
+            error instanceof DocumentFailure &&
+            error.detail.kind === 'outcomeUnknown'
+          ) {
+            const refreshed = await this.subtitles
+              .command({ kind: 'status' }, { preserveDraft: true })
+              .catch(() => false);
+            throw new Error(
+              error.message +
+                (refreshed
+                  ? ' — Document refreshed. Check the clipboard before copying again.'
+                  : ' — Could not refresh subtitles. Check the document and clipboard before continuing.'),
+              { cause: error },
+            );
+          }
+          if (
+            error instanceof DocumentFailure &&
+            ['staleRevision', 'documentReplaced'].includes(error.detail.kind)
+          )
+            throw new Error(
+              error.message +
+                ' Review the current document and invoke the command again.',
+              { cause: error },
+            );
+          throw error;
+        }
+      });
+    } finally {
+      this.pending = false;
+    }
+  }
+}

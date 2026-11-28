@@ -31,6 +31,29 @@ function documentFailure(value: unknown): unknown {
   return value;
 }
 export type DocumentSnapshot = IPC.visualsubforge_document_Snapshot_Serialize;
+export type ClipboardPlacement = Parameters<typeof commands.pasteCues>[2];
+export type CuePasteReply = Awaited<ReturnType<typeof commands.pasteCues>>;
+function transferFailure(error: unknown): never {
+  const failure = documentFailure(error);
+  if (failure instanceof DocumentFailure) throw failure;
+  throw new DocumentFailure({ kind: 'outcomeUnknown', message: String(error) });
+}
+export function copyCues(
+  doc: Pick<DocumentSnapshot, 'generation' | 'revision'>,
+  ids: number[],
+) {
+  return commands
+    .copyCues(doc.generation, doc.revision, ids)
+    .catch(transferFailure);
+}
+export function pasteCues(
+  doc: Pick<DocumentSnapshot, 'generation' | 'revision'>,
+  placement: ClipboardPlacement,
+) {
+  return commands
+    .pasteCues(doc.generation, doc.revision, placement)
+    .catch(transferFailure);
+}
 export type CueGroupActions = Awaited<
   ReturnType<typeof commands.cueGroupActions>
 >;

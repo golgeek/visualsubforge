@@ -76,6 +76,8 @@ function validateBindings(bindings: ShortcutBinding[]): string | null {
       return 'Unknown action or duplicate focus mode';
     slots.add(slot);
     if (!binding.key) continue;
+    if (binding.action === 'copyCues' || binding.action === 'pasteCues')
+      return 'Copy and paste use the platform clipboard shortcuts';
     const parts = binding.key.split('+');
     const key = parts.pop()!;
     const modifiers = ['CmdOrCtrl', 'Alt', 'Shift'].filter((m) =>

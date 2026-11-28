@@ -1,0 +1,179 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const fixture = '/tests/frontend/cue-editor/?groupMenu&clipboard';
+const row = (page: Page, id: number) =>
+  page.locator('[data-cue-id="' + id + '"]');
+async function setup(page: Page, extra = '') {
+  await page.goto(fixture + extra);
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-midpoint-enabled',
+    'true',
+  );
+}
+async function shortcut(page: Page, key: string) {
+  const mac = await page.evaluate(() => navigator.platform.startsWith('Mac'));
+  await page.keyboard.press((mac ? 'Meta' : 'Control') + '+' + key);
+}
+async function discovery(page: Page, action: string) {
+  await shortcut(page, 'k');
+  const dialog = page.locator('dialog[open] [data-action="' + action + '"]');
+  await dialog.click();
+}
+test('row and window keydown dispatch once, Edit roles respect focus, selection adopts every inserted ID', async ({
+  page,
+}) => {
+  await setup(page);
+  const host = page.locator('#test');
+  await row(page, 1).focus();
+  await shortcut(page, 'c');
+  await expect(host).toHaveAttribute('data-clipboard-calls', '1');
+  await expect(page.locator('footer')).toContainText('Copied 1 cue');
+  await shortcut(page, 'v');
+  await expect(host).toHaveAttribute('data-clipboard-calls', '2');
+  await expect(page.locator('[data-cue-id][aria-pressed=true]')).toHaveCount(2);
+  for (const id of [4, 5])
+    await expect(row(page, id)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Subtitle text', { exact: true })).toHaveValue(
+    'Inserted one',
+  );
+  const canvas = page.getByLabel(/^Audio waveform:/);
+  await canvas.focus();
+  for (const [type, count] of [
+    ['copy', '3'],
+    ['paste', '4'],
+  ] as const) {
+    expect(
+      await canvas.evaluate(
+        (el, k) =>
+          el.dispatchEvent(new Event(k, { bubbles: true, cancelable: true })),
+        type,
+      ),
+    ).toBe(false);
+    await expect(host).toHaveAttribute('data-clipboard-calls', count);
+  }
+  const field = page.getByLabel('Subtitle text', { exact: true });
+  await field.focus();
+  for (const type of ['copy', 'paste']) {
+    expect(
+      await field.evaluate(
+        (el, k) =>
+          el.dispatchEvent(new Event(k, { bubbles: true, cancelable: true })),
+        type,
+      ),
+    ).toBe(true);
+  }
+  await expect(host).toHaveAttribute('data-clipboard-calls', '4');
+});
+test('list and discovery run copy and paste and list cursor paste captures the playhead', async ({
+  page,
+}) => {
+  await setup(page);
+  const host = page.locator('#test');
+  for (const [index, action] of [
+    'Copy Cues',
+    'Paste Cues',
+    'Paste Cues at Cursor',
+  ].entries()) {
+    await row(page, 1).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: action, exact: true }).click();
+    await expect(host).toHaveAttribute(
+      'data-clipboard-calls',
+      String(index + 1),
+    );
+  }
+  const last = JSON.parse((await host.getAttribute('data-transfer'))!);
+  expect(last.placement).toEqual({ kind: 'atCursor', cursorMs: 2000 });
+  for (const [i, id] of ['copyCues', 'pasteCues'].entries()) {
+    await row(page, 1).focus();
+    await discovery(page, id);
+    await expect(host).toHaveAttribute('data-clipboard-calls', String(4 + i));
+  }
+});
+test('empty waveform offers paste at the captured point', async ({ page }) => {
+  await setup(page);
+  const host = page.locator('#test');
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  const canvas = page.getByLabel(/^Audio waveform:/);
+  const box = (await canvas.boundingBox())!;
+  await canvas.click({
+    button: 'right',
+    position: { x: Math.round(box.width * 0.85), y: 35 },
+  });
+  const seek = Number(await host.getAttribute('data-last-seek'));
+  expect(seek).toBeCloseTo(17, 1);
+  await expect(
+    page.getByRole('menuitem', { name: 'Paste Cues', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Paste Cues at Cursor' }).click();
+  await expect(host).toHaveAttribute('data-clipboard-calls', '1');
+  expect(
+    JSON.parse((await host.getAttribute('data-transfer'))!).placement,
+  ).toEqual({ kind: 'atCursor', cursorMs: Math.round(seek * 1000) });
+  await expect(page.getByLabel('Cue start', { exact: true })).toHaveValue(
+    /^00:00:1[67]/,
+  );
+});
+for (const failure of ['staleRevision', 'outcomeUnknown']) {
+  test(
+    failure + ' refreshes status without replaying paste',
+    async ({ page }) => {
+      await setup(page, '&clipboardError=' + failure);
+      const host = page.locator('#test');
+      const before = Number(await host.getAttribute('data-status-reads'));
+      await row(page, 1).focus();
+      await shortcut(page, 'v');
+      await expect(page.locator('footer')).toContainText(
+        failure === 'outcomeUnknown'
+          ? 'Current subtitles refreshed'
+          : 'Review the current document',
+      );
+      await expect(host).toHaveAttribute('data-clipboard-calls', '1');
+      expect(
+        Number(await host.getAttribute('data-status-reads')),
+      ).toBeGreaterThan(before);
+      await expect(row(page, 4)).toHaveCount(
+        failure === 'outcomeUnknown' ? 1 : 0,
+      );
+    },
+  );
+}
+test('invalid draft keeps its field and text and prevents native Cue commands', async ({
+  page,
+}) => {
+  await setup(page);
+  const start = page.getByLabel('Cue start', { exact: true });
+  await start.fill('invalid');
+  await page
+    .locator('#test')
+    .evaluate((el) =>
+      el.dispatchEvent(
+        new CustomEvent('fixture-native-clipboard', { detail: 'pasteCues' }),
+      ),
+    );
+  await expect(start).toBeFocused();
+  await expect(start).toHaveValue('invalid');
+  await expect(page.locator('footer')).toContainText(/time/i);
+  expect(
+    await page.locator('#test').getAttribute('data-clipboard-calls'),
+  ).toBeNull();
+});
+
+for (const change of ['generation', 'revision', 'session'] as const) {
+  test(
+    change + ' changes after draft settlement and before clipboard IPC',
+    async ({ page }) => {
+      await setup(page);
+      const result = await page.evaluate(async (change) => {
+        const fixtureModule = './clipboard-race.ts';
+        const { clipboardRace } = await import(fixtureModule);
+        return clipboardRace(change);
+      }, change);
+      expect(result.flushes).toBe(1);
+      expect(result.afterCapture).toBe(true);
+      expect(result.message).toContain('document or media changed');
+      expect(
+        await page.locator('#test').getAttribute('data-clipboard-calls'),
+      ).toBeNull();
+    },
+  );
+}

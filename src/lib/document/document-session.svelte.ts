@@ -3,6 +3,9 @@ import {
   applyProjectRules,
   type QualityProfile,
   type TimingSettings,
+  pasteCues,
+  type CuePasteReply,
+  type ClipboardPlacement,
   extractionAction,
   reviewAction,
   type ReviewAction,
@@ -33,6 +36,7 @@ import { formatTime, parseTime } from '../timeline/timeline';
 import {
   selectCues,
   selectAllCues,
+  insertedSelection,
   reconcileSelection,
   type CueSelection,
   type SelectionMode,
@@ -79,6 +83,7 @@ type Version = Pick<DocumentSnapshot, 'generation' | 'revision'>;
 type CueDraft = { text: string; start: string; end: string; style: string };
 type CommandOptions = {
   plan?: CueOperationPlan;
+  insertedIds?: number[];
   version?: Version;
   preferred?: number | null;
   preserveDraft?: boolean;
@@ -187,6 +192,43 @@ export class DocumentSession {
     return this.update(() => applyProjectRules(epoch, profile, timing), {
       preserveDraft: true,
     });
+  }
+  async pasteCues(expected: DocumentSnapshot, placement: ClipboardPlacement) {
+    if (this.accepted !== expected || this.dirty)
+      throw new Error('The document changed. Review it before pasting.');
+    const selected = this.selected;
+    const options: CommandOptions = {};
+    let reply: CuePasteReply | undefined;
+    try {
+      const accepted = await this.update(async (before) => {
+        reply = await pasteCues(before, placement);
+        options.insertedIds = reply.insertedIds;
+        options.preferred = reply.insertedIds[0] ?? null;
+        return reply.document;
+      }, options);
+      return accepted ? reply : undefined;
+    } catch (error) {
+      if (
+        error instanceof DocumentFailure &&
+        error.detail.kind !== 'rejected' &&
+        this.alive &&
+        this.accepted === expected
+      ) {
+        this.stateConfirmed = false;
+        await this.refreshExclusively(expected, selected, false).catch(
+          () => {},
+        );
+        if (error.detail.kind === 'outcomeUnknown')
+          throw new Error(
+            error.message +
+              (this.stateConfirmed
+                ? ' — Current subtitles refreshed. Review them before pasting again.'
+                : ' — Could not refresh subtitles. Refresh before continuing.'),
+            { cause: error },
+          );
+      }
+      throw error;
+    }
   }
   async changeReview(
     action: ReviewAction,
@@ -421,8 +463,9 @@ export class DocumentSession {
             ? null
             : reconcileCueSelection(before.cues, next.cues, this.selection)
           : preferred;
-    this.multi =
-      next.generation !== before.generation
+    this.multi = options.insertedIds
+      ? insertedSelection(options.insertedIds)
+      : next.generation !== before.generation
         ? selectCues(next.cues, this.multi, this.selection, 'replace')
         : reconcileSelection(next.cues, this.multi, this.selection);
     this.accepted = next;
