@@ -14,6 +14,16 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Combine SRT cues chronologically into a new SRT file.
+    #[command(
+        after_help = "With no FILE, pipe UTF-8 SRT on stdin. A blank line is required between cues when piping. SRT only. Output uses LF with no BOM.\nExit codes: 0 success, 2 invalid arguments, input or limits, 5 I/O, 130 cancelled."
+    )]
+    Combine {
+        #[arg(value_name = "FILE")]
+        files: Vec<PathBuf>,
+        #[arg(short, long, value_name = "FILE")]
+        output: PathBuf,
+    },
     /// List or extract embedded text subtitles to a new file.
     Extract(Extract),
     /// Compare two subtitle versions without modifying either input.

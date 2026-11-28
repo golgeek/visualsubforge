@@ -55,6 +55,7 @@ complete plans remain in Rust.
 
 | Area | Implemented scope | Remaining limits |
 | --- | --- | --- |
+| SRT combine | [Headless combine](cue-editor.md#combine-srt-files-in-the-cli) merges named SRT files or a blank-line-separated stdin stream into a new chronological SRT. | Keeps absolute times and exact ties in input order. |
 | Subtitle formats | UTF-8 SRT, [ASS/SSA](ass-ssa-documents.md) and [WebVTT](webvtt.md), cue/history operations and same-format source preservation. [Tag policy](subtitle-tags.md) covers fansub SRT. | ASS/SSA uses 10 ms ticks; SRT/WebVTT use milliseconds. WebVTT CSS/region/ruby/font preview limits remain; no WebVTT conversion or settings-authoring UI. Native preview has a separate 4 MiB cap. |
 | Styles, fonts and conversion | Reviewed [ASS/SSA style/font authoring](style-authoring.md), [font diagnostics](preview-fonts.md) and all six [SRT/ASS/SSA conversion directions](format-conversion.md). | Unsupported attachments stay read-only; unsafe references/effects are refused. Conversion publishes a separate file after loss review. Font rendering depends on the runtime. |
 | Text, quality and language | [Tag-aware text tools](text-editing.md), [quality profiles/Problems/gap repairs](subtitle-quality.md), [English/French tools](language-tools.md) and [statistics](statistics.md), with desktop/CLI operations. | No regex/cross-cue search; ambiguous transformations stay manual. Text tools skip individual cues above 64 KiB. Statistics and quality checking do not change save eligibility. |
