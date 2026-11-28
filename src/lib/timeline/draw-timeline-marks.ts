@@ -8,6 +8,8 @@ import {
   type GapMark,
 } from './timeline-marks';
 
+export const cutMarkerTop = 14;
+
 export function hatch(
   context: CanvasRenderingContext2D,
   left: number,
@@ -60,8 +62,8 @@ export function drawTimelineMarks(
     context.lineTo(px, bottom);
     context.stroke();
     context.beginPath();
-    context.moveTo(px - 3, 14);
-    context.lineTo(px + 3, 14);
+    context.moveTo(px - 3, cutMarkerTop);
+    context.lineTo(px + 3, cutMarkerTop);
     context.lineTo(px, 18);
     context.closePath();
     context.fill();
