@@ -266,10 +266,20 @@
       await pointer('pointerdown', 180, 1, 2);
       await pointer('pointerup', 180, 1, 2);
       assert(
-        !ranges.length && !seeks.length,
-        'Right-click must not seek or select',
+        !ranges.length &&
+          range?.[0] === 1 &&
+          range?.[1] === 2 &&
+          seeks.length === 1,
+        'Right-click preserves the range and seeks once',
       );
-      results.push('PASS: right-click leaves selection and position unchanged');
+      const secondaryTarget = seeks[0];
+      await pointer('pointerdown', 180);
+      await pointer('pointerup', 180);
+      assert(
+        seeks[1] === secondaryTarget,
+        'Both buttons seek to the same pixel time',
+      );
+      results.push('PASS: right-click seeks and preserves the range');
 
       await reset();
       await pointer('pointerdown', 180);

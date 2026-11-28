@@ -120,7 +120,7 @@ const media = {
   available: true,
   surfaceAboveWebview: true,
   loaded: true,
-  paused: true,
+  paused: !new URLSearchParams(location.search).has('playing'),
   durationSeconds: 20,
   positionSeconds: 2,
   nominalFrameRate: 25,

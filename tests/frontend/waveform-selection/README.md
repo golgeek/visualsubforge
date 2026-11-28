@@ -7,7 +7,7 @@ Expect **PASS: all 22 interaction checks**, with no FAIL row.
 The production Waveform component receives synthetic pointer/keyboard events;
 the harness uses actual Svelte and ResizeObserver lifecycle delivery. Pointer
 capture ownership is modeled because synthetic pointers cannot acquire native
-capture. Checks cover right-click rejection, local preview, one final release,
+capture. Checks cover right-click seeking and range retention, local preview, one final release,
 Escape/blur/capture loss/resize/viewport/media-duration/disable/unmount
 cancellation, unrelated pointers, and ordinary seek behavior. Accepted ranges
 and seek callbacks must remain unchanged after cancellation. Wheel checks cover

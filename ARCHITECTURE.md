@@ -323,7 +323,7 @@ to HideVideo. Modal admission failures are reported and modal close restores foc
 decision admission failures propagate and decisions settle their answer after close.
 A table context menu commits the pending draft, retargets an outside click, and
 captures cue IDs, document generation, revision and media session. Waveform
-targets retain their cue or time range. For a group, CueMenu requests availability
+targets capture the clicked time in integer milliseconds alongside their cue and time range. Right mouse-down seeks through the same viewport mapping as a left-click seek and preserves the range. For a group, CueMenu requests availability
 after committing the draft and checks that the captured revision still holds
 before presenting the menu. Rust trials all three edits on private copies of the
 accepted document, outside the store lock, using full document order and the

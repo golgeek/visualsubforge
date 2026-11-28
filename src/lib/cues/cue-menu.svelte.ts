@@ -22,6 +22,7 @@ interface MenuContext {
   group: CueGroupActions | null;
   midpointReason: string | null;
   range: [number, number] | null;
+  clickedMs: number | null;
   generation: number;
   revision: number;
   session: number;
@@ -64,8 +65,9 @@ export class CueMenu {
     return this.video.occluding || this.keepHidden;
   }
   get items(): { id: string; label: string; reason?: string | null }[] {
-    const menu = this.context;
-    if (!menu) return [];
+    return this.context ? this.itemsFor(this.context) : [];
+  }
+  private itemsFor(menu: MenuContext) {
     const ids = menu.tableIds;
     const group = menu.group;
     if (ids && group) {
@@ -121,18 +123,14 @@ export class CueMenu {
     y: number,
     cueId: number | null,
     inRange: boolean,
-    row?: HTMLButtonElement,
+    target: { row: HTMLButtonElement } | { clickedMs: number },
   ) {
-    if (
-      this.committing ||
-      !this.workspace.canAct ||
-      (cueId === null && !inRange) ||
-      this.video.disposed
-    )
+    if (this.committing || !this.workspace.canAct || this.video.disposed)
       return;
     this.gestures.cancelHeld();
     const doc = this.subtitles.snapshot;
     const session = this.media.status.session;
+    const row = 'row' in target ? target.row : null;
     const tableIds =
       row && cueId !== null
         ? this.subtitles.selectedIds.has(cueId)
@@ -161,6 +159,7 @@ export class CueMenu {
           this.subtitles.select(cueId);
       }
       const candidate: MenuContext = {
+        clickedMs: 'clickedMs' in target ? target.clickedMs : null,
         group: null,
         midpointReason: null,
         x,
@@ -199,6 +198,7 @@ export class CueMenu {
         if (this.video.disposed) return;
         verify();
       }
+      if (!this.itemsFor(candidate).length) return;
       this.returnFocus = returnFocus;
       attemptedHide = true;
       await this.video.open(

@@ -6,6 +6,7 @@ import {
   orderedRange,
   timeToX,
   xToTime,
+  pointerTime,
   viewport,
 } from './timeline.ts';
 test('viewport mapping preserves nonzero origin, clips edges and orders reverse drags', () => {
@@ -31,4 +32,10 @@ test('millisecond time editing round trips and rejects malformed values', () => 
     'text',
   ])
     assert.throws(() => parseTime(time));
+});
+
+test('click seeking uses the viewport origin and clamps to the media endpoint', () => {
+  const mapping = { left: 37, start: 12, width: 500, span: 20, duration: 30 };
+  assert.equal(pointerTime(37 + 125, mapping), 17);
+  assert.equal(pointerTime(37 + 500, mapping), 30);
 });

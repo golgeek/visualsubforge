@@ -53,3 +53,21 @@ export function parseTime(text: string): number {
     throw new Error('Minutes and seconds must be below 60.');
   return h * 3600000 + m * 60000 + s * 1000 + ms;
 }
+
+/** Map either mouse button through the same captured waveform viewport. */
+export function pointerTime(
+  clientX: number,
+  mapping: {
+    left: number;
+    width: number;
+    start: number;
+    span: number;
+    duration: number;
+  },
+): number {
+  return clamp(
+    xToTime(clientX - mapping.left, mapping.start, mapping.span, mapping.width),
+    0,
+    mapping.duration,
+  );
+}
