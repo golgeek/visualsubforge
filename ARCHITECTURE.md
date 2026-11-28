@@ -107,6 +107,8 @@ the worker outside both the clipboard and document locks.
 
 The frontend routes list and waveform shortcuts, native Edit role events, context menus and registry actions to CueClipboard. It settles the protected draft, captures the document revision, generation, media session and cursor, then rechecks them before dispatch. A waveform menu retains its click-time anchor even during an unsettled seek. DocumentSession adopts the accepted paste snapshot and inserted IDs together through its existing pending-operation guard. An unknown outcome triggers a status read. The frontend never replays the paste.
 
+Linux Edit menu Cut, Copy, Paste and Select All invoke WebKitGTK’s native editing commands through Tauri’s main-thread webview handle. This delivers ordinary editing events on Wayland. These items have no accelerators, so physical shortcuts reach the focused webview directly. macOS and Windows use predefined Edit roles. The focused field owns text editing on all three platforms. A cue-list or waveform copy/paste event triggers the Rust operation.
+
 These boundaries are partly logical. Desktop document-session coordination still
 lives in `src-tauri/src/document.rs` and its submodules, alongside IPC projections.
 `App.svelte` is the workspace composition root: it constructs sessions, wires
