@@ -77,13 +77,20 @@ fn validate_merge_text(
             return Err("Merge cannot preserve independent positioning or mixed SRT/ASS style and escape contexts; edit these cues manually".into());
         }
     }
-    if format == subtitle_formats::Format::WebVtt {
-        let joined = format!("{}\n{}", first_text, second.text());
-        if Projection::for_webvtt(&joined).ambiguous.is_some() {
-            return Err("WebVTT merge would change markup scope; close optional voice tags before merging these cues".into());
-        }
-    }
     Ok(())
+}
+
+// A cue boundary implicitly closes this voice in WebVTT. Make the same
+// boundary explicit when another cue or a dialog prefix changes its scope.
+fn voice_end(text: &str, format: subtitle_formats::Format) -> &'static str {
+    if format == subtitle_formats::Format::WebVtt
+        && text.starts_with('<')
+        && Projection::for_webvtt(text).implicit_voice_end
+    {
+        "</v>"
+    } else {
+        ""
+    }
 }
 
 pub fn merge_separator(format: subtitle_formats::Format) -> &'static str {
@@ -120,6 +127,7 @@ fn dialogue_side(text: &str, format: subtitle_formats::Format) -> Result<String>
         }
     }
     result.push_str(&text[copied..]);
+    result.push_str(voice_end(text, format));
     Ok(result)
 }
 
@@ -169,6 +177,7 @@ pub fn merge_run(
                     has_markup |= separator.contains('{');
                 }
                 joined.push_str(cue.text());
+                joined.push_str(voice_end(cue.text(), format));
                 has_markup |= cue.text().contains(['<', '{', '&']);
             }
         }
@@ -319,6 +328,36 @@ mod tests {
                     .to_string(),
                 "Merge as dialog needs text in both cues"
             );
+        }
+    }
+
+    #[test]
+    fn webvtt_merged_text_closes_implicit_voices_at_each_boundary() {
+        for (texts, dialogue, expected) in [
+            (
+                vec!["<v Alice>one", "plain"],
+                false,
+                "<v Alice>one</v>\nplain",
+            ),
+            (
+                vec!["<v Alice>one", "plain"],
+                true,
+                "- <v Alice>one</v>\n- plain",
+            ),
+            (
+                vec!["<v Alice>one", "<v Bob>two", "three"],
+                false,
+                "<v Alice>one</v>\n<v Bob>two</v>\nthree",
+            ),
+        ] {
+            let doc = document(&texts, Format::WebVtt);
+            let ids = doc.cues().iter().map(Cue::id).collect();
+            let subtitle_core::Edit::MergeRun { text, .. } =
+                merge_run(&doc, ids, Format::WebVtt, dialogue).unwrap()
+            else {
+                panic!()
+            };
+            assert_eq!(text, expected);
         }
     }
 

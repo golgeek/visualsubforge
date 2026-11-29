@@ -42,8 +42,8 @@ No filesystem/native dependency, worker or additional state owner is introduced.
 Create/delete and unnamed cue splitting use the existing history owner. Named
 cues cannot be split or merged automatically: identifiers must remain unique and
 may be referenced by CSS. Compatible unnamed cues can merge when their settings
-agree and joined markup retains its scope; independent unclosed voice spans
-require manual closing first. Identifiers, settings, STYLE and REGION records
+agree. Merge and Merge as Dialog write an explicit closing tag for a voice span
+that extended to the end of its original cue. Identifiers, settings, STYLE and REGION records
 are preserved read-only; this increment does not provide their authoring UI.
 
 ## Text, timing and preview policies
