@@ -263,3 +263,49 @@ fn net_zero_group_preserves_prior_history_and_cannot_rejoin_it_or_revive_redo() 
         assert_eq!(e.dirty(), !saved);
     }
 }
+
+#[test]
+fn trimmed_text_batch_cannot_join_a_single_cue_text_session() {
+    let now = Instant::now();
+    let mut e = editor();
+    commit(&mut e, 1, "First", "focus", now);
+    // A no-op within the session leaves the original text group open.
+    commit(&mut e, 1, "First", "focus", now);
+    commit(&mut e, 1, "Coalesced", "focus", now);
+    assert_eq!(e.revision(), 2);
+    assert_eq!(e.undo.len(), 1);
+    let coalesced = e.document().clone();
+
+    let texts = e
+        .document()
+        .cues()
+        .iter()
+        .map(|c| CueText {
+            id: c.id(),
+            text: if c.id() == CueId(1) {
+                "Batch".into()
+            } else {
+                c.text().into()
+            },
+        })
+        .collect();
+    e.apply_text_commit(
+        2,
+        Edit::TextBatch { texts },
+        TextCommit {
+            session: TextEditSession("focus".into()),
+            at: now,
+        },
+        |_, _| Ok(()),
+    )
+    .unwrap();
+    let batch = e.document().clone();
+    commit(&mut e, 1, "Later", "focus", now);
+    assert_eq!(e.undo.len(), 3);
+    e.undo(4).unwrap();
+    assert_eq!(e.document(), &batch);
+    e.undo(5).unwrap();
+    assert_eq!(e.document(), &coalesced);
+    e.undo(6).unwrap();
+    assert_eq!(e.document(), editor().document());
+}
