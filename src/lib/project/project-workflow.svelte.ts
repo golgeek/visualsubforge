@@ -197,6 +197,10 @@ export class ProjectWorkflow {
     let reference: ProjectReferenceOverride | null = null;
     let review: { path: string | null; end: boolean } | null = null;
     let media: ProjectMediaChoice = null;
+    let stagedToken: number | null = null;
+    let originalSession = this.media.status.session;
+    let originalGeneration: number | null = null;
+    let completed = false;
     const prepare = async () => {
       while (true) {
         const project = await this.client.openProject(
@@ -205,6 +209,7 @@ export class ProjectWorkflow {
           review,
           media,
         );
+        if (project.token) stagedToken = project.token;
         this.check(operation);
         if (project.mediaIssue) {
           const issue = project.mediaIssue;
@@ -269,27 +274,25 @@ export class ProjectWorkflow {
         }
       }
     };
-    let project = await prepare();
-    if (!project) return;
-    let restage = false;
-    const proceed = await this.workspace.protect(async () => {
-      const saved = await this.saveAt(operation, false, true);
-      restage = saved;
-      return saved;
-    });
-    this.check(operation);
-    if (!proceed) return;
-    // Saving the current project invalidates staged tokens. Revalidate the next
-    // project's references before replacing any current workspace state.
-    if (restage) {
-      project = await prepare();
-      if (!project) return;
-    }
-    const originalSession = this.media.status.session;
-    const originalGeneration = this.document.snapshot.generation;
-    const token = project.token;
-    let completed = false;
     try {
+      let project = await prepare();
+      if (!project) return;
+      let restage = false;
+      const proceed = await this.workspace.protect(async () => {
+        const saved = await this.saveAt(operation, false, true);
+        restage = saved;
+        return saved;
+      });
+      this.check(operation);
+      if (!proceed) return;
+      // Saving the current project invalidates staged tokens. Revalidate the next
+      // project's references before replacing any current workspace state.
+      if (restage) {
+        project = await prepare();
+        if (!project) return;
+      }
+      originalSession = this.media.status.session;
+      originalGeneration = this.document.snapshot.generation;
       this.attachment = null;
 
       let session = this.media.status.session;
@@ -364,16 +367,23 @@ export class ProjectWorkflow {
       this.check(operation, session);
       this.attachment = attached;
       completed = true;
+      this.workspace.notify(
+        !project.mediaPath
+          ? 'Subtitle project restored'
+          : project.scenes?.mode === 'keyframes'
+            ? 'Project restored · playback paused · keyframe markers skipped; run a visual scan'
+            : 'Project restored · playback paused',
+      );
     } finally {
-      if (!completed && this.alive) {
+      if (!completed && stagedToken !== null && this.alive) {
         const state = await this.client.abortProjectRestore(
-          token,
+          stagedToken,
           originalSession,
           originalGeneration,
         );
         this.check(operation);
         this.attachment = state.attachment;
-        if (!state.attachment) {
+        if (!state.attachment && originalGeneration !== null) {
           if (
             state.session !== originalSession &&
             this.media.status.session !== state.session
@@ -386,13 +396,6 @@ export class ProjectWorkflow {
         }
       }
     }
-    this.workspace.notify(
-      !project.mediaPath
-        ? 'Subtitle project restored'
-        : project.scenes?.mode === 'keyframes'
-          ? 'Project restored · playback paused · keyframe markers skipped; run a visual scan'
-          : 'Project restored · playback paused',
-    );
   }
   async saveView() {
     if (!this.path) throw new Error('Save a project before saving its layout.');

@@ -366,14 +366,14 @@ impl Documents {
         &self,
         projects: &crate::project::Projects,
         token: u64,
-        original_generation: u64,
+        original_generation: Option<u64>,
         media_changed: bool,
     ) -> Result<Option<crate::project::Attachment>> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
         let next = store.quality.next_epoch()?;
         projects.abort_restore(
             token,
-            media_changed || store.generation != original_generation,
+            original_generation.is_some_and(|g| media_changed || store.generation != g),
             || {
                 store.quality.project_baseline = None;
                 store.quality.current = store.quality.defaults.clone();

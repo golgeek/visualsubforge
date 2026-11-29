@@ -477,7 +477,7 @@ export const commands = {
   projectAbortRestore: (
     token: number,
     originalSession: number,
-    originalGeneration: number,
+    originalGeneration: number | null,
   ) =>
     __TAURI_INVOKE<visualsubforge_project_RestoreState_Serialize>(
       'project_abort_restore',

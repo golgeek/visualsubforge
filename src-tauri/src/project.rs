@@ -524,7 +524,7 @@ pub async fn project_abort_restore(
     app: tauri::AppHandle,
     token: crate::ipc_number::SafeU64,
     original_session: crate::ipc_number::SafeU64,
-    original_generation: crate::ipc_number::SafeU64,
+    original_generation: Option<crate::ipc_number::SafeU64>,
 ) -> Result<RestoreState> {
     tauri::async_runtime::spawn_blocking(move || {
         let media = app.state::<crate::media::Media>();
@@ -535,7 +535,7 @@ pub async fn project_abort_restore(
                 .abort_project_restore(
                     &app.state::<Projects>(),
                     token.get(),
-                    original_generation.get(),
+                    original_generation.map(|generation| generation.get()),
                     session != original_session.get(),
                 )?;
             Ok(RestoreState {

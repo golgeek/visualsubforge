@@ -515,7 +515,7 @@ async function projectFixture(
       },
       protect: async () => {
         await step('protect');
-        return true;
+        return !refuses('protect');
       },
       createProject: async () => {
         throw new Error('Unexpected Create Project');
@@ -731,6 +731,7 @@ async function projectCases() {
     );
   }
   for (const stage of [
+    'protect',
     'media:open',
     'loaded',
     'subtitles',
@@ -741,6 +742,7 @@ async function projectCases() {
     'options',
   ]) {
     const booleanCommand = [
+      'protect',
       'media:open',
       'subtitles',
       'media:seek',
@@ -750,7 +752,7 @@ async function projectCases() {
       const f = await projectFixture(null, { stage, throws });
       const error = await f.workflow.open().catch((cause) => cause);
       const expected =
-        stage === 'media:open'
+        stage === 'protect' || stage === 'media:open'
           ? '/previous.vsfproject'
           : ['context', 'options'].includes(stage)
             ? '/one.vsfproject'
@@ -831,7 +833,7 @@ async function projectCases() {
   replacement.gate.resolve();
   await earlier;
   assert(
-    replacement.events.length === completed &&
+    replacement.events.slice(completed).join() === 'abort:7' &&
       replacement.events.filter((event) => event === 'media:open').length ===
         1 &&
       replacement.workflow.path === '/one.vsfproject',
