@@ -45,8 +45,7 @@ let statusPolls = 0;
 let holdSceneCompletion = false;
 let mediaOpening = false;
 let referenceIssue: ProjectReferenceIssue | null = null;
-let testMediaRelink =
-  referenceTrial === 'skipQuit' || referenceTrial === 'skipSaveOnly';
+let testMediaRelink = referenceTrial?.startsWith('skip') ?? false;
 const mediaRequests: ProjectMediaChoice[] = [];
 const referenceRequests: (ProjectReferenceOverride | null)[] = [];
 const referenceSummary = {
@@ -159,7 +158,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 kind: 'subtitles',
                 path: '/other.srt',
                 mediaPath:
-                  referenceTrial === 'recentOwn' ? '/clip.mkv' : '/other.mkv',
+                  referenceTrial === 'recentOther' ? '/other.mkv' : '/clip.mkv',
                 subtitlePath: '/other.srt',
                 usedAtMs: 1000,
                 summary: null,
@@ -200,6 +199,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (kind === 'accept') {
             doc = { ...doc, path: null, dirty: true, requiresSaveAs: true };
             document.body.dataset.acceptedExtraction = 'yes';
+            document.body.dataset.detachedAtAcceptance =
+              document.body.dataset.detached ?? 'no';
           }
           return {
             id: 1,
@@ -300,6 +301,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           savedSubtitle = args.request!.subtitlePath as string | null;
           document.body.dataset.savedSubtitle = savedSubtitle ?? '';
           saves.push(args.request!);
+          if (referenceTrial === 'recentRefused') {
+            document.body.dataset.offlineSave = JSON.stringify([
+              args.request!.token,
+              args.request!.mediaPath,
+              args.request!.positionSeconds,
+            ]);
+          }
           if (doc.translation) doc.translation.dirty = false;
           return {
             kind: 'saved',
@@ -448,6 +456,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           if (action.kind === 'open') {
             document.body.dataset.openMedia = action.path;
+            if (
+              referenceTrial === 'recentRefused' &&
+              calls.includes('project_attach')
+            ) {
+              mediaOpening = false;
+              media = {
+                ...emptyStatus,
+                available: true,
+                surfaceAboveWebview: true,
+                session: media.session + 1,
+              };
+              return {
+                ...media,
+                openFailure: 'cleared',
+                error: 'Decoder refused project video',
+              };
+            }
             loadingPolls = 0;
             mediaOpening = true;
             media = {
@@ -608,7 +633,7 @@ async function run() {
       referenceTrial === 'skipSaveOnly'
     )
       project.subtitlePath = null;
-    if (referenceTrial === 'closeOnly') {
+    if (referenceTrial === 'closeOnly' || referenceTrial === 'extractEmpty') {
       project.mediaPath = null;
       project.mediaIdentity = null;
       project.scenes = null;
@@ -619,6 +644,7 @@ async function run() {
     if (referenceTrial) {
       chosenPath = '/other.srt';
       switch (referenceTrial) {
+        case 'recentRefused':
         case 'recentOwn':
         case 'recentOther': {
           // The attached media-only project's playback ended. Start now shows Recent.
@@ -627,6 +653,14 @@ async function run() {
             () => !!host.querySelector('.recent .open:not(:disabled)'),
           );
           host.querySelector<HTMLButtonElement>('.recent .open')!.click();
+          if (referenceTrial === 'recentRefused') {
+            await until(
+              () =>
+                !!host.textContent?.includes('Decoder refused project video') &&
+                workspaceReady(),
+            );
+            menuAction('saveProject');
+          }
           break;
         }
         case 'dropOwn':
@@ -654,10 +688,14 @@ async function run() {
           );
           button('Recover');
           break;
+        case 'skipExtractOther':
+        case 'skipExtractOwn':
+        case 'extractEmpty':
         case 'extractOwn':
         case 'extractOther':
-          chosenPath =
-            referenceTrial === 'extractOwn' ? '/clip.mkv' : '/other.mkv';
+          chosenPath = referenceTrial.endsWith('Own')
+            ? '/clip.mkv'
+            : '/other.mkv';
           menuAction('extractSubtitles');
           await until(
             () =>

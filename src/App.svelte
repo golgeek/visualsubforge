@@ -759,7 +759,11 @@
           media.status.available &&
           (!media.status.loaded || (!projects.path && media.path !== path))
         )
-          await openMediaPath(mediaActions, path, !!projects.path);
+          await openMediaPath(
+            mediaActions,
+            path,
+            await projects.keepForExtractionMedia(path),
+          );
       },
       (path) =>
         projects.replaceSubtitle('extract', null, path, async () => true),

@@ -120,6 +120,20 @@ export class ProjectWorkflow {
       this.check(operation);
     }
   }
+  async keepForExtractionMedia(path: string) {
+    const attached = this.attachment;
+    if (!attached) return false;
+    const operation = this.operation;
+    const reference = await this.client.projectSubtitleReference(
+      attached.token,
+      this.document.snapshot.path,
+      path,
+    );
+    this.check(operation);
+    if (!reference.hasMedia || !reference.differentMedia) return true;
+    await this.detach();
+    return false;
+  }
   async replaceSubtitle(
     action: Replacement,
     to: string | null,
@@ -136,22 +150,23 @@ export class ProjectWorkflow {
         media,
       );
       this.check(operation);
+      const differentMedia =
+        ref.differentMedia && (action !== 'extract' || ref.hasMedia);
       if (
         ref.changed ||
-        ref.differentMedia ||
+        differentMedia ||
         action === 'recover' ||
         action === 'extract' ||
         (action === 'close' && !ref.hasMedia)
       ) {
-        const canKeep =
-          !ref.differentMedia && (action !== 'close' || ref.hasMedia);
+        const canKeep = !differentMedia && (action !== 'close' || ref.hasMedia);
         choice = await this.workspace.confirmReference({
           project: attached.path,
           from: ref.from,
           to,
           action,
           canKeep,
-          differentMedia: ref.differentMedia ? media : null,
+          differentMedia: differentMedia ? media : null,
         });
         this.check(operation);
         if (choice !== 'detach' && !(canKeep && choice === 'keep'))

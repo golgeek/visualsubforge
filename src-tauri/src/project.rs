@@ -255,26 +255,37 @@ pub struct MediaIssue {
     message: String,
     identity: Option<MediaIdentity>,
 }
-// The attachment retains this reference when its media is deliberately offline.
-#[derive(Clone)]
-struct SkippedMedia {
+// Preserve the spelling and content of the saved reference separately from the
+// absolute paths used to restore and check the active workspace.
+struct SavedMedia {
     path: String,
     identity: MediaIdentity,
     position: f64,
     scenes: Option<crate::scenes::Saved>,
 }
-impl SkippedMedia {
-    fn take(project: &mut Project) -> Option<Self> {
+impl SavedMedia {
+    fn from_project(project: &Project) -> Option<Self> {
         Some(Self {
-            path: project.media_path.take()?,
-            identity: project.media_identity.take()?,
-            position: std::mem::take(&mut project.position_seconds),
-            scenes: project.scenes.take(),
+            path: project.media_path.clone()?,
+            identity: project.media_identity.clone()?,
+            position: project.position_seconds,
+            scenes: project.scenes.clone(),
         })
+    }
+    fn apply(&self, project: &mut Project, old_base: &Path, base: &Path) {
+        project.media_path = Some(if base == old_base {
+            self.path.clone()
+        } else {
+            portable(base, &absolute(old_base, &self.path))
+        });
+        project.media_identity = Some(self.identity.clone());
+        project.position_seconds = self.position;
+        project.scenes = self.scenes.clone();
+        project.version = project.version_for_save();
     }
 }
 struct Resolved {
-    skipped_media: Option<SkippedMedia>,
+    saved_media: Option<SavedMedia>,
     media_issue: Option<MediaIssue>,
     project: Project,
     translation: TranslationContext,
@@ -299,12 +310,14 @@ fn resolve(
         );
     }
     let base = path.parent().ok_or("Project has no parent directory")?;
-    let skipped_media = if matches!(media_choice, Some(MediaChoice::Skip)) {
-        SkippedMedia::take(&mut project)
-    } else {
-        None
-    };
+    let mut saved_media = SavedMedia::from_project(&project);
     let media_issue = resolve_media(&mut project, base, media_choice);
+    if media_issue.is_none() && matches!(media_choice, Some(MediaChoice::Confirm { .. })) {
+        saved_media = SavedMedia::from_project(&project);
+        if let Some(media) = &mut saved_media {
+            media.path = portable(base, Path::new(&media.path));
+        }
+    }
     if let Some(subtitle) = &project.subtitle_path {
         let subtitle = absolute(base, subtitle)
             .canonicalize()
@@ -363,7 +376,7 @@ fn resolve(
         translation.protect(Path::new(target))?;
     }
     Ok(Resolved {
-        skipped_media,
+        saved_media,
         media_issue,
         project,
         translation,
@@ -378,6 +391,13 @@ fn resolve_media(
     choice: Option<&MediaChoice>,
 ) -> Option<MediaIssue> {
     let saved = project.media_path.as_deref()?;
+    if matches!(choice, Some(MediaChoice::Skip)) {
+        project.media_path = None;
+        project.media_identity = None;
+        project.position_seconds = 0.;
+        project.scenes = None;
+        return None;
+    }
     let path = absolute(
         base,
         match choice {
@@ -1017,7 +1037,7 @@ mod tests {
                 .identity
                 .is_none()
         );
-        assert!(SkippedMedia::take(&mut project).is_some());
+        assert!(resolve_media(&mut project, dir.path(), Some(&MediaChoice::Skip)).is_none());
         assert!(project.media_path.is_none());
         assert_eq!(project.subtitle_path, saved.subtitle_path);
     }

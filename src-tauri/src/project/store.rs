@@ -20,7 +20,7 @@ struct Store {
     pending: Option<Baseline>,
 }
 struct Baseline {
-    skipped_media: Option<SkippedMedia>,
+    saved_media: Option<SavedMedia>,
     token: u64,
     path: PathBuf,
     bytes: Vec<u8>,
@@ -82,13 +82,20 @@ impl Projects {
             .as_ref()
             .filter(|saved| saved.token == token)
             .ok_or("Project attachment changed; retry from the current workspace")?;
-        let offline = saved.skipped_media.as_ref().and_then(|reference| {
+        let referenced_media = saved.saved_media.as_ref().and_then(|reference| {
             saved
                 .path
                 .parent()
                 .map(|base| absolute(base, &reference.path))
         });
-        let referenced_media = offline.as_deref().or(saved.media_path.as_deref());
+        // The command canonicalizes the candidate. Resolve aliases in the saved
+        // path only for a media comparison; a missing video still has a reference.
+        let different_media = media.is_some_and(|candidate| {
+            referenced_media.as_ref().is_none_or(|reference| {
+                reference != candidate
+                    && reference.canonicalize().ok().as_deref() != Some(candidate)
+            })
+        });
         Ok(SubtitleReference {
             from: saved
                 .subtitle_path
@@ -96,7 +103,7 @@ impl Projects {
                 .map(|p| p.to_string_lossy().into_owned()),
             changed: saved.subtitle_path.as_deref() != subtitle,
             has_media: referenced_media.is_some(),
-            different_media: media.is_some() && referenced_media != media,
+            different_media,
         })
     }
     pub(crate) fn recent_paths(
@@ -144,7 +151,7 @@ impl Projects {
             .map_err(|e| format!("Cannot open project: {e}"))?;
         let bytes = read_bytes(&path)?;
         let Resolved {
-            skipped_media,
+            saved_media,
             project,
             translation,
             review,
@@ -172,7 +179,7 @@ impl Projects {
             }
         };
         store.pending = Some(Baseline {
-            skipped_media,
+            saved_media,
             token,
             path,
             bytes,
@@ -288,22 +295,15 @@ impl Projects {
         } else {
             destination(path)?
         };
-        let mut skipped_media = active.and_then(|saved| saved.skipped_media.clone());
+        let offline = active
+            .filter(|_| project.media_path.is_none())
+            .and_then(|saved| Some((saved.path.parent()?, saved.saved_media.as_ref()?)));
         let mut persisted = std::borrow::Cow::Borrowed(project);
-        if let (Some(saved), Some(media)) = (active, &mut skipped_media) {
-            let old_base = saved.path.parent().ok_or("Project path has no parent")?;
+        if let Some((old_base, media)) = offline {
             let base = path.parent().ok_or("Project path has no parent")?;
-            if old_base != base {
-                media.path = portable(base, &absolute(old_base, &media.path));
-            }
-            let persisted = persisted.to_mut();
-            persisted.media_path = Some(media.path.clone());
-            persisted.media_identity = Some(media.identity.clone());
-            persisted.position_seconds = media.position;
-            persisted.scenes = media.scenes.clone();
-            persisted.version = persisted.version_for_save();
+            media.apply(persisted.to_mut(), old_base, base);
         }
-        let bytes = serialize_for_save(&path, &persisted, skipped_media.is_some())?;
+        let bytes = serialize_for_save(&path, &persisted, offline.is_some())?;
         let _lease = crate::save_lease::acquire(&path)?;
         if let Some(saved) = active.filter(|saved| saved.path == path)
             && read_bytes(&path).ok().as_ref() != Some(&saved.bytes)
@@ -329,7 +329,7 @@ impl Projects {
             prepared.commit()?;
         }
         let saved = Baseline {
-            skipped_media,
+            saved_media: SavedMedia::from_project(&persisted),
             token,
             path: path.clone(),
             bytes,

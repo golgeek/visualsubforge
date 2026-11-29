@@ -224,13 +224,10 @@ fn skipped_media_survives_saves_until_a_confirmed_relink() {
     let read_disk = |path: &Path| {
         serde_json::from_slice::<serde_json::Value>(&fs::read(path).unwrap()).unwrap()
     };
-    let before = serde_json::to_value(&original).unwrap();
     for _ in 0..2 {
         token = projects.save(&path, Some(token), &workspace).unwrap().token;
         let after = read_disk(&path);
-        for key in ["mediaPath", "mediaIdentity", "positionSeconds", "scenes"] {
-            assert_eq!(after[key], before[key], "{key}");
-        }
+        assert_media_fields(&path, &original);
         assert_eq!(after["options"]["waveformSpan"], 31.);
     }
 
@@ -261,4 +258,89 @@ fn skipped_media_survives_saves_until_a_confirmed_relink() {
         serde_json::to_value(identity).unwrap()
     );
     assert!(after["scenes"].is_null());
+}
+
+#[test]
+fn offline_save_after_own_media_decoder_refusal_keeps_the_opened_reference() {
+    let directory = tempfile::tempdir().unwrap();
+    let base = directory.path();
+    let path = base.join("session.vsfproject");
+    let mut original = fixture(base);
+    original.media_path = Some("./clip.mkv".into());
+    original.scenes = Some(
+        serde_json::from_value(serde_json::json!({
+            "version": 1, "mode": "visual", "cuts": [1.0], "identity": original.media_identity
+        }))
+        .unwrap(),
+    );
+    write(&path, &original).unwrap();
+
+    let projects = Projects::default();
+    let opened = projects.open(&path).unwrap();
+    let attached = projects.attach(opened.token).unwrap();
+    // A decoder refusal clears the session and its scenes while keepProject
+    // retains this token. Save consequently receives an offline workspace.
+    let mut workspace = opened.project;
+    workspace.media_path = None;
+    workspace.media_identity = None;
+    workspace.position_seconds = 0.;
+    workspace.scenes = None;
+    projects
+        .save(&path, Some(attached.token), &workspace)
+        .unwrap();
+    assert_media_fields(&path, &original);
+}
+
+fn assert_media_fields(path: &Path, expected: &Project) {
+    let actual: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let expected = serde_json::to_value(expected).unwrap();
+    for key in ["mediaPath", "mediaIdentity", "positionSeconds", "scenes"] {
+        assert_eq!(actual[key], expected[key], "{key}");
+    }
+}
+
+#[test]
+fn saving_loaded_media_replaces_the_held_reference_for_subsequent_saves() {
+    let directory = tempfile::tempdir().unwrap();
+    let base = directory.path();
+    let path = base.join("session.vsfproject");
+    let mut loaded = fixture(base);
+    write(&path, &loaded).unwrap();
+    let projects = Projects::default();
+    let skipped = projects
+        .open_review_with(
+            &path,
+            &ReferenceOverride::default(),
+            &Default::default(),
+            Some(&MediaChoice::Skip),
+        )
+        .unwrap();
+    let mut token = projects.attach(skipped.token).unwrap().token;
+    let video = base.join("clip.mkv").canonicalize().unwrap();
+    assert!(
+        !projects
+            .subtitle_reference(token, None, Some(&video))
+            .unwrap()
+            .different_media
+    );
+    assert!(
+        projects
+            .subtitle_reference(token, None, Some(&base.join("other.mkv")))
+            .unwrap()
+            .different_media
+    );
+    fs::write(&video, b"reloaded video").unwrap();
+    loaded.media_identity = Some(identify(&video).unwrap());
+    loaded.position_seconds = 24.;
+    loaded.scenes = Some(
+        serde_json::from_value(serde_json::json!({
+            "version": 1, "mode": "visual", "cuts": [3.0], "identity": loaded.media_identity
+        }))
+        .unwrap(),
+    );
+
+    for workspace in [&loaded, &loaded, &skipped.project] {
+        token = projects.save(&path, Some(token), workspace).unwrap().token;
+        assert_media_fields(&path, &loaded);
+    }
 }
