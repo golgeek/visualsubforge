@@ -101,6 +101,13 @@ pub struct ReviewKey {
     revision: SafeU64,
     epoch: SafeU64,
 }
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct NavigationStop {
+    capture: ReviewKey,
+    change_key: String,
+    source_index: u32,
+}
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewSummary {
@@ -186,7 +193,7 @@ pub enum ReviewAction {
         #[serde(default)]
         expanded: Vec<u32>,
         key: ReviewKey,
-        from: Option<String>,
+        from: Option<NavigationStop>,
         cue_id: Option<SafeU64>,
         forward: bool,
         filter: Option<engine::Kind>,
@@ -809,7 +816,7 @@ impl Documents {
             } => {
                 return store.navigate_review(
                     key,
-                    from.as_deref(),
+                    from.as_ref(),
                     cue_id.map(|id| id.get()),
                     forward,
                     filter,

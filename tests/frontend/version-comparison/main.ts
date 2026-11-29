@@ -495,7 +495,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               ? 0
               : stops.findIndex((c) =>
                   a.from
-                    ? c.key === a.from
+                    ? c.key === a.from.changeKey
                     : c.revised.some((cue) => cue.cue_id === a.cueId),
                 );
             const next = Math.max(

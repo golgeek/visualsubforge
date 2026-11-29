@@ -225,7 +225,7 @@ impl Store {
     pub(super) fn navigate_review(
         &mut self,
         key: ReviewKey,
-        from: Option<&str>,
+        from: Option<&NavigationStop>,
         cue_id: Option<u64>,
         forward: bool,
         filter: Option<engine::Kind>,
@@ -245,20 +245,24 @@ impl Store {
         let result = self.comparison(key)?;
         let stops = stops(result, filter, expanded);
         let rows: Vec<_> = stops.iter().map(|s| &result.changes[s.first]).collect();
-        let current = cue_id
-            .and_then(|id| {
+        let removal = from.filter(|stop| stop.capture == key).and_then(|stop| {
+            rows.iter().position(|c| {
+                c.revised.is_empty()
+                    && c.key == stop.change_key
+                    && c.original
+                        .first()
+                        .is_some_and(|cue| cue.source_index == stop.source_index)
+            })
+        });
+        let current = removal.or_else(|| {
+            cue_id.and_then(|id| {
                 stops.iter().position(|s| {
                     result.changes[s.first..s.end]
                         .iter()
                         .any(|c| c.revised.iter().any(|cue| cue.cue_id == id))
                 })
             })
-            .or_else(|| {
-                from.and_then(|k| {
-                    rows.iter()
-                        .position(|c| c.key == k && (cue_id.is_none() || c.revised.is_empty()))
-                })
-            });
+        });
         let next = match current {
             Some(i) => {
                 if forward {

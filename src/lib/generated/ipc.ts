@@ -2407,6 +2407,12 @@ export type visualsubforge_preferences_shortcuts_Mode =
 
 export type visualsubforge_scenes_Mode = 'keyframes' | 'visual';
 
+export type visualsubforge_document_review_NavigationStop = {
+  capture: visualsubforge_document_review_ReviewKey;
+  changeKey: string;
+  sourceIndex: number;
+};
+
 export type visualsubforge_language_tools_Notices = {
   english: string;
   french: string;
@@ -3060,7 +3066,7 @@ export type visualsubforge_document_review_ReviewAction =
       kind: 'navigate';
       expanded?: number[];
       key: visualsubforge_document_review_ReviewKey;
-      from: string | null;
+      from: visualsubforge_document_review_NavigationStop | null;
       cueId: number | null;
       forward: boolean;
       filter: vsf_application_comparison_Kind | null;
