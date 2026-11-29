@@ -1,3 +1,4 @@
+import { DocumentFailure } from '../../../src/lib/client';
 import { Workspace } from '../../../src/lib/workspace/workspace.svelte';
 
 export async function workspaceCases(passed: (message: string) => void) {
@@ -45,15 +46,25 @@ export async function workspaceCases(passed: (message: string) => void) {
   );
   passed('Workspace task holds its gate independently of other owners');
 
-  const completed = await workspace.task(async () => {
-    throw new Error('refused');
-  });
-  assert(
-    !completed && workspace.error.includes('refused') && workspace.canAct,
-    'Failure must report and release without continuing',
-  );
+  for (const [failure, expected] of [
+    [new Error('refused'), 'refused'],
+    [
+      new DocumentFailure({ kind: 'rejected', message: 'Clipboard is busy' }),
+      'Clipboard is busy',
+    ],
+    [503, '503'],
+  ] as const) {
+    const completed = await workspace.task(async () => {
+      throw failure;
+    });
+    assert(!completed && workspace.canAct, 'Failed task must release its gate');
+    assert(
+      workspace.error === expected,
+      `Expected "${expected}", got "${workspace.error}"`,
+    );
+  }
   await workspace.task(async () => {}, { clearError: false });
-  assert(workspace.error.includes('refused'), 'Retained error must survive');
+  assert(workspace.error === '503', 'Retained error must survive');
   passed(
     'Workspace task reports failure and preserves explicit retained errors',
   );

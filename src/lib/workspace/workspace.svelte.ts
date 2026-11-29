@@ -1,5 +1,5 @@
 import type { WorkspaceAction } from '../client';
-
+import { errorMessage } from '../ui/error-message';
 import { WorkspaceActivity } from './workspace-activity.svelte';
 
 interface WorkspaceEffects {
@@ -58,7 +58,7 @@ export class Workspace {
       await fn();
       return true;
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive) this.error = errorMessage(error);
       return false;
     } finally {
       --this.tasks;
