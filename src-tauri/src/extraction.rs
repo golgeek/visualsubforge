@@ -66,13 +66,25 @@ struct MediaVersion {
     requested: PathBuf,
     canonical: PathBuf,
     identity: crate::project::MediaIdentity,
+    #[cfg(unix)]
     file: Arc<same_file::Handle>,
+    #[cfg(windows)]
+    volume: u64,
+    #[cfg(windows)]
+    file_index: u64,
+    #[cfg(windows)]
+    created: Option<u64>,
     #[cfg(unix)]
     changed: (i64, i64),
 }
 impl MediaVersion {
     fn capture(requested: PathBuf) -> Result<Self> {
         let canonical = requested.canonicalize().map_err(|e| e.to_string())?;
+        #[cfg(windows)]
+        let info = std::fs::File::open(&canonical)
+            .and_then(winapi_util::file::information)
+            .map_err(|e| e.to_string())?;
+        #[cfg(unix)]
         let file = same_file::Handle::from_path(&canonical).map_err(|e| e.to_string())?;
         #[cfg(unix)]
         let changed = {
@@ -85,6 +97,13 @@ impl MediaVersion {
             requested,
             canonical,
             identity,
+            #[cfg(windows)]
+            volume: info.volume_serial_number(),
+            #[cfg(windows)]
+            file_index: info.file_index(),
+            #[cfg(windows)]
+            created: info.creation_time(),
+            #[cfg(unix)]
             file: Arc::new(file),
             #[cfg(unix)]
             changed,
