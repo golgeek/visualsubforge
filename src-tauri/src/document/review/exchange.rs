@@ -101,27 +101,35 @@ impl Loaded {
         }
     }
 }
-impl Store {
+impl Documents {
     fn import_comparison(
         &self,
+        key: ReviewKey,
         p: &Package,
         incoming: &subtitle_formats::Parsed,
     ) -> Result<Option<engine::Comparison>> {
-        let Some(local) = &self.loaded else {
+        let captured = {
+            let store = self.0.lock().map_err(|_| "Document unavailable")?;
+            store.check_review_key(key)?;
+            store
+                .loaded
+                .as_ref()
+                .filter(|local| {
+                    local
+                        .review
+                        .reference
+                        .reference
+                        .as_ref()
+                        .is_some_and(|r| r.reference.fingerprint() == p.original.sha256)
+                })
+                .map(|local| (local.editor.document().clone(), local.source().clone()))
+        };
+        let Some((document, source)) = captured else {
             return Ok(None);
         };
-        if !local
-            .review
-            .reference
-            .reference
-            .as_ref()
-            .is_some_and(|r| r.reference.fingerprint() == p.original.sha256)
-        {
-            return Ok(None);
-        }
         engine::compare_sources(
-            local.editor.document().cues(),
-            local.source(),
+            document.cues(),
+            &source,
             incoming.document.cues(),
             &incoming.source,
             engine::Options {
@@ -171,10 +179,10 @@ impl Documents {
         accept: Option<(&str, ImportChoice, bool)>,
     ) -> Result<ReviewReply> {
         let (p, digest) = vsf_application::review_file::read_identified(path)?;
+        let incoming = p.revised.parsed()?;
+        let comparison = self.import_comparison(key, &p, &incoming)?;
         let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
         store.check_review_key(key)?;
-        let incoming = p.revised.parsed()?;
-        let comparison = store.import_comparison(&p, &incoming)?;
         let case = match &comparison {
             None => ImportCase::New,
             Some(c)

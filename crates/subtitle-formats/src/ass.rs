@@ -571,11 +571,11 @@ fn write_document(document: &Document, source: &Source, mut write: impl FnMut(&s
     let data = &source.0;
     let mut previous = 0;
     for cue in document.cues() {
-        if data.originals.contains_key(&cue.id()) {
-            if cue.id().0 <= previous {
+        if let Some(original) = data.originals.get(&cue.id()) {
+            if original.line <= previous {
                 return Err("ASS/SSA source events cannot be reordered implicitly".into());
             }
-            previous = cue.id().0;
+            previous = original.line;
         }
     }
     let mut pending = document.cues().iter().peekable();
