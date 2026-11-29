@@ -190,9 +190,7 @@ export async function modalCases(passed: (message: string) => void) {
     hide.reject(new Error('hide failed'));
     await pending;
     assert(
-      !f.modal.active &&
-        !f.modal.identity &&
-        f.events.includes('Error: hide failed'),
+      !f.modal.active && !f.modal.identity && f.events.includes('hide failed'),
       'Failed hide kept workspace locked',
     );
     f.modal.dispose();
@@ -204,7 +202,7 @@ export async function modalCases(passed: (message: string) => void) {
     await close;
     assert(
       !g.modal.active &&
-        g.events.includes('Error: restore failed') &&
+        g.events.includes('restore failed') &&
         g.events.at(-1) === 'focus',
       'Failed restore lost error or focus recovery',
     );

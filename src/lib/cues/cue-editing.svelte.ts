@@ -6,6 +6,7 @@ import {
 import type { DocumentSession } from '../document/document-session.svelte';
 import type { MediaSession } from '../media/media-session.svelte';
 import type { TimelineView } from '../timeline/timeline-view.svelte';
+import { errorMessage } from '../ui/error-message';
 import {
   cueOperationLabels,
   planCueOperation,
@@ -253,12 +254,12 @@ export class CueEditing {
             }),
             reason: '',
           };
-        } catch (e) {
+        } catch (error) {
           return {
             operation,
             label,
             plan: null,
-            reason: String(e).replace(/^Error: /, ''),
+            reason: errorMessage(error),
           };
         }
       },
