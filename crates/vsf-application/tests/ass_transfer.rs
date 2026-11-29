@@ -15,8 +15,13 @@ fn copy_matches_fansub_export_fixtures_and_round_trips() {
     let fixtures: Vec<Fixture> =
         serde_json::from_str(include_str!("fixtures/ass-copy.json")).unwrap();
     for f in fixtures {
-        let result = ass::parse(&f.script)
-            .and_then(|parsed| copy_as_srt(parsed.document.cues(), &parsed.source, LineEnding::Lf));
+        let result = ass::parse(&f.script).and_then(|parsed| {
+            copy_as_srt(
+                (1..).zip(parsed.document.cues()),
+                &parsed.source,
+                LineEnding::Lf,
+            )
+        });
         if let Some(expected) = f.error {
             let error = result.err().expect(&f.name);
             assert!(error.contains(&expected), "{}: {error}", f.name);
@@ -40,11 +45,11 @@ fn copy_matches_fansub_export_fixtures_and_round_trips() {
 }
 
 #[test]
-fn selected_events_skip_empty_text_and_scripts_count_comment_records() {
+fn copy_skips_selected_empty_events_and_ignores_source_comments() {
     let script = "[Script Info]\nScriptType: v4.00\n[Events]\nFormat: Marked, Start, End, Style, Text\nComment: a note\nDialogue: Marked=0,0:00:01.23,0:00:02.34,Default,\nDialogue: Marked=1,0:00:03.45,0:00:04.56,Default,SSA, dialogue\nDialogue: Marked=0,0:00:05.00,0:00:06.00,Default,unselected";
     let parsed = ass::parse(script).unwrap();
     let copy = copy_as_srt(
-        &parsed.document.cues()[..2],
+        (1..).zip(&parsed.document.cues()[..2]),
         &parsed.source,
         LineEnding::Crlf,
     )
@@ -55,6 +60,13 @@ fn selected_events_skip_empty_text_and_scripts_count_comment_records() {
     );
     assert_eq!(
         (copy.loss.comments, copy.loss.empty_events, copy.loss.layers),
-        (1, 1, 1)
+        (0, 1, 1)
     );
+    let single = copy_as_srt(
+        std::iter::once((2, &parsed.document.cues()[1])),
+        &parsed.source,
+        LineEnding::Lf,
+    )
+    .unwrap();
+    assert_eq!(single.loss.comments, 0);
 }

@@ -49,7 +49,6 @@ pub(crate) enum Placement {
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CueTransferSummary {
-    #[serde(skip_serializing_if = "Option::is_none")]
     loss: Option<AssTransferLoss>,
     count: u32,
     start_ms: SafeU64,
@@ -128,12 +127,14 @@ impl Documents {
                 .document()
                 .cues()
                 .iter()
-                .filter(|c| selected.remove(&c.id()))
-                .map(|cue| {
+                .enumerate()
+                .filter(|(_, cue)| selected.remove(&cue.id()))
+                .map(|(index, cue)| {
+                    let row = index + 1;
                     if ass.is_some() && cue.text().len() > vsf_application::text::MAX_CUE_BYTES {
-                        return Err(rejected("ASS/SSA cue text exceeds 64 KiB"));
+                        return Err(rejected(format!("Cue {row}: cue text exceeds 64 KiB")));
                     }
-                    Ok(cue.clone())
+                    Ok((row, cue.clone()))
                 })
                 .collect::<Result<Vec<_>>>()?;
             (cues, ass)
@@ -145,12 +146,18 @@ impl Documents {
             return Err(rejected("Select at least one cue"));
         }
         let (text, summary) = if let Some(source) = ass_source {
-            let transfer = ass_transfer::copy_as_srt(&cues, &source, ending).map_err(rejected)?;
+            let transfer = ass_transfer::copy_as_srt(
+                cues.iter().map(|(row, cue)| (*row, cue)),
+                &source,
+                ending,
+            )
+            .map_err(rejected)?;
             let mut summary = CueTransferSummary::of(transfer.document.cues())?;
             summary.loss = Some(transfer.loss);
             (transfer.text, summary)
         } else {
-            let document = Document::new(cues).map_err(rejected)?;
+            let document =
+                Document::new(cues.into_iter().map(|(_, cue)| cue).collect()).map_err(rejected)?;
             (
                 cue_transfer::write_canonical(&document, ending).map_err(rejected)?,
                 CueTransferSummary::of(document.cues())?,

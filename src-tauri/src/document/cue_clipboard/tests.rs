@@ -347,7 +347,7 @@ fn union_count_and_prospective_output_size_refuse_before_history_commit() {
 
 #[test]
 fn ass_copy_validates_every_selected_event_before_writing() {
-    let content = "[Script Info]\nScriptType: v4.00+\n[Events]\nFormat: Layer, Start, End, Style, Text\nDialogue: 0,0:00:01.23,0:00:02.34,Default,hello\nDialogue: 0,0:00:03.00,0:00:04.00,Default,00:00:00,000 --> 00:00:01,000\n";
+    let content = "[Script Info]\nScriptType: v4.00+\n[Events]\nFormat: Layer, Start, End, Style, Text\nDialogue: 0,0:00:01.23,0:00:02.34,Default,hello\nDialogue: 0,0:00:02.34,0:00:03.00,Default,unselected\nDialogue: 0,0:00:03.00,0:00:04.00,Default,00:00:00,000 --> 00:00:01,000\n";
     let (_root, docs, v) = open("selected.ass", content);
     let clip = Fake::text(EARLY);
     let before = state(&docs);
@@ -356,12 +356,12 @@ fn ass_copy_validates_every_selected_event_before_writing() {
             &clip,
             v.generation,
             0,
-            vec![safe(2), safe(1)],
+            vec![safe(3), safe(1)],
             LineEnding::Lf,
         )
         .err()
         .unwrap();
-    assert!(error.message().contains("line 6: timing line"));
+    assert!(error.message().starts_with("Cue 3: timing line"));
     assert_eq!(*clip.text.borrow(), EARLY);
     let reply = docs
         .copy_to(&clip, v.generation, 0, vec![safe(1)], LineEnding::Crlf)

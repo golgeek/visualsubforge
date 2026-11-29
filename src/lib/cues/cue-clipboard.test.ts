@@ -4,6 +4,7 @@ import {
   clipboardActions,
   clipboardReason,
   cursorAnchor,
+  transferLossNotice,
 } from './cue-clipboard.ts';
 import {
   shortcutError,
@@ -112,4 +113,33 @@ test('clipboard shortcuts stay reserved in every preset and cursor paste is bind
       else assert.match(result!, /platform clipboard/);
     }
   }
+});
+
+test('transfer notices group ASS losses, skipped events and the WrapStyle warning', () => {
+  const loss = {
+    styles: true,
+    scriptInfo: true,
+    layers: 1,
+    margins: 2,
+    actors: 1,
+    effects: 3,
+    bracedComments: 1,
+    comments: 0,
+    emptyEvents: 0,
+    nonzeroWrapStyle: false,
+  };
+  const omitted =
+    ' · SRT omits styles, script info, layer/marked (1), margins (2), actor/name (1), effects (3), braced comments (1)';
+  assert.equal(transferLossNotice(null), '');
+  assert.equal(transferLossNotice(loss), omitted);
+  assert.equal(
+    transferLossNotice({
+      ...loss,
+      comments: 2,
+      emptyEvents: 1,
+      nonzeroWrapStyle: true,
+    }),
+    omitted +
+      ' · Skipped Comment records: 2 · Skipped empty events: 1 · Nonzero WrapStyle: soft breaks may render differently',
+  );
 });

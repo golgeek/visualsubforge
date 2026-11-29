@@ -26,6 +26,18 @@ pub struct AssTransferLoss {
 }
 
 impl AssTransferLoss {
+    pub(crate) fn from_source(source: &ass::Source) -> Self {
+        Self {
+            styles: !source.styles().is_empty(),
+            script_info: !source.script_info().is_empty(),
+            nonzero_wrap_style: source.script_info().iter().any(|(key, value)| {
+                key.eq_ignore_ascii_case("WrapStyle")
+                    && value.trim().parse::<i32>().is_ok_and(|v| v != 0)
+            }),
+            ..Default::default()
+        }
+    }
+
     fn event_fields(&mut self, cue: &Cue) {
         let Some(meta) = cue.metadata() else { return };
         let field = |key| meta.get(key).unwrap_or("").trim();
@@ -49,46 +61,32 @@ pub struct AssTransfer {
     pub loss: AssTransferLoss,
 }
 
-pub fn copy_as_srt(cues: &[Cue], source: &ass::Source, ending: LineEnding) -> Result<AssTransfer> {
-    let loss = AssTransferLoss {
-        styles: !source.styles().is_empty(),
-        script_info: !source.script_info().is_empty(),
-        nonzero_wrap_style: source.script_info().iter().any(|(key, value)| {
-            key.eq_ignore_ascii_case("WrapStyle")
-                && value.trim().parse::<i32>().is_ok_and(|v| v != 0)
-        }),
-        comments: source
-            .comment_count()
-            .try_into()
-            .map_err(|_| "Too many Comment records")?,
-        ..Default::default()
-    };
+/// Each selected cue carries its one-based row in the current document.
+pub fn copy_as_srt<'a>(
+    rows: impl Iterator<Item = (usize, &'a Cue)>,
+    source: &ass::Source,
+    ending: LineEnding,
+) -> Result<AssTransfer> {
     map_events(
-        cues.iter().map(|cue| (source.event_line(cue.id()), cue)),
-        loss,
+        rows.map(|(row, cue)| (format!("Cue {row}"), cue)),
+        AssTransferLoss::from_source(source),
         ending,
     )
 }
 
 pub(crate) fn map_events<'a>(
-    events: impl Iterator<Item = (Option<usize>, &'a Cue)>,
+    events: impl Iterator<Item = (String, &'a Cue)>,
     mut loss: AssTransferLoss,
     ending: LineEnding,
 ) -> Result<AssTransfer> {
     let mut cues = Vec::new();
     let mut payload_bytes = 0;
-    for (index, (line, cue)) in events.enumerate() {
-        let location = || {
-            line.map_or_else(
-                || format!("ASS/SSA cue {}", cue.id().0),
-                |n| format!("ASS/SSA line {n}"),
-            )
-        };
+    for (index, (location, cue)) in events.enumerate() {
         if index >= MAX_CUES {
-            return Err(format!("{}: transfer exceeds 100,000 cues", location()));
+            return Err(format!("{location}: transfer exceeds 100,000 cues"));
         }
         if cue.text().len() > MAX_CUE_BYTES {
-            return Err(format!("{}: cue text exceeds 64 KiB", location()));
+            return Err(format!("{location}: cue text exceeds 64 KiB"));
         }
         let mut blocked = None;
         let text = conversion::ass_to_srt(cue.text(), |code, severity, message, _| {
@@ -100,27 +98,26 @@ pub(crate) fn map_events<'a>(
             }
         });
         if let Some(reason) = blocked {
-            return Err(format!("{}: {reason}", location()));
+            return Err(format!("{location}: {reason}"));
         }
         if text.trim().is_empty() {
             loss.empty_events += 1;
             continue;
         }
         if text.len() > MAX_CUE_BYTES {
-            return Err(format!("{}: converted cue text exceeds 64 KiB", location()));
+            return Err(format!("{location}: converted cue text exceeds 64 KiB"));
         }
-        srt::validate_text(&text).map_err(|error| format!("{}: {error}", location()))?;
+        srt::validate_text(&text).map_err(|error| format!("{location}: {error}"))?;
         if text.lines().any(cue_transfer::is_timing_line) {
             return Err(format!(
-                "{}: timing line inside cue text cannot be transferred as SRT",
-                location()
+                "{location}: timing line inside cue text cannot be transferred as SRT"
             ));
         }
         if text.contains('\u{feff}') {
-            return Err(format!("{}: unexpected BOM in cue text", location()));
+            return Err(format!("{location}: unexpected BOM in cue text"));
         }
         payload_bytes += text.len();
-        srt_limits::validate_size(payload_bytes).map_err(|e| format!("{}: {e}", location()))?;
+        srt_limits::validate_size(payload_bytes).map_err(|e| format!("{location}: {e}"))?;
         loss.event_fields(cue);
         cues.push(Cue::new(
             CueId(cues.len() as u64 + 1),
@@ -130,7 +127,7 @@ pub(crate) fn map_events<'a>(
         )?);
     }
     if cues.is_empty() {
-        return Err("No dialogue remains after skipping Comment and empty events".into());
+        return Err("No dialogue remains to transfer".into());
     }
     let document = Document::new(cues)?;
     let text = cue_transfer::write_canonical(&document, ending)?;
