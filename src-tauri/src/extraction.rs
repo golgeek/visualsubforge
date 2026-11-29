@@ -66,15 +66,28 @@ struct MediaVersion {
     requested: PathBuf,
     canonical: PathBuf,
     identity: crate::project::MediaIdentity,
+    file: Arc<same_file::Handle>,
+    #[cfg(unix)]
+    changed: (i64, i64),
 }
 impl MediaVersion {
     fn capture(requested: PathBuf) -> Result<Self> {
         let canonical = requested.canonicalize().map_err(|e| e.to_string())?;
+        let file = same_file::Handle::from_path(&canonical).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        let changed = {
+            use std::os::unix::fs::MetadataExt;
+            let metadata = file.as_file().metadata().map_err(|e| e.to_string())?;
+            (metadata.ctime(), metadata.ctime_nsec())
+        };
         let identity = crate::project::identify(&canonical)?;
         Ok(Self {
             requested,
             canonical,
             identity,
+            file: Arc::new(file),
+            #[cfg(unix)]
+            changed,
         })
     }
     fn verify(&self) -> Result<()> {
@@ -422,6 +435,20 @@ mod tests {
         std::fs::write(&path, b"original").unwrap();
         let listed = MediaVersion::capture(path.clone()).unwrap();
         listed.verify().unwrap();
+        // Even a byte-identical file at the same path with a restored mtime
+        // represents a new chooser input.
+        let copy = dir.path().join("next.mkv");
+        std::fs::copy(&path, &copy).unwrap();
+        let modified = path.metadata().unwrap().modified().unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&copy)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        std::fs::rename(&copy, &path).unwrap();
+        assert!(listed.verify().is_err());
+        let listed = MediaVersion::capture(path.clone()).unwrap();
         let track = Track {
             index: 1,
             codec: "subrip".into(),
