@@ -114,7 +114,7 @@ pub fn format_time(time: Milliseconds) -> Result<String> {
         (t % 1000) / 10
     ))
 }
-fn fields(value: &str, events: bool) -> Result<Vec<String>> {
+fn fields(value: &str, events: bool, require_style: bool) -> Result<Vec<String>> {
     let columns: Vec<String> = value.split(',').map(|s| s.trim().to_owned()).collect();
     let mut seen = HashSet::new();
     if columns.iter().any(|s| {
@@ -122,7 +122,9 @@ fn fields(value: &str, events: bool) -> Result<Vec<String>> {
     }) {
         return Err("Format has empty, invalid or duplicate columns".into());
     }
-    for required in if events {
+    for required in if events && !require_style {
+        &["Start", "End", "Text"][..]
+    } else if events {
         &["Start", "End", "Style", "Text"][..]
     } else {
         &["Name"][..]
@@ -166,6 +168,16 @@ fn endpoint_or_text(name: &str) -> bool {
         .any(|n| name.eq_ignore_ascii_case(n))
 }
 pub fn parse(input: &str) -> Result<Parsed> {
+    parse_script(input, true)
+}
+
+/// Clipboard conversion reads event timing and text without requiring an
+/// editable Style column. Ordinary file open retains its authoring contract.
+pub fn parse_clipboard_script(input: &str) -> Result<Parsed> {
+    parse_script(input, false)
+}
+
+fn parse_script(input: &str, require_style: bool) -> Result<Parsed> {
     if input.contains('\0') {
         return Err("ASS/SSA contains NUL characters; UTF-8 text is required".into());
     }
@@ -283,7 +295,7 @@ pub fn parse(input: &str) -> Result<Parsed> {
                 }
                 "[v4+ styles]" | "[v4 styles]" => {
                     if name.eq_ignore_ascii_case("Format") {
-                        style_format = Some(fields(value, false)?);
+                        style_format = Some(fields(value, false, require_style)?);
                     } else if name.eq_ignore_ascii_case("Style") {
                         let format = style_format
                             .as_ref()
@@ -302,7 +314,7 @@ pub fn parse(input: &str) -> Result<Parsed> {
                 }
                 "[events]" => {
                     if name.eq_ignore_ascii_case("Format") {
-                        let format = fields(value, true)?;
+                        let format = fields(value, true, require_style)?;
                         line.format = Some(format.clone());
                         event_format = Some(format);
                     } else if name.eq_ignore_ascii_case("Dialogue") {

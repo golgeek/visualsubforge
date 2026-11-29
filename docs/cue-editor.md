@@ -135,7 +135,9 @@ In an ASS or SSA document, **Copy Cues** copies the selected dialogue as numbere
 
 **Paste Cues at Cursor** shifts the group together so the first cue in clipboard order starts at the anchor. A pointer-opened waveform menu uses the point you clicked. A keyboard-opened waveform menu, the cue list, the Cue menu, command discovery and an assigned shortcut use the paused, settled playhead. A shift outside the supported time range is refused.
 
-Use a blank line between cues in pasted text. A complete SRT timing line inside cue text is ambiguous and is rejected. When combining files containing such text, pass separate paths to `vsf combine`. Clipboard input is limited to 16 MiB, cue text to 64 KiB, and the resulting document to 100,000 cues.
+Paste also accepts an ASS/SSA script, an Events fragment with named Format columns, or bare Aegisub Dialogue lines. A fragment Format needs Start, End and a final Text column. Bare records use the standard ten fields, including integer margins; commas after the ninth belong to the caption. Both paste modes use the same fansub mapping as Copy Cues. Cursor placement anchors on the first retained dialogue after skipping Comment and empty events. Errors identify the source line and reject the entire paste.
+
+Use a blank line between cues in pasted SRT text. A complete SRT timing line inside cue text is ambiguous and is rejected. When combining files containing such text, pass separate paths to `vsf combine`. Clipboard input is limited to 16 MiB, cue text to 64 KiB, and the resulting document to 100,000 cues.
 
 Whole-cue clipboard actions are available on macOS, Windows and Linux. On Linux, use a Wayland compositor with data-control support or an accessible X11 clipboard (XWayland also works). Without either, the clipboard operation fails and the document keeps its current state. After VSF quits on Linux, copied text survives only if another clipboard owner or manager takes it over.
 

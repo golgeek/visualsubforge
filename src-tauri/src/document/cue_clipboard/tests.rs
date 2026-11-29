@@ -374,3 +374,42 @@ fn ass_copy_validates_every_selected_event_before_writing() {
     );
     assert_eq!(state(&docs), before);
 }
+
+#[test]
+fn external_dialogue_paste_is_sorted_and_undoable_as_one_edit() {
+    let (_root, docs, v) = open("destination.srt", LATE);
+    let before = state(&docs);
+    let clip = Fake::text(
+        "Comment: ignored\nDialogue: Marked=0,0:00:05.25,0:00:06.50,Default,,0,0,0,,A,B\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,earlier",
+    );
+    assert!(
+        docs.paste_from(
+            &clip,
+            v.generation,
+            0,
+            Placement::AtCursor {
+                cursor_ms: safe(1000)
+            }
+        )
+        .is_err()
+    );
+    assert_eq!(state(&docs), before);
+    let reply = docs
+        .paste_from(&clip, v.generation, 0, Placement::Original)
+        .unwrap();
+    assert_eq!(reply.summary.loss.unwrap().comments, 1);
+    assert_eq!(
+        reply
+            .document
+            .cues
+            .iter()
+            .map(|c| c.text.as_str())
+            .collect::<Vec<_>>(),
+        ["earlier", "A,B", "same"]
+    );
+    let restored = docs
+        .apply(Action::Undo, v.generation, reply.document.revision)
+        .unwrap();
+    assert!(!restored.dirty && !restored.can_undo && restored.can_redo);
+    assert_eq!(restored.cues[0].text, "same");
+}
