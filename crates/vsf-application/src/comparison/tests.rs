@@ -101,6 +101,121 @@ fn classifications_tolerances_options_and_symmetry() {
         0.0
     );
 }
+fn compare_line(original: (&str, Format), revised: (&str, Format), options: Options) -> Kind {
+    let result = compare(
+        &[cue(1, 0, 2000, original.0)],
+        original.1,
+        &[cue(1, 0, 2000, revised.0)],
+        revised.1,
+        options,
+        || Ok(()),
+    )
+    .unwrap();
+    assert_eq!(result.changes.len(), 1);
+    result.changes[0].kind
+}
+
+#[test]
+fn ass_and_ssa_breaks_respect_both_comparison_options() {
+    for format in [Format::Ass, Format::Ssa] {
+        for native in [r"First\Nsecond", r"First\nsecond"] {
+            for revised in ["First second", "First\nsecond"] {
+                for (ignore_tags, ignore_line_breaks) in
+                    [(false, false), (true, false), (false, true), (true, true)]
+                {
+                    let options = Options {
+                        ignore_tags,
+                        ignore_line_breaks,
+                        ..Options::default()
+                    };
+                    let expected = if ignore_line_breaks || (ignore_tags && revised.contains('\n'))
+                    {
+                        Kind::Unchanged
+                    } else {
+                        Kind::Text
+                    };
+                    assert_eq!(
+                        compare_line((native, format), (revised, format), options),
+                        expected,
+                        "{format:?} {native:?} {revised:?} tags={ignore_tags} breaks={ignore_line_breaks}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn ignoring_native_breaks_preserves_raw_syntax_and_literal_backslashes() {
+    let options = Options {
+        ignore_line_breaks: true,
+        ..Options::default()
+    };
+    for format in [Format::Ass, Format::Ssa] {
+        for (original, revised, expected) in [
+            (r"{\i1}First\Nsecond", "First second", Kind::Text),
+            (
+                r"{note\Nhere}First\Nsecond",
+                "{note here}First second",
+                Kind::Text,
+            ),
+            (
+                r"{note\Nhere}First\Nsecond",
+                r"{note\Nhere}First second",
+                Kind::Unchanged,
+            ),
+            (r"\{First\Nsecond\}", r"\{First second\}", Kind::Unchanged),
+            (r"First\hsecond", "First second", Kind::Text),
+        ] {
+            assert_eq!(
+                compare_line((original, format), (revised, format), options.clone()),
+                expected
+            );
+        }
+    }
+    for literal in [Format::Srt, Format::WebVtt] {
+        let native = (r"First\Nsecond", Format::Ass);
+        let physical = ("First\nsecond", literal);
+        for (a, b) in [(native, physical), (physical, native)] {
+            assert_eq!(compare_line(a, b, options.clone()), Kind::Unchanged);
+        }
+        assert_eq!(
+            compare_line((r"First\Nsecond", literal), physical, options.clone()),
+            Kind::Text
+        );
+        assert_eq!(
+            compare_line((r"First\Nsecond", literal), native, options.clone()),
+            Kind::Text
+        );
+    }
+}
+
+#[test]
+fn native_breaks_can_anchor_a_shift_across_formats() {
+    let original = [
+        cue(1, 0, 2000, r"First\Nline"),
+        cue(2, 4000, 6000, r"Next\nline"),
+    ];
+    let revised = [
+        cue(1, 30000, 32000, "First\nline"),
+        cue(2, 34000, 36000, "Next\nline"),
+    ];
+    let options = Options {
+        ignore_line_breaks: true,
+        ..Options::default()
+    };
+    let result = compare(
+        &original,
+        Format::Ass,
+        &revised,
+        Format::Srt,
+        options,
+        || Ok(()),
+    )
+    .unwrap();
+    assert_eq!(kinds(&result), [Kind::Timing, Kind::Timing]);
+}
+
 #[test]
 fn ordering_metadata_content_keys_and_word_script() {
     let a = vec![cue(1, 1000, 4000, "A"), cue(2, 1500, 3500, "B")];
@@ -361,6 +476,132 @@ fn shifted(c: &Cue, delta: u64) -> Cue {
         c.text(),
     )
 }
+#[test]
+fn split_and_merge_on_aligned_and_shifted_clocks() {
+    let first = cue(1, 0, 2000, "Opening");
+    let bridge = cue(2, 4000, 6000, "Bridge");
+    let last = cue(5, 14000, 16000, "Closing");
+    let single = [
+        first.clone(),
+        bridge.clone(),
+        cue(3, 8000, 12000, "first second"),
+        last.clone(),
+    ];
+    let parts = [
+        first,
+        bridge,
+        cue(3, 8000, 10000, "first"),
+        cue(4, 10000, 12000, "second"),
+        last,
+    ];
+    for (a, b, edit) in [
+        (&single[..], &parts[..], Kind::Split),
+        (&parts[..], &single[..], Kind::Merged),
+    ] {
+        for (offset, anchor) in [(0, Kind::Unchanged), (30000, Kind::Timing)] {
+            let revised: Vec<_> = b.iter().map(|c| shifted(c, offset)).collect();
+            assert_eq!(
+                kinds(&run(a, &revised, Options::default())),
+                [anchor, anchor, edit, anchor]
+            );
+        }
+    }
+}
+
+#[test]
+fn splits_and_merges_on_both_sides_of_one_offset_transition() {
+    // No anchors between the four edits: the same gap has both offset hypotheses.
+    let mut original = Vec::new();
+    let mut revised = Vec::new();
+    let mut group = |start, offset, before: &[&str], after: &[&str]| {
+        let append = |side: &mut Vec<Cue>, start, texts: &[&str]| {
+            let duration = 4000 / texts.len() as u64;
+            for (i, text) in texts.iter().enumerate() {
+                let t = start + i as u64 * duration;
+                side.push(cue(side.len() as u64 + 1, t, t + duration, text));
+            }
+        };
+        append(&mut original, start, before);
+        append(&mut revised, start + offset, after);
+    };
+    group(0, 30000, &["opening"], &["opening"]);
+    group(5000, 30000, &["bridge"], &["bridge"]);
+    group(10000, 30000, &["first second"], &["first", "second"]);
+    group(15000, 30000, &["third", "fourth"], &["third fourth"]);
+    group(20000, 120000, &["fifth sixth"], &["fifth", "sixth"]);
+    group(25000, 120000, &["seventh", "eighth"], &["seventh eighth"]);
+    group(30000, 120000, &["closing"], &["closing"]);
+    group(35000, 120000, &["credits"], &["credits"]);
+    use Kind::{Merged, Split, Timing};
+    assert_eq!(
+        kinds(&run(&original, &revised, Options::default())),
+        [Timing, Timing, Split, Merged, Split, Merged, Timing, Timing]
+    );
+    assert_eq!(
+        kinds(&run(&revised, &original, Options::default())),
+        [Timing, Timing, Merged, Split, Merged, Split, Timing, Timing]
+    );
+}
+
+#[test]
+fn proximity_and_raw_coverage_do_not_justify_a_shifted_group() {
+    let original = [
+        cue(1, 0, 2000, "Opening"),
+        cue(2, 4000, 6000, "Bridge"),
+        cue(3, 12000, 16000, "first second"),
+        cue(4, 18000, 20000, "Closing"),
+        cue(5, 22000, 24000, "Credits"),
+    ];
+    // Raw coverage is 100%. At the established +3 s offset it is only 25%,
+    // and the incoming +30 s offset places the single entirely beyond the parts.
+    let revised = [
+        shifted(&original[0], 3000),
+        shifted(&original[1], 3000),
+        cue(3, 12000, 14000, "first"),
+        cue(6, 14000, 16000, "second"),
+        shifted(&original[3], 30000),
+        shifted(&original[4], 30000),
+    ];
+    for (a, b) in [(&original[..], &revised[..]), (&revised[..], &original[..])] {
+        let changes = kinds(&run(a, b, Options::default()));
+        assert!(
+            !changes.contains(&Kind::Split) && !changes.contains(&Kind::Merged),
+            "{changes:?}"
+        );
+    }
+}
+
+#[test]
+fn split_cannot_borrow_a_higher_overlap_from_an_offset_without_coverage() {
+    let original = [
+        cue(1, 0, 2000, "Opening"),
+        cue(2, 4000, 6000, "Bridge"),
+        cue(3, 20000, 30000, "one two three four"),
+        cue(4, 32000, 34000, "Closing"),
+        cue(5, 36000, 38000, "Credits"),
+    ];
+    let revised = [
+        shifted(&original[0], 28000),
+        shifted(&original[1], 28000),
+        cue(6, 44000, 45000, "one two"),
+        cue(3, 58000, 64000, "three four"),
+        shifted(&original[3], 38000),
+        shifted(&original[4], 38000),
+    ];
+    // At +28 s the single lies in the gap between the parts: IoU 1/2, coverage 0.
+    // At +38 s it covers the last part: IoU 1/4, coverage 60%. Only this score
+    // competes, and the one-to-one match with the last part wins after the group penalty.
+    use Kind::{Added, Removed, TextAndTiming, Timing};
+    assert_eq!(
+        kinds(&run(&original, &revised, Options::default())),
+        [Timing, Timing, Added, TextAndTiming, Timing, Timing]
+    );
+    assert_eq!(
+        kinds(&run(&revised, &original, Options::default())),
+        [Timing, Timing, Removed, TextAndTiming, Timing, Timing]
+    );
+}
+
 #[test]
 fn repeated_lines_keep_the_confirmed_offset_through_insertions_and_deletions() {
     let chorus = [

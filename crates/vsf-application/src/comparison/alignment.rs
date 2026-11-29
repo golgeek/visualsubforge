@@ -2,33 +2,37 @@ use super::*;
 use std::{collections::HashMap, ops::Range};
 type Group = (Range<usize>, Range<usize>);
 pub(super) fn align(
-    a: &[CueSnapshot],
-    b: &[CueSnapshot],
+    a: &Side,
+    b: &Side,
     options: &Options,
     checkpoint: &mut impl FnMut() -> Result<()>,
 ) -> Result<Vec<Group>> {
-    let mut by_text: HashMap<String, Vec<usize>> = HashMap::new();
-    for (j, c) in b.iter().enumerate() {
+    let mut by_text: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (j, key) in b.keys.iter().enumerate() {
         checkpoint()?;
-        by_text.entry(comparable(c, options)).or_default().push(j);
+        by_text.entry(key).or_default().push(j);
     }
     let mut groups = Vec::new();
     let (mut ai, mut bi) = (0, 0);
-    for (i, c) in a.iter().enumerate() {
+    for (i, c) in a.cues.iter().enumerate() {
         checkpoint()?;
-        let Some(candidates) = by_text.get(&comparable(c, options)) else {
+        let Some(candidates) = by_text.get(a.keys[i].as_str()) else {
             continue;
         };
         let start = candidates.partition_point(|&j| {
-            j < bi || b[j].start_ms.saturating_add(options.tolerance_ms as u64) < c.start_ms
+            j < bi
+                || b.cues[j]
+                    .start_ms
+                    .saturating_add(options.tolerance_ms as u64)
+                    < c.start_ms
         });
         let anchor = candidates[start..]
             .iter()
             .copied()
             .take_while(|&j| {
-                b[j].start_ms <= c.start_ms.saturating_add(options.tolerance_ms as u64)
+                b.cues[j].start_ms <= c.start_ms.saturating_add(options.tolerance_ms as u64)
             })
-            .find(|&j| b[j].end_ms.abs_diff(c.end_ms) <= options.tolerance_ms as u64);
+            .find(|&j| b.cues[j].end_ms.abs_diff(c.end_ms) <= options.tolerance_ms as u64);
         if let Some(j) = anchor {
             anchored_gap(a, b, options, ai..i, bi..j, &mut groups, checkpoint)?;
             groups.push((i..i + 1, j..j + 1));
@@ -40,34 +44,32 @@ pub(super) fn align(
         a,
         b,
         options,
-        ai..a.len(),
-        bi..b.len(),
+        ai..a.cues.len(),
+        bi..b.cues.len(),
         &mut groups,
         checkpoint,
     )?;
     Ok(groups)
 }
 fn anchored_gap(
-    a: &[CueSnapshot],
-    b: &[CueSnapshot],
+    a: &Side,
+    b: &Side,
     options: &Options,
     ar: Range<usize>,
     br: Range<usize>,
     out: &mut Vec<Group>,
     checkpoint: &mut impl FnMut() -> Result<()>,
 ) -> Result<()> {
+    let same_key = |i: usize, j: usize| {
+        let original = &a.cues[i];
+        let revised = &b.cues[j];
+        a.keys[i] == b.keys[j]
+            && original.end_ms - original.start_ms == revised.end_ms - revised.start_ms
+    };
+    let (a, b) = (&a.cues, &b.cues);
     if ar.is_empty() || br.is_empty() {
         return gap(a, b, ar, br, [0; 2], out, checkpoint);
     }
-    let mut keys = |side: &[CueSnapshot]| -> Result<Vec<_>> {
-        side.iter()
-            .map(|c| {
-                checkpoint()?;
-                Ok((comparable(c, options), c.end_ms - c.start_ms))
-            })
-            .collect()
-    };
-    let (ak, bk) = (keys(&a[ar.clone()])?, keys(&b[br.clone()])?);
     let window = |expected: usize, bounds: Range<usize>| {
         bounds.start.max(expected.saturating_sub(OFFSET_RADIUS))
             ..bounds.end.min(expected + OFFSET_RADIUS + 1)
@@ -80,13 +82,12 @@ fn anchored_gap(
     for i in ar.clone() {
         checkpoint()?;
         let expected = bi + (i - ai);
-        let key = &ak[i - ar.start];
-        let mut candidates = window(expected, bi..br.end).filter(|&j| &bk[j - br.start] == key);
+        let mut candidates = window(expected, bi..br.end).filter(|&j| same_key(i, j));
         let Some(j) = candidates.next() else { continue };
         // Only a locally unambiguous match in both directions can establish a
         // new offset. Preserve tentative evidence across cuts and repeated lines.
         if candidates.next().is_some()
-            || window(ai + (j - bi), ai..ar.end).any(|x| x != i && &ak[x - ar.start] == key)
+            || window(ai + (j - bi), ai..ar.end).any(|x| x != i && same_key(x, j))
         {
             continue;
         }
@@ -179,6 +180,12 @@ fn gap(
         end = end.max(cue.end_ms);
         prefix_end.push(end);
     }
+    let two_windows = offsets[0] != offsets[1];
+    let distinct_offsets = if two_windows {
+        &offsets[..]
+    } else {
+        &offsets[..1]
+    };
     let mut candidates = 0usize;
     for i in 0..=n {
         checkpoint()?;
@@ -204,7 +211,6 @@ fn gap(
         let revised = &b[br.clone()];
         // Split the fixed candidate budget across the two time windows at a
         // transition. Visit overlapping candidates once, in revised order.
-        let two_windows = offsets[0] != offsets[1];
         let limit = if two_windows {
             DP_START_LIMIT / 2
         } else {
@@ -245,25 +251,13 @@ fn gap(
                 }
                 let aa = &a[ar.start + i..ar.start + i + x];
                 let bb = &b[br.start + j..br.start + j + y];
-                if !offsets.iter().any(|&offset| close(aa, bb, offset)) {
+                let Some(score) = distinct_offsets
+                    .iter()
+                    .filter_map(|&offset| candidate_score(aa, bb, offset))
+                    .reduce(f64::max)
+                else {
                     continue;
-                }
-                let at: Vec<_> = aa.iter().map(TimedText::from).collect();
-                let bt: Vec<_> = bb.iter().map(TimedText::from).collect();
-                let (score, similarity) = scores(&at, &bt, &offsets);
-                if score < MIN_PAIR_SCORE {
-                    continue;
-                }
-                if x + y > 2
-                    && (similarity < GROUP_TEXT_THRESHOLD
-                        || !if x == 1 {
-                            explains_parts(at[0], &bt)
-                        } else {
-                            explains_parts(bt[0], &at)
-                        })
-                {
-                    continue;
-                }
+                };
                 let saving = GAP_COST * 2.0 - (1.0 - score + GROUP_PENALTY * (x + y - 2) as f64);
                 if saving <= 0.0 {
                     continue;
@@ -308,6 +302,32 @@ fn gap(
     }
     unmatched(a, b, ai..ar.end, bi..br.end, out);
     Ok(())
+}
+fn candidate_score(a: &[CueSnapshot], b: &[CueSnapshot], offset: i64) -> Option<f64> {
+    if !close(a, b, offset) {
+        return None;
+    }
+    let at: Vec<_> = a.iter().map(TimedText::from).collect();
+    let bt: Vec<_> = b.iter().map(TimedText::from).collect();
+    let (score, similarity) = scores(&at, &bt, offset);
+    if score < MIN_PAIR_SCORE {
+        return None;
+    }
+    if at.len() + bt.len() > 2 {
+        if similarity < GROUP_TEXT_THRESHOLD {
+            return None;
+        }
+        let offset = i128::from(offset);
+        let covered = if at.len() == 1 {
+            explains_parts(at[0], &bt, offset)
+        } else {
+            explains_parts(bt[0], &at, -offset)
+        };
+        if !covered {
+            return None;
+        }
+    }
+    Some(score)
 }
 fn unmatched(
     a: &[CueSnapshot],

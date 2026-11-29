@@ -21,6 +21,14 @@ reports the path of the package it already published. CLI HTML is readable only 
 are ignored by default. Tolerance defaults to the original format's tick (1 ms
 SRT/WebVTT, 10 ms ASS/SSA). Both endpoints must be within tolerance.
 
+Ignore Line Breaks compares physical newlines as spaces. On each ASS or SSA side,
+it also treats native hard breaks (`\N`) and soft breaks (`\n`) as spaces outside
+override and comment blocks. Escaped braces remain literal. With tags included,
+override syntax, comments and `\h` remain in the compared text. Ignore Tags
+compares visible reading text, where native breaks appear as newlines. With both
+options enabled, those newlines compare as spaces. Literal backslashes in SRT
+and WebVTT stay literal, including when the other side is ASS or SSA.
+
 ## Alignment and output
 
 Cues sort by start, end and source position. Identical normalized text within
@@ -55,8 +63,9 @@ These constants are implementation policy, not user preferences.
 
 Sparse dynamic programming uses prefix maxima and delayed group publication;
 ordinary anchor-free files do not allocate a quadratic matrix. At a transition,
-search around both the previous and incoming offsets. Use the greater of the two
-offset-adjusted interval overlaps when scoring a candidate. An exact boundary
+search around both the previous and incoming offsets. Each candidate uses one
+signed offset for proximity, part coverage and the interval overlap in its score.
+When both offsets pass all gates, the higher score wins. An exact boundary
 supplies offset zero. At end of file the last confirmed offset still applies.
 The search considers at most 16 candidate starts per original cue, split evenly
 between distinct windows. The public pair scorer uses the supplied times directly
