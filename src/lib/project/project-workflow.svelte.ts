@@ -201,6 +201,13 @@ export class ProjectWorkflow {
     let originalSession = this.media.status.session;
     let originalGeneration: number | null = null;
     let completed = false;
+    let replacingMedia = false;
+    let restoreBegan = false;
+    const beginRestore = () => {
+      if (restoreBegan) return;
+      restoreBegan = true;
+      this.workspace.beginRestore();
+    };
     const prepare = async () => {
       while (true) {
         const project = await this.client.openProject(
@@ -297,6 +304,7 @@ export class ProjectWorkflow {
 
       let session = this.media.status.session;
       if (project.mediaPath) {
+        replacingMedia = true;
         if (
           !(await this.media.command({
             kind: 'open',
@@ -306,14 +314,15 @@ export class ProjectWorkflow {
         )
           return;
         this.check(operation);
-        this.workspace.beginRestore();
+        beginRestore();
         this.workspace.mediaOpened(project.mediaPath);
         session = this.media.status.session;
         await this.media.waitUntilLoaded(session);
       } else if (this.media.status.available) {
+        replacingMedia = true;
         if (!(await this.media.command({ kind: 'close' }))) return;
         this.check(operation);
-        this.workspace.beginRestore();
+        beginRestore();
         session = this.media.status.session;
       }
       this.check(operation, session);
@@ -383,15 +392,16 @@ export class ProjectWorkflow {
         );
         this.check(operation);
         this.attachment = state.attachment;
-        if (!state.attachment && originalGeneration !== null) {
-          if (
-            state.session !== originalSession &&
-            this.media.status.session !== state.session
-          ) {
+        if (media && state.attachment?.token === stagedToken)
+          this.unconfirmedSaveToken = stagedToken;
+        if (replacingMedia && state.session !== originalSession) {
+          beginRestore();
+          if (this.media.status.session !== state.session) {
             await this.media.command({ kind: 'status' });
             this.check(operation);
-            this.workspace.beginRestore();
           }
+        }
+        if (!state.attachment && originalGeneration !== null) {
           await this.workspace.detachLayout?.(() => this.check(operation));
         }
       }

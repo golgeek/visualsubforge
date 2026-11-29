@@ -1,3 +1,4 @@
+import { beginProjectRestore } from '../../../src/lib/project/project-view';
 import { runCueAction } from '../../../src/lib/cues/cue-actions';
 import { layoutCases } from './layout';
 import { nativeLayoutCases } from './native-layout';
@@ -470,6 +471,16 @@ async function projectFixture(
       await gate.promise;
     }
   }
+  const scenes = new WorkspaceScenes();
+  scenes.restore(1, 1);
+  const preferences = new WorkspacePreferences();
+  preferences.setSnapping(!defaultTiming.enabled);
+  const timeline = {
+    range: [1, 2] as [number, number] | null,
+    reset() {
+      this.range = null;
+    },
+  };
   let mediaPath = '';
   let current = status();
   const subtitles = new DocumentSession({
@@ -489,7 +500,22 @@ async function projectFixture(
     () => {},
     async (action) => {
       await step(`media:${action.kind}`);
-      if (action.kind === 'open') current = status(current.session + 1);
+      if (action.kind === 'open') {
+        current = status(current.session + 1);
+        if (
+          failure?.stage === 'decoder' ||
+          failure?.stage === 'lostOpenReply'
+        ) {
+          current = { ...current, loaded: false };
+          if (failure.stage === 'lostOpenReply')
+            throw new Error('Open reply was lost');
+          return {
+            ...current,
+            openFailure: 'cleared',
+            error: 'Decoder refused media',
+          };
+        }
+      }
       return current;
     },
   );
@@ -500,11 +526,15 @@ async function projectFixture(
       read: () => ({ mediaPath, hardware: false, options }),
       beginRestore: () => {
         events.push('begin');
+        beginProjectRestore({ media, scenes, timeline });
         mediaPath = '';
       },
       mediaOpened: (path) => {
         events.push('media projection');
         mediaPath = path;
+      },
+      detachLayout: async () => {
+        preferences.restoreTiming();
       },
       restoreOptions: async (_options, check) => {
         await step('options');
@@ -603,6 +633,9 @@ async function projectFixture(
     media,
     subtitles,
     events,
+    timeline,
+    preferences,
+    scenes,
     gate,
     dispose() {
       workflow.dispose();
@@ -679,6 +712,32 @@ async function projectCases() {
         : 'replacing media detaches the project on decoder refusal',
     );
   }
+  for (const stage of ['decoder', 'lostOpenReply']) {
+    const f = await projectFixture(null, { stage, throws: true });
+    await rejects(
+      f.workflow.open(),
+      'Failed media restore should reach the caller',
+    );
+    assert(
+      f.media.status.session === 2 &&
+        !f.media.status.loaded &&
+        f.workflow.path === null &&
+        f.events.includes('abort:7') &&
+        f.events.filter((event) => event === 'begin').length === 1 &&
+        f.timeline.range === null &&
+        f.scenes.restoredScenes === null &&
+        f.preferences.timingSettings.enabled === defaultTiming.enabled,
+      'Failed media restore kept the previous projection: ' + stage,
+    );
+    assert(
+      f.events.includes('media:status') === (stage === 'lostOpenReply'),
+      'Abort must refresh only a session the frontend has not adopted',
+    );
+    f.dispose();
+  }
+  passed(
+    'decoder refusal and a lost open reply both clear the failed restore exactly once',
+  );
   const normal = await projectFixture();
   await normal.workflow.open();
   assert(
@@ -767,6 +826,12 @@ async function projectCases() {
           !f.events.includes('notice'),
         'Wrong attachment after ' + stage,
       );
+      if (stage === 'subtitles' || stage === 'scenes' || stage === 'options') {
+        assert(
+          f.events.filter((event) => event === 'begin').length === 1,
+          'A failure after media opened cleared the workspace twice: ' + stage,
+        );
+      }
       f.dispose();
     }
   }

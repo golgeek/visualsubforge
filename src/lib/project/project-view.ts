@@ -35,7 +35,13 @@ export function readProjectView({
     },
   };
 }
-export function beginProjectRestore({ media, scenes, timeline }: Owners) {
+export function beginProjectRestore({
+  media,
+  scenes,
+  timeline,
+}: Pick<Owners, 'media' | 'scenes'> & {
+  timeline: Pick<TimelineView, 'reset'>;
+}) {
   // Suspend analysis until the newly opened native session has a path.
   media.path = '';
   scenes.clearRestored();
