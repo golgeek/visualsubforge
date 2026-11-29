@@ -1,5 +1,5 @@
 //! Opt-in desktop checks. Needs a real window/GPU; never a headless CI claim.
-use crate::media::{Action, Media, Status};
+use crate::media::{Action, Media, OpenFailure, Status};
 use std::time::{Duration, Instant};
 use tauri::Manager;
 
@@ -269,8 +269,9 @@ fn run(media: &Media, path: &str) -> Result<(), String> {
                     hardware: true,
                 },
                 0,
-            )
-            .is_err(),
+            )?
+            .open_failure
+            == Some(OpenFailure::PreviousSurvived),
         "Missing file was accepted",
     )?;
     // A real file that fails asynchronously in mpv must not poison the next load.
@@ -278,23 +279,17 @@ fn run(media: &Media, path: &str) -> Result<(), String> {
         std::env::temp_dir().join(format!("vsf-invalid-media-{}.txt", std::process::id()));
     std::fs::write(&invalid, "not a media file").map_err(|e| e.to_string())?;
     let invalid_result = (|| {
-        media.request(
+        let outcome = media.request(
             Action::Open {
                 path: invalid.to_string_lossy().into_owned(),
                 hardware: true,
             },
             0,
         )?;
-        let start = Instant::now();
-        loop {
-            if media.request(Action::Status, 0)?.error.is_some() {
-                break Ok(());
-            }
-            if start.elapsed() > Duration::from_secs(10) {
-                break Err("Invalid media did not report an error".to_string());
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        require(
+            outcome.open_failure == Some(OpenFailure::Cleared) && outcome.error.is_some(),
+            "Invalid media did not clear the workspace",
+        )
     })();
     let _ = std::fs::remove_file(invalid);
     invalid_result?;
