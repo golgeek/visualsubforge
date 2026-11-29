@@ -233,8 +233,9 @@ The frontend and analysis workers do not own the live accepted editor.
 
 `Editor<Source>` owns cues, immutable format properties, revision and undo/redo
 history. Cue IDs remain stable independently of table position. History records
-the replaced cue span and, when changed, document properties. It does not take a
-whole-document snapshot for every single-cue edit. Saved-state identity is
+one changed cue span per edit, including batch edits, and any changed document
+properties. Equal leading and trailing cues are excluded. Unchanged cues between
+the first and last changes remain in the span. Saved-state identity is
 separate from revision, so Undo can return to saved content while revisions keep
 advancing. A coalesced text group that returns to its original content removes
 its empty history entry and restores its prior state identity; it also ends the

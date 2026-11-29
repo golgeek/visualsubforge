@@ -1,5 +1,7 @@
 use crate::Error;
 use crate::{Cue, CueId, CueMetadata, Document, Milliseconds, Result};
+use std::collections::HashSet;
+use std::ops::Range;
 use std::time::{Duration, Instant};
 
 /// Maximum idle interval between accepted text commits in one focus session.
@@ -127,6 +129,27 @@ struct Change<P> {
     before_state: u64,
     after_state: u64,
     properties: Option<(P, P)>,
+}
+
+/// Remove equal edges from a proposed replacement, including insertions and deletions.
+fn changed_span(before: &[Cue], mut after: Vec<Cue>) -> (Range<usize>, Vec<Cue>) {
+    let prefix = before
+        .iter()
+        .zip(&after)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let suffix = before[prefix..]
+        .iter()
+        .rev()
+        .zip(after[prefix..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let before_range = prefix..before.len() - suffix;
+    if prefix != 0 || suffix != 0 {
+        // Move the changed cues into a span-sized allocation for history.
+        after = after.drain(prefix..after.len() - suffix).collect();
+    }
+    (before_range, after)
 }
 
 /// History stores replaced cue ranges, not copies of the whole document. State IDs
@@ -277,13 +300,12 @@ impl<P: Clone + PartialEq> Editor<P> {
             Edit::ReplaceCues { cues } => {
                 let mut next = self.next_cue;
                 let mut after = Vec::with_capacity(cues.len());
-                let mut identities = std::collections::HashSet::new();
+                let current_ids: HashSet<_> = self.document.cues.iter().map(Cue::id).collect();
+                let mut identities = HashSet::with_capacity(cues.len());
                 for replacement in cues {
                     let id = match replacement.id {
-                        Some(id) => {
-                            self.index(id)?;
-                            id
-                        }
+                        Some(id) if current_ids.contains(&id) => id,
+                        Some(id) => return Err(Error::MissingCue { id }),
                         None => {
                             let id = CueId(next.ok_or(Error::InvalidCueBatch)?);
                             next = id.0.checked_add(1);
@@ -299,24 +321,7 @@ impl<P: Clone + PartialEq> Editor<P> {
                     cue.metadata = replacement.metadata;
                     after.push(cue);
                 }
-                let before = &self.document.cues;
-                let prefix = before
-                    .iter()
-                    .zip(&after)
-                    .take_while(|(a, b)| a == b)
-                    .count();
-                let suffix = before[prefix..]
-                    .iter()
-                    .rev()
-                    .zip(after[prefix..].iter().rev())
-                    .take_while(|(a, b)| a == b)
-                    .count();
-                let stop = after.len() - suffix;
-                (
-                    prefix,
-                    before.len() - prefix - suffix,
-                    after[prefix..stop].to_vec(),
-                )
+                (0, self.document.cues.len(), after)
             }
             Edit::UpdateBatch { cues } => {
                 if cues.len() != self.document.cues.len() {
@@ -512,7 +517,7 @@ impl<P: Clone + PartialEq> Editor<P> {
             Edit::MergeRun { ids, text } => self.merge_change(&ids, |_| text)?,
             Edit::DeleteMany { ids } => {
                 let first = *ids.first().ok_or(Error::EmptyCueSelection)?;
-                let mut targets = std::collections::HashSet::new();
+                let mut targets = HashSet::new();
                 for id in ids {
                     if !targets.insert(id) {
                         return Err(Error::DuplicateCue { id });
@@ -537,7 +542,8 @@ impl<P: Clone + PartialEq> Editor<P> {
                 (start, end - start + 1, after)
             }
         };
-        if self.document.cues[index..index + count] == after {
+        let (range, after) = changed_span(&self.document.cues[index..index + count], after);
+        if range.is_empty() && after.is_empty() {
             if commit.is_none() {
                 self.text_group = None;
             }
@@ -546,10 +552,12 @@ impl<P: Clone + PartialEq> Editor<P> {
                 created: None,
             });
         }
-        let before = self.document.cues[index..index + count].to_vec();
-        self.document
+        let index = index + range.start;
+        let before: Vec<_> = self
+            .document
             .cues
-            .splice(index..index + count, after.clone());
+            .splice(index..index + range.len(), after.iter().cloned())
+            .collect();
         if let Err(error) = validate(&self.document, &self.properties) {
             self.document
                 .cues
@@ -634,7 +642,7 @@ impl<P: Clone + PartialEq> Editor<P> {
     pub fn apply_document(
         &mut self,
         expected: u64,
-        mut document: Document,
+        document: Document,
         properties: P,
         validate: impl FnOnce(&Document, &P) -> std::result::Result<(), String>,
     ) -> Result<bool> {
@@ -655,33 +663,15 @@ impl<P: Clone + PartialEq> Editor<P> {
         validate(&document, &properties)
             .map_err(|message| Error::ValidationRejected { message })?;
         self.text_group = None;
-        let first = self
+        let (range, after) = changed_span(&self.document.cues, document.cues);
+        let index = range.start;
+        let before = self
             .document
             .cues
-            .iter()
-            .zip(&document.cues)
-            .position(|(before, after)| before != after);
-        let (index, before, after) = if let Some(index) = first {
-            let unchanged_end = self.document.cues[index..]
-                .iter()
-                .rev()
-                .zip(document.cues[index..].iter().rev())
-                .take_while(|(before, after)| before == after)
-                .count();
-            let end = document.cues.len() - unchanged_end;
-            (
-                index,
-                self.document.cues[index..end].to_vec(),
-                document.cues.drain(index..end).collect::<Vec<_>>(),
-            )
-        } else {
-            (0, Vec::new(), Vec::new())
-        };
+            .splice(range, after.iter().cloned())
+            .collect();
         let property_change =
             (self.properties != properties).then(|| (self.properties.clone(), properties));
-        self.document
-            .cues
-            .splice(index..index + before.len(), after.clone());
         if let Some((_, after)) = &property_change {
             self.properties = after.clone();
         }
@@ -1108,3 +1098,6 @@ mod tests {
 
 #[cfg(test)]
 mod coalescing_tests;
+
+#[cfg(test)]
+mod batch_history_tests;
