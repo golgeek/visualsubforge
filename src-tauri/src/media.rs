@@ -76,6 +76,14 @@ pub enum Action {
         hardware: bool,
     },
 }
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum OpenFailure {
+    PreviousSurvived,
+    Cleared,
+    Superseded,
+}
+
 #[derive(Clone, Default, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
@@ -106,6 +114,8 @@ pub struct Status {
     pub decoder_drops: Option<f64>,
     pub output_drops: Option<f64>,
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_failure: Option<OpenFailure>,
     pub subtitle_preview_error: Option<String>,
     #[serde(default)]
     pub subtitle_font_diagnostics: Vec<String>,
@@ -278,30 +288,114 @@ impl Media {
         if self.stopping.load(Ordering::Relaxed) {
             return Err("Player is shutting down".into());
         }
-        let session = if matches!(action, Action::Open { .. } | Action::Close) {
+        if let Action::Open { path, hardware } = action {
+            let canonical = std::path::Path::new(&path)
+                .canonicalize()
+                .map_err(|e| format!("Cannot open media: {e}"))
+                .and_then(|p| {
+                    if !p.is_file() {
+                        return Err("Media must be a local file".into());
+                    }
+                    p.into_os_string()
+                        .into_string()
+                        .map_err(|_| "Media path is not valid UTF-8".into())
+                });
+            let canonical = match canonical {
+                Ok(path) => path,
+                Err(message) => {
+                    return Ok(Status {
+                        open_failure: Some(OpenFailure::PreviousSurvived),
+                        error: Some(message),
+                        ..Default::default()
+                    });
+                }
+            };
+            let session = self.reserve(Some(&path), replace)?;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+            let mut command = Action::Open {
+                path: canonical,
+                hardware,
+            };
+            let error = loop {
+                if self.current_session() != session {
+                    return Ok(Status {
+                        open_failure: Some(OpenFailure::Superseded),
+                        ..Default::default()
+                    });
+                }
+                match Self::exchange(sender, command, session) {
+                    Ok(status) if status.session != session => {
+                        return Ok(Status {
+                            open_failure: Some(OpenFailure::Superseded),
+                            ..Default::default()
+                        });
+                    }
+                    Ok(status) if status.error.is_some() => break status.error.unwrap_or_default(),
+                    Ok(status) if status.loaded => return Ok(status),
+                    Err(message) => break message,
+                    _ if std::time::Instant::now() >= deadline => {
+                        break "Timed out loading media".into();
+                    }
+                    _ => {}
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                command = Action::Status;
+            };
+            // Close carries the failed generation. The worker rejects it if another
+            // replacement won the race before it reached the queue.
+            let close = Self::exchange(sender, Action::Close, session);
             let mut selection = self
                 .selection
                 .lock()
                 .map_err(|_| "Media selection unavailable")?;
-            let next = self
-                .latest
-                .load(Ordering::Relaxed)
-                .checked_add(1)
-                .filter(|id| *id <= crate::ipc_number::MAX_SAFE_INTEGER)
-                .ok_or("Media session identities exhausted")?;
-            // Media selection -> document is the same order used by project
-            // attachment and proposal acceptance. Reset before publishing the
-            // new session, so a late Open reply cannot erase an attached policy.
-            replace()?;
-            *selection = match &action {
-                Action::Open { path, .. } => Some(path.into()),
-                _ => None,
-            };
-            self.latest.store(next, Ordering::Relaxed);
-            next
+            if self.current_session() != session {
+                return Ok(Status {
+                    open_failure: Some(OpenFailure::Superseded),
+                    ..Default::default()
+                });
+            }
+            *selection = None;
+            let mut status = close.unwrap_or_else(|_| Status {
+                session,
+                available: true,
+                paused: true,
+                ..Default::default()
+            });
+            status.error = Some(error);
+            status.open_failure = Some(OpenFailure::Cleared);
+            return Ok(status);
+        }
+        let session = if matches!(action, Action::Close) {
+            self.reserve(None, replace)?
         } else {
             session
         };
+        Self::exchange(sender, action, session)
+    }
+    fn reserve(
+        &self,
+        path: Option<&str>,
+        replace: impl FnOnce() -> Result<(), String>,
+    ) -> Result<u64, String> {
+        let mut selection = self
+            .selection
+            .lock()
+            .map_err(|_| "Media selection unavailable")?;
+        let next = self
+            .latest
+            .load(Ordering::Relaxed)
+            .checked_add(1)
+            .filter(|id| *id <= crate::ipc_number::MAX_SAFE_INTEGER)
+            .ok_or("Media session identities exhausted")?;
+        // Media selection -> document is the same order used by project
+        // attachment and proposal acceptance. Reset before publishing the
+        // new session, so a late Open reply cannot erase an attached policy.
+        replace()?;
+        *selection = path.map(Into::into);
+        self.latest.store(next, Ordering::Relaxed);
+        Ok(next)
+    }
+    fn exchange(sender: &CommandSender, action: Action, session: u64) -> Result<Status, String> {
         let (reply, response) = mpsc::channel();
         sender
             .channel
@@ -471,13 +565,6 @@ impl Media {
                                     player = None; // failed engines are never reused
                                     return Err(error);
                                 }
-                                let path = std::path::Path::new(path)
-                                    .canonicalize()
-                                    .map_err(|e| format!("Cannot open media: {e}"))?;
-                                if !path.is_file() {
-                                    return Err("Media must be a local file".into());
-                                }
-                                let path = path.to_str().ok_or("Media path is not valid UTF-8")?;
                                 if player.is_none() {
                                     let sender = wake_sender.clone();
                                     player =
@@ -690,21 +777,16 @@ pub async fn media_action(
     use tauri::Manager;
     let session = session.get();
     tauri::async_runtime::spawn_blocking(move || {
-        if matches!(action, Action::Open { .. } | Action::Close) {
-            app.state::<crate::resync::Resync>().cancel_current();
-        }
-        if matches!(
-            action,
-            Action::Open { .. } | Action::Close | Action::Track { .. }
-        ) {
+        if matches!(action, Action::Track { .. }) {
             app.state::<crate::waveform::Waveforms>().cancel();
-        }
-        if matches!(action, Action::Open { .. } | Action::Close) {
-            app.state::<crate::scenes::Scenes>().cancel();
         }
         app.state::<Media>()
             .request_with_replacement(action, session, || {
-                app.state::<crate::document::Documents>().reset_quality()
+                app.state::<crate::document::Documents>().reset_quality()?;
+                app.state::<crate::resync::Resync>().cancel_current();
+                app.state::<crate::waveform::Waveforms>().cancel();
+                app.state::<crate::scenes::Scenes>().cancel();
+                Ok(())
             })
     })
     .await
@@ -770,6 +852,7 @@ mod tests {
                     .reply
                     .send(Ok(Status {
                         session: request.session,
+                        loaded: true,
                         ..Default::default()
                     }))
                     .unwrap();
@@ -791,7 +874,7 @@ mod tests {
             let replacement = scope.spawn(|| {
                 media.request(
                     Action::Open {
-                        path: "second.mkv".into(),
+                        path: "Cargo.toml".into(),
                         hardware: false,
                     },
                     1,
@@ -806,13 +889,118 @@ mod tests {
         assert!(media.with_current(1, |_| Ok(())).is_err());
         media
             .with_current(2, |path| {
-                assert_eq!(path, std::path::Path::new("second.mkv"));
+                assert_eq!(path, std::path::Path::new("Cargo.toml"));
                 Ok(())
             })
             .unwrap();
         assert_eq!(media.request(Action::Close, 2).unwrap().session, 3);
         assert!(media.with_current(3, |_| Ok(())).is_err());
         replies.join().unwrap();
+    }
+
+    #[test]
+    fn a_missing_path_preserves_selection_and_decoder_refusal_clears_it() {
+        let (channel, receiver) = mpsc::sync_channel(3);
+        let media = Media {
+            sender: Some(CommandSender {
+                channel,
+                stopping: Default::default(),
+            }),
+            ..Media::test_selection(std::path::Path::new("prior.mkv"))
+        };
+        let open = |path: &str| Action::Open {
+            path: path.into(),
+            hardware: false,
+        };
+        let result = media
+            .request_with_replacement(open("absent-media.mkv"), 1, || {
+                panic!("preflight retired media")
+            })
+            .unwrap();
+        assert_eq!(result.open_failure, Some(OpenFailure::PreviousSurvived));
+        assert_eq!(media.current_session(), 1);
+        assert!(media.with_current(1, |_| Ok(())).is_ok());
+        std::thread::scope(|scope| {
+            let attempt = scope.spawn(|| media.request(open("Cargo.toml"), 1).unwrap());
+            let Message::Command(request) = receiver.recv().unwrap() else {
+                panic!()
+            };
+            request
+                .reply
+                .send(Err("decoder refused file".into()))
+                .unwrap();
+            let Message::Command(cleanup) = receiver.recv().unwrap() else {
+                panic!()
+            };
+            assert!(matches!(cleanup.action, Action::Close));
+            cleanup
+                .reply
+                .send(Ok(Status {
+                    session: cleanup.session,
+                    ..Default::default()
+                }))
+                .unwrap();
+            assert_eq!(
+                attempt.join().unwrap().open_failure,
+                Some(OpenFailure::Cleared)
+            );
+            assert!(media.with_current(2, |_| Ok(())).is_err());
+        });
+    }
+
+    #[test]
+    fn late_decoder_refusal_cannot_clear_a_newer_selection() {
+        let (channel, receiver) = mpsc::sync_channel(3);
+        let media = Media {
+            sender: Some(CommandSender {
+                channel,
+                stopping: Default::default(),
+            }),
+            ..Media::default()
+        };
+        std::thread::scope(|scope| {
+            let open = |path: &str| {
+                media
+                    .request(
+                        Action::Open {
+                            path: path.into(),
+                            hardware: false,
+                        },
+                        0,
+                    )
+                    .unwrap()
+            };
+            let first = scope.spawn(move || open("Cargo.toml"));
+            let Message::Command(old) = receiver.recv().unwrap() else {
+                panic!()
+            };
+            let second = scope.spawn(move || open("build.rs"));
+            let Message::Command(new) = receiver.recv().unwrap() else {
+                panic!()
+            };
+            new.reply
+                .send(Ok(Status {
+                    session: new.session,
+                    loaded: true,
+                    ..Default::default()
+                }))
+                .unwrap();
+            assert!(second.join().unwrap().loaded);
+            old.reply.send(Err("late error".into())).unwrap();
+            let Message::Command(cleanup) = receiver.recv().unwrap() else {
+                panic!()
+            };
+            assert_eq!(cleanup.session, old.session);
+            cleanup
+                .reply
+                .send(Err("Superseded media session".into()))
+                .unwrap();
+            assert_eq!(
+                first.join().unwrap().open_failure,
+                Some(OpenFailure::Superseded)
+            );
+            assert!(media.with_current(new.session, |_| Ok(())).is_ok());
+        });
     }
 
     #[test]
