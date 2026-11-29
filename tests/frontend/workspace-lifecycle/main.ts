@@ -447,12 +447,24 @@ const project: OpenedProject = {
     identity: { size: 10, modified: '1', sampleHash: 'a' },
   },
 };
-async function projectFixture(hold: string | null = null) {
+async function projectFixture(
+  hold: string | null = null,
+  failure?: { stage: string; throws: boolean },
+) {
+  const previous = { path: '/previous.vsfproject', token: 6 };
+  let committedToken: number | null = null;
+  let nextToken = 7;
+  function refuses(stage: string) {
+    if (failure?.stage !== stage) return false;
+    if (failure.throws) throw new Error('Injected failure: ' + stage);
+    return true;
+  }
   const events: string[] = [];
   const gate = deferred<void>();
   let held = false;
   async function step(name: string) {
     events.push(name);
+    if (['read', 'scenes', 'attach', 'options'].includes(name)) refuses(name);
     if (name === hold && !held) {
       held = true;
       await gate.promise;
@@ -524,17 +536,25 @@ async function projectFixture(hold: string | null = null) {
         return '/one.vsfproject';
       },
       openProject: async () => {
+        const token = nextToken++;
         await step('read');
-        return project;
+        return { ...project, token };
       },
-      attachProject: async () => {
+      attachProject: async (token) => {
         await step('attach');
-        return { path: '/one.vsfproject', token: 7 };
+        committedToken = token;
+        return { path: '/one.vsfproject', token };
       },
-      abortProjectRestore: async () => ({
-        attachment: null,
-        session: current.session,
-      }),
+      abortProjectRestore: async (token, originalSession) => {
+        events.push('abort:' + token);
+        const attachment =
+          committedToken !== null
+            ? { path: '/one.vsfproject', token: committedToken }
+            : originalSession === current.session
+              ? previous
+              : null;
+        return { attachment, session: current.session };
+      },
       detachProject: async () => {
         await step('detach');
       },
@@ -562,6 +582,20 @@ async function projectFixture(hold: string | null = null) {
   );
   // As in App startup, establish playback availability before opening media.
   await media.poll();
+  if (failure) {
+    const mediaCommand = media.command.bind(media);
+    media.command = async (action) =>
+      !refuses('media:' + action.kind) && mediaCommand(action);
+    const documentCommand = subtitles.command.bind(subtitles);
+    subtitles.command = async (action) =>
+      !refuses(action.kind === 'status' ? 'context' : 'subtitles') &&
+      documentCommand(action);
+    const loaded = media.waitUntilLoaded.bind(media);
+    media.waitUntilLoaded = async (session) => {
+      refuses('loaded');
+      return loaded(session);
+    };
+  }
   events.length = 0;
   return {
     workflow,
@@ -695,6 +729,62 @@ async function projectCases() {
       `disposing during project ${stage} suppresses subsequent work and attachment`,
     );
   }
+  for (const stage of [
+    'media:open',
+    'loaded',
+    'subtitles',
+    'scenes',
+    'media:seek',
+    'attach',
+    'context',
+    'options',
+  ]) {
+    const booleanCommand = [
+      'media:open',
+      'subtitles',
+      'media:seek',
+      'context',
+    ].includes(stage);
+    for (const throws of booleanCommand ? [false, true] : [true]) {
+      const f = await projectFixture(null, { stage, throws });
+      const error = await f.workflow.open().catch((cause) => cause);
+      const expected =
+        stage === 'media:open'
+          ? '/previous.vsfproject'
+          : ['context', 'options'].includes(stage)
+            ? '/one.vsfproject'
+            : null;
+      assert(
+        error instanceof Error === throws,
+        'Unexpected failure path: ' + stage,
+      );
+      assert(
+        f.events.filter((e) => e === 'abort:7').length === 1 &&
+          f.workflow.path === expected &&
+          !f.events.includes('notice'),
+        'Wrong attachment after ' + stage,
+      );
+      f.dispose();
+    }
+  }
+  passed(
+    'restore refusals and exceptions reconcile the matching token before and after attachment',
+  );
+
+  const overlapping = await projectFixture('scenes');
+  const older = overlapping.workflow.open().catch((e) => e);
+  await until(() => overlapping.events.includes('scenes'));
+  await overlapping.workflow.open();
+  overlapping.gate.resolve();
+  assert(
+    (await older) instanceof Error &&
+      overlapping.workflow.token === 8 &&
+      overlapping.events.at(-1) === 'abort:7',
+    'Late restore overwrote the subsequent attachment',
+  );
+  overlapping.dispose();
+  passed('a superseded scene restore cannot publish over its successor');
+
   const restoring = await projectFixture('options');
   const restore = restoring.workflow.open().catch((error) => error);
   await until(() => restoring.events.includes('options'));
