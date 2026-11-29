@@ -121,11 +121,9 @@ export class CueNavigation {
     id: number,
     mode: SelectionMode = 'replace',
     expected?: DocumentSnapshot,
-  ) => {
-    // Rows use aria-disabled so transport commands do not drop keyboard focus.
-    // Enforce the pending-operation guard here for both pointer and keyboard use.
-    // Preserve row/continuation selection’s busy-only admission; problem and
-    // select-all entry points additionally reject confirming.
+  ): Promise<boolean> => {
+    // True means selection and its presentation completed for the captured
+    // target. Workspace.task also resolves after an early exit.
     if (
       !this.alive ||
       this.workspace.busy ||
@@ -133,49 +131,69 @@ export class CueNavigation {
       (expected && this.subtitles.snapshot !== expected) ||
       !this.subtitles.snapshot.cues.some((c) => c.id === id)
     )
-      return;
+      return false;
+    const filter = this.tableView.filterKey;
+    const visible = this.tableView.indexOf(id) >= 0;
+    const session = this.media.status.session;
     this.following = changeFollowing(
       this.following,
       'select',
       this.subtitles.dirty,
     );
     this.gestures.cancelHeld();
+    let selected = false;
     await this.workspace.task(async () => {
-      await this.subtitles.apply();
-      if (!this.alive || (expected && this.subtitles.snapshot !== expected))
+      if (
+        !(await this.subtitles.apply()) ||
+        this.subtitles.dirty ||
+        !this.alive ||
+        (expected && this.subtitles.snapshot !== expected) ||
+        this.media.status.session !== session ||
+        this.tableView.filterKey !== filter ||
+        (visible && this.tableView.indexOf(id) < 0) ||
+        !this.subtitles.snapshot.cues.some((c) => c.id === id)
+      )
         return;
       if (id !== this.subtitles.selected) this.effects.userSelectedCue?.();
       this.subtitles.select(
         id,
         mode,
-        this.tableView.indexOf(id) >= 0 ? this.tableView.order : undefined,
+        visible ? this.tableView.order : undefined,
       );
-      const selectedCue = this.subtitles.cue;
-      if (selectedCue)
-        this.timeline.frameCue(selectedCue, this.effects.zoomToCue?.() ?? true);
-      if (selectedCue)
-        this.timeline.selectRange([
-          selectedCue.startMs / 1000,
-          selectedCue.endMs / 1000,
-        ]);
-      await this.revealSelection();
-      if (!this.alive || (expected && this.subtitles.snapshot !== expected))
-        return;
-      if (this.subtitles.cue && this.media.status.loaded)
-        await commandMedia(
-          { media: this.media, gestures: this.gestures },
-          this.media.status.paused ||
-            this.media.status.loopActive ||
-            this.subtitles.cue.endMs <= this.subtitles.cue.startMs
-            ? { kind: 'seek', seconds: this.subtitles.cue.startMs / 1000 }
-            : {
-                kind: 'seekToCue',
-                start: this.subtitles.cue.startMs / 1000,
-                end: this.subtitles.cue.endMs / 1000,
-              },
-        );
+      selected = await this.presentSelection();
     });
+    return selected;
   };
+  private async presentSelection() {
+    const snapshot = this.subtitles.snapshot;
+    const cue = this.subtitles.cue;
+    const session = this.media.status.session;
+    if (cue) {
+      this.timeline.frameCue(cue, this.effects.zoomToCue?.() ?? true);
+      this.timeline.selectRange([cue.startMs / 1000, cue.endMs / 1000]);
+    }
+    await this.revealSelection();
+    const current = () =>
+      this.alive &&
+      this.subtitles.snapshot === snapshot &&
+      this.subtitles.cue === cue &&
+      this.media.status.session === session;
+    if (!current()) return false;
+    if (cue && this.media.status.loaded)
+      await commandMedia(
+        { media: this.media, gestures: this.gestures },
+        this.media.status.paused ||
+          this.media.status.loopActive ||
+          cue.endMs <= cue.startMs
+          ? { kind: 'seek', seconds: cue.startMs / 1000 }
+          : {
+              kind: 'seekToCue',
+              start: cue.startMs / 1000,
+              end: cue.endMs / 1000,
+            },
+      );
+    return current();
+  }
   cueSelectionKey = (e: KeyboardEvent, id: number) => {
     if (e.isComposing || e.altKey || e.defaultPrevented) return;
     const modifier = e.ctrlKey || e.metaKey;
@@ -205,27 +223,46 @@ export class CueNavigation {
     }
   };
   moveCueFocus = async (id: number, modifier: boolean, extend: boolean) => {
-    if (!modifier || extend)
-      await this.selectCue(
+    if (
+      (!modifier || extend) &&
+      !(await this.selectCue(
         id,
         extend ? (modifier ? 'addRange' : 'range') : 'replace',
-      );
+      ))
+    )
+      return;
     await this.revealSelection(id);
     await tick();
     if (this.alive) this.effects.focusCue(id);
   };
-  selectAllCues = async () => {
+  selectAllCues = async (): Promise<boolean> => {
     if (
       this.workspace.busy ||
       this.workspace.confirming ||
       this.cueMenu?.context
     )
-      return;
+      return false;
+    const order = this.tableView.order;
+    let selected = false;
     await this.workspace.task(async () => {
       this.suspendFollowing();
-      await this.subtitles.apply();
-      this.subtitles.selectAll(this.tableView.order);
+      if (
+        !(await this.subtitles.apply()) ||
+        this.subtitles.dirty ||
+        !this.alive
+      )
+        return;
+      const current = this.tableView.order;
+      if (
+        !current.length ||
+        current.length !== order.length ||
+        current.some((cue, i) => cue.id !== order[i]?.id)
+      )
+        return;
+      this.subtitles.selectAll(current);
+      selected = true;
     });
+    return selected;
   };
   reviewNavigating = $state(false);
   requestProblem = async (id: string) => {
@@ -235,11 +272,11 @@ export class CueNavigation {
       this.cueMenu?.context ||
       !this.subtitles.snapshot.cues.some((c) => String(c.id) === id)
     )
-      return;
+      return false;
     this.suspendFollowing();
     this.reviewNavigating = true;
     try {
-      await this.selectCue(Number(id));
+      return await this.selectCue(Number(id));
     } finally {
       this.reviewNavigating = false;
     }
@@ -295,24 +332,13 @@ export class CueNavigation {
     );
   };
   editAdjacent = async (action: 'nextCue' | 'previousCue') => {
-    await this.workspace.task(async () => {
-      await this.subtitles.apply();
-      if (!this.alive) return;
-      const doc = this.subtitles.snapshot;
-      const index = doc.cues.findIndex(
-        (cue) => cue.id === this.subtitles.selected,
-      );
-      const next =
-        doc.cues[
-          clamp(index + (action === 'nextCue' ? 1 : -1), 0, doc.cues.length - 1)
-        ];
-      if (next) {
-        this.subtitles.select(next.id);
-        this.timeline.frameCue(next, this.effects.zoomToCue?.() ?? true);
-        await this.revealSelection();
-        await this.focusText();
-      }
-    });
+    const cues = this.subtitles.snapshot.cues;
+    const index = cues.findIndex((cue) => cue.id === this.subtitles.selected);
+    const next =
+      cues[clamp(index + (action === 'nextCue' ? 1 : -1), 0, cues.length - 1)];
+    if (!next || !(await this.selectCue(next.id))) return false;
+    await this.focusText();
+    return true;
   };
   dispose = () => {
     this.alive = false;

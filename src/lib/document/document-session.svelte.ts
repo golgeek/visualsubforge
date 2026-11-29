@@ -1,3 +1,4 @@
+import { keepDraftOnAdoption } from './draft-adoption';
 import {
   DocumentFailure,
   applyProjectRules,
@@ -87,6 +88,7 @@ type CommandOptions = {
   version?: Version;
   preferred?: number | null;
   preserveDraft?: boolean;
+  discardDraft?: boolean;
   submittedDraft?: CueDraft;
   retainNewerDraft?: boolean;
 };
@@ -102,6 +104,9 @@ export class DocumentSession {
   private multi = $state.raw<CueSelection>(selectAllCues([], null));
   private alive = true;
   private pending = false;
+  // An edit may advance its own revision. A different adoption or explicit
+  // selection invalidates continuations waiting for that edit.
+  private draftTarget = 0;
   private pendingEdit = $state.raw<Promise<boolean> | null>(null);
   private commitSession: () => string | null = () => null;
   private client: Client;
@@ -154,12 +159,14 @@ export class DocumentSession {
     order: readonly { id: number }[] = this.accepted.cues,
   ) {
     if (!this.alive) return;
+    this.draftTarget++;
     this.multi = selectCues(order, this.multi, id, mode);
     this.selection = this.multi.primary;
     this.revert();
   }
   selectAll(order: readonly { id: number }[] = this.accepted.cues) {
     if (!this.alive) return;
+    this.draftTarget++;
     this.selection = order.some((c) => c.id === this.selection)
       ? this.selection
       : (order[0]?.id ?? null);
@@ -254,9 +261,7 @@ export class DocumentSession {
       );
     } catch (error) {
       if (this.alive && this.accepted === expected)
-        await this.command({ kind: 'status' }, { preserveDraft: true }).catch(
-          () => {},
-        );
+        await this.command({ kind: 'status' }).catch(() => {});
       throw error;
     }
   }
@@ -293,9 +298,7 @@ export class DocumentSession {
       // A lost acceptance reply can follow a successful Rust commit. Refresh
       // accepted state, retaining the draft when the target version is unchanged.
       if (this.alive && this.accepted === expected)
-        await this.command({ kind: 'status' }, { preserveDraft: true }).catch(
-          () => {},
-        );
+        await this.command({ kind: 'status' }).catch(() => {});
       throw failure;
     }
   }
@@ -312,9 +315,7 @@ export class DocumentSession {
         return reply.snapshot;
       });
     } catch (error) {
-      await this.command({ kind: 'status' }, { preserveDraft: true }).catch(
-        () => {},
-      );
+      await this.command({ kind: 'status' }).catch(() => {});
       throw error;
     }
   }
@@ -432,7 +433,7 @@ export class DocumentSession {
         (Object.keys(currentDraft) as (keyof CueDraft)[]).some(
           (key) => currentDraft[key] !== options.submittedDraft![key],
         );
-      this.adopt(next, before, options);
+      this.adopt(next, before, options, readOnly);
       if (changedDraft) {
         // A successful commit is authoritative, but cannot consume newer input
         // or authorize a Save/navigation continuation for that unapplied draft.
@@ -451,6 +452,7 @@ export class DocumentSession {
     next: DocumentSnapshot,
     before: DocumentSnapshot,
     options: CommandOptions = {},
+    readOnly = false,
   ) {
     const preferred = options.plan
       ? operationSelection(options.plan, before.cues, next.cues)
@@ -468,14 +470,11 @@ export class DocumentSession {
       : next.generation !== before.generation
         ? selectCues(next.cues, this.multi, this.selection, 'replace')
         : reconcileSelection(next.cues, this.multi, this.selection);
+    if (!options.submittedDraft || next.generation !== before.generation)
+      this.draftTarget++;
     this.accepted = next;
     this.stateConfirmed = true;
-    if (
-      !options.preserveDraft ||
-      next.generation !== before.generation ||
-      next.revision !== before.revision
-    )
-      this.revert();
+    if (!keepDraftOnAdoption(before, next, readOnly, options)) this.revert();
   }
 
   private captureDraft(): CueDraft {
@@ -566,14 +565,17 @@ export class DocumentSession {
     } catch (failure) {
       if (!this.alive) return false;
       this.editError = `Could not refresh subtitles; edit retained. ${String(failure)}`;
+      return false;
     }
     throw new Error(this.editError);
   }
   async apply(textSession = this.commitSession()): Promise<boolean> {
     // Explicit continuations wait for an automatic commit, then submit any
     // newer fields once. A rejection propagates; unknown outcomes are not replayed.
+    const target = this.draftTarget;
     while (this.pendingEdit) {
-      if (!(await this.pendingEdit)) return false;
+      if (!(await this.pendingEdit) || target !== this.draftTarget)
+        return false;
     }
     if (!this.stateConfirmed) {
       const request = this.refreshUnknownEdit().finally(() => {
@@ -582,7 +584,10 @@ export class DocumentSession {
       this.pendingEdit = request;
       return request;
     }
-    return this.commitDraft(textSession, false);
+    return (
+      (await this.commitDraft(textSession, false)) &&
+      target === this.draftTarget
+    );
   }
   async commitAutomatically(textSession: string | null): Promise<boolean> {
     if (this.pendingEdit) return this.pendingEdit;

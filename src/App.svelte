@@ -590,8 +590,11 @@
     const expected = subtitles.snapshot;
     const first = change.revised[0];
     if (first) {
-      await navigation.selectCue(first.cue_id, 'replace', expected);
-      if (subtitles.snapshot !== expected) return;
+      if (
+        !(await navigation.selectCue(first.cue_id, 'replace', expected)) ||
+        subtitles.snapshot !== expected
+      )
+        return false;
       if (block) {
         const ordered = [...expected.cues].sort(
           (a, b) => a.startMs - b.startMs || a.endMs - b.endMs,
@@ -607,7 +610,7 @@
           endMs,
           text: first.text,
         });
-        return;
+        return true;
       }
       for (const cue of change.revised.slice(1))
         subtitles.select(cue.cue_id, 'toggle');
@@ -616,7 +619,8 @@
       timeline.selectRange([startMs / 1000, endMs / 1000]);
       timeline.frameCue({ id: first.cue_id, startMs, endMs, text: first.text });
     } else {
-      if (!(await subtitles.apply()) || subtitles.snapshot !== expected) return;
+      if (!(await subtitles.apply()) || subtitles.snapshot !== expected)
+        return false;
       const original = change.original[0];
       if (original)
         timeline.frameCue({
@@ -626,6 +630,7 @@
           text: original.text,
         });
     }
+    return true;
   };
   $effect(() => {
     if (review.page?.statistics) void review.projectVisible();

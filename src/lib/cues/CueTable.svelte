@@ -60,7 +60,7 @@
         id: number | null,
         row: HTMLButtonElement,
       ) => Promise<void>;
-      selectCue: (id: number, mode?: SelectionMode) => Promise<void>;
+      selectCue: (id: number, mode?: SelectionMode) => Promise<boolean>;
       cueSelectionKey: (event: KeyboardEvent, id: number) => void;
       focusText: () => Promise<void>;
     };

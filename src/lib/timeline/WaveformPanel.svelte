@@ -68,7 +68,7 @@
     ongesture: (active: boolean) => void;
     actions: {
       seek: (seconds: number) => Promise<void>;
-      selectCue: (id: number) => Promise<void>;
+      selectCue: (id: number) => Promise<boolean>;
       openCueMenu: (
         x: number,
         y: number,
@@ -267,7 +267,10 @@
         begin: async (id, current) => {
           const generation = subtitles.snapshot.generation;
           const session = media.status.session;
-          const applied = await workspace.task(() => subtitles.apply());
+          let applied = false;
+          await workspace.task(async () => {
+            applied = await subtitles.apply();
+          });
           if (
             !applied ||
             !current() ||

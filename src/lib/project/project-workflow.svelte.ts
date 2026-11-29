@@ -112,10 +112,7 @@ export class ProjectWorkflow {
       this.check(operation);
       this.attachment = null;
       if (this.document.snapshot.projectRulesDirty)
-        await this.document.command(
-          { kind: 'status' },
-          { preserveDraft: true },
-        );
+        await this.document.command({ kind: 'status' });
       this.check(operation);
       await this.workspace.detachLayout?.(() => this.check(operation));
       this.check(operation);

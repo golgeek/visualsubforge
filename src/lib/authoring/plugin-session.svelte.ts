@@ -372,7 +372,7 @@ export class PluginSession {
       return;
     this.pending = true;
     try {
-      await this.subtitles.command({ kind: 'status' }, { preserveDraft: true });
+      await this.subtitles.command({ kind: 'status' });
       if (this.alive) this.uncertain = false;
     } catch (e) {
       if (this.alive)
@@ -401,10 +401,7 @@ export class PluginSession {
         // Keep this modal open until authoritative state is available again.
         this.uncertain = true;
         try {
-          await this.subtitles.command(
-            { kind: 'status' },
-            { preserveDraft: true },
-          );
+          await this.subtitles.command({ kind: 'status' });
           if (this.alive) this.uncertain = false;
         } catch {
           /* Explicit retry remains available in the dialog. */

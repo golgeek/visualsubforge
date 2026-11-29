@@ -39,7 +39,7 @@
     {:else}
       <p>
         Both choices merge the discussion. Use Their Version also replaces the
-        working cues in one Undo step.
+        working cues in one Undo step. Any pending cue edit must apply first.
       </p>
     {/if}
     <button

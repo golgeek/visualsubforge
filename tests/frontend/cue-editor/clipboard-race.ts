@@ -23,9 +23,6 @@ export async function clipboardRace(
     workspace,
     {
       get snapshot() {
-        return doc;
-      },
-      get selectedIds() {
         if (flushes && !afterCapture) {
           afterCapture = true;
           queueMicrotask(() => {
@@ -33,8 +30,12 @@ export async function clipboardRace(
             else doc = { ...doc, [change]: doc[change] + 1 };
           });
         }
+        return doc;
+      },
+      get selectedIds() {
         return new Set([1]);
       },
+      dirty: false,
       command: unused,
       pasteCues: unused,
     },

@@ -126,8 +126,7 @@ export class TimingGesture {
     this.active = true;
     this.workspace.error = '';
     try {
-      await this.subtitles.apply();
-      if (!this.alive) return;
+      if (!(await this.subtitles.apply()) || !this.alive) return;
       const plan = planCueOperation('createCue', {
         ...this.effects.operationContext(),
         range: marked,
