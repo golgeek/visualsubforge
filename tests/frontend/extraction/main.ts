@@ -145,6 +145,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'extraction_action': {
           const action = args.action as ExtractionAction;
           if (action.kind === 'start') {
+            assert(
+              action.listingId === reply.id,
+              'Chooser used an obsolete listing',
+            );
+            if (staleSelection) {
+              staleSelection = false;
+              throw new Error(
+                'Media changed. Choose a track from the refreshed list.',
+              );
+            }
             starts++;
             reply = {
               ...reply,
@@ -154,7 +164,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
           }
           if (action.kind === 'list')
-            reply = { ...reply, listing, status: 'ready' };
+            reply = { ...reply, id: reply.id + 1, listing, status: 'ready' };
           if (action.kind === 'cancel')
             reply = { ...reply, status: 'cancelled' };
           if (action.kind === 'accept') {
@@ -219,6 +229,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
   },
 });
 
+let staleSelection = true;
 let starts = 0,
   hold = false;
 const listing = {
@@ -282,6 +293,9 @@ async function run() {
     passed(
       'chooser preserves stream order, default and unavailable picture reason',
     );
+    button('Extract').click();
+    await until(() => host.textContent?.includes('refreshed list') === true);
+    assert(!snapshot.loaded, 'Stale stream replaced the document');
     button('Extract').click();
     await until(() => snapshot.loaded && !host.querySelector('dialog[open]'));
     assert(

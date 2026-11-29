@@ -10,7 +10,7 @@ use std::{
 };
 
 pub const MAX_SUBTITLE_BYTES: u64 = 16 * 1024 * 1024;
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Track {
     pub index: u32,

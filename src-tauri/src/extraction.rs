@@ -5,7 +5,7 @@ use crate::{
 };
 use media_analysis::{
     Cancellation, Tools,
-    subtitle_tracks::{self, Listing},
+    subtitle_tracks::{self, Listing, Track},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -26,7 +26,7 @@ pub enum ExtractionAction {
         path: String,
     },
     Start {
-        path: String,
+        listing_id: u32,
         index: u32,
         #[serde(with = "crate::ipc_number")]
         #[specta(type = crate::ipc_number::SafeU64)]
@@ -59,7 +59,81 @@ pub struct ExtractionReply {
     font_count: u32,
     repaired_cues: Vec<u32>,
 }
+const SOURCE_CHANGED: &str =
+    "Media or subtitle stream changed. Choose a track from the refreshed list.";
+#[derive(Clone, PartialEq)]
+struct MediaVersion {
+    requested: PathBuf,
+    canonical: PathBuf,
+    identity: crate::project::MediaIdentity,
+    #[cfg(unix)]
+    file: Arc<same_file::Handle>,
+    #[cfg(windows)]
+    volume: u64,
+    #[cfg(windows)]
+    file_index: u64,
+    #[cfg(windows)]
+    created: Option<u64>,
+    #[cfg(unix)]
+    changed: (i64, i64),
+}
+impl MediaVersion {
+    fn capture(requested: PathBuf) -> Result<Self> {
+        let canonical = requested.canonicalize().map_err(|e| e.to_string())?;
+        #[cfg(windows)]
+        let info = std::fs::File::open(&canonical)
+            .and_then(winapi_util::file::information)
+            .map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        let file = same_file::Handle::from_path(&canonical).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        let changed = {
+            use std::os::unix::fs::MetadataExt;
+            let metadata = file.as_file().metadata().map_err(|e| e.to_string())?;
+            (metadata.ctime(), metadata.ctime_nsec())
+        };
+        let identity = crate::project::identify(&canonical)?;
+        Ok(Self {
+            requested,
+            canonical,
+            identity,
+            #[cfg(windows)]
+            volume: info.volume_serial_number(),
+            #[cfg(windows)]
+            file_index: info.file_index(),
+            #[cfg(windows)]
+            created: info.creation_time(),
+            #[cfg(unix)]
+            file: Arc::new(file),
+            #[cfg(unix)]
+            changed,
+        })
+    }
+    fn verify(&self) -> Result<()> {
+        if Self::capture(self.requested.clone()).as_ref().ok() == Some(self) {
+            Ok(())
+        } else {
+            Err(SOURCE_CHANGED.into())
+        }
+    }
+}
+fn verify_stream(listed: &Track, extracted: &Track) -> Result<()> {
+    if listed == extracted {
+        Ok(())
+    } else {
+        Err(SOURCE_CHANGED.into())
+    }
+}
+enum Request {
+    List(PathBuf),
+    Extract {
+        listing_id: u32,
+        index: u32,
+        capture: ExtractionCapture,
+    },
+}
 struct Job {
+    version: Option<MediaVersion>,
     id: u32,
     cancel: Cancellation,
     capture: Option<ExtractionCapture>,
@@ -110,16 +184,20 @@ impl Extraction {
     }
     fn apply(&self, documents: &Documents, action: ExtractionAction) -> Result<ExtractionReply> {
         match action {
-            ExtractionAction::List { path } => self.start(documents, path, None),
+            ExtractionAction::List { path } => self.start(Request::List(path.into())),
             ExtractionAction::Start {
-                path,
+                listing_id,
                 index,
                 generation,
                 revision,
                 discard,
             } => {
                 let capture = documents.capture_extraction(generation, revision, discard)?;
-                self.start(documents, path, Some((index, capture)))
+                self.start(Request::Extract {
+                    listing_id,
+                    index,
+                    capture,
+                })
             }
             ExtractionAction::View { id }
             | ExtractionAction::Cancel { id }
@@ -142,6 +220,7 @@ impl Extraction {
                     if job.cancel.is_cancelled() {
                         return Err("Extraction cancelled".into());
                     }
+                    job.version.as_ref().ok_or(SOURCE_CHANGED)?.verify()?;
                     let prepared = job.result.take().ok_or("Extraction is not ready")?;
                     reply.snapshot = Some(documents.accept_extraction(
                         job.capture.as_ref().ok_or("Missing extraction context")?,
@@ -154,12 +233,7 @@ impl Extraction {
             }
         }
     }
-    fn start(
-        &self,
-        _documents: &Documents,
-        path: String,
-        selection: Option<(u32, ExtractionCapture)>,
-    ) -> Result<ExtractionReply> {
+    fn start(&self, request: Request) -> Result<ExtractionReply> {
         let mut worker = self
             .worker
             .lock()
@@ -175,15 +249,45 @@ impl Extraction {
                 .ok_or("Extraction job IDs exhausted; restart the app")?,
             None => 1,
         };
+        let (path, selected, capture) = match request {
+            Request::List(path) => (path, None, None),
+            Request::Extract {
+                listing_id,
+                index,
+                capture,
+            } => {
+                let listed = state
+                    .as_ref()
+                    .filter(|job| job.id == listing_id && job.status == "ready")
+                    .ok_or(SOURCE_CHANGED)?;
+                let version = listed.version.as_ref().ok_or(SOURCE_CHANGED)?.clone();
+                let track = listed
+                    .listing
+                    .as_ref()
+                    .and_then(|list| {
+                        list.tracks
+                            .iter()
+                            .find(|t| t.index == index && t.unavailable.is_none())
+                    })
+                    .ok_or(SOURCE_CHANGED)?
+                    .clone();
+                (
+                    version.requested.clone(),
+                    Some((version, track)),
+                    Some(capture),
+                )
+            }
+        };
         if let Some(job) = state.as_mut() {
             job.cancel.cancel();
         }
         let cancel = Cancellation::default();
-        let index = selection.as_ref().map(|(index, _)| *index);
+
         let job = Job {
             id,
             cancel: cancel.clone(),
-            capture: selection.map(|(_, capture)| capture),
+            capture,
+            version: None,
             listing: None,
             result: None,
             status: "running".into(),
@@ -192,30 +296,33 @@ impl Extraction {
         let reply = job.reply();
         let shared = self.state.clone();
         worker.replace(cancel.clone(), move || {
-            let result = (|| -> Result<(Option<Listing>, Option<Prepared>)> {
-                let path = PathBuf::from(path)
-                    .canonicalize()
-                    .map_err(|e| e.to_string())?;
+            let result = (|| -> Result<(MediaVersion, Option<Listing>, Option<Prepared>)> {
                 let tools = Tools::discover().map_err(|e| e.to_string())?;
-                if let Some(index) = index {
-                    Ok((
-                        None,
-                        Some(subtitle_extraction::extract(
-                            &tools,
-                            &path,
-                            index,
-                            &cancel,
-                            Duration::from_secs(1800),
-                        )?),
-                    ))
+                if let Some((version, track)) = selected {
+                    version.verify()?;
+                    let extracted = subtitle_tracks::extract(
+                        &tools,
+                        &version.canonical,
+                        track.index,
+                        &cancel,
+                        Duration::from_secs(1800),
+                    )
+                    .map_err(|e| e.to_string())?;
+                    verify_stream(&track, &extracted.track)?;
+                    version.verify()?;
+                    let prepared = subtitle_extraction::prepare(&version.canonical, extracted)?;
+                    Ok((version, None, Some(prepared)))
                 } else {
-                    Ok((
-                        Some(
-                            subtitle_tracks::list(&tools, &path, &cancel, Duration::from_secs(30))
-                                .map_err(|e| e.to_string())?,
-                        ),
-                        None,
-                    ))
+                    let version = MediaVersion::capture(path)?;
+                    let listing = subtitle_tracks::list(
+                        &tools,
+                        &version.canonical,
+                        &cancel,
+                        Duration::from_secs(30),
+                    )
+                    .map_err(|e| e.to_string())?;
+                    version.verify()?;
+                    Ok((version, Some(listing), None))
                 }
             })();
             if let Ok(mut state) = shared.lock()
@@ -224,7 +331,8 @@ impl Extraction {
                     .filter(|job| job.id == id && !cancel.is_cancelled())
             {
                 match result {
-                    Ok((listing, result)) => {
+                    Ok((version, listing, result)) => {
+                        job.version = Some(version);
                         job.listing = listing;
                         job.result = result;
                         job.status = "ready".into();
@@ -254,4 +362,133 @@ pub async fn extraction_action(
     tauri::async_runtime::spawn_blocking(move || extraction.apply(&documents, action))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "requires FFmpeg and ffprobe"]
+    fn chooser_refuses_real_remux_before_extraction_and_before_acceptance() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = dir.path().join("video.mkv");
+        let input = dir.path().join("cue.srt");
+        let remux = |lang, text| {
+            std::fs::write(
+                &input,
+                format!("1\n00:00:01,000 --> 00:00:02,000\n{text}\n"),
+            )
+            .unwrap();
+            assert!(
+                std::process::Command::new("ffmpeg")
+                    .args(["-y", "-v", "error", "-i"])
+                    .arg(&input)
+                    .args([
+                        "-c:s",
+                        "copy",
+                        "-metadata:s:s:0",
+                        &format!("language={lang}")
+                    ])
+                    .arg(&video)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        };
+        let service = Extraction::default();
+        let docs = Documents::default();
+        let wait = |action| {
+            let mut r = service.apply(&docs, action).unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            while r.status == "running" {
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(5));
+                r = service
+                    .apply(&docs, ExtractionAction::View { id: r.id })
+                    .unwrap();
+            }
+            r
+        };
+        let list = || {
+            wait(ExtractionAction::List {
+                path: video.to_string_lossy().into(),
+            })
+        };
+        let start = |listing_id| {
+            wait(ExtractionAction::Start {
+                listing_id,
+                index: 0,
+                generation: 0,
+                revision: 0,
+                discard: true,
+            })
+        };
+        remux("fra", "Bonjour");
+        let french = list();
+        assert_eq!(
+            french.listing.unwrap().tracks[0].language.as_deref(),
+            Some("fra")
+        );
+        remux("eng", "Hello");
+        assert_eq!(start(french.id).status, "failed");
+        let english = list();
+        assert_eq!(
+            english.listing.unwrap().tracks[0].language.as_deref(),
+            Some("eng")
+        );
+        let prepared = start(english.id);
+        assert_eq!(prepared.status, "ready");
+        remux("fra", "Salut");
+        assert!(
+            service
+                .apply(&docs, ExtractionAction::Accept { id: prepared.id })
+                .is_err()
+        );
+        assert!(docs.capture_extraction(0, 0, false).is_ok());
+        service.shutdown();
+    }
+    #[test]
+    fn chooser_detects_replaced_media_and_same_index_language_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("movie.mkv");
+        std::fs::write(&path, b"original").unwrap();
+        let listed = MediaVersion::capture(path.clone()).unwrap();
+        listed.verify().unwrap();
+        // Even a byte-identical file at the same path with a restored mtime
+        // represents a new chooser input.
+        let copy = dir.path().join("next.mkv");
+        std::fs::copy(&path, &copy).unwrap();
+        let modified = path.metadata().unwrap().modified().unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&copy)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        std::fs::rename(&copy, &path).unwrap();
+        assert!(listed.verify().is_err());
+        let listed = MediaVersion::capture(path.clone()).unwrap();
+        let track = Track {
+            index: 1,
+            codec: "subrip".into(),
+            language: Some("fra".into()),
+            title: None,
+            default: true,
+            forced: false,
+            hearing_impaired: false,
+            unavailable: None,
+        };
+        assert!(
+            verify_stream(
+                &track,
+                &Track {
+                    language: Some("eng".into()),
+                    ..track.clone()
+                }
+            )
+            .is_err()
+        );
+        std::fs::write(&path, b"replaced").unwrap();
+        assert!(listed.verify().is_err());
+    }
 }

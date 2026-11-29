@@ -1158,3 +1158,5 @@ ReviewDock presents the saved policy, family ticks, Rust counts, changes and man
 The `vsf fix timing` adapter captures bounded subtitle, preset and scene inputs and calls the shared review projection. Its reviewed output uses the same file identity, path protection, lease and atomic new-file publication code as plugin review. The SHA-256 review ID covers the planned result bytes and canonical schema-1 review.
 
 Each recovery inventory poll checks session leases. A bounded process-local cache keeps validated summaries and errors for unchanged snapshot file identities. Listing opens the inactive snapshot under the lease, releases the lease, then parses that file handle. Recover independently reads and validates the current record under the lease.
+
+The extraction worker retains the listed path, canonical media identity and stream descriptors. The chooser sends its listing ID and stream index. Rust checks the selected descriptor after demuxing and rechecks media identity before document adoption.
