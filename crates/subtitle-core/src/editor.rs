@@ -1,8 +1,10 @@
 use crate::Error;
 use crate::{Cue, CueId, CueMetadata, Document, Milliseconds, Result};
-use std::collections::HashSet;
-use std::ops::Range;
+use std::collections::{HashSet, VecDeque};
 use std::time::{Duration, Instant};
+
+mod history;
+use history::{Change, install_spans};
 
 /// Maximum idle interval between accepted text commits in one focus session.
 pub const TEXT_COALESCE_WINDOW: Duration = Duration::from_secs(5);
@@ -122,35 +124,8 @@ pub struct EditOutcome {
     pub created: Option<CueId>,
 }
 
-struct Change<P> {
-    index: usize,
-    before: Vec<Cue>,
-    after: Vec<Cue>,
-    before_state: u64,
-    after_state: u64,
-    properties: Option<(P, P)>,
-}
-
-/// Remove equal edges from a proposed replacement, including insertions and deletions.
-fn changed_span(before: &[Cue], mut after: Vec<Cue>) -> (Range<usize>, Vec<Cue>) {
-    let prefix = before
-        .iter()
-        .zip(&after)
-        .take_while(|(a, b)| a == b)
-        .count();
-    let suffix = before[prefix..]
-        .iter()
-        .rev()
-        .zip(after[prefix..].iter().rev())
-        .take_while(|(a, b)| a == b)
-        .count();
-    let before_range = prefix..before.len() - suffix;
-    if prefix != 0 || suffix != 0 {
-        // Move the changed cues into a span-sized allocation for history.
-        after = after.drain(prefix..after.len() - suffix).collect();
-    }
-    (before_range, after)
-}
+/// Default estimate limit for retained Undo and Redo history, in bytes.
+pub const DEFAULT_HISTORY_BUDGET_BYTES: usize = 256 * 1024 * 1024;
 
 /// History stores replaced cue ranges, not copies of the whole document. State IDs
 /// identify saved content across undo/redo; revision advances on every accepted
@@ -160,7 +135,10 @@ pub struct Editor<P = ()> {
     // Format/application-owned immutable document properties. The domain does
     // not interpret these; their acceptance shares cue history and state IDs.
     properties: P,
-    undo: Vec<Change<P>>,
+    undo: VecDeque<Change<P>>,
+    history_budget: usize,
+    history_bytes: usize,
+    redo_bytes: usize,
     redo: Vec<Change<P>>,
     revision: u64,
     state: u64,
@@ -177,6 +155,12 @@ impl Editor {
 }
 impl<P: Clone + PartialEq> Editor<P> {
     pub fn with_properties(document: Document, properties: P) -> Self {
+        Self::with_history_budget(document, properties, DEFAULT_HISTORY_BUDGET_BYTES)
+    }
+
+    /// Use a custom retained-history estimate limit. Even a zero-byte budget
+    /// keeps the newest accepted entry available for Undo.
+    pub fn with_history_budget(document: Document, properties: P, history_budget: usize) -> Self {
         let next_cue = document
             .cues
             .iter()
@@ -184,7 +168,7 @@ impl<P: Clone + PartialEq> Editor<P> {
             .max()
             .unwrap_or(0)
             .checked_add(1);
-        Self::with_next_cue(document, properties, next_cue)
+        Self::with_next_cue(document, properties, next_cue, history_budget)
     }
 
     /// Start a private trial at revision zero with the same cue identities a
@@ -194,14 +178,23 @@ impl<P: Clone + PartialEq> Editor<P> {
             self.document.clone(),
             self.properties.clone(),
             self.next_cue,
+            self.history_budget,
         )
     }
 
-    fn with_next_cue(document: Document, properties: P, next_cue: Option<u64>) -> Self {
+    fn with_next_cue(
+        document: Document,
+        properties: P,
+        next_cue: Option<u64>,
+        history_budget: usize,
+    ) -> Self {
         Self {
             document,
             properties,
-            undo: Vec::new(),
+            undo: VecDeque::new(),
+            history_budget,
+            history_bytes: 0,
+            redo_bytes: 0,
             redo: Vec::new(),
             revision: 0,
             state: 0,
@@ -252,7 +245,7 @@ impl<P: Clone + PartialEq> Editor<P> {
     }
     /// Validate a proposed document before publishing history or allocating IDs.
     /// The validator borrows the proposal synchronously and cannot mutate this editor.
-    /// A rejection restores the replaced range, including redo and saved-state identity.
+    /// A rejection restores every replaced span and preserves redo and saved-state identity.
     /// Validators return application-owned messages, wrapped as `ValidationRejected`;
     /// no format or IO error type is required by the domain.
     pub fn apply_edit(
@@ -295,6 +288,13 @@ impl<P: Clone + PartialEq> Editor<P> {
     ) -> Result<EditOutcome> {
         self.expect_revision(expected)?;
         let text_edit = matches!(&edit, Edit::Text { .. } | Edit::StyledText { .. });
+        let batch = matches!(
+            &edit,
+            Edit::ReplaceCues { .. }
+                | Edit::UpdateBatch { .. }
+                | Edit::TextBatch { .. }
+                | Edit::Retime { .. }
+        );
         let mut created = None;
         let (index, count, after) = match edit {
             Edit::ReplaceCues { cues } => {
@@ -413,19 +413,33 @@ impl<P: Clone + PartialEq> Editor<P> {
                 if timings.len() != self.document.cues.len() {
                     return Err(Error::InvalidRetiming);
                 }
-                let mut after = Vec::with_capacity(timings.len());
-                for (original, timing) in self.document.cues.iter().zip(timings) {
+                // Validate every row in order, but only clone cue text within the
+                // changed timing range. A one-row retime needs one candidate cue.
+                let mut first = None;
+                let mut end = 0;
+                for (index, (original, timing)) in
+                    self.document.cues.iter().zip(&timings).enumerate()
+                {
                     if original.id != timing.id {
                         return Err(Error::InvalidRetiming);
                     }
                     Cue::validate(timing.start, timing.end, &original.text)?;
-                    after.push(Cue {
+                    if original.start != timing.start || original.end != timing.end {
+                        first.get_or_insert(index);
+                        end = index + 1;
+                    }
+                }
+                let start = first.unwrap_or(end);
+                let after = self.document.cues[start..end]
+                    .iter()
+                    .zip(&timings[start..end])
+                    .map(|(original, timing)| Cue {
                         start: timing.start,
                         end: timing.end,
                         ..original.clone()
-                    });
-                }
-                (0, self.document.cues.len(), after)
+                    })
+                    .collect();
+                (start, end - start, after)
             }
             Edit::Text {
                 id,
@@ -542,8 +556,8 @@ impl<P: Clone + PartialEq> Editor<P> {
                 (start, end - start + 1, after)
             }
         };
-        let (range, after) = changed_span(&self.document.cues[index..index + count], after);
-        if range.is_empty() && after.is_empty() {
+        let mut spans = install_spans(&mut self.document.cues, index, count, after, batch);
+        if spans.is_empty() {
             if commit.is_none() {
                 self.text_group = None;
             }
@@ -552,33 +566,28 @@ impl<P: Clone + PartialEq> Editor<P> {
                 created: None,
             });
         }
-        let index = index + range.start;
-        let before: Vec<_> = self
-            .document
-            .cues
-            .splice(index..index + range.len(), after.iter().cloned())
-            .collect();
         if let Err(error) = validate(&self.document, &self.properties) {
-            self.document
-                .cues
-                .splice(index..index + after.len(), before);
+            for span in spans {
+                span.rollback(&mut self.document.cues);
+            }
             return Err(Error::ValidationRejected { message: error });
         }
-        let mut incoming = commit
-            .filter(|_| {
-                text_edit
-                    && before.len() == 1
-                    && after.len() == 1
-                    && before[0].id == after[0].id
-                    && before[0].start == after[0].start
-                    && before[0].end == after[0].end
-                    && before[0].metadata == after[0].metadata
-            })
-            .map(|commit| TextGroup {
-                session: commit.session,
-                cue: after[0].id,
-                last: commit.at,
-            });
+        let mut incoming = commit.and_then(|commit| {
+            let [span] = spans.as_ref() else { return None };
+            let ([before], [after]) = (span.before.as_ref(), span.after.as_ref()) else {
+                return None;
+            };
+            (text_edit
+                && before.id == after.id
+                && before.start == after.start
+                && before.end == after.end
+                && before.metadata == after.metadata)
+                .then_some(TextGroup {
+                    session: commit.session,
+                    cue: after.id,
+                    last: commit.at,
+                })
+        });
         let merge =
             incoming
                 .as_ref()
@@ -592,37 +601,38 @@ impl<P: Clone + PartialEq> Editor<P> {
                             .is_some_and(|gap| gap <= TEXT_COALESCE_WINDOW)
                         && self
                             .undo
-                            .last()
+                            .back()
                             .is_some_and(|last| last.after_state == self.state)
                 });
         let mut state = self.next_state;
         if merge {
             // The original before span/state survives; the latest accepted
             // after span/state becomes the redo target. Revision still advances.
-            let last = self.undo.last_mut().expect("validated adjacent text group");
-            last.after = after;
+            let last = self.undo.back_mut().expect("validated adjacent text group");
+            let previous_bytes = last.bytes;
+            self.history_bytes -= previous_bytes;
+            last.spans[0].after = std::mem::take(&mut spans[0].after);
             last.after_state = self.next_state;
-            if last.before == last.after {
+            if last.spans[0].before == last.spans[0].after {
                 state = last.before_state;
-                self.undo.pop();
+                self.undo.pop_back();
                 // A later commit must not merge into the preceding history entry.
                 incoming = None;
+            } else {
+                // A coalesced change always has just one cue per side.
+                last.bytes = last.estimated_bytes();
+                self.history_bytes += last.bytes;
+                if last.bytes > previous_bytes {
+                    self.evict_oldest();
+                }
             }
         } else {
-            self.undo.push(Change {
-                index,
-                before,
-                after,
-                before_state: self.state,
-                after_state: self.next_state,
-                properties: None,
-            });
+            self.push_change(Change::new(spans, self.state, self.next_state, None));
         }
         self.text_group = incoming;
         self.state = state;
         self.next_state += 1;
         self.revision += 1;
-        self.redo.clear();
         if let Some(id) = created {
             self.next_cue = id.0.checked_add(1);
         }
@@ -636,7 +646,7 @@ impl<P: Clone + PartialEq> Editor<P> {
     /// The application validates their meaning together before publication.
     /// Identity/order changes still use the explicit structural edit operations;
     /// document-level authoring cannot introduce IDs or silently reorder cues.
-    /// History retains only the changed cue range and changed properties, so a
+    /// History retains only changed cue runs and changed properties, so a
     /// properties-only operation stores no cue copies. Prefer shared immutable
     /// values for large properties such as loss-preserving source records.
     pub fn apply_document(
@@ -663,31 +673,37 @@ impl<P: Clone + PartialEq> Editor<P> {
         validate(&document, &properties)
             .map_err(|message| Error::ValidationRejected { message })?;
         self.text_group = None;
-        let (range, after) = changed_span(&self.document.cues, document.cues);
-        let index = range.start;
-        let before = self
-            .document
-            .cues
-            .splice(range, after.iter().cloned())
-            .collect();
-        let property_change =
-            (self.properties != properties).then(|| (self.properties.clone(), properties));
-        if let Some((_, after)) = &property_change {
-            self.properties = after.clone();
-        }
-        self.undo.push(Change {
-            index,
-            before,
-            after,
-            before_state: self.state,
-            after_state: self.next_state,
-            properties: property_change,
+        let count = self.document.cues.len();
+        let spans = install_spans(&mut self.document.cues, 0, count, document.cues, true);
+        let property_change = (self.properties != properties).then(|| {
+            let before = std::mem::replace(&mut self.properties, properties);
+            Box::new((before, self.properties.clone()))
         });
+        self.push_change(Change::new(
+            spans,
+            self.state,
+            self.next_state,
+            property_change,
+        ));
         self.state = self.next_state;
         self.next_state += 1;
         self.revision += 1;
-        self.redo.clear();
         Ok(true)
+    }
+
+    fn push_change(&mut self, change: Change<P>) {
+        self.history_bytes -= self.redo_bytes;
+        self.redo_bytes = 0;
+        self.redo.clear();
+        self.history_bytes += change.bytes;
+        self.undo.push_back(change);
+        self.evict_oldest();
+    }
+
+    fn evict_oldest(&mut self) {
+        while self.history_bytes > self.history_budget && self.undo.len() > 1 {
+            self.history_bytes -= self.undo.pop_front().expect("older undo entry").bytes;
+        }
     }
 
     fn merge_change(
@@ -792,18 +808,18 @@ impl<P: Clone + PartialEq> Editor<P> {
     pub fn undo(&mut self, expected: u64) -> Result<bool> {
         self.expect_revision(expected)?;
         self.text_group = None;
-        let Some(change) = self.undo.pop() else {
+        let Some(change) = self.undo.pop_back() else {
             return Ok(false);
         };
-        self.document.cues.splice(
-            change.index..change.index + change.after.len(),
-            change.before.clone(),
-        );
-        if let Some((before, _)) = &change.properties {
+        for span in &change.spans {
+            span.undo(&mut self.document.cues);
+        }
+        if let Some((before, _)) = change.properties.as_deref() {
             self.properties = before.clone();
         }
         self.state = change.before_state;
         self.revision += 1;
+        self.redo_bytes += change.bytes;
         self.redo.push(change);
         Ok(true)
     }
@@ -813,16 +829,16 @@ impl<P: Clone + PartialEq> Editor<P> {
         let Some(change) = self.redo.pop() else {
             return Ok(false);
         };
-        self.document.cues.splice(
-            change.index..change.index + change.before.len(),
-            change.after.clone(),
-        );
-        if let Some((_, after)) = &change.properties {
+        for span in &change.spans {
+            span.redo(&mut self.document.cues);
+        }
+        if let Some((_, after)) = change.properties.as_deref() {
             self.properties = after.clone();
         }
         self.state = change.after_state;
         self.revision += 1;
-        self.undo.push(change);
+        self.redo_bytes -= change.bytes;
+        self.undo.push_back(change);
         Ok(true)
     }
 }
@@ -950,9 +966,13 @@ mod tests {
             |_| Ok(()),
         )
         .unwrap();
-        let change = e.undo.last().unwrap();
+        let change = e.undo.back().unwrap();
         assert_eq!(
-            (change.index, change.before.len(), change.after.len()),
+            (
+                change.spans[0].index,
+                change.spans[0].before.len(),
+                change.spans[0].after.len()
+            ),
             (1, 1, 1)
         );
     }
@@ -963,8 +983,8 @@ mod tests {
         let mut e = Editor::with_properties(original.clone(), 0);
         e.apply_document(0, original.clone(), 1, |_, _| Ok(()))
             .unwrap();
-        let change = e.undo.last().unwrap();
-        assert!(change.before.is_empty() && change.after.is_empty());
+        let change = e.undo.back().unwrap();
+        assert!(change.spans.is_empty());
         e.undo(1).unwrap();
         assert_eq!(e.document(), &original);
         e.redo(2).unwrap();
@@ -1101,3 +1121,6 @@ mod coalescing_tests;
 
 #[cfg(test)]
 mod batch_history_tests;
+
+#[cfg(test)]
+mod history_budget_tests;

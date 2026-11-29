@@ -101,18 +101,21 @@ fn check_batch(batch: Batch, size: usize, changed: &[usize]) {
 
     assert!(outcome.changed);
     assert!(editor.dirty());
-    let [entry] = editor.undo.as_slice() else {
-        panic!("expected one {batch:?} entry")
-    };
-    let span = changed[0]..=changed[changed.len() - 1];
-    assert_eq!(entry.index, *span.start());
-    assert_eq!(entry.before, original.cues[span.clone()]);
-    assert_eq!(entry.after, expected.cues[span]);
+    assert_positional_history(&editor, &original, &expected, changed);
 
     assert!(editor.undo(1).unwrap());
     assert_eq!(editor.document(), &original);
     assert_eq!(*editor.properties(), "source");
     assert!(!editor.dirty());
+    let rejected = editor.apply_edit(2, batch.edit(&expected.cues), |candidate| {
+        assert_eq!(candidate, &expected);
+        Err("reject every run".into())
+    });
+    assert!(matches!(rejected, Err(Error::ValidationRejected { .. })));
+    assert_eq!(editor.document(), &original);
+    assert!(!editor.dirty());
+    assert_eq!(editor.revision(), 2);
+    assert!(!editor.can_undo());
     assert!(editor.redo(2).unwrap());
     assert_eq!(editor.document(), &expected);
     assert_eq!(*editor.properties(), "source");
@@ -120,13 +123,96 @@ fn check_batch(batch: Batch, size: usize, changed: &[usize]) {
     assert_eq!(editor.revision(), 3);
 }
 
+fn assert_positional_history<P>(
+    editor: &Editor<P>,
+    before: &Document,
+    after: &Document,
+    changed: &[usize],
+) {
+    assert_eq!(editor.undo.len(), 1);
+    let spans = &editor.undo[0].spans;
+    let runs: Vec<_> = changed.chunk_by(|a, b| *a + 1 == *b).collect();
+    assert_eq!(spans.len(), runs.len());
+    for (span, run) in spans.iter().zip(runs) {
+        let index = run[0];
+        let range = index..index + run.len();
+        assert_eq!(span.index, index);
+        assert_eq!(span.before.as_ref(), &before.cues[range.clone()]);
+        assert_eq!(span.after.as_ref(), &after.cues[range]);
+    }
+}
+
+const CASES: &[(usize, &[usize])] = &[
+    (5, &[2]),
+    (5, &[0]),
+    (5, &[4]),
+    (5, &[0, 4]),
+    (10, &[1, 2, 4, 5, 6, 8, 9]),
+    (9, &[0, 2, 4, 6, 8]),
+    (5, &[0, 1, 2, 3, 4]),
+    (5, &[]),
+    (1, &[0]),
+];
+
 #[test]
-fn batch_history_retains_the_span_from_first_to_last_difference() {
+fn batch_history_retains_only_maximal_changed_runs() {
     for batch in [Batch::Retime, Batch::Text, Batch::Update, Batch::Replace] {
-        for changed in [&[2][..], &[0], &[4], &[0, 4], &[0, 1, 2, 3, 4], &[]] {
-            check_batch(batch, 5, changed);
+        for &(size, changed) in CASES {
+            check_batch(batch, size, changed);
         }
-        check_batch(batch, 1, &[0]);
+    }
+}
+
+#[test]
+fn document_runs_and_properties_validate_and_travel_as_one_step() {
+    for &(size, changed) in CASES {
+        let original = document(size);
+        let mut editor = Editor::with_properties(original.clone(), "original");
+        let mut expected = original.clone();
+        for &index in changed {
+            expected.cues[index].text.push('!');
+        }
+        if changed.is_empty() {
+            assert!(
+                !editor
+                    .apply_document(0, expected, "original", |_, _| panic!("no-op"))
+                    .unwrap()
+            );
+            assert!(!editor.can_undo());
+            assert!(!editor.dirty());
+            assert_eq!(editor.revision(), 0);
+            continue;
+        }
+        let assert_candidate = |doc: &Document, properties: &&str| {
+            assert_eq!(doc, &expected);
+            assert_eq!(*properties, "new");
+        };
+        assert!(
+            editor
+                .apply_document(0, expected.clone(), "new", |doc, p| {
+                    assert_candidate(doc, p);
+                    Ok(())
+                })
+                .unwrap()
+        );
+        assert_positional_history(&editor, &original, &expected, changed);
+        editor.mark_saved(1).unwrap();
+        assert!(editor.undo(1).unwrap());
+        assert!(editor.dirty());
+        let rejected = editor.apply_document(2, expected.clone(), "new", |doc, p| {
+            assert_candidate(doc, p);
+            Err("reject".into())
+        });
+        assert!(matches!(rejected, Err(Error::ValidationRejected { .. })));
+        assert_eq!(editor.document(), &original);
+        assert_eq!(*editor.properties(), "original");
+        assert!(editor.dirty());
+        assert_eq!(editor.revision(), 2);
+        assert!(!editor.can_undo());
+        assert!(editor.redo(2).unwrap());
+        assert_eq!(editor.document(), &expected);
+        assert_eq!(*editor.properties(), "new");
+        assert!(!editor.dirty());
     }
 }
 
@@ -166,7 +252,8 @@ fn narrow_retimes_and_text_batches_keep_bounded_history_through_undo_and_redo() 
     let retained = editor
         .undo
         .iter()
-        .flat_map(|entry| entry.before.iter().chain(&entry.after));
+        .flat_map(|entry| &entry.spans)
+        .flat_map(|span| span.before.iter().chain(&span.after));
     assert_eq!(retained.clone().count(), 96);
     assert_eq!(retained.map(|cue| cue.text.len()).sum::<usize>(), 19_200);
     for (index, before, _) in steps.iter().rev() {
@@ -331,7 +418,9 @@ fn replacement_insert_and_delete_trim_equal_neighbors_and_preserve_allocated_ids
         .apply_edit(0, Edit::ReplaceCues { cues }, |_| Ok(()))
         .unwrap();
     assert_eq!(inserted.created, Some(CueId(4)));
-    let entry = &editor.undo[0];
+    let [entry] = editor.undo[0].spans.as_ref() else {
+        panic!("expected one structural span")
+    };
     assert_eq!(
         (entry.index, entry.before.len(), entry.after.len()),
         (1, 0, 1)
@@ -340,7 +429,9 @@ fn replacement_insert_and_delete_trim_equal_neighbors_and_preserve_allocated_ids
     editor
         .apply_edit(1, Batch::Replace.edit(&original.cues), |_| Ok(()))
         .unwrap();
-    let entry = &editor.undo[1];
+    let [entry] = editor.undo[1].spans.as_ref() else {
+        panic!("expected one structural span")
+    };
     assert_eq!(
         (entry.index, entry.before.len(), entry.after.len()),
         (1, 1, 0)
@@ -357,4 +448,47 @@ fn replacement_insert_and_delete_trim_equal_neighbors_and_preserve_allocated_ids
             .unwrap(),
         CueId(5)
     );
+}
+
+#[test]
+fn structural_replacements_retain_interior_neighbors() {
+    let original = document(8);
+    for reorder in [false, true] {
+        let mut editor = Editor::new(original.clone());
+        let Edit::ReplaceCues { mut cues } = Batch::Replace.edit(&original.cues) else {
+            unreachable!()
+        };
+        cues[6].text.push('!');
+        if reorder {
+            cues.swap(1, 2);
+        } else {
+            cues.insert(
+                1,
+                CueReplacement {
+                    id: None,
+                    start: ms(1),
+                    end: ms(2),
+                    text: "new".into(),
+                    metadata: None,
+                },
+            );
+        }
+        editor
+            .apply_edit(0, Edit::ReplaceCues { cues }, |_| Ok(()))
+            .unwrap();
+        let expanded = editor.document().clone();
+        let [span] = editor.undo[0].spans.as_ref() else {
+            panic!("one structural span")
+        };
+        assert_eq!(span.index, 1);
+        assert_eq!(span.before.as_ref(), &original.cues[1..7]);
+        assert_eq!(
+            span.after.as_ref(),
+            &expanded.cues[1..expanded.cues.len() - 1]
+        );
+        editor.undo(1).unwrap();
+        assert_eq!(editor.document(), &original);
+        editor.redo(2).unwrap();
+        assert_eq!(editor.document(), &expanded);
+    }
 }

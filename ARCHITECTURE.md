@@ -232,14 +232,32 @@ so saving appearance or inactive defaults retains a valid report.
 The frontend and analysis workers do not own the live accepted editor.
 
 `Editor<Source>` owns cues, immutable format properties, revision and undo/redo
-history. Cue IDs remain stable independently of table position. History records
-one changed cue span per edit, including batch edits, and any changed document
-properties. Equal leading and trailing cues are excluded. Unchanged cues between
-the first and last changes remain in the span. Saved-state identity is
-separate from revision, so Undo can return to saved content while revisions keep
-advancing. A coalesced text group that returns to its original content removes
-its empty history entry and restores its prior state identity; it also ends the
-group so later typing cannot merge into earlier history. Format properties participate in the same transaction as cue edits.
+history. Cue IDs remain stable independently of table position. Each operation
+records one step with its changed document properties and cue spans. Retiming,
+batch text and timing updates, document transactions, and replacements with
+matching IDs in the same positions retain one span per maximal run of changed
+cues. Other edits retain a single replacement with equal edges trimmed. Spans
+use ascending, absolute indices in the pre-edit document. A multi-span edit
+preserves each span's length, so apply, rollback, Undo and Redo can all visit
+the spans in that order. Properties-only steps retain zero cues.
+
+The default budget for Undo and Redo together is 256 MiB. The editor charges
+each entry and span header, each retained cue's inline size (including its
+metadata pointer) and owned text capacity, and the inline size of each changed
+property value on both sides. ASS source data is Arc-shared. SRT source labels
+are owned, and their nested allocations fall outside this estimate, as do
+metadata payloads, spare stack slots and allocator overhead. A new edit clears
+Redo and deducts its bytes. Pushing an entry or growing a coalesced text entry
+evicts the oldest Undo steps until the estimate fits. The newest step survives
+even when it exceeds the budget alone. Undo and Redo move an entry at constant
+total charge.
+
+Saved-state identity is independent of revision. If eviction makes the saved
+state unreachable, every remaining Undo/Redo state stays dirty until the next
+successful save. New edits receive fresh identities even when the bytes match
+an earlier document. A coalesced text group that returns to its starting content
+drops its empty step, restores the prior identity and ends the group. Revisions
+continue advancing on every accepted edit and successful Undo/Redo.
 
 A document generation identifies replacement/open/recovery; a revision identifies
 accepted edits within that generation. Document-edit requests carry both. Rust checks
