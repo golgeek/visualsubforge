@@ -305,6 +305,7 @@ impl Prepared {
                     .iter()
                     .try_for_each(|input| input.verify(&budget))
             },
+            |path| Ok(path.to_owned()),
         )
     }
 }

@@ -232,6 +232,15 @@ impl FileRun {
         budget.check()
     }
     pub fn publish(&self, path: &Path, accept: &str, budget: &Budget<'_>) -> Result<PathBuf> {
+        self.publish_with_receipt(path, accept, budget, |p| Ok(p.to_owned()))
+    }
+    pub fn publish_with_receipt<T>(
+        &self,
+        path: &Path,
+        accept: &str,
+        budget: &Budget<'_>,
+        receipt: impl FnOnce(&Path) -> Result<T>,
+    ) -> Result<T> {
         budget.check()?;
         if accept != self.report.review_id {
             return Err(Error::Changed(
@@ -249,6 +258,7 @@ impl FileRun {
             budget,
             |output| self.protect(output),
             || self.verify(budget),
+            receipt,
         )
     }
     fn protect(&self, output: &Path) -> Result<()> {
