@@ -84,6 +84,7 @@ fn process_death_releases_lease_and_preserves_last_commit() {
         return;
     }
     let temp = tempfile::tempdir().unwrap();
+    let mut inventory = Inventory::default();
     for attempt in 0..4 {
         let directory = temp.path().join(attempt.to_string());
         fs::create_dir(&directory).unwrap();
@@ -100,7 +101,7 @@ fn process_death_releases_lease_and_preserves_last_commit() {
         )
         .unwrap();
         live.prepare(&other).unwrap().commit().unwrap();
-        assert!(list(&root).unwrap().is_empty());
+        assert!(inventory.list(&root).unwrap().is_empty());
         assert!(recover(&root, &id).is_err());
         assert!(discard(&root, &id).is_err());
 
@@ -119,7 +120,7 @@ fn process_death_releases_lease_and_preserves_last_commit() {
         } else {
             child.0.kill().unwrap();
             assert!(!child.0.wait().unwrap().success());
-            let entries = list(&root).unwrap();
+            let entries = inventory.list(&root).unwrap();
             assert_eq!(entries.len(), 1); // Other process's live record stays hidden.
             assert_eq!(entries[0].id, id);
             let record = recover(&root, &id).unwrap().record;
@@ -130,7 +131,7 @@ fn process_death_releases_lease_and_preserves_last_commit() {
             discard(&root, &id).unwrap();
             assert!(!root.join(&id).join("snapshot.json").exists());
         }
-        assert!(list(&root).unwrap().is_empty());
+        assert!(inventory.list(&root).unwrap().is_empty());
         assert_eq!(
             fs::read_to_string(directory.join("source.srt")).unwrap(),
             ORIGINAL

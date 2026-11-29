@@ -40,7 +40,11 @@ media-player = { path = "../crates/media-player", optional = true }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSLocale", "NSString"] }
 
+[target.'cfg(unix)'.dependencies]
+same-file = "1"
+
 [target.'cfg(target_os = "windows")'.dependencies]
+winapi-util = "0.1"
 windows-sys = { version = "0.61", features = ["Win32_Globalization"] }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]

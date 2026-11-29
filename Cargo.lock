@@ -5015,6 +5015,7 @@ dependencies = [
  "raw-window-handle",
  "reqwest",
  "rustls",
+ "same-file",
  "semver",
  "serde",
  "serde_json",
@@ -5035,6 +5036,7 @@ dependencies = [
  "vsf-application",
  "vsf-plugin-host",
  "webkit2gtk",
+ "winapi-util",
  "windows-sys 0.61.2",
  "zbus",
 ]
