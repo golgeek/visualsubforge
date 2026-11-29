@@ -33,7 +33,11 @@ pub fn run(args: Extract, cancel: &Cancellation) -> Result<u8, (u8, String)> {
         } else {
             let output = args.output.as_deref().ok_or("Output is required")?;
             // Refuse existing paths before expensive demuxing; publication checks again.
-            vsf_application::new_output::resolve(output).map_err(|e| e.to_string())?;
+            let resolved =
+                vsf_application::new_output::resolve(output).map_err(|e| e.to_string())?;
+            if args.json && resolved.to_str().is_none() {
+                return Err("Cannot encode resolved output path in JSON".into());
+            }
             let prepared = subtitle_extraction::extract(
                 &tools,
                 &args.video,
@@ -41,14 +45,28 @@ pub fn run(args: Extract, cancel: &Cancellation) -> Result<u8, (u8, String)> {
                 cancel,
                 timeout,
             )?;
-            subtitle_extraction::publish(&prepared, output, cancel)?;
-            if args.json {
-                serde_json::json!({"schema_version":1,"cue_count":prepared.parsed.document.cues().len(),"output":output,"repaired_cues":prepared.repaired_cues}).to_string()
+            #[derive(serde::Serialize)]
+            struct Receipt<'a> {
+                schema_version: u32,
+                cue_count: usize,
+                output: &'a std::path::Path,
+                repaired_cues: &'a [u32],
+            }
+            let text = if args.json {
+                serde_json::to_string(&Receipt {
+                    schema_version: 1,
+                    cue_count: prepared.parsed.document.cues().len(),
+                    output,
+                    repaired_cues: &prepared.repaired_cues,
+                })
+                .map_err(|e| format!("Cannot encode extraction result: {e}"))?
             } else {
                 let count = prepared.parsed.document.cues().len();
                 let noun = if count == 1 { "cue" } else { "cues" };
                 format!("Extracted {count} {noun} to {}", output.display())
-            }
+            };
+            subtitle_extraction::publish(&prepared, &resolved, cancel)?;
+            text
         };
         writeln!(io::stdout().lock(), "{text}").map_err(|e| e.to_string())
     };

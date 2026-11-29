@@ -584,3 +584,34 @@ fn alias_and_dangling_output_paths_are_never_overwritten() {
         f.unchanged();
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn json_publication_refuses_non_utf8_resolved_parent_before_writing() {
+    use std::os::unix::{ffi::OsStrExt, fs::symlink};
+    let f = Fixture::new("srt", false);
+    let parent = f
+        .root
+        .path()
+        .join(std::ffi::OsStr::from_bytes(b"non-utf8-\xff"));
+    fs::create_dir(&parent).unwrap();
+    let alias = f.root.path().join("alias");
+    symlink(&parent, &alias).unwrap();
+    let output = alias.join("out.srt");
+    let preview = expect(run(&mut f.command("preview")), 0);
+    let apply = run(f
+        .command("apply")
+        .arg("--accept")
+        .arg(preview["reviewId"].as_str().unwrap())
+        .arg("--output")
+        .arg(&output));
+    assert_eq!(apply.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&apply.stderr).contains("JSON"));
+    assert!(!output.exists());
+    let extract = run(vsf()
+        .args(["extract", "missing.mkv", "--json", "--track", "1", "-o"])
+        .arg(&output));
+    assert_eq!(extract.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&extract.stderr).contains("JSON"));
+    assert!(!output.exists());
+}

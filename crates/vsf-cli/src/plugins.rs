@@ -72,15 +72,43 @@ pub fn run(command: PluginCommand, cancel: &AtomicBool) -> plugin_files::Result<
             })
         },
     )?;
-    let output = publish
-        .map(|(path, accept)| prepared.publish(&path, &accept, &budget))
-        .transpose()?;
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Receipt<'a> {
+        schema_version: u32,
+        status: &'static str,
+        output: &'a std::path::Path,
+        review_id: &'a str,
+        output_sha256: Option<&'a str>,
+    }
     let report = prepared.report();
+    let output = publish
+        .map(|(path, accept)| {
+            prepared.publish_with_receipt(&path, &accept, &budget, |resolved| {
+                let json = args
+                    .json
+                    .then(|| {
+                        serde_json::to_vec(&Receipt {
+                            schema_version: 1,
+                            status: "published",
+                            output: resolved,
+                            review_id: &report.review_id,
+                            output_sha256: report.output_sha256.as_deref(),
+                        })
+                    })
+                    .transpose()
+                    .map_err(|e| {
+                        Error::Invalid(format!("Cannot encode output path in JSON: {e}"))
+                    })?;
+                Ok((resolved.to_owned(), json))
+            })
+        })
+        .transpose()?;
     let mut stdout = io::stdout().lock();
     let io_error = |e: io::Error| Error::Io(format!("Cannot write plugin result: {e}"));
     if args.json {
-        if let Some(path) = &output {
-            serde_json::to_writer(&mut stdout,&serde_json::json!({"schemaVersion":1,"status":"published","output":path,"reviewId":report.review_id,"outputSha256":report.output_sha256})).map_err(|e|Error::Io(e.to_string()))?;
+        if let Some((_, Some(json))) = &output {
+            stdout.write_all(json).map_err(io_error)?;
         } else {
             stdout.write_all(prepared.json()).map_err(io_error)?;
         }
@@ -143,7 +171,7 @@ pub fn run(command: PluginCommand, cancel: &AtomicBool) -> plugin_files::Result<
             writeln!(stdout, "Plugin log: {log}").map_err(io_error)?;
         }
         writeln!(stdout, "Review ID: {}", report.review_id).map_err(io_error)?;
-        if let Some(path) = &output {
+        if let Some((path, _)) = &output {
             writeln!(stdout, "Published {}", path.display()).map_err(io_error)?;
         }
     }

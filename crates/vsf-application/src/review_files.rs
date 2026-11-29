@@ -166,14 +166,15 @@ impl<'a> Budget<'a> {
         value.map_err(|error| Error::Invalid(error.into()))
     }
 }
-pub(crate) fn publish(
+pub(crate) fn publish<T>(
     path: &Path,
     format: &str,
     bytes: &[u8],
     budget: &Budget<'_>,
     protect: impl Fn(&Path) -> Result<()>,
     verify: impl FnOnce() -> Result<()>,
-) -> Result<PathBuf> {
+    receipt: impl FnOnce(&Path) -> Result<T>,
+) -> Result<T> {
     if path
         .extension()
         .and_then(|e| e.to_str())
@@ -186,6 +187,7 @@ pub(crate) fn publish(
     }
     let output = new_output::resolve(path).map_err(output_error)?;
     protect(&output)?;
+    let receipt = receipt(&output)?;
     let _lease = save_lease::acquire(&output).map_err(Error::Io)?;
     new_output::require_absent(&output).map_err(output_error)?;
     let pending = atomic_file::prepare_with_checkpoint(&output, bytes, || budget.checkpoint())
@@ -198,7 +200,7 @@ pub(crate) fn publish(
     budget.check()?;
     pending.commit_new().map_err(Error::Io)?;
     // A cancellation arriving after commit cannot retract successful output.
-    Ok(output)
+    Ok(receipt)
 }
 
 pub(crate) fn protect(output: &Path, input: &FileIdentity) -> Result<()> {
