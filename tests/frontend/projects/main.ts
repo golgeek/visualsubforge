@@ -5,6 +5,7 @@ import type { updateMenu } from '../../../src/lib/client';
 import { defaultPreferences } from '../../../src/lib/client';
 import type {
   LegacyImportReview,
+  ProjectMediaChoice,
   ProjectReferenceIssue,
   ProjectReferenceOverride,
   TranslationAction,
@@ -44,6 +45,8 @@ let statusPolls = 0;
 let holdSceneCompletion = false;
 let mediaOpening = false;
 let referenceIssue: ProjectReferenceIssue | null = null;
+let testMediaRelink = false;
+const mediaRequests: ProjectMediaChoice[] = [];
 const referenceRequests: (ProjectReferenceOverride | null)[] = [];
 const referenceSummary = {
   epoch: 1,
@@ -139,7 +142,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         kind?: string;
         reference?: ProjectReferenceOverride | null;
         subtitle?: string | null;
-        media?: string | null;
+        media?: string | ProjectMediaChoice;
       },
     ) {
       calls.push(command);
@@ -216,6 +219,21 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'project_open':
           openedPath = args.path;
           if (failOpen) throw new Error('Project media has changed');
+          if (testMediaRelink) {
+            const choice = typeof args.media === 'object' ? args.media : null;
+            mediaRequests.push(choice ?? null);
+            if (!choice || choice.kind === 'inspect') {
+              return {
+                ...structuredClone(project),
+                token: 0,
+                mediaIssue: {
+                  path: choice?.path ?? '/missing.mkv',
+                  message: choice ? 'Possible match' : 'Media unavailable',
+                  identity: choice ? project.mediaIdentity : null,
+                },
+              };
+            }
+          }
           referenceRequests.push(args.reference ?? null);
           if (
             referenceIssue &&
@@ -1173,6 +1191,51 @@ async function run() {
     button('Cancel');
     await until(workspaceReady);
     referenceIssue = null;
+
+    testMediaRelink = true;
+    menuAction('openProject');
+    await until(() => !!referenceDialog());
+    assert(
+      !referenceDialog()!.textContent?.includes('Use This Media'),
+      'Missing media requires a candidate',
+    );
+    chosenPath = '/relocated.mkv';
+    button('Choose Media…');
+    await until(
+      () => !!referenceDialog()?.textContent?.includes('Use This Media'),
+    );
+    assert(
+      mediaRequests.at(-1)?.kind === 'inspect' &&
+        media.session === beforeReferenceSession,
+      'Choosing a file only inspects it',
+    );
+    button('Use This Media');
+    const dirtyDialog = () =>
+      !!host.querySelector(
+        'dialog[aria-label="Unsaved subtitle changes"][open]',
+      );
+    await until(dirtyDialog);
+    const confirmed = mediaRequests.at(-1);
+    assert(
+      confirmed?.kind === 'confirm' &&
+        confirmed.path === chosenPath &&
+        confirmed.identity.modified === project.mediaIdentity?.modified,
+      'Confirmation carries the displayed media version',
+    );
+    button('Cancel');
+    await until(workspaceReady);
+    menuAction('openProject');
+    await until(() => !!referenceDialog());
+    button('Open Without Media');
+    await until(dirtyDialog);
+    assert(
+      mediaRequests.at(-1)?.kind === 'skip' &&
+        media.session === beforeReferenceSession,
+      'Skipping missing media proceeds with normal project protection',
+    );
+    button('Cancel');
+    await until(workspaceReady);
+    testMediaRelink = false;
 
     attachReference = true;
     referenceSummary.dirty = true;
