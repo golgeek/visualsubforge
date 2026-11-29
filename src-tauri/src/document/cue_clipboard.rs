@@ -176,20 +176,21 @@ impl Documents {
         self.transfer_lock()?
             .transfer_document(generation, revision)?;
         let text = clipboard.read().map_err(clipboard_error)?;
-        let input = cue_transfer::read_srt_text(&text).map_err(rejected)?;
+        let input = vsf_application::ass_transfer_input::read_clipboard(&text).map_err(rejected)?;
         let shifted;
         let cues = match placement {
-            Placement::Original => input.cues(),
+            Placement::Original => input.document.cues(),
             Placement::AtCursor { cursor_ms } => {
                 shifted = cue_transfer::shift_group(
-                    input.cues(),
+                    input.document.cues(),
                     Milliseconds::new(cursor_ms.get()).map_err(rejected)?,
                 )
                 .map_err(rejected)?;
                 &shifted
             }
         };
-        let summary = CueTransferSummary::of(cues)?;
+        let mut summary = CueTransferSummary::of(cues)?;
+        summary.loss = input.loss;
         let mut store = self.transfer_lock()?;
         let loaded = store.transfer_document(generation, revision)?;
         let plan = cue_transfer::paste_plan(loaded.editor.document(), cues).map_err(rejected)?;
