@@ -1478,3 +1478,96 @@ fn repeated_removals_navigate_in_both_directions_on_their_own_capture() {
     };
     assert_eq!(navigate(2, 0, true, stale), Some(2));
 }
+
+#[test]
+fn adopt_utf16_rebinds_ass_and_webvtt_records_and_restores_style_through_history() {
+    use super::super::Action as A;
+    use exchange::{ImportCase, ImportChoice};
+    let vtt = "WEBVTT\n\nSTYLE\n::cue { color: red }\n\nfirst\n00:01.000 --> 00:02.000 align:start\none\n\nsecond\n00:04.000 --> 00:05.000\ntwo\n";
+    let ass = concat!(
+        include_str!("../../../../tests/fixtures/comparison/style/original.ass"),
+        "Dialogue: 0,0:00:05.00,0:00:06.00,Title,Other,0,0,0,,two\n"
+    );
+    for (format, before, incoming) in [
+        (
+            subtitle_formats::Format::Ass,
+            ass,
+            ass.replace("Arial", "Courier"),
+        ),
+        (
+            subtitle_formats::Format::WebVtt,
+            vtt,
+            vtt.replace("red", "blue"),
+        ),
+    ] {
+        let extension = format.extension();
+        for structural in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let original = dir.path().join(format!("original.{extension}"));
+            let local = dir.path().join(format!("working.{extension}"));
+            let output = dir.path().join(format!("saved.{extension}"));
+            let package = dir.path().join("round.vsfreview");
+            fs::write(&original, before).unwrap();
+            fs::write(&local, before).unwrap();
+            let mut bytes = vec![255, 254];
+            bytes.extend(incoming.encode_utf16().flat_map(u16::to_le_bytes));
+            let capture = |bytes: &[u8]| {
+                review_package::Subtitle::capture(&format!("review.{extension}"), format, bytes)
+            };
+            let p = review_package::Package {
+                format: "visualsubforge-review".into(),
+                version: 1,
+                round: 1,
+                exported_by: "Reviewer".into(),
+                exported_at_ms: 1,
+                original: capture(before.as_bytes()),
+                revised: capture(&bytes),
+                options: Default::default(),
+                threads: vec![],
+            };
+            fs::write(&package, p.write().unwrap()).unwrap();
+            let d = Documents::default();
+            action(
+                &d,
+                A::Open {
+                    path: local.to_string_lossy().into(),
+                    discard: false,
+                },
+            );
+            attach(&d, &original);
+            if structural {
+                action(&d, A::Delete { cue_id: 1 });
+            }
+            let inspect = || {
+                d.import_review(key(&d), &package, None)
+                    .unwrap()
+                    .inspection
+                    .unwrap()
+            };
+            let first = inspect();
+            assert_eq!(first.case, ImportCase::Different);
+            d.import_review(
+                key(&d),
+                &package,
+                Some((&first.digest, ImportChoice::UseTheirs, true)),
+            )
+            .unwrap();
+            let accepted = snapshot(&d);
+            assert_eq!(accepted.cues[0].id, if structural { 3 } else { 1 });
+            assert_eq!(accepted.cues[1].id, 2);
+            assert_eq!(inspect().case, ImportCase::Same);
+            action(&d, A::Undo);
+            assert_eq!(inspect().case, ImportCase::Different);
+            action(&d, A::Redo);
+            action(
+                &d,
+                A::Save {
+                    path: Some(output.to_string_lossy().into()),
+                },
+            );
+            assert_eq!(fs::read_to_string(output).unwrap(), incoming);
+            assert_eq!(fs::read_to_string(local).unwrap(), before);
+            assert_eq!(inspect().case, ImportCase::Same);
+        }
+    }
+}

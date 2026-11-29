@@ -168,16 +168,23 @@ fn endpoint_or_text(name: &str) -> bool {
         .any(|n| name.eq_ignore_ascii_case(n))
 }
 pub fn parse(input: &str) -> Result<Parsed> {
-    parse_script(input, true)
+    parse_with_ids(input, |i| CueId(i as u64 + 1))
+}
+pub(super) fn parse_with_ids(input: &str, id_at: impl Fn(usize) -> CueId) -> Result<Parsed> {
+    parse_script(input, true, id_at)
 }
 
 /// Clipboard conversion reads event timing and text without requiring an
 /// editable Style column. Ordinary file open retains its authoring contract.
 pub fn parse_clipboard_script(input: &str) -> Result<Parsed> {
-    parse_script(input, false)
+    parse_script(input, false, |i| CueId(i as u64 + 1))
 }
 
-fn parse_script(input: &str, require_style: bool) -> Result<Parsed> {
+fn parse_script(
+    input: &str,
+    require_style: bool,
+    id_at: impl Fn(usize) -> CueId,
+) -> Result<Parsed> {
     if input.contains('\0') {
         return Err("ASS/SSA contains NUL characters; UTF-8 text is required".into());
     }
@@ -323,7 +330,7 @@ fn parse_script(input: &str, require_style: bool) -> Result<Parsed> {
                             .ok_or("Dialogue requires a preceding Format line")?;
                         let parts = values(value, format, true)?;
                         let get = |n| lookup(format, &parts, n).unwrap_or_default();
-                        let id = CueId(cues.len() as u64 + 1);
+                        let id = id_at(cues.len());
                         let metadata = CueMetadata::new(
                             format
                                 .iter()
@@ -564,11 +571,11 @@ fn write_document(document: &Document, source: &Source, mut write: impl FnMut(&s
     let data = &source.0;
     let mut previous = 0;
     for cue in document.cues() {
-        if data.originals.contains_key(&cue.id()) {
-            if cue.id().0 <= previous {
+        if let Some(original) = data.originals.get(&cue.id()) {
+            if original.line <= previous {
                 return Err("ASS/SSA source events cannot be reordered implicitly".into());
             }
-            previous = cue.id().0;
+            previous = original.line;
         }
     }
     let mut pending = document.cues().iter().peekable();

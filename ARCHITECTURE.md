@@ -1160,3 +1160,5 @@ The `vsf fix timing` adapter captures bounded subtitle, preset and scene inputs 
 Each recovery inventory poll checks session leases. A bounded process-local cache keeps validated summaries and errors for unchanged snapshot file identities. Listing opens the inactive snapshot under the lease, releases the lease, then parses that file handle. Recover independently reads and validates the current record under the lease.
 
 The extraction worker retains the listed path, canonical media identity and stream descriptors. The chooser sends its listing ID and stream index. Rust checks the selected descriptor after demuxing and rechecks media identity before document adoption.
+
+Review adoption aligns incoming cues against the working version. The editor keeps one-to-one local IDs and allocates fresh IDs for other replacements. The format parser binds source records to those IDs before Rust commits cues and source properties to the same history entry.

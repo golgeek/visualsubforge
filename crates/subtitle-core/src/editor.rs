@@ -298,29 +298,8 @@ impl<P: Clone + PartialEq> Editor<P> {
         let mut created = None;
         let (index, count, after) = match edit {
             Edit::ReplaceCues { cues } => {
-                let mut next = self.next_cue;
-                let mut after = Vec::with_capacity(cues.len());
-                let current_ids: HashSet<_> = self.document.cues.iter().map(Cue::id).collect();
-                let mut identities = HashSet::with_capacity(cues.len());
-                for replacement in cues {
-                    let id = match replacement.id {
-                        Some(id) if current_ids.contains(&id) => id,
-                        Some(id) => return Err(Error::MissingCue { id }),
-                        None => {
-                            let id = CueId(next.ok_or(Error::InvalidCueBatch)?);
-                            next = id.0.checked_add(1);
-                            created = Some(id);
-                            id
-                        }
-                    };
-                    if !identities.insert(id) {
-                        return Err(Error::InvalidCueBatch);
-                    }
-                    let mut cue =
-                        Cue::new(id, replacement.start, replacement.end, replacement.text)?;
-                    cue.metadata = replacement.metadata;
-                    after.push(cue);
-                }
+                let (after, last) = self.replacement_cues(cues)?;
+                created = last;
                 (0, self.document.cues.len(), after)
             }
             Edit::UpdateBatch { cues } => {
@@ -642,6 +621,51 @@ impl<P: Clone + PartialEq> Editor<P> {
         })
     }
 
+    fn replacement_cues(&self, cues: Vec<CueReplacement>) -> Result<(Vec<Cue>, Option<CueId>)> {
+        let mut created = None;
+        let mut next = self.next_cue;
+        let mut after = Vec::with_capacity(cues.len());
+        let current_ids: HashSet<_> = self.document.cues.iter().map(Cue::id).collect();
+        let mut identities = HashSet::with_capacity(cues.len());
+        for replacement in cues {
+            let id = match replacement.id {
+                Some(id) if current_ids.contains(&id) => id,
+                Some(id) => return Err(Error::MissingCue { id }),
+                None => {
+                    let id = CueId(next.ok_or(Error::InvalidCueBatch)?);
+                    next = id.0.checked_add(1);
+                    created = Some(id);
+                    id
+                }
+            };
+            if !identities.insert(id) {
+                return Err(Error::InvalidCueBatch);
+            }
+            let mut cue = Cue::new(id, replacement.start, replacement.end, replacement.text)?;
+            cue.metadata = replacement.metadata;
+            after.push(cue);
+        }
+        Ok((after, created))
+    }
+
+    /// Allocate identities before binding format records; publish both in one history entry.
+    pub fn replace_document(
+        &mut self,
+        expected: u64,
+        cues: Vec<CueReplacement>,
+        bind: impl FnOnce(&Document) -> std::result::Result<P, String>,
+    ) -> Result<bool> {
+        self.expect_revision(expected)?;
+        let (after, created) = self.replacement_cues(cues)?;
+        let document = Document::new(after)?;
+        let properties =
+            bind(&document).map_err(|message| Error::ValidationRejected { message })?;
+        let changed = self.install_document(document, properties);
+        if let Some(id) = created {
+            self.next_cue = id.0.checked_add(1);
+        }
+        Ok(changed)
+    }
     /// Accept document properties and related cue updates as one transaction.
     /// The application validates their meaning together before publication.
     /// Identity/order changes still use the explicit structural edit operations;
@@ -666,12 +690,17 @@ impl<P: Clone + PartialEq> Editor<P> {
         {
             return Err(Error::ChangedCueIdentities);
         }
+        if self.document != document || self.properties != properties {
+            validate(&document, &properties)
+                .map_err(|message| Error::ValidationRejected { message })?;
+        }
+        Ok(self.install_document(document, properties))
+    }
+    fn install_document(&mut self, document: Document, properties: P) -> bool {
         if self.document == document && self.properties == properties {
             self.text_group = None;
-            return Ok(false);
+            return false;
         }
-        validate(&document, &properties)
-            .map_err(|message| Error::ValidationRejected { message })?;
         self.text_group = None;
         let count = self.document.cues.len();
         let spans = install_spans(&mut self.document.cues, 0, count, document.cues, true);
@@ -688,7 +717,7 @@ impl<P: Clone + PartialEq> Editor<P> {
         self.state = self.next_state;
         self.next_state += 1;
         self.revision += 1;
-        Ok(true)
+        true
     }
 
     fn push_change(&mut self, change: Change<P>) {

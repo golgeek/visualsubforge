@@ -318,6 +318,9 @@ fn timing(input: &str, line: Line) -> Result<Timing> {
 }
 
 pub fn parse(input: &str) -> Result<Parsed> {
+    parse_with_ids(input, |i| CueId(i as u64 + 1))
+}
+pub(super) fn parse_with_ids(input: &str, id_at: impl Fn(usize) -> CueId) -> Result<Parsed> {
     if input.contains('\0') {
         return Err("WebVTT contains NUL characters; UTF-8 text is required".into());
     }
@@ -409,7 +412,7 @@ pub fn parse(input: &str) -> Result<Parsed> {
                 payload_end = line.body_end;
                 count += 1;
             }
-            let id = CueId(cues.len() as u64 + 1);
+            let id = id_at(cues.len());
             let cue = Cue::new(id, t.start, t.end, text)?.with_metadata(cue_metadata(
                 identifier_text.into(),
                 input[t.settings.clone()].into(),
