@@ -582,6 +582,7 @@ export function attachProject(
     document.review?.epoch ?? 0,
   );
 }
+export const abortProjectRestore = commands.projectAbortRestore;
 export async function detachProject(): Promise<void> {
   await commands.projectDetach();
 }

@@ -4,6 +4,7 @@ import {
   createProject,
   openProject,
   attachProject,
+  abortProjectRestore,
   detachProject,
   saveProject,
   projectSubtitleReference,
@@ -24,6 +25,7 @@ const client = {
   createProject,
   openProject,
   attachProject,
+  abortProjectRestore,
   detachProject,
   saveProject,
   projectSubtitleReference,
@@ -108,8 +110,7 @@ export class ProjectWorkflow {
   }
   async detach() {
     const operation = ++this.operation;
-    const attached = this.attachment !== null;
-    if (this.alive && attached) {
+    if (this.alive) {
       await this.client.detachProject();
       this.check(operation);
       this.attachment = null;
@@ -283,76 +284,107 @@ export class ProjectWorkflow {
       project = await prepare();
       if (!project) return;
     }
-    this.attachment = null;
-    this.workspace.beginRestore();
-    let session = this.media.status.session;
-    if (project.mediaPath) {
+    const originalSession = this.media.status.session;
+    const originalGeneration = this.document.snapshot.generation;
+    const token = project.token;
+    let completed = false;
+    try {
+      this.attachment = null;
+
+      let session = this.media.status.session;
+      if (project.mediaPath) {
+        if (
+          !(await this.media.command({
+            kind: 'open',
+            path: project.mediaPath,
+            hardware: this.workspace.read().hardware,
+          }))
+        )
+          return;
+        this.check(operation);
+        this.workspace.beginRestore();
+        this.workspace.mediaOpened(project.mediaPath);
+        session = this.media.status.session;
+        await this.media.waitUntilLoaded(session);
+      } else if (this.media.status.available) {
+        if (!(await this.media.command({ kind: 'close' }))) return;
+        this.check(operation);
+        this.workspace.beginRestore();
+        session = this.media.status.session;
+      }
+      this.check(operation, session);
+      if (project.subtitlePath) {
+        if (
+          !(await this.document.command({
+            kind: 'open',
+            path: project.subtitlePath,
+            discard: true,
+          }))
+        )
+          return;
+      } else if (this.document.snapshot.loaded) {
+        if (!(await this.document.command({ kind: 'close', discard: true })))
+          return;
+      }
+      this.check(operation, session);
+      if (project.mediaPath && project.scenes?.mode === 'visual') {
+        const generation = await this.client.restoreScenes(
+          project.mediaPath,
+          session,
+          project.scenes,
+        );
+        this.check(operation, session);
+        this.workspace.restoreScenes(session, generation);
+      }
       if (
+        project.mediaPath &&
         !(await this.media.command({
-          kind: 'open',
-          path: project.mediaPath,
-          hardware: this.workspace.read().hardware,
+          kind: 'seek',
+          seconds: Math.min(
+            project.positionSeconds,
+            this.media.status.durationSeconds ?? project.positionSeconds,
+          ),
         }))
       )
         return;
-      this.check(operation);
-      this.workspace.mediaOpened(project.mediaPath);
-      session = this.media.status.session;
-      await this.media.waitUntilLoaded(session);
-    } else if (this.media.status.available) {
-      if (!(await this.media.command({ kind: 'close' }))) return;
-      session = this.media.status.session;
-    }
-    this.check(operation, session);
-    if (project.subtitlePath) {
-      if (
-        !(await this.document.command({
-          kind: 'open',
-          path: project.subtitlePath,
-          discard: true,
-        }))
-      )
-        return;
-    } else if (this.document.snapshot.loaded) {
-      if (!(await this.document.command({ kind: 'close', discard: true })))
-        return;
-    }
-    this.check(operation, session);
-    if (project.mediaPath && project.scenes?.mode === 'visual') {
-      const generation = await this.client.restoreScenes(
-        project.mediaPath,
+      this.check(operation, session);
+      const attached = await this.client.attachProject(
+        project.token,
         session,
-        project.scenes,
+        this.document.snapshot,
       );
       this.check(operation, session);
-      this.workspace.restoreScenes(session, generation);
+      this.unconfirmedSaveToken = media ? attached.token : null;
+      if (!(await this.document.command({ kind: 'status' }))) return;
+      this.check(operation, session);
+      await this.workspace.restoreOptions(project.options, () =>
+        this.check(operation, session),
+      );
+      this.check(operation, session);
+      this.attachment = attached;
+      completed = true;
+    } finally {
+      if (!completed && this.alive && operation === this.operation) {
+        const state = await this.client.abortProjectRestore(
+          token,
+          originalSession,
+          originalGeneration,
+        );
+        this.check(operation);
+        this.attachment = state.attachment;
+        if (!state.attachment) {
+          if (
+            state.session !== originalSession &&
+            this.media.status.session !== state.session
+          ) {
+            await this.media.command({ kind: 'status' });
+            this.check(operation);
+            this.workspace.beginRestore();
+          }
+          await this.workspace.detachLayout?.(() => this.check(operation));
+        }
+      }
     }
-    if (
-      project.mediaPath &&
-      !(await this.media.command({
-        kind: 'seek',
-        seconds: Math.min(
-          project.positionSeconds,
-          this.media.status.durationSeconds ?? project.positionSeconds,
-        ),
-      }))
-    )
-      return;
-    this.check(operation, session);
-    const attached = await this.client.attachProject(
-      project.token,
-      session,
-      this.document.snapshot,
-    );
-    this.check(operation, session);
-    if (!(await this.document.command({ kind: 'status' }))) return;
-    this.check(operation, session);
-    await this.workspace.restoreOptions(project.options, () =>
-      this.check(operation, session),
-    );
-    this.check(operation, session);
-    this.attachment = attached;
-    this.unconfirmedSaveToken = media ? attached.token : null;
     this.workspace.notify(
       !project.mediaPath
         ? 'Subtitle project restored'

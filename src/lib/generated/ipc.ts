@@ -474,6 +474,15 @@ export const commands = {
       { token, session, generation, revision, referenceEpoch, reviewEpoch },
     ),
   projectDetach: () => __TAURI_INVOKE<null>('project_detach'),
+  projectAbortRestore: (
+    token: number,
+    originalSession: number,
+    originalGeneration: number,
+  ) =>
+    __TAURI_INVOKE<visualsubforge_project_RestoreState_Serialize>(
+      'project_abort_restore',
+      { token, originalSession, originalGeneration },
+    ),
   projectSave: (request: visualsubforge_project_SaveRequest_Deserialize) =>
     __TAURI_INVOKE<visualsubforge_project_SaveOutcome_Serialize>(
       'project_save',
@@ -3045,6 +3054,20 @@ export type visualsubforge_recent_Request = {
   generation: number;
   revision: number;
   projectToken: number | null;
+};
+
+export type visualsubforge_project_RestoreState =
+  | visualsubforge_project_RestoreState_Serialize
+  | visualsubforge_project_RestoreState_Deserialize;
+
+export type visualsubforge_project_RestoreState_Deserialize = {
+  attachment: visualsubforge_project_store_Attachment_Deserialize | null;
+  session: number;
+};
+
+export type visualsubforge_project_RestoreState_Serialize = {
+  attachment: visualsubforge_project_store_Attachment_Serialize | null;
+  session: number;
 };
 
 export type visualsubforge_document_review_ReviewAction =

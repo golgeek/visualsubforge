@@ -531,6 +531,10 @@ async function projectFixture(hold: string | null = null) {
         await step('attach');
         return { path: '/one.vsfproject', token: 7 };
       },
+      abortProjectRestore: async () => ({
+        attachment: null,
+        session: current.session,
+      }),
       detachProject: async () => {
         await step('detach');
       },
@@ -644,7 +648,7 @@ async function projectCases() {
   await normal.workflow.open();
   assert(
     normal.events.join(',') ===
-      'chooser,read,protect,begin,media:open,media projection,subtitles,scenes,scene projection,media:seek,attach,context,options,notice',
+      'chooser,read,protect,media:open,begin,media projection,subtitles,scenes,scene projection,media:seek,attach,context,options,notice',
     'Project restore ordering changed',
   );
   assert(

@@ -362,6 +362,27 @@ impl Documents {
         store.invalidate_checks();
         Ok(attached)
     }
+    pub(crate) fn abort_project_restore(
+        &self,
+        projects: &crate::project::Projects,
+        token: u64,
+        original_generation: u64,
+        media_changed: bool,
+    ) -> Result<Option<crate::project::Attachment>> {
+        let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
+        let next = store.quality.next_epoch()?;
+        projects.abort_restore(
+            token,
+            media_changed || store.generation != original_generation,
+            || {
+                store.quality.project_baseline = None;
+                store.quality.current = store.quality.defaults.clone();
+                store.quality.epoch = next;
+                store.quality.effective_epoch = next;
+                store.invalidate_checks();
+            },
+        )
+    }
     pub(crate) fn detach_quality_project(&self, projects: &crate::project::Projects) -> Result<()> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
         let next = store.quality.next_epoch()?;

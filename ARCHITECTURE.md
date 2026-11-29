@@ -1167,3 +1167,5 @@ Review adoption aligns incoming cues against the working version. The editor kee
 Project preflight resolves media separately from subtitle and review references. Rust rechecks a confirmed candidate against its inspected identity. The staged projection drops cuts on any strict identity change and retains the original file bytes as the save baseline.
 
 The Rust project attachment holds the video path, identity, playback position and scene results from open or the last successful save. An offline workspace, including a decoder refusal, saves that reference and rebases its path for Save As. A confirmed relink supplies the replacement reference, and saving with loaded media records the current workspace fields. Extraction checks the attachment’s media reference before opening a video.
+
+Project restore failure reconciles under the media, document and project locks in that order. Rust compares the original media session and document generation and retires only the matching pending token. A partially replaced workspace loses the prior save attachment. A committed attachment survives a later projection failure.

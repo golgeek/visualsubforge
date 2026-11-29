@@ -246,6 +246,27 @@ impl Projects {
         store.active = Some(pending);
         Ok(attachment)
     }
+    /// A newer staged or committed token owns its own cleanup.
+    pub(crate) fn abort_restore(
+        &self,
+        token: u64,
+        changed: bool,
+        detach_policy: impl FnOnce(),
+    ) -> Result<Option<Attachment>> {
+        let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
+        if store
+            .pending
+            .as_ref()
+            .is_some_and(|pending| pending.token == token)
+        {
+            store.pending = None;
+            if changed {
+                store.active = None;
+                detach_policy();
+            }
+        }
+        Ok(store.active.as_ref().map(Baseline::attachment))
+    }
     pub fn detach(&self) -> Result<()> {
         let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
         store.active = None;
