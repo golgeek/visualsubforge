@@ -4,7 +4,8 @@
 unavailable picture-based and teletext tracks. `vsf extract video.mkv --track 2
 -o video.fr.srt` extracts one text track to a new file. Existing outputs and source
 aliases are refused. FFmpeg and ffprobe follow the same packaged/development tool
-discovery as other analysis operations.
+discovery as other analysis operations. With `--json`, the
+`output` field contains the resolved path of the published subtitle.
 
 SRT, ASS/SSA and WebVTT use FFmpeg stream copy; MP4 `mov_text` converts to SRT
 and styling may differ. ASS/SSA headers and restored event order are retained.

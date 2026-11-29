@@ -56,7 +56,7 @@ pub fn run(args: Extract, cancel: &Cancellation) -> Result<u8, (u8, String)> {
                 serde_json::to_string(&Receipt {
                     schema_version: 1,
                     cue_count: prepared.parsed.document.cues().len(),
-                    output,
+                    output: &resolved,
                     repaired_cues: &prepared.repaired_cues,
                 })
                 .map_err(|e| format!("Cannot encode extraction result: {e}"))?

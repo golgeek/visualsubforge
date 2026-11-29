@@ -68,3 +68,45 @@ fn lists_extracts_and_refuses_input_overwrite() {
             .starts_with("Extracted 1 cue to ")
     );
 }
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires FFmpeg"]
+fn json_receipt_prints_the_resolved_utf8_output() {
+    let root = tempfile::tempdir().unwrap();
+    let subtitles = root.path().join("input.srt");
+    std::fs::write(&subtitles, "1\n00:00:01,000 --> 00:00:02,000\nFirst\n").unwrap();
+    let video = root.path().join("input.mkv");
+    let mux = Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(subtitles)
+        .args(["-c:s", "copy"])
+        .arg(&video)
+        .output()
+        .unwrap();
+    assert!(
+        mux.status.success(),
+        "{}",
+        String::from_utf8_lossy(&mux.stderr)
+    );
+
+    let parent = root.path().join("résultats");
+    std::fs::create_dir(&parent).unwrap();
+    let alias = root.path().join("alias");
+    std::os::unix::fs::symlink(&parent, &alias).unwrap();
+    let extraction = Command::new(env!("CARGO_BIN_EXE_vsf"))
+        .arg("extract")
+        .arg(video)
+        .args(["--json", "--track", "0", "-o"])
+        .arg(alias.join("new.srt"))
+        .output()
+        .unwrap();
+    assert!(
+        extraction.status.success(),
+        "{}",
+        String::from_utf8_lossy(&extraction.stderr)
+    );
+    let receipt: serde_json::Value = serde_json::from_slice(&extraction.stdout).unwrap();
+    let resolved = parent.join("new.srt").canonicalize().unwrap();
+    assert_eq!(receipt["output"].as_str(), resolved.to_str());
+}
