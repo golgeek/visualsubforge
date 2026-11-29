@@ -499,7 +499,7 @@ fn filtered_batch_and_duplicate_single_revert_are_atomic() {
         .review_action(ReviewAction::Navigate {
             expanded: vec![],
             key: key(&d),
-            from: Some(before.rows[1].key.clone()),
+            from: None,
             cue_id: Some(before.rows[1].revised[0].cue_id.try_into().unwrap()),
             forward: true,
             filter: None,
@@ -1412,4 +1412,69 @@ fn rendering_notice_tracks_current_style_properties_and_survives_reanchoring() {
     assert_eq!(ready(&d).rendering_notice, style_page.rendering_notice);
     action(&d, super::super::Action::Undo);
     assert!(ready(&d).rendering_notice.is_none());
+}
+
+#[test]
+fn repeated_removals_navigate_in_both_directions_on_their_own_capture() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = dir.path().join("original.srt");
+    let revised = dir.path().join("revised.srt");
+    let line = |n, text| format!("{n}\n00:00:0{n},000 --> 00:00:0{n},800\n{text}\n\n");
+    fs::write(
+        &original,
+        [
+            line(1, "first old"),
+            line(2, "removed"),
+            line(2, "removed"),
+            line(4, "last old"),
+        ]
+        .concat(),
+    )
+    .unwrap();
+    fs::write(
+        &revised,
+        [line(1, "first new"), line(4, "last new")].concat(),
+    )
+    .unwrap();
+    let d = Documents::default();
+    action(
+        &d,
+        super::super::Action::Open {
+            path: revised.to_string_lossy().into(),
+            discard: false,
+        },
+    );
+    attach(&d, &original);
+    let page = ready(&d);
+    assert_eq!(page.rows.len(), 4);
+    assert_eq!(page.rows[1].key, page.rows[2].key);
+    let navigate = |index: usize, cue: usize, forward, capture| {
+        let row = &page.rows[index];
+        d.review_action(ReviewAction::Navigate {
+            key: key(&d),
+            expanded: vec![],
+            from: Some(NavigationStop {
+                capture,
+                change_key: row.key.clone(),
+                source_index: row.original[0].source_index,
+            }),
+            cue_id: Some(page.rows[cue].revised[0].cue_id.try_into().unwrap()),
+            forward,
+            filter: None,
+        })
+        .unwrap()
+        .position
+    };
+    let capture = key(&d);
+    for index in 0..3 {
+        assert_eq!(navigate(index, 0, true, capture), Some(index as u32 + 2));
+    }
+    for index in (1..=3).rev() {
+        assert_eq!(navigate(index, 3, false, capture), Some(index as u32));
+    }
+    let stale = ReviewKey {
+        epoch: (capture.epoch.get() + 1).try_into().unwrap(),
+        ..capture
+    };
+    assert_eq!(navigate(2, 0, true, stale), Some(2));
 }

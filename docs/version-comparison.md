@@ -195,3 +195,5 @@ IDs. Reports publish to new paths without replacing existing files. Very long
 word diffs fall back to complete removed/added blocks, without losing text.
 
 In All and Timing, a collapsed shift block occupies one page row and one navigation stop. Expand it to navigate its cues individually. Selecting the block frames its complete span. Revert Block restores its cues in one Undo step. Text and Timing filters include only matching one-to-one changes (both include text-and-timing); their batch actions restore those entire changes. Markers, editor diffs and ghosts always refer to individual changes.
+
+Next and Previous Change follow each removed cue in comparison order, including identical repeated removals. Selecting a removal keeps the working cue selection while the active comparison row moves. A refreshed comparison retires the old removal position.

@@ -53,6 +53,7 @@ export class ReviewSession {
   readonly progress = $derived(
     exportProgress(this.summary?.rows ?? [], this.checked),
   );
+  private selectedCapture = $state('');
   private selectedRow = $state<string | null>(null);
   rowSummary(c: ReviewChange) {
     return this.index.bySource.get(this.rowId(c));
@@ -95,7 +96,9 @@ export class ReviewSession {
   private readonly activeStop = $derived.by(() => {
     const id = this.subtitles.selected;
     const selected =
-      this.selectedRow && id === this.selectedCue
+      this.selectedRow &&
+      this.selectedCapture === JSON.stringify(this.key()) &&
+      id === this.selectedCue
         ? this.index.bySource.get(this.selectedRow)
         : null;
     const candidates = [
@@ -438,6 +441,7 @@ export class ReviewSession {
       return;
     if (!(await this.navigateTo(change, block))) return;
     if (this.alive && JSON.stringify(key) === JSON.stringify(this.key())) {
+      this.selectedCapture = JSON.stringify(key);
       this.selectedRow = this.rowId(change);
       this.selectedCue = this.subtitles.selected;
     }
@@ -462,7 +466,16 @@ export class ReviewSession {
       const reply = await reviewAction({
         kind: 'navigate',
         key,
-        from: this.activeStop?.key ?? null,
+        from:
+          this.activeStop &&
+          this.activeRowId === this.selectedRow &&
+          this.selectedCapture === JSON.stringify(key)
+            ? {
+                capture: key,
+                changeKey: this.activeStop.key,
+                sourceIndex: this.activeStop.sourceIndex,
+              }
+            : null,
         cueId: this.subtitles.selected,
         forward,
         expanded: this.expanded,
