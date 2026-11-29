@@ -32,6 +32,24 @@ fn complete_scripts_match_the_selected_event_mapping() {
     }
 }
 #[test]
+fn paste_counts_clipboard_comments_and_names_the_original_dialogue_line() {
+    let events = format!("[Events]\n{FORMAT}\nComment: one\n{BARE}\nComment: two");
+    let timing = BARE.replace("hello", "00:00:01,000 --> 00:00:02,000");
+    for (prefix, bad_line) in [("", 6), ("[Script Info]\nScriptType: v4.00+\n", 8)] {
+        let input = format!("{prefix}{events}");
+        let parsed = read_clipboard(&input).unwrap();
+        assert_eq!(parsed.document.cues().len(), 1);
+        assert_eq!(parsed.loss.unwrap().comments, 2);
+        assert_eq!(
+            refusal(&format!("{input}\n{timing}")),
+            format!(
+                "ASS/SSA line {bad_line}: timing line inside cue text cannot be transferred as SRT"
+            )
+        );
+    }
+}
+
+#[test]
 fn external_events_format_and_canonical_bare_dialects_keep_commas() {
     let section = "[Events]\r\nFormat: Start, End, Layer, Name, Style, MarginV, MarginL, MarginR, Effect, Text\nDialogue: 0:00:01.23,0:00:02.34,0,Aki,Default,30,10,20,,a,b\n";
     let group = read_clipboard(section).unwrap();

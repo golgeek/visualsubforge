@@ -56,7 +56,7 @@ same conservative markup analysis as other timing operations.
 
 Copy Cues uses the same fansub SRT text mapping as Export As, with the selected dialogue in document order and the platform clipboard line ending. It skips selected events with empty converted text, keeps drawing-only cues, and refuses an empty result, a complete SRT timing line in dialogue or any result that cannot be read back exactly. The existing clipboard survives a refusal. A successful copy reports discarded fields and nonzero WrapStyle in the footer without opening the file-export review.
 
-Pasting external ASS/SSA into SRT uses the same mapping, skipped-event policy and loss notice. The clipboard reader accepts complete scripts, declared Events fragments and canonical bare Dialogue records. A numbered SRT stream keeps its own grammar, including literal `Dialogue:` caption lines.
+Pasting external ASS/SSA into SRT uses the same mapping and also counts skipped Comment records in the clipboard input. The clipboard reader accepts complete scripts, declared Events fragments and canonical bare Dialogue records. A numbered SRT stream keeps its own grammar, including literal `Dialogue:` caption lines.
 
 ## Bounds and ownership
 

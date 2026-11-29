@@ -43,10 +43,27 @@ pub fn read_clipboard(input: &str) -> Result<ClipboardInput> {
         // The ordinary document parser owns script/variant, styles and source
         // metadata. The transfer preflight bounds records before it clones them.
         let script = ass::parse_clipboard_script(stripped)?;
-        ass_transfer::copy_as_srt(script.document.cues(), &script.source, LineEnding::Lf)?
+        let loss = AssTransferLoss {
+            comments: script
+                .source
+                .comment_count()
+                .try_into()
+                .map_err(|_| "Too many Comment records")?,
+            ..AssTransferLoss::from_source(&script.source)
+        };
+        let events = script.document.cues().iter().map(|cue| {
+            let line = script
+                .source
+                .event_line(cue.id())
+                .expect("every freshly parsed Dialogue has an original line");
+            (format!("ASS/SSA line {line}"), cue)
+        });
+        ass_transfer::map_events(events, loss, LineEnding::Lf)?
     } else {
         ass_transfer::map_events(
-            scan.cues.iter().map(|(line, cue)| (Some(*line), cue)),
+            scan.cues
+                .iter()
+                .map(|(line, cue)| (format!("ASS/SSA line {line}"), cue)),
             AssTransferLoss {
                 comments: scan.comments,
                 ..Default::default()
