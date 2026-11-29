@@ -126,8 +126,7 @@ export async function runCueAction(
         break;
       }
       case 'apply':
-        await subtitles.apply();
-        workspace.notice = 'Edit applied';
+        if (await subtitles.apply()) workspace.notice = 'Edit applied';
         break;
       case 'undo':
       case 'redo':

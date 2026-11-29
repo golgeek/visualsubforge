@@ -21,7 +21,7 @@ export class CueClipboard {
     >,
     private subtitles: Pick<
       DocumentSession,
-      'snapshot' | 'selectedIds' | 'pasteCues' | 'command'
+      'snapshot' | 'selectedIds' | 'dirty' | 'pasteCues' | 'command'
     >,
     private media: Pick<MediaSession, 'status' | 'pending'>,
     private editing: Pick<CueEditing, 'composing' | 'flush'>,
@@ -55,6 +55,7 @@ export class CueClipboard {
     }
     this.pending = true;
     const generation = this.subtitles.snapshot.generation;
+    const ids = [...this.subtitles.selectedIds];
     const initialSession = this.media.status.session;
     try {
       await this.workspace.task(async () => {
@@ -66,7 +67,6 @@ export class CueClipboard {
         }
         const expected = this.subtitles.snapshot;
         const session = this.media.status.session;
-        const ids = [...this.subtitles.selectedIds];
         const placement =
           action === 'pasteCuesAtCursor'
             ? {
@@ -82,10 +82,13 @@ export class CueClipboard {
         if (
           this.workspace.disposed ||
           this.workspace.confirming ||
-          this.editing.composing
+          this.editing.composing ||
+          this.subtitles.dirty
         )
           return;
         if (
+          ids.length !== this.subtitles.selectedIds.size ||
+          ids.some((id) => !this.subtitles.selectedIds.has(id)) ||
           initialSession !== session ||
           generation !== expected.generation ||
           expected.generation !== this.subtitles.snapshot.generation ||
@@ -115,7 +118,7 @@ export class CueClipboard {
             error.detail.kind === 'outcomeUnknown'
           ) {
             const refreshed = await this.subtitles
-              .command({ kind: 'status' }, { preserveDraft: true })
+              .command({ kind: 'status' })
               .catch(() => false);
             throw new Error(
               error.message +

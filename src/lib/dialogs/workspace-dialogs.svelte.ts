@@ -25,7 +25,7 @@ interface Effects {
     id: number,
     mode: SelectionMode,
     expected: DocumentSnapshot,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   suspendFollowing: () => void;
   hasTextEditor: () => boolean;
   selectText: (start: number, end: number) => void;
@@ -63,7 +63,7 @@ export class WorkspaceDialogsState {
     } catch (error) {
       // A lost IPC reply can follow acceptance. Refresh the unsaved-project
       // guard and effective timing before the user leaves the editor.
-      await this.subtitles.command({ kind: 'status' }, { preserveDraft: true });
+      await this.subtitles.command({ kind: 'status' });
       const data = await getQualitySettings();
       if (this.alive) this.preferences.restoreTiming(data.current.timing);
       throw error;
@@ -211,7 +211,7 @@ export class WorkspaceDialogsState {
       this.subtitles.snapshot !== snapshot
     )
       return;
-    await this.effects.selectCue(id, 'replace', snapshot);
+    if (!(await this.effects.selectCue(id, 'replace', snapshot))) return;
     await tick();
     if (
       this.alive &&

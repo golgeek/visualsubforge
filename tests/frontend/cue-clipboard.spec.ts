@@ -217,7 +217,12 @@ test('invalid draft keeps its field and text and prevents native Cue commands', 
   ).toBeNull();
 });
 
-for (const change of ['generation', 'revision', 'session'] as const) {
+for (const change of [
+  'generation',
+  'revision',
+  'session',
+  'selection',
+] as const) {
   test(
     change + ' changes after draft settlement and before clipboard IPC',
     async ({ page }) => {

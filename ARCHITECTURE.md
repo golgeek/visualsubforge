@@ -106,7 +106,7 @@ before editing the document. After exit, clipboard contents survive only if
 another owner, such as a clipboard manager, takes over. Exit closes the request channel
 and joins the worker outside both the clipboard and document locks.
 
-The frontend routes list and waveform shortcuts, native Edit role events, context menus and registry actions to CueClipboard. It settles the protected draft, captures the document revision, generation, media session and cursor, then rechecks them before dispatch. A pointer-opened waveform menu retains its click-time anchor even during an unsettled seek. A keyboard-opened menu passes a null anchor and uses the paused, settled playhead at invocation. DocumentSession adopts the accepted paste snapshot and inserted IDs together through its existing pending-operation guard. An unknown outcome triggers a status read. The frontend never replays the paste.
+The frontend routes list and waveform shortcuts, native Edit role events, context menus and registry actions to CueClipboard. It captures the selected IDs, then flushes the editor through DocumentSession.apply. Only a successful settlement can authorize clipboard IPC. It captures the document revision, generation, media session and cursor, then rechecks them before dispatch. A pointer-opened waveform menu retains its click-time anchor even during an unsettled seek. A keyboard-opened menu passes a null anchor and uses the paused, settled playhead at invocation. DocumentSession adopts the accepted paste snapshot and inserted IDs together through its existing pending-operation guard. An unknown outcome triggers a status read. The frontend never replays the paste.
 
 Linux Edit menu Cut, Copy, Paste and Select All invoke WebKitGTK’s native editing commands through Tauri’s main-thread webview handle. This delivers ordinary editing events on Wayland. These items have no accelerators, so physical shortcuts reach the focused webview directly. macOS and Windows use predefined Edit roles. The focused field owns text editing on all three platforms. A cue-list or waveform copy/paste event triggers the Rust operation.
 
@@ -367,8 +367,11 @@ epochs and picker guards remain in the dialog. Legacy import and project decisio
 share WorkspaceDecision presentation; publication and save/exit continuations
 remain separate. CueMenu retains its captured context and focus lifetime over the shared HideVideo lifecycle.
 
-CueNavigation applies drafts before explicit selection, preserves captured-document
-checks and keeps automatic following separate from seek-producing selection. DOM
+CueNavigation applies drafts before explicit selection. Its boolean outcome confirms
+that selection, framing, range, reveal and transport completed for the target.
+Edit Next/Previous Cue shares that path before focusing the text. Comparison
+navigation extends the range only on success, and ReviewSession.select then
+records the row for the same review key. Automatic following runs separately. DOM
 access is limited to viewport reads, scrolling and focus callbacks. Its operations use Workspace.task; accepted state and undo remain in Rust. Effect-bearing
 owners are constructed during component initialization.
 Named cue-editing, workspace-quality and workspace-menus modules derive the current
@@ -386,7 +389,12 @@ overlapping operations, so an inner completion cannot release the outer busy gat
 
 Session objects live for a component/workspace mount and are disposed explicitly.
 Accepted snapshots use replacement-only `$state.raw`; components do not mutate
-accepted cue objects. Drafts and gesture previews remain separate. A gesture
+accepted cue objects. A status read preserves draft fields and their inline error
+at the same generation and revision unless the caller requests explicit discard.
+Use Their Version settles the cue edit first. If it advances the revision, the
+review session reinspects the package. A changed digest or availability requires
+a renewed choice, and a changed case ends the import. Undo of the replacement
+restores the committed local edit. Drafts and gesture previews remain separate. A gesture
 commits the document version captured when it began, not a newer version that
 happened to arrive before release.
 

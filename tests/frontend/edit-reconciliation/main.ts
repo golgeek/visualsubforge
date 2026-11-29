@@ -239,6 +239,34 @@ async function run() {
     );
     f.session.dispose();
   }
+  {
+    const f = await fixture('success');
+    const gate = f.hold('initial');
+    const automatic = f.session.commitAutomatically(null);
+    await until(() => f.mutations() === 1);
+    const continuation = f.session.apply();
+    // select() is synchronous even while update() excludes other IPC writes.
+    f.session.select(2);
+    f.session.text = 'new target draft';
+    gate.resolve();
+    assert(await automatic, 'Original automatic edit did not commit');
+    assert(
+      (await continuation) === false,
+      'Apply continued on a different draft target',
+    );
+    assert(
+      f.current().cues[0]!.text === 'my draft' &&
+        f.mutations() === 1 &&
+        f.session.selected === 2 &&
+        f.session.text === 'new target draft' &&
+        f.session.dirty,
+      'The waiting continuation lost or submitted the new target draft',
+    );
+    passed(
+      'A changed selection stops Apply after a successful automatic commit',
+    );
+    f.session.dispose();
+  }
   for (const phase of ['initial', 'refresh']) {
     const f = await fixture('stale');
     const gate = f.hold(phase);

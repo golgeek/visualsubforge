@@ -1,3 +1,4 @@
+import { DraftSafetyModel } from './draft-safety-model';
 import { qualitySettingsData } from '../quality-settings-data';
 import { mount, tick, unmount } from 'svelte';
 import App from '../../../src/App.svelte';
@@ -125,7 +126,7 @@ function displayed(expanded: readonly number[], filter: string | null) {
     (c) => c.kind !== 'unchanged' && (!filter || c.kind === filter),
   );
   return blockMode && !expanded.includes(0)
-    ? filtered.filter((c) => c.key !== 'change2' && c.key !== 'change3')
+    ? filtered.filter((c) => c !== rows[1] && c !== rows[2])
     : filtered;
 }
 function reply(): ReviewReply {
@@ -200,6 +201,9 @@ function loaded(path: string) {
     })),
   };
 }
+const safety = new URLSearchParams(location.search).has('draftSafety')
+  ? new DraftSafetyModel(host, () => doc)
+  : null;
 let menuListener = 0;
 const callbacks = new Map<number, (value: unknown) => void>();
 Object.defineProperty(window, 'isTauri', { configurable: true, value: true });
@@ -217,6 +221,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     },
     unregisterCallback() {},
     async invoke(command: string, args: Record<string, unknown>) {
+      if (safety) {
+        const result = await safety.invoke(command, args);
+        if (result !== undefined) return result;
+      }
       switch (command) {
         case 'recent_list':
         case 'recent_capture':
@@ -296,7 +304,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (a.kind === 'edit') {
             doc.revision++;
             doc.dirty = true;
-            doc.cues.find((c) => c.id === a.cueId)!.text = a.text;
+            Object.assign(
+              doc.cues.find((c) => c.id === a.cueId)!,
+              {
+                text: a.text,
+                startMs: a.startMs,
+                endMs: a.endMs,
+              },
+            );
           }
           if (a.kind === 'undo') {
             if (previousCues) {
@@ -314,10 +329,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return {
               ...reply(),
               inspection: {
-                case: importCase,
-                digest: 'fixture',
+                case: safety?.inspectionCase ?? importCase,
+                digest: safety?.digest ?? 'fixture',
                 ...(mixedPackage && { useTheirsDisabledReason: importReason }),
-                exportedBy: 'Sam',
+                exportedBy: safety?.digest === 'updated' ? 'Morgan' : 'Sam',
                 exportedAtMs: 21,
               },
             };
@@ -427,12 +442,25 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             starts++;
             const captured = reply();
             if (held) await held;
+            if (
+              new URLSearchParams(location.search).get('mode') === 'heldPage' &&
+              a.key.revision === 1 &&
+              !rows.some((row) => row.kind === 'added')
+            ) {
+              host.dataset.waitingPage = 'true';
+              await new Promise<void>((resolve) =>
+                host.addEventListener('fixture-release-page', () => resolve(), {
+                  once: true,
+                }),
+              );
+              rows.push({ ...change(1), kind: 'added', original: [] });
+            }
             const filtered = displayed(a.expanded ?? [], a.filter);
             return {
               ...captured,
               presentation: a.presentation ? presentation() : undefined,
               blocks:
-                blockMode && a.offset === 0 && filtered[0]?.key === 'change1'
+                blockMode && a.offset === 0 && filtered[0] === rows[0]
                   ? [blockRow]
                   : [],
               rows: filtered.slice(a.offset, a.offset + a.limit),
@@ -1334,4 +1362,49 @@ async function run() {
     await unmount(app);
   }
 }
-void run();
+if (safety) {
+  loaded('/working.srt');
+  doc.cues = doc.cues.slice(0, 8);
+  doc.cues[4]!.text = 'Local reference';
+  doc.review = { path: '/original.srt', dirty: false, epoch: ++epoch, options };
+  media = {
+    ...media,
+    session: 1,
+    loaded: true,
+    paused: true,
+    positionSeconds: 0,
+    durationSeconds: 30,
+    nominalFrameRate: 25,
+  };
+  blockMode = true;
+  blockRow.firstCue = 3;
+  blockRow.lastCue = 5;
+  rows = [
+    change(3),
+    change(4),
+    change(5),
+    {
+      ...change(6),
+      kind: 'split',
+      revised: [cue(6, 'Part A'), cue(7, 'Part B')],
+    },
+    {
+      ...change(8),
+      kind: 'merged',
+      original: [cue(7, 'Part A'), cue(8, 'Part B')],
+    },
+  ];
+  importCase = 'different';
+  host.addEventListener('fixture-change-review', () => {
+    doc.review = { ...doc.review!, epoch: ++epoch };
+  });
+  host.addEventListener('fixture-change-media', () => {
+    media = { ...media, session: media.session + 1, positionSeconds: 24 };
+  });
+  host.addEventListener('fixture-command', (e) =>
+    callbacks.get(menuListener)!({
+      payload: (e as CustomEvent<string>).detail,
+    }),
+  );
+  mount(App, { target: host });
+} else void run();

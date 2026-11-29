@@ -51,7 +51,7 @@
     onclose: () => void;
     onpreview: (value: TimingPreview | null) => void;
     onaccepted: () => void;
-    onnavigate: (id: string) => Promise<void>;
+    onnavigate: (id: string) => Promise<boolean>;
   } = $props();
   let panel: HTMLElement;
   let focusRequest: AbortController | undefined;
@@ -73,10 +73,10 @@
     const options = { capture: true, signal: request.signal };
     document.addEventListener('pointerdown', stop, options);
     document.addEventListener('keydown', stop, options);
-    await onnavigate(id);
+    const selected = await onnavigate(id);
     await tick();
     if (request.signal.aborted) return;
-    if (subtitles.dirty) {
+    if (!selected || subtitles.dirty) {
       stop();
       return;
     }
