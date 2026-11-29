@@ -559,6 +559,12 @@ impl Media {
                                     paused: true,
                                     ..Default::default()
                                 };
+                                if player
+                                    .as_ref()
+                                    .is_some_and(|engine| engine.renderer_error().is_some())
+                                {
+                                    player = None;
+                                }
                                 if let Some(engine) = &mut player
                                     && let Err(error) = engine.unload()
                                 {
@@ -616,6 +622,12 @@ impl Media {
                                     paused: true,
                                     ..Default::default()
                                 };
+                                if player
+                                    .as_ref()
+                                    .is_some_and(|engine| engine.renderer_error().is_some())
+                                {
+                                    player = None;
+                                }
                                 if let Some(engine) = &mut player
                                     && let Err(error) = engine.unload()
                                 {

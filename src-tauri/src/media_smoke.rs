@@ -111,6 +111,30 @@ fn video_ready(status: &Status) -> bool {
         }
 }
 fn run(media: &Media, path: &str) -> Result<(), String> {
+    #[cfg(all(target_os = "macos", feature = "macos-angle"))]
+    if std::env::var_os("VSF_RENDER_FAILURE_SMOKE").is_some() {
+        let open = || {
+            media.request(
+                Action::Open {
+                    path: path.into(),
+                    hardware: false,
+                },
+                0,
+            )
+        };
+        let first = open()?;
+        let error = match first.error {
+            Some(error) => error,
+            None => wait(media, |_| false)
+                .err()
+                .ok_or("Expected injected renderer failure")?,
+        };
+        require(error.starts_with("Video renderer stopped:"), &error)?;
+        let next = open()?;
+        wait(media, |s| s.session == next.session && video_ready(s))?;
+        eprintln!("VSF RENDER RECOVERY: PASS (new player presented frames)");
+        return Ok(());
+    }
     // Exercise the XML demuxer alongside the real WebKit runtime. The
     // usual VFR and virtual-audio checks follow in the same GUI process.
     #[cfg(target_os = "linux")]

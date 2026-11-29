@@ -392,7 +392,10 @@ extern "C" void *vsf_player_create(void *rawSurface, int *error) try {
                     frame.result = result;
                     if (result >= 0 && !player->stopping.load()) {
 #ifdef VSF_USE_ANGLE
-                        if (!graphics.present()) {
+                        // The opt-in recovery smoke consumes one failed presentation per process.
+                        static std::atomic<bool> injectFailure{
+                            std::getenv("VSF_MEDIA_SMOKE") && std::getenv("VSF_RENDER_FAILURE_SMOKE")};
+                        if ((!skip && injectFailure.exchange(false)) || !graphics.present()) {
                             frame.presented = frame.reported = trace.now();
                             frame.result = MPV_ERROR_GENERIC;
                             trace.append(frame);
@@ -474,9 +477,12 @@ extern "C" uint64_t vsf_frames(void *raw) { return (*static_cast<PlayerRef *>(ra
 extern "C" void vsf_set_wakeup(void *raw, void (*callback)(void *), void *context) {
     mpv_set_wakeup_callback((*static_cast<PlayerRef *>(raw))->core, callback, context);
 }
+extern "C" int vsf_renderer_error(void *raw) {
+    return (*static_cast<PlayerRef *>(raw))->renderError.load();
+}
 extern "C" int vsf_event_error(void *raw, int *file_transition, int *more = nullptr) {
     auto player = *static_cast<PlayerRef *>(raw);
-    return vsf_mpv::poll_events((*static_cast<PlayerRef *>(raw))->core, player->renderError.exchange(0),
+    return vsf_mpv::poll_events((*static_cast<PlayerRef *>(raw))->core, 0,
                                 std::getenv("VSF_MEDIA_SMOKE") != nullptr, file_transition, &player->fontDiagnostics, more);
 }
 extern "C" const char *vsf_font_diagnostics(void *raw) {

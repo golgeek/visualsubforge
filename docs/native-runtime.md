@@ -327,3 +327,5 @@ and the [native contract](native-runtime.md).
 | Pinned mpv variants | Fresh render/baseline/candidate builds passed 37/39/39 upstream tests, without skips. Dependencies were recorded, not hermetically locked. |
 | Selected Mac application | Fresh Cargo target and bundle built; native-feature Clippy passed. Existing ANGLE libraries plus restored pinned headers were used. M3 Max visible video, GPU command smoke, expected loaded-library identities and normal quit passed; no fresh ANGLE library build or acoustic acceptance. |
 | Native compiler checks | Mac ANGLE, Windows 11 ARM64 MSVC and Ubuntu 26.04 ARM64 C++ checks passed with pinned mpv headers; Linux Rust native-boundary check also passed. These are compiler checks, not new Windows/Linux playback evidence or x64 CI execution. |
+
+On macOS a failed render or ANGLE presentation terminates the render thread. Open discards that player and constructs another on the worker. To exercise recovery in an ANGLE build, set `VSF_RENDER_FAILURE_SMOKE=1` and `VSF_MEDIA_SMOKE` to a valid movie path. The smoke injects one presentation failure, reopens the movie and checks the replacement frame counter.

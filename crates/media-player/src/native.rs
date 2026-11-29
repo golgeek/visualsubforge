@@ -37,6 +37,8 @@ unsafe extern "C" {
         callback: Option<extern "C" fn(*mut c_void)>,
         context: *mut c_void,
     );
+    #[cfg(target_os = "macos")]
+    fn vsf_renderer_error(player: *mut c_void) -> c_int;
     fn vsf_event_error(player: *mut c_void, file_transition: *mut c_int, more: *mut c_int)
     -> c_int;
     fn vsf_font_diagnostics(player: *mut c_void) -> *const c_char;
@@ -273,6 +275,19 @@ impl Player {
         // SAFETY: native counter is atomic; handle is live.
         unsafe { vsf_frames(self.raw) }
     }
+    /// A terminated renderer can only be restarted by constructing a new player.
+    pub fn renderer_error(&self) -> Option<String> {
+        #[cfg(target_os = "macos")]
+        {
+            // SAFETY: the handle is live, and this reads the render thread's atomic terminal code.
+            let code = unsafe { vsf_renderer_error(self.raw) };
+            (code < 0).then(|| format!("Video renderer stopped: {}", error(code)))
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            None
+        }
+    }
     pub fn event_error(&mut self) -> Option<String> {
         let mut transition = 0;
         // SAFETY: only control owner polls this core's event queue.
@@ -286,7 +301,8 @@ impl Player {
         if transition != 0 {
             self.file_loaded = transition > 0;
         }
-        (code < 0).then(|| error(code))
+        self.renderer_error()
+            .or_else(|| (code < 0).then(|| error(code)))
     }
     /// Bounded notices observed in this media session, including earlier cues.
     /// Cleared by successful unload; absence is not proof of complete font coverage.
