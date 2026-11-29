@@ -10,6 +10,10 @@ import { timelineCases } from './timeline.svelte';
 import { modalCases } from './modals';
 import { defaultTiming } from '../../../src/lib/timing/magnetic-timing';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
+import { openMediaPath } from '../../../src/lib/media/media-actions';
+import { Workspace } from '../../../src/lib/workspace/workspace.svelte';
+import { WorkspaceScenes } from '../../../src/lib/timeline/workspace-scenes.svelte';
+import { WorkspacePreferences } from '../../../src/lib/settings/workspace-preferences.svelte';
 import { MediaSession } from '../../../src/lib/media/media-session.svelte';
 import { ProjectWorkflow } from '../../../src/lib/project/project-workflow.svelte';
 import {
@@ -569,6 +573,73 @@ async function projectFixture(hold: string | null = null) {
   };
 }
 async function projectCases() {
+  for (const keepProject of [true, false]) {
+    const f = await projectFixture();
+    await f.workflow.open();
+    const media = new MediaSession(
+      () => {},
+      async (action) =>
+        action.kind === 'open'
+          ? {
+              ...status(2),
+              loaded: false,
+              openFailure: 'cleared',
+              error: 'Decoder refused media',
+            }
+          : status(1),
+    );
+    await media.poll();
+    media.path = '/one.mkv';
+    const scenes = new WorkspaceScenes();
+    scenes.restore(1, 1);
+    const preferences = new WorkspacePreferences();
+    preferences.setSnapping(!defaultTiming.enabled);
+    const timeline = {
+      range: [1, 2] as [number, number] | null,
+      get hasRange() {
+        return !!this.range;
+      },
+      reset() {
+        this.range = null;
+      },
+      invalidateTrack() {},
+    };
+    await rejects(
+      openMediaPath(
+        {
+          workspace: new Workspace(),
+          projects: f.workflow,
+          gestures: { cancelHeld() {} },
+          media,
+          scenes,
+          preferences,
+          timeline,
+        },
+        keepProject ? '/one.mkv' : '/other.mkv',
+        keepProject,
+      ),
+      'Decoder refusal should reach the caller',
+    );
+    assert(
+      !media.status.loaded &&
+        !media.path &&
+        !timeline.range &&
+        scenes.restoredScenes === null &&
+        preferences.timingSettings.enabled === defaultTiming.enabled,
+      'A cleared media outcome must retire the timeline, restored scenes and timing',
+    );
+    assert(
+      f.workflow.path === (keepProject ? '/one.vsfproject' : null),
+      'Wrong project attachment after decoder refusal',
+    );
+    media.dispose();
+    f.dispose();
+    passed(
+      keepProject
+        ? 'reopening project media preserves its attachment on decoder refusal'
+        : 'replacing media detaches the project on decoder refusal',
+    );
+  }
   const normal = await projectFixture();
   await normal.workflow.open();
   assert(

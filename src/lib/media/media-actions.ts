@@ -19,8 +19,11 @@ interface Owners {
   workspace: Workspace;
   media: MediaSession;
   projects: ProjectWorkflow;
-  gestures: TimingGesture;
-  timeline: TimelineView;
+  gestures: Pick<TimingGesture, 'cancelHeld'>;
+  timeline: Pick<
+    TimelineView,
+    'reset' | 'invalidateTrack' | 'range' | 'hasRange'
+  >;
   preferences: WorkspacePreferences;
   scenes: WorkspaceScenes;
 }
@@ -170,7 +173,7 @@ export async function openMediaPath(
       timeline.reset();
       scenes.clearRestored();
       preferences.resetTiming();
-      await projects.detach();
+      if (!keepProject) await projects.detach();
     }
     throw error;
   }
