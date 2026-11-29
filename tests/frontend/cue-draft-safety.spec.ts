@@ -50,15 +50,15 @@ async function setup(page: Page, mode: string, layout = false) {
     page.getByRole('button', { name: 'Select Split change' }),
   ).toBeVisible();
 }
-async function draft(page: Page, invalid: boolean) {
+async function draft(page: Page, time?: string) {
   // Update both fields as one typing burst. Keep the subsequent action distinct
   // from an incidental focus-out commit when testing its own settlement.
   await editor(page).fill('Local draft');
-  if (invalid)
-    await start(page).evaluate((field: HTMLInputElement) => {
-      field.value = '00:00:29.000';
+  if (time)
+    await start(page).evaluate((field: HTMLInputElement, value) => {
+      field.value = value;
       field.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    }, time);
 }
 async function act(page: Page, action: Action) {
   switch (action) {
@@ -105,14 +105,14 @@ async function act(page: Page, action: Action) {
 }
 
 for (const action of actions) {
-  for (const mode of ['rejected', 'false', 'stale'] as const) {
+  for (const mode of ['rejected', 'false'] as const) {
     test(`a rejected draft survives ${action} (${mode})`, async ({ page }) => {
       test.skip(
         action === 'Save project layout' && mode !== 'rejected',
         'Layout-only save reads status. There is no commit to resolve false or invalidate while awaiting it.',
       );
       await setup(page, mode, action === 'Save project layout');
-      await draft(page, true);
+      await draft(page, '00:00:29.000');
       if (mode === 'false' || action === 'Save project layout') {
         await command(page, 'apply');
         await expect(page.locator('#cue-commit-error')).toBeVisible();
@@ -120,16 +120,10 @@ for (const action of actions) {
       }
       const before = (await calls(page)).length;
       await act(page, action);
-      if (mode === 'stale') {
-        await expect(host(page)).toHaveAttribute('data-waiting', 'true');
-        await host(page).dispatchEvent('fixture-invalidate');
-      }
       const reason =
-        mode === 'stale'
-          ? 'Review target changed'
-          : mode === 'false'
-            ? 'Could not refresh subtitles; edit retained'
-            : 'Start must precede end';
+        mode === 'false'
+          ? 'Could not refresh subtitles; edit retained'
+          : 'Start must precede end';
       await expect(page.locator('#cue-commit-error')).toContainText(reason);
       await idle(page);
       await expect(editor(page)).toHaveValue('Local draft');
@@ -157,9 +151,87 @@ for (const action of actions) {
     });
   }
 }
+async function changeMedia(page: Page) {
+  await host(page).dispatchEvent('fixture-change-media');
+  // Wait for the real MediaSession poll to publish the new session and cursor.
+  await expect(
+    page.locator('output').filter({ hasText: '00:00:24,000' }),
+  ).toBeVisible();
+}
+
+for (const action of actions) {
+  test(`accepted-stale: ${action} stops after committing the local draft`, async ({
+    page,
+  }) => {
+    test.skip(
+      action === 'Save project layout',
+      'Layout-only save reads status and has no commit to hold.',
+    );
+    await setup(page, 'accepted-stale');
+    await draft(page, '00:00:04.125');
+    const before = (await calls(page)).length;
+    await act(page, action);
+    await expect(host(page)).toHaveAttribute('data-waiting', 'true');
+    await expect(page.locator('main')).toHaveAttribute('aria-busy', 'true');
+
+    switch (action) {
+      case 'Edit Next Cue':
+        // The next cue stays visible, so the changed filter key alone stops it.
+        await page.getByLabel('Filter cues by text or number').fill('r');
+        await expect(row(page, 3)).toBeVisible();
+        break;
+      case 'Select All':
+        // This order contains cue 5 now and cues 2 and 5 after acceptance.
+        await page.getByLabel('Filter cues by text or number').fill('Local');
+        await expect(row(page, 5)).toBeVisible();
+        await expect(row(page, 2)).toHaveCount(0);
+        break;
+      case 'Edit Previous Cue':
+      case 'Copy Cues':
+      case 'Paste Cues':
+      case 'Paste Cues at Cursor':
+        await changeMedia(page);
+        break;
+      case 'Use Their Version':
+        await host(page).dispatchEvent('fixture-change-review');
+        break;
+      // For comparison rows the accepted edit itself supersedes the snapshot.
+    }
+    await host(page).dispatchEvent('fixture-release-edit');
+    await idle(page);
+    await host(page).dispatchEvent('fixture-read-version');
+    await expect(host(page)).toHaveAttribute('data-revision', '1');
+    expect(
+      JSON.parse((await host(page).getAttribute('data-accepted-cue'))!),
+    ).toMatchObject({
+      id: 2,
+      text: 'Local draft',
+      startMs: 4125,
+    });
+    await expect(editor(page)).toHaveValue('Local draft');
+    await expect(start(page)).toHaveValue('00:00:04,125');
+    await expect(page.locator('#cue-commit-error')).toHaveCount(0);
+    await expect(row(page, 2)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-cue-id][aria-pressed=true]')).toHaveCount(
+      1,
+    );
+    await expect(page.locator('article.selected')).toHaveCount(0);
+    expect((await calls(page)).slice(before)).toEqual(
+      action === 'Use Their Version' ? ['inspect 0', 'edit'] : ['edit'],
+    );
+    if (action === 'Use Their Version')
+      await expect(page.locator('footer')).toContainText(
+        'The review changed. Open the package again.',
+      );
+    if (['Copy Cues', 'Paste Cues', 'Paste Cues at Cursor'].includes(action))
+      await expect(page.locator('footer')).toContainText(
+        'The document or media changed.',
+      );
+  });
+}
 test('a still-typing draft survives Save project layout', async ({ page }) => {
   await setup(page, 'typing', true);
-  await draft(page, true);
+  await draft(page, '00:00:29.000');
   const before = (await calls(page)).length;
   await act(page, 'Save project layout');
   const issued = (await calls(page)).slice(before);
@@ -175,7 +247,7 @@ test('Edit Next and Previous focus text and Play the newly edited range', async 
   page,
 }) => {
   await setup(page, 'valid');
-  await draft(page, false);
+  await draft(page);
   for (const [action, id, from, to] of [
     ['Edit Next Cue', 3, 7, 9],
     ['Edit Previous Cue', 2, 4, 6],
@@ -204,7 +276,7 @@ for (const [action, ipc] of [
 ] as const) {
   test(`valid draft commits before ${action}`, async ({ page }) => {
     await setup(page, 'valid');
-    await draft(page, false);
+    await draft(page);
     await act(page, action);
     await expect.poll(() => calls(page)).toContain(ipc + ' 1');
     if (ipc === 'paste_cues') await expect(editor(page)).toHaveValue('Pasted');
@@ -215,7 +287,7 @@ for (const mode of ['valid', 'renew', 'same']) {
     page,
   }) => {
     await setup(page, mode);
-    await draft(page, false);
+    await draft(page);
     await act(page, 'Use Their Version');
     await expect.poll(() => calls(page)).toContain('inspect 1');
     if (mode === 'same') {
@@ -241,11 +313,49 @@ for (const mode of ['valid', 'renew', 'same']) {
   });
 }
 
+test('selecting a visible cue stops when its accepted edit removes it from the current filter', async ({
+  page,
+}) => {
+  await setup(page, 'accepted-stale');
+  await page.getByLabel('Filter cues by text or number').fill('Revised');
+  await expect(row(page, 2)).toBeVisible();
+  await draft(page, '00:00:04.125');
+  const before = (await calls(page)).length;
+  await row(page, 2).dispatchEvent('click');
+  await expect(host(page)).toHaveAttribute('data-waiting', 'true');
+  await host(page).dispatchEvent('fixture-release-edit');
+  await idle(page);
+  await expect(row(page, 2)).toHaveCount(0);
+  await expect(editor(page)).toHaveValue('Local draft');
+  await host(page).dispatchEvent('fixture-read-version');
+  await expect(host(page)).toHaveAttribute('data-revision', '1');
+  expect((await calls(page)).slice(before)).toEqual(['edit']);
+});
+
+test('a media change during the first seek stops a split selection from extending', async ({
+  page,
+}) => {
+  await setup(page, 'valid');
+  await host(page).dispatchEvent('fixture-hold-seek');
+  const before = (await calls(page)).length;
+  await act(page, 'Select Split change');
+  await expect(host(page)).toHaveAttribute('data-waiting-seek', 'true');
+  await host(page).dispatchEvent('fixture-change-media');
+  await host(page).dispatchEvent('fixture-release-seek');
+  await idle(page);
+  await expect(row(page, 6)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-cue-id][aria-pressed=true]')).toHaveCount(1);
+  expect((await calls(page)).slice(before)).toEqual([
+    'range 16,18',
+    JSON.stringify({ kind: 'seek', seconds: 16 }),
+  ]);
+});
+
 test('a successful edit invalidates a comparison row captured at the previous revision', async ({
   page,
 }) => {
   await setup(page, 'heldPage');
-  await draft(page, false);
+  await draft(page);
   const before = (await calls(page)).length;
   await act(page, 'Select Split change');
   await idle(page);

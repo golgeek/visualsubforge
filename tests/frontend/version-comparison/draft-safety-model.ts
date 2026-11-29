@@ -11,6 +11,7 @@ import type {
 export class DraftSafetyModel {
   private calls: string[] = [];
   private failStatus = false;
+  private holdSeek = false;
   private readonly mode = new URLSearchParams(location.search).get('mode');
   digest = 'fixture';
   inspectionCase: 'same' | undefined;
@@ -18,10 +19,14 @@ export class DraftSafetyModel {
   constructor(
     private host: HTMLElement,
     private snapshot: () => DocumentSnapshot,
-    private invalidateReview: () => void,
   ) {
+    host.addEventListener('fixture-hold-seek', () => (this.holdSeek = true));
     host.addEventListener('fixture-read-version', () => {
-      host.dataset.revision = String(this.snapshot().revision);
+      const doc = this.snapshot();
+      host.dataset.revision = String(doc.revision);
+      host.dataset.acceptedCue = JSON.stringify(
+        doc.cues.find((c) => c.id === 2),
+      );
     });
     const record = (method: string) => this.record(method);
     const selectRange = TimelineView.prototype.selectRange;
@@ -48,19 +53,15 @@ export class DraftSafetyModel {
           this.failStatus = true;
           throw { kind: 'outcomeUnknown', message: 'Lost edit reply' };
         }
-        if (this.mode === 'stale') {
+        if (this.mode === 'accepted-stale') {
           this.host.dataset.waiting = 'true';
           await new Promise<void>((resolve) =>
             this.host.addEventListener(
-              'fixture-invalidate',
-              () => {
-                this.invalidateReview();
-                resolve();
-              },
+              'fixture-release-edit',
+              () => resolve(),
               { once: true },
             ),
           );
-          throw { kind: 'staleRevision', message: 'Review target changed' };
         }
         if (action.startMs >= action.endMs)
           throw { kind: 'rejected', message: 'Start must precede end' };
@@ -90,6 +91,15 @@ export class DraftSafetyModel {
         a.kind === 'playSelection'
       )
         this.record(JSON.stringify(a));
+      if (this.holdSeek && a.kind === 'seek') {
+        this.holdSeek = false;
+        this.host.dataset.waitingSeek = 'true';
+        await new Promise<void>((resolve) =>
+          this.host.addEventListener('fixture-release-seek', () => resolve(), {
+            once: true,
+          }),
+        );
+      }
     }
     if (command === 'project_save' || command === 'create_project') {
       this.record(command);

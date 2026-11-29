@@ -202,13 +202,7 @@ function loaded(path: string) {
   };
 }
 const safety = new URLSearchParams(location.search).has('draftSafety')
-  ? new DraftSafetyModel(
-      host,
-      () => doc,
-      () => {
-        doc.review = { ...doc.review!, epoch: ++epoch };
-      },
-    )
+  ? new DraftSafetyModel(host, () => doc)
   : null;
 let menuListener = 0;
 const callbacks = new Map<number, (value: unknown) => void>();
@@ -310,7 +304,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (a.kind === 'edit') {
             doc.revision++;
             doc.dirty = true;
-            doc.cues.find((c) => c.id === a.cueId)!.text = a.text;
+            Object.assign(
+              doc.cues.find((c) => c.id === a.cueId)!,
+              {
+                text: a.text,
+                startMs: a.startMs,
+                endMs: a.endMs,
+              },
+            );
           }
           if (a.kind === 'undo') {
             if (previousCues) {
@@ -1364,6 +1365,7 @@ async function run() {
 if (safety) {
   loaded('/working.srt');
   doc.cues = doc.cues.slice(0, 8);
+  doc.cues[4]!.text = 'Local reference';
   doc.review = { path: '/original.srt', dirty: false, epoch: ++epoch, options };
   media = {
     ...media,
@@ -1393,6 +1395,12 @@ if (safety) {
     },
   ];
   importCase = 'different';
+  host.addEventListener('fixture-change-review', () => {
+    doc.review = { ...doc.review!, epoch: ++epoch };
+  });
+  host.addEventListener('fixture-change-media', () => {
+    media = { ...media, session: media.session + 1, positionSeconds: 24 };
+  });
   host.addEventListener('fixture-command', (e) =>
     callbacks.get(menuListener)!({
       payload: (e as CustomEvent<string>).detail,
