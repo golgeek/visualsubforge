@@ -350,11 +350,18 @@ pub(crate) struct Entry {
     pub revision: Option<u64>,
     pub error: Option<String>,
 }
-// Holding a handle distinguishes same-size replacements even on filesystems with
-// coarse timestamps. Bound the number of open handles retained across polls.
+// Keep the Unix inode alive across polls. Windows replacement needs the read
+// handle closed, so keep the volume, file index and creation time there.
 #[derive(PartialEq, Eq)]
 struct FileVersion {
+    #[cfg(unix)]
     file: same_file::Handle,
+    #[cfg(windows)]
+    volume: u64,
+    #[cfg(windows)]
+    file_index: u64,
+    #[cfg(windows)]
+    created: Option<u64>,
     size: u64,
     modified: SystemTime,
     #[cfg(unix)]
@@ -363,7 +370,16 @@ struct FileVersion {
 impl FileVersion {
     fn of(file: &File) -> std::io::Result<Self> {
         let metadata = file.metadata()?;
+        #[cfg(windows)]
+        let info = winapi_util::file::information(file)?;
         Ok(Self {
+            #[cfg(windows)]
+            volume: info.volume_serial_number(),
+            #[cfg(windows)]
+            file_index: info.file_index(),
+            #[cfg(windows)]
+            created: info.creation_time(),
+            #[cfg(unix)]
             file: same_file::Handle::from_file(file.try_clone()?)?,
             size: metadata.len(),
             modified: metadata.modified()?,
