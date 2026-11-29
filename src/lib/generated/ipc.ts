@@ -1799,20 +1799,22 @@ export type visualsubforge_extraction_ExtractionAction_Deserialize =
       generation?: never;
       id?: never;
       index?: never;
+      listingId?: never;
       revision?: never;
     })
   | ({
       kind: 'start';
-      path: string;
+      listingId: number;
       index: number;
       generation: number;
       revision: number;
       discard: boolean;
-    } & { id?: never })
+    } & { id?: never; path?: never })
   | ({ kind: 'view'; id: number } & {
       discard?: never;
       generation?: never;
       index?: never;
+      listingId?: never;
       path?: never;
       revision?: never;
     })
@@ -1820,6 +1822,7 @@ export type visualsubforge_extraction_ExtractionAction_Deserialize =
       discard?: never;
       generation?: never;
       index?: never;
+      listingId?: never;
       path?: never;
       revision?: never;
     })
@@ -1827,6 +1830,7 @@ export type visualsubforge_extraction_ExtractionAction_Deserialize =
       discard?: never;
       generation?: never;
       index?: never;
+      listingId?: never;
       path?: never;
       revision?: never;
     });
@@ -1837,20 +1841,22 @@ export type visualsubforge_extraction_ExtractionAction_Serialize =
       generation?: never;
       id?: never;
       index?: never;
+      listingId?: never;
       revision?: never;
     })
   | ({
       kind: 'start';
-      path: string;
+      listingId: number;
       index: number;
       generation: number;
       revision: number;
       discard: boolean;
-    } & { id?: never })
+    } & { id?: never; path?: never })
   | ({ kind: 'view'; id: number } & {
       discard?: never;
       generation?: never;
       index?: never;
+      listingId?: never;
       path?: never;
       revision?: never;
     })
@@ -1858,6 +1864,7 @@ export type visualsubforge_extraction_ExtractionAction_Serialize =
       discard?: never;
       generation?: never;
       index?: never;
+      listingId?: never;
       path?: never;
       revision?: never;
     })
@@ -1865,6 +1872,7 @@ export type visualsubforge_extraction_ExtractionAction_Serialize =
       discard?: never;
       generation?: never;
       index?: never;
+      listingId?: never;
       path?: never;
       revision?: never;
     });

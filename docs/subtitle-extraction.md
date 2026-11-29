@@ -97,3 +97,5 @@ npm run test:desktop -- --extraction-performance
 The generated corpus uses original test patterns and an original fixture font.
 Zlib-compressed Matroska subtitle verification additionally requires a generator
 such as mkvmerge; it is not implied by the ordinary uncompressed corpus.
+
+The desktop chooser binds the selected stream to its listing and media identity. If the source changes while the chooser or a confirmation is open, extraction refreshes the listing so you can choose again. The previous document remains open.

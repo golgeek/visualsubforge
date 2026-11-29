@@ -86,7 +86,8 @@ export class ExtractionSession {
     }
   }
   async extract() {
-    if (this.busy || this.selected === null) return;
+    if (this.busy || this.selected === null || !this.view?.listing) return;
+    const listingId = this.view.id;
     const path = this.path,
       index = this.selected;
     // Close chooser before the shared HideVideo decision is presented.
@@ -104,7 +105,7 @@ export class ExtractionSession {
       const reply = await this.job(
         {
           kind: 'start',
-          path,
+          listingId,
           index,
           generation: expected.generation,
           revision: expected.revision,
@@ -140,9 +141,18 @@ export class ExtractionSession {
       if (this.alive) await this.openMedia(path);
     } catch (error) {
       if (this.alive && epoch === this.epoch) {
-        this.error = String(error);
+        const message = String(error);
         if (this.modal.identity !== 'extraction')
-          this.workspace.error = this.error;
+          await this.modal.open('extraction');
+        if (
+          !this.alive ||
+          epoch !== this.epoch ||
+          this.modal.identity !== 'extraction'
+        )
+          return;
+        await this.load(path);
+        if (this.alive && this.path === path && !this.error)
+          this.error = message;
       }
     } finally {
       if (this.alive && epoch === this.epoch) this.busy = false;
