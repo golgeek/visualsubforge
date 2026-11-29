@@ -51,13 +51,18 @@ pub fn read_clipboard(input: &str) -> Result<ClipboardInput> {
                 .map_err(|_| "Too many Comment records")?,
             ..AssTransferLoss::from_source(&script.source)
         };
-        let events = script.document.cues().iter().map(|cue| {
-            let line = script
-                .source
-                .event_line(cue.id())
-                .expect("every freshly parsed Dialogue has an original line");
-            (format!("ASS/SSA line {line}"), cue)
-        });
+        let events = script
+            .document
+            .cues()
+            .iter()
+            .enumerate()
+            .map(|(index, cue)| {
+                let location = script.source.event_line(cue.id()).map_or_else(
+                    || format!("ASS/SSA event {}", index + 1),
+                    |line| format!("ASS/SSA line {line}"),
+                );
+                (location, cue)
+            });
         ass_transfer::map_events(events, loss, LineEnding::Lf)?
     } else {
         ass_transfer::map_events(
