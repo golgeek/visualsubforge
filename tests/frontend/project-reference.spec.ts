@@ -132,3 +132,23 @@ test('Discard on quit after subtitle Save As preserves the project reference', a
     '/other.srt',
   );
 });
+
+test('quitting after Open Without Media leaves the saved project untouched', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/projects/?referenceTrial=skipQuit');
+  await page.getByRole('button', { name: 'Open Without Media' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-exited', 'yes');
+  await expect(page.locator('body')).not.toHaveAttribute(
+    'data-saved-subtitle',
+    /.*/,
+  );
+});
+
+test('an offline media-only project still accepts Save Project', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/projects/?referenceTrial=skipSaveOnly');
+  await page.getByRole('button', { name: 'Open Without Media' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-saved-subtitle', '');
+});

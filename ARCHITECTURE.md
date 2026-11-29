@@ -1165,3 +1165,5 @@ The extraction worker retains the listed path, canonical media identity and stre
 Review adoption aligns incoming cues against the working version. The editor keeps one-to-one local IDs and allocates fresh IDs for other replacements. The format parser binds source records to those IDs before Rust commits cues and source properties to the same history entry.
 
 Project preflight resolves media separately from subtitle and review references. Rust rechecks a confirmed candidate against its inspected identity. The staged projection drops cuts on any strict identity change and retains the original file bytes as the save baseline.
+
+When a project opens without its media, the Rust attachment retains the saved media reference, position and scene results. The workspace restores subtitles and view settings with no media selected. Explicit project saves reuse the retained reference until a confirmed relink supplies a new one.

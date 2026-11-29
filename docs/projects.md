@@ -30,3 +30,5 @@ Media** to restore the rest of the project. Matching size and sampled bytes only
 suggest a candidate. A changed timestamp or sampled identity invalidates the
 saved cuts. Run a new visual scan to replace them. Relinking takes effect in the
 workspace immediately. Save Project writes the new reference to disk.
+
+**Open Without Media** keeps the saved video path, identity, playback position and scene cuts until you confirm a relink. The cuts stay unavailable in the workspace. An explicit project save preserves the reference, even when the video is missing. Quitting immediately after opening without media leaves the project file untouched.

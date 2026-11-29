@@ -45,7 +45,8 @@ let statusPolls = 0;
 let holdSceneCompletion = false;
 let mediaOpening = false;
 let referenceIssue: ProjectReferenceIssue | null = null;
-let testMediaRelink = false;
+let testMediaRelink =
+  referenceTrial === 'skipQuit' || referenceTrial === 'skipSaveOnly';
 const mediaRequests: ProjectMediaChoice[] = [];
 const referenceRequests: (ProjectReferenceOverride | null)[] = [];
 const referenceSummary = {
@@ -234,6 +235,19 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               };
             }
           }
+          if (
+            testMediaRelink &&
+            typeof args.media === 'object' &&
+            args.media?.kind === 'skip'
+          )
+            return {
+              ...structuredClone(project),
+              token: 41,
+              mediaPath: null,
+              mediaIdentity: null,
+              positionSeconds: 0,
+              scenes: null,
+            };
           referenceRequests.push(args.reference ?? null);
           if (
             referenceIssue &&
@@ -589,7 +603,11 @@ async function run() {
     await restoreProject();
   }
   try {
-    if (referenceTrial?.startsWith('recent')) project.subtitlePath = null;
+    if (
+      referenceTrial?.startsWith('recent') ||
+      referenceTrial === 'skipSaveOnly'
+    )
+      project.subtitlePath = null;
     if (referenceTrial === 'closeOnly') {
       project.mediaPath = null;
       project.mediaIdentity = null;
@@ -653,6 +671,14 @@ async function run() {
           break;
         case 'compareFiles':
           menuAction('compareFiles');
+          break;
+        case 'skipSaveOnly':
+          menuAction('saveProject');
+          await until(() => calls.includes('project_save'));
+          break;
+        case 'skipQuit':
+          menuAction('quit');
+          await until(() => calls.includes('finish_exit'));
           break;
         case 'discardQuit':
         case 'save':

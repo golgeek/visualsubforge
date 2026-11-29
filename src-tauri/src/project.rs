@@ -255,7 +255,26 @@ pub struct MediaIssue {
     message: String,
     identity: Option<MediaIdentity>,
 }
+// The attachment retains this reference when its media is deliberately offline.
+#[derive(Clone)]
+struct SkippedMedia {
+    path: String,
+    identity: MediaIdentity,
+    position: f64,
+    scenes: Option<crate::scenes::Saved>,
+}
+impl SkippedMedia {
+    fn take(project: &mut Project) -> Option<Self> {
+        Some(Self {
+            path: project.media_path.take()?,
+            identity: project.media_identity.take()?,
+            position: std::mem::take(&mut project.position_seconds),
+            scenes: project.scenes.take(),
+        })
+    }
+}
 struct Resolved {
+    skipped_media: Option<SkippedMedia>,
     media_issue: Option<MediaIssue>,
     project: Project,
     translation: TranslationContext,
@@ -280,6 +299,11 @@ fn resolve(
         );
     }
     let base = path.parent().ok_or("Project has no parent directory")?;
+    let skipped_media = if matches!(media_choice, Some(MediaChoice::Skip)) {
+        SkippedMedia::take(&mut project)
+    } else {
+        None
+    };
     let media_issue = resolve_media(&mut project, base, media_choice);
     if let Some(subtitle) = &project.subtitle_path {
         let subtitle = absolute(base, subtitle)
@@ -339,6 +363,7 @@ fn resolve(
         translation.protect(Path::new(target))?;
     }
     Ok(Resolved {
+        skipped_media,
         media_issue,
         project,
         translation,
@@ -353,13 +378,6 @@ fn resolve_media(
     choice: Option<&MediaChoice>,
 ) -> Option<MediaIssue> {
     let saved = project.media_path.as_deref()?;
-    if matches!(choice, Some(MediaChoice::Skip)) {
-        project.media_path = None;
-        project.media_identity = None;
-        project.position_seconds = 0.;
-        project.scenes = None;
-        return None;
-    }
     let path = absolute(
         base,
         match choice {
@@ -717,18 +735,27 @@ fn destination(path: &Path) -> Result<PathBuf> {
     }
 }
 fn serialize(path: &Path, project: &Project) -> Result<Vec<u8>> {
+    serialize_for_save(path, project, false)
+}
+fn serialize_for_save(path: &Path, project: &Project, media_offline: bool) -> Result<Vec<u8>> {
     project.validate()?;
-    let base = path.parent().ok_or("Project path has no parent")?;
-    for reference in project
-        .media_path
-        .iter()
-        .chain(project.subtitle_path.iter())
-    {
-        let reference = absolute(base, reference)
-            .canonicalize()
-            .map_err(|e| e.to_string())?;
-        if reference == path {
-            return Err("Project destination must differ from media and subtitle files".into());
+    let base = path.parent().ok_or("Project has no parent")?;
+    for (reference, offline) in [
+        (project.media_path.as_ref(), media_offline),
+        (project.subtitle_path.as_ref(), false),
+    ] {
+        let Some(reference) = reference else { continue };
+        let source = absolute(base, reference);
+        if offline {
+            vsf_application::new_output::protect_source(path, &source)
+                .map_err(|_| "Project destination must differ from its saved media")?;
+        }
+        match source.canonicalize() {
+            Ok(source) if source == path => {
+                return Err("Project destination must differ from media and subtitle files".into());
+            }
+            Err(error) if !offline => return Err(error.to_string()),
+            _ => {}
         }
     }
     if let Some(review) = &project.review {
@@ -990,7 +1017,7 @@ mod tests {
                 .identity
                 .is_none()
         );
-        assert!(resolve_media(&mut project, dir.path(), Some(&MediaChoice::Skip)).is_none());
+        assert!(SkippedMedia::take(&mut project).is_some());
         assert!(project.media_path.is_none());
         assert_eq!(project.subtitle_path, saved.subtitle_path);
     }

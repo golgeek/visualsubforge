@@ -999,6 +999,7 @@
   };
 
   const commands: WorkspaceCommands = new WorkspaceCommands({
+    projectAttached: () => !!projects.path,
     clipboard,
     review,
     preferences,

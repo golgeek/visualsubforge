@@ -440,7 +440,7 @@ export class ProjectWorkflow {
     this.check(operation);
     const session = this.media.status.session;
     const doc = this.document.snapshot;
-    if (!this.media.status.loaded && !doc.loaded) return false;
+    if (!this.path && !this.media.status.loaded && !doc.loaded) return false;
     if (
       saveSubtitles &&
       doc.loaded &&
