@@ -69,7 +69,7 @@
     class="message"
     class:check-error={!!qualityError && !workspace.activity.visible}
     role="status"
-    title={primaryError || qualityError || undefined}
+    title={primaryError || qualityError || workspace.notice || undefined}
     >{workspace.activity.visible
       ? 'Working…'
       : primaryError || qualityError || workspace.notice || 'Ready'}</span

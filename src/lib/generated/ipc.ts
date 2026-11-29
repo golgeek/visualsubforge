@@ -28,7 +28,7 @@ export const commands = {
       { action, generation, revision, textSession },
     ),
   copyCues: (generation: number, revision: number, ids: number[]) =>
-    __TAURI_INVOKE<visualsubforge_document_cue_clipboard_CueTransferSummary>(
+    __TAURI_INVOKE<visualsubforge_document_cue_clipboard_CueTransferSummary_Serialize>(
       'copy_cues',
       { generation, revision, ids },
     ),
@@ -1187,6 +1187,19 @@ export type visualsubforge_preferences_layout_arrangement_Arrangement_Serialize 
     rows: visualsubforge_preferences_layout_arrangement_Row_Serialize[];
   };
 
+export type vsf_application_ass_transfer_AssTransferLoss = {
+  styles: boolean;
+  scriptInfo: boolean;
+  nonzeroWrapStyle: boolean;
+  layers: number;
+  margins: number;
+  actors: number;
+  effects: number;
+  comments: number;
+  emptyEvents: number;
+  bracedComments: number;
+};
+
 export type visualsubforge_project_store_Attachment =
   | visualsubforge_project_store_Attachment_Serialize
   | visualsubforge_project_store_Attachment_Deserialize;
@@ -1575,12 +1588,12 @@ export type visualsubforge_document_cue_clipboard_CuePasteReply =
 export type visualsubforge_document_cue_clipboard_CuePasteReply_Deserialize = {
   document: visualsubforge_document_Snapshot_Deserialize;
   insertedIds: number[];
-} & visualsubforge_document_cue_clipboard_CueTransferSummary;
+} & visualsubforge_document_cue_clipboard_CueTransferSummary_Deserialize;
 
 export type visualsubforge_document_cue_clipboard_CuePasteReply_Serialize = {
   document: visualsubforge_document_Snapshot_Serialize;
   insertedIds: number[];
-} & visualsubforge_document_cue_clipboard_CueTransferSummary;
+} & visualsubforge_document_cue_clipboard_CueTransferSummary_Serialize;
 
 export type visualsubforge_resync_view_CueRow = {
   id: string;
@@ -1606,11 +1619,25 @@ export type vsf_application_comparison_CueSnapshot = {
   reading_speed: vsf_application_quality_metrics_Rate;
 };
 
-export type visualsubforge_document_cue_clipboard_CueTransferSummary = {
-  count: number;
-  startMs: number;
-  endMs: number;
-};
+export type visualsubforge_document_cue_clipboard_CueTransferSummary =
+  | visualsubforge_document_cue_clipboard_CueTransferSummary_Serialize
+  | visualsubforge_document_cue_clipboard_CueTransferSummary_Deserialize;
+
+export type visualsubforge_document_cue_clipboard_CueTransferSummary_Deserialize =
+  {
+    loss: vsf_application_ass_transfer_AssTransferLoss | null;
+    count: number;
+    startMs: number;
+    endMs: number;
+  };
+
+export type visualsubforge_document_cue_clipboard_CueTransferSummary_Serialize =
+  {
+    loss?: vsf_application_ass_transfer_AssTransferLoss | null;
+    count: number;
+    startMs: number;
+    endMs: number;
+  };
 
 export type visualsubforge_document_CueView =
   | visualsubforge_document_CueView_Serialize

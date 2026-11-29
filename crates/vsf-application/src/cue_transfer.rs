@@ -4,6 +4,12 @@ use std::collections::HashSet;
 use subtitle_core::{Cue, CueId, CueReplacement, Document, Edit, Milliseconds};
 use subtitle_formats::srt::{self, LineEnding};
 
+pub(crate) fn is_timing_line(line: &str) -> bool {
+    line.split_once("-->").is_some_and(|(start, end)| {
+        srt::parse_time(start.trim()).is_ok() && srt::parse_time(end.trim()).is_ok()
+    })
+}
+
 /// Clipboard and stdin have no independent file boundaries. Check framing and
 /// transfer budgets before the ordinary parser allocates cues and their text.
 pub fn read_srt_text(input: &str) -> Result<Document> {
@@ -53,10 +59,7 @@ pub fn read_srt_text(input: &str) -> Result<Document> {
                     if text_bytes > MAX_CUE_BYTES {
                         return Err(format!("Line {number}: cue text exceeds 64 KiB"));
                     }
-                    if let Some((start, end)) = line.split_once("-->")
-                        && srt::parse_time(start.trim()).is_ok()
-                        && srt::parse_time(end.trim()).is_ok()
-                    {
+                    if is_timing_line(line) {
                         return Err(format!(
                             "Line {number}: timing line inside cue text. Add a blank separator between cues or pass file paths to the CLI."
                         ));

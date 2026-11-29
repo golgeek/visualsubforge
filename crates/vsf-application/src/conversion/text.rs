@@ -40,11 +40,20 @@ pub(super) fn convert(
         }
         return cue.text().to_owned();
     }
+    ass_to_srt(cue.text(), |code, severity, message, detail| {
+        report.issue(code, severity, message, 1, Some(cue), detail);
+    })
+}
+
+pub(crate) fn ass_to_srt(
+    input: &str,
+    mut issue: impl FnMut(&str, ConversionSeverity, &'static str, &str),
+) -> String {
     // SRT deliberately retains fansub ASS syntax rather than flattening drawings,
     // transforms or karaoke into apparent dialogue. Opt in even for escape-only
     // cues. No split on \\N, which could otherwise create invalid blank SRT lines.
-    let mut text = String::with_capacity(cue.text().len() + 4);
-    let mut rest = cue.text();
+    let mut text = String::with_capacity(input.len() + 4);
+    let mut rest = input;
     let mut comments = false;
     let mut html = false;
     while !rest.is_empty() {
@@ -55,23 +64,19 @@ pub(super) fn convert(
         }
         if rest.starts_with('{') {
             let Some(end) = rest.find('}') else {
-                report.issue(
+                issue(
                     "incomplete_override",
                     ConversionSeverity::Blocked,
                     "An incomplete ASS block cannot be safely reinterpreted as SRT.",
-                    1,
-                    Some(cue),
                     rest,
                 );
-                return cue.text().to_owned();
+                return input.to_owned();
             };
             if rest[1..end].contains('{') {
-                report.issue(
+                issue(
                     "nested_override",
                     ConversionSeverity::Blocked,
                     "Nested ASS braces need manual review before SRT conversion.",
-                    1,
-                    Some(cue),
                     &rest[..=end],
                 );
             }
@@ -100,22 +105,31 @@ pub(super) fn convert(
         }
     }
     if comments {
-        report.issue("ass_comments", ConversionSeverity::Loss,
+        issue(
+            "ass_comments",
+            ConversionSeverity::Loss,
             "Non-rendered braced comments are removed from SRT text; contained overrides are retained.",
-            1, Some(cue), "The original comments remain in the open source document.");
+            "The original comments remain in the open source document.",
+        );
     }
     if html {
-        report.issue("literal_angles", ConversionSeverity::Notice,
+        issue(
+            "literal_angles",
+            ConversionSeverity::Notice,
             "An invisible U+2060 word joiner follows literal '<' characters so SRT players do not reinterpret ASS text as HTML.",
-            1, Some(cue), "Exported text bytes and text-search behavior change.");
+            "Exported text bytes and text-search behavior change.",
+        );
     }
     if text.contains('\\') && !crate::subtitle_text::has_markup(&text) {
         text.insert_str(0, "{\\r}");
     }
     if crate::subtitle_text::has_markup(&text) {
-        report.issue("fansub_srt", ConversionSeverity::Loss,
+        issue(
+            "fansub_srt",
+            ConversionSeverity::Loss,
             "This SRT retains nonstandard ASS/SSA tags and escapes. Players without fansub-tag support may show raw syntax; styles, canvas and attachments are unavailable.",
-            1, Some(cue), "Named resets, positioning, drawings and other style-dependent effects can render differently.");
+            "Named resets, positioning, drawings and other style-dependent effects can render differently.",
+        );
     }
     text
 }

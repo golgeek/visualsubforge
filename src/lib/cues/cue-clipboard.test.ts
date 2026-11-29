@@ -26,20 +26,19 @@ test('clipboard reasons require an SRT document, a selection for copy and an ava
       clipboardReason(action, { loaded: false }, 0, media, false, null)!,
       /Open subtitles/,
     );
-    assert.match(
-      clipboardReason(
-        action,
-        {
-          ...doc,
-          format: { styles: [], scriptInfo: [], timeStepMs: 10, name: 'ass' },
-        },
-        1,
-        media,
-        false,
-        null,
-      )!,
-      /SRT.*ASS/,
+    const reason = clipboardReason(
+      action,
+      {
+        ...doc,
+        format: { styles: [], scriptInfo: [], timeStepMs: 10, name: 'ass' },
+      },
+      1,
+      media,
+      false,
+      null,
     );
+    if (action === 'copyCues') assert.equal(reason, null);
+    else assert.match(reason!, /SRT.*ASS/);
   }
   assert.match(
     clipboardReason('copyCues', doc, 0, media, false, null)!,

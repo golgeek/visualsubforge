@@ -2,6 +2,7 @@
 use crate::Result;
 mod script;
 mod text;
+pub(crate) use text::ass_to_srt;
 
 use serde::{Deserialize, Serialize};
 use subtitle_core::{Cue, Document, Milliseconds};
