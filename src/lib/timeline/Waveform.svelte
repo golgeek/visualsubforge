@@ -8,10 +8,16 @@
     type SnapGuide,
     type TimingSettings,
   } from '../timing/magnetic-timing';
-  import { bufferVisibility, gapMarks, type GapMark } from './timeline-marks';
+  import {
+    bufferVisibility,
+    cutDistances,
+    gapMarks,
+    type GapMark,
+  } from './timeline-marks';
   import {
     hatch,
     drawTimelineMarks,
+    cutMarkerTop,
     drawGuides,
     drawGaps,
   } from './draw-timeline-marks';
@@ -170,39 +176,61 @@
   const readPalette = () =>
     readCanvasPalette(getComputedStyle(document.documentElement));
   let palette = $state.raw<CanvasPalette>(readPalette());
-  // Both cached rasters start with the opaque waveform background. Copy them at
-  // backing-store resolution to preserve the original compositing and text.
+  // Copy at device resolution. The transparent decorations go above the range.
   let cueLayer: HTMLCanvasElement;
+  let decorationLayer: HTMLCanvasElement;
   let markedLayer: HTMLCanvasElement;
   let gapStrip: HTMLCanvasElement;
+  // While a cue edge moves, its warning tags can change independently of the
+  // surrounding hatch bands. Retain that intermediate raster for the edit.
+  let editBands: HTMLCanvasElement | undefined;
+  let bandsDirty = true;
   let gapGeometryDirty = true;
   let lastGaps: readonly GapMark[] | undefined;
   let lastCues: readonly Cue[] | undefined;
   // Quality reconciles its SvelteMap in place. Read visible keys in a tracked
   // derivation and keep the values that produced the last raster.
-  const severities = $derived(cues.map((cue) => issues.get(String(cue.id))));
+  const severities = $derived(
+    issues.size ? cues.map((cue) => issues.get(String(cue.id))) : [],
+  );
   let lastSeverities: typeof severities | undefined;
   let lastSelected: number | null = null;
   let checkCues = true;
   let cuesDirty = true;
+  let decorationsDirty = true;
   let marksDirty = true;
   let animation: number | null = null;
   const x = (t: number) => timeToX(t, start, span, width);
   const plotHeight = $derived(Math.max(20, height - 12));
   const scale = $derived(devicePixelRatio.current || 1);
 
-  function resize(target: HTMLCanvasElement) {
+  // The upper ruler belongs to the cue canvas. Anchor both decoration rasters
+  // at the first marked row on an integer backing pixel.
+  const decorationTop = $derived(Math.floor(cutMarkerTop * scale));
+  function resize(target: HTMLCanvasElement, top = 0) {
     const w = Math.round(width * scale);
-    const h = Math.round(height * scale);
+    const h = Math.max(0, Math.round(height * scale) - top);
     if (target.width !== w) target.width = w;
     if (target.height !== h) target.height = h;
   }
 
-  function drawCues(context: CanvasRenderingContext2D) {
+  function drawCues(
+    context: CanvasRenderingContext2D,
+    repair: [number, number] | null,
+  ) {
     const colors = palette;
     context.fillStyle = colors.background;
     context.fillRect(0, 0, width, height);
+    // Include strokes extending past a cue's time interval. The device-aligned
+    // copy keeps every intersecting cue, label and peak in its paint order.
+    const fromMs = repair
+      ? (start + ((repair[0] / scale - 2) * span) / width) * 1000
+      : -Infinity;
+    const toMs = repair
+      ? (start + ((repair[1] / scale + 2) * span) / width) * 1000
+      : Infinity;
     for (const [index, cue] of cues.entries()) {
+      if (cue.endMs < fromMs || cue.startMs > toMs) continue;
       const left = Math.max(0, x(cue.startMs / 1000));
       const right = Math.min(width, x(cue.endMs / 1000));
       if (right <= left) continue;
@@ -285,9 +313,8 @@
     context.stroke();
   }
 
-  function drawMarks(context: CanvasRenderingContext2D) {
+  function drawRange(context: CanvasRenderingContext2D) {
     const colors = palette;
-    const buffers = bufferVisibility(showBuffers);
     if (displayedRange) {
       context.fillStyle = colors.rangeFill;
       context.fillRect(
@@ -304,6 +331,11 @@
         context.stroke();
       }
     }
+  }
+
+  function drawBands(context: CanvasRenderingContext2D) {
+    const colors = palette;
+    const buffers = bufferVisibility(showBuffers);
     if (buffers.shotBands || buffers.cueBands) {
       const band = (from: number, to: number, color: string) => {
         const left = Math.max(0, x(from));
@@ -334,7 +366,40 @@
             colors.cutBuffer,
           );
     }
-    drawTimelineMarks(context, colors, {
+  }
+
+  function paintBands(context: CanvasRenderingContext2D) {
+    if (editingCueId === null) {
+      if (editBands) {
+        editBands.width = editBands.height = 0;
+        editBands = undefined;
+      }
+      drawBands(context);
+      return;
+    }
+    editBands ??= document.createElement('canvas');
+    const bands = editBands.getContext('2d');
+    if (!bands) {
+      drawBands(context);
+      return;
+    }
+    if (bandsDirty) {
+      resize(editBands, decorationTop);
+      bands.resetTransform();
+      bands.clearRect(0, 0, editBands.width, editBands.height);
+      bands.setTransform(scale, 0, 0, scale, 0, -decorationTop);
+      drawBands(bands);
+      bandsDirty = false;
+    }
+    context.save();
+    context.resetTransform();
+    context.drawImage(editBands, 0, 0);
+    context.restore();
+  }
+
+  function drawDecorations(context: CanvasRenderingContext2D) {
+    paintBands(context);
+    drawTimelineMarks(context, palette, {
       width,
       height,
       start,
@@ -343,19 +408,25 @@
       cues,
       timing: warningTiming ?? timing,
     });
-    paintGapStrip(context);
+    if (canCacheGapStrip()) paintGapStrip(context);
   }
 
   // Reopening and saving can deliver a fresh snapshot with the same visible
   // cues. Compare the fields that actually reach the raster, in paint order.
-  function cuePixelsChanged() {
+  function cuePixelsChanged(repairingPreview: boolean) {
     const old = lastCues;
     const oldSeverities = lastSeverities;
     const oldSelected = lastSelected;
     lastCues = cues;
     lastSeverities = severities;
     lastSelected = selected;
-    if (!old || !oldSeverities || old.length !== cues.length) return true;
+    if (
+      repairingPreview ||
+      !old ||
+      !oldSeverities ||
+      old.length !== cues.length
+    )
+      return true;
     if (
       old === cues &&
       oldSeverities === severities &&
@@ -375,29 +446,80 @@
     });
   }
 
+  // TimelineView replaces the edited cue on each edge preview. Its own gap
+  // bands are excluded, but its cut-distance hatching and tags remain live.
+  function changedPreview(): [Cue, Cue] | null {
+    const old = lastCues;
+    const editing = editingCueId;
+    const next = cues;
+    if (editing === null || !old || old.length !== next.length) return null;
+    let changed: [Cue, Cue] | null = null;
+    for (let i = 0; i < old.length; i++) {
+      const prior = old[i]!;
+      const cue = next[i]!;
+      if (prior === cue) continue;
+      if (prior.id !== editing || cue.id !== editing) return null;
+      changed = [prior, cue];
+    }
+    return changed;
+  }
+
+  function previewWarningsChanged(preview: [Cue, Cue]) {
+    const [prior, next] = preview;
+    const changedEdges: number[] = [];
+    if (prior.startMs !== next.startMs)
+      changedEdges.push(prior.startMs, next.startMs);
+    if (prior.endMs !== next.endMs) changedEdges.push(prior.endMs, next.endMs);
+    return cutDistances(preview, sceneCuts, warningTiming ?? timing).some(
+      (warning) => changedEdges.includes(warning.edgeMs),
+    );
+  }
+
+  function reconcileCues(): [number, number] | null {
+    checkCues = false;
+    let repair: [number, number] | null = null;
+    const preview = lastCues !== cues ? changedPreview() : null;
+    if (lastCues !== cues) {
+      bandsDirty ||= !preview;
+      decorationsDirty ||= !preview || previewWarningsChanged(preview);
+    }
+    if (
+      preview &&
+      !cuesDirty &&
+      selected === lastSelected &&
+      lastSeverities?.length === severities.length &&
+      lastSeverities.every((value, i) => value === severities[i])
+    ) {
+      const [prior, next] = preview;
+      // An end move shifts only the right stroke and label clip (4 px inset).
+      // A start move translates the label, so repaint its whole interval.
+      const left =
+        prior.startMs === next.startMs && prior.text === next.text
+          ? x(Math.min(prior.endMs, next.endMs) / 1000) - 4
+          : x(Math.min(prior.startMs, next.startMs) / 1000);
+      const right = x(Math.max(prior.endMs, next.endMs) / 1000);
+      repair = [
+        Math.max(0, Math.floor((left - 2) * scale)),
+        Math.min(cueLayer.width, Math.ceil((right + 2) * scale)),
+      ];
+    }
+    const changed = cuePixelsChanged(repair !== null);
+    cuesDirty ||= changed;
+    return repair;
+  }
+
   // Gap labels depend only on neighboring times and the warning policy.
   // Keep the opaque bottom strip when a text-only edit replaces every cue.
+  function canCacheGapStrip() {
+    const offset = plotHeight * scale;
+    return (
+      Number.isInteger(offset) &&
+      offset < cueLayer.height &&
+      width * scale >= cueLayer.width
+    );
+  }
   function paintGapStrip(context: CanvasRenderingContext2D) {
     const offset = plotHeight * scale;
-    // A partially covered edge blends with the waveform underneath. Draw
-    // directly there instead of composing independently antialiased layers.
-    if (
-      !Number.isInteger(offset) ||
-      offset >= markedLayer.height ||
-      width * scale < markedLayer.width
-    ) {
-      drawGaps(
-        context,
-        palette,
-        displayedGaps,
-        start,
-        span,
-        width,
-        height,
-        plotHeight,
-      );
-      return;
-    }
     const old = lastGaps;
     if (
       gapGeometryDirty ||
@@ -415,10 +537,10 @@
           })))
     ) {
       gapStrip ??= document.createElement('canvas');
-      if (gapStrip.width !== markedLayer.width)
-        gapStrip.width = markedLayer.width;
-      if (gapStrip.height !== markedLayer.height - offset)
-        gapStrip.height = markedLayer.height - offset;
+      if (gapStrip.width !== decorationLayer.width)
+        gapStrip.width = decorationLayer.width;
+      if (gapStrip.height !== cueLayer.height - offset)
+        gapStrip.height = cueLayer.height - offset;
       const strip = gapStrip.getContext('2d');
       if (!strip) {
         drawGaps(
@@ -455,7 +577,7 @@
     lastGaps = displayedGaps;
     context.save();
     context.resetTransform();
-    context.drawImage(gapStrip, 0, offset);
+    context.drawImage(gapStrip, 0, offset - decorationTop);
     context.restore();
   }
 
@@ -475,21 +597,43 @@
     if (!canvas || width <= 0 || height <= 0) return;
     cueLayer ??= document.createElement('canvas');
     markedLayer ??= document.createElement('canvas');
-    if (checkCues) {
-      const changed = cuePixelsChanged();
-      cuesDirty ||= changed;
-      checkCues = false;
-    }
+    decorationLayer ??= document.createElement('canvas');
+    const repair = checkCues ? reconcileCues() : null;
     if (cuesDirty) {
       resize(cueLayer);
-      const context = cueLayer.getContext('2d');
+      // A clipping path can change the antialiasing of the waveform itself.
+      // Use the composition canvas as scratch and copy finished device pixels.
+      const target = repair ? markedLayer : cueLayer;
+      if (repair) resize(target);
+      const context = target.getContext('2d');
       if (!context) return;
       context.save();
       context.setTransform(scale, 0, 0, scale, 0, 0);
-      context.clearRect(0, 0, cueLayer.width / scale, cueLayer.height / scale);
-      drawCues(context);
+      context.clearRect(0, 0, target.width / scale, target.height / scale);
+      drawCues(context, repair);
       context.restore();
+      if (repair && repair[1] > repair[0]) {
+        const cached = cueLayer.getContext('2d');
+        if (!cached) return;
+        const [left, right] = repair;
+        const w = right - left,
+          h = target.height;
+        cached.clearRect(left, 0, w, h);
+        cached.drawImage(target, left, 0, w, h, left, 0, w, h);
+      }
       cuesDirty = false;
+      marksDirty = true;
+    }
+    if (decorationsDirty) {
+      resize(decorationLayer, decorationTop);
+      const context = decorationLayer.getContext('2d');
+      if (!context) return;
+      context.clearRect(0, 0, decorationLayer.width, decorationLayer.height);
+      context.save();
+      context.setTransform(scale, 0, 0, scale, 0, -decorationTop);
+      if (decorationLayer.height) drawDecorations(context);
+      context.restore();
+      decorationsDirty = false;
       marksDirty = true;
     }
     if (marksDirty) {
@@ -500,8 +644,26 @@
       context.drawImage(cueLayer, 0, 0);
       context.save();
       context.setTransform(scale, 0, 0, scale, 0, 0);
-      drawMarks(context);
+      drawRange(context);
       context.restore();
+      if (decorationLayer.height)
+        context.drawImage(decorationLayer, 0, decorationTop);
+      // Partially covered strip edges must blend with the actual waveform.
+      if (!canCacheGapStrip()) {
+        context.save();
+        context.setTransform(scale, 0, 0, scale, 0, 0);
+        drawGaps(
+          context,
+          palette,
+          displayedGaps,
+          start,
+          span,
+          width,
+          height,
+          plotHeight,
+        );
+        context.restore();
+      }
       marksDirty = false;
     }
     resize(canvas);
@@ -526,6 +688,8 @@
     void height;
     void scale;
     gapGeometryDirty = true;
+    bandsDirty = true;
+    decorationsDirty = true;
     cuesDirty = true;
     scheduleDraw();
   });
@@ -545,9 +709,18 @@
     void showBuffers;
     void editingCueId;
     void timing;
-    void warningTiming;
     void sceneCuts;
+    bandsDirty = true;
+    decorationsDirty = true;
+    scheduleDraw();
+  });
+  $effect(() => {
+    void warningTiming;
     void displayedGaps;
+    decorationsDirty = true;
+    scheduleDraw();
+  });
+  $effect(() => {
     void displayedRange;
     marksDirty = true;
     scheduleDraw();
@@ -576,6 +749,16 @@
       canvas.removeEventListener('wheel', navigate);
       observer.disconnect();
       cancel();
+      for (const surface of [
+        cueLayer,
+        editBands,
+        decorationLayer,
+        markedLayer,
+        gapStrip,
+        canvas,
+      ]) {
+        if (surface) surface.width = surface.height = 0;
+      }
     };
   });
   $effect(() => {

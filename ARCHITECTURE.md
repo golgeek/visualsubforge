@@ -981,14 +981,20 @@ edge transfer. Each index folds the captured cue gaps and scene windows into two
 sorted lists of legal landings. Both ends of a range share its index. Release,
 cancellation or disposal drops the gesture capture; Alt bypasses lookup for that move.
 Waveform coalesces invalidations into one animation frame. A component-local
-canvas retains cue fills, issue stripes, clipped labels, ruler and waveform.
-A second raster adds the range, buffers and timing marks in their original
-paint order. Moving the playhead or guide copies the completed raster at device
-resolution. Equal visible cue snapshots reuse their pixels, and text-only edits
-can reuse the opaque gap strip when its edges fully cover the backing pixels.
-Viewport or scale changes resize the layers. Theme and font changes invalidate
-their pixels. Unmount cancels a queued frame and releases the component’s
-canvases.
+canvas retains the cue fills, issue stripes, clipped labels, ruler and waveform.
+The selected range is painted over it, then a transparent raster supplies cue
+and scene buffers, cut markers, distance warnings and the gap strip. A strip
+whose edges only partially cover backing pixels is painted directly on the
+composition. Range moves reuse decorations. Playhead and guide moves reuse the
+whole composition. The component copies rasters at device resolution.
+
+During an edge preview the moving cue still changes its fill and label. When
+only that cue changes, the cue canvas repaints the affected device-pixel columns
+in original paint order. Neighbor bands exclude that cue and can be reused even
+when its cut warning changes. New cue snapshots, timing policies, visible gaps,
+cuts or gesture state reconcile the affected layers. Viewport, size, scale,
+theme and font changes invalidate their pixels. Unmount cancels the queued frame
+and releases the canvas backing stores.
 The existing gesture owner alone commits cue timing, with its stale-version guards.
 
 `SceneOverview` reads completed visual cuts through existing `scenes_view` calls.
