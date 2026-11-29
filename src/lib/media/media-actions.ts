@@ -1,5 +1,5 @@
 import type { Workspace } from '../workspace/workspace.svelte';
-import type { MediaSession } from './media-session.svelte';
+import { ClearedMediaError, type MediaSession } from './media-session.svelte';
 import type { ProjectWorkflow } from '../project/project-workflow.svelte';
 import type { TimingGesture } from '../timing/timing-gesture.svelte';
 import type { TimelineView } from '../timeline/timeline-view.svelte';
@@ -155,16 +155,26 @@ export async function openMediaPath(
       'Opening media requires a build with native playback enabled.',
     );
   if (!(await projects.protectRuleChanges())) return false;
+  try {
+    if (
+      !(await commandMedia(owners, {
+        kind: 'open',
+        path,
+        hardware: media.hardware,
+      })) ||
+      workspace.disposed
+    )
+      return false;
+  } catch (error) {
+    if (error instanceof ClearedMediaError && !workspace.disposed) {
+      timeline.reset();
+      scenes.clearRestored();
+      preferences.resetTiming();
+      await projects.detach();
+    }
+    throw error;
+  }
   timeline.reset(true);
-  if (
-    !(await commandMedia(owners, {
-      kind: 'open',
-      path,
-      hardware: media.hardware,
-    })) ||
-    workspace.disposed
-  )
-    return false;
   media.path = path;
   if (keepProject) return true;
   await projects.detach();

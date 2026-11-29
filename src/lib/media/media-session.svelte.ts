@@ -33,6 +33,8 @@ function sameStatus(current: MediaStatus, next: MediaStatus) {
 // The native engine owns playback. This owner publishes only current responses
 // and owns the polling/loop lifetimes, chosen path and hardware preference.
 // Native layout and waveform gestures have their own workspace/timeline owners.
+export class ClearedMediaError extends Error {}
+
 export class MediaSession {
   path = $state('');
   hardware = $state(true);
@@ -73,13 +75,23 @@ export class MediaSession {
     const request = ++this.revision;
     this.waiting = true;
     try {
-      if (['open', 'close', 'clearLoop'].includes(action.kind))
-        await this.loop.stop();
+      if (['close', 'clearLoop'].includes(action.kind)) await this.loop.stop();
       else await this.loop.flush();
       if (!this.current(request)) return false;
       const next = await this.send(action, this.value.session);
       if (!this.current(request)) return false;
+      if (next.openFailure === 'superseded') return false;
+      if (next.openFailure === 'previousSurvived')
+        throw new Error(next.error ?? 'Cannot open media');
+      if (action.kind === 'open') {
+        await this.loop.stop();
+        if (!this.current(request)) return false;
+      }
       this.value = next;
+      if (next.openFailure === 'cleared') {
+        this.path = '';
+        throw new ClearedMediaError(next.error ?? 'Cannot load media');
+      }
       if (action.kind === 'loop') this.loop.activate(next.session);
       return true;
     } catch (error) {

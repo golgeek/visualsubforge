@@ -2420,6 +2420,9 @@ export type visualsubforge_language_tools_Notices = {
   sources: string;
 };
 
+export type visualsubforge_media_OpenFailure =
+  'previousSurvived' | 'cleared' | 'superseded';
+
 export type visualsubforge_project_store_Opened =
   | visualsubforge_project_store_Opened_Serialize
   | visualsubforge_project_store_Opened_Deserialize;
@@ -3684,6 +3687,7 @@ export type visualsubforge_media_Status_Deserialize = {
   decoderDrops: number | null;
   outputDrops: number | null;
   error: string | null;
+  openFailure: visualsubforge_media_OpenFailure | null;
   subtitlePreviewError: string | null;
   subtitleFontDiagnostics?: string[];
   previewDocumentGeneration?: number | null;
@@ -3713,6 +3717,7 @@ export type visualsubforge_media_Status_Serialize = {
   decoderDrops: number | null;
   outputDrops: number | null;
   error: string | null;
+  openFailure?: visualsubforge_media_OpenFailure | null;
   subtitlePreviewError: string | null;
   subtitleFontDiagnostics: string[];
   previewDocumentGeneration: number | null;

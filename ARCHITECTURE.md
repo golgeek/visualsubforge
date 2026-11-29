@@ -206,7 +206,8 @@ DOM callbacks. WorkspaceStartup loads initial state, WorkspaceMenus owns the nat
 menu subscription, and NativeVideoLayout owns native layout tracking;
 WorkspaceView owns only panel toggles and their open/close rules. WorkspacePreferences
 owns saved defaults, effective timing and quality invalidation; WorkspaceScenes owns
-scene controls and projections. MediaSession owns the chosen path/hardware policy,
+scene controls and projections. Open Media checks the local file before reserving a replacement session. The blocking command waits for decoder readiness while the control worker services events. A failed replacement closes only its own generation and clears the Rust selection. The frontend retains the previous timeline on preflight failure, clears it on confirmed teardown, and ignores superseded replies.
+MediaSession owns the chosen path/hardware policy,
 and TimelineView owns playback following and waveform interaction state.
 
 ## Start reading the code
