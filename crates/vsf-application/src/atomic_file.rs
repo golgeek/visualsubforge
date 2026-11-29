@@ -10,6 +10,11 @@ pub struct Prepared {
     path: PathBuf,
 }
 impl Prepared {
+    #[cfg(target_os = "macos")]
+    pub(crate) fn temporary_file(&self) -> &fs::File {
+        self.temp.as_file()
+    }
+
     /// Publish complete bytes only if the destination is still absent. The
     /// no-clobber operation, not a prior existence check, arbitrates writers.
     /// Some filesystems can leave the temporary hard link after a crash; neither

@@ -622,6 +622,12 @@ Engine limits are not an OS sandbox. See the [plugin contract](docs/plugin-host.
 
 ## Persistence and recovery
 
+Subtitle Save and Save As copy Finder tags from an existing macOS destination
+to the replacement file. A tag-copy failure produces a warning after a successful
+save. New outputs start without inherited tags. ACLs and other extended
+attributes are outside this policy. Atomic replacement breaks hard-link sharing:
+other names continue to refer to the previous inode.
+
 Format adapters preserve supported source information; application policy owns
 bounded reads and serialization limits. Subtitle, quality, project JSON, media
 identity and timing-preset readers check the path is a regular file before

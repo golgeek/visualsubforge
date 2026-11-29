@@ -12,6 +12,7 @@
     timeline,
     extraction,
     documentGeneration,
+    saveWarning,
     showExtraction = false,
     checkError,
   }: {
@@ -21,6 +22,7 @@
     timeline: TimelineView;
     extraction?: ExtractionSession;
     documentGeneration?: number;
+    saveWarning?: string | null;
     showExtraction?: boolean;
     checkError?: string | null;
   } = $props();
@@ -34,6 +36,7 @@
 </script>
 
 <footer>
+  {#if saveWarning}<span role="status">{saveWarning}</span>{/if}
   <span class="activity-slot" class:visible={workspace.activity.visible}>
     <span class="spinner" aria-hidden="true"></span>
   </span>

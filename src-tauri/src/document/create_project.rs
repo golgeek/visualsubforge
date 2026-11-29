@@ -37,12 +37,14 @@ impl Documents {
                     return Err("Subtitle save requirements changed; reopen Create Project".into());
                 }
                 if needs_companion || loaded.subtitle_dirty() {
-                    loaded.save_subtitles(
+                    let warning = loaded.save_subtitles(
                         revision,
                         targets.companion.as_deref(),
                         needs_companion,
                     )?;
-                    return Ok(loaded.path.clone());
+                    let path = loaded.path.clone();
+                    store.save_warning = warning.map(|warning| (store.generation, warning));
+                    return Ok(path);
                 }
                 Ok(None)
             },
