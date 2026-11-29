@@ -835,6 +835,7 @@
       );
       return;
     }
+    if (!enabled || duration <= 0) return;
     cancel();
     const rect = canvas.getBoundingClientRect();
     const target = menuTarget(playhead, true);
