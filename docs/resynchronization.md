@@ -34,6 +34,8 @@ The timing units are based on the [Aegisub tag reference](https://aegisub.org/do
 
 ## CLI workflow
 
+Choose distinct filenames for the subtitles and JSON report. Resync checks case and Unicode normalization before decoding.
+
 Build without Tauri, a webview, libmpv or Node:
 
 ```sh
