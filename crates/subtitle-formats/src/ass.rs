@@ -59,6 +59,7 @@ struct Line {
 }
 #[derive(Debug, PartialEq, Eq)]
 struct Original {
+    line: usize,
     cue: Cue,
     prefix: String,
     values: Vec<String>,
@@ -329,6 +330,7 @@ pub fn parse(input: &str) -> Result<Parsed> {
                         originals.insert(
                             id,
                             Original {
+                                line: i + 1,
                                 cue: cue.clone(),
                                 prefix: format!("{key}:"),
                                 values: parts,
@@ -378,6 +380,21 @@ pub fn parse(input: &str) -> Result<Parsed> {
 }
 
 impl Source {
+    /// Original file line, when a cue came from a parsed Dialogue record.
+    pub fn event_line(&self, id: CueId) -> Option<usize> {
+        self.0.originals.get(&id).map(|event| event.line)
+    }
+    /// Comment records are preserved by the source and have no editable cue ID.
+    pub fn comment_count(&self) -> usize {
+        self.0.lines[self.0.events_start..self.0.events_end]
+            .iter()
+            .filter(|line| {
+                line.raw
+                    .split_once(':')
+                    .is_some_and(|(kind, _)| kind.trim().eq_ignore_ascii_case("Comment"))
+            })
+            .count()
+    }
     pub fn variant(&self) -> Variant {
         self.0.variant
     }

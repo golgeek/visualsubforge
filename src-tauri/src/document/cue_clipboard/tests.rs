@@ -301,17 +301,17 @@ fn non_srt_sources_get_a_format_specific_refusal_before_read_or_write() {
         let (_root, docs, v) = open(name, source);
         let clip = Fake::text(EARLY);
         let before = state(&docs);
-        let errors = [
-            docs.copy_to(&clip, v.generation, 0, vec![safe(1)], LineEnding::Lf)
+        let e = docs
+            .paste_from(&clip, v.generation, 0, Placement::Original)
+            .err()
+            .unwrap();
+        assert!(matches!(e, CommandError::Rejected { .. }) && e.message().contains(format));
+        if format == "VTT" {
+            let e = docs
+                .copy_to(&clip, v.generation, 0, vec![safe(1)], LineEnding::Lf)
                 .err()
-                .unwrap(),
-            docs.paste_from(&clip, v.generation, 0, Placement::Original)
-                .err()
-                .unwrap(),
-        ];
-        for e in errors {
-            assert!(matches!(e, CommandError::Rejected { .. }));
-            assert!(e.message().contains(format));
+                .unwrap();
+            assert!(matches!(e, CommandError::Rejected { .. }) && e.message().contains(format));
         }
         assert_eq!(state(&docs), before);
         assert_eq!(clip.reads.get(), 0);
@@ -343,4 +343,34 @@ fn union_count_and_prospective_output_size_refuse_before_history_commit() {
         assert!(!l.editor.dirty() && !l.editor.can_undo());
         assert_eq!(l.source().serialize(l.editor.document()).unwrap(), source);
     }
+}
+
+#[test]
+fn ass_copy_validates_every_selected_event_before_writing() {
+    let content = "[Script Info]\nScriptType: v4.00+\n[Events]\nFormat: Layer, Start, End, Style, Text\nDialogue: 0,0:00:01.23,0:00:02.34,Default,hello\nDialogue: 0,0:00:02.34,0:00:03.00,Default,unselected\nDialogue: 0,0:00:03.00,0:00:04.00,Default,00:00:00,000 --> 00:00:01,000\n";
+    let (_root, docs, v) = open("selected.ass", content);
+    let clip = Fake::text(EARLY);
+    let before = state(&docs);
+    let error = docs
+        .copy_to(
+            &clip,
+            v.generation,
+            0,
+            vec![safe(3), safe(1)],
+            LineEnding::Lf,
+        )
+        .err()
+        .unwrap();
+    assert!(error.message().starts_with("Cue 3: timing line"));
+    assert_eq!(*clip.text.borrow(), EARLY);
+    let reply = docs
+        .copy_to(&clip, v.generation, 0, vec![safe(1)], LineEnding::Crlf)
+        .unwrap();
+    assert_eq!(reply.count, 1);
+    assert!(reply.loss.unwrap().script_info);
+    assert_eq!(
+        *clip.text.borrow(),
+        "1\r\n00:00:01,230 --> 00:00:02,340\r\nhello\r\n\r\n"
+    );
+    assert_eq!(state(&docs), before);
 }

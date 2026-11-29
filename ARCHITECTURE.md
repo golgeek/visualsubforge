@@ -94,6 +94,8 @@ desktop and CLI callers. It delegates SRT syntax and writing to `subtitle-format
 and performs no clipboard or file IO. The editor allocates identities and owns
 history when a caller applies the replacement plan.
 
+The pure `ass_transfer` module converts selected ASS/SSA events in accepted document order using the Export As text encoder. It validates canonical bytes through the SRT transfer reader and returns typed losses before the desktop writes its clipboard. The desktop captures selected cues and the shared source under the version lock, then converts and writes on the blocking worker.
+
 The desktop clipboard owner lazily starts one thread. That thread alone opens,
 uses and drops the arboard handle, serializing text requests from blocking
 document commands. Copy captures a revision's selected cues under the document

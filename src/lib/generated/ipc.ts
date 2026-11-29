@@ -1187,6 +1187,19 @@ export type visualsubforge_preferences_layout_arrangement_Arrangement_Serialize 
     rows: visualsubforge_preferences_layout_arrangement_Row_Serialize[];
   };
 
+export type vsf_application_ass_transfer_AssTransferLoss = {
+  styles: boolean;
+  scriptInfo: boolean;
+  nonzeroWrapStyle: boolean;
+  layers: number;
+  margins: number;
+  actors: number;
+  effects: number;
+  comments: number;
+  emptyEvents: number;
+  bracedComments: number;
+};
+
 export type visualsubforge_project_store_Attachment =
   | visualsubforge_project_store_Attachment_Serialize
   | visualsubforge_project_store_Attachment_Deserialize;
@@ -1607,6 +1620,7 @@ export type vsf_application_comparison_CueSnapshot = {
 };
 
 export type visualsubforge_document_cue_clipboard_CueTransferSummary = {
+  loss: vsf_application_ass_transfer_AssTransferLoss | null;
   count: number;
   startMs: number;
   endMs: number;

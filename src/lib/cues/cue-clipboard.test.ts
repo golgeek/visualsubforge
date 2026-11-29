@@ -4,6 +4,7 @@ import {
   clipboardActions,
   clipboardReason,
   cursorAnchor,
+  transferLossNotice,
 } from './cue-clipboard.ts';
 import {
   shortcutError,
@@ -26,20 +27,19 @@ test('clipboard reasons require an SRT document, a selection for copy and an ava
       clipboardReason(action, { loaded: false }, 0, media, false, null)!,
       /Open subtitles/,
     );
-    assert.match(
-      clipboardReason(
-        action,
-        {
-          ...doc,
-          format: { styles: [], scriptInfo: [], timeStepMs: 10, name: 'ass' },
-        },
-        1,
-        media,
-        false,
-        null,
-      )!,
-      /SRT.*ASS/,
+    const reason = clipboardReason(
+      action,
+      {
+        ...doc,
+        format: { styles: [], scriptInfo: [], timeStepMs: 10, name: 'ass' },
+      },
+      1,
+      media,
+      false,
+      null,
     );
+    if (action === 'copyCues') assert.equal(reason, null);
+    else assert.match(reason!, /SRT.*ASS/);
   }
   assert.match(
     clipboardReason('copyCues', doc, 0, media, false, null)!,
@@ -113,4 +113,33 @@ test('clipboard shortcuts stay reserved in every preset and cursor paste is bind
       else assert.match(result!, /platform clipboard/);
     }
   }
+});
+
+test('transfer notices group ASS losses, skipped events and the WrapStyle warning', () => {
+  const loss = {
+    styles: true,
+    scriptInfo: true,
+    layers: 1,
+    margins: 2,
+    actors: 1,
+    effects: 3,
+    bracedComments: 1,
+    comments: 0,
+    emptyEvents: 0,
+    nonzeroWrapStyle: false,
+  };
+  const omitted =
+    ' · SRT omits styles, script info, layer/marked (1), margins (2), actor/name (1), effects (3), braced comments (1)';
+  assert.equal(transferLossNotice(null), '');
+  assert.equal(transferLossNotice(loss), omitted);
+  assert.equal(
+    transferLossNotice({
+      ...loss,
+      comments: 2,
+      emptyEvents: 1,
+      nonzeroWrapStyle: true,
+    }),
+    omitted +
+      ' · Skipped Comment records: 2 · Skipped empty events: 1 · Nonzero WrapStyle: soft breaks may render differently',
+  );
 });

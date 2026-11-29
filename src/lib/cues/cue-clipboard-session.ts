@@ -8,6 +8,7 @@ import type { CueNavigation } from './cue-navigation.svelte';
 import {
   clipboardReason,
   cursorAnchor,
+  transferLossNotice,
   type CueClipboardAction,
 } from './cue-clipboard';
 import { formatTime } from '../timeline/timeline';
@@ -110,7 +111,7 @@ export class CueClipboard {
             this.navigation.suspendFollowing();
             await this.navigation.revealSelection();
           }
-          this.workspace.notice = `${action === 'copyCues' ? 'Copied' : 'Pasted'} ${reply.count} ${reply.count === 1 ? 'cue' : 'cues'} · ${formatTime(reply.startMs)} – ${formatTime(reply.endMs)}`;
+          this.workspace.notice = `${action === 'copyCues' ? 'Copied' : 'Pasted'} ${reply.count} ${reply.count === 1 ? 'cue' : 'cues'} · ${formatTime(reply.startMs)} – ${formatTime(reply.endMs)}${transferLossNotice(reply.loss)}`;
         } catch (error) {
           if (
             action === 'copyCues' &&

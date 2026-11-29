@@ -1,4 +1,4 @@
-//! Versioned transfers of accepted SRT cues. The lock protects selection
+//! Versioned transfers of accepted subtitle cues. The lock protects selection
 //! capture or one editor commit. Clipboard IO and transfer parsing run outside it.
 use super::{CommandError, Documents, Loaded, Snapshot, Store};
 use crate::{
@@ -12,7 +12,10 @@ use std::{
 };
 use subtitle_core::{Cue, CueId, Document, Milliseconds};
 use subtitle_formats::{Format, srt::LineEnding};
-use vsf_application::{cue_transfer, subtitle_file};
+use vsf_application::{
+    ass_transfer::{self, AssTransferLoss},
+    cue_transfer, subtitle_file,
+};
 
 type Result<T> = std::result::Result<T, CommandError>;
 fn rejected(reason: impl ToString) -> CommandError {
@@ -46,6 +49,7 @@ pub(crate) enum Placement {
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CueTransferSummary {
+    loss: Option<AssTransferLoss>,
     count: u32,
     start_ms: SafeU64,
     end_ms: SafeU64,
@@ -61,6 +65,7 @@ impl CueTransferSummary {
                 (start.min(c.start()), end.max(c.end()))
             });
         Ok(Self {
+            loss: None,
             count: u32::try_from(cues.len()).map_err(rejected)?,
             start_ms: start.get().try_into().map_err(rejected)?,
             end_ms: end.get().try_into().map_err(rejected)?,
@@ -82,7 +87,7 @@ impl Store {
         let format = loaded.source().format();
         if format != Format::Srt {
             return Err(rejected(format!(
-                "Whole-cue clipboard operations require SRT. This document is {}.",
+                "Pasting cues requires an SRT destination. This document is {}.",
                 format.extension().to_uppercase()
             )));
         }
@@ -104,24 +109,60 @@ impl Documents {
         ending: LineEnding,
     ) -> Result<CueTransferSummary> {
         let mut selected: HashSet<_> = ids.into_iter().map(|id| CueId(id.get())).collect();
-        let cues = {
+        let (cues, ass_source) = {
             let mut store = self.transfer_lock()?;
-            let loaded = store.transfer_document(generation, revision)?;
-            loaded
+            store.check_version(generation, revision)?;
+            let loaded = store.loaded_mut().map_err(rejected)?;
+            let ass = match loaded.source() {
+                subtitle_formats::Source::Ass(source) => Some(source.clone()),
+                subtitle_formats::Source::Srt(_) => None,
+                subtitle_formats::Source::WebVtt(_) => {
+                    return Err(rejected(
+                        "Copy Cues supports SRT, ASS and SSA. This document is WebVTT (VTT).",
+                    ));
+                }
+            };
+            let cues = loaded
                 .editor
                 .document()
                 .cues()
                 .iter()
-                .filter(|c| selected.remove(&c.id()))
-                .cloned()
-                .collect()
+                .enumerate()
+                .filter(|(_, cue)| selected.remove(&cue.id()))
+                .map(|(index, cue)| {
+                    let row = index + 1;
+                    if ass.is_some() && cue.text().len() > vsf_application::text::MAX_CUE_BYTES {
+                        return Err(rejected(format!("Cue {row}: cue text exceeds 64 KiB")));
+                    }
+                    Ok((row, cue.clone()))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            (cues, ass)
         };
         if !selected.is_empty() {
             return Err(rejected("A selected cue no longer exists"));
         }
-        let document = Document::new(cues).map_err(rejected)?;
-        let summary = CueTransferSummary::of(document.cues())?;
-        let text = cue_transfer::write_canonical(&document, ending).map_err(rejected)?;
+        if cues.is_empty() {
+            return Err(rejected("Select at least one cue"));
+        }
+        let (text, summary) = if let Some(source) = ass_source {
+            let transfer = ass_transfer::copy_as_srt(
+                cues.iter().map(|(row, cue)| (*row, cue)),
+                &source,
+                ending,
+            )
+            .map_err(rejected)?;
+            let mut summary = CueTransferSummary::of(transfer.document.cues())?;
+            summary.loss = Some(transfer.loss);
+            (transfer.text, summary)
+        } else {
+            let document =
+                Document::new(cues.into_iter().map(|(_, cue)| cue).collect()).map_err(rejected)?;
+            (
+                cue_transfer::write_canonical(&document, ending).map_err(rejected)?,
+                CueTransferSummary::of(document.cues())?,
+            )
+        };
         clipboard.write(text).map_err(clipboard_error)?;
         Ok(summary)
     }

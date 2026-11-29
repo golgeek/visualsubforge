@@ -1,4 +1,4 @@
-import type { DocumentSnapshot, MediaStatus } from '../client';
+import type { CuePasteReply, DocumentSnapshot, MediaStatus } from '../client';
 export const clipboardActions = [
   'copyCues',
   'pasteCues',
@@ -21,8 +21,12 @@ export function clipboardReason(
 ): string | null {
   if (!doc.loaded) return 'Open subtitles first';
   // Rust omits the format projection for loaded SRT documents.
-  if (doc.format && doc.format.name !== 'srt')
-    return `Whole-cue clipboard operations require SRT (current format: ${doc.format.name.toUpperCase()})`;
+  const format = doc.format?.name ?? 'srt';
+  if (action === 'copyCues') {
+    if (!['srt', 'ass', 'ssa'].includes(format))
+      return `Copy Cues supports SRT, ASS and SSA (current format: ${format.toUpperCase()})`;
+  } else if (format !== 'srt')
+    return `Pasting cues requires SRT (current format: ${format.toUpperCase()})`;
   if (action === 'copyCues' && !selected) return 'Select at least one cue';
   if (action !== 'pasteCuesAtCursor') return null;
   if (clickedMs === null && !media.loaded) return 'Open media first';
@@ -42,4 +46,24 @@ export function cursorAnchor(
   if (positionSeconds === null)
     throw new Error('Wait for the playhead to settle');
   return Math.round(positionSeconds * 1000);
+}
+
+export function transferLossNotice(loss: CuePasteReply['loss']) {
+  if (!loss) return '';
+  const omitted: string[] = [];
+  if (loss.styles) omitted.push('styles');
+  if (loss.scriptInfo) omitted.push('script info');
+  if (loss.layers) omitted.push(`layer/marked (${loss.layers})`);
+  if (loss.margins) omitted.push(`margins (${loss.margins})`);
+  if (loss.actors) omitted.push(`actor/name (${loss.actors})`);
+  if (loss.effects) omitted.push(`effects (${loss.effects})`);
+  if (loss.bracedComments)
+    omitted.push(`braced comments (${loss.bracedComments})`);
+  const notes = [];
+  if (omitted.length) notes.push('SRT omits ' + omitted.join(', '));
+  if (loss.comments) notes.push(`Skipped Comment records: ${loss.comments}`);
+  if (loss.emptyEvents) notes.push(`Skipped empty events: ${loss.emptyEvents}`);
+  if (loss.nonzeroWrapStyle)
+    notes.push('Nonzero WrapStyle: soft breaks may render differently');
+  return notes.map((note) => ' · ' + note).join('');
 }

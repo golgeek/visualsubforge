@@ -113,7 +113,7 @@ export class DraftSafetyModel {
       return { mergeRun: null, mergeAsDialog: null, deleteMany: null };
     if (command === 'copy_cues' || command === 'paste_cues') {
       this.record(command + ' ' + args.revision);
-      const summary = { count: 1, startMs: 1000, endMs: 3000 };
+      const summary = { loss: null, count: 1, startMs: 1000, endMs: 3000 };
       if (command === 'copy_cues') return summary;
       doc.cues.push({ id: 9, startMs: 25000, endMs: 26000, text: 'Pasted' });
       doc.revision++;

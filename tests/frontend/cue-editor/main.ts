@@ -374,7 +374,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           });
           host.dataset.clipboardCalls = String(++clipboardCalls);
           if (command === 'copy_cues')
-            return { count: args.ids!.length, startMs: 1000, endMs: 12000 };
+            return {
+              loss: null,
+              count: args.ids!.length,
+              startMs: 1000,
+              endMs: 12000,
+            };
           const failure = new URLSearchParams(location.search).get(
             'clipboardError',
           );
@@ -413,6 +418,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return {
             document: structuredClone(snapshot),
             insertedIds: added.map((c) => c.id),
+            loss: null,
             count: 2,
             startMs: start,
             endMs: start + 6500,

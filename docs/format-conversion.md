@@ -52,6 +52,10 @@ A changed duration with cue-relative effects or ambiguous markup also blocks it;
 equal endpoint shifts preserve duration and leave tags untouched. This uses the
 same conservative markup analysis as other timing operations.
 
+### ASS/SSA clipboard copy
+
+Copy Cues uses the same fansub SRT text mapping as Export As, with the selected dialogue in document order and the platform clipboard line ending. It skips selected events with empty converted text, keeps drawing-only cues, and refuses an empty result, a complete SRT timing line in dialogue or any result that cannot be read back exactly. The existing clipboard survives a refusal. A successful copy reports discarded fields and nonzero WrapStyle in the footer without opening the file-export review.
+
 ## Bounds and ownership
 
 The existing 16 MiB input/output ceiling applies, with at most 100,000 cues and
