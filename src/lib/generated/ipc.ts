@@ -3167,6 +3167,7 @@ export type visualsubforge_document_review_ReviewReply_Deserialize = {
   document: visualsubforge_document_Snapshot_Deserialize | null;
   working: boolean;
   statistics: vsf_application_comparison_Statistics | null;
+  renderingNotice: string | null;
   rows: vsf_application_comparison_Change[];
   total: number;
   position: number | null;
@@ -3188,6 +3189,7 @@ export type visualsubforge_document_review_ReviewReply_Serialize = {
   document: visualsubforge_document_Snapshot_Serialize | null;
   working: boolean;
   statistics: vsf_application_comparison_Statistics | null;
+  renderingNotice?: string | null;
   rows: vsf_application_comparison_Change[];
   total: number;
   position?: number | null;

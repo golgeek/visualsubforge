@@ -1,0 +1,220 @@
+//! Rendering properties beside the cue diff. Only aligned cues have a counterpart.
+use super::{Comparison, Options, compare};
+use crate::Result;
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, fmt};
+use subtitle_core::Cue;
+use subtitle_formats::{Source, ass, webvtt};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RenderingNotice {
+    Changed { categories: Vec<String> },
+    AcrossFormats,
+}
+
+impl fmt::Display for RenderingNotice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Changed { categories } => {
+                write!(f, "Rendering changed: {}", categories.join(", "))
+            }
+            Self::AcrossFormats => {
+                f.write_str("Rendering properties aren't compared across formats.")
+            }
+        }
+    }
+}
+
+/// Full comparison for callers with parsed source properties.
+pub fn compare_sources(
+    original: &[Cue],
+    original_source: &Source,
+    revised: &[Cue],
+    revised_source: &Source,
+    options: Options,
+    mut checkpoint: impl FnMut() -> Result<()>,
+) -> Result<Comparison> {
+    let mut result = compare(
+        original,
+        original_source.format(),
+        revised,
+        revised_source.format(),
+        options,
+        &mut checkpoint,
+    )?;
+    result.rendering_notice = rendering_notice(
+        original,
+        original_source,
+        revised,
+        revised_source,
+        &result,
+        checkpoint,
+    )?;
+    Ok(result)
+}
+
+pub fn rendering_notice(
+    original: &[Cue],
+    original_source: &Source,
+    revised: &[Cue],
+    revised_source: &Source,
+    comparison: &Comparison,
+    mut checkpoint: impl FnMut() -> Result<()>,
+) -> Result<Option<RenderingNotice>> {
+    checkpoint()?;
+    if original_source.format() != revised_source.format() {
+        return Ok(Some(RenderingNotice::AcrossFormats));
+    }
+    let mut categories = Vec::new();
+    // For splits and merges, compare each part to the single cue. An addition
+    // or removal has no pair, even if its layout differs from nearby cues.
+    let pairs = comparison
+        .changes
+        .iter()
+        .flat_map(|group| {
+            group.original.iter().flat_map(|a| {
+                group
+                    .revised
+                    .iter()
+                    .map(move |b| (a.source_index, b.source_index))
+            })
+        })
+        .map(|(a, b)| {
+            checkpoint()?;
+            original
+                .get(a as usize)
+                .zip(revised.get(b as usize))
+                .ok_or_else(|| "Rendering comparison refers to a missing cue".to_owned())
+        });
+    match (original_source, revised_source) {
+        (Source::Ass(a), Source::Ass(b)) => {
+            if a.styles() != b.styles() && styles(a) != styles(b) {
+                categories.push("style definitions".into());
+            }
+            if SCRIPT_KEYS
+                .iter()
+                .any(|key| script_values(a, key).ne(script_values(b, key)))
+            {
+                categories.push("Script Info".into());
+            }
+            let (mut layer, mut margins, mut effect) = (false, false, false);
+            for pair in pairs {
+                let (a, b) = pair?;
+                layer |= !same_number(a, b, "Layer");
+                margins |= ["MarginL", "MarginR", "MarginV"]
+                    .iter()
+                    .any(|key| !same_number(a, b, key));
+                effect |= field(a, "Effect") != field(b, "Effect");
+            }
+            for (changed, label) in [
+                (layer, "cue layers"),
+                (margins, "cue margins"),
+                (effect, "cue effects"),
+            ] {
+                if changed {
+                    categories.push(label.into());
+                }
+            }
+        }
+        (Source::WebVtt(a), Source::WebVtt(b)) => {
+            for (kind, label) in [
+                (webvtt::BlockKind::Style, "STYLE blocks"),
+                (webvtt::BlockKind::Region, "REGION blocks"),
+            ] {
+                if a.blocks(kind)
+                    .map(block_contents)
+                    .ne(b.blocks(kind).map(block_contents))
+                {
+                    categories.push(label.into());
+                }
+            }
+            for pair in pairs {
+                let (a, b) = pair?;
+                let (a, b) = (webvtt::metadata(a)?.settings, webvtt::metadata(b)?.settings);
+                if a != b && settings(a) != settings(b) {
+                    categories.push("cue layout".into());
+                    break;
+                }
+            }
+        }
+        _ => {}
+    }
+    checkpoint()?;
+    Ok((!categories.is_empty()).then_some(RenderingNotice::Changed { categories }))
+}
+
+const SCRIPT_KEYS: [&str; 7] = [
+    "PlayResX",
+    "PlayResY",
+    "LayoutResX",
+    "LayoutResY",
+    "WrapStyle",
+    "ScaledBorderAndShadow",
+    "YCbCr Matrix",
+];
+
+fn script_values<'a>(source: &'a ass::Source, key: &'a str) -> impl Iterator<Item = &'a str> {
+    source
+        .script_info()
+        .iter()
+        .filter(move |(k, _)| k.eq_ignore_ascii_case(key))
+        .map(|(_, v)| v.as_str())
+}
+
+fn styles(source: &ass::Source) -> BTreeMap<&str, BTreeMap<String, &str>> {
+    source
+        .styles()
+        .iter()
+        .map(|style| {
+            (
+                style.name.as_str(),
+                style
+                    .fields
+                    .iter()
+                    .map(|(name, value)| (name.to_ascii_lowercase(), value.trim()))
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+fn field<'a>(cue: &'a Cue, key: &str) -> &'a str {
+    cue.metadata()
+        .and_then(|m| m.get(key))
+        .unwrap_or_default()
+        .trim()
+}
+
+fn same_number(a: &Cue, b: &Cue, key: &str) -> bool {
+    let (a, b) = (field(a, key), field(b, key));
+    a == b || matches!((a.parse::<i64>(), b.parse::<i64>()), (Ok(x), Ok(y)) if x == y)
+}
+
+fn block_contents(block: &str) -> String {
+    let normalized = block.replace("\r\n", "\n").replace('\r', "\n");
+    normalized
+        .split_once('\n')
+        .map_or("", |(_, body)| body.trim_end_matches('\n'))
+        .to_owned()
+}
+
+fn settings(raw: &str) -> Vec<(&str, &str)> {
+    let mut fields: Vec<_> = raw
+        .split([' ', '\t'])
+        .filter_map(|token| token.split_once(':'))
+        .filter(|(k, _)| {
+            matches!(
+                *k,
+                "line" | "position" | "size" | "align" | "vertical" | "region"
+            )
+        })
+        .collect();
+    // Distinct keys may move freely. Preserve precedence among repeated keys.
+    fields.sort_by_key(|&(key, _)| key);
+    fields
+}
+
+#[cfg(test)]
+mod tests;

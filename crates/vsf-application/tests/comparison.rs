@@ -26,11 +26,11 @@ fn synthetic_fixture_classifications_word_diffs_metrics_and_json_contract() {
             .unwrap()
         };
         let (a, b) = (read("original"), read("revised"));
-        let result = comparison::compare(
+        let result = comparison::compare_sources(
             a.document.cues(),
-            a.source.format(),
+            &a.source,
             b.document.cues(),
-            b.source.format(),
+            &b.source,
             case.options,
             || Ok(()),
         )

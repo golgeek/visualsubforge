@@ -13,6 +13,12 @@ vsf review merge ana.vsfreview sam.vsfreview -o combined.vsfreview
 
 CLI HTML is readable only by default. `--embed-package` opts into including both subtitle files, independently of `--package`. Outputs publish atomically to new paths. Merge requires identical original fingerprints. The highest round supplies the revised file and options, with latest export time breaking ties. Further ties compare the revised SHA-256, exporter, names, serialized options and formats in that order. The CLI reports the selected input. Merge preserves the maximum round.
 
+Package reports show the same rendering notice beside cue statistics as standalone
+comparison reports. A style or layout change can appear with zero cue changes.
+`vsf review show --json` recomputes the notice from both embedded subtitle files.
+Version 1 packages and embedded HTML carry the subtitle bytes and options. They
+need no migration or new field. The notice leaves discussion anchors intact.
+
 ## Version 1 wire format
 
 The media type is `application/vnd.visualsubforge.review+json`. Readers accept a leading UTF-8 BOM in JSON and HTML. Rust timestamps locally accepted discussion events. The UTF-8 JSON uses snake_case keys at every level. The [exact fixture](../crates/vsf-application/tests/fixtures/review-v1.vsfreview) includes a cue thread. Message text is omitted on status events, and the first occurrence of a change omits its occurrence field. Unknown fields or versions are rejected.

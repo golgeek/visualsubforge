@@ -247,6 +247,8 @@ pub struct ReviewReply {
     document: Option<Snapshot>,
     working: bool,
     statistics: Option<engine::Statistics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rendering_notice: Option<String>,
     rows: Vec<engine::Change>,
     total: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -266,7 +268,7 @@ struct BlockRow {
 }
 enum ComparisonInput {
     Retained(engine::Comparison),
-    Cues(Vec<subtitle_core::Cue>),
+    Cues(Vec<subtitle_core::Cue>, subtitle_formats::Source),
 }
 struct Job {
     key: ReviewKey,
@@ -457,6 +459,7 @@ impl Store {
             document,
             working: false,
             statistics: None,
+            rendering_notice: None,
             rows: Vec::new(),
             total: 0,
             position: None,
@@ -474,6 +477,8 @@ impl Store {
             if job.key == key {
                 reply.error = job.error.clone();
                 if let (Some(result), Some(index)) = (&job.result, &job.threads) {
+                    reply.rendering_notice =
+                        result.rendering_notice.as_ref().map(ToString::to_string);
                     reply.statistics = Some(result.statistics.clone());
                     let discussion = &self
                         .loaded
@@ -871,7 +876,10 @@ impl Documents {
                         .clone();
                     let input = match retained {
                         Some(c) => ComparisonInput::Retained(c),
-                        None => ComparisonInput::Cues(loaded.editor.document().cues().to_vec()),
+                        None => ComparisonInput::Cues(
+                            loaded.editor.document().cues().to_vec(),
+                            loaded.source().clone(),
+                        ),
                     };
                     let format = loaded.source().format();
                     let options = loaded.review.options.clone();
@@ -894,11 +902,11 @@ impl Documents {
                             };
                             let c = match input {
                                 ComparisonInput::Retained(c) => c,
-                                ComparisonInput::Cues(cues) => engine::compare(
+                                ComparisonInput::Cues(cues, source) => engine::compare_sources(
                                     original.cues(),
-                                    original.format(),
+                                    original.source(),
                                     &cues,
-                                    format,
+                                    &source,
                                     options,
                                     checkpoint,
                                 )?,

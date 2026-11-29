@@ -852,7 +852,7 @@ fn report_counts_cue_duration_bands_and_omits_empty_controls() {
         )
     };
     let empty = draw(&[], &[]);
-    assert!(empty.contains("No differences"));
+    assert!(empty.contains("No cue changes"));
     assert!(!empty.contains("<svg") && !empty.contains("<nav"));
     let page = draw(
         &[cue(1, 0, 1000, "one")],

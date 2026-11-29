@@ -165,7 +165,14 @@ pub fn html(c: &Comparison, opts: &ReportOptions<'_>, extra: &ExtraSections) -> 
     }
     out.push_str("</dl>");
     if s.changes == 0 {
-        out.push_str("<section class=\"card empty\"><h2>No differences</h2>The two files have the same cues, text and timing with these options.</section>");
+        out.push_str("<section class=\"card empty\"><h2>No cue changes</h2></section>");
+    }
+    if let Some(notice) = &c.rendering_notice {
+        let _ = write!(
+            out,
+            "<p class=\"card\">{}</p>",
+            escape_html(&notice.to_string())
+        );
     }
     // Preserve all visible discussion, including comments on unchanged cues.
     if s.changes > 0 || extra.total > 0 {

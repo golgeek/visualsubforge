@@ -36,11 +36,11 @@ pub fn run(args: Review, cancel: &Cancellation) -> Result<u8> {
                 p.original.parsed().map_err(|e| (2, e))?,
                 p.revised.parsed().map_err(|e| (2, e))?,
             );
-            let c = comparison::compare(
+            let c = comparison::compare_sources(
                 a.document.cues(),
-                a.source.format(),
+                &a.source,
                 b.document.cues(),
-                b.source.format(),
+                &b.source,
                 p.options,
                 || {
                     if cancel.is_cancelled() {
@@ -57,7 +57,13 @@ pub fn run(args: Review, cancel: &Cancellation) -> Result<u8> {
                 .map(|t| serde_json::json!({"resolved":t.resolved(),"thread":t}))
                 .collect();
             if json {
-                serde_json::to_writer_pretty(&mut out,&serde_json::json!({"round":p.round,"statistics":c.statistics,"threads":threads})).map_err(|e|(5,e.to_string()))?;
+                let summary = serde_json::json!({
+                    "round": p.round,
+                    "statistics": c.statistics,
+                    "rendering_notice": c.rendering_notice,
+                    "threads": threads,
+                });
+                serde_json::to_writer_pretty(&mut out, &summary).map_err(|e| (5, e.to_string()))?;
             } else {
                 let changes = c.statistics.changes;
                 let total = threads.len();
@@ -69,6 +75,9 @@ pub fn run(args: Review, cancel: &Cancellation) -> Result<u8> {
                     if total == 1 { "" } else { "s" },
                 )
                 .map_err(|e| (5, e.to_string()))?;
+                if let Some(notice) = &c.rendering_notice {
+                    writeln!(out, "{notice}").map_err(|e| (5, e.to_string()))?;
+                }
                 for t in threads {
                     writeln!(
                         out,

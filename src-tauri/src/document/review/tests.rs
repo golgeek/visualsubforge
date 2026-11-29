@@ -1333,3 +1333,83 @@ fn package_format_mismatch_prevents_use_theirs_before_mutation() {
         subtitle_formats::Format::Ass
     );
 }
+
+#[test]
+fn rendering_notice_tracks_current_style_properties_and_survives_reanchoring() {
+    use vsf_application::authoring::styles::{StyleFieldValue, StyleOperation};
+    let root = tempfile::tempdir().unwrap();
+    let original = root.path().join("original.ass");
+    let working = root.path().join("working.ass");
+    let source = super::super::ass_tests::ASS;
+    for path in [&original, &working] {
+        fs::write(path, source).unwrap();
+    }
+    let d = Documents::default();
+    action(
+        &d,
+        super::super::Action::Open {
+            path: working.to_string_lossy().into(),
+            discard: false,
+        },
+    );
+    attach(&d, &original);
+    assert!(ready(&d).rendering_notice.is_none());
+
+    let before = snapshot(&d);
+    let id = d
+        .style_start(
+            before.generation,
+            before.revision,
+            StyleOperation::Edit {
+                name: "Title".into(),
+                fields: vec![StyleFieldValue {
+                    name: "Fontsize".into(),
+                    value: "42".into(),
+                }],
+            },
+        )
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while d.style_view(id).unwrap().phase == crate::text_review::Phase::Preparing {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    d.style_accept(id).unwrap();
+    let style_page = ready(&d);
+    assert_eq!(style_page.statistics.unwrap().changes, 0);
+    assert_eq!(
+        style_page.rendering_notice.as_deref(),
+        Some("Rendering changed: style definitions")
+    );
+    assert_eq!(fs::read_to_string(working).unwrap(), source);
+
+    let change =
+        d.0.lock()
+            .unwrap()
+            .comparison(style_page.key)
+            .unwrap()
+            .changes[0]
+            .clone();
+    d.review_action(ReviewAction::Comment {
+        key: style_page.key,
+        author: "Ana".into(),
+        edit: CommentEdit::Post {
+            change_key: change.key,
+            source_index: change.original[0].source_index,
+            text: "Check rendering".into(),
+        },
+    })
+    .unwrap();
+    assert!(
+        d.0.lock()
+            .unwrap()
+            .review
+            .job
+            .as_ref()
+            .unwrap()
+            .needs_reanchor
+    );
+    assert_eq!(ready(&d).rendering_notice, style_page.rendering_notice);
+    action(&d, super::super::Action::Undo);
+    assert!(ready(&d).rendering_notice.is_none());
+}
