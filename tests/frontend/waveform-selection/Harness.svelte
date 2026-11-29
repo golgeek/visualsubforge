@@ -18,6 +18,7 @@
   let complete = $state(false);
   let ranges: [number, number][] = [];
   let seeks: number[] = [];
+  let menuOpens = 0;
   let cues = $state<Cue[]>([]);
   let position = $state<number | null>(null);
   let issues = $state.raw<ReadonlyMap<string, 'violation'>>(new Map());
@@ -53,6 +54,7 @@
     timing = { ...defaultTiming };
     ranges = [];
     seeks = [];
+    menuOpens = 0;
     cues = [];
     selected = null;
     selections = [];
@@ -266,10 +268,20 @@
       await pointer('pointerdown', 180, 1, 2);
       await pointer('pointerup', 180, 1, 2);
       assert(
-        !ranges.length && !seeks.length,
-        'Right-click must not seek or select',
+        !ranges.length &&
+          range?.[0] === 1 &&
+          range?.[1] === 2 &&
+          seeks.length === 1,
+        'Right-click preserves the range and seeks once',
       );
-      results.push('PASS: right-click leaves selection and position unchanged');
+      const secondaryTarget = seeks[0];
+      await pointer('pointerdown', 180);
+      await pointer('pointerup', 180);
+      assert(
+        seeks[1] === secondaryTarget,
+        'Both buttons seek to the same pixel time',
+      );
+      results.push('PASS: right-click seeks and preserves the range');
 
       await reset();
       await pointer('pointerdown', 180);
@@ -373,7 +385,19 @@
       );
       await reset();
       enabled = false;
+      position = 1.5;
       await tick();
+      canvas().focus();
+      const keyboardMenu = new MouseEvent('contextmenu', {
+        cancelable: true,
+        bubbles: true,
+      });
+      canvas().dispatchEvent(keyboardMenu);
+      assert(
+        keyboardMenu.defaultPrevented && menuOpens === 0 && !seeks.length,
+        'A disabled waveform must consume the keyboard menu without opening or seeking',
+      );
+      results.push('PASS: disabled waveform suppresses the keyboard menu');
       await pointer('pointerdown', 180);
       await pointer('pointerup', 360);
       assert(
@@ -677,6 +701,7 @@
             finish: (commit) => edges.push({ id: 5, commit }),
           }
         : undefined}
+      oncontext={() => menuOpens++}
       onselect={(id) => selections.push(id)}
       ongesture={(active) => (activeGesture = active)}
       {range}

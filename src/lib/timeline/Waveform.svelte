@@ -26,8 +26,8 @@
   } from '../ui/canvas-palette';
   import { cueAt, exactRange, edgeAt, waveformCursor } from './waveform-hit';
   import { wheelViewport } from './waveform-navigation';
-  import type { Cue, WaveformView } from '../client';
-  import { clamp, orderedRange, timeToX, xToTime } from './timeline';
+  import { windowPlatform, type Cue, type WaveformView } from '../client';
+  import { clamp, orderedRange, timeToX, pointerTime } from './timeline';
   let {
     view,
     start,
@@ -99,6 +99,7 @@
       y: number,
       cueId: number | null,
       inRange: boolean,
+      clickedMs: number | null,
     ) => void;
     onnavigate?: (view: { start: number; span: number }) => void;
   } = $props();
@@ -610,37 +611,50 @@
     if (previous && canvas.hasPointerCapture(previous.pointer))
       canvas.releasePointerCapture(previous.pointer);
   }
-  function time(
-    e: PointerEvent,
-    mapping: {
-      left: number;
-      start: number;
-      span: number;
-      width: number;
-      duration: number;
-    },
-  ): number {
-    return clamp(
-      xToTime(
-        e.clientX - mapping.left,
-        mapping.start,
-        mapping.span,
-        mapping.width,
-      ),
-      0,
-      mapping.duration,
-    );
+  // null means no press; a guarded-out press yields undefined and has no menu.
+  let secondaryTarget: ReturnType<typeof seekAtPointer> | null = null;
+  function menuTarget(seconds: number | null, hitCues: boolean) {
+    return {
+      cueId:
+        hitCues && seconds !== null
+          ? (cueAt(cues, selected, seconds)?.id ?? null)
+          : null,
+      inRange:
+        seconds !== null &&
+        !!range &&
+        seconds >= range[0] &&
+        seconds <= range[1],
+    };
+  }
+  function seekAtPointer(e: MouseEvent) {
+    cancel();
+    if (!enabled || duration <= 0) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    canvas.focus({ preventScroll: true });
+    const seconds = pointerTime(e.clientX, {
+      left: rect.left,
+      width: rect.width,
+      start,
+      span,
+      duration,
+    });
+    const target = menuTarget(seconds, e.clientY - rect.top >= 20);
+    onseek(seconds);
+    return { ...target, clickedMs: Math.round(seconds * 1000) };
   }
   function begin(e: PointerEvent) {
+    if (!e.isPrimary) return;
+    secondaryTarget = null;
     if (
-      gesture ||
-      edge ||
-      !enabled ||
-      !e.isPrimary ||
-      e.button !== 0 ||
-      duration <= 0
-    )
+      e.button === 2 ||
+      (e.button === 0 && e.ctrlKey && windowPlatform() === 'macos')
+    ) {
+      e.preventDefault();
+      secondaryTarget = seekAtPointer(e);
       return;
+    }
+    if (gesture || edge || !enabled || e.button !== 0 || duration <= 0) return;
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0) return;
     e.preventDefault();
@@ -671,11 +685,11 @@
       cues,
       rangeIndex: hit ? captureRange : () => index,
       distancePx: timing.snapDistancePx,
-      anchor: time(e, mapping),
+      anchor: pointerTime(e.clientX, mapping),
       anchorX: e.clientX,
       cueId:
         e.clientY - rect.top >= 20
-          ? (cueAt(cues, selected, time(e, mapping))?.id ?? null)
+          ? (cueAt(cues, selected, pointerTime(e.clientX, mapping))?.id ?? null)
           : null,
       edge: hit,
       preview: null,
@@ -689,7 +703,7 @@
   ): [number, number] {
     const raw = orderedRange(
       mapping.anchor,
-      time(e, mapping),
+      pointerTime(e.clientX, mapping),
       mapping.duration,
     );
     const tolerance =
@@ -799,7 +813,7 @@
       if (previous.cueId !== null && onselect && !alreadyRanged)
         onselect(previous.cueId);
       else {
-        const seconds = time(e, previous);
+        const seconds = pointerTime(e.clientX, previous);
         if (range && onclearrange && !cueAt(previous.cues, selected, seconds))
           onclearrange(seconds);
         else onseek(seconds);
@@ -807,21 +821,28 @@
     } else onrange(snappedRange(e, previous));
   }
   function contextMenu(e: MouseEvent) {
-    if (!enabled || !oncontext) return;
     e.preventDefault();
+    const press = secondaryTarget;
+    secondaryTarget = null;
+    if (press === undefined) return;
+    if (press) {
+      oncontext?.(
+        e.clientX,
+        e.clientY,
+        press.cueId,
+        press.inRange,
+        press.clickedMs,
+      );
+      return;
+    }
+    if (!enabled || duration <= 0) return;
     cancel();
     const rect = canvas.getBoundingClientRect();
-    const t = xToTime(e.clientX - rect.left, start, span, rect.width);
-    oncontext(
-      e.clientX,
-      e.clientY,
-      e.clientY - rect.top >= 20
-        ? (cueAt(cues, selected, t)?.id ?? null)
-        : null,
-      !!range && t >= range[0] && t <= range[1],
-    );
+    const target = menuTarget(playhead, true);
+    oncontext?.(rect.left, rect.top, target.cueId, target.inRange, null);
   }
   function cancelPointer(e: PointerEvent) {
+    secondaryTarget = null;
     if (edge?.pointer === e.pointerId) finishEdge(false);
     if (gesture?.pointer === e.pointerId) cancel();
   }
@@ -839,6 +860,7 @@
 <canvas
   bind:this={canvas}
   onkeydown={(e) => {
+    secondaryTarget = null;
     if (
       e.key === 'Escape' &&
       enabled &&

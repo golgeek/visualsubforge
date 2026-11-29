@@ -74,6 +74,7 @@
         y: number,
         id: number | null,
         inRange: boolean,
+        clickedMs: number | null,
       ) => Promise<void>;
     };
   } = $props();
@@ -245,8 +246,8 @@
         : timingEdit
           ? [timingEdit.preview.startMs / 1000, timingEdit.preview.endMs / 1000]
           : null}
-      oncontext={(x, y, cueId, inRange) =>
-        void actions.openCueMenu(x, y, cueId, inRange)}
+      oncontext={(x, y, cueId, inRange, clickedMs) =>
+        void actions.openCueMenu(x, y, cueId, inRange, clickedMs)}
       onseek={(t) => void actions.seek(t)}
       onclearrange={(seconds) => {
         gestures.cancelHeld();

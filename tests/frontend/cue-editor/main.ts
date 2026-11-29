@@ -120,7 +120,7 @@ const media = {
   available: true,
   surfaceAboveWebview: true,
   loaded: true,
-  paused: true,
+  paused: !new URLSearchParams(location.search).has('playing'),
   durationSeconds: 20,
   positionSeconds: 2,
   nominalFrameRate: 25,
@@ -314,6 +314,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (action.kind === 'seek') {
             media.positionSeconds = action.seconds;
             host.dataset.lastSeek = String(action.seconds);
+            host.dataset.seekCount = String(
+              Number(host.dataset.seekCount ?? 0) + 1,
+            );
           }
           return structuredClone(media);
         }

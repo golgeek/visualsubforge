@@ -322,8 +322,7 @@ WorkspaceModal, WorkspaceDecision and CueMenu delegate native-video transitions
 to HideVideo. Modal admission failures are reported and modal close restores focus;
 decision admission failures propagate and decisions settle their answer after close.
 A table context menu commits the pending draft, retargets an outside click, and
-captures cue IDs, document generation, revision and media session. Waveform
-targets retain their cue or time range. For a group, CueMenu requests availability
+captures cue IDs, document generation, revision and media session. A waveform secondary press (including macOS Control-click) captures the clicked millisecond, cue and range. It seeks through the primary-click viewport mapping and preserves the range. A keyboard menu uses the current playhead for cue and range targeting and carries a null click time. For a group, CueMenu requests availability
 after committing the draft and checks that the captured revision still holds
 before presenting the menu. Rust trials all three edits on private copies of the
 accepted document, outside the store lock, using full document order and the

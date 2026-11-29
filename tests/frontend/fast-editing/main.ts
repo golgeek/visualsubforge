@@ -324,15 +324,24 @@ async function run() {
     assert(snapshot.cues.length === 3, 'Blur created cue');
     passed('Window blur cancels held timing');
     // The marked interval is the accepted waveform selection, overlapping cues.
-    const bounds = canvas.getBoundingClientRect();
-    canvas.dispatchEvent(
-      new MouseEvent('contextmenu', {
+    function rightClickWaveform(seconds: number) {
+      const bounds = canvas.getBoundingClientRect();
+      const point = {
         bubbles: true,
         cancelable: true,
-        clientX: bounds.left + (bounds.width * 5.5) / 20,
+        button: 2,
+        clientX: bounds.left + (bounds.width * seconds) / 20,
         clientY: bounds.top + 35,
-      }),
-    );
+      };
+      canvas.dispatchEvent(
+        new PointerEvent('pointerdown', { ...point, isPrimary: true }),
+      );
+      canvas.dispatchEvent(new MouseEvent('contextmenu', point));
+      canvas.dispatchEvent(
+        new PointerEvent('pointerup', { ...point, isPrimary: true }),
+      );
+    }
+    rightClickWaveform(5.5);
     await until(() => !!host.querySelector('[role=menu]'));
     assert(
       !!host.textContent?.includes('Create cue from selection'),
@@ -384,15 +393,7 @@ async function run() {
     canvas.focus();
     // Adding result rows above the app changes its position. In Linux WebKit,
     // reusing the earlier rectangle hits the selection band instead of the cue.
-    const cueBounds = canvas.getBoundingClientRect();
-    canvas.dispatchEvent(
-      new MouseEvent('contextmenu', {
-        bubbles: true,
-        cancelable: true,
-        clientX: cueBounds.left + (cueBounds.width * 5.5) / 20,
-        clientY: cueBounds.top + 35,
-      }),
-    );
+    rightClickWaveform(5.5);
     await until(() => !!host.querySelector('[role=menu]'));
     assert(!!button('Edit cue text'), 'Existing cue menu missing');
     key(document.activeElement!, 'ArrowDown');

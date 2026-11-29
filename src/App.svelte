@@ -1175,7 +1175,8 @@
           actions={{
             seek: (time: number) => seekMedia(mediaActions, time),
             selectCue: navigation.selectCue,
-            openCueMenu: (x, y, id, inRange) => cueMenu.open(x, y, id, inRange),
+            openCueMenu: (x, y, id, inRange, clickedMs) =>
+              cueMenu.open(x, y, id, inRange, { clickedMs }),
           }}
         />
       </div>
@@ -1260,7 +1261,7 @@
               listScrolled: navigation.listScrolled,
               columns: () => void workspaceModal.open('columns'),
               openCueMenu: (x, y, id, row) =>
-                cueMenu.open(x, y, id, false, row),
+                cueMenu.open(x, y, id, false, { row }),
               selectCue: navigation.selectCue,
               cueSelectionKey: (event, id) => {
                 workspaceKeydown(event, keys);
