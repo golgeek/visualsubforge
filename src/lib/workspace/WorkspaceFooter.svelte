@@ -69,10 +69,11 @@
     class="message"
     class:check-error={!!qualityError && !workspace.activity.visible}
     role="status"
-    title={primaryError || qualityError || workspace.notice || undefined}
-    >{workspace.activity.visible
-      ? 'Working…'
-      : primaryError || qualityError || workspace.notice || 'Ready'}</span
+    title={primaryError || qualityError || undefined}
+    >{#if workspace.activity.visible}Working…{:else if primaryError || qualityError}{primaryError ||
+        qualityError}{:else if workspace.notice}<span title={workspace.notice}
+        >{workspace.notice}</span
+      >{:else}Ready{/if}</span
   >{#if gestures.edit}<span
       >{gestures.snapHint || 'Timing preview'}
       {formatTime(gestures.edit.preview.startMs)}–{formatTime(
