@@ -100,10 +100,11 @@ document commands. Copy captures a revision's selected cues under the document
 lock, then serializes and writes after releasing it. Paste reads and prepares
 cues off-lock, rechecks generation, revision and source format, then validates
 and commits one editor edit. Its reply identifies the inserted cues in final
-order. IPC carries document operations and their results. On Linux, serving
-the selection requires a live owner. Retention after exit depends on another
-clipboard manager taking ownership. Exit closes the request channel and joins
-the worker outside both the clipboard and document locks.
+order. IPC carries document operations and their results. On Linux, arboard uses
+Wayland data-control or an accessible X11 selection (including XWayland). If neither is available, cue clipboard operations fail
+before editing the document. After exit, clipboard contents survive only if
+another owner, such as a clipboard manager, takes over. Exit closes the request channel
+and joins the worker outside both the clipboard and document locks.
 
 The frontend routes list and waveform shortcuts, native Edit role events, context menus and registry actions to CueClipboard. It settles the protected draft, captures the document revision, generation, media session and cursor, then rechecks them before dispatch. A pointer-opened waveform menu retains its click-time anchor even during an unsettled seek. A keyboard-opened menu passes a null anchor and uses the paused, settled playhead at invocation. DocumentSession adopts the accepted paste snapshot and inserted IDs together through its existing pending-operation guard. An unknown outcome triggers a status read. The frontend never replays the paste.
 

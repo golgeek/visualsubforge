@@ -129,8 +129,12 @@ refused. Exit codes are 0 for success, 2 for invalid arguments, input or limits,
 
 ## Copy and paste whole cues
 
-In an SRT document, select one or more rows and choose **Copy Cues** to put numbered SRT text on the clipboard in document order. Use **Paste Cues** to keep the original times. Paste sorts the destination by start and then end. Exact ties keep existing rows first and pasted rows in clipboard order. Duplicate cues and overlaps survive. Paste selects every inserted row, reveals the first, and is one Undo step.
+In an SRT document, select one or more rows and choose **Copy Cues** to put numbered SRT text on the clipboard in document order. Use **Paste Cues** to keep the original times. Each successful paste sorts the whole destination, including previously unsorted cues, by start and then end. Exact ties keep existing rows first and pasted rows in clipboard order. Duplicate cues and overlaps survive. Paste selects every inserted row, reveals the first, and is one Undo step.
 
 **Paste Cues at Cursor** shifts the group together so the first cue in clipboard order starts at the anchor. A pointer-opened waveform menu uses the point you clicked. A keyboard-opened waveform menu, the cue list, the Cue menu, command discovery and an assigned shortcut use the paused, settled playhead. A shift outside the supported time range is refused.
 
 Use a blank line between cues in pasted text. A complete SRT timing line inside cue text is ambiguous and is rejected. When combining files containing such text, pass separate paths to `vsf combine`. Clipboard input is limited to 16 MiB, cue text to 64 KiB, and the resulting document to 100,000 cues.
+
+Whole-cue clipboard actions are available on macOS, Windows and Linux. On Linux, use a Wayland compositor with data-control support or an accessible X11 clipboard (XWayland also works). Without either, the clipboard operation fails and the document keeps its current state. After VSF quits on Linux, copied text survives only if another clipboard owner or manager takes it over.
+
+VSF exchanges plain SRT text in both directions with VisualSubSync 1.0.2016.1204 on Windows. Both applications anchor cursor paste on the first cue in clipboard order. VisualSubSync trims trailing whitespace from the text it copies. In VSF, a waveform right-click seeks and keeps the selection range. **Paste Cues at Cursor** has no default shortcut.
