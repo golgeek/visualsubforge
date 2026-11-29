@@ -557,6 +557,7 @@ async function projectFixture(
       },
       detachProject: async () => {
         await step('detach');
+        return true;
       },
       restoreScenes: async () => {
         await step('scenes');

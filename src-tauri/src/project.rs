@@ -549,7 +549,7 @@ pub async fn project_abort_restore(
 }
 #[tauri::command]
 #[specta::specta]
-pub async fn project_detach(app: tauri::AppHandle) -> Result<()> {
+pub async fn project_detach(app: tauri::AppHandle) -> Result<bool> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<crate::document::Documents>()
             .detach_quality_project(&app.state::<Projects>())

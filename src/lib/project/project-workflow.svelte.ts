@@ -111,8 +111,9 @@ export class ProjectWorkflow {
   async detach() {
     const operation = ++this.operation;
     if (this.alive) {
-      await this.client.detachProject();
+      const detached = await this.client.detachProject();
       this.check(operation);
+      if (!detached && !this.attachment) return;
       this.attachment = null;
       if (this.document.snapshot.projectRulesDirty)
         await this.document.command({ kind: 'status' });

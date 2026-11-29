@@ -473,7 +473,7 @@ export const commands = {
       'project_attach',
       { token, session, generation, revision, referenceEpoch, reviewEpoch },
     ),
-  projectDetach: () => __TAURI_INVOKE<null>('project_detach'),
+  projectDetach: () => __TAURI_INVOKE<boolean>('project_detach'),
   projectAbortRestore: (
     token: number,
     originalSession: number,

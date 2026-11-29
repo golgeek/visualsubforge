@@ -267,11 +267,11 @@ impl Projects {
         }
         Ok(store.active.as_ref().map(Baseline::attachment))
     }
-    pub fn detach(&self) -> Result<()> {
+    pub fn detach(&self) -> Result<bool> {
         let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
-        store.active = None;
+        let attached = store.active.take().is_some();
         store.pending = None;
-        Ok(())
+        Ok(attached)
     }
     pub fn save(&self, path: &Path, token: Option<u64>, project: &Project) -> Result<Attachment> {
         self.publish(path, token, project, false)

@@ -383,16 +383,21 @@ impl Documents {
             },
         )
     }
-    pub(crate) fn detach_quality_project(&self, projects: &crate::project::Projects) -> Result<()> {
+    pub(crate) fn detach_quality_project(
+        &self,
+        projects: &crate::project::Projects,
+    ) -> Result<bool> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
         let next = store.quality.next_epoch()?;
-        projects.detach()?;
+        if !projects.detach()? && store.quality.project_baseline.is_none() {
+            return Ok(false);
+        }
         store.quality.project_baseline = None;
         store.quality.current = store.quality.defaults.clone();
         store.quality.epoch = next;
         store.quality.effective_epoch = next;
         store.invalidate_checks();
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -407,6 +412,14 @@ mod tests {
         Policy::new(profile, Default::default()).unwrap()
     }
 
+    #[test]
+    fn detaching_an_unattached_workspace_preserves_its_policy_epoch() {
+        let docs = super::Documents::default();
+        let projects = crate::project::Projects::default();
+        let epoch = docs.0.lock().unwrap().quality.epoch;
+        assert!(!docs.detach_quality_project(&projects).unwrap());
+        assert_eq!(docs.0.lock().unwrap().quality.epoch, epoch);
+    }
     #[test]
     fn failed_apply_preserves_policy_epoch_defaults_and_document_history() {
         let docs = Documents::default();

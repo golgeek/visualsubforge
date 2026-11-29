@@ -583,9 +583,7 @@ export function attachProject(
   );
 }
 export const abortProjectRestore = commands.projectAbortRestore;
-export async function detachProject(): Promise<void> {
-  await commands.projectDetach();
-}
+export const detachProject = commands.projectDetach;
 export const createProject = commands.createProject;
 export type CreateProjectOutcome = Awaited<ReturnType<typeof createProject>>;
 export const saveProject = commands.projectSave;
