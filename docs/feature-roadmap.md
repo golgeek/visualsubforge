@@ -5,8 +5,6 @@ goal. [Current status](status.md) remains the authority for shipped behavior and
 validation; a row below is complete only when its implementation and acceptance
 evidence are recorded. Local task records retain detailed work notes.
 
-SRT cue exchange is available in the desktop editor and through the headless combine command. [Cue editing and interchange](cue-editor.md#copy-and-paste-whole-cues)
-
 ## Sequence and acceptance
 
 | Stage | Status | Required outcome and acceptance |
