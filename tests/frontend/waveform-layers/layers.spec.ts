@@ -4,6 +4,36 @@ import type {} from './fixture.svelte';
 for (const dpr of [1, 2]) {
   test.describe('waveform layers at DPR ' + dpr, () => {
     test.use({ deviceScaleFactor: dpr });
+    test('dense fit-to-file edge capture rebuilds decorations once and preserves fresh pixels', async ({
+      page,
+    }, testInfo) => {
+      await page.goto('/tests/frontend/waveform-layers/');
+      await page.evaluate(() => window.waveLayers.paint());
+      for (const [step, paints] of [
+        ['dense', 1],
+        ['editing', 1],
+        ['range', 0],
+        ['guide', 0],
+      ] as const) {
+        expect(
+          await page.evaluate((step) => window.waveLayers.step(step), step),
+          step,
+        ).toBe(paints);
+        expect(
+          await page.evaluate(() => window.waveLayers.differentPixels()),
+          step,
+        ).toBe(0);
+        if (step === 'editing' && dpr === 1) {
+          const box = (await page.locator('main canvas').boundingBox())!;
+          await testInfo.attach('dense-edge-crop.png', {
+            body: await page.screenshot({
+              clip: { x: box.x + 80, y: box.y + 36, width: 160, height: 64 },
+            }),
+            contentType: 'image/png',
+          });
+        }
+      }
+    });
     test('incremental pixels match a fresh mount and only decoration inputs repaint', async ({
       page,
     }) => {
