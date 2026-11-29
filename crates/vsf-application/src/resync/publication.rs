@@ -20,7 +20,10 @@ impl OutputPaths {
             .map(new_output::resolve)
             .transpose()
             .map_err(output_error)?;
-        if subtitles.as_ref() == Some(&report) {
+        if subtitles
+            .as_ref()
+            .is_some_and(|path| new_output::equivalent_name(path, &report))
+        {
             return Err(Error::InvalidInput(
                 "Report and subtitle outputs must be different paths".into(),
             ));
@@ -126,6 +129,19 @@ fn output_error(error: new_output::Error) -> Error {
 mod tests {
     use super::*;
 
+    #[test]
+    fn equivalent_output_names_are_refused_before_either_file_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let subtitle = dir.path().join("résultat.srt");
+        for name in ["RÉSULTAT.SRT", "re\u{301}sultat.srt"] {
+            let report = dir.path().join(name);
+            assert!(matches!(
+                OutputPaths::new(&report, Some(&subtitle)),
+                Err(Error::InvalidInput(_))
+            ));
+            assert!(!report.exists() && !subtitle.exists());
+        }
+    }
     #[test]
     #[ignore = "Subprocess entry point for publication crash regression"]
     fn publication_crash_child() {
