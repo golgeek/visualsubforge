@@ -6,7 +6,7 @@
     onchoose,
   }: {
     issue: ProjectReferenceIssue;
-    onchoose: (choice: 'cancel' | 'choose' | 'reload') => void;
+    onchoose: (choice: 'cancel' | 'choose' | 'reload' | 'skip') => void;
   } = $props();
   let dialog: HTMLDialogElement;
   let cancel: HTMLButtonElement;
@@ -25,24 +25,36 @@
   }}
 >
   <h2 id="project-reference-title">
-    {issue.reviewOriginal
-      ? 'Review original unavailable or changed'
-      : issue.canReload
-        ? 'Reference file changed'
-        : 'Reference file unavailable'}
+    {issue.media
+      ? 'Resolve project media'
+      : issue.reviewOriginal
+        ? 'Review original unavailable or changed'
+        : issue.canReload
+          ? 'Reference file changed'
+          : 'Reference file unavailable'}
   </h2>
   <p>{issue.path}</p>
   <p class="error">{issue.message}</p>
+  {#if issue.media}<p>
+      Saved cuts require a new scan when the media identity changes.
+    </p>{/if}
   <p>Your current subtitles and cue draft are still open.</p>
   <div class="actions">
     <button bind:this={cancel} onclick={() => onchoose('cancel')}
       >Cancel Open</button
     >
-    <button onclick={() => onchoose('choose')}>Choose Reference…</button>
+    <button onclick={() => onchoose('choose')}
+      >{issue.media ? 'Choose Media…' : 'Choose Reference…'}</button
+    >
+    {#if issue.media}<button onclick={() => onchoose('skip')}
+        >Open Without Media</button
+      >{/if}
     {#if issue.canReload}<button onclick={() => onchoose('reload')}
-        >{issue.reviewOriginal
-          ? 'End Review'
-          : 'Reload Changed Reference'}</button
+        >{issue.media
+          ? 'Use This Media'
+          : issue.reviewOriginal
+            ? 'End Review'
+            : 'Reload Changed Reference'}</button
       >{/if}
   </div>
 </dialog>

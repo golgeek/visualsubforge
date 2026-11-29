@@ -12,6 +12,7 @@ import {
   type ProjectAttachment,
   type ProjectOptions,
   type ProjectReferenceIssue,
+  type ProjectMediaChoice,
   type ProjectReferenceOverride,
 } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -57,7 +58,7 @@ export interface ProjectWorkspace {
   confirmReference(prompt: ReferencePrompt): Promise<ReferenceChoice>;
   referenceIssue?(
     issue: ProjectReferenceIssue,
-  ): Promise<'cancel' | 'choose' | 'reload'>;
+  ): Promise<'cancel' | 'choose' | 'reload' | 'skip'>;
   saveSubtitles(): Promise<boolean>;
   createProject(prompt: CreateProjectPrompt): Promise<boolean>;
   saveFailed(error: unknown): Promise<ProjectExitChoice>;
@@ -70,6 +71,7 @@ export class ProjectWorkflow {
   private attachment = $state.raw<ProjectAttachment | null>(null);
   private alive = true;
   private operation = 0;
+  private unconfirmedSaveToken: number | null = null;
   private document: DocumentSession;
   private media: MediaSession;
   private workspace: ProjectWorkspace;
@@ -177,10 +179,41 @@ export class ProjectWorkflow {
     // Validate references before the user discards or saves the active draft.
     let reference: ProjectReferenceOverride | null = null;
     let review: { path: string | null; end: boolean } | null = null;
+    let media: ProjectMediaChoice = null;
     const prepare = async () => {
       while (true) {
-        const project = await this.client.openProject(path, reference, review);
+        const project = await this.client.openProject(
+          path,
+          reference,
+          review,
+          media,
+        );
         this.check(operation);
+        if (project.mediaIssue) {
+          const issue = project.mediaIssue;
+          if (!this.workspace.referenceIssue) throw new Error(issue.message);
+          const answer = await this.workspace.referenceIssue({
+            path: issue.path,
+            message: issue.message,
+            canReload: !!issue.identity,
+            media: true,
+          });
+          this.check(operation);
+          if (answer === 'cancel') return null;
+          if (answer === 'skip') media = { kind: 'skip' };
+          else if (answer === 'reload' && issue.identity)
+            media = {
+              kind: 'confirm',
+              path: issue.path,
+              identity: issue.identity,
+            };
+          else {
+            const path = await this.client.chooseFile('media', issue.path);
+            this.check(operation);
+            if (path) media = { kind: 'inspect', path };
+          }
+          continue;
+        }
         const issue = project.reviewIssue
           ? { ...project.reviewIssue, reviewOriginal: true }
           : project.referenceIssue;
@@ -304,6 +337,7 @@ export class ProjectWorkflow {
     );
     this.check(operation, session);
     this.attachment = attached;
+    this.unconfirmedSaveToken = media ? attached.token : null;
     this.workspace.notify(
       !project.mediaPath
         ? 'Subtitle project restored'
@@ -484,6 +518,7 @@ export class ProjectWorkflow {
     // reference relationship intact rather than autosaving the discarded choice.
     if (
       !contextWasDirty &&
+      this.token !== this.unconfirmedSaveToken &&
       this.path &&
       (this.media.status.loaded || this.document.snapshot.loaded)
     ) {

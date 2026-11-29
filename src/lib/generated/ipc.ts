@@ -447,10 +447,19 @@ export const commands = {
       path: string | null;
       end?: boolean;
     } | null,
+    media:
+      | ({ kind: 'inspect'; path: string } & { identity?: never })
+      | {
+          kind: 'confirm';
+          path: string;
+          identity: visualsubforge_project_MediaIdentity_Deserialize;
+        }
+      | ({ kind: 'skip' } & { identity?: never; path?: never })
+      | null,
   ) =>
     __TAURI_INVOKE<visualsubforge_project_store_Opened_Serialize>(
       'project_open',
-      { path, reference, review },
+      { path, reference, review, media },
     ),
   projectAttach: (
     token: number,
@@ -2351,6 +2360,28 @@ export type visualsubforge_text_review_Match = {
   skipped: string | null;
 };
 
+export type visualsubforge_project_MediaChoice =
+  | visualsubforge_project_MediaChoice_Serialize
+  | visualsubforge_project_MediaChoice_Deserialize;
+
+export type visualsubforge_project_MediaChoice_Deserialize =
+  | ({ kind: 'inspect'; path: string } & { identity?: never })
+  | {
+      kind: 'confirm';
+      path: string;
+      identity: visualsubforge_project_MediaIdentity_Deserialize;
+    }
+  | ({ kind: 'skip' } & { identity?: never; path?: never });
+
+export type visualsubforge_project_MediaChoice_Serialize =
+  | ({ kind: 'inspect'; path: string } & { identity?: never })
+  | {
+      kind: 'confirm';
+      path: string;
+      identity: visualsubforge_project_MediaIdentity_Serialize;
+    }
+  | ({ kind: 'skip' } & { identity?: never; path?: never });
+
 export type visualsubforge_project_MediaIdentity =
   | visualsubforge_project_MediaIdentity_Serialize
   | visualsubforge_project_MediaIdentity_Deserialize;
@@ -2365,6 +2396,22 @@ export type visualsubforge_project_MediaIdentity_Serialize = {
   size: number;
   modified: string;
   sampleHash: string;
+};
+
+export type visualsubforge_project_MediaIssue =
+  | visualsubforge_project_MediaIssue_Serialize
+  | visualsubforge_project_MediaIssue_Deserialize;
+
+export type visualsubforge_project_MediaIssue_Deserialize = {
+  path: string;
+  message: string;
+  identity: visualsubforge_project_MediaIdentity_Deserialize | null;
+};
+
+export type visualsubforge_project_MediaIssue_Serialize = {
+  path: string;
+  message: string;
+  identity: visualsubforge_project_MediaIdentity_Serialize | null;
 };
 
 export type visualsubforge_desktop_MenuState = {
@@ -2428,12 +2475,14 @@ export type visualsubforge_project_store_Opened =
   | visualsubforge_project_store_Opened_Deserialize;
 
 export type visualsubforge_project_store_Opened_Deserialize = {
+  mediaIssue: visualsubforge_project_MediaIssue_Deserialize | null;
   referenceIssue: visualsubforge_document_translation_project_ReferenceIssue | null;
   reviewIssue: visualsubforge_document_translation_project_ReferenceIssue | null;
   token: number;
 } & visualsubforge_project_Project_Deserialize;
 
 export type visualsubforge_project_store_Opened_Serialize = {
+  mediaIssue?: visualsubforge_project_MediaIssue_Serialize | null;
   referenceIssue?: visualsubforge_document_translation_project_ReferenceIssue | null;
   reviewIssue?: visualsubforge_document_translation_project_ReferenceIssue | null;
   token: number;

@@ -1163,3 +1163,5 @@ Each recovery inventory poll checks session leases. A bounded process-local cach
 The extraction worker retains the listed path, canonical media identity and stream descriptors. The chooser sends its listing ID and stream index. Rust checks the selected descriptor after demuxing and rechecks media identity before document adoption.
 
 Review adoption aligns incoming cues against the working version. The editor keeps one-to-one local IDs and allocates fresh IDs for other replacements. The format parser binds source records to those IDs before Rust commits cues and source properties to the same history entry.
+
+Project preflight resolves media separately from subtitle and review references. Rust rechecks a confirmed candidate against its inspected identity. The staged projection drops cuts on any strict identity change and retains the original file bytes as the save baseline.

@@ -38,6 +38,8 @@ pub struct Attachment {
 }
 #[derive(Serialize, specta::Type)]
 pub struct Opened {
+    #[serde(rename = "mediaIssue", skip_serializing_if = "Option::is_none")]
+    media_issue: Option<MediaIssue>,
     #[serde(flatten)]
     project: Project,
     #[serde(rename = "referenceIssue", skip_serializing_if = "Option::is_none")]
@@ -118,6 +120,7 @@ impl Projects {
             path,
             overrides,
             &crate::document::review::ProjectOverride::default(),
+            None,
         )
     }
     pub fn open_review_with(
@@ -125,6 +128,7 @@ impl Projects {
         path: &Path,
         overrides: &ReferenceOverride,
         review_override: &crate::document::review::ProjectOverride,
+        media_choice: Option<&MediaChoice>,
     ) -> Result<Opened> {
         let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
         let path = path
@@ -137,11 +141,13 @@ impl Projects {
             review,
             reference_issue,
             review_issue,
-        } = resolve(&path, &bytes, overrides, review_override)?;
-        if reference_issue.is_some() || review_issue.is_some() {
+            media_issue,
+        } = resolve(&path, &bytes, overrides, review_override, media_choice)?;
+        if reference_issue.is_some() || review_issue.is_some() || media_issue.is_some() {
             return Ok(Opened {
                 project,
                 token: 0,
+                media_issue,
                 reference_issue,
                 review_issue,
             });
@@ -169,6 +175,7 @@ impl Projects {
         Ok(Opened {
             project,
             token,
+            media_issue: None,
             reference_issue: None,
             review_issue: None,
         })
@@ -326,6 +333,7 @@ pub(super) fn ipc_sample(
     reference_issue: Option<ReferenceIssue>,
 ) -> serde_json::Value {
     serde_json::to_value(Opened {
+        media_issue: None,
         project,
         reference_issue,
         review_issue: None,

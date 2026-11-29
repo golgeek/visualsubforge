@@ -23,3 +23,10 @@ writes the displayed subtitle reference. **Cancel** leaves the project file as
 saved. During quit, **Quit without updating the project** exits with the previous
 reference. Choosing **Discard changes** at the unsaved-work prompt also leaves
 the saved relationship intact.
+
+When the saved video is missing or changed, choose **Choose Media…** to inspect a
+replacement, **Use This Media** to confirm the displayed file, or **Open Without
+Media** to restore the rest of the project. Matching size and sampled bytes only
+suggest a candidate. A changed timestamp or sampled identity invalidates the
+saved cuts. Run a new visual scan to replace them. Relinking takes effect in the
+workspace immediately. Save Project writes the new reference to disk.

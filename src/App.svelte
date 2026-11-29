@@ -282,7 +282,7 @@
   );
   const projectReferenceDecision = disposeWithComponent(
     new WorkspaceDecision<
-      'cancel' | 'choose' | 'reload',
+      'cancel' | 'choose' | 'reload' | 'skip',
       ProjectReferenceIssue
     >('cancel', workspace, decisionEffects(media, videoOccluded)),
   );

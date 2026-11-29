@@ -237,7 +237,26 @@ fn read_bytes(path: &Path) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
+#[derive(Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum MediaChoice {
+    Inspect {
+        path: String,
+    },
+    Confirm {
+        path: String,
+        identity: MediaIdentity,
+    },
+    Skip,
+}
+#[derive(Serialize, specta::Type)]
+pub struct MediaIssue {
+    path: String,
+    message: String,
+    identity: Option<MediaIdentity>,
+}
 struct Resolved {
+    media_issue: Option<MediaIssue>,
     project: Project,
     translation: TranslationContext,
     review: crate::document::review::Context,
@@ -249,6 +268,7 @@ fn resolve(
     bytes: &[u8],
     overrides: &ReferenceOverride,
     review_override: &crate::document::review::ProjectOverride,
+    media_choice: Option<&MediaChoice>,
 ) -> Result<Resolved> {
     let mut project: Project =
         serde_json::from_slice(bytes).map_err(|e| format!("Invalid project: {e}"))?;
@@ -260,15 +280,7 @@ fn resolve(
         );
     }
     let base = path.parent().ok_or("Project has no parent directory")?;
-    if let Some(media_path) = &project.media_path {
-        let media = absolute(base, media_path)
-            .canonicalize()
-            .map_err(|e| format!("Project media is unavailable: {e}"))?;
-        if Some(identify(&media)?) != project.media_identity {
-            return Err("Project media has changed; open it directly and rescan before saving a new project".into());
-        }
-        project.media_path = Some(media.to_string_lossy().into_owned());
-    }
+    let media_issue = resolve_media(&mut project, base, media_choice);
     if let Some(subtitle) = &project.subtitle_path {
         let subtitle = absolute(base, subtitle)
             .canonicalize()
@@ -327,12 +339,70 @@ fn resolve(
         translation.protect(Path::new(target))?;
     }
     Ok(Resolved {
+        media_issue,
         project,
         translation,
         review,
         reference_issue,
         review_issue,
     })
+}
+fn resolve_media(
+    project: &mut Project,
+    base: &Path,
+    choice: Option<&MediaChoice>,
+) -> Option<MediaIssue> {
+    let saved = project.media_path.as_deref()?;
+    if matches!(choice, Some(MediaChoice::Skip)) {
+        project.media_path = None;
+        project.media_identity = None;
+        project.position_seconds = 0.;
+        project.scenes = None;
+        return None;
+    }
+    let path = absolute(
+        base,
+        match choice {
+            Some(MediaChoice::Inspect { path } | MediaChoice::Confirm { path, .. }) => path,
+            _ => saved,
+        },
+    );
+    let observed = path
+        .canonicalize()
+        .map_err(|e| e.to_string())
+        .and_then(|p| Ok((identify(&p)?, p)));
+    match observed {
+        Ok((identity, path)) => {
+            let exact = project.media_identity.as_ref() == Some(&identity);
+            let confirmed = matches!(choice, Some(MediaChoice::Confirm { identity: expected, .. }) if expected == &identity);
+            if (choice.is_none() && exact) || confirmed {
+                if !exact {
+                    project.scenes = None;
+                }
+                project.media_identity = Some(identity);
+                project.media_path = Some(path.to_string_lossy().into_owned());
+                return None;
+            }
+            let sampled = project.media_identity.as_ref().is_some_and(|saved| {
+                saved.size == identity.size && saved.sample_hash == identity.sample_hash
+            });
+            Some(MediaIssue {
+                path: path.to_string_lossy().into_owned(),
+                identity: Some(identity),
+                message: if sampled {
+                    "Size and sampled bytes match. Confirm this file to relink the video."
+                } else {
+                    "Project media has changed. Confirm this replacement or continue without media."
+                }
+                .into(),
+            })
+        }
+        Err(error) => Some(MediaIssue {
+            path: path.to_string_lossy().into_owned(),
+            message: format!("Project media unavailable: {error}"),
+            identity: None,
+        }),
+    }
 }
 #[cfg(test)]
 fn read(path: &Path) -> Result<Project> {
@@ -341,7 +411,11 @@ fn read(path: &Path) -> Result<Project> {
         &read_bytes(path)?,
         &ReferenceOverride::default(),
         &crate::document::review::ProjectOverride::default(),
+        None,
     )?;
+    if let Some(issue) = resolved.media_issue {
+        return Err(issue.message);
+    }
     if let Some(issue) = resolved.reference_issue {
         return Err(issue.message);
     }
@@ -354,12 +428,14 @@ pub async fn project_open(
     path: String,
     reference: Option<ReferenceOverride>,
     review: Option<crate::document::review::ProjectOverride>,
+    media: Option<MediaChoice>,
 ) -> Result<Opened> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<Projects>().open_review_with(
             Path::new(&path),
             &reference.unwrap_or_default(),
             &review.unwrap_or_default(),
+            media.as_ref(),
         )
     })
     .await
@@ -874,6 +950,49 @@ mod tests {
         write(&project);
         fs::write(dir.path().join("clip.mkv"), b"different media content!").unwrap();
         assert!(read(&path).err().unwrap().contains("media has changed"));
+    }
+    #[test]
+    fn relink_requires_confirmation_and_strict_identity_for_saved_cuts() {
+        let dir = tempfile::tempdir().unwrap();
+        let saved = fixture(dir.path());
+        let path = dir.path().join("copy.mkv");
+        fs::copy(dir.path().join("clip.mkv"), &path).unwrap();
+        let mut project = saved.clone();
+        project.media_identity.as_mut().unwrap().modified = "old".into();
+        project.scenes = Some(serde_json::from_value(serde_json::json!({"version":1,"mode":"visual","cuts":[1.0],"identity":project.media_identity})).unwrap());
+        let selected = path.to_string_lossy().into_owned();
+        let issue = resolve_media(
+            &mut project,
+            dir.path(),
+            Some(&MediaChoice::Inspect {
+                path: selected.clone(),
+            }),
+        )
+        .unwrap();
+        assert!(issue.message.contains("sampled bytes match"));
+        let choice = MediaChoice::Confirm {
+            path: selected,
+            identity: issue.identity.unwrap(),
+        };
+        fs::write(&path, b"different").unwrap();
+        let changed = resolve_media(&mut project, dir.path(), Some(&choice)).unwrap();
+        assert!(changed.message.contains("media has changed"));
+        let confirmed = MediaChoice::Confirm {
+            path: changed.path,
+            identity: changed.identity.unwrap(),
+        };
+        assert!(resolve_media(&mut project, dir.path(), Some(&confirmed)).is_none());
+        assert!(project.scenes.is_none());
+        fs::remove_file(path).unwrap();
+        assert!(
+            resolve_media(&mut project, dir.path(), None)
+                .unwrap()
+                .identity
+                .is_none()
+        );
+        assert!(resolve_media(&mut project, dir.path(), Some(&MediaChoice::Skip)).is_none());
+        assert!(project.media_path.is_none());
+        assert_eq!(project.subtitle_path, saved.subtitle_path);
     }
     #[test]
     fn rejected_save_preserves_project_and_never_overwrites_inputs() {
