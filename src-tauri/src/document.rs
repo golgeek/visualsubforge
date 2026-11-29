@@ -930,7 +930,12 @@ pub async fn recovery_status(documents: tauri::State<'_, Documents>) -> Result<R
             (store.recovery_root.clone(), store.recovery_error.clone())
         };
         let entries = match root {
-            Some(root) => crate::recovery_store::list(&root)?,
+            Some(root) => documents
+                .1
+                .inventory
+                .lock()
+                .map_err(|_| "Recovery inventory unavailable")?
+                .list(&root)?,
             None => Vec::new(),
         };
         Ok(RecoveryStatus { entries, error })

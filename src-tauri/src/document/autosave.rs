@@ -8,6 +8,7 @@ use std::{
 };
 #[derive(Default)]
 pub(super) struct RecoveryControl {
+    pub(super) inventory: Mutex<crate::recovery_store::Inventory>,
     pub(super) stop: Arc<std::sync::atomic::AtomicBool>,
     pub(super) thread: Mutex<Option<std::thread::JoinHandle<()>>>,
 }

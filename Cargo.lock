@@ -5015,6 +5015,7 @@ dependencies = [
  "raw-window-handle",
  "reqwest",
  "rustls",
+ "same-file",
  "semver",
  "serde",
  "serde_json",

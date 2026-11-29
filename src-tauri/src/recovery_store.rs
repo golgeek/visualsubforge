@@ -219,14 +219,14 @@ impl Session {
         if bytes.len() as u64 > MAX_RECORD {
             return Err("Recovery record exceeds its size limit".into());
         }
-        crate::atomic_file::prepare_private(&self.directory.join("snapshot.json"), &bytes)
+        vsf_application::atomic_file::prepare_private(&self.directory.join("snapshot.json"), &bytes)
     }
     pub fn clear(&self) -> Result<()> {
         remove_snapshot(&self.directory.join("snapshot.json"))
     }
     #[cfg(test)]
     pub fn read_published(&self) -> Result<Recovered> {
-        read(&self.directory)
+        read_snapshot(open_snapshot(&self.directory)?)
     }
     #[cfg(test)]
     pub fn write(&self, record: Option<&Record>) -> Result<()> {
@@ -307,7 +307,7 @@ pub(crate) struct Recovered {
     pub review: crate::document::review::Context,
 }
 
-fn read(path: &Path) -> Result<Recovered> {
+fn open_snapshot(path: &Path) -> Result<File> {
     let path = path.join("snapshot.json");
     if !fs::symlink_metadata(&path)
         .map_err(|e| e.to_string())?
@@ -315,10 +315,11 @@ fn read(path: &Path) -> Result<Recovered> {
     {
         return Err("Recovery snapshot must be a regular file".into());
     }
+    File::open(path).map_err(|e| e.to_string())
+}
+fn read_snapshot(file: File) -> Result<Recovered> {
     let mut bytes = Vec::new();
-    File::open(path)
-        .map_err(|e| e.to_string())?
-        .take(MAX_RECORD + 1)
+    file.take(MAX_RECORD + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
     if bytes.len() as u64 > MAX_RECORD {
@@ -334,7 +335,7 @@ fn read(path: &Path) -> Result<Recovered> {
         review,
     })
 }
-#[derive(Serialize, specta::Type)]
+#[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Entry {
     pub id: String,
@@ -349,85 +350,154 @@ pub(crate) struct Entry {
     pub revision: Option<u64>,
     pub error: Option<String>,
 }
-pub(crate) fn list(root: &Path) -> Result<Vec<Entry>> {
-    let entries = match fs::read_dir(root) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("Cannot list recovery records: {e}")),
-    };
-    let mut result = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let id = entry.file_name().to_string_lossy().into_owned();
-        if !id.starts_with("session-") {
-            continue;
-        }
-        // A session may disappear after read_dir when its owner exits normally.
-        if matches!(fs::symlink_metadata(entry.path()), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
-        {
-            continue;
-        }
-        let inspected = (|| -> Result<Option<Record>> {
-            let path = directory(root, &id)?;
-            if !path
-                .join("snapshot.json")
-                .try_exists()
-                .map_err(|e| e.to_string())?
-            {
-                return Ok(None);
-            }
-            let Some(_lease) = lease(&path)? else {
-                return Ok(None);
-            };
-            if !path
-                .join("snapshot.json")
-                .try_exists()
-                .map_err(|e| e.to_string())?
-            {
-                return Ok(None);
-            }
-            read(&path).map(|recovered| Some(recovered.record))
-        })();
-        let mut item = Entry {
-            id,
-            suggested_name: None,
-            video_filename: None,
-            source_path: None,
-            captured_ms: None,
-            revision: None,
-            error: None,
-        };
-        match inspected {
-            Ok(Some(record)) => {
-                item.source_path = record.source_path;
-                if let Some(origin) = record.extracted_from {
-                    item.suggested_name = Some(origin.suggested_name);
-                    item.video_filename = origin
-                        .media_path
-                        .file_name()
-                        .map(|name| name.to_string_lossy().into_owned());
-                }
-                // These fields are informational; recovery creates fresh editor
-                // history. Unrepresentable old metadata must not hide an otherwise
-                // recoverable SRT or make the entire listing fail serialization.
-                item.captured_ms = Some(record.captured_ms)
-                    .filter(|value| *value <= crate::ipc_number::MAX_SAFE_INTEGER);
-                item.revision = Some(record.revision)
-                    .filter(|value| *value <= crate::ipc_number::MAX_SAFE_INTEGER);
-            }
-            Ok(None) => continue,
-            Err(error) => item.error = Some(error),
-        }
-        result.push(item);
+// Holding a handle distinguishes same-size replacements even on filesystems with
+// coarse timestamps. Bound the number of open handles retained across polls.
+#[derive(PartialEq, Eq)]
+struct FileVersion {
+    file: same_file::Handle,
+    size: u64,
+    modified: SystemTime,
+    #[cfg(unix)]
+    changed: (i64, i64),
+}
+impl FileVersion {
+    fn of(file: &File) -> std::io::Result<Self> {
+        let metadata = file.metadata()?;
+        Ok(Self {
+            file: same_file::Handle::from_file(file.try_clone()?)?,
+            size: metadata.len(),
+            modified: metadata.modified()?,
+            #[cfg(unix)]
+            changed: {
+                use std::os::unix::fs::MetadataExt;
+                (metadata.ctime(), metadata.ctime_nsec())
+            },
+        })
     }
-    result.sort_by(|a, b| b.captured_ms.cmp(&a.captured_ms).then(a.id.cmp(&b.id)));
-    Ok(result)
+}
+#[derive(Default)]
+pub(crate) struct Inventory {
+    cached: std::collections::HashMap<PathBuf, (FileVersion, Entry)>,
+    #[cfg(test)]
+    validated: usize,
+}
+#[cfg(test)]
+pub(crate) fn list(root: &Path) -> Result<Vec<Entry>> {
+    Inventory::default().list(root)
+}
+
+impl Inventory {
+    pub(crate) fn list(&mut self, root: &Path) -> Result<Vec<Entry>> {
+        let entries = match fs::read_dir(root) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(format!("Cannot list recovery records: {e}")),
+        };
+        let mut result = Vec::new();
+        let mut next_cache = std::collections::HashMap::new();
+        for entry in entries {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let id = entry.file_name().to_string_lossy().into_owned();
+            if !id.starts_with("session-") {
+                continue;
+            }
+            // A session may disappear after read_dir when its owner exits normally.
+            if matches!(fs::symlink_metadata(entry.path()), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+            {
+                continue;
+            }
+            let inspected = (|| -> Result<Option<File>> {
+                let path = directory(root, &id)?;
+                if !path
+                    .join("snapshot.json")
+                    .try_exists()
+                    .map_err(|e| e.to_string())?
+                {
+                    return Ok(None);
+                }
+                let Some(_lease) = lease(&path)? else {
+                    return Ok(None);
+                };
+                if !path
+                    .join("snapshot.json")
+                    .try_exists()
+                    .map_err(|e| e.to_string())?
+                {
+                    return Ok(None);
+                }
+                open_snapshot(&path).map(Some)
+            })();
+            let mut item = Entry {
+                id,
+                suggested_name: None,
+                video_filename: None,
+                source_path: None,
+                captured_ms: None,
+                revision: None,
+                error: None,
+            };
+            let file = match inspected {
+                Ok(Some(f)) => f,
+                Ok(None) => continue,
+                Err(error) => {
+                    item.error = Some(error);
+                    result.push(item);
+                    continue;
+                }
+            };
+            let version = FileVersion::of(&file).ok();
+            let path = entry.path();
+            if let Some(cached) = self.cached.remove(&path)
+                && Some(&cached.0) == version.as_ref()
+            {
+                result.push(cached.1.clone());
+                if next_cache.len() < 128 {
+                    next_cache.insert(path, cached);
+                }
+                continue;
+            }
+            #[cfg(test)]
+            {
+                self.validated += 1;
+            }
+            match read_snapshot(file) {
+                Ok(recovered) => {
+                    let record = recovered.record;
+                    item.source_path = record.source_path;
+                    if let Some(origin) = record.extracted_from {
+                        item.suggested_name = Some(origin.suggested_name);
+                        item.video_filename = origin
+                            .media_path
+                            .file_name()
+                            .map(|name| name.to_string_lossy().into_owned());
+                    }
+                    // These fields are informational; recovery creates fresh editor
+                    // history. Unrepresentable old metadata must not hide an otherwise
+                    // recoverable SRT or make the entire listing fail serialization.
+                    item.captured_ms = Some(record.captured_ms)
+                        .filter(|value| *value <= crate::ipc_number::MAX_SAFE_INTEGER);
+                    item.revision = Some(record.revision)
+                        .filter(|value| *value <= crate::ipc_number::MAX_SAFE_INTEGER);
+                }
+                Err(error) => item.error = Some(error),
+            }
+            if let Some(version) = version
+                && next_cache.len() < 128
+            {
+                next_cache.insert(path, (version, item.clone()));
+            }
+            result.push(item);
+        }
+        self.cached = next_cache;
+        result.sort_by(|a, b| b.captured_ms.cmp(&a.captured_ms).then(a.id.cmp(&b.id)));
+        Ok(result)
+    }
 }
 pub(crate) fn recover(root: &Path, id: &str) -> Result<Recovered> {
     let path = directory(root, id)?;
     let _lease = lease(&path)?.ok_or("That recovery session is still running")?;
     // Reading does not consume the only durable copy. Explicit discard is separate.
-    read(&path)
+    read_snapshot(open_snapshot(&path)?)
 }
 pub(crate) fn discard(root: &Path, id: &str) -> Result<()> {
     let path = directory(root, id)?;
@@ -455,6 +525,36 @@ mod tests {
             9,
         )
         .unwrap()
+    }
+    #[test]
+    fn inactive_summaries_and_errors_are_cached_until_replacement() {
+        let dir = tempfile::tempdir().unwrap();
+        let session = Session::create(dir.path()).unwrap();
+        let file = session.directory.join("snapshot.json");
+        let record = record(&dir.path().join("saved.srt"));
+        session.write(Some(&record)).unwrap();
+        drop(session);
+        let mut inventory = Inventory::default();
+        for _ in 0..2 {
+            assert!(inventory.list(dir.path()).unwrap()[0].error.is_none());
+        }
+        assert_eq!(inventory.validated, 1);
+        vsf_application::atomic_file::prepare(&file, b"invalid")
+            .unwrap()
+            .commit()
+            .unwrap();
+        for _ in 0..2 {
+            assert!(inventory.list(dir.path()).unwrap()[0].error.is_some());
+        }
+        assert_eq!(inventory.validated, 2);
+        vsf_application::atomic_file::prepare(&file, &serde_json::to_vec(&record).unwrap())
+            .unwrap()
+            .commit()
+            .unwrap();
+        let id = inventory.list(dir.path()).unwrap().remove(0).id;
+        assert_eq!(inventory.validated, 3);
+        std::fs::write(file, b"corrupt since listing").unwrap();
+        assert!(recover(dir.path(), &id).is_err());
     }
     #[test]
     fn recovery_with_review_and_extraction_requires_version_seven() {
