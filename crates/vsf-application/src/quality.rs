@@ -9,11 +9,12 @@ pub mod statistics;
 pub mod timing_fix;
 pub mod timing_selection;
 mod timing_validation;
+use crate::regular_file::{OpenError, open_regular_file};
 pub use check::{
     CueMetrics, Finding, Report, Rule, Severity, evaluate, evaluate_cached, evaluate_with_scenes,
 };
 pub use profile::Profile;
-use std::{fmt, fs, io::Read, path::Path};
+use std::{fmt, io::Read, path::Path};
 
 /// Immutable inputs shared by Problems, statistics and before/after review counts.
 /// A bare profile retains the historical SRT/no-personal-words API. Adapters that
@@ -79,14 +80,11 @@ pub fn read_profile(path: &Path) -> Result<Profile> {
 }
 
 fn read_bounded(path: &Path, maximum: usize, label: &str) -> Result<Vec<u8>> {
-    let file = fs::File::open(path).map_err(|e| Error::Io(format!("Cannot open {label}: {e}")))?;
-    if !file
-        .metadata()
-        .map_err(|e| Error::Io(e.to_string()))?
-        .is_file()
-    {
-        return Err(Error::Invalid(format!("{label} must be a regular file")));
-    }
+    let (file, _) = open_regular_file(path).map_err(|error| match error {
+        OpenError::NotRegular => Error::Invalid(format!("{label} must be a regular file")),
+        OpenError::Open(error) => Error::Io(format!("Cannot open {label}: {error}")),
+        OpenError::Metadata(error) => Error::Io(error.to_string()),
+    })?;
     let mut bytes = Vec::new();
     file.take(maximum as u64 + 1)
         .read_to_end(&mut bytes)

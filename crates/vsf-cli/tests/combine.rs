@@ -165,3 +165,21 @@ fn refused_inputs_and_destinations_leave_no_new_files() {
     assert_eq!(fs::read_to_string(dir.join("part.srt")).unwrap(), cue);
     assert_eq!(fs::read_dir(dir).unwrap().count(), 5);
 }
+
+#[cfg(unix)]
+#[path = "../../../tests/support/fifo.rs"]
+mod fifo;
+
+#[cfg(unix)]
+#[test]
+fn combine_refuses_subtitle_fifo_with_invalid_input_exit() {
+    let out = fifo::read_without_writer(|path| {
+        run(path.parent().unwrap(), &["input.srt", "-o", "out.srt"], b"")
+    });
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(out.stderr).unwrap(),
+        "vsf: input.srt: Subtitles must be a regular file\n"
+    );
+    assert!(out.stdout.is_empty());
+}

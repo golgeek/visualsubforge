@@ -1,6 +1,7 @@
 //! Data-only timing policies. No plugin code is loaded or evaluated.
 use serde::{Deserialize, Serialize};
-use std::{fs, io::Read, path::Path};
+use std::{io::Read, path::Path};
+use vsf_application::regular_file::{OpenError, open_regular_file};
 type Result<T> = std::result::Result<T, String>;
 const MAX_BYTES: u64 = 256 * 1024;
 
@@ -128,10 +129,11 @@ fn legacy(text: &str, name: &str) -> Result<Imported> {
     })
 }
 fn read(path: &Path) -> Result<Imported> {
-    let file = fs::File::open(path).map_err(|e| format!("Cannot open timing preset: {e}"))?;
-    if !file.metadata().map_err(|e| e.to_string())?.is_file() {
-        return Err("Preset must be a regular file".into());
-    }
+    let (file, _) = open_regular_file(path).map_err(|error| match error {
+        OpenError::NotRegular => "Preset must be a regular file".to_string(),
+        OpenError::Open(error) => format!("Cannot open timing preset: {error}"),
+        OpenError::Metadata(error) => error.to_string(),
+    })?;
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1)
         .read_to_end(&mut bytes)
@@ -186,6 +188,18 @@ pub async fn timing_preset_save(path: String, preset: Preset) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+
+    #[cfg(unix)]
+    #[test]
+    fn timing_preset_refuses_fifo_without_a_writer() {
+        let result = crate::fifo_test::read_without_writer(read);
+        assert_eq!(
+            result.err().as_deref(),
+            Some("Preset must be a regular file")
+        );
+    }
+
     #[test]
     fn portable_roundtrip_and_failed_save_preserve_previous_preset() {
         let dir = tempfile::tempdir().unwrap();

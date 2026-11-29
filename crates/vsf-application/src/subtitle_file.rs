@@ -1,7 +1,9 @@
 //! Bounded subtitle IO shared by desktop and CLI. Format parsing has no IO.
-use crate::srt_limits;
+use crate::{
+    regular_file::{OpenError, open_regular_file},
+    srt_limits,
+};
 use std::{
-    fs,
     io::{self, Read},
     path::Path,
 };
@@ -14,13 +16,14 @@ pub fn read(path: &Path) -> Result<Vec<u8>, String> {
 /// Preserve the IO/invalid-input distinction for callers with separate exit codes.
 pub fn read_bounded(path: &Path) -> io::Result<Vec<u8>> {
     let read_error = |e: io::Error| io::Error::new(e.kind(), format!("Cannot read subtitles: {e}"));
-    let file = fs::File::open(path).map_err(read_error)?;
-    if !file.metadata()?.is_file() {
-        return Err(io::Error::new(
+    let (file, _) = open_regular_file(path).map_err(|error| match error {
+        OpenError::NotRegular => io::Error::new(
             io::ErrorKind::InvalidData,
             "Subtitles must be a regular file",
-        ));
-    }
+        ),
+        OpenError::Open(error) => read_error(error),
+        OpenError::Metadata(error) => error,
+    })?;
     let mut bytes = Vec::new();
     file.take(srt_limits::MAX_BYTES as u64 + 1)
         .read_to_end(&mut bytes)

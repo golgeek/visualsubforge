@@ -14,6 +14,9 @@ mod document;
 #[cfg(all(feature = "media-prototype", target_os = "macos"))]
 mod extended_playback;
 mod extraction;
+#[cfg(all(test, unix))]
+#[path = "../../tests/support/fifo.rs"]
+mod fifo_test;
 mod file_lease;
 mod font_review;
 mod ipc;
