@@ -271,6 +271,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'project_import_cancel':
           return;
+        case 'project_abort_restore':
+          return { session: media.session, attachment: null };
         case 'project_attach':
           savedSubtitle = project.subtitlePath;
           if (attachReference)

@@ -364,7 +364,7 @@ export class ProjectWorkflow {
       this.attachment = attached;
       completed = true;
     } finally {
-      if (!completed && this.alive && operation === this.operation) {
+      if (!completed && this.alive) {
         const state = await this.client.abortProjectRestore(
           token,
           originalSession,
