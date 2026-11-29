@@ -10,6 +10,7 @@ existing cues or runs a batch quality check.
 
 - Between cues: a start snaps to another cue's end plus the gap; an end snaps to
   another cue's start minus the gap. Hatched bands show these gaps while dragging.
+  When zoomed out, cue and scene bands narrower than a device pixel share one hatch per color in each occupied column.
 - Before cut: a cue end can snap this many milliseconds before a scene marker.
 - After cut: a cue start can snap this many milliseconds after a scene marker.
   Violet ruler brackets remain visible at rest; hatched bands appear during a drag. Hide **Scenes** to remove scene targets too.
