@@ -5046,6 +5046,7 @@ dependencies = [
  "base64 0.22.1",
  "media-analysis",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

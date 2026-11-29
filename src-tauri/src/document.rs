@@ -98,6 +98,7 @@ impl CommandError {
 pub struct Documents(Arc<Mutex<Store>>, Arc<RecoveryControl>);
 #[derive(Default)]
 struct Store {
+    save_warning: Option<(u64, String)>,
     generation: u64,
     loaded: Option<Loaded>,
     recovery_root: Option<PathBuf>,
@@ -218,6 +219,8 @@ pub enum Action {
 #[derive(Serialize, Debug, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    save_warning: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     project_rules_dirty: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -291,7 +294,7 @@ impl Loaded {
         revision: u64,
         destination: Option<&Path>,
         new_file: bool,
-    ) -> Result<()> {
+    ) -> Result<Option<String>> {
         let protected = self
             .translation
             .protected_paths()
@@ -309,11 +312,13 @@ impl Loaded {
             resynced: &mut self.resynced,
         };
         if new_file {
-            session.save_new(
-                revision,
-                destination.ok_or("Choose a companion filename")?,
-                protected,
-            )
+            session
+                .save_new(
+                    revision,
+                    destination.ok_or("Choose a companion filename")?,
+                    protected,
+                )
+                .map(|_| None)
         } else {
             session.save(revision, destination, protected)
         }
@@ -370,6 +375,11 @@ impl Store {
             .filter(|d| d.path.is_none())
             .and_then(|d| d.extracted_from.as_ref());
         Snapshot {
+            save_warning: self
+                .save_warning
+                .as_ref()
+                .filter(|(g, _)| *g == self.generation)
+                .map(|(_, warning)| warning.clone()),
             project_rules_dirty: self.quality.unsaved_project_baseline().is_some(),
             translation: self.translation_summary(),
             suggested_save_path: extracted_from
@@ -709,7 +719,9 @@ impl Store {
             }
             Action::Save { path } => {
                 let loaded = self.loaded_mut()?;
-                loaded.save_subtitles(revision, path.as_deref().map(Path::new), false)?;
+                self.save_warning = loaded
+                    .save_subtitles(revision, path.as_deref().map(Path::new), false)?
+                    .map(|warning| (self.generation, warning));
             }
         }
         Ok(self.snapshot())

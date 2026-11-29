@@ -18,6 +18,39 @@ pub struct Session<'a> {
     pub resynced: &'a mut bool,
 }
 
+#[cfg(target_os = "macos")]
+const FINDER_TAGS: &str = "com.apple.metadata:_kMDItemUserTags";
+
+#[cfg(target_os = "macos")]
+fn copy_tags(target: &Path, prepared: &crate::atomic_file::Prepared) -> std::io::Result<()> {
+    use rustix::{
+        fs::{XattrFlags, fsetxattr, getxattr},
+        io::Errno,
+    };
+    let mut empty: [u8; 0] = [];
+    let len = match getxattr(target, FINDER_TAGS, &mut empty[..]) {
+        Ok(len) => len,
+        Err(Errno::NOENT | Errno::NOATTR) => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    let mut tags = vec![0; len];
+    let count = getxattr(target, FINDER_TAGS, &mut tags[..])?;
+    let data = tags
+        .get(..count)
+        .ok_or(std::io::Error::other("Finder tags changed during save"))?;
+    fsetxattr(
+        prepared.temporary_file(),
+        FINDER_TAGS,
+        data,
+        XattrFlags::empty(),
+    )?;
+    Ok(())
+}
+#[cfg(not(target_os = "macos"))]
+fn copy_tags(_: &Path, _: &crate::atomic_file::Prepared) -> std::io::Result<()> {
+    Ok(())
+}
+
 impl Session<'_> {
     /// `destination = None` is ordinary Save; an explicit path is Save As.
     /// Paths in `protected` include selected and canonical reference/provenance
@@ -27,8 +60,8 @@ impl Session<'_> {
         revision: u64,
         destination: Option<&Path>,
         protected: impl IntoIterator<Item = &'a Path>,
-    ) -> Result<(), String> {
-        self.publish(revision, destination, protected, false)
+    ) -> Result<Option<String>, String> {
+        self.publish(revision, destination, protected, false, copy_tags)
     }
 
     pub fn save_new<'a>(
@@ -37,7 +70,8 @@ impl Session<'_> {
         path: &Path,
         protected: impl IntoIterator<Item = &'a Path>,
     ) -> Result<(), String> {
-        self.publish(revision, Some(path), protected, true)
+        self.publish(revision, Some(path), protected, true, copy_tags)
+            .map(|_| ())
     }
 
     fn publish<'a>(
@@ -46,7 +80,8 @@ impl Session<'_> {
         destination: Option<&Path>,
         protected: impl IntoIterator<Item = &'a Path>,
         new_file: bool,
-    ) -> Result<(), String> {
+        copy: impl FnOnce(&Path, &crate::atomic_file::Prepared) -> std::io::Result<()>,
+    ) -> Result<Option<String>, String> {
         if revision != self.editor.revision() {
             return Err("Subtitle document changed; refresh before retrying this operation".into());
         }
@@ -85,6 +120,13 @@ impl Session<'_> {
             );
         }
         let prepared = crate::atomic_file::prepare(&target, &bytes)?;
+        let warning = if new_file {
+            None
+        } else {
+            copy(&target, &prepared)
+                .err()
+                .map(|e| format!("Subtitles saved. Finder tags could not be preserved: {e}"))
+        };
         if new_file {
             prepared.commit_new()?;
         } else {
@@ -97,7 +139,7 @@ impl Session<'_> {
         *self.saved_bytes = bytes;
         *self.recovered = false;
         *self.resynced = false;
-        Ok(())
+        Ok(warning)
     }
 }
 
@@ -165,7 +207,7 @@ mod tests {
             revision: u64,
             target: Option<&Path>,
             protected: &[&Path],
-        ) -> Result<(), String> {
+        ) -> Result<Option<String>, String> {
             Session {
                 editor: &mut self.editor,
                 path: &mut self.path,
@@ -185,6 +227,56 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn finder_tags_follow_overwrite_and_failed_save_preserves_original() {
+        use rustix::fs::{XattrFlags, getxattr, setxattr};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("existing.srt");
+        fs::write(&path, ORIGINAL).unwrap();
+        let tags = b"opaque tag property list bytes";
+        setxattr(&path, FINDER_TAGS, tags, XattrFlags::empty()).unwrap();
+        setxattr(&path, "example.unrelated", b"private", XattrFlags::empty()).unwrap();
+        let mut state = State::new(Some(path.clone()));
+        assert!(state.save(0, None, &[]).is_err());
+        assert_eq!(fs::read(&path).unwrap(), ORIGINAL.as_bytes());
+        assert!(state.save(1, None, &[]).unwrap().is_none());
+        let mut buf = [0; 128];
+        let len = getxattr(&path, FINDER_TAGS, &mut buf[..]).unwrap();
+        assert_eq!(&buf[..len], tags);
+        assert_eq!(
+            getxattr(&path, "example.unrelated", &mut buf[..]),
+            Err(rustix::io::Errno::NOATTR)
+        );
+        let new = dir.path().join("new.srt");
+        state.save(1, Some(&new), &[]).unwrap();
+        assert_eq!(
+            getxattr(&new, FINDER_TAGS, &mut buf[..]),
+            Err(rustix::io::Errno::NOATTR)
+        );
+    }
+    #[test]
+    fn tag_failure_warns_after_successful_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("existing.srt");
+        fs::write(&path, ORIGINAL).unwrap();
+        let mut state = State::new(Some(path.clone()));
+        let warning = Session {
+            editor: &mut state.editor,
+            path: &mut state.path,
+            saved_bytes: &mut state.bytes,
+            recovered: &mut state.recovered,
+            resynced: &mut state.resynced,
+        }
+        .publish(1, None, [], false, |_, _| {
+            Err(std::io::Error::other("tag copy refused"))
+        })
+        .unwrap()
+        .unwrap();
+        assert!(warning.contains("tag copy refused"));
+        assert!(!state.editor.dirty());
+        assert!(fs::read_to_string(path).unwrap().contains("Edited"));
+    }
     #[test]
     fn ordinary_save_and_save_as_keep_history_and_saved_identity() {
         let directory = tempfile::tempdir().unwrap();

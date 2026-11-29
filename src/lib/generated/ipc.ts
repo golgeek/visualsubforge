@@ -3556,6 +3556,7 @@ export type vsf_application_review_package_threads_SnapshotCue = {
 };
 
 export type visualsubforge_document_Snapshot_Deserialize = {
+  saveWarning: string | null;
   projectRulesDirty: boolean;
   suggestedSavePath: string | null;
   translation: visualsubforge_document_translation_Summary | null;
@@ -3574,6 +3575,7 @@ export type visualsubforge_document_Snapshot_Deserialize = {
 };
 
 export type visualsubforge_document_Snapshot_Serialize = {
+  saveWarning?: string | null;
   projectRulesDirty?: boolean;
   suggestedSavePath?: string | null;
   translation?: visualsubforge_document_translation_Summary | null;
