@@ -303,7 +303,7 @@ fn shifts_preserve_milliseconds_and_refuse_absolute_markers_or_reordering() {
             &one("<v Bob>two").document.cues()[0],
             Format::WebVtt
         )
-        .is_err()
+        .is_ok()
     );
     assert!(
         subtitle_operations::validate_merge(

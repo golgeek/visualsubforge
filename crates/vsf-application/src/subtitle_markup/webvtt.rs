@@ -11,6 +11,7 @@ pub(crate) enum Event {
 pub(crate) struct Summary {
     pub ambiguous: Option<&'static str>,
     pub timed: bool,
+    pub implicit_voice_end: bool,
     pub layout: bool,
 }
 const UNKNOWN: &str = "Unsupported or malformed WebVTT markup needs manual review.";
@@ -176,7 +177,8 @@ pub(crate) fn walk<E>(
         at += c.len_utf8();
     }
     // A voice span covering the whole cue can omit its final closing tag.
-    if !stack.is_empty() && stack != [("v", 0)] {
+    summary.implicit_voice_end = stack == [("v", 0)];
+    if !stack.is_empty() && !summary.implicit_voice_end {
         summary.ambiguous = Some(UNBALANCED);
     }
     Ok(summary)

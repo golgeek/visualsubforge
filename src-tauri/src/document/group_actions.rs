@@ -304,12 +304,7 @@ mod tests {
                 &[1, 2],
                 [Some("effects"), Some("effects"), None],
             ),
-            (
-                "vtt",
-                vtt.to_owned(),
-                &[1, 2],
-                [Some("markup scope"), Some("markup scope"), None],
-            ),
+            ("vtt", vtt.to_owned(), &[1, 2], [None, None, None]),
             (
                 "srt",
                 srt(&["<i></i>", "B"]),

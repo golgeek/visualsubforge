@@ -696,31 +696,13 @@ impl Store {
                 second_id,
             } => {
                 let loaded = self.loaded_mut()?;
-                let cues = loaded.editor.document().cues();
-                let first = cues
-                    .iter()
-                    .find(|c| c.id() == CueId(first_id))
-                    .ok_or("Cue no longer exists")?;
-                let second = cues
-                    .iter()
-                    .find(|c| c.id() == CueId(second_id))
-                    .ok_or("Cue no longer exists")?;
-                vsf_application::subtitle_operations::validate_merge(
-                    first,
-                    second,
+                let edit = vsf_application::subtitle_operations::merge_run(
+                    loaded.editor.document(),
+                    vec![CueId(first_id), CueId(second_id)],
                     loaded.source().format(),
+                    false,
                 )?;
-                let separator =
-                    vsf_application::subtitle_operations::merge_separator(loaded.source().format())
-                        .into();
-                loaded.apply_edit(
-                    revision,
-                    Edit::Merge {
-                        first: CueId(first_id),
-                        second: CueId(second_id),
-                        separator,
-                    },
-                )?;
+                loaded.apply_edit(revision, edit)?;
             }
             Action::Redo => {
                 self.loaded_mut()?.editor.redo(revision)?;

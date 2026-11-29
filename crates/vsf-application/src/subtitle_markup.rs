@@ -37,6 +37,7 @@ pub(super) struct Projection {
     pub layout: bool,
     pub escapes: bool,
     pub timed: bool,
+    pub implicit_voice_end: bool,
     pub ass_document: bool,
     pub format: subtitle_formats::Format,
     unbalanced: bool,
@@ -72,6 +73,7 @@ impl Projection {
             layout: false,
             escapes: false,
             timed: false,
+            implicit_voice_end: false,
             ass_document: false,
             format: subtitle_formats::Format::WebVtt,
             unbalanced: false,
@@ -90,6 +92,7 @@ impl Projection {
         result.ambiguous = summary.ambiguous;
         result.layout = summary.layout;
         result.timed = summary.timed;
+        result.implicit_voice_end = summary.implicit_voice_end;
         result
     }
     fn parse(source: &str, hide_html: bool, ass_document: bool) -> Self {
@@ -101,6 +104,7 @@ impl Projection {
             layout: false,
             escapes: false,
             timed: false,
+            implicit_voice_end: false,
             ass_document,
             format: if ass_document {
                 subtitle_formats::Format::Ass
