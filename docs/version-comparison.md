@@ -76,14 +76,40 @@ snapshots, metrics, alignment, keys and word diffs. Workers must enforce their
 own generation/revision/context guards; the engine never owns accepted state.
 
 Kinds are unchanged, text, timing, text-and-timing, added, removed, split, merged
-and style. Style/actor changes have a separate flag, including combined changes.
+and style. ASS/SSA dialogue Style and Name (actor) changes set the style flag,
+including when the same cue also changes text or timing.
 Text/timing/total percentages divide affected original cues by original count;
 empty-original percentages are zero. Added cues have their own count. Removed
 and split/merged original cues count as text and timing changes. Style-only
 changes count in total, separately from text. These are VSF's definitions.
 
+### Rendering scope
+
+A comparison can report **No cue changes** and still show **Rendering changed**
+in Changes and the HTML report. The notice names the categories that differ:
+
+| Format | Categories and fields |
+| --- | --- |
+| ASS/SSA | **style definitions** (`style_definitions`) compares named styles and their parsed fields. **Script Info** (`script_info`) covers PlayResX/Y, LayoutResX/Y, WrapStyle, ScaledBorderAndShadow and YCbCr Matrix. **cue layers** (`cue_layers`), **cue margins** (`cue_margins`) and **cue effects** (`cue_effects`) cover dialogue Layer (when present), MarginL/R/V and Effect. |
+| WebVTT | **STYLE blocks** (`style_blocks`) and **REGION blocks** (`region_blocks`) compare their contents in order with normalized line endings. **cue layout** (`cue_layout`) covers line, position, size, align, vertical and region settings. Spacing and order between different setting names are ignored. |
+| SRT | SRT has no separately compared rendering properties. |
+
+Cue properties are compared between aligned counterparts, including each part of
+a split or merge. Added and removed cues have no counterpart. Across formats the
+notice reads “Rendering properties aren't compared across formats.” This also
+applies between ASS and SSA.
+
+The notice describes stored properties. It does not render frames or resolve
+CSS, fonts or player defaults. Embedded fonts and graphics, other Script Info
+keys, ASS comments and comment events, WebVTT NOTE blocks, cue identifiers and
+unknown settings are outside its scope. Inline markup stays subject to the cue
+text comparison options. A notice has no effect on cue counts, filters, change
+keys or reverts.
+
 JSON schema version 2 contains `options`, `statistics` and ordered `changes`
-(including unchanged groups). Each change has `kind`, `original`, `revised`,
+(including unchanged groups). The optional `rendering_notice` has kind `changed`
+and a list of `categories`, or kind `across_formats`. An absent field means no
+notice was recorded. Each change has `kind`, `original`, `revised`,
 `words` and independent change flags. Sides carry source positions, cue IDs,
 integer millisecond endpoints, complete text/reading text, style/actor and the
 existing character/CPS/reading-speed metrics. IDs and positions are navigation

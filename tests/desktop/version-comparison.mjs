@@ -533,7 +533,7 @@ async function comparisonWorkflows() {
   }
   assert.equal((await compared()).statistics.changes, 0);
   await until('Revert UI settled', () =>
-    browser.execute(() => document.body.innerText.includes('No changes yet')),
+    browser.execute(() => document.body.innerText.includes('No cue changes')),
   );
   receipt.undoBefore = await status();
   await click('Undo');
@@ -759,7 +759,7 @@ async function comparisonWorkflows() {
     browser.execute(() =>
       document
         .querySelector('section[aria-label="Changes"]')
-        ?.innerText.includes('No changes yet'),
+        ?.innerText.includes('No cue changes'),
     ),
   );
   await click('Undo');

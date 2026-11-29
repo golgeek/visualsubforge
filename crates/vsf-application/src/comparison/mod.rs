@@ -2,6 +2,8 @@
 mod alignment;
 mod overview;
 pub use overview::{Overview, kind_index, overview};
+mod rendering;
+pub use rendering::{RenderingCategory, RenderingNotice, compare_sources, rendering_notice};
 mod report;
 pub(crate) use report::{change_ids, timecode};
 mod words;
@@ -214,6 +216,8 @@ pub struct Comparison {
     pub schema_version: u32,
     pub options: Options,
     pub statistics: Statistics,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rendering_notice: Option<RenderingNotice>,
     /// Includes unchanged groups so reports can include them without recomputing.
     pub changes: Vec<Change>,
     pub blocks: Vec<ShiftBlock>,
@@ -425,6 +429,7 @@ pub(crate) fn content_key(
         .expect("scalar comparison key serialization");
     format!("{:x}", Sha256::digest(bytes))
 }
+/// Cue-only comparison. Use `compare_sources` when document rendering properties are available.
 pub fn compare(
     original: &[Cue],
     original_format: Format,
@@ -506,6 +511,8 @@ pub fn compare(
     }
     Ok(Comparison {
         schema_version: 2,
+        rendering_notice: (original_format != revised_format)
+            .then_some(RenderingNotice::AcrossFormats),
         blocks: shift_blocks(&changes, options.tolerance_ms),
         options,
         statistics,

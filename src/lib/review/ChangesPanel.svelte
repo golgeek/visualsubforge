@@ -130,7 +130,8 @@
             >{/each}
         </details>{/if}
     </div>
-    {#if !s.changes}<p>No changes yet</p>{/if}
+    {#if !s.changes}<p>No cue changes</p>{/if}
+    {#if review.page.renderingNotice}<p>{review.page.renderingNotice}</p>{/if}
   {:else}<p>
       {review.attached || review.page?.working
         ? 'Comparing…'

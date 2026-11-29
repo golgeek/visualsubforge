@@ -137,6 +137,9 @@ impl Reference {
     pub fn format(&self) -> Format {
         self.0.parsed.source.format()
     }
+    pub fn source(&self) -> &subtitle_formats::Source {
+        &self.0.parsed.source
+    }
     pub fn original_bytes(&self) -> &[u8] {
         &self.0.bytes
     }

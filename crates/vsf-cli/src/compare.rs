@@ -38,11 +38,11 @@ pub fn run(args: Compare, cancel: &Cancellation) -> Result<u8, (u8, String)> {
     }
     options.ignore_tags = args.ignore_tags;
     options.ignore_line_breaks = args.ignore_line_breaks;
-    let result = comparison::compare(
+    let result = comparison::compare_sources(
         a.document.cues(),
-        a.source.format(),
+        &a.source,
         b.document.cues(),
-        b.source.format(),
+        &b.source,
         options,
         checkpoint,
     )
@@ -157,6 +157,9 @@ pub fn run(args: Compare, cancel: &Cancellation) -> Result<u8, (u8, String)> {
             if s.added_cues == 1 { "" } else { "s" }
         )
         .map_err(|e| (5, e.to_string()))?;
+        if let Some(notice) = &result.rendering_notice {
+            writeln!(stdout, "{notice}").map_err(|e| (5, e.to_string()))?;
+        }
     }
     Ok(0)
 }

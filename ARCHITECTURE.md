@@ -1092,7 +1092,11 @@ The comparison engine shares script-aware character boundaries between similarit
 split/merge detection and word highlighting for unspaced scripts.
 
 `vsf-application::comparison` takes immutable cue captures, formats, options and
-cooperative checkpoints. It owns no filesystem, media, UI or accepted editor.
+cooperative checkpoints. CLI and desktop also pass the parsed sources. After
+alignment, the engine compares rendering properties on the sources and matched
+cues and attaches a scope notice to the result. The desktop worker captures the
+working source and cues at the same revision. Discussion reanchoring retains
+the notice with its comparison. The engine owns no filesystem, media, UI or accepted editor.
 The CLI reads through the bounded subtitle reader and atomically publishes new
 HTML reports. Content snapshots, a callable group scorer and content-derived keys
 identify review anchors. The pure Rust overview buckets revised starts (original starts

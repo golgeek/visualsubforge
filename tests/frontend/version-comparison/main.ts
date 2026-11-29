@@ -22,6 +22,7 @@ let doc: DocumentSnapshot = structuredClone(emptyDocument);
 let storedLayout = structuredClone(defaultPreferences.layout);
 let media = { ...emptyStatus, available: true };
 let newer = false;
+let renderingNotice: string | undefined;
 let exported = false;
 let importCase: 'same' | 'new' | 'different' = 'same';
 const imports: string[] = [];
@@ -136,6 +137,7 @@ function reply(): ReviewReply {
     discussion: structuredClone(discussionPage()),
     document: null,
     working: false,
+    ...(renderingNotice && { renderingNotice }),
     matched: rows.length,
     statistics: {
       original_cues: 201,
@@ -877,16 +879,36 @@ async function run() {
     passed(
       'Opening media mid-review adds original timing ghosts without recomputing',
     );
+    rows = [];
+    renderingNotice = 'Rendering changed: cue layout';
+    const refreshOptions = () =>
+      host
+        .querySelector<HTMLInputElement>(
+          '[aria-label="Changes"] details input[type="checkbox"]',
+        )!
+        .click();
+    refreshOptions();
+    const changesPanel = () =>
+      host.querySelector('section[aria-label="Changes"]');
+    await until(
+      () =>
+        changesPanel()?.textContent?.includes(
+          'Rendering changed: cue layout',
+        ) === true,
+    );
+    assert(
+      changesPanel()?.textContent?.includes('No cue changes') &&
+        !changesPanel()?.querySelector('article'),
+      'Zero cue changes with a rendering notice',
+    );
+    passed('Changes shows the cue-layout notice with zero cue changes');
+    renderingNotice = undefined;
     blockMode = true;
     rows = Array.from({ length: 201 }, (_, i) => change(i + 1));
     for (const c of rows.slice(0, 3)) c.kind = 'timing';
     // Publish the replacement fixture as a new comparison capture.
     const oldEpoch = epoch;
-    host
-      .querySelector<HTMLInputElement>(
-        '[aria-label="Changes"] details input[type="checkbox"]',
-      )!
-      .click();
+    refreshOptions();
     await until(
       () =>
         epoch > oldEpoch &&
