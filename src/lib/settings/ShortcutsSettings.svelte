@@ -126,14 +126,22 @@
       <div class="binding-row" data-shortcut-action={action.id}>
         <strong>{action.label}<small>{action.group}</small></strong>
         {#each shortcutModes as mode (mode.id)}
-          {@const locked =
-            action.id === 'quit' || action.id === 'focusWaveform'}
+          {@const locked = [
+            'quit',
+            'focusWaveform',
+            'copyCues',
+            'pasteCues',
+          ].includes(action.id)}
           <label
             >{mode.label}<span>
               <input
                 aria-label={`${action.label} — ${mode.label}`}
                 disabled={disabled || locked}
-                value={binding(action.id, mode.id)}
+                value={mode.id === 'workspace' && action.id === 'copyCues'
+                  ? 'CmdOrCtrl+C'
+                  : mode.id === 'workspace' && action.id === 'pasteCues'
+                    ? 'CmdOrCtrl+V'
+                    : binding(action.id, mode.id)}
                 placeholder="Unassigned"
                 maxlength="48"
                 onblur={() => (recording = '')}

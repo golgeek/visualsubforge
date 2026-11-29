@@ -164,3 +164,6 @@ stderr line when a live request starts. `VSF_UPDATE_TEST_FIXTURE` selects a
 local JSON release list and `VSF_UPDATE_TEST_VERSION` overrides the comparison
 version for that process. Neither setting accepts a server address. The ordinary
 request always targets the public GitHub release list.
+
+
+**Copy Cues** and **Paste Cues** use the reserved platform Copy and Paste shortcuts when the cue list or waveform has focus. Text fields retain their native shortcuts. **Paste Cues at Cursor** starts unassigned in every preset and can be bound in Settings → Shortcuts.

@@ -12,6 +12,15 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use tauri_specta::Event;
 
+// WebKit receives physical shortcuts directly. These items have no accelerators.
+#[cfg(target_os = "linux")]
+const WEBKIT_EDIT_ITEMS: [(&str, &str, &str); 4] = [
+    ("editCut", "Cut", "Cut"),
+    ("editCopy", "Copy", "Copy"),
+    ("editPaste", "Paste", "Paste"),
+    ("editSelectAll", "Select All", "SelectAll"),
+];
+
 /// Shared native-menu/quit payload; the wire event name stays workspace-action.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[serde(rename_all = "camelCase")]
@@ -85,6 +94,9 @@ pub enum WorkspaceAction {
     DeleteCue,
     SplitCue,
     SplitInHalf,
+    CopyCues,
+    PasteCues,
+    PasteCuesAtCursor,
     MergePrevious,
     MergeNext,
     MergeAsDialog,
@@ -192,15 +204,16 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
     for name in ["File", "Edit", "Cue", "Playback", "Review", "View", "Help"] {
         let mut group = SubmenuBuilder::new(app, name);
         if name == "Edit" {
-            group = group
-                .item(&item("undo")?)
-                .item(&item("redo")?)
-                .separator()
-                .cut()
-                .copy()
-                .paste()
-                .select_all()
-                .separator();
+            group = group.item(&item("undo")?).item(&item("redo")?).separator();
+            #[cfg(target_os = "linux")]
+            for (id, label, _) in WEBKIT_EDIT_ITEMS {
+                group = group.item(&MenuItemBuilder::with_id(id, label).build(app)?);
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                group = group.cut().copy().paste().select_all();
+            }
+            group = group.separator();
         }
         for &(id, action) in &ordered {
             if (name == "Edit" && matches!(id.as_str(), "undo" | "redo"))
@@ -285,6 +298,20 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
         help.set_as_help_menu_for_nsapp()?;
     }
     app.on_menu_event(|app, event| {
+        #[cfg(target_os = "linux")]
+        if let Some((_, _, command)) = WEBKIT_EDIT_ITEMS
+            .iter()
+            .find(|(id, _, _)| *id == event.id().as_ref())
+        {
+            use webkit2gtk::WebViewExt;
+            if let Some(window) = app.get_webview_window("main")
+                && let Err(error) =
+                    window.with_webview(move |view| view.inner().execute_editing_command(command))
+            {
+                log::warn!("Could not deliver WebKit editing command {command}: {error}");
+            }
+            return;
+        }
         if let Some(action) = WorkspaceAction::from_menu_id(event.id().as_ref()) {
             let _ = action.emit(app);
         }
@@ -309,6 +336,13 @@ fn sync_menu(
                 sync_menu(menu.items().map_err(|e| e.to_string())?, state)?
             }
             tauri::menu::MenuItemKind::MenuItem(item) => {
+                #[cfg(target_os = "linux")]
+                if WEBKIT_EDIT_ITEMS
+                    .iter()
+                    .any(|(id, _, _)| *id == item.id().as_ref())
+                {
+                    continue;
+                }
                 if item.id().as_ref() == "splitInHalf" {
                     // Keep any key hint published by the shortcut owner.
                     let current = item.text().map_err(|e| e.to_string())?;

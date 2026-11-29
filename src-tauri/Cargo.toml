@@ -52,6 +52,7 @@ ashpd = { version = "=0.11.1", default-features = false, features = ["tokio", "r
 raw-window-handle = "0.6"
 url = "2"
 gtk = "0.18"
+webkit2gtk = "=2.0.2"
 futures-util = "0.3"
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 libc = { version = "0.2", optional = true }

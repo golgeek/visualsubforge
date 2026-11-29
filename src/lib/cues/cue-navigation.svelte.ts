@@ -92,7 +92,19 @@ export class CueNavigation {
       });
     });
   }
+  private lastDraftField: HTMLElement | null = null;
+  focusDraftField = async () => {
+    await tick();
+    if (!this.alive) return;
+    if (this.lastDraftField?.isConnected) this.lastDraftField.focus();
+    else await this.focusText();
+  };
   focusEntered = (event: FocusEvent) => {
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.matches('.editor input,.editor textarea,.editor select')
+    )
+      this.lastDraftField = event.target;
     this.textFocused =
       event.target instanceof HTMLInputElement ||
       event.target instanceof HTMLTextAreaElement;

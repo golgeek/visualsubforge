@@ -22,7 +22,9 @@ import type { WorkspaceModal } from '../dialogs/workspace-modal.svelte';
 import type { TimingGesture } from '../timing/timing-gesture.svelte';
 import type { ReviewSession } from '../review/review-session.svelte';
 import type { CueMenu } from '../cues/cue-menu.svelte';
+import type { CueClipboard } from '../cues/cue-clipboard-session';
 interface Owners {
+  clipboard: CueClipboard;
   preferences: WorkspacePreferences;
   layout: WorkspaceLayout;
   workspace: Workspace;
@@ -110,6 +112,9 @@ export class WorkspaceCommands {
       previousProblem: !!quality.view?.previousCue,
       nextProblem: !!quality.view?.nextCue,
       operations: {
+        copyCues: this.owners.clipboard.reason('copyCues'),
+        pasteCues: this.owners.clipboard.reason('pasteCues'),
+        pasteCuesAtCursor: this.owners.clipboard.reason('pasteCuesAtCursor'),
         mergeAsDialog: cueEditing.dialogueReason,
         splitInHalf: cueEditing.midpointReason,
         endReview: doc.review?.path ? null : 'No review attached',

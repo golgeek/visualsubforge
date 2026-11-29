@@ -639,3 +639,6 @@ before restoring remaining overlays. Unknown writes reconcile by reading native
 decoration state, never repeating the write. Disposal retires presentation.
 Native calls remain in client.ts. The grouped Windows/Linux top-bar menus filter
 the shared action registry and retain WorkspaceModal ownership and eligibility.
+
+
+Whole-cue copy and paste enter through `cues/cue-clipboard-session.ts`. List and waveform key and Edit-role handlers check focus before consuming the event. The owner settles the draft, checks the captured document and media session, and submits one typed request. DocumentSession reconciles the returned snapshot and selection together. A lost paste reply causes a status refresh, and the user reviews the result before invoking another command. Only Rust handles clipboard text.

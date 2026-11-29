@@ -198,6 +198,9 @@ fn canonical(key: &str) -> String {
         .join("+")
 }
 fn validate_key(binding: &Binding, chord: &str) -> Result<(), String> {
+    if matches!(binding.action.as_str(), "copyCues" | "pasteCues") {
+        return Err("Copy and paste use the platform clipboard shortcuts".into());
+    }
     let parts: Vec<_> = chord.split('+').collect();
     let key = parts.last().copied().unwrap_or_default();
     let modifiers = &parts[..parts.len().saturating_sub(1)];
@@ -331,6 +334,21 @@ mod tests {
             .unwrap()
             .key = "CmdOrCtrl+Alt+Up".into();
         assert!(old.validate().unwrap_err().contains("conflicts"));
+    }
+
+    #[test]
+    fn cursor_paste_is_assignable_and_copy_paste_are_platform_shortcuts() {
+        for action in ["copyCues", "pasteCues", "pasteCuesAtCursor"] {
+            let mut settings = Shortcuts::default();
+            assert!(settings.key_for(action, Mode::Workspace, false).is_none());
+            settings.bindings.push(Binding {
+                action: action.into(),
+                mode: Mode::Workspace,
+                key: "F23".into(),
+                mac_key: None,
+            });
+            assert_eq!(settings.validate().is_ok(), action == "pasteCuesAtCursor");
+        }
     }
 
     #[test]

@@ -428,3 +428,36 @@ test('replay seeks before playing and never resumes after a rejected or stale se
     );
   }
 });
+
+test('clipboard shortcuts require cue focus, consume repeats and busy presses, and ignore handled keys, composition and modals', () => {
+  for (const mac of [true, false]) {
+    for (const [key, action] of [
+      ['c', 'copyCues'],
+      ['v', 'pasteCues'],
+    ] as const) {
+      const mod = mac ? { metaKey: true } : { ctrlKey: true };
+      const focus = { mac, clipboardFocus: true };
+      assert.deepEqual(route(key, mod, focus), { kind: 'action', action });
+      for (const state of [
+        { clipboardFocus: false },
+        { editing: true },
+        { control: true },
+        { confirming: true },
+        { menu: true },
+      ])
+        assert.equal(route(key, mod, { ...focus, ...state }), null);
+      for (const event of [
+        { isComposing: true },
+        { defaultPrevented: true },
+        { shiftKey: true },
+      ])
+        assert.equal(route(key, { ...mod, ...event }, focus), null);
+      assert.deepEqual(route(key, { ...mod, repeat: true }, focus), {
+        kind: 'consume',
+      });
+      assert.deepEqual(route(key, mod, { ...focus, canAct: false }), {
+        kind: 'consume',
+      });
+    }
+  }
+});

@@ -968,5 +968,35 @@
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 592
+  },
+  "copyCues": {
+    "label": "Copy Cues",
+    "group": "Cue",
+    "native": true,
+    "shortcut": "",
+    "aliases": [],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 593
+  },
+  "pasteCues": {
+    "label": "Paste Cues",
+    "group": "Cue",
+    "native": true,
+    "shortcut": "",
+    "aliases": [],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 594
+  },
+  "pasteCuesAtCursor": {
+    "label": "Paste Cues at Cursor",
+    "group": "Cue",
+    "native": true,
+    "shortcut": "",
+    "aliases": [],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 595
   }
 }

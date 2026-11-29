@@ -46,6 +46,7 @@ interface KeyContext {
   editing: boolean;
   cueText?: boolean;
   workspaceFocus?: boolean;
+  clipboardFocus?: boolean;
   control: boolean;
   menu: boolean;
   confirming: boolean;
@@ -75,6 +76,20 @@ export function routeWorkspaceKey(
 ): WorkspaceKeyRoute | null {
   if (e.isComposing || e.defaultPrevented || context.menu || context.confirming)
     return null;
+  if (
+    context.clipboardFocus &&
+    !context.editing &&
+    !context.control &&
+    (context.mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) &&
+    !e.altKey &&
+    !e.shiftKey
+  ) {
+    const key = e.key.toLowerCase();
+    if (key === 'c' || key === 'v')
+      return e.repeat || !context.canAct
+        ? { kind: 'consume' }
+        : { kind: 'action', action: key === 'c' ? 'copyCues' : 'pasteCues' };
+  }
   const mode =
     (context.cueText ?? context.editing)
       ? 'text'
@@ -173,7 +188,37 @@ interface KeyOwners {
   seek: (seconds: number) => Promise<void>;
 }
 
+function cueClipboardFocus(target: EventTarget | null) {
+  return (
+    target instanceof Element &&
+    !!target.closest('.cue-row,canvas[aria-label^="Audio waveform"]') &&
+    !(target instanceof HTMLElement && target.isContentEditable)
+  );
+}
+
+export function workspaceClipboardEvent(
+  event: ClipboardEvent,
+  owners: KeyOwners,
+) {
+  const target =
+    event.target === document.body ||
+    event.target === document ||
+    event.target === window
+      ? document.activeElement
+      : event.target;
+  if (
+    event.defaultPrevented ||
+    owners.menu ||
+    owners.workspace.confirming ||
+    !cueClipboardFocus(target)
+  )
+    return;
+  event.preventDefault();
+  if (owners.workspace.canAct)
+    void owners.workspace.run(event.type === 'copy' ? 'copyCues' : 'pasteCues');
+}
 export function workspaceKeydown(e: KeyboardEvent, owners: KeyOwners) {
+  if (e.defaultPrevented) return;
   const { workspace, gestures, media, quality } = owners;
   const route = routeWorkspaceKey(
     e,
@@ -181,6 +226,7 @@ export function workspaceKeydown(e: KeyboardEvent, owners: KeyOwners) {
       cueText:
         e.target instanceof HTMLTextAreaElement &&
         !!e.target.closest('.editor'),
+      clipboardFocus: cueClipboardFocus(e.target),
       workspaceFocus:
         e.target instanceof Element && !!e.target.closest('.cue-table, .wave'),
       editing:

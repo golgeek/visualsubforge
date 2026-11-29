@@ -62,3 +62,8 @@ export function selectAllCues(
 ): CueSelection {
   return { ids: new Set(order.map((c) => c.id)), primary, anchor: primary };
 }
+
+export function insertedSelection(ids: readonly number[]): CueSelection {
+  const primary = ids[0] ?? null;
+  return { ids: new Set(ids), primary, anchor: primary };
+}

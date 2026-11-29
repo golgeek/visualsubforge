@@ -49,6 +49,11 @@ export function actionDescription(
   id: ActionId,
   shortcuts?: ShortcutPreferences,
 ): ActionDescription {
+  if (id === 'copyCues' || id === 'pasteCues')
+    return {
+      ...descriptions[id],
+      shortcut: id === 'copyCues' ? 'CmdOrCtrl+C' : 'CmdOrCtrl+V',
+    };
   if (!shortcuts) return descriptions[id];
   const bindings = shortcuts.bindings.filter(
     (binding) => binding.action === id && platformKey(binding),

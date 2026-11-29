@@ -14,6 +14,10 @@ import {
   type CueOperation,
 } from './cue-operations';
 
+import { clipboardActions, isCueClipboardAction } from './cue-clipboard';
+import type { CueClipboard } from './cue-clipboard-session';
+import { actionDescription } from '../workspace/action-registry';
+
 interface MenuContext {
   x: number;
   y: number;
@@ -28,6 +32,7 @@ interface MenuContext {
   session: number;
 }
 interface Effects extends HideVideoEffects {
+  clipboard: CueClipboard;
   overlaps: () => boolean;
   retireTooltip: () => Promise<void>;
   splitMidpoint: CueEditing['splitMidpoint'];
@@ -70,20 +75,30 @@ export class CueMenu {
   private itemsFor(menu: MenuContext) {
     const ids = menu.tableIds;
     const group = menu.group;
+    const items: { id: string; label: string; reason?: string | null }[] =
+      clipboardActions
+        .filter((id) => ids || id !== 'copyCues')
+        .map((id) => ({
+          id,
+          label: actionDescription(id).label,
+          reason: this.effects.clipboard.reason(id, menu.clickedMs),
+        }));
     if (ids && group) {
-      return (
-        [
-          ['mergeRun', 'Merge'],
-          ['mergeAsDialog', 'Merge as dialog'],
-          ['deleteMany', `Delete ${ids.length} cues`],
-        ] as const
-      ).map(([id, label]) => ({
-        id,
-        label,
-        reason: group[id],
-      }));
+      items.push(
+        ...(
+          [
+            ['mergeRun', 'Merge'],
+            ['mergeAsDialog', 'Merge as dialog'],
+            ['deleteMany', `Delete ${ids.length} cues`],
+          ] as const
+        ).map(([id, label]) => ({
+          id,
+          label,
+          reason: group[id],
+        })),
+      );
+      return items;
     }
-    const items: { id: string; label: string; reason?: string | null }[] = [];
     if (menu.range)
       items.push({ id: 'create', label: 'Create cue from selection' });
     if (menu.cueId !== null) {
@@ -146,7 +161,12 @@ export class CueMenu {
       await this.effects.retireTooltip();
       if (this.video.disposed) return;
       if (tableIds && cueId !== null) {
-        if (!(await this.subtitles.apply()) || this.video.disposed) return;
+        try {
+          if (!(await this.subtitles.apply()) || this.video.disposed) return;
+        } catch (error) {
+          await this.navigation.focusDraftField();
+          throw error;
+        }
         if (
           this.subtitles.snapshot.generation !== doc.generation ||
           this.media.status.session !== session
@@ -258,6 +278,10 @@ export class CueMenu {
         context.session !== this.media.status.session
       )
         throw new Error('The document or media changed; open the menu again.');
+      if (isCueClipboardAction(action)) {
+        await this.effects.clipboard.run(action, context.clickedMs);
+        return;
+      }
       if (!(await this.subtitles.apply()) || this.video.disposed) return;
       if (
         context.generation !== this.subtitles.snapshot.generation ||

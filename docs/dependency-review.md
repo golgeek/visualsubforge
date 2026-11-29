@@ -34,6 +34,12 @@ The published `clipboard-win` crate omits its license file, so the collector
 retrieves the notices from the upstream revision recorded in the crate. See the pinned
 [arboard platform implementation](https://github.com/1Password/arboard/tree/5f5c8637911ba219edee619105a19b4f74e66a9f/src/platform).
 
+The Linux desktop directly depends on `webkit2gtk = "=2.0.2"` (MIT) for
+`WebViewExt::execute_editing_command`. Tauri/wry already resolve this version.
+The direct dependency adds no crate versions or optional features. The Edit
+menu uses the webview on its main thread. Whole-cue clipboard IO continues to
+use the Rust clipboard owner.
+
 ## Windows release inventory and signing preparation
 
 The Windows release uses **tauri-winres 0.3.6** (MIT), already locked through

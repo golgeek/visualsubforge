@@ -1,0 +1,116 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  clipboardActions,
+  clipboardReason,
+  cursorAnchor,
+} from './cue-clipboard.ts';
+import {
+  shortcutError,
+  shortcutPreset,
+} from '../workspace/shortcut-settings.ts';
+
+const doc = {
+  loaded: true,
+  format: null,
+};
+const media = {
+  loaded: true,
+  paused: true,
+  seeking: false,
+  positionSeconds: 5.6789,
+};
+test('clipboard reasons require an SRT document, a selection for copy and an available anchor for cursor placement', () => {
+  for (const action of clipboardActions) {
+    assert.match(
+      clipboardReason(action, { loaded: false }, 0, media, false, null)!,
+      /Open subtitles/,
+    );
+    assert.match(
+      clipboardReason(
+        action,
+        {
+          ...doc,
+          format: { styles: [], scriptInfo: [], timeStepMs: 10, name: 'ass' },
+        },
+        1,
+        media,
+        false,
+        null,
+      )!,
+      /SRT.*ASS/,
+    );
+  }
+  assert.match(
+    clipboardReason('copyCues', doc, 0, media, false, null)!,
+    /Select/,
+  );
+  assert.equal(
+    clipboardReason(
+      'pasteCues',
+      doc,
+      0,
+      { ...media, loaded: false },
+      false,
+      null,
+    ),
+    null,
+  );
+  for (const clicked of [null, 321]) {
+    assert.match(
+      clipboardReason(
+        'pasteCuesAtCursor',
+        doc,
+        0,
+        { ...media, paused: false },
+        false,
+        clicked,
+      )!,
+      /Pause/,
+    );
+    assert.equal(
+      clipboardReason(
+        'pasteCuesAtCursor',
+        doc,
+        0,
+        { ...media, seeking: true },
+        true,
+        clicked,
+      ),
+      clicked === null ? 'Wait for the playhead to settle' : null,
+    );
+    assert.equal(
+      clipboardReason(
+        'pasteCuesAtCursor',
+        doc,
+        0,
+        { ...media, loaded: false },
+        false,
+        clicked,
+      ),
+      clicked === null ? 'Open media first' : null,
+    );
+  }
+  assert.equal(cursorAnchor(null, media.positionSeconds), 5679);
+  assert.equal(cursorAnchor(321, null), 321);
+});
+test('clipboard shortcuts stay reserved in every preset and cursor paste is bindable without a default', () => {
+  for (const preset of [
+    'current',
+    'vsfDefault',
+    'visualSubSyncClassic',
+  ] as const) {
+    const p = shortcutPreset(preset);
+    assert.ok(
+      !p.bindings.some((b) => b.action === 'pasteCuesAtCursor' && b.key),
+    );
+    for (const action of clipboardActions) {
+      const result = shortcutError({
+        ...p,
+        bindings: [...p.bindings, { action, key: 'F23', mode: 'workspace' }],
+      });
+      if (action === 'pasteCuesAtCursor') assert.equal(result, null);
+      else assert.match(result!, /platform clipboard/);
+    }
+  }
+});
