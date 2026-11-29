@@ -56,6 +56,16 @@ CanvasRenderingContext2D.prototype.setLineDash = function (segments) {
 mount(Waveform, { target: live, props });
 
 const steps = {
+  dense() {
+    props.duration = props.span = 10_000;
+    props.cues = Array.from({ length: 10_000 }, (_, i) => ({
+      id: i + 1,
+      startMs: i * 1000,
+      endMs: i * 1000 + 10,
+      text: 'Caption',
+    }));
+    props.sceneCuts = Array.from({ length: 1250 }, (_, i) => i * 8 + 2.303);
+  },
   buffers() {
     props.previewRange = [1, 2];
   },

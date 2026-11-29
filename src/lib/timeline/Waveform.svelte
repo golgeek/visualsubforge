@@ -21,6 +21,7 @@
     drawGuides,
     drawGaps,
   } from './draw-timeline-marks';
+  import { bandSpans, type BandSpan } from './band-spans';
   import type { IssueSeverity } from '../quality/cue-issues';
   import { onMount } from 'svelte';
   import { devicePixelRatio } from 'svelte/reactivity/window';
@@ -336,36 +337,35 @@
   function drawBands(context: CanvasRenderingContext2D) {
     const colors = palette;
     const buffers = bufferVisibility(showBuffers);
-    if (buffers.shotBands || buffers.cueBands) {
-      const band = (from: number, to: number, color: string) => {
-        const left = Math.max(0, x(from));
-        const right = Math.min(width, x(to));
-        if (right <= left) return;
-        hatch(context, left, right, 20, plotHeight, color);
-      };
-      if (buffers.cueBands)
-        for (const cue of cues) {
-          // The moving cue is not its own magnetic neighbor.
-          if (cue.id === editingCueId) continue;
-          band(
-            (cue.startMs - timing.cueGapMs) / 1000,
-            cue.startMs / 1000,
-            colors.cueBuffer,
-          );
-          band(
-            cue.endMs / 1000,
-            (cue.endMs + timing.cueGapMs) / 1000,
-            colors.cueBuffer,
-          );
-        }
-      if (buffers.shotBands)
-        for (const cut of sceneCuts)
-          band(
-            cut - timing.sceneBeforeMs / 1000,
-            cut + timing.sceneAfterMs / 1000,
-            colors.cutBuffer,
-          );
+    if (!buffers.cueBands && !buffers.shotBands) return;
+    const dpr = scale;
+    const deviceX = (seconds: number) => x(seconds) * dpr;
+    function* cueIntervals(): Generator<BandSpan> {
+      for (const cue of cues) {
+        if (cue.id === editingCueId) continue;
+        yield [
+          deviceX((cue.startMs - timing.cueGapMs) / 1000),
+          deviceX(cue.startMs / 1000),
+        ];
+        yield [
+          deviceX(cue.endMs / 1000),
+          deviceX((cue.endMs + timing.cueGapMs) / 1000),
+        ];
+      }
     }
+    function* sceneIntervals(): Generator<BandSpan> {
+      for (const cut of sceneCuts)
+        yield [
+          deviceX(cut - timing.sceneBeforeMs / 1000),
+          deviceX(cut + timing.sceneAfterMs / 1000),
+        ];
+    }
+    function paint(intervals: Iterable<BandSpan>, color: string) {
+      for (const [left, right] of bandSpans(intervals, width * dpr))
+        hatch(context, left / dpr, right / dpr, 20, plotHeight, color);
+    }
+    if (buffers.cueBands) paint(cueIntervals(), colors.cueBuffer);
+    if (buffers.shotBands) paint(sceneIntervals(), colors.cutBuffer);
   }
 
   function paintBands(context: CanvasRenderingContext2D) {
