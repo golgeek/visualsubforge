@@ -102,26 +102,37 @@ impl Loaded {
     }
 }
 impl Store {
-    fn import_case(&self, p: &Package) -> Result<ImportCase> {
-        let Some(l) = &self.loaded else {
-            return Ok(ImportCase::New);
+    fn import_comparison(
+        &self,
+        p: &Package,
+        incoming: &subtitle_formats::Parsed,
+    ) -> Result<Option<engine::Comparison>> {
+        let Some(local) = &self.loaded else {
+            return Ok(None);
         };
-        if !l
+        if !local
             .review
             .reference
             .reference
             .as_ref()
             .is_some_and(|r| r.reference.fingerprint() == p.original.sha256)
         {
-            return Ok(ImportCase::New);
+            return Ok(None);
         }
-        Ok(
-            if review_package::digest(&l.working_bytes()?) == p.revised.sha256 {
-                ImportCase::Same
-            } else {
-                ImportCase::Different
+        engine::compare_sources(
+            local.editor.document().cues(),
+            local.source(),
+            incoming.document.cues(),
+            &incoming.source,
+            engine::Options {
+                tolerance_ms: 0,
+                ignore_whitespace: false,
+                ignore_tags: false,
+                ignore_line_breaks: false,
             },
+            || Ok(()),
         )
+        .map(Some)
     }
 }
 pub(super) fn reference(path: &Path, sub: &Subtitle) -> Result<ReferenceFile> {
@@ -162,7 +173,20 @@ impl Documents {
         let (p, digest) = vsf_application::review_file::read_identified(path)?;
         let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
         store.check_review_key(key)?;
-        let case = store.import_case(&p)?;
+        let incoming = p.revised.parsed()?;
+        let comparison = store.import_comparison(&p, &incoming)?;
+        let case = match &comparison {
+            None => ImportCase::New,
+            Some(c)
+                if c.rendering_notice.is_none()
+                    && c.changes
+                        .iter()
+                        .all(|row| row.kind == engine::Kind::Unchanged) =>
+            {
+                ImportCase::Same
+            }
+            _ => ImportCase::Different,
+        };
         let revised_format =
             Format::from_extension(&p.revised.format).ok_or("Unknown revised format")?;
         let use_theirs_disabled_reason = store.loaded.as_ref().and_then(|loaded| {
@@ -227,9 +251,8 @@ impl Documents {
             exported,
             round: prior.round.max(p.round),
         };
-        let target = matches!(choice, ImportChoice::Open | ImportChoice::UseTheirs)
-            .then(|| p.revised.parsed())
-            .transpose()?;
+        let target =
+            matches!(choice, ImportChoice::Open | ImportChoice::UseTheirs).then_some(incoming);
         let original = matches!(choice, ImportChoice::Open)
             .then(|| reference(path, &p.original))
             .transpose()?;
@@ -293,21 +316,34 @@ impl Documents {
         } else {
             let l = store.loaded_mut()?;
             if let Some(parsed) = target {
-                let current = l.editor.document().cues();
+                let mut ids = vec![None; parsed.document.cues().len()];
+                for row in &comparison.ok_or("Missing review alignment")?.changes {
+                    if let ([local], [incoming]) = (&row.original[..], &row.revised[..]) {
+                        ids[incoming.source_index as usize] = Some(CueId(local.cue_id));
+                    }
+                }
                 let cues = parsed
                     .document
                     .cues()
                     .iter()
-                    .enumerate()
-                    .map(|(i, c)| subtitle_core::CueReplacement {
-                        id: current.get(i).map(|q| q.id()),
+                    .zip(ids)
+                    .map(|(c, id)| subtitle_core::CueReplacement {
+                        id,
                         start: c.start(),
                         end: c.end(),
                         text: c.text().into(),
                         metadata: c.metadata().cloned(),
                     })
                     .collect();
-                l.apply_edit(key.revision.get(), Edit::ReplaceCues { cues })?;
+                let bytes = p.revised.decode()?;
+                let text = review_package::embedded_text(&bytes)?;
+                let text = std::str::from_utf8(&text).map_err(|e| e.to_string())?;
+                l.editor
+                    .replace_document(key.revision.get(), cues, |document| {
+                        let source = Source::bind_to_document(text, revised_format, document)?;
+                        vsf_application::subtitle_file::validate_document(document, &source)?;
+                        Ok(source)
+                    })?;
             }
             l.review.discussion = discussion;
             l.review.reference.dirty = true;

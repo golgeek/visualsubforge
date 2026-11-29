@@ -1,6 +1,6 @@
 //! Source-format dispatch. The accepted document is never silently converted.
 use crate::{Error, Result, ass, srt, webvtt};
-use subtitle_core::{CueMetadata, Document};
+use subtitle_core::{CueId, CueMetadata, Document};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
@@ -54,10 +54,17 @@ pub struct Parsed {
 /// A known extension constrains interpretation. Content sniffing is only for
 /// callers without format identity; inline ASS tags never change an SRT format.
 pub fn parse(input: &str, expected: Option<Format>) -> Result<Parsed> {
+    parse_with_ids(input, expected, |i| CueId(i as u64 + 1))
+}
+fn parse_with_ids(
+    input: &str,
+    expected: Option<Format>,
+    id_at: impl Fn(usize) -> CueId,
+) -> Result<Parsed> {
     if expected == Some(Format::WebVtt)
         || (expected.is_none() && input.trim_start_matches('\u{feff}').starts_with("WEBVTT"))
     {
-        let parsed = webvtt::parse(input).map_err(|message| Error::Parse {
+        let parsed = webvtt::parse_with_ids(input, &id_at).map_err(|message| Error::Parse {
             format: Format::WebVtt,
             message,
         })?;
@@ -75,7 +82,7 @@ pub fn parse(input: &str, expected: Option<Format>) -> Result<Parsed> {
     let styled = matches!(expected, Some(Format::Ass | Format::Ssa))
         || (expected.is_none() && first.starts_with('['));
     if styled {
-        let parsed = ass::parse(input).map_err(|message| Error::Parse {
+        let parsed = ass::parse_with_ids(input, &id_at).map_err(|message| Error::Parse {
             format: expected.unwrap_or(Format::Ass),
             message,
         })?;
@@ -91,7 +98,7 @@ pub fn parse(input: &str, expected: Option<Format>) -> Result<Parsed> {
             source,
         })
     } else {
-        let parsed = srt::parse(input)?;
+        let parsed = srt::parse_with_ids(input, &id_at)?;
         Ok(Parsed {
             document: parsed.document,
             source: Source::Srt(parsed.source),
@@ -99,6 +106,19 @@ pub fn parse(input: &str, expected: Option<Format>) -> Result<Parsed> {
     }
 }
 impl Source {
+    /// Bind parsed source records to identities allocated by the destination editor.
+    pub fn bind_to_document(input: &str, format: Format, document: &Document) -> Result<Source> {
+        let parsed = parse_with_ids(input, Some(format), |i| {
+            document.cues().get(i).map_or(CueId(0), |c| c.id())
+        })?;
+        if &parsed.document != document {
+            return Err(Error::Validation {
+                format,
+                message: "Replacement cues do not match incoming source records".into(),
+            });
+        }
+        Ok(parsed.source)
+    }
     pub fn format(&self) -> Format {
         match self {
             Self::Srt(_) => Format::Srt,

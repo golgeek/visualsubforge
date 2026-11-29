@@ -76,6 +76,9 @@ pub fn validate_text(text: &str) -> Result<()> {
     Ok(())
 }
 pub fn parse(input: &str) -> Result<Parsed> {
+    parse_with_ids(input, |i| CueId(i as u64 + 1))
+}
+pub(super) fn parse_with_ids(input: &str, id_at: impl Fn(usize) -> CueId) -> Result<Parsed> {
     if input.contains('\0') {
         return Err(Error::SrtNul);
     }
@@ -98,12 +101,11 @@ pub fn parse(input: &str) -> Result<Parsed> {
     for (line_index, line) in normalized.lines().chain(std::iter::once("")).enumerate() {
         if line.trim().is_empty() {
             if !block.is_empty() {
-                let parsed = parse_block(&block, CueId(cues.len() as u64 + 1)).map_err(|e| {
-                    Error::SrtLine {
+                let parsed =
+                    parse_block(&block, id_at(cues.len())).map_err(|e| Error::SrtLine {
                         line: block_line,
                         source: Box::new(e),
-                    }
-                })?;
+                    })?;
                 labels.push((parsed.0.id(), parsed.1));
                 cues.push(parsed.0);
                 block.clear();
