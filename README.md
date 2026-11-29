@@ -8,6 +8,7 @@ The editor provides:
 
 - UTF-8 SRT, ASS/SSA and WebVTT editing, cue operations, Undo/Redo, atomic saves
   and accepted-state recovery.
+- [SRT cue copy and paste](docs/cue-editor.md#copy-and-paste-whole-cues) and [chronological SRT combine](docs/cue-editor.md#combine-srt-files-in-the-cli) in the CLI.
 - [Automatic cue editing](docs/cue-editor.md), fixed-height issues and conservative single-cue fixes.
 - Waveform navigation, timing gestures, scene detection and native subtitle preview.
 - [Reviewed timing repairs in the dock or with `vsf fix timing`](docs/timing-repair-all.md), batch shifts/alignment, tag-aware text tools, quality
