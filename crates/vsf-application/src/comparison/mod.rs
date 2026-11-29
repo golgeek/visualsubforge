@@ -233,25 +233,45 @@ fn normalized(text: &str, options: &Options) -> String {
         text
     }
 }
-fn comparable(cue: &CueSnapshot, options: &Options) -> String {
-    normalized(
-        if options.ignore_tags {
-            &cue.reading
-        } else {
-            &cue.text
-        },
-        options,
-    )
+fn comparable(text: &str, projection: &Projection, options: &Options) -> String {
+    if options.ignore_tags {
+        return normalized(&projection.visible, options);
+    }
+    if options.ignore_line_breaks && projection.ass_document && projection.escapes {
+        // Copy the raw syntax between native breaks. The projection's source
+        // ranges already distinguish escapes from the contents of brace blocks.
+        let mut raw = String::with_capacity(text.len());
+        let mut start = 0;
+        for unit in &projection.units {
+            if matches!(&text[unit.source.clone()], r"\N" | r"\n") {
+                raw.push_str(&text[start..unit.source.start]);
+                raw.push(' ');
+                start = unit.source.end;
+            }
+        }
+        raw.push_str(&text[start..]);
+        return normalized(&raw, options);
+    }
+    normalized(text, options)
+}
+struct Side {
+    cues: Vec<CueSnapshot>,
+    keys: Vec<String>,
 }
 fn snapshots(
     cues: &[Cue],
     format: Format,
+    options: &Options,
     checkpoint: &mut impl FnMut() -> Result<()>,
-) -> Result<Vec<CueSnapshot>> {
+) -> Result<Side> {
     let mut result = Vec::with_capacity(cues.len());
-    for (index, cue) in cues.iter().enumerate() {
+    let mut keys = Vec::with_capacity(cues.len());
+    let mut ordered: Vec<_> = cues.iter().enumerate().collect();
+    ordered.sort_unstable_by_key(|&(index, cue)| (cue.start(), cue.end(), index));
+    for (index, cue) in ordered {
         checkpoint()?;
-        let reading = Projection::for_format(cue.text(), format).visible;
+        let projection = Projection::for_format(cue.text(), format);
+        keys.push(comparable(cue.text(), &projection, options));
         let metrics = metrics::text_for_format(cue.text(), format, || {
             checkpoint().map_err(crate::quality::Error::Invalid)
         })
@@ -267,7 +287,7 @@ fn snapshots(
             start_ms: cue.start().get(),
             end_ms: cue.end().get(),
             text: cue.text().into(),
-            reading,
+            reading: projection.visible,
             style: cue
                 .metadata()
                 .and_then(|m| m.get("Style"))
@@ -281,8 +301,7 @@ fn snapshots(
             reading_speed,
         });
     }
-    result.sort_by_key(|c| (c.start_ms, c.end_ms, c.source_index));
-    Ok(result)
+    Ok(Side { cues: result, keys })
 }
 fn span(group: &[CueSnapshot]) -> Option<(u64, u64)> {
     Some((
@@ -321,7 +340,7 @@ fn common_words(
         .map(|(word, n)| (*n).min(*b.get(word).unwrap_or(&0)))
         .sum()
 }
-fn scores(a: &[TimedText], b: &[TimedText], offsets: &[i64]) -> (f64, f64) {
+fn scores(a: &[TimedText], b: &[TimedText], offset: i64) -> (f64, f64) {
     fn interval(s: &[TimedText]) -> Option<(u64, u64)> {
         Some((
             s.iter().map(|c| c.start_ms).min()?,
@@ -330,16 +349,13 @@ fn scores(a: &[TimedText], b: &[TimedText], offsets: &[i64]) -> (f64, f64) {
     }
     let overlap = match (interval(a), interval(b)) {
         (Some((s, e)), Some((t, f))) => {
-            offsets
-                .iter()
-                .map(|&d| {
-                    // Signed coordinates preserve duration even when a hypothesized
-                    // offset places a candidate before the start of the file.
-                    let (s, e) = (i128::from(s) + i128::from(d), i128::from(e) + i128::from(d));
-                    let (t, f) = (i128::from(t), i128::from(f));
-                    (e.min(f) - s.max(t)).max(0) as f64 / (e.max(f) - s.min(t)).max(1) as f64
-                })
-                .fold(0.0, f64::max)
+            // Keep the full duration when a hypothesized offset crosses zero.
+            let (s, e) = (
+                i128::from(s) + i128::from(offset),
+                i128::from(e) + i128::from(offset),
+            );
+            let (t, f) = (i128::from(t), i128::from(f));
+            (e.min(f) - s.max(t)).max(0) as f64 / (e.max(f) - s.min(t)).max(1) as f64
         }
         _ => 0.0,
     };
@@ -353,12 +369,15 @@ fn scores(a: &[TimedText], b: &[TimedText], offsets: &[i64]) -> (f64, f64) {
     (TIME_WEIGHT * overlap + TEXT_WEIGHT * similarity, similarity)
 }
 pub fn pair_score(a: &[TimedText], b: &[TimedText]) -> f64 {
-    scores(a, b, &[0]).0
+    scores(a, b, 0).0
 }
-fn explains_parts(single: TimedText, parts: &[TimedText]) -> bool {
+fn explains_parts(single: TimedText, parts: &[TimedText], single_offset: i128) -> bool {
     let mut available = token_counts(&[single]);
     let mut covered = 0;
-    let mut cursor = single.start_ms;
+    // Translate the single cue into the parts' clock so their union stays ordered.
+    let start = i128::from(single.start_ms) + single_offset;
+    let end = i128::from(single.end_ms) + single_offset;
+    let mut cursor = start;
     for part in parts {
         let words = token_counts(&[*part]);
         let count = words.values().sum::<usize>();
@@ -371,9 +390,9 @@ fn explains_parts(single: TimedText, parts: &[TimedText]) -> bool {
                 *left = left.saturating_sub(n);
             }
         }
-        let end = single.end_ms.min(part.end_ms);
-        covered += end.saturating_sub(cursor.max(part.start_ms));
-        cursor = cursor.max(end);
+        let part_end = end.min(i128::from(part.end_ms));
+        covered += (part_end - cursor.max(i128::from(part.start_ms))).max(0);
+        cursor = cursor.max(part_end);
     }
     covered as f64 >= GROUP_SPAN_THRESHOLD * (single.end_ms - single.start_ms) as f64
 }
@@ -414,21 +433,18 @@ pub fn compare(
     options: Options,
     mut checkpoint: impl FnMut() -> Result<()>,
 ) -> Result<Comparison> {
-    let a = snapshots(original, original_format, &mut checkpoint)?;
-    let b = snapshots(revised, revised_format, &mut checkpoint)?;
+    let a = snapshots(original, original_format, &options, &mut checkpoint)?;
+    let b = snapshots(revised, revised_format, &options, &mut checkpoint)?;
     let groups = alignment::align(&a, &b, &options, &mut checkpoint)?;
     let mut statistics = Statistics {
-        original_cues: a.len() as u32,
+        original_cues: a.cues.len() as u32,
         ..Statistics::default()
     };
     let mut changes = Vec::with_capacity(groups.len());
     for (ar, br) in groups {
         checkpoint()?;
-        let (a, b) = (&a[ar], &b[br]);
-        let text_changed = a.len() != b.len()
-            || a.iter()
-                .zip(b)
-                .any(|(a, b)| comparable(a, &options) != comparable(b, &options));
+        let text_changed = a.keys[ar.clone()] != b.keys[br.clone()];
+        let (a, b) = (&a.cues[ar], &b.cues[br]);
         let timing_changed = a.len() != b.len()
             || a.iter().zip(b).any(|(a, b)| {
                 a.start_ms.abs_diff(b.start_ms) > options.tolerance_ms as u64
