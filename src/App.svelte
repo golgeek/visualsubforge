@@ -1523,7 +1523,7 @@
     {timeline}
     {extraction}
     documentGeneration={subtitles.snapshot.generation}
-    saveWarning={subtitles.snapshot.saveWarning}
+    saveWarning={subtitles.snapshot.saveWarning ?? null}
     showExtraction={!subtitles.snapshot.loaded}
   />
   {#if workspace.ready}
