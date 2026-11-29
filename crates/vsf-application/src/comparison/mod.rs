@@ -3,7 +3,7 @@ mod alignment;
 mod overview;
 pub use overview::{Overview, kind_index, overview};
 mod rendering;
-pub use rendering::{RenderingNotice, compare_sources, rendering_notice};
+pub use rendering::{RenderingCategory, RenderingNotice, compare_sources, rendering_notice};
 mod report;
 pub(crate) use report::{change_ids, timecode};
 mod words;

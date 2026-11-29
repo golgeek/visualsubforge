@@ -90,8 +90,8 @@ in Changes and the HTML report. The notice names the categories that differ:
 
 | Format | Categories and fields |
 | --- | --- |
-| ASS/SSA | **style definitions** compares named styles and their parsed fields. **Script Info** covers PlayResX/Y, LayoutResX/Y, WrapStyle, ScaledBorderAndShadow and YCbCr Matrix. **cue layers**, **cue margins** and **cue effects** cover dialogue Layer (when present), MarginL/R/V and Effect. |
-| WebVTT | **STYLE blocks** and **REGION blocks** compare their contents in order with normalized line endings. **cue layout** covers line, position, size, align, vertical and region settings. Spacing and order between different setting names are ignored. |
+| ASS/SSA | **style definitions** (`style_definitions`) compares named styles and their parsed fields. **Script Info** (`script_info`) covers PlayResX/Y, LayoutResX/Y, WrapStyle, ScaledBorderAndShadow and YCbCr Matrix. **cue layers** (`cue_layers`), **cue margins** (`cue_margins`) and **cue effects** (`cue_effects`) cover dialogue Layer (when present), MarginL/R/V and Effect. |
+| WebVTT | **STYLE blocks** (`style_blocks`) and **REGION blocks** (`region_blocks`) compare their contents in order with normalized line endings. **cue layout** (`cue_layout`) covers line, position, size, align, vertical and region settings. Spacing and order between different setting names are ignored. |
 | SRT | SRT has no separately compared rendering properties. |
 
 Cue properties are compared between aligned counterparts, including each part of

@@ -71,6 +71,44 @@ fn webvtt_layout_and_blocks_report_only_the_changed_categories() {
 }
 
 #[test]
+fn rendering_category_json_uses_stable_identifiers_in_declaration_order() {
+    let revised = ASS
+        .replace("0000,,retain", "0020,banner,retain")
+        .replace(",2,actor,", ",3,actor,")
+        .replace("PlayResY: 360", "PlayResY: 720")
+        .replace("24,&H00FFFFFF", "24,&H00FF0000");
+    let json = serde_json::to_value(compared(ASS, &revised)).unwrap();
+    assert_eq!(
+        json["rendering_notice"]["categories"],
+        serde_json::json!([
+            "style_definitions",
+            "script_info",
+            "cue_layers",
+            "cue_margins",
+            "cue_effects"
+        ])
+    );
+
+    let revised = VTT
+        .replace("line:0%", "line:90%")
+        .replace("width:80%", "width:90%")
+        .replace("color: red", "color: blue");
+    let json = serde_json::to_value(compared(VTT, &revised)).unwrap();
+    assert_eq!(
+        json["rendering_notice"]["categories"],
+        serde_json::json!(["style_blocks", "region_blocks", "cue_layout"])
+    );
+    let reordered: RenderingNotice = serde_json::from_value(serde_json::json!({
+        "kind": "changed", "categories": ["cue_layout", "region_blocks", "style_blocks"]
+    }))
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(reordered).unwrap(),
+        json["rendering_notice"]
+    );
+}
+
+#[test]
 fn comments_line_endings_and_setting_order_are_outside_rendering_scope() {
     for input in [ASS, VTT, SRT] {
         assert_eq!(notice(input, &input.replace('\n', "\r\n")), None);

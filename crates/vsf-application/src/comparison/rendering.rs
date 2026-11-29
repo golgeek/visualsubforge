@@ -2,15 +2,50 @@
 use super::{Comparison, Options, compare};
 use crate::Result;
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 use subtitle_core::Cue;
 use subtitle_formats::{Source, ass, webvtt};
+
+/// Declaration order is the serialized and displayed order of a notice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum RenderingCategory {
+    StyleDefinitions,
+    ScriptInfo,
+    CueLayers,
+    CueMargins,
+    CueEffects,
+    StyleBlocks,
+    RegionBlocks,
+    CueLayout,
+}
+
+impl RenderingCategory {
+    fn label(&self) -> &'static str {
+        match self {
+            Self::StyleDefinitions => "style definitions",
+            Self::ScriptInfo => "Script Info",
+            Self::CueLayers => "cue layers",
+            Self::CueMargins => "cue margins",
+            Self::CueEffects => "cue effects",
+            Self::StyleBlocks => "STYLE blocks",
+            Self::RegionBlocks => "REGION blocks",
+            Self::CueLayout => "cue layout",
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RenderingNotice {
-    Changed { categories: Vec<String> },
+    Changed {
+        categories: BTreeSet<RenderingCategory>,
+    },
     AcrossFormats,
 }
 
@@ -18,7 +53,8 @@ impl fmt::Display for RenderingNotice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Changed { categories } => {
-                write!(f, "Rendering changed: {}", categories.join(", "))
+                let labels: Vec<_> = categories.iter().map(RenderingCategory::label).collect();
+                write!(f, "Rendering changed: {}", labels.join(", "))
             }
             Self::AcrossFormats => {
                 f.write_str("Rendering properties aren't compared across formats.")
@@ -67,7 +103,7 @@ pub fn rendering_notice(
     if original_source.format() != revised_source.format() {
         return Ok(Some(RenderingNotice::AcrossFormats));
     }
-    let mut categories = Vec::new();
+    let mut categories = BTreeSet::new();
     // For splits and merges, compare each part to the single cue. An addition
     // or removal has no pair, even if its layout differs from nearby cues.
     let pairs = comparison
@@ -91,13 +127,13 @@ pub fn rendering_notice(
     match (original_source, revised_source) {
         (Source::Ass(a), Source::Ass(b)) => {
             if a.styles() != b.styles() && styles(a) != styles(b) {
-                categories.push("style definitions".into());
+                categories.insert(RenderingCategory::StyleDefinitions);
             }
             if SCRIPT_KEYS
                 .iter()
                 .any(|key| script_values(a, key).ne(script_values(b, key)))
             {
-                categories.push("Script Info".into());
+                categories.insert(RenderingCategory::ScriptInfo);
             }
             let (mut layer, mut margins, mut effect) = (false, false, false);
             for pair in pairs {
@@ -108,33 +144,33 @@ pub fn rendering_notice(
                     .any(|key| !same_number(a, b, key));
                 effect |= field(a, "Effect") != field(b, "Effect");
             }
-            for (changed, label) in [
-                (layer, "cue layers"),
-                (margins, "cue margins"),
-                (effect, "cue effects"),
+            for (changed, category) in [
+                (layer, RenderingCategory::CueLayers),
+                (margins, RenderingCategory::CueMargins),
+                (effect, RenderingCategory::CueEffects),
             ] {
                 if changed {
-                    categories.push(label.into());
+                    categories.insert(category);
                 }
             }
         }
         (Source::WebVtt(a), Source::WebVtt(b)) => {
-            for (kind, label) in [
-                (webvtt::BlockKind::Style, "STYLE blocks"),
-                (webvtt::BlockKind::Region, "REGION blocks"),
+            for (kind, category) in [
+                (webvtt::BlockKind::Style, RenderingCategory::StyleBlocks),
+                (webvtt::BlockKind::Region, RenderingCategory::RegionBlocks),
             ] {
                 if a.blocks(kind)
                     .map(block_contents)
                     .ne(b.blocks(kind).map(block_contents))
                 {
-                    categories.push(label.into());
+                    categories.insert(category);
                 }
             }
             for pair in pairs {
                 let (a, b) = pair?;
                 let (a, b) = (webvtt::metadata(a)?.settings, webvtt::metadata(b)?.settings);
                 if a != b && settings(a) != settings(b) {
-                    categories.push("cue layout".into());
+                    categories.insert(RenderingCategory::CueLayout);
                     break;
                 }
             }
