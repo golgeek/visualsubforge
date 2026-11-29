@@ -108,7 +108,6 @@ test('keyboard waveform menu pastes at the settled playhead without seeking', as
 for (const [state, reason] of [
   ['playing', 'Pause playback first'],
   ['seeking', 'Wait for the playhead to settle'],
-  ['noMedia', 'Open media first'],
 ] as const) {
   test(`keyboard waveform cursor paste explains ${state}`, async ({ page }) => {
     await setup(page, '&' + state);
@@ -123,6 +122,32 @@ for (const [state, reason] of [
     ).toBeNull();
   });
 }
+test('without media the row offers paste and the waveform ignores its keyboard menu', async ({
+  page,
+}) => {
+  await setup(page, '&noMedia');
+  await row(page, 1).click({ button: 'right' });
+  const menu = page.getByRole('menu');
+  const cursorPaste = menu.getByRole('menuitem', {
+    name: 'Paste Cues at Cursor',
+  });
+  await expect(cursorPaste).toBeDisabled();
+  await expect(cursorPaste).toHaveAccessibleDescription('Open media first');
+  await expect(
+    menu.getByRole('menuitem', { name: 'Paste Cues', exact: true }),
+  ).toBeEnabled();
+
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  const canvas = page.getByLabel(/^Audio waveform:/);
+  await canvas.focus();
+  await canvas.dispatchEvent('contextmenu');
+  await expect(menu).toHaveCount(0);
+  expect(
+    await page.locator('#test').getAttribute('data-seek-count'),
+  ).toBeNull();
+});
+
 test('empty waveform offers paste at the captured point', async ({ page }) => {
   await setup(page);
   const host = page.locator('#test');
