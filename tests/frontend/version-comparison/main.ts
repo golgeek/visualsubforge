@@ -441,6 +441,19 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             starts++;
             const captured = reply();
             if (held) await held;
+            if (
+              new URLSearchParams(location.search).get('mode') === 'heldPage' &&
+              a.key.revision === 1 &&
+              !rows.some((row) => row.kind === 'added')
+            ) {
+              host.dataset.waitingPage = 'true';
+              await new Promise<void>((resolve) =>
+                host.addEventListener('fixture-release-page', () => resolve(), {
+                  once: true,
+                }),
+              );
+              rows.push({ ...change(1), kind: 'added', original: [] });
+            }
             const filtered = displayed(a.expanded ?? [], a.filter);
             return {
               ...captured,

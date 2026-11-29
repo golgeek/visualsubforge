@@ -244,7 +244,7 @@ for (const mode of ['valid', 'renew', 'same']) {
 test('a successful edit invalidates a comparison row captured at the previous revision', async ({
   page,
 }) => {
-  await setup(page, 'valid');
+  await setup(page, 'heldPage');
   await draft(page, false);
   const before = (await calls(page)).length;
   await act(page, 'Select Split change');
@@ -254,6 +254,16 @@ test('a successful edit invalidates a comparison row captured at the previous re
   await expect(page.locator('article.selected')).toHaveCount(0);
   await host(page).dispatchEvent('fixture-read-version');
   await expect(host(page)).toHaveAttribute('data-revision', '1');
+  await expect(host(page)).toHaveAttribute('data-waiting-page', 'true');
+  await act(page, 'Select Split change');
+  await idle(page);
+  expect((await calls(page)).slice(before)).toEqual(['edit']);
+  await expect(row(page, 2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('article.selected')).toHaveCount(0);
+  await host(page).dispatchEvent('fixture-release-page');
+  await expect(
+    page.getByRole('button', { name: 'Select Added change' }),
+  ).toBeVisible();
   // A fresh click uses the newly computed comparison.
   await act(page, 'Select Split change');
   await expect(row(page, 6)).toHaveAttribute('aria-pressed', 'true');

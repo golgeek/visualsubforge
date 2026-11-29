@@ -163,7 +163,7 @@ export class ReviewSession {
         this.rowSummary(reply.rows[0]) === row
       ) {
         this.offset = Math.floor(pos / 100) * 100;
-        await this.select(reply.rows[0]);
+        await this.select(reply.rows[0], undefined, reply.key);
       }
     } catch (e) {
       if (this.alive && sequence === this.moveSequence) this.error = String(e);
@@ -249,7 +249,7 @@ export class ReviewSession {
       this.currentThread = r.threadId;
       this.threadFilter = 'open';
       this.offset = Math.floor(((r.position ?? 1) - 1) / 100) * 100;
-      if (r.rows[0]) await this.select(r.rows[0]);
+      if (r.rows[0]) await this.select(r.rows[0], undefined, r.key);
       else if (r.discussion?.detached[0])
         this.frameThread(r.discussion.detached[0]);
     } catch (error) {
@@ -427,9 +427,15 @@ export class ReviewSession {
         this.error = String(error);
     }
   }
-  async select(change: ReviewChange, block?: BlockRow) {
-    if (!this.workspace.canAct) return;
-    const key = this.key();
+  async select(change: ReviewChange, block?: BlockRow, key = this.page?.key) {
+    // A rendered card may still belong to the previous page while its
+    // replacement is being computed. Direct navigation replies carry their own key.
+    if (
+      !this.workspace.canAct ||
+      !key ||
+      JSON.stringify(key) !== JSON.stringify(this.key())
+    )
+      return;
     if (!(await this.navigateTo(change, block))) return;
     if (this.alive && JSON.stringify(key) === JSON.stringify(this.key())) {
       this.selectedRow = this.rowId(change);
@@ -478,6 +484,7 @@ export class ReviewSession {
           block && !this.expanded.includes(block.block.first)
             ? block
             : undefined,
+          reply.key,
         );
       }
     } catch (error) {
