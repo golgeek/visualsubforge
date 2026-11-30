@@ -73,6 +73,44 @@ export async function prepareSceneFixtures(root, context) {
   return source;
 }
 
+export async function rescanBeforeQuit({ browser, menu, invoke, until, path }) {
+  const before = await readFile(path, 'utf8');
+  const project = JSON.parse(before);
+  assert.equal(project.scenes.version, 3);
+  await menu('openProject');
+  await until('restored older scene scan', () =>
+    browser.$('[aria-label="Scene detection"] button').isExisting(),
+  );
+  const { session } = await invoke('media_action', {
+    action: { kind: 'status' },
+    session: 0,
+  });
+  const generation = await invoke('scenes_start', {
+    session,
+    path: project.mediaPath,
+    mode: 'visual',
+    detail: 'standard',
+  });
+  const completed = await until('finished rescan before quit', async () => {
+    const view = await invoke('scenes_view', {
+      generation,
+      start: 0,
+      end: 12,
+      position: 0,
+    });
+    assert.equal(view.error, null);
+    return (
+      !view.running &&
+      !view.partial &&
+      !view.olderScan &&
+      view.mode === 'visual' &&
+      view
+    );
+  });
+  assert.equal(await readFile(path, 'utf8'), before);
+  return completed.cuts;
+}
+
 export async function sceneQuality({
   browser,
   menu,

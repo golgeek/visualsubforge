@@ -34,7 +34,7 @@ import { textEditing } from './text.mjs';
 import { textPerformance } from './text-performance.mjs';
 import { qualityIndexBudget } from './quality-index-budget.mjs';
 import { qualityPerformance } from './performance.mjs';
-import { sceneQuality } from './scene-quality.mjs';
+import { sceneQuality, rescanBeforeQuit } from './scene-quality.mjs';
 import { durationQuality } from './duration-quality.mjs';
 import { editReconciliation } from './edit-reconciliation.mjs';
 import { statisticsWorkflow } from './statistics.mjs';
@@ -1049,6 +1049,19 @@ try {
       },
     });
   }
+  let rescannedCuts;
+  const quitProject = join(root, 'scene-small.vsfproject');
+  if (values.scenes) {
+    await terminate();
+    await launch([{ kind: 'project', path: quitProject }]);
+    rescannedCuts = await rescanBeforeQuit({
+      browser,
+      menu,
+      invoke,
+      until,
+      path: quitProject,
+    });
+  }
   await menu('quit').catch(() => {}); // app can exit before the event ACK reaches WebDriver
   const stopped = await Promise.race([
     exit,
@@ -1057,6 +1070,14 @@ try {
     }),
   ]);
   assert.equal(stopped.code, 0);
+  if (values.scenes) {
+    const saved = JSON.parse(await readFile(quitProject, 'utf8'));
+    assert.equal(saved.scenes.version, 5);
+    assert.deepEqual(saved.scenes.cuts, rescannedCuts);
+    await record({
+      step: 'quit saved the completed Standard rescan over version 3',
+    });
+  }
   await record({ step: 'normal application shutdown', ...stopped });
   receipt.status = 'passed';
   console.log(
