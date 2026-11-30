@@ -145,10 +145,12 @@ Undo.
 | `--plugins-editor` | Same plugin editor cases without media/FFmpeg/native preview. Choose this or `--plugins`, not both. |
 
 The [optional desktop CI workflow](../../.github/workflows/desktop-lanes.yml)
-runs `--plugins-editor` on Ubuntu 24.04 (X11/Xvfb), macOS 15 and Windows
-Server 2022 for pull requests and pushes to main. Each runs the ordinary
+runs `--plugins-editor` on Ubuntu 24.04 (X11/Xvfb) and macOS 15 for pull
+requests and pushes to main. Each runs the ordinary
 `build:desktop-test` editor with its sibling CLI. A failure uploads the native
-receipt, app logs, screenshots and captured DOM.
+receipt, app logs, screenshots and captured DOM. On Windows Server 2022,
+run the lane manually. Its PowerShell plugin-process observer intermittently
+timed out waiting for a fresh CIM sample during hosted qualification.
 
 The other 15 rows require a media-enabled app and remain manual. Ubuntu
 24.04's distro libmpv 0.37 builds the adapter but lacks the
