@@ -113,6 +113,11 @@ Use the native-feature build for the media workflows in this table; the explicit
 media-free plugin editor mode uses the default build. Generate the resync fixture
 with `python3 scripts/resync-fixtures.py` before lanes that consume it.
 
+The scene and duration lanes reopen the edited subtitle copy with **Open without
+project** and keep the video loaded for the rescan. Their 10k timing requests
+wait for worker admission if an automatic cue preview is still finishing after
+Undo.
+
 | Flag | Coverage and additional prerequisites |
 | --- | --- |
 | `--scene-quit-save` | Opens a version 3 scene cache, runs a Standard rescan, quits normally and checks the new version and cuts on disk. |

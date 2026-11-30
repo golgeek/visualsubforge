@@ -1,3 +1,4 @@
+import { chooseProjectReference } from './create-project.mjs';
 import { acceptReview, closeReview, setReviewScope } from './review.mjs';
 import { commitCue, discardCue } from './editor-input.mjs';
 import { chooseCommand } from './commands.mjs';
@@ -6,7 +7,12 @@ import { chooseCommand } from './commands.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { time, identity, makeVideos } from './timing-fixtures.mjs';
+import {
+  time,
+  identity,
+  makeVideos,
+  startTimingProposal,
+} from './timing-fixtures.mjs';
 async function prepare(root, context) {
   const { small, large } = await makeVideos(root, 'duration', [
     ['black', 3],
@@ -115,7 +121,7 @@ export async function durationQuality({
   const proposal = async () => {
     const doc = await status(),
       state = await media();
-    const id = await invoke('timing_fix_start', {
+    const id = await startTimingProposal(invoke, until, {
       input: {
         families: { gaps: false, speed: true, shots: false },
         options: {
@@ -258,6 +264,7 @@ export async function durationQuality({
     source,
   );
   await menu('openSubtitles');
+  await chooseProjectReference(browser, 'Open without project');
   await ready();
   assert.deepEqual((await status()).cues, accepted.cues);
   const old = await proposal();
