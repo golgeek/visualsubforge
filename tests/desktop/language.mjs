@@ -241,7 +241,6 @@ export async function languageTools({
         });
         await menu('settings');
         await click('Spelling and language');
-        await click('Customize a copy');
         await input('Language dictionary', language);
         await browser.execute(() => {
           const e = [...document.querySelectorAll('label')]
@@ -485,7 +484,6 @@ export async function languageTools({
         await ready();
         await menu('settings');
         await click('Spelling and language');
-        await click('Customize a copy');
         await browser.execute(() => {
           for (const label of [
             'Check spelling',
