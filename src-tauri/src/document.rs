@@ -281,6 +281,27 @@ struct StyleView {
 }
 
 impl Loaded {
+    fn read(path: &Path) -> Result<Self> {
+        let path = path
+            .canonicalize()
+            .map_err(|e| format!("Cannot open subtitles: {e}"))?;
+        let bytes = read_file(&path)?;
+        let parsed = vsf_application::subtitle_file::parse_document(
+            &bytes,
+            path.extension().and_then(|s| s.to_str()),
+        )?;
+        Ok(Self {
+            editor: Editor::with_properties(parsed.document, parsed.source),
+            path: Some(path),
+            saved_bytes: bytes,
+            recovered: false,
+            resynced: false,
+            translation: translation::Context::default(),
+            extracted_from: None,
+            review: review::Context::default(),
+        })
+    }
+
     fn subtitle_dirty(&self) -> bool {
         self.editor.dirty()
             || self.recovered
@@ -458,17 +479,24 @@ impl Store {
         }
         Ok(())
     }
-    fn apply(&mut self, action: Action, generation: u64, revision: u64) -> Result<Snapshot> {
-        self.apply_command(action, generation, revision)
-            .map_err(|error| error.message().to_owned())
+    fn adopt_open(&mut self, loaded: Loaded) -> Snapshot {
+        self.loaded = Some(loaded);
+        self.generation += 1;
+        self.invalidate_checks();
+        self.snapshot()
     }
-    fn apply_command(
-        &mut self,
-        action: Action,
-        generation: u64,
-        revision: u64,
-    ) -> std::result::Result<Snapshot, CommandError> {
+
+    // Unit fixtures also construct standalone stores without a document mutex.
+    #[cfg(test)]
+    fn apply(&mut self, action: Action, generation: u64, revision: u64) -> Result<Snapshot> {
+        if let Action::Open { path, discard } = action {
+            self.check_version(generation, revision)
+                .map_err(|e| e.message().to_owned())?;
+            self.check_discard(discard)?;
+            return Ok(self.adopt_open(Loaded::read(Path::new(&path))?));
+        }
         self.apply_command_with_session(action, generation, revision, None)
+            .map_err(|error| error.message().to_owned())
     }
     fn apply_command_with_session(
         &mut self,
@@ -544,30 +572,7 @@ impl Store {
                     text_session,
                 )?;
             }
-            Action::Status => unreachable!(),
-            Action::Open { path, discard } => {
-                self.check_discard(discard)?;
-                let path = Path::new(&path)
-                    .canonicalize()
-                    .map_err(|e| format!("Cannot open subtitles: {e}"))?;
-                let bytes = read_file(&path)?;
-                let parsed = vsf_application::subtitle_file::parse_document(
-                    &bytes,
-                    path.extension().and_then(|s| s.to_str()),
-                )?;
-                // Commit only after every read and parse operation succeeds.
-                self.loaded = Some(Loaded {
-                    editor: Editor::with_properties(parsed.document, parsed.source),
-                    path: Some(path),
-                    saved_bytes: bytes,
-                    recovered: false,
-                    resynced: false,
-                    translation: translation::Context::default(),
-                    extracted_from: None,
-                    review: review::Context::default(),
-                });
-                self.generation += 1;
-            }
+            Action::Status | Action::Open { .. } => unreachable!("handled at admission"),
             Action::Recover { id, discard } => {
                 self.check_discard(discard)?;
                 let root = self
@@ -819,6 +824,45 @@ impl Documents {
         Ok(())
     }
 
+    fn open_with(
+        &self,
+        generation: u64,
+        revision: u64,
+        discard: bool,
+        read: impl FnOnce() -> Result<Loaded>,
+    ) -> std::result::Result<Snapshot, CommandError> {
+        let lock = || {
+            self.0.lock().map_err(|_| CommandError::Rejected {
+                message: "Document worker state is unavailable".into(),
+            })
+        };
+        let rejected = |message| CommandError::Rejected { message };
+        let replacement_key = |store: &Store| {
+            let unsaved_rules = store
+                .quality
+                .unsaved_project_baseline()
+                .map(|_| store.quality.effective_epoch());
+            (store.checkpoint_key(), unsaved_rules)
+        };
+        let before = {
+            let store = lock()?;
+            store.check_version(generation, revision)?;
+            store.check_discard(discard).map_err(rejected)?;
+            replacement_key(&store)
+        };
+        let loaded = read().map_err(rejected)?;
+        let mut store = lock()?;
+        store.check_version(generation, revision)?;
+        // Translation, review, Save As and project rules can change without a cue edit.
+        if replacement_key(&store) != before {
+            return Err(rejected(
+                "The workspace changed while opening subtitles; open the file again".into(),
+            ));
+        }
+        store.check_discard(discard).map_err(rejected)?;
+        Ok(store.adopt_open(loaded))
+    }
+
     #[cfg(test)]
     fn apply_command(
         &self,
@@ -835,6 +879,13 @@ impl Documents {
         revision: u64,
         text_session: Option<String>,
     ) -> std::result::Result<Snapshot, CommandError> {
+        if text_session.is_none()
+            && let Action::Open { path, discard } = action
+        {
+            return self.open_with(generation, revision, discard, || {
+                Loaded::read(Path::new(&path))
+            });
+        }
         let mut store = self.0.lock().map_err(|_| CommandError::Rejected {
             message: "Document worker state is unavailable".into(),
         })?;
@@ -844,13 +895,8 @@ impl Documents {
     }
 
     pub(crate) fn apply(&self, action: Action, generation: u64, revision: u64) -> Result<Snapshot> {
-        let mut store = self
-            .0
-            .lock()
-            .map_err(|_| "Document worker state is unavailable")?;
-        let result = store.apply(action, generation, revision);
-        store.invalidate_checks();
-        result
+        self.apply_command_with_session(action, generation, revision, None)
+            .map_err(|error| error.message().to_owned())
     }
 }
 // Save As and no-op resync acceptance can change persistence state without an

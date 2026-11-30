@@ -607,8 +607,13 @@ Holding the outer guards prevents a rescan or media replacement between validati
 and the protected read/commit. See the [scene guards](src-tauri/src/scenes/context.rs).
 
 Project attachment/publication orders document before project. Blocking worker
-waits and shutdown joins happen outside these transaction locks. Open/save can
-currently hold the document mutex during filesystem IO on a blocking worker.
+waits and shutdown joins happen outside these transaction locks. Subtitle Open
+checks discard consent under the document mutex, then resolves the path, reads
+and parses the file, and constructs the candidate editor on the blocking worker
+outside that mutex. Adoption rechecks generation, revision, saved state, path,
+translation/review context and unsaved project rules. Only a current candidate
+replaces the working document and advances its generation. Subtitle Save can
+hold the document mutex during filesystem IO on a blocking worker.
 Playback preview tries the document lock without waiting, so a save cannot stall
 transport just to obtain a fresh subtitle preview.
 
