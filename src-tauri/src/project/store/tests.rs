@@ -344,3 +344,57 @@ fn saving_loaded_media_replaces_the_held_reference_for_subsequent_saves() {
         assert_media_fields(&path, &loaded);
     }
 }
+
+#[test]
+fn failed_restore_cleanup_belongs_to_its_token_and_workspace() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("restore.vsfproject");
+    write(&path, &fixture(dir.path())).unwrap();
+    let projects = Projects::default();
+    let a = attach(&projects, &path);
+    let b = projects.open(&path).unwrap().token;
+    assert_eq!(
+        projects
+            .abort_restore(b, false, || panic!())
+            .unwrap()
+            .unwrap()
+            .token,
+        a
+    );
+    let b = projects.open(&path).unwrap().token;
+    let c = projects.open(&path).unwrap().token;
+    assert_eq!(
+        projects
+            .abort_restore(b, true, || panic!())
+            .unwrap()
+            .unwrap()
+            .token,
+        a
+    );
+    projects.attach(c).unwrap();
+    assert_eq!(
+        projects
+            .abort_restore(c, true, || panic!())
+            .unwrap()
+            .unwrap()
+            .token,
+        c
+    );
+    let partial = projects.open(&path).unwrap().token;
+    let mut detached = false;
+    assert!(
+        projects
+            .abort_restore(partial, true, || detached = true)
+            .unwrap()
+            .is_none()
+    );
+    assert!(detached);
+    projects.require_unattached().unwrap();
+    projects
+        .save(
+            &dir.path().join("after.vsfproject"),
+            None,
+            &read(&path).unwrap(),
+        )
+        .unwrap();
+}

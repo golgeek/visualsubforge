@@ -362,16 +362,42 @@ impl Documents {
         store.invalidate_checks();
         Ok(attached)
     }
-    pub(crate) fn detach_quality_project(&self, projects: &crate::project::Projects) -> Result<()> {
+    pub(crate) fn abort_project_restore(
+        &self,
+        projects: &crate::project::Projects,
+        token: u64,
+        original_generation: Option<u64>,
+        media_changed: bool,
+    ) -> Result<Option<crate::project::Attachment>> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
         let next = store.quality.next_epoch()?;
-        projects.detach()?;
+        projects.abort_restore(
+            token,
+            original_generation.is_some_and(|g| media_changed || store.generation != g),
+            || {
+                store.quality.project_baseline = None;
+                store.quality.current = store.quality.defaults.clone();
+                store.quality.epoch = next;
+                store.quality.effective_epoch = next;
+                store.invalidate_checks();
+            },
+        )
+    }
+    pub(crate) fn detach_quality_project(
+        &self,
+        projects: &crate::project::Projects,
+    ) -> Result<bool> {
+        let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
+        let next = store.quality.next_epoch()?;
+        if !projects.detach()? && store.quality.project_baseline.is_none() {
+            return Ok(false);
+        }
         store.quality.project_baseline = None;
         store.quality.current = store.quality.defaults.clone();
         store.quality.epoch = next;
         store.quality.effective_epoch = next;
         store.invalidate_checks();
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -386,6 +412,14 @@ mod tests {
         Policy::new(profile, Default::default()).unwrap()
     }
 
+    #[test]
+    fn detaching_an_unattached_workspace_preserves_its_policy_epoch() {
+        let docs = super::Documents::default();
+        let projects = crate::project::Projects::default();
+        let epoch = docs.0.lock().unwrap().quality.epoch;
+        assert!(!docs.detach_quality_project(&projects).unwrap());
+        assert_eq!(docs.0.lock().unwrap().quality.epoch, epoch);
+    }
     #[test]
     fn failed_apply_preserves_policy_epoch_defaults_and_document_history() {
         let docs = Documents::default();

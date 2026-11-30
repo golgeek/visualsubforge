@@ -89,6 +89,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             project::project_open,
             project::project_attach,
             project::project_detach,
+            project::project_abort_restore,
             project::project_save,
             project::project_subtitle_reference,
             project::create::create_project,

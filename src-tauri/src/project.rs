@@ -511,9 +511,45 @@ pub async fn project_attach(
     .await
     .map_err(|e| e.to_string())?
 }
+#[derive(Serialize, specta::Type)]
+pub struct RestoreState {
+    attachment: Option<Attachment>,
+    #[serde(with = "crate::ipc_number")]
+    #[specta(type = crate::ipc_number::SafeU64)]
+    session: u64,
+}
 #[tauri::command]
 #[specta::specta]
-pub async fn project_detach(app: tauri::AppHandle) -> Result<()> {
+pub async fn project_abort_restore(
+    app: tauri::AppHandle,
+    token: crate::ipc_number::SafeU64,
+    original_session: crate::ipc_number::SafeU64,
+    original_generation: Option<crate::ipc_number::SafeU64>,
+) -> Result<RestoreState> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let media = app.state::<crate::media::Media>();
+        let session = media.current_session();
+        media.with_context(session, |_| {
+            let attachment = app
+                .state::<crate::document::Documents>()
+                .abort_project_restore(
+                    &app.state::<Projects>(),
+                    token.get(),
+                    original_generation.map(|generation| generation.get()),
+                    session != original_session.get(),
+                )?;
+            Ok(RestoreState {
+                attachment,
+                session,
+            })
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+#[specta::specta]
+pub async fn project_detach(app: tauri::AppHandle) -> Result<bool> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<crate::document::Documents>()
             .detach_quality_project(&app.state::<Projects>())

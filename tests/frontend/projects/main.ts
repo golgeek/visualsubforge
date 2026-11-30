@@ -44,6 +44,7 @@ let loadingPolls = 0;
 let statusPolls = 0;
 let holdSceneCompletion = false;
 let mediaOpening = false;
+let currentAttachment: { path: string; token: number } | null = null;
 let referenceIssue: ProjectReferenceIssue | null = null;
 let testMediaRelink = referenceTrial?.startsWith('skip') ?? false;
 const mediaRequests: ProjectMediaChoice[] = [];
@@ -136,6 +137,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         handler?: number;
         event?: string;
         generation?: number;
+        originalGeneration?: number | null;
         state?: Parameters<typeof updateMenu>[0];
         request?: Record<string, unknown>;
         path?: string;
@@ -271,11 +273,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'project_import_cancel':
           return;
+        case 'project_abort_restore':
+          if (args.originalGeneration != null) currentAttachment = null;
+          return { session: media.session, attachment: currentAttachment };
         case 'project_attach':
           savedSubtitle = project.subtitlePath;
           if (attachReference)
             doc.translation = structuredClone(referenceSummary);
-          return { path: '/work.vsfproject', token: 41 };
+          currentAttachment = { path: '/work.vsfproject', token: 41 };
+          return currentAttachment;
         case 'project_subtitle_reference':
           return {
             from: savedSubtitle,
@@ -285,7 +291,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           };
         case 'project_detach':
           document.body.dataset.detached = 'yes';
-          return;
+          currentAttachment = null;
+          return true;
         case 'project_save':
           if (projectSaveError) throw new Error(projectSaveError);
           if (
@@ -311,7 +318,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (doc.translation) doc.translation.dirty = false;
           return {
             kind: 'saved',
-            attachment: { path: args.request!.path, token: 42 },
+            attachment: (currentAttachment = {
+              path: args.request!.path as string,
+              token: 42,
+            }),
           };
         case 'translation_action': {
           const action = args.action as TranslationAction;

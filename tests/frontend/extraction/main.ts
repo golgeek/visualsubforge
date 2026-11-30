@@ -116,6 +116,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             cuts: [],
             partial: false,
           };
+        case 'project_detach':
+          return;
         case 'quality_cancel':
           return null;
         case 'plugin:event|listen':
