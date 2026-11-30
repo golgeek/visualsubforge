@@ -69,6 +69,13 @@ export async function languageTools({
         return true;
       }, label),
     );
+  async function closeSettings() {
+    const dialog = await browser.$(
+      'dialog[open][aria-labelledby="settings-title"]',
+    );
+    await (await dialog.$('button=Close')).click();
+    await ready();
+  }
   const input = (label, value) =>
     browser.execute(
       (label, value) => {
@@ -258,8 +265,7 @@ export async function languageTools({
             ),
           ),
         );
-        await click('Close');
-        await ready();
+        await closeSettings();
         const policy = (await invoke('quality_settings')).current.profile;
         assert.equal(policy.languageTools.dictionary, language);
         assert.equal(policy.languageTools.spelling, true);
@@ -404,8 +410,7 @@ export async function languageTools({
             : 'English (US) personal words',
           personalName,
         );
-        await click('Close');
-        await ready();
+        await closeSettings();
         await spellingFilter();
         const recoveryEdit = await correct(typo, correctWord, 1);
         const expected = original.replaceAll(typo, correctWord);
@@ -498,8 +503,7 @@ export async function languageTools({
             if (e.checked !== (label !== 'Check spelling')) e.click();
           }
         });
-        await click('Close');
-        await ready();
+        await closeSettings();
         const visible = language === 'fr' ? '-bonjour...' : '—hello...';
         const editorialLine =
           extension === 'srt'
