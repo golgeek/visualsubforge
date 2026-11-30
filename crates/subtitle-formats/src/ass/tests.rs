@@ -400,3 +400,20 @@ fn exact_time_grid_and_failed_validation_preserve_saved_state() {
     assert!(parsed.source.validate_style("missing").is_err());
     assert!(parsed.source.validate_style("Title").is_ok());
 }
+
+#[test]
+fn imported_style_names_keep_significant_trailing_spaces() {
+    let input = source().replace("Style: Title,", "Style: \tTitle ,");
+    let parsed = parse(&input).unwrap();
+    assert_eq!(parsed.source.styles()[1].name, "Title ");
+    assert!(parsed.source.validate_style("Title ").is_ok());
+    assert!(parsed.source.validate_style("Title").is_err());
+    let renamed = parsed.source.styles()[1]
+        .with_field("Name", "Caption")
+        .unwrap();
+    let source = parsed.source.with_style(Some(1), renamed).unwrap();
+    assert_eq!(
+        serialize(&parsed.document, &source).unwrap(),
+        input.replace("Style: \tTitle ,", "Style: \tCaption,")
+    );
+}

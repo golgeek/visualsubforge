@@ -17,7 +17,7 @@ An existing destination exits 5 and leaves both paths untouched. Colliding new
 names exit 2, including case and Unicode normalization variants on all hosts.
 If another writer claims the HTML path during publication, compare exits 5 and
 reports the path of the package it already published. CLI HTML is readable only by default. Add `--embed-package` to include both complete files. `--tolerance-ms`, `--ignore-tags`, `--ignore-line-breaks` and
-`--include-unchanged` control comparison/reporting. Whitespace-only differences
+`--include-unchanged` control comparison/reporting. Including unchanged cues in an identical-file report displays their rows alongside the zero-change summary. Whitespace-only differences
 are ignored by default. Tolerance defaults to the original format's tick (1 ms
 SRT/WebVTT, 10 ms ASS/SSA). Both endpoints must be within tolerance.
 
@@ -77,7 +77,7 @@ own generation/revision/context guards; the engine never owns accepted state.
 
 Kinds are unchanged, text, timing, text-and-timing, added, removed, split, merged
 and style. ASS/SSA dialogue Style and Name (actor) changes set the style flag,
-including when the same cue also changes text or timing.
+including when the same cue also changes text or timing. Each original counts once toward the style total when any aligned part has a different assignment or actor. Dialogue style names ignore leading ASCII spaces and tabs and retain trailing whitespace.
 Text/timing/total percentages divide affected original cues by original count;
 empty-original percentages are zero. Added cues have their own count. Removed
 and split/merged original cues count as text and timing changes. Style-only

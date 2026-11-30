@@ -26,8 +26,10 @@ than rounded at save. SRT retains 1 ms precision.
 Rust cues own accepted event metadata. Existing range-based history therefore
 restores styles, layer, margins, actor, effect and unknown fields together with
 text/timing. A combined style/text/timing edit is one transaction. Assigning a
-different style preserves the original Style field's leading/trailing padding,
-including the delimiter space when Style is the first event column.
+different style preserves the field’s leading spaces and tabs, including the
+delimiter space when Style is the first event column. A trailing space belongs
+to the style name. Explicit assignment replaces the complete name with the
+selected definition’s name. Editing other fields preserves the original bytes.
 The adapter shares immutable original records through an Arc, without a mutable
 metadata sidecar. No frontend, filesystem or native dependency enters the domain
 or format adapter.

@@ -1109,7 +1109,7 @@ split/merge detection and word highlighting for unspaced scripts.
 
 `vsf-application::comparison` takes immutable cue captures, formats, options and
 cooperative checkpoints. CLI and desktop also pass the parsed sources. After
-alignment, the engine compares rendering properties on the sources and matched
+alignment, the engine compares each split or merge part with its counterpart. Its cue snapshots use the same ASS/SSA style identity as the document editor and retain significant trailing spaces. The engine compares rendering properties on the sources and matched
 cues and attaches a scope notice to the result. The desktop worker captures the
 working source and cues at the same revision. Discussion reanchoring retains
 the notice with its comparison. The engine owns no filesystem, media, UI or accepted editor.

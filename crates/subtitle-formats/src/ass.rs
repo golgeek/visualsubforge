@@ -308,7 +308,9 @@ fn parse_script(
                             .as_ref()
                             .ok_or("Style requires a preceding Format line")?;
                         let parts = values(value, format, false)?;
-                        let name = lookup(format, &parts, "Name").unwrap_or_default().trim();
+                        let name = subtitle_core::ass_style_name(
+                            lookup(format, &parts, "Name").unwrap_or_default(),
+                        );
                         if name.is_empty() || !style_names.insert(name.to_owned()) {
                             return Err("Style names must be nonempty and unique".into());
                         }

@@ -294,7 +294,7 @@ fn snapshots(
             reading: projection.visible,
             style: cue
                 .metadata()
-                .and_then(|m| m.get("Style"))
+                .and_then(|m| m.style_name())
                 .map(str::to_owned),
             actor: cue
                 .metadata()
@@ -455,10 +455,17 @@ pub fn compare(
                 a.start_ms.abs_diff(b.start_ms) > options.tolerance_ms as u64
                     || a.end_ms.abs_diff(b.end_ms) > options.tolerance_ms as u64
             });
-        let style_changed = a
+        // Alignment pairs one cue with each part on the other side. Count each
+        // affected original once, including a singleton split into several parts.
+        let styled_originals = a
             .iter()
-            .zip(b)
-            .any(|(a, b)| a.style != b.style || a.actor != b.actor);
+            .filter(|original| {
+                b.iter().any(|revised| {
+                    original.style != revised.style || original.actor != revised.actor
+                })
+            })
+            .count() as u32;
+        let style_changed = styled_originals > 0;
         let kind = match (a.len(), b.len()) {
             (0, _) => Kind::Added,
             (_, 0) => Kind::Removed,
@@ -479,9 +486,7 @@ pub fn compare(
             if timing_changed {
                 statistics.timing_cues += a.len() as u32;
             }
-            if style_changed {
-                statistics.style_cues += a.len() as u32;
-            }
+            statistics.style_cues += styled_originals;
             if kind == Kind::Added {
                 statistics.added_cues += b.len() as u32;
             }

@@ -3,12 +3,14 @@
 use super::{Authoring, Line, Result, Source, Style, Variant, replace_value};
 use std::{borrow::Cow, collections::HashSet, sync::Arc};
 
+use subtitle_core::{ass_style_name, replace_ass_style_name};
+
 pub const MAX_STYLES: usize = 1024;
 pub const MAX_STYLE_FIELDS: usize = 64;
 pub const MAX_STYLE_VALUE_BYTES: usize = 1024;
 
 impl Style {
-    /// Set an existing field while preserving its padding and every other byte.
+    /// Set an existing field. The Name field retains only its delimiter spacing.
     pub fn with_field(&self, name: &str, value: &str) -> Result<Self> {
         if value.len() > MAX_STYLE_VALUE_BYTES || value.contains(['\r', '\n', '\0', ',']) {
             return Err(
@@ -21,9 +23,11 @@ impl Style {
             .iter_mut()
             .find(|(key, _)| key.eq_ignore_ascii_case(name))
             .ok_or_else(|| format!("Style does not declare field {name:?}"))?;
-        *old = replace_value(old, value);
         if name.eq_ignore_ascii_case("Name") {
+            replace_ass_style_name(old, value);
             style.name = value.into();
+        } else {
+            *old = replace_value(old, value);
         }
         Ok(style)
     }
@@ -53,8 +57,11 @@ impl Source {
         {
             return Err("Style fields are invalid, duplicate or exceed authoring limits".into());
         }
+        let unchanged_name = index
+            .and_then(|i| self.styles().get(i))
+            .is_some_and(|existing| existing.name == style.name);
         if style.name.is_empty()
-            || style.name.trim() != style.name
+            || (!unchanged_name && style.name.trim() != style.name)
             || style.name.len() > 128
             || style.name.starts_with('*')
             || (style.name.eq_ignore_ascii_case("Default") && style.name != "Default")
@@ -64,7 +71,7 @@ impl Source {
                 .fields
                 .iter()
                 .find(|(n, _)| n.eq_ignore_ascii_case("Name"))
-                .map(|(_, v)| v.trim())
+                .map(|(_, v)| ass_style_name(v))
                 != Some(style.name.as_str())
         {
             return Err("Style name must match its Name field, fit 128 UTF-8 bytes and avoid controls, commas, braces, parentheses, backslashes, leading stars and case variants of Default".into());
@@ -153,10 +160,11 @@ impl Source {
             let mut dirty = false;
             for (column, value) in columns.iter().zip(&mut values) {
                 if column.eq_ignore_ascii_case("Style")
-                    && value.trim().trim_start_matches('*') == old
+                    && ass_style_name(value).trim_start_matches('*') == old
                 {
-                    let stars = value.trim().len() - value.trim().trim_start_matches('*').len();
-                    *value = replace_value(value, &format!("{}{new}", "*".repeat(stars)));
+                    let name = ass_style_name(value);
+                    let stars = name.len() - name.trim_start_matches('*').len();
+                    replace_ass_style_name(value, &format!("{}{new}", "*".repeat(stars)));
                     dirty = true;
                 } else if column.eq_ignore_ascii_case("Text") {
                     let updated = text(value)?;

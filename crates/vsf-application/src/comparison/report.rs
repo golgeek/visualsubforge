@@ -79,7 +79,15 @@ fn filters(out: &mut String, c: &Comparison, unchanged: bool) {
         );
     }
     if unchanged {
-        out.push_str("<input type=\"checkbox\" class=\"vh\" id=\"f-unchanged\"><label class=\"toggle\" for=\"f-unchanged\">Unchanged</label>");
+        let checked = if c.statistics.changes == 0 {
+            " checked"
+        } else {
+            ""
+        };
+        let _ = write!(
+            out,
+            "<input type=\"checkbox\" class=\"vh\" id=\"f-unchanged\"{checked}><label class=\"toggle\" for=\"f-unchanged\">Unchanged</label>"
+        );
     }
     out.push_str("<input type=\"checkbox\" class=\"vh\" id=\"f-open\"><label class=\"toggle\" for=\"f-open\">Only with open threads</label><input type=\"checkbox\" class=\"vh\" id=\"f-expand\"><label class=\"toggle\" for=\"f-expand\"><span class=\"when-off\">Expand all comments</span><span class=\"when-on\">Collapse all comments</span></label></nav>");
 }
@@ -175,7 +183,7 @@ pub fn html(c: &Comparison, opts: &ReportOptions<'_>, extra: &ExtraSections) -> 
         );
     }
     // Preserve all visible discussion, including comments on unchanged cues.
-    if s.changes > 0 || extra.total > 0 {
+    if s.changes > 0 || extra.total > 0 || (opts.include_unchanged && !c.changes.is_empty()) {
         let ids = change_ids(&c.changes);
         if s.changes > 0 {
             chart::render(&mut out, c, &ids, extra, opts.include_unchanged);

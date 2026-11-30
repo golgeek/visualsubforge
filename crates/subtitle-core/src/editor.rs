@@ -334,10 +334,7 @@ impl<P: Clone + PartialEq> Editor<P> {
                     .metadata
                     .as_ref()
                     .ok_or(Error::MissingStyle)?;
-                let metadata = if original
-                    .get("Style")
-                    .is_some_and(|name| name.trim() == style)
-                {
+                let metadata = if original.style_name() == Some(style.as_str()) {
                     original.clone()
                 } else {
                     original.with_style(style)?

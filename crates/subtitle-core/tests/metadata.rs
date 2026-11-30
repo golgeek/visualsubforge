@@ -35,11 +35,11 @@ fn metadata(style: &str) -> CueMetadata {
 }
 
 #[test]
-fn style_assignment_preserves_field_padding_and_other_metadata() {
+fn style_assignment_preserves_delimiter_padding_and_other_metadata() {
     for (before, after) in [
         ("Title", "日本語"),
         (" Title", " 日本語"),
-        (" \tTitle\t  ", " \t日本語\t  "),
+        (" \tTitle\t  ", " \t日本語"),
     ] {
         let original = metadata(before);
         let changed = original.with_style("日本語".into()).unwrap();

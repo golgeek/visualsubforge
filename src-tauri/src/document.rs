@@ -430,10 +430,7 @@ impl Store {
                             .metadata()
                             .and_then(|m| m.get("Name"))
                             .map(|s| s.trim().to_owned()),
-                        style: c
-                            .metadata()
-                            .and_then(|m| m.get("Style"))
-                            .map(|s| s.trim().to_owned()),
+                        style: c.metadata().and_then(|m| m.style_name()).map(str::to_owned),
                         id: c.id().0,
                         start_ms: c.start().get(),
                         end_ms: c.end().get(),
@@ -523,12 +520,7 @@ impl Store {
                     .iter()
                     .find(|c| c.id() == CueId(cue_id))
                     .ok_or("Cue no longer exists")?;
-                if current
-                    .metadata()
-                    .and_then(|m| m.get("Style"))
-                    .map(str::trim)
-                    != Some(style.as_str())
-                {
+                if current.metadata().and_then(|m| m.style_name()) != Some(style.as_str()) {
                     source.validate_style(&style)?;
                 }
                 let text = loaded.source().prepare_text(text)?;

@@ -948,3 +948,114 @@ fn reading_tokens_keep_spaced_scripts_and_marks_intact() {
         ["abc", "漢", "か", "カ", "ค", "ำ", "ກັ", "កា", "ကာ"]
     );
 }
+
+fn styled(cue: Cue, style: &str, actor: &str) -> Cue {
+    cue.with_metadata(
+        subtitle_core::CueMetadata::new(vec![
+            ("Style".into(), style.into()),
+            ("Name".into(), actor.into()),
+        ])
+        .unwrap(),
+    )
+}
+
+#[test]
+fn comparison_checks_style_and_actor_on_every_split_or_merge_part() {
+    let one = [styled(cue(1, 0, 3000, "one two three"), "Default", "Alice")];
+    for texts in [vec!["one", "two three"], vec!["one", "two", "three"]] {
+        for (style, actor) in [("Title", "Alice"), ("Default", "Bob")] {
+            let step = 3000 / texts.len() as u64;
+            let parts: Vec<_> = texts
+                .iter()
+                .enumerate()
+                .map(|(i, text)| {
+                    let (style, actor) = if i + 1 == texts.len() {
+                        (style, actor)
+                    } else {
+                        ("Default", "Alice")
+                    };
+                    styled(
+                        cue(i as u64 + 1, i as u64 * step, (i as u64 + 1) * step, text),
+                        style,
+                        actor,
+                    )
+                })
+                .collect();
+            for (a, b, kind) in [
+                (one.as_slice(), parts.as_slice(), Kind::Split),
+                (parts.as_slice(), one.as_slice(), Kind::Merged),
+            ] {
+                let result = compare(
+                    a,
+                    Format::Ass,
+                    b,
+                    Format::Ass,
+                    Options::default(),
+                    || Ok(()),
+                )
+                .unwrap();
+                assert_eq!(kinds(&result), [kind]);
+                assert!(result.changes[0].style_changed);
+                assert_eq!(result.statistics.style_cues, 1);
+                let report = html(
+                    &result,
+                    &ReportOptions {
+                        original_format: Format::Ass,
+                        revised_format: Format::Ass,
+                        original_name: "a",
+                        revised_name: "b",
+                        date: "",
+                        include_unchanged: false,
+                    },
+                    &ExtraSections::default(),
+                );
+                assert!(report.contains(&format!("{style} {actor}</small>")));
+            }
+        }
+    }
+}
+
+#[test]
+fn comparison_ignores_only_leading_style_padding() {
+    let a = [styled(cue(1, 0, 1000, "Hello"), "Title", "Actor")];
+    for (name, kind, displayed) in [
+        (" \tTitle", Kind::Unchanged, "Title"),
+        ("Title ", Kind::Style, "Title "),
+        ("Default", Kind::Style, "Default"),
+    ] {
+        let b = [styled(cue(1, 0, 1000, "Hello"), name, "Actor")];
+        let c = compare(&a, Format::Ass, &b, Format::Ass, Options::default(), || {
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(kinds(&c), [kind]);
+        assert_eq!(c.changes[0].revised[0].style.as_deref(), Some(displayed));
+    }
+}
+
+#[test]
+fn identical_files_show_requested_unchanged_rows() {
+    let cues = [cue(1, 0, 1000, "identical caption")];
+    for rows in [&cues[..], &[]] {
+        let comparison = run(rows, rows, Options::default());
+        for include_unchanged in [false, true] {
+            let report = html(
+                &comparison,
+                &ReportOptions {
+                    original_format: Format::Srt,
+                    revised_format: Format::Srt,
+                    original_name: "a",
+                    revised_name: "b",
+                    date: "",
+                    include_unchanged,
+                },
+                &ExtraSections::default(),
+            );
+            assert!(report.contains("No cue changes"));
+            let drawn = include_unchanged && !rows.is_empty();
+            assert_eq!(report.contains("identical caption"), drawn);
+            assert_eq!(report.contains("id=\"f-unchanged\" checked"), drawn);
+            assert_eq!(report.contains("<section id=\"changes\""), drawn);
+        }
+    }
+}
