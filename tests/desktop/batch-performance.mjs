@@ -124,15 +124,23 @@ export async function batchPerformance({
       action: { kind: 'status' },
       session: 0,
     });
+    const request = {
+      session: media.session,
+      generation: doc.generation,
+      revision: doc.revision,
+      request: {
+        scope: { kind: 'all' },
+        change: { kind: 'shift', earlier: false, amountMs: 100 },
+      },
+    };
     const start = () =>
-      b.invoke('batch_timing_start', {
-        session: media.session,
-        generation: doc.generation,
-        revision: doc.revision,
-        request: {
-          scope: { kind: 'all' },
-          change: { kind: 'shift', earlier: false, amountMs: 100 },
-        },
+      b.wait(async () => {
+        try {
+          return await b.invoke('batch_timing_start', request);
+        } catch (reason) {
+          if (reason?.kind === 'workerBusy') return false;
+          throw reason;
+        }
       });
     const view = (id) =>
       b.invoke('batch_timing_view', { id, offset: 0, limit: 200 });

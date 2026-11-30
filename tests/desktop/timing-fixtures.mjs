@@ -106,7 +106,7 @@ export function measureTimingInteraction(browser, until, request, draft) {
           id = await invoke('timing_fix_start', request);
         } catch (reason) {
           if (reason?.kind === 'workerBusy') return false;
-          throw new Error(reason?.message ?? String(reason));
+          throw new Error(reason?.message ?? String(reason), { cause: reason });
         }
         const input = document.querySelector('[aria-label="Subtitle text"]');
         const start = performance.now();
