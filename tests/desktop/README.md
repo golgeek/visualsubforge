@@ -144,6 +144,20 @@ Undo.
 | `--plugins` | Modern/VSS checker/fix cases across formats, cancellation/reaping, package changes, exceptions, exact state/history/save/recovery and native preview. Needs the sibling CLI and FFmpeg. |
 | `--plugins-editor` | Same plugin editor cases without media/FFmpeg/native preview. Choose this or `--plugins`, not both. |
 
+The [optional desktop CI workflow](../../.github/workflows/desktop-lanes.yml)
+runs `--plugins-editor` on Ubuntu 24.04 (X11/Xvfb), macOS 15 and Windows
+Server 2022 for pull requests and pushes to main. Each runs the ordinary
+`build:desktop-test` editor with its sibling CLI. A failure uploads the native
+receipt, app logs, screenshots and captured DOM.
+
+The other 15 rows require a media-enabled app and remain manual. Ubuntu
+24.04's distro libmpv 0.37 builds the adapter but lacks the
+`clipboard-backends` initialization option; media open reports
+`option not found`. The Windows adapter requires an mpv SDK and matching
+runtime DLLs. On macOS use a compatible libmpv, the installed font for
+`--ass`, and the release ANGLE build for the full `--scenes` index budget
+below. These optional jobs do not build the private media runtimes.
+
 These synthetic inputs and supplied choices do not prove real chooser behavior,
 large-video detection accuracy, physical input or GPU/audio acceptance. Contracts
 for [styles/fonts](../../docs/style-authoring.md), [conversion](../../docs/format-conversion.md)

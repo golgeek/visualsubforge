@@ -10,23 +10,18 @@ permissions:
   contents: read
 jobs:
   desktop:
-    name: Desktop lanes (${{ matrix.os }}, ${{ matrix.build }})
+    name: Plugin editor (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15, build: editor }
-          - { os: windows-2022, build: editor }
-          - { os: ubuntu-24.04, build: editor }
-          - { os: ubuntu-24.04, build: media }
-          - { os: ubuntu-24.04, build: scenes-release }
-    runs-on: ${{ matrix.os }}
+          - { os: ubuntu-24.04, timeout: 3 }
+          - { os: macos-15, timeout: 4 }
+          - { os: windows-2022, timeout: 3 }
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
-      GDK_BACKEND: x11
-      LIBGL_ALWAYS_SOFTWARE: '1'
-      VSF_E2E_COLD_WEBVIEW2: ${{ matrix.os == 'windows-2022' && '1' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -44,68 +39,28 @@ jobs:
       - name: Cache compiled desktop dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          # The editor job restores the cache published by Checks (same job ID).
-          save-if: ${{ github.ref == 'refs/heads/main' && matrix.build == 'scenes-release' }}
+          # Same job ID, apt plan and profile as Checks. Only Checks publishes.
+          save-if: 'false'
           cache-bin: false
           env-vars: ImageVersion
-          key: ${{ matrix.os }}-${{ steps.desktop-apt.outputs.digest }}${{ matrix.build == 'scenes-release' && '-release' || '' }}
+          key: ${{ matrix.os }}-${{ steps.desktop-apt.outputs.digest }}
       - run: npm ci
-      - name: Install Linux media dependencies
-        if: matrix.build != 'editor'
-        uses: ./.github/actions/install-apt
-        with:
-          packages: libmpv-dev libepoxy-dev pkg-config
-      - name: Build editor and CLI
-        if: matrix.build == 'editor'
-        run: npm run build:desktop-test
-      - name: Build media-enabled editor and CLI
-        if: matrix.build == 'media'
-        run: |
-          npm run tauri -- build --debug --no-bundle --features desktop-e2e,media-prototype --config tests/desktop/tauri.test.json -- --locked
-          cargo build --locked -p vsf-cli
-      - name: Build release media-enabled editor and CLI
-        if: matrix.build == 'scenes-release'
-        run: |
-          npm run tauri -- build --no-bundle --features desktop-e2e,media-prototype --config tests/desktop/tauri.test.json -- --locked
-          cargo build --release --locked -p vsf-cli
-      - name: Generate resync fixtures
-        if: matrix.build == 'media'
-        run: python3 scripts/resync-fixtures.py
-      - name: Test --plugins-editor
-        if: matrix.build == 'editor' && runner.os != 'Linux'
-        timeout-minutes: 6
-        run: npm run test:desktop -- --plugins-editor
+      - run: npm run build:desktop-test
       - name: Test --plugins-editor (X11)
-        if: matrix.build == 'editor' && runner.os == 'Linux'
-        timeout-minutes: 6
+        if: runner.os == 'Linux'
+        timeout-minutes: ${{ matrix.timeout }}
+        env:
+          GDK_BACKEND: x11
         run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --plugins-editor
-      - name: Test --scenes (release index budgets)
-        if: matrix.build == 'scenes-release'
-        timeout-minutes: 6
-        run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --scenes --binary target/release/visualsubforge --cli target/release/vsf
-      - name: Media setup completed
-        if: matrix.build == 'media'
-        id: media
-        run: pkg-config --modversion mpv
-      - name: Test --scene-quit-save
-        if: ${{ !cancelled() && steps.media.outcome == 'success' }}
-        timeout-minutes: 5
-        run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --scene-quit-save
-      - name: Test --duration
-        if: ${{ !cancelled() && steps.media.outcome == 'success' }}
-        timeout-minutes: 5
-        run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --duration
-      - name: Test --statistics
-        if: ${{ !cancelled() && steps.media.outcome == 'success' }}
-        timeout-minutes: 5
-        run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --statistics
-      - name: Test --resync
-        if: ${{ !cancelled() && steps.media.outcome == 'success' }}
-        timeout-minutes: 5
-        run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --resync
+      - name: Test --plugins-editor
+        if: runner.os != 'Linux'
+        timeout-minutes: ${{ matrix.timeout }}
+        env:
+          VSF_E2E_COLD_WEBVIEW2: ${{ runner.os == 'Windows' && '1' || '' }}
+        run: npm run test:desktop -- --plugins-editor
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
-          name: desktop-lanes-${{ matrix.os }}-${{ matrix.build }}-${{ github.run_attempt }}
+          name: desktop-plugins-editor-${{ matrix.os }}-${{ github.run_attempt }}
           path: test-results/desktop-*/
           retention-days: 7
