@@ -30,7 +30,7 @@ Stopping a rescan or encountering a detector error on matching media restores th
 
 ## Visual scan completion
 
-Desktop scans use the video stream selected by mpv, including when a later video track is the container default. Project caches record the absolute FFmpeg stream index. A cache from an older project can restore only when the first non-artwork stream matches playback. A different selection requires a new scan.
+Desktop scans use the video stream selected by mpv, including when a later video track is the container default. Project caches record the absolute FFmpeg stream index. A cache from an older project can restore only when the first non-artwork stream matches playback. If the first stream cannot be checked or differs from playback, the project opens with empty scene data and a note to rescan. Saving the project omits that unverified cache.
 
 Both detail levels decode every picture in the selected video stream. Standard
 scores at a width of up to 640 pixels. Reduced uses bilinear scaling to a height

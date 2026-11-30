@@ -269,6 +269,25 @@ impl Scenes {
             },
         )
     }
+    fn restore_checked_stream(
+        &self,
+        session: u64,
+        saved: Saved,
+        matches: Result<bool>,
+    ) -> Result<u64> {
+        let note = match matches {
+            Ok(true) => return self.restore(session, saved),
+            Ok(false) => "Saved scene data is for another video track; rescan the selected track",
+            Err(_) => "The saved video track could not be checked; rescan the selected track",
+        };
+        self.replace_restored_job(
+            session,
+            Job {
+                note: Some(note.into()),
+                ..Job::default()
+            },
+        )
+    }
     fn replace_restored_job(&self, session: u64, state: Job) -> Result<u64> {
         let mut worker = self.worker.lock().map_err(|_| "Scene worker unavailable")?;
         if worker.is_closing() {
@@ -623,23 +642,23 @@ pub async fn scenes_restore(
         same_media(&selected, path)?;
         let mut saved = saved;
         let matches = saved.matches_video(selected_stream, || {
-            Tools::discover().and_then(|tools| media_analysis::scenes::first_video_stream(
-                &tools, path, &Cancellation::default(), Duration::from_secs(10),
-            )).map_err(|error| error.to_string())
-        })?;
+            Tools::discover()
+                .and_then(|tools| {
+                    media_analysis::scenes::first_video_stream(
+                        &tools,
+                        path,
+                        &Cancellation::default(),
+                        Duration::from_secs(10),
+                    )
+                })
+                .map_err(|error| error.to_string())
+        });
         if crate::project::identify(path)? != saved.identity {
             return Err("Media changed before restoring scene results".into());
         }
         media.with_current(session, |_| {
             let scenes = app.state::<Scenes>();
-            let generation = if matches {
-                scenes.restore(session, saved)?
-            } else {
-                scenes.replace_restored_job(session, Job {
-                    note: Some("Saved scene data is for another video track; rescan the selected track".into()),
-                    ..Job::default()
-                })?
-            };
+            let generation = scenes.restore_checked_stream(session, saved, matches)?;
             Ok(crate::ipc_number::SafeU64::try_from(generation)?)
         })
     })
@@ -686,6 +705,26 @@ mod tests {
         assert!(!matched.matches_video(3, || panic!("known stream")).unwrap());
         assert!(matched.matches_video(2, || panic!("known stream")).unwrap());
         assert_eq!(matched.cuts, [1.0]);
+    }
+
+    #[test]
+    fn historical_stream_probe_failure_leaves_project_open_without_a_scene_cache() {
+        let mut saved: Saved = serde_json::from_value(serde_json::json!({
+            "version":5, "mode":"visual", "cuts":[1.0],
+            "identity":{"size":1, "modified":"fixture", "sampleHash":"fixture"},
+        }))
+        .unwrap();
+        let scenes = Scenes::default();
+        let identity = saved.identity.clone();
+        let previous_generation = scenes.restore(7, saved.clone()).unwrap();
+        let matches = saved.matches_video(0, || Err("ffprobe unavailable".into()));
+        let generation = scenes.restore_checked_stream(7, saved, matches).unwrap();
+        assert!(generation > previous_generation);
+        let view = scenes.view(generation, 0., 10., 0.).unwrap();
+        assert!(view.cuts.is_empty() && view.mode.is_none());
+        let note = view.note.as_deref().unwrap();
+        assert!(note.contains("could not be checked") && note.contains("rescan"));
+        assert!(scenes.saved(7, &identity).unwrap().is_none());
     }
 
     #[test]
