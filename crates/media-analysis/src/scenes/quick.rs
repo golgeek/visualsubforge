@@ -84,11 +84,8 @@ fn packets(reader: impl BufRead, time_base: f64) -> Result<Option<Frames>> {
     if supported && let Some(packet) = current {
         supported = finish_packet(packet, &mut frames, time_base)?;
     }
-    if !supported {
+    if !supported || frames.is_empty() {
         return Ok(None);
-    }
-    if frames.is_empty() {
-        return Err(Error::Message("Missing H.264 packet headers".into()));
     }
     frames.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
     Ok((!frames.windows(2).any(|w| w[0].0 >= w[1].0)).then_some(frames))
@@ -121,11 +118,11 @@ fn verify(
     candidate: &Candidate,
     cancellation: &Cancellation,
     remaining: Duration,
-) -> Result<bool> {
+) -> Result<Option<bool>> {
     let mut command = ToolLaunch::SceneScan.command(&tools.ffmpeg);
     let duration = candidate.end - candidate.begin;
     command
-        .args(["-v", "error", "-xerror", "-nostdin", "-threads", "2", "-ss"])
+        .args(["-v", "error", "-nostdin", "-threads", "2", "-ss"])
         .arg(format!("{:.9}", candidate.begin))
         .args(["-t", &format!("{duration:.9}"), "-copyts", "-i"])
         .arg(&source.path)
@@ -136,27 +133,39 @@ fn verify(
             "-fps_mode", "passthrough", "-f", "null", "-",
         ]);
     process::run(command, cancellation, remaining, |reader| {
-        let mut previous = [f64::NAN; 2];
-        let mut verified = None;
-        scores(BufReader::new(reader), |time, score| {
-            if (time - candidate.pts).abs() <= 0.000001 {
-                if verified.is_some()
-                    || !previous
-                        .iter()
-                        .zip(candidate.predecessors)
-                        .all(|(actual, expected)| (actual - expected).abs() <= 0.000001)
-                {
-                    return Err(Error::Message(
-                        "Ambiguous candidate or missing predecessor context".into(),
-                    ));
-                }
+        candidate_score(BufReader::new(reader), candidate)
+    })
+}
+
+fn candidate_score(mut reader: impl BufRead, candidate: &Candidate) -> Result<Option<bool>> {
+    let mut previous = [f64::NAN; 2];
+    let mut matches = 0;
+    let mut verified = None;
+    let result = scores(&mut reader, |time, score| {
+        if (time - candidate.pts).abs() <= 0.000001 {
+            matches += 1;
+            if previous
+                .iter()
+                .zip(candidate.predecessors)
+                .all(|(actual, expected)| (actual - expected).abs() <= 0.000001)
+            {
                 verified = Some(score >= 5.);
             }
-            previous = [previous[1], time];
-            Ok(())
-        })?;
-        verified.ok_or_else(|| Error::Message("Missing candidate score".into()))
-    })
+        }
+        previous = [previous[1], time];
+        Ok(())
+    });
+    match result {
+        Ok(()) if matches == 1 => Ok(verified),
+        Ok(()) => Ok(None),
+        Err(Error::Message(_)) => {
+            // Missing or malformed metadata cannot verify this candidate.
+            // Drain the pipe so the supervisor can observe the actual exit status.
+            std::io::copy(&mut reader, &mut std::io::sink())?;
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 pub(super) fn detect(
@@ -166,9 +175,9 @@ pub(super) fn detect(
     timeout: Duration,
     budget: ScanBudget,
     publish: &mut (impl FnMut(Update) + Send),
-) -> Result<Vec<f64>> {
+) -> Result<(Vec<f64>, usize)> {
     if source.codec.as_deref() != Some("h264") {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     }
     let started = Instant::now();
     let remaining = || timeout.checked_sub(started.elapsed()).ok_or(Error::Timeout);
@@ -179,13 +188,11 @@ pub(super) fn detect(
         .and_then(|(n, d)| Some(n.parse::<f64>().ok()? / d.parse::<f64>().ok()?))
         .filter(|t| t.is_finite() && *t > 0.)
     else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     };
     let mut command = ToolLaunch::SceneScan.command(&tools.ffmpeg);
     command
-        .args([
-            "-v", "info", "-xerror", "-nostats", "-nostdin", "-copyts", "-i",
-        ])
+        .args(["-v", "info", "-nostats", "-nostdin", "-copyts", "-i"])
         .arg(&source.path)
         .args([
             "-map",
@@ -204,16 +211,16 @@ pub(super) fn detect(
         packets(BufReader::new(r), tb)
     })?
     else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     };
     let total = candidates(&frames, source.origin).count();
     if total == 0 {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     }
     publish(Update {
         phase: Phase::Verifying,
         progress: 0.,
-        cuts: vec![],
+        cuts: Some(vec![]),
         note: None,
     });
     // The immutable index is bound to the probed stream and this invocation.
@@ -223,6 +230,7 @@ pub(super) fn detect(
     let workers = budget.quick_workers.min(total);
     let (send, receive) = sync_channel(workers);
     let mut cuts = Vec::new();
+    let mut unverifiable = 0;
     std::thread::scope(|scope| -> Result<()> {
         for _ in 0..workers {
             let send = send.clone();
@@ -246,18 +254,24 @@ pub(super) fn detect(
         // Move the receiver inside this scope: an early error drops it before
         // joining workers, unblocking any pending send.
         let mut count = 0;
+        let mut last = Instant::now();
         for (time, result) in receive {
-            if result? {
-                insert(&mut cuts, time)?;
+            match result? {
+                Some(true) => insert(&mut cuts, time)?,
+                Some(false) => {}
+                None => unverifiable += 1,
             }
             count += 1;
-            if count <= budget.preview_candidates && started.elapsed() < budget.preview_timeout {
+            let preview =
+                count <= budget.preview_candidates && started.elapsed() < budget.preview_timeout;
+            if preview || last.elapsed() >= budget.progress_interval {
                 publish(Update {
                     phase: Phase::Verifying,
                     progress: count as f64 / total as f64,
-                    cuts: cuts.clone(),
+                    cuts: preview.then(|| cuts.clone()),
                     note: None,
                 });
+                last = Instant::now();
             }
         }
         if cancellation.is_cancelled() {
@@ -269,11 +283,39 @@ pub(super) fn detect(
         }
         Ok(())
     })?;
-    Ok(cuts)
+    Ok((cuts, unverifiable))
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn exact_score_requires_a_unique_target_and_both_predecessors() {
+        let candidate = Candidate {
+            pts: 1.,
+            predecessors: [0.5, 0.75],
+            begin: 0.,
+            end: 1.25,
+        };
+        let score = |times: &[i64], value| {
+            let data = times
+                .iter()
+                .map(|pts| format!("frame:0 pts:{pts}\nlavfi.scd.score={value}\n"))
+                .collect::<String>();
+            candidate_score(data.as_bytes(), &candidate).unwrap()
+        };
+        let context = [500_000, 750_000, 1_000_000];
+        assert_eq!(score(&context, 5), Some(true));
+        assert_eq!(score(&context, 4), Some(false));
+        assert_eq!(score(&context[..2], 9), None);
+        assert_eq!(score(&context[1..], 9), None);
+        assert_eq!(score(&[500_000, 750_000, 1_000_000, 1_000_000], 9), None);
+        let truncated = b"frame:0 pts:1000000\n";
+        assert_eq!(
+            candidate_score(truncated.as_slice(), &candidate).unwrap(),
+            None
+        );
+    }
+
     #[test]
     fn headers_use_presentation_order_and_reject_ambiguous_packets() {
         let text = "[trace_headers @ x] Packet: 5 bytes, key frame, pts 5, dts 3, duration 1.\n[trace_headers @ x] 8 first_mb_in_slice 1 = 0\n[trace_headers @ x] 9 slice_type 1 = 7\n[trace_headers @ x] Packet: 5 bytes, pts 7, dts 4, duration 1.\n[trace_headers @ x] 8 first_mb_in_slice 1 = 0\n[trace_headers @ x] 9 slice_type 1 = 7\n[trace_headers @ x] Packet: 5 bytes, pts 6, dts 5, duration 1.\n[trace_headers @ x] 8 first_mb_in_slice 1 = 0\n[trace_headers @ x] 9 slice_type 1 = 6\n";
@@ -295,6 +337,6 @@ mod tests {
             .unwrap()
             .is_none()
         );
-        assert!(packets(b"".as_slice(), 1.).is_err());
+        assert!(packets(b"".as_slice(), 1.).unwrap().is_none());
     }
 }

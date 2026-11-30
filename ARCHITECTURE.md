@@ -584,7 +584,8 @@ A visual scan owns one header index and one verification cursor for the probed
 stream. The index orders the bounded frame metadata by presentation time.
 Workers take seven-picture windows from that cursor and return scores through
 a bounded channel. The coordinator stages accepted times and may publish Quick
-previews while verification continues under the whole-job deadline. The job
+previews. Once the preview limit is reached, progress-only updates leave the
+last displayed cuts in place while workers finish under the whole-job deadline. The job
 accepts the union with the detail pass only after the identity, session and
 generation checks succeed. [Visual scan completion](docs/scene-quality.md#visual-scan-completion)
 

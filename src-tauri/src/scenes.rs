@@ -103,7 +103,8 @@ impl Job {
         self.note = update.note;
         self.partial = true;
         self.mode = Some(Mode::Visual);
-        self.cuts = update.cuts;
+        let Some(cuts) = update.cuts else { return };
+        self.cuts = cuts;
         if let Some(completed) = &self.completed {
             self.cuts.extend(completed);
             self.cuts.sort_by(f64::total_cmp);
@@ -621,7 +622,7 @@ mod tests {
                 Update {
                     phase: Phase::Verifying,
                     progress: 0.5,
-                    cuts: vec![1.],
+                    cuts: Some(vec![1.]),
                     note: None,
                 },
             );
@@ -926,7 +927,7 @@ mod tests {
         let update = || Update {
             phase: Phase::Full,
             progress: 0.4,
-            cuts: vec![2.],
+            cuts: Some(vec![2.]),
             note: None,
         };
         {
@@ -939,6 +940,18 @@ mod tests {
             job.update(generation, 7, 8, update());
             assert_eq!(job.cuts, vec![1.]);
             job.update(generation, 7, 7, update());
+            assert_eq!(job.cuts, vec![1., 2.]);
+            job.update(
+                generation,
+                7,
+                7,
+                Update {
+                    progress: 0.8,
+                    cuts: None,
+                    ..update()
+                },
+            );
+            assert_eq!(job.progress, 0.8);
             assert_eq!(job.cuts, vec![1., 2.]);
         }
         let saved = scenes.saved(7, &identity).unwrap().unwrap();

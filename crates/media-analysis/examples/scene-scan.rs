@@ -10,6 +10,7 @@ use std::{
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = PathBuf::from(std::env::args_os().nth(1).ok_or("Pass a media path")?);
     let start = Instant::now();
+    let mut cut_count = 0;
     let result = scenes::scan(
         &Tools::default(),
         &path,
@@ -17,12 +18,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Duration::from_secs(1800),
         Detail::Standard,
         |update| {
+            if let Some(cuts) = update.cuts {
+                cut_count = cuts.len();
+            }
             eprintln!(
                 "{:.3}s {:?} {:.1}% {} cuts {:?}",
                 start.elapsed().as_secs_f64(),
                 update.phase,
                 update.progress * 100.,
-                update.cuts.len(),
+                cut_count,
                 update.note
             );
         },

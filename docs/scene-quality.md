@@ -43,20 +43,25 @@ the candidate at its PTS with both immediate predecessors present. The scanner
 maps both passes to seconds from the container origin, sorts their union and
 deduplicates timestamps within one microsecond.
 
-A scan completes after the detail pass, the supported header pass and every
-required verification succeed on the same input and stream. Quick can show
-provisional marks for 30 seconds. The same workers finish verifying the remaining
-candidates after that deadline or after the 2,000-candidate preview limit.
-Each candidate is decoded for verification once. Other codecs and H.264 header
-layouts with ambiguous packet, slice or timing information use the detail pass
-alone. A failed child, read error, missing verification context, whole-job timeout,
+A scan completes after the detail pass, the supported header pass and one
+verification per eligible candidate have finished on the same input and stream.
+If a verifier exits successfully but lacks an unambiguous score at the candidate
+PTS with both predecessors, that candidate contributes no cut. The scan note
+reports how many candidates could not be verified. Other codecs and unsupported
+H.264 header layouts, including a successful header pass with no parseable
+packets, use the detail pass alone. FFmpeg can conceal decode errors. A child
+that fails to start or exits unsuccessfully, a read error, the whole-job timeout,
 cancellation or media replacement leaves the new scan incomplete.
+
+Quick can show provisional marks for 30 seconds or 2,000 candidates. After
+either limit, the marks stay at their last snapshot and verification progress
+continues until the detail pass starts.
 
 Completed Standard scans use analysis version 5 and Reduced scans use version 6.
 Visual results from versions 1–4 load with their original detail level and remain
 available to the timeline, quality checks and timing repair. Scene status shows
 **Older scan** and offers **Rescan**. Opening the project preserves its bytes.
-An explicit project Save writes the last completed result. An unknown analysis
+Project Save and the existing automatic save on quit write the current completed result. An unknown analysis
 version requests a rescan.
 
 The candidate pass uses half the available logical CPUs for verification workers.

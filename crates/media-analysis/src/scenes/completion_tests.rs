@@ -36,8 +36,10 @@ fn preview_delivery_does_not_change_completed_cuts() {
                         ..scan_budget(2)
                     },
                     |update| {
-                        if matches!(update.phase, Phase::Verifying) {
-                            preview = update.cuts;
+                        if matches!(update.phase, Phase::Verifying)
+                            && let Some(cuts) = update.cuts
+                        {
+                            preview = cuts;
                         }
                     },
                 )
@@ -61,9 +63,45 @@ fn preview_delivery_does_not_change_completed_cuts() {
 }
 
 #[test]
+#[ignore = "requires generated H.264 fixture and FFmpeg"]
+fn mp4_remux_with_b_frames_preserves_stripe_cuts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mp4 = dir.path().join("stripes.mp4");
+    let tools = Tools::default();
+    let status = ToolLaunch::Normal
+        .command(&tools.ffmpeg)
+        .args(["-v", "error", "-nostdin", "-i"])
+        .arg(fixture("scene-stripes.mkv"))
+        .args(["-c", "copy"])
+        .arg(&mp4)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    for (detail, expected) in [
+        (Detail::Standard, vec![1., 2.]),
+        (Detail::Reduced, vec![1.]),
+    ] {
+        let result = scan(
+            &tools,
+            &mp4,
+            &Cancellation::default(),
+            Duration::from_secs(30),
+            detail,
+            |u| {
+                assert_eq!(u.note, None);
+            },
+        )
+        .unwrap();
+        assert_eq!(result.seconds, expected);
+    }
+}
+
+#[test]
 #[ignore = "requires generated dense H.264 fixture and FFmpeg"]
 fn dense_verification_and_detail_cover_every_alternating_shot() {
     let mut previews = 0;
+    let mut progress = 0.;
+    let mut progress_only = 0;
     let mut verified_cuts = 0;
     let result = scan_with_budget(
         &Tools::default(),
@@ -72,19 +110,31 @@ fn dense_verification_and_detail_cover_every_alternating_shot() {
         Duration::from_secs(300),
         Detail::Reduced,
         ScanBudget {
+            preview_timeout: Duration::MAX,
             preview_candidates: 1,
+            progress_interval: Duration::ZERO,
             ..scan_budget(4)
         },
         |update| {
             if matches!(update.phase, Phase::Verifying) && update.progress > 0. {
-                previews += 1;
+                assert!(update.progress > progress);
+                progress = update.progress;
+                if let Some(cuts) = update.cuts {
+                    previews += 1;
+                    assert_eq!(cuts.len(), 1);
+                } else {
+                    assert_eq!(previews, 1);
+                    progress_only += 1;
+                }
             } else if matches!(update.phase, Phase::Full) && update.progress == 0. {
-                verified_cuts = update.cuts.len();
+                verified_cuts = update.cuts.unwrap().len();
             }
         },
     )
     .unwrap();
     assert_eq!(previews, 1);
+    assert_eq!(progress, 1.);
+    assert_eq!(progress_only + previews, verified_cuts);
     assert!(verified_cuts > 2000, "only {verified_cuts} verified cuts");
     assert_eq!(result.seconds.len(), 2400);
     for (cut, index) in result.seconds.iter().zip(1..) {
@@ -103,33 +153,55 @@ fn required_header_and_verifier_child_failures_never_complete() {
         ffmpeg: wrapper.clone(),
         ..Tools::default()
     };
-    // Refuse a required header, refuse a verifier, and return a successful
-    // verifier process with a target score but neither predecessor.
-    for (argument, action) in [
-        ("trace_headers", "exit 71"),
-        ("-ss", "exit 72"),
-        (
-            "-ss",
-            "printf 'frame:0 pts:1000000\\nlavfi.scd.score=9\\n'; exit 0",
-        ),
+    // A successful child can supply an unsupported layout or an unusable score.
+    // A nonzero exit still fails, even with similar output.
+    let missing = "printf 'frame:0 pts:1000000\\nlavfi.scd.score=9\\n'; exit 0";
+    for (argument, action, completes, expected_note) in [
+        ("trace_headers", "exit 71", false, None),
+        ("-ss", "exit 72", false, None),
         (
             "trace_headers",
             "echo '[trace_headers @ x] Packet: 5 bytes, pts N/A,' >&2; exit 73",
+            false,
+            None,
+        ),
+        ("trace_headers", "exit 0", true, None),
+        (
+            "-ss",
+            missing,
+            true,
+            Some("1 candidate could not be verified"),
+        ),
+        (
+            "-ss",
+            "exit 0",
+            true,
+            Some("1 candidate could not be verified"),
         ),
     ] {
         fs::write(&wrapper, format!("#!/bin/sh\nfor arg do\nif [ \"$arg\" = '{argument}' ]; then {action}; fi\ndone\nexec ffmpeg \"$@\"\n")).unwrap();
         fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
         let mut complete = false;
+        let mut note = None;
         let result = scan(
             &tools,
             &fixture("scene-stripes.mkv"),
             &Cancellation::default(),
             Duration::from_secs(30),
             Detail::Reduced,
-            |u| complete |= matches!(u.phase, Phase::Full) && u.progress == 1.,
+            |u| {
+                if matches!(u.phase, Phase::Full) && u.progress == 1. {
+                    complete = true;
+                    note = u.note;
+                }
+            },
         );
-        assert!(result.is_err(), "{argument} {action}");
-        assert!(!complete);
+        assert_eq!(result.is_ok(), completes, "{argument} {action}");
+        assert_eq!(complete, completes);
+        assert_eq!(note.as_deref(), expected_note);
+        if let Ok(result) = result {
+            assert!(result.seconds.is_empty(), "{argument} {action}");
+        }
     }
 }
 
