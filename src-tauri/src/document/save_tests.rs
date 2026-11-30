@@ -30,6 +30,33 @@ fn edited(path: &Path, text: &str) -> Store {
 }
 
 #[test]
+fn save_and_reopen_full_length_subtitle_names() {
+    let dir = tempfile::tempdir().unwrap();
+    for size in [245, 246, 255] {
+        let path = dir.path().join("a".repeat(size - 4) + ".srt");
+        fs::write(&path, ORIGINAL).unwrap();
+        let mut document = edited(&path, "After");
+        assert!(
+            !document
+                .apply(Action::Save { path: None }, 1, 1)
+                .unwrap()
+                .dirty
+        );
+        let reopened = Store::default()
+            .apply(
+                Action::Open {
+                    path: path.to_string_lossy().into(),
+                    discard: false,
+                },
+                0,
+                0,
+            )
+            .unwrap();
+        assert_eq!(reopened.cues[0].text, "After");
+    }
+}
+
+#[test]
 fn competing_save_preserves_history_recovery_and_both_versions_via_save_as() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("shared.srt");

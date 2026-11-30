@@ -146,8 +146,7 @@ App dates use the UI language for words and the OS formatting region for date or
 RecentWork keeps a bounded historical projection, not another document/checker
 owner. Rust captures version-checked paths and completed checker metadata from
 existing media/scene/document/project owners, releases those locks, then hashes
-saved bytes and atomically updates a separate recent-work-v1.json file. Its own
-writer mutex serializes only metadata IO; the list is capped at 12 entries and
+saved bytes and atomically updates a separate recent-work-v1.json file. A sibling OS file lease covers the read, update and atomic replacement across app instances. Writers wait up to two seconds. The list is capped at 12 entries and
 128 KiB. New dirty, recovered, resynced or unmatched checks supply no counts. A missing
 summary retains historical counts only when the saved subtitle bytes still match
 their recorded hash. Capture identity tracks open/save/completed clean checks,
@@ -664,6 +663,9 @@ and recovery/resync flags, while the lease is still held. Reference and copied-s
 protection remains caller-owned and survives saves. The CLI retains its separate-output
 publication policy. Failures preserve the
 previous file and dirty document.
+
+Short names use the original sibling lock. For names whose Unicode aliases could exceed the filesystem component limit with the lock suffix, writers also lock a fixed-length SHA-256 name derived from the canonically normalized, fully case-folded basename. The legacy lock is held when the filesystem accepts it so older instances continue to contend. File locks remain through atomic replacement and release on drop. The shared output policy uses the Unicode Rust project's `caseless` data to detect equivalent new destinations before publication.
+
 
 Leases coordinate participating VSF writers. They do not prevent arbitrary
 external editors from racing a save. Recovery and protected source-copy workflows

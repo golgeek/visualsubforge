@@ -41,6 +41,16 @@ verify_tree() (
         sha256sum --strict --quiet -c FILES.sha256 &&
         [ "$(find . -type f ! -path ./FILES.sha256 ! -path ./.install-dirs -exec printf 'x%.0s' {} + | wc -c)" -eq "$(wc -l < FILES.sha256)" ]
 )
+# Checksums cover bytes. Verify that the caller can also execute each shipped
+# command. A system-wide install must retain execute permission for all users.
+check_commands() (
+    cd "$1"
+    for command in bin/* install.sh uninstall.sh; do
+        if [ ! -x "$command" ] || { [ "$prefix" = /usr/local ] && [ -z "$(find "$command" -perm -111 -print)" ]; }; then
+            die "Missing execute permission on $1/$command; restore permissions from the archive and retry"
+        fi
+    done
+)
 same_manifest() {
     source_hash=$(sha256sum < "$src/FILES.sha256") || return 1
     installed_hash=$(sha256sum < "$app/FILES.sha256") || return 1
@@ -73,10 +83,12 @@ if [ "$mode" = uninstall ]; then
 fi
 
 verify_tree "$src" || die "Package checksum or file list differs"
+check_commands "$src"
 if [ -e "$app" ] || [ -L "$app" ]; then
     if [ -L "$app" ] || [ ! -f "$app/.install-dirs" ] || ! verify_tree "$app" || ! same_manifest; then
         die "Refusing to overwrite $app; uninstall the existing version first"
     fi
+    check_commands "$app"
 else
     parent=$(dirname "$app")
     created=''
@@ -90,6 +102,7 @@ else
     trap 'rm -rf -- "$stage"' EXIT
     cp -R --preserve=mode,timestamps -- "$src/." "$stage/"
     verify_tree "$stage" || die "Staged package checksum or file list differs"
+    check_commands "$stage"
     printf '%s\n' "$created" > "$stage/.install-dirs"
     chmod 755 "$stage"
     mv -Tn -- "$stage" "$app"

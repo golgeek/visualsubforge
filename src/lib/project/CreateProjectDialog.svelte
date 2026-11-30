@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hasProjectExtension } from '../start/file-kinds';
   import { onMount, untrack } from 'svelte';
   import { chooseFile } from '../client';
   import type { CreateProjectPrompt } from './create-project';
@@ -39,7 +40,7 @@
     error = '';
     try {
       const result = await prompt.submit({
-        projectName: projectName.endsWith('.vsfproject')
+        projectName: hasProjectExtension(projectName)
           ? projectName
           : projectName + '.vsfproject',
         folder,
@@ -81,7 +82,7 @@
           oninput={(event) => {
             if (companion !== null && !customCompanion)
               companion =
-                event.currentTarget.value.replace(/\.vsfproject$/, '') +
+                event.currentTarget.value.replace(/\.vsfproject$/i, '') +
                 prompt.suffix;
           }}
         />

@@ -119,8 +119,7 @@ Rust validates all returned changes through the existing source-aware domain
 transaction before serialization. Preparation re-reads/hashes source, package and
 context after execution. Publication acquires the destination lease, prepares and
 syncs a temporary file, revalidates all inputs and the output directory, then
-commits without clobbering. Failed preparation drops the temporary file. The
-stable sibling `.vsf-lock` lease file may remain. Late cancellation after a
+commits without clobbering. Failed preparation drops the temporary file. Stable sibling lease files remain in place for the next writer. Long names can use a bounded, hashed lock filename. Late cancellation after a
 successful commit cannot retract that file. Filesystem identity checks do not
 claim an adversarial snapshot against arbitrary concurrent external writers.
 

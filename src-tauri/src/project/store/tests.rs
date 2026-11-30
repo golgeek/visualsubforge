@@ -7,6 +7,24 @@ fn attach(projects: &Projects, path: &Path) -> u64 {
 }
 
 #[test]
+fn save_and_reopen_full_length_project_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = fixture(dir.path());
+    for size in [245, 246, 255] {
+        let path = dir
+            .path()
+            .join("a".repeat(size - ".vsfproject".len()) + ".vsfproject");
+        let projects = Projects::default();
+        let saved = projects.save(&path, None, &project).unwrap();
+        projects.save(&path, Some(saved.token), &project).unwrap();
+        assert_eq!(
+            read(&path).unwrap().position_seconds,
+            project.position_seconds
+        );
+    }
+}
+
+#[test]
 fn stale_writer_preserves_newer_metadata_and_can_save_a_separate_copy() {
     let directory = tempfile::tempdir().unwrap();
     let original = fixture(directory.path());

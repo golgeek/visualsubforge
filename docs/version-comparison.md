@@ -14,7 +14,7 @@ limit, 5 means IO failure, 130 means cancellation. HTML publication is atomic to
 a new path. When both package and HTML are requested, compare checks both paths
 and stages both files before publishing the package followed by the report.
 An existing destination exits 5 and leaves both paths untouched. Colliding new
-names exit 2, including case and Unicode normalization variants on all hosts.
+names exit 2, including names equivalent under canonical Unicode normalization and full case folding on all hosts (for example, `Straße` and `STRASSE`).
 If another writer claims the HTML path during publication, compare exits 5 and
 reports the path of the package it already published. CLI HTML is readable only by default. Add `--embed-package` to include both complete files. `--tolerance-ms`, `--ignore-tags`, `--ignore-line-breaks` and
 `--include-unchanged` control comparison/reporting. Including unchanged cues in an identical-file report displays their rows alongside the zero-change summary. Whitespace-only differences

@@ -130,6 +130,7 @@ Undo.
 | `--scenes` | Generated known-cut media/caches, actual FFmpeg rescanning, protected drafts, mapped coverage, timed-tag refusal, exact save/Undo and stale media/scene rejection. Includes a 10k-cue/cut paging, acceptance, cancellation and invalidation case. |
 | `--duration` | Selected/all duration proposals, fixed starts and static tags, timed-tag skips, exact save/history and rescan rejection; includes its own 10k-cue/cut fixture. Can combine with `--scenes`. See [duration policy](../../docs/duration-repairs.md). |
 | `--statistics` | Desktop/CLI parity with an empty personal lexicon (the CLI accepts no personal words), scope/exclusions, unavailable populations, protected navigation, unchanged history/source, profile/media/rescan invalidation and 10k paging/cancellation. Can combine with scenes/duration. |
+| `--uppercase-project` | Open an existing uppercase project, save a changed layout to its original name, change it again, quit and reopen the quit-saved layout. |
 | `--ass` | ASS/SSA precision, styles, text/time edits, exact saves, project/recovery, tagged-SRT timing and native preview acknowledgments. The font case requires the explicitly named installed Mac font. See [format scope](../../docs/ass-ssa-documents.md). |
 | `--batch` | Paused-playhead/disjoint alignment, tagged SRT, exact saves and Undo/Redo; also runs the ASS performance/batch gate. Generate ASS fixtures first. |
 | `--resync` | ASS/SSA/tagged-SRT CLI parity, timed-effect refusal, protected save/history and preview acknowledgment. Generate resync fixtures first. |

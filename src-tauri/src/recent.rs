@@ -7,14 +7,13 @@ use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
-    sync::Mutex,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::Manager;
 type Result<T> = std::result::Result<T, String>;
 const MAX_ENTRIES: usize = 12;
 const MAX_BYTES: u64 = 128 * 1024;
-static WRITER: Mutex<()> = Mutex::new(());
+const WRITER_WAIT: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -132,10 +131,11 @@ fn read(path: &Path) -> Result<Vec<Entry>> {
     Ok(file.entries)
 }
 fn update(path: &Path, change: impl FnOnce(&mut Vec<Entry>)) -> Result<Vec<Entry>> {
-    let _writer = WRITER
-        .lock()
-        .map_err(|_| "Recent-work writer unavailable")?;
-    let mut entries = read(path)?;
+    fs::create_dir_all(path.parent().ok_or("Recent-work path has no parent")?)
+        .map_err(|e| e.to_string())?;
+    let path = vsf_application::document_save::resolve_path(path)?;
+    let _writer = vsf_application::save_lease::acquire_with_wait(&path, WRITER_WAIT)?;
+    let mut entries = read(&path)?;
     change(&mut entries);
     validate(&entries)?;
     let bytes = serde_json::to_vec_pretty(&File {
@@ -146,9 +146,7 @@ fn update(path: &Path, change: impl FnOnce(&mut Vec<Entry>)) -> Result<Vec<Entry
     if bytes.len() as u64 > MAX_BYTES {
         return Err("Recent-work file exceeds its limit".into());
     }
-    fs::create_dir_all(path.parent().ok_or("Recent-work path has no parent")?)
-        .map_err(|e| e.to_string())?;
-    crate::atomic_file::write_private(path, &bytes)?;
+    crate::atomic_file::write_private(&path, &bytes)?;
     Ok(entries)
 }
 fn remember(path: &Path, mut entry: Entry) -> Result<Vec<Entry>> {
@@ -434,5 +432,69 @@ mod tests {
             }
         });
         assert_eq!(read(&path).unwrap().len(), 12);
+    }
+    #[test]
+    fn cross_process_remember_and_forget_wait_for_the_read_modify_write() {
+        use std::{
+            process::Command,
+            time::{Duration, Instant},
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("recent.json");
+        for operation in ["remember", "forget"] {
+            let ready = dir.path().join(operation);
+            let mut child = None;
+            update(&path, |entries| {
+                child = Some(
+                    Command::new(std::env::current_exe().unwrap())
+                        .args(["--exact", "recent::tests::recent_writer_child", "--ignored"])
+                        .env("VSF_RECENT_TEST_DIR", dir.path())
+                        .env("VSF_RECENT_TEST_ACTION", operation)
+                        .spawn()
+                        .unwrap(),
+                );
+                let deadline = Instant::now() + Duration::from_secs(5);
+                while !ready.exists() {
+                    assert!(
+                        Instant::now() < deadline,
+                        "second process never reached the writer"
+                    );
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                entries.push(entry(
+                    dir.path(),
+                    if operation == "remember" { 1 } else { 3 },
+                ));
+            })
+            .unwrap();
+            assert!(child.unwrap().wait().unwrap().success());
+            assert_eq!(fs::read(ready).unwrap(), b"locked");
+            let saved = read(&path).unwrap();
+            assert!(saved.contains(&entry(dir.path(), 1)));
+            assert_eq!(
+                saved.contains(&entry(dir.path(), 2)),
+                operation == "remember"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "subprocess entry point for the cross-instance writer"]
+    fn recent_writer_child() {
+        let root = PathBuf::from(std::env::var_os("VSF_RECENT_TEST_DIR").unwrap());
+        let operation = std::env::var("VSF_RECENT_TEST_ACTION").unwrap();
+        let path = root.join("recent.json");
+        let status = if crate::save_lease::acquire(&path).is_err() {
+            "locked"
+        } else {
+            "available"
+        };
+        fs::write(root.join(&operation), status).unwrap();
+        let second = entry(&root, 2);
+        if operation == "remember" {
+            remember(&path, second).unwrap();
+        } else {
+            update(&path, |entries| entries.retain(|e| e.path != second.path)).unwrap();
+        }
     }
 }

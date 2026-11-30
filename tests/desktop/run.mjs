@@ -73,6 +73,7 @@ const { values } = parseArgs({
     'extraction-performance': { type: 'boolean', default: false },
     scenes: { type: 'boolean', default: false },
     'scene-quit-save': { type: 'boolean', default: false },
+    'uppercase-project': { type: 'boolean', default: false },
     duration: { type: 'boolean', default: false },
     statistics: { type: 'boolean', default: false },
     ass: { type: 'boolean', default: false },
@@ -392,6 +393,65 @@ async function quitNormally() {
 }
 
 try {
+  if (values['uppercase-project']) {
+    const file = join(root, 'Episode.VSFPROJECT');
+    const choices = [{ kind: 'project', path: file }];
+    await launch(choices);
+    const { layout } = await invoke('preferences_get');
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 3,
+        mediaPath: null,
+        subtitlePath: 'source.srt',
+        positionSeconds: 0,
+        options: {
+          waveformStart: 0,
+          waveformSpan: 10,
+          followPlayback: false,
+          followSubtitle: false,
+          showScenes: true,
+          layout,
+        },
+      }),
+    );
+    const layoutIs = (preset) =>
+      browser.execute(
+        (preset) =>
+          document.querySelector('.workspace')?.dataset.preset === preset &&
+          document.querySelector('main')?.getAttribute('aria-busy') === 'false',
+        preset,
+      );
+    await menu('openProject');
+    await documentIs('opened uppercase project', (doc) =>
+      samePath(doc.path, source),
+    );
+    await menu('layoutEditorAbove');
+    await until('changed project layout', () => layoutIs('editorAbove'));
+    await menu('saveProject');
+    const savedLayout = async () =>
+      JSON.parse(await readFile(file, 'utf8')).options.layout.active;
+    await until(
+      'saved uppercase project',
+      async () => (await savedLayout()) === 'editorAbove',
+    );
+    await menu('layoutTranslation');
+    await until('changed layout for quit save', () => layoutIs('translation'));
+    await quitNormally();
+    await terminate();
+    assert.equal(await savedLayout(), 'translation');
+    await launch(choices);
+    await menu('openProject');
+    await documentIs('reopened uppercase project', (doc) =>
+      samePath(doc.path, source),
+    );
+    await until('restored quit-saved layout', () => layoutIs('translation'));
+    await record({
+      step: 'Uppercase project Save, quit-save and reopen preserved the chosen name and layout.',
+    });
+    await quitNormally();
+    await terminate();
+  }
   if (values['scene-quit-save']) {
     const data = join(root, 'quit-rescan');
     await mkdir(data);

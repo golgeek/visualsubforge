@@ -152,9 +152,19 @@ fn compare_outputs_existing_html_allows_corrected_retry() {
 #[test]
 fn compare_outputs_refuses_colliding_names() {
     let dir = tempfile::tempdir().unwrap();
-    for alias in ["./same.html", "SAME.HTML"] {
-        assert_eq!(compare_outputs(dir.path(), "same.html", alias), 2);
-        assert!(!dir.path().join("same.html").exists());
+    for (package, alias) in [
+        ("same.html", "./same.html"),
+        ("same.html", "SAME.HTML"),
+        ("Straße", "STRASSE"),
+        ("ΟΣ", "Ος"),
+        ("Résumé", "Re\u{301}sume\u{301}"),
+    ] {
+        assert_eq!(
+            compare_outputs(dir.path(), package, alias),
+            2,
+            "{package} / {alias}"
+        );
+        assert!(!dir.path().join(package).exists());
         assert!(!dir.path().join(alias).exists());
     }
 }

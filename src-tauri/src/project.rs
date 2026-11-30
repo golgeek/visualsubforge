@@ -641,7 +641,7 @@ pub async fn project_save(app: tauri::AppHandle, request: SaveRequest) -> Result
 }
 fn save(app: &tauri::AppHandle, request: SaveRequest) -> Result<SaveOutcome> {
     let path = Path::new(&request.path);
-    if path.extension().is_none_or(|s| s != "vsfproject") {
+    if !vsf_application::create_project::has_project_extension(path) {
         return Err("Project filename must end in .vsfproject".into());
     }
     let destination = destination(path)?;
