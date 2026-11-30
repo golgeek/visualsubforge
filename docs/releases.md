@@ -206,6 +206,12 @@ publisher terms; independent verification checked their source documents,
 derived text and all 15 attribution records. Their inclusion in the completed
 Windows installer is verified in run 38227273736 and its independent notice audit.
 
+The macOS package job restores ANGLE by its Make toolchain and recipe key.
+On a miss, Make builds the pinned SDK. After the package audit verifies the
+libraries and their corresponding sources, a main-branch run saves the SDK,
+build receipt and completion marker for later runs. The job allows 150 minutes
+for a cold build and the remaining package checks on either architecture.
+
 Fresh macOS SDK builds preserve ANGLE's resolved Git source checkouts and file
 hashes, including nested gclient dependencies. The cache key excludes older SDKs
 without source archives. The Mac assembler now checks custom library/source

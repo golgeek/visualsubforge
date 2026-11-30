@@ -215,7 +215,7 @@ jobs:
       - run: npm run format:check
       - run: npm run lint
       - run: npm test
-      - run: npm run build
+      - run: npm run tauri -- build --debug --no-bundle -- --locked
       - run: npm run ipc:check
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -237,10 +237,10 @@ jobs:
       - run: python scripts/resync-fixtures.py
       - name: Exercise desktop proposal ownership with actual FFmpeg (no native player)
         run: cargo test --locked -p visualsubforge resync::tests::actual_analysis -- --ignored --nocapture --test-threads=1
-      - run: npm run tauri -- build --debug --no-bundle -- --locked
       - name: Check optional desktop test instrumentation
         run: cargo clippy --locked -p visualsubforge --features desktop-e2e --all-targets -- -D warnings
-      - run: npm run build:desktop-test
+      - run: cargo build --locked -p vsf-cli
+      - run: npm run tauri -- build --debug --no-bundle --features desktop-e2e --config tests/desktop/tauri.test.json --config .github/tauri.prebuilt.json -- --locked
       - name: Real webview, IPC, persistence and recovery (Linux virtual display)
         if: runner.os == 'Linux'
         timeout-minutes: 5
@@ -271,4 +271,4 @@ jobs:
           export PKG_CONFIG_PATH="$archive_prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
           pkg-config --libs --cflags 'mpv >= 2.0'
           cargo clippy --locked -p visualsubforge --features media-prototype --all-targets -- -D warnings
-          npm run tauri -- build --debug --no-bundle --features media-prototype -- --locked
+          npm run tauri -- build --debug --no-bundle --features media-prototype --config .github/tauri.prebuilt.json -- --locked

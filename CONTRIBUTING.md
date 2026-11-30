@@ -127,6 +127,8 @@ including IPC generation and native-feature tests.
 
 Give each native command its own CI step on Windows, or set `$PSNativeCommandUseErrorActionPreference = $true` when commands must share a PowerShell step.
 
+The desktop CI job builds frontend assets through the ordinary Tauri build hook before IPC and workspace checks. Later Tauri builds in that job reuse the checked assets with the CI configuration overlay.
+
 CI definitions live in [application checks](.github/workflows/checks.yml) and
 [native build contracts](.github/workflows/native.yml). Path-filtered workflows never report a check for excluded pull requests and must not be configured as required checks as-is. Configured jobs alone
 are not evidence of hosted execution. Consult [release preparation](docs/releases.md)

@@ -71,3 +71,40 @@ class BuildPathTests(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", mac)
         self.assertIn('${{ env.VSF_ANGLE_KEY }}', mac)
         self.assertNotIn("hashFiles('target/native/macos/build-paths.json')", mac)
+
+    def test_cold_and_warm_angle_cache_paths(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / '.github/workflows/macos-package.yml').read_text()
+        package = workflow.split('  package:\n', 1)[1].split('  decoder-parity:', 1)[0]
+        restore = package.split('uses: actions/cache/restore@', 1)[1].split('      - ', 1)[0]
+        self.assertNotIn('fail-on-cache-miss: true', restore)
+        audit = package.index('python scripts/package-macos.py')
+        save = package.index('uses: actions/cache/save@')
+        self.assertLess(package.index('run: make app'), audit)
+        self.assertLess(audit, save)
+        save_step = package[:save].rsplit('      - name:', 1)[1] + package[save:].split('      - ', 1)[0]
+        self.assertIn("github.ref == 'refs/heads/main'", save_step)
+        self.assertIn("steps.angle-cache.outputs.cache-hit != 'true'", save_step)
+        self.assertIn('steps.angle-cache.outputs.cache-primary-key', save_step)
+        for asset in ('/sdk', '/build-receipt.json', '/.complete'):
+            self.assertIn('VSF_ANGLE_BUILD }}' + asset, restore)
+            self.assertIn('VSF_ANGLE_BUILD }}' + asset, save_step)
+
+    def test_desktop_builds_strict_frontend_once(self):
+        root = Path(__file__).resolve().parents[2]
+        desktop = (root / '.github/workflows/checks.yml').read_text().split('  desktop:\n', 1)[1]
+        scripts = json.loads((root / 'package.json').read_text())['scripts']
+        self.assertIn('npm run check', scripts['build'])
+        self.assertIn('svelte-check', scripts['check'])
+        self.assertEqual(json.loads((root / 'src-tauri/tauri.conf.json').read_text())
+                         ['build']['beforeBuildCommand'], 'npm run build')
+        steps = [line.strip().removeprefix('- run: ') for line in desktop.splitlines()]
+        tauri = [step for step in steps if step.startswith('npm run tauri -- build')]
+        direct = ['npm run build', 'npm run build:desktop-test']
+        self.assertEqual(sum(step in direct for step in steps) +
+                         sum('--config .github/tauri.prebuilt.json' not in step for step in tauri), 1)
+        self.assertLess(desktop.index(tauri[0]), desktop.index('npm run ipc:check'))
+        self.assertIn('--features desktop-e2e --config tests/desktop/tauri.test.json', desktop)
+        self.assertIn('cargo build --locked -p vsf-cli', desktop)
+        overlay = json.loads((root / '.github/tauri.prebuilt.json').read_text())
+        self.assertIsNone(overlay['build']['beforeBuildCommand'])
