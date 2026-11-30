@@ -3444,12 +3444,14 @@ export type visualsubforge_project_SaveRequest =
   | visualsubforge_project_SaveRequest_Deserialize;
 
 export type visualsubforge_project_SaveRequest_Deserialize = {
+  keepSavedScenes?: boolean;
   updateSubtitleReference?: boolean;
   path: string;
   token?: number | null;
 } & visualsubforge_project_WorkspaceInput_Deserialize;
 
 export type visualsubforge_project_SaveRequest_Serialize = {
+  keepSavedScenes: boolean;
   updateSubtitleReference: boolean;
   path: string;
   token: number | null;

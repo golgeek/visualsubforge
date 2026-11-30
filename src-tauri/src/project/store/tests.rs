@@ -7,6 +7,40 @@ fn attach(projects: &Projects, path: &Path) -> u64 {
 }
 
 #[test]
+fn quiet_quit_uses_only_scene_data_saved_for_the_same_attachment_and_media() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("quit.vsfproject");
+    let mut project = fixture(dir.path());
+    let identity = project.media_identity.clone().unwrap();
+    let projects = Projects::default();
+    let first = projects.save(&path, None, &project).unwrap();
+    assert!(
+        projects
+            .saved_scenes(first.token, &identity)
+            .unwrap()
+            .is_none()
+    );
+    project.scenes = Some(
+        serde_json::from_value(serde_json::json!({
+            "version": 3, "mode": "visual", "cuts": [1.], "identity": identity
+        }))
+        .unwrap(),
+    );
+    let old = projects.save(&path, Some(first.token), &project).unwrap();
+    let saved = projects.saved_scenes(old.token, &identity).unwrap();
+    assert_eq!(serde_json::to_value(saved).unwrap()["version"], 3);
+    assert!(projects.saved_scenes(first.token, &identity).is_err());
+    let mut changed = identity;
+    changed.size += 1;
+    assert!(
+        projects
+            .saved_scenes(old.token, &changed)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
 fn stale_writer_preserves_newer_metadata_and_can_save_a_separate_copy() {
     let directory = tempfile::tempdir().unwrap();
     let original = fixture(directory.path());

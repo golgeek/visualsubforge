@@ -28,6 +28,7 @@ fn create(app: &tauri::AppHandle, request: CreateRequest) -> Result<Outcome<Atta
     with_workspace(
         app,
         request.workspace,
+        None,
         &targets.project,
         subtitle,
         |project| {

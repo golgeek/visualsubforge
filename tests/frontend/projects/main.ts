@@ -917,7 +917,8 @@ async function run() {
     );
     const saved = saves[0]!;
     assert(
-      saved.path === '/work.vsfproject' &&
+      !saved.keepSavedScenes &&
+        saved.path === '/work.vsfproject' &&
         saved.token === 41 &&
         saved.positionSeconds === 12.5 &&
         saved.subtitlePath === '/captions.srt',
@@ -984,8 +985,9 @@ async function run() {
     await until(() => calls.includes('finish_exit'));
     assert(
       saves.length === 3 &&
+        saves[2]?.keepSavedScenes === true &&
         calls.lastIndexOf('project_save') < calls.lastIndexOf('finish_exit'),
-      'Normal exit saves project before shutdown',
+      'Normal exit saves the view and retains the previously saved scenes',
     );
 
     await freshProject();
@@ -1049,7 +1051,7 @@ async function run() {
     button('Save Project As…');
     await until(() => calls.includes('finish_exit'));
     assert(
-      saves[0]?.path === chosenPath,
+      saves[0]?.path === chosenPath && !saves[0]?.keepSavedScenes,
       'Quit can save a separate project copy after a conflict',
     );
 
