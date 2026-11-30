@@ -189,6 +189,92 @@ fn response_codecs_reject_lossy_ids_times_revisions_and_optional_metadata() {
 }
 
 #[test]
+fn open_reader_releases_store_and_checks_generation_and_revision_before_adopting() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("replacement.srt");
+    std::fs::write(&path, "1\n00:00:00,000 --> 00:00:02,000\nNew\n").unwrap();
+    for replace in [false, true] {
+        let docs = Documents::default();
+        let opened = docs
+            .apply(
+                Action::Open {
+                    path: path.to_string_lossy().into_owned(),
+                    discard: false,
+                },
+                0,
+                0,
+            )
+            .unwrap();
+        let result = docs.open_with(opened.generation, opened.revision, true, || {
+            let available = docs.0.try_lock().is_ok();
+            assert!(available, "document lock held while opening the file");
+            let action = if replace {
+                Action::Close { discard: true }
+            } else {
+                Action::Edit {
+                    cue_id: 1,
+                    start_ms: 0,
+                    end_ms: 2000,
+                    text: "Keep this edit".into(),
+                }
+            };
+            docs.apply(action, opened.generation, opened.revision)?;
+            Loaded::read(&path)
+        });
+        let snapshot = docs.apply(Action::Status, 0, 0).unwrap();
+        if replace {
+            assert!(matches!(result, Err(CommandError::DocumentReplaced { .. })));
+            assert!(snapshot.cues.is_empty());
+        } else {
+            assert!(matches!(result, Err(CommandError::StaleRevision { .. })));
+            assert_eq!(snapshot.cues[0].text, "Keep this edit");
+            assert!(snapshot.can_undo && snapshot.dirty);
+        }
+    }
+}
+
+#[test]
+fn open_rechecks_discard_context_and_refuses_dirty_state_before_reading() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("working.srt");
+    std::fs::write(&path, "1\n00:00:00,000 --> 00:00:02,000\nOriginal\n").unwrap();
+    let docs = Documents::default();
+    let opened = docs
+        .apply(
+            Action::Open {
+                path: path.to_string_lossy().into_owned(),
+                discard: false,
+            },
+            0,
+            0,
+        )
+        .unwrap();
+    let result = docs.open_with(opened.generation, opened.revision, true, || {
+        let mut store = docs.0.try_lock().expect("Open released the document lock");
+        store.loaded_mut()?.review.reference.dirty = true;
+        store.review.epoch += 1;
+        drop(store);
+        Loaded::read(&path)
+    });
+    assert!(matches!(result, Err(CommandError::Rejected { .. })));
+    assert!(
+        docs.0
+            .lock()
+            .unwrap()
+            .loaded
+            .as_ref()
+            .unwrap()
+            .review
+            .reference
+            .dirty
+    );
+    let result = docs.open_with(opened.generation, opened.revision, false, || {
+        panic!("read before discard consent")
+    });
+    assert!(matches!(result, Err(CommandError::Rejected { .. })));
+}
+
+#[test]
 fn typed_command_refusals_preserve_state_and_explicit_edit_commits_one_history_entry() {
     let documents = Documents::default();
     let created = documents

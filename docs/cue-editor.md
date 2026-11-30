@@ -6,6 +6,9 @@ fields first. IME composition holds commits until completion. Saving the subtitl
 file remains a separate action; “Unsaved changes” means accepted edits have not
 been saved to disk.
 
+If the working document or its unsaved context changes while **Open Subtitles**
+reads another file, VSF keeps the current work and asks you to open the file again.
+
 Escape discards unsent fields, waits for any already dispatched commit, restores
 the latest confirmed accepted cue and returns focus to the waveform. It does not
 undo an accepted edit. A rejected edit stays visible with an outline and one-line
