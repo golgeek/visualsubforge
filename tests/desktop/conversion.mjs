@@ -1,3 +1,4 @@
+import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import {
   chooseProjectReference,
   submitCreateProject,
@@ -180,14 +181,7 @@ export async function conversionWorkflow({
       const m = await mediaState();
       assert.equal(m.subtitlePreviewError, null);
       assert.equal(m.error, null);
-      return (
-        m.loaded &&
-        !m.seeking &&
-        m.renderedFrames > 0 &&
-        m.previewDocumentGeneration === doc.generation &&
-        m.previewDocumentRevision === doc.revision &&
-        m
-      );
+      return previewAcknowledged(m, current.session, doc) && m;
     });
     const capture = {
       label,

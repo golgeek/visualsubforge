@@ -435,15 +435,9 @@ export async function legacyImportPerformance({
       await install(browser);
       result.timings.recoveryOpenMs = await browser.execute(async (source) => {
         const b = window.__legacyBench;
-        const row = await b.wait(() =>
-          [...document.querySelectorAll('.recovery-row')].find(
-            (r) => r.querySelector('span')?.title === source,
-          ),
-        );
+        const recover = await b.wait(() => window.__vsfRecoveryButton(source));
         const at = performance.now();
-        [...row.querySelectorAll('button:not(dialog:not([open]) button)')]
-          .find((b) => b.textContent.trim() === 'Recover')
-          .click();
+        recover.click();
         await b.wait(async () => {
           const d = await b.state();
           return d.requiresSaveAs && d.cues.length === 10000 && b.ready();

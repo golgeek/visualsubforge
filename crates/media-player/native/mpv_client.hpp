@@ -14,7 +14,8 @@ namespace vsf_mpv {
 // survives a poll; repeated broken-font messages cannot grow memory unboundedly.
 class FontDiagnostics {
     char messages[8][512]{};
-    char joined[8 * 512 + 64]{};
+    static constexpr char omitted_notice[] = "Further font notices omitted.\n";
+    char joined[sizeof(messages) + sizeof(omitted_notice)]{};
     unsigned count = 0;
     size_t used = 0;
     bool omitted = false;
@@ -35,7 +36,7 @@ public:
             if (std::strcmp(messages[i], bounded) == 0) return;
         if (count == 8) {
             if (!omitted) {
-                std::strcpy(joined + used, "Further font notices omitted.\n");
+                std::memcpy(joined + used, omitted_notice, sizeof(omitted_notice));
                 omitted = true;
             }
             return;

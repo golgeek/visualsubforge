@@ -354,15 +354,9 @@ export async function webvttPerformance({
       await install(browser);
       result.timings.recoveryOpenMs = await browser.execute(async (copy) => {
         const b = window.__webvttBench;
-        const row = await b.wait(() =>
-          [...document.querySelectorAll('.recovery-row')].find(
-            (r) => r.querySelector('span')?.title === copy,
-          ),
-        );
+        const recover = await b.wait(() => window.__vsfRecoveryButton(copy));
         const start = performance.now();
-        [...row.querySelectorAll('button')]
-          .find((button) => button.textContent.trim() === 'Recover')
-          .click();
+        recover.click();
         await b.wait(async () => {
           const d = await b.state();
           return d.requiresSaveAs && d.cues.length === 10000 && b.ready();

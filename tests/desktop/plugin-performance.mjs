@@ -724,15 +724,11 @@ export async function pluginPerformance({
         result.timings.recoveryOpenMs = await browser.execute(
           async (output) => {
             const b = window.__pluginBench;
-            const row = await b.wait(() =>
-              [...document.querySelectorAll('.recovery-row')].find(
-                (r) => r.querySelector('span')?.title === output,
-              ),
+            const recover = await b.wait(() =>
+              window.__vsfRecoveryButton(output),
             );
             const at = performance.now();
-            [...row.querySelectorAll('button:not(dialog:not([open]) button)')]
-              .find((e) => e.textContent.trim() === 'Recover')
-              .click();
+            recover.click();
             await b.wait(async () => {
               const d = await b.state();
               return d.requiresSaveAs && d.cues.length === 10000 && b.ready();

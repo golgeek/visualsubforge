@@ -247,9 +247,9 @@ jobs:
         env:
           GDK_BACKEND: x11
         run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop
-      - name: Check cold WebView2 startup deadlines
+      - name: Check WebView2 startup deadlines and preview acknowledgements
         if: runner.os == 'Windows'
-        run: node --test tests/desktop/driver-readiness.test.mjs
+        run: node --test tests/desktop/driver-readiness.test.mjs tests/desktop/preview-acknowledgement.test.mjs
       - name: Real webview, IPC, persistence and recovery
         if: runner.os != 'Linux'
         timeout-minutes: 5

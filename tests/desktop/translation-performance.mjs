@@ -715,15 +715,9 @@ export async function translationPerformance({
       console.log(`Translation 10k ${kind}: captured-reference recovery`);
       result.timings.recoveryOpenMs = await browser.execute(async (target) => {
         const b = window.__translationBench;
-        const row = await b.wait(() =>
-          [...document.querySelectorAll('.recovery-row')].find(
-            (r) => r.querySelector('span')?.title === target,
-          ),
-        );
+        const recover = await b.wait(() => window.__vsfRecoveryButton(target));
         const at = performance.now();
-        [...row.querySelectorAll('button:not(dialog:not([open]) button)')]
-          .find((e) => e.textContent.trim() === 'Recover')
-          .click();
+        recover.click();
         await b.wait(async () => {
           const d = await b.state();
           return (

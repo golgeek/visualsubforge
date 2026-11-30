@@ -1,3 +1,4 @@
+import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import {
   chooseProjectReference,
   submitCreateProject,
@@ -144,13 +145,8 @@ export async function webvttWorkflow({
       assert.equal(m.error, null);
       assert.equal(m.subtitlePreviewError, null);
       return (
-        m.loaded &&
-        !m.seeking &&
-        m.videoOutputConfigured &&
-        m.renderedFrames > 0 &&
+        previewAcknowledged(m, before.session, d) &&
         Math.abs(m.positionSeconds - seconds) < 0.05 &&
-        m.previewDocumentGeneration === d.generation &&
-        m.previewDocumentRevision === d.revision &&
         m
       );
     });

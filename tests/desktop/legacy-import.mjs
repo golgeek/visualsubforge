@@ -1,3 +1,5 @@
+import { recoverDocument } from './recovery-driver.mjs';
+import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import { submitCreateProject } from './create-project.mjs';
 import { commitCue, discardCue } from './editor-input.mjs';
 // Actual WebView/Rust/files and native playback. File choices and DOM events
@@ -179,20 +181,12 @@ export async function legacyImportWorkflow({
   };
   const preview = async () => {
     const d = await status();
+    const { session } = await mediaState();
     return until('imported subtitle preview', async () => {
       const m = await mediaState();
       assert.equal(m.error, null);
       assert.equal(m.subtitlePreviewError, null);
-      return (
-        m.loaded &&
-        m.paused &&
-        !m.seeking &&
-        m.videoOutputConfigured &&
-        m.renderedFrames > 0 &&
-        m.previewDocumentGeneration === d.generation &&
-        m.previewDocumentRevision === d.revision &&
-        m
-      );
+      return previewAcknowledged(m, session, d) && m.paused && m;
     });
   };
   const footer = () =>
@@ -507,21 +501,7 @@ export async function legacyImportWorkflow({
         { kind: 'saveSubtitles', path: source },
         { kind: 'saveSubtitles', path: recovered },
       ]);
-      await until('matching import recovery entry', () =>
-        browser.execute((source) => {
-          const row = [...document.querySelectorAll('.recovery-row')].find(
-            (r) => r.querySelector('span')?.title === source,
-          );
-          const b =
-            row &&
-            [
-              ...row.querySelectorAll('button:not(dialog:not([open]) button)'),
-            ].find((b) => b.textContent.trim() === 'Recover' && !b.disabled);
-          if (!b) return false;
-          b.click();
-          return true;
-        }, source),
-      );
+      await recoverDocument(browser, until, source);
       const recoveredState = await documentIs(
         'imported document recovered',
         (d) => d.requiresSaveAs && d.cues[0]?.text === `Recovered ${firstText}`,

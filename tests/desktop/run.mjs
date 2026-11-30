@@ -1,3 +1,4 @@
+import { installRecoveryDriver } from './recovery-driver.mjs';
 import {
   chooseProjectReference,
   submitCreateProject,
@@ -279,6 +280,7 @@ async function launch(choices, dataRoot = root) {
     ),
   );
   await installEditorInput(browser);
+  await installRecoveryDriver(browser);
   await until('ready workspace', async () =>
     (await browser.$('main'))
       .getAttribute('aria-busy')

@@ -1,5 +1,6 @@
 // Actual webview/Rust/filesystem review. Generated DOM input is not physical
 // interaction or compositor-presentation evidence; runtime identity is retained.
+import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import {
   chooseProjectReference,
   submitCreateProject,
@@ -102,14 +103,7 @@ export async function styleAuthoring({
       const m = await state();
       assert.equal(m.subtitlePreviewError, null);
       assert.equal(m.error, null);
-      return (
-        m.loaded &&
-        !m.seeking &&
-        m.renderedFrames > 0 &&
-        m.previewDocumentGeneration === doc.generation &&
-        m.previewDocumentRevision === doc.revision &&
-        m
-      );
+      return previewAcknowledged(m, current.session, doc) && m;
     });
     await browser.saveScreenshot(join(evidence, `${label}.png`));
     return m;
