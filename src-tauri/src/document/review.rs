@@ -622,6 +622,12 @@ impl Documents {
             );
         }
         if let ReviewAction::Inspect { original, revised } = &action {
+            if let Some(revised) = revised
+                && same_file::is_same_file(original, revised)
+                    .map_err(|e| format!("Cannot inspect comparison files: {e}"))?
+            {
+                return Err("Choose a different original file".into());
+            }
             let original = self.load_review_original(Path::new(original))?;
             let revised = revised
                 .as_ref()

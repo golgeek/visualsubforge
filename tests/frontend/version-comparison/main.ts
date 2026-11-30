@@ -108,6 +108,7 @@ rows[100] = {
   revised: [cue(101, 'Part one', 301000), cue(102, 'Part two', 304000)],
 };
 let blockMode = false;
+let fetchedRemovals = 0;
 const blockRow = {
   row: 0,
   block: {
@@ -470,8 +471,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               matched: filtered.length,
             };
           }
-          if (a.kind === 'projectRemovals')
+          if (a.kind === 'projectRemovals') {
+            fetchedRemovals += a.indices.length;
             return { ...reply(), rows: a.indices.map((i) => rows[i]!) };
+          }
           if (a.kind === 'projection')
             return {
               ...reply(),
@@ -1301,6 +1304,60 @@ async function run() {
     );
     passed(
       'Selecting the successor exposes removed text, independent checks and Revert; export tracks the marked removal and revised cue numbers',
+    );
+    await unmount(app);
+    // One survivor with a long run of preceding removals. The mock projection
+    // omits off-screen originals, so every requested detail is counted here.
+    const many = Array.from({ length: 401 }, (_, i) => ({
+      ...removed,
+      key: 'omitted-' + i,
+      original: [cue(i + 1, 'Opening ' + i)],
+      words: [{ kind: 'removed' as const, text: 'Opening ' + i }],
+    }));
+    rows = [...many, successor];
+    fetchedRemovals = 0;
+    app = mount(App, { target: host });
+    await until(() => !!host.querySelector('[data-cue-id="3"] .removed-tag'));
+    host.querySelector<HTMLElement>('[data-cue-id="3"]')!.click();
+    await until(
+      () => removedBox()?.textContent?.includes('Opening 0') ?? false,
+    );
+    const bounded = () => {
+      assert(
+        host.querySelectorAll('[aria-label="Original"] .compare').length <= 3,
+        'Bound mounted removal panels',
+      );
+      assert(
+        host.querySelectorAll('input[aria-label^="Checked removed cue"]')
+          .length <= 3,
+        'Bound mounted table controls',
+      );
+      assert(fetchedRemovals < 50, 'Bound fetched removal details');
+    };
+    bounded();
+    const pageButton = (label: string) =>
+      host.querySelector<HTMLButtonElement>(
+        `[aria-label="${label} removed cue"]`,
+      )!;
+    pageButton('Last').click();
+    await until(
+      () => removedBox()?.textContent?.includes('Opening 400') ?? false,
+    );
+    bounded();
+    removedBox()!.querySelector<HTMLInputElement>('input')!.click();
+    pageButton('First').click();
+    await until(
+      () => removedBox()?.textContent?.includes('Opening 0') ?? false,
+    );
+    assert(
+      !removedBox()?.querySelector('input:checked'),
+      'First removal keeps its own check',
+    );
+    pageButton('Last').click();
+    await until(() => !!removedBox()?.querySelector('input:checked'));
+    bounded();
+    passed(
+      'Bounded removed-cue projection and navigation retain occurrence identity',
     );
     await unmount(app);
     loaded('/before-compare.srt');

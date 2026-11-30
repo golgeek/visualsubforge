@@ -6,6 +6,7 @@ import {
 } from './create-project.mjs';
 import { packageChoices, exchangeRoundTrip } from './review-packages.mjs';
 import { acceptReview } from './review.mjs';
+import { prepareRemovals, reviewRemovals } from './review-removals.mjs';
 import { time } from './timing-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
@@ -20,6 +21,7 @@ const { values } = parseArgs({
   options: {
     binary: { type: 'string' },
     packages: { type: 'boolean', default: false },
+    removals: { type: 'string' },
     'keyboard-undo': { type: 'boolean', default: false },
     root: { type: 'string' },
     hold: { type: 'boolean', default: false },
@@ -140,6 +142,22 @@ for (const pair of ['chorus', 'ad-break']) {
     await writeFile(path, await readFile(fixture));
     choices.push({ kind, path });
   }
+}
+const removalCount =
+  values.removals === undefined ? null : Number(values.removals);
+if (removalCount !== null) {
+  assert(
+    Number.isSafeInteger(removalCount) &&
+      removalCount >= 2 &&
+      removalCount <= 10000,
+  );
+  await prepareRemovals(original, revised, removalCount);
+  choices.splice(
+    0,
+    choices.length,
+    { kind: 'subtitles', path: revised },
+    { kind: 'reviewOriginal', path: original },
+  );
 }
 const server = createServer();
 server.listen(0, '127.0.0.1');
@@ -293,6 +311,68 @@ try {
   );
   await installEditorInput(browser);
   await ready();
+  if (removalCount !== null) {
+    await reviewRemovals({
+      browser,
+      menu,
+      until,
+      ready,
+      status,
+      record,
+      count: removalCount,
+    });
+  } else {
+    await startReviewWorkflow();
+  }
+  receipt.status = 'workflows-passed';
+  await save();
+  console.log('EVIDENCE ' + root);
+  if (values.hold) {
+    console.log(
+      'Holding isolated app for independent native-window observation',
+    );
+    await delay(120000);
+  }
+  const exited = () => app.exitCode !== null || app.signalCode !== null;
+  try {
+    await menu('quit');
+    await until(
+      'quit decision or app exit',
+      async () =>
+        exited() ||
+        browser.execute(() => !!document.querySelector('dialog[open]')),
+    );
+    if (!exited()) await click('Discard changes');
+  } catch (error) {
+    // A confirmed quit may close the embedded driver before its WebDriver
+    // response reaches the test. Accept it only if the owned process exits.
+    await until('quit after driver disconnected', exited, 3000).catch(() => {
+      throw error;
+    });
+  }
+  await until('owned app exited', exited);
+  assert.equal(app.exitCode, 0);
+  receipt.exitCode = app.exitCode;
+  receipt.status = 'passed';
+  await save();
+} catch (error) {
+  receipt.status = 'failed';
+  receipt.error = String(error);
+  if (browser) {
+    await browser.saveScreenshot(join(root, 'failure.png')).catch(() => {});
+    receipt.dom = await browser
+      .execute(() => document.body.innerText)
+      .catch(() => null);
+  }
+  await save();
+  throw error;
+} finally {
+  if (browser) await browser.deleteSession().catch(() => {});
+  if (app.exitCode === null && app.signalCode === null) app.kill('SIGTERM');
+  await log.close();
+}
+
+async function startReviewWorkflow() {
   await menu('openSubtitles');
   await until('original open', async () => (await status()).path === original);
   await menu('startReview');
@@ -336,44 +416,7 @@ try {
   } else {
     await comparisonWorkflows();
   }
-  receipt.status = 'workflows-passed';
-  await save();
-  console.log('EVIDENCE ' + root);
-  if (values.hold) {
-    console.log(
-      'Holding isolated app for independent native-window observation',
-    );
-    await delay(120000);
-  }
-  await menu('quit');
-  await delay(150);
-  if (await browser.execute(() => !!document.querySelector('dialog[open]')))
-    await click('Discard changes');
-  await until(
-    'owned app exited',
-    () => app.exitCode !== null || app.signalCode !== null,
-  );
-  assert.equal(app.exitCode, 0);
-  receipt.exitCode = app.exitCode;
-  receipt.status = 'passed';
-  await save();
-} catch (error) {
-  receipt.status = 'failed';
-  receipt.error = String(error);
-  if (browser) {
-    await browser.saveScreenshot(join(root, 'failure.png')).catch(() => {});
-    receipt.dom = await browser
-      .execute(() => document.body.innerText)
-      .catch(() => null);
-  }
-  await save();
-  throw error;
-} finally {
-  if (browser) await browser.deleteSession().catch(() => {});
-  if (app.exitCode === null && app.signalCode === null) app.kill('SIGTERM');
-  await log.close();
 }
-
 async function comparisonWorkflows() {
   await menu('saveProject');
   await submitCreateProject(browser, project);

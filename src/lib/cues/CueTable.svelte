@@ -280,18 +280,13 @@
 {#snippet removalMarker(rows: import('../review/presentation').ReviewRow[])}
   {#if rows.length}<b
       class="removed-tag"
-      title={rows
-        .map(
-          (r) =>
-            'Removed before this cue: #' +
-            (r.sourceIndex + 1) +
-            ' ' +
-            (review.removalDetails
-              .get(checkKey(r))
-              ?.original.map((q) => q.text)
-              .join(' / ') ?? ''),
-        )
-        .join('\n')}>−{rows.length}</b
+      title={`Removed before this cue: #${rows[0]!.sourceIndex + 1} ${
+        review.removalDetails
+          .get(checkKey(rows[0]!))
+          ?.original.map((q) => q.text)
+          .join(' / ') ?? ''
+      }${rows.length > 1 ? ` (+${rows.length - 1} more)` : ''}`}
+      >−{rows.length}</b
     >{/if}
 {/snippet}
 <div
@@ -624,7 +619,7 @@
                 {/each}
               </button>
               <div class="checks">
-                {#each removed as removal (checkKey(removal))}
+                {#each removed.slice(0, 3) as removal (checkKey(removal))}
                   <input
                     type="checkbox"
                     aria-label={`Checked removed cue ${removal.sourceIndex + 1}`}

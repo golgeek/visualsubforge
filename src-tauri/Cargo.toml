@@ -14,6 +14,7 @@ tauri-build = { version = "2", features = [] }
 arboard = { version = "=3.7.0", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+same-file = "1"
 semver = "1"
 tokio = { version = "1", features = ["macros"] }
 tokio-util = { version = "0.7", features = ["rt"] }
@@ -39,9 +40,6 @@ media-player = { path = "../crates/media-player", optional = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSLocale", "NSString"] }
-
-[target.'cfg(unix)'.dependencies]
-same-file = "1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 winapi-util = "0.1"

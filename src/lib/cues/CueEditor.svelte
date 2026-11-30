@@ -66,14 +66,13 @@
     };
   } = $props();
   let qualityHeight = $state(0);
-  const removals = $derived(review?.selectedRemovals ?? []);
+  const removal = $derived(review?.selectedRemoval);
   let originalHeight = $state(0);
   $effect(() => {
     if (qualityHeight > 0)
       onmeasure(
         'metrics',
-        qualityHeight +
-          (reviewChange || removals.length ? originalHeight + 3 : 0),
+        qualityHeight + (reviewChange || removal ? originalHeight + 3 : 0),
       );
   });
   const status = $derived(media.status);
@@ -362,14 +361,42 @@
           >{/if}
       </aside>{/if}
   </div>
-  {#if reviewChange || removals.length}<div
+  {#if reviewChange || removal}<div
       class="original"
       aria-label="Original"
       use:measurePaneControl={(height) => (originalHeight = height)}
     >
-      {#each removals as removed (review?.rowId(removed))}
-        <ChangeDetail change={removed} {review} editor />
-      {/each}
+      {#if review && review.removalCount > 1}
+        <nav aria-label="Removed cues before this cue" class="removal-nav">
+          <button
+            aria-label="First removed cue"
+            disabled={review.removalPosition === 0}
+            onclick={() => void review?.goToRemoval(0)}>First</button
+          >
+          <button
+            aria-label="Previous removed cue"
+            disabled={review.removalPosition === 0}
+            onclick={() => void review?.goToRemoval(review.removalPosition - 1)}
+            >Previous</button
+          >
+          <span
+            >Removed {review.removalPosition + 1} of {review.removalCount}</span
+          >
+          <button
+            aria-label="Next removed cue"
+            disabled={review.removalPosition + 1 === review.removalCount}
+            onclick={() => void review?.goToRemoval(review.removalPosition + 1)}
+            >Next</button
+          >
+          <button
+            aria-label="Last removed cue"
+            disabled={review.removalPosition + 1 === review.removalCount}
+            onclick={() => void review?.goToRemoval(review.removalCount - 1)}
+            >Last</button
+          >
+        </nav>
+      {/if}
+      {#if removal}<ChangeDetail change={removal} {review} editor />{/if}
       {#if reviewChange && reviewChange.kind !== 'unchanged'}<ChangeDetail
           change={reviewChange}
           {review}
@@ -429,6 +456,13 @@
 </section>
 
 <style>
+  .removal-nav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
   .commit-error {
     outline: 1px solid var(--err);
   }

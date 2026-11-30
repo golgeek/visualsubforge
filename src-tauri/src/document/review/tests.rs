@@ -1571,3 +1571,206 @@ fn adopt_utf16_rebinds_ass_and_webvtt_records_and_restores_style_through_history
         }
     }
 }
+
+#[test]
+fn revert_simultaneous_removals_preserves_source_neighbors_and_undo() {
+    let (_dir, d, original, working) = fixture();
+    let texts = ["English", "Français", "Español", "Italiano"];
+    let cue = |index, text| format!("{index}\n00:00:01,000 --> 00:00:03,000\n{text}\n\n");
+    fs::write(
+        &original,
+        texts
+            .iter()
+            .enumerate()
+            .map(|(i, text)| cue(i + 1, *text))
+            .collect::<String>(),
+    )
+    .unwrap();
+    fs::write(&working, cue(1, texts[0]) + &cue(4, texts[3])).unwrap();
+    action(
+        &d,
+        super::super::Action::Open {
+            path: working.to_string_lossy().into(),
+            discard: true,
+        },
+    );
+    attach(&d, &original);
+    assert_eq!(ready(&d).statistics.unwrap().changes, 2);
+    let before = snapshot(&d);
+    d.review_action(ReviewAction::Revert {
+        key: key(&d),
+        change_key: None,
+        source_index: None,
+        filter: Some(engine::Kind::Removed),
+    })
+    .unwrap();
+    let restored = snapshot(&d);
+    assert_eq!(
+        restored
+            .cues
+            .iter()
+            .map(|c| c.text.as_str())
+            .collect::<Vec<_>>(),
+        texts
+    );
+    assert_eq!(ready(&d).statistics.unwrap().changes, 0);
+    let undone = action(&d, super::super::Action::Undo);
+    assert_eq!(
+        undone
+            .cues
+            .iter()
+            .map(|c| (c.id, &c.text))
+            .collect::<Vec<_>>(),
+        before
+            .cues
+            .iter()
+            .map(|c| (c.id, &c.text))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn inspect_rejects_identical_and_aliased_files_before_replace() {
+    let (dir, d, original, _) = fixture();
+    let alias = dir.path().join("same-original.srt");
+    fs::hard_link(&original, &alias).unwrap();
+    let edited = action(
+        &d,
+        super::super::Action::Edit {
+            cue_id: snapshot(&d).cues[0].id,
+            start_ms: 1000,
+            end_ms: 3000,
+            text: "Working draft".into(),
+        },
+    );
+    for revised in [&original, &alias] {
+        let result = d.review_action(ReviewAction::Inspect {
+            original: original.to_string_lossy().into(),
+            revised: Some(revised.to_string_lossy().into()),
+        });
+        assert_eq!(
+            result.err().as_deref(),
+            Some("Choose a different original file")
+        );
+        let current = snapshot(&d);
+        assert_eq!(current.path, edited.path);
+        assert_eq!(current.generation, edited.generation);
+        assert_eq!(current.revision, edited.revision);
+        assert_eq!(current.cues[0].id, edited.cues[0].id);
+        assert!(current.can_undo);
+    }
+    assert_eq!(
+        action(&d, super::super::Action::Undo).cues[0].text,
+        "Revised"
+    );
+}
+#[test]
+fn projection_keeps_requested_revised_cue_after_removals() {
+    let (_dir, d, original, working) = fixture();
+    let removed = (0..201).map(|i| {
+        let minute = i / 60;
+        let second = i % 60;
+        format!("{}\n00:{minute:02}:{second:02},000 --> 00:{minute:02}:{second:02},500\nRemoved {i}\n\n", i + 1)
+    }).collect::<String>();
+    fs::write(
+        &original,
+        removed + "202\n00:03:30,000 --> 00:03:31,000\nSurvivor line\n",
+    )
+    .unwrap();
+    fs::write(
+        &working,
+        "1\n00:03:30,000 --> 00:03:31,000\nSurvivor line!\n",
+    )
+    .unwrap();
+    let doc = action(
+        &d,
+        super::super::Action::Open {
+            path: working.to_string_lossy().into(),
+            discard: true,
+        },
+    );
+    attach(&d, &original);
+    assert_eq!(ready(&d).total, 202);
+    let id = doc.cues[0].id;
+    for (start, markers) in [(209000_u64, 0), (0, 200)] {
+        let projection = d
+            .review_action(ReviewAction::Projection {
+                key: key(&d),
+                ids: vec![id.try_into().unwrap()],
+                start_ms: start.try_into().unwrap(),
+                end_ms: 211000_u64.try_into().unwrap(),
+            })
+            .unwrap();
+        assert!(
+            projection
+                .rows
+                .iter()
+                .any(|c| c.revised.iter().any(|cue| cue.cue_id == id))
+        );
+        assert_eq!(
+            projection
+                .rows
+                .iter()
+                .filter(|r| r.kind == engine::Kind::Removed)
+                .count(),
+            markers
+        );
+    }
+}
+
+#[test]
+#[ignore = "measures trailing removal restoration"]
+fn measure_trailing_removal_revert() {
+    fn stamp(seconds: usize) -> String {
+        format!(
+            "{:02}:{:02}:{:02},000",
+            seconds / 3600,
+            seconds / 60 % 60,
+            seconds % 60
+        )
+    }
+    for n in [5_000, 10_000, 20_000, 50_000] {
+        let dir = tempfile::tempdir().unwrap();
+        let original = dir.path().join("o.srt");
+        let working = dir.path().join("w.srt");
+        let make = |count: usize| {
+            (0..count)
+                .map(|i| {
+                    format!(
+                        "{}\n{} --> {}\nline {i}\n\n",
+                        i + 1,
+                        stamp(2 * i),
+                        stamp(2 * i + 1)
+                    )
+                })
+                .collect::<String>()
+        };
+        fs::write(&original, make(n)).unwrap();
+        fs::write(&working, make(n / 2)).unwrap();
+        let d = Documents::default();
+        action(
+            &d,
+            super::super::Action::Open {
+                path: working.to_string_lossy().into(),
+                discard: true,
+            },
+        );
+        attach(&d, &original);
+        let _ = ready(&d);
+        let at = std::time::Instant::now();
+        d.review_action(ReviewAction::Revert {
+            key: key(&d),
+            change_key: None,
+            source_index: None,
+            filter: Some(engine::Kind::Removed),
+        })
+        .unwrap();
+        println!(
+            "Original {n}; working {}; removed {}; Revert Removed {:?}",
+            n / 2,
+            n / 2,
+            at.elapsed()
+        );
+        assert_eq!(snapshot(&d).cues.len(), n);
+    }
+}
