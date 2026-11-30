@@ -23,7 +23,7 @@ export async function batchPerformance({
     await b.wait(
       () =>
         document
-          .querySelector('.table-head')
+          .querySelector('.cue-count')
           .textContent.includes('10000 selected') && b.ready(),
     );
     await b.frame();
@@ -88,7 +88,7 @@ export async function batchPerformance({
       throw new Error('Batch corrupted timings or source fields');
     if (
       !document
-        .querySelector('.table-head')
+        .querySelector('.cue-count')
         .textContent.includes('10000 selected')
     )
       throw new Error('Acceptance lost selection');
