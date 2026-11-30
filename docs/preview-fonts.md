@@ -9,6 +9,8 @@ section. Subtitle font notices explains that installed fonts are being used.
 Saving or exporting the subtitle file retains its embedded fonts. The normal
 transport limit still applies to the remaining headers and cue packets.
 
+Font attachment extraction reads the Matroska attachment header using a zero-duration stream copy. It supports audio-only and subtitle-only containers under the same ten-second timeout as video containers.
+
 ## Rendering and notices
 
 libass resolves declared fonts, font attachments and platform fonts. On the

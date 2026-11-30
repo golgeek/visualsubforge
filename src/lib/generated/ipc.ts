@@ -3478,6 +3478,8 @@ export type visualsubforge_preferences_SavedPreferences_Serialize = {
 };
 
 export type visualsubforge_scenes_Saved_Deserialize = {
+  /**  Projects written before stream selection used the first non-artwork video. */
+  videoStream?: number | null;
   version: number;
   mode: visualsubforge_scenes_Mode;
   cuts: number[];
@@ -3485,6 +3487,8 @@ export type visualsubforge_scenes_Saved_Deserialize = {
 };
 
 export type visualsubforge_scenes_Saved_Serialize = {
+  /**  Projects written before stream selection used the first non-artwork video. */
+  videoStream?: number | null;
   version: number;
   mode: visualsubforge_scenes_Mode;
   cuts: number[];

@@ -78,3 +78,33 @@ fn embedded_font_bytes_match_original_and_validate() {
         subtitle_tracks::extract_font(&tools, &path, 2, &cancel, Duration::from_secs(10)).is_err()
     );
 }
+
+#[test]
+#[ignore = "requires generated Matroska fixtures and FFmpeg"]
+fn audio_only_container_font_extraction_finishes_within_deadline() {
+    assert_font_dump("audio-font.mkv");
+}
+
+#[test]
+#[ignore = "requires generated Matroska fixtures and FFmpeg"]
+fn subtitle_only_container_font_extraction_finishes_within_deadline() {
+    assert_font_dump("subtitles-font.mkv");
+}
+
+fn assert_font_dump(file: &str) {
+    let input = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/generated/subtitle-extraction")
+        .join(file);
+    let bytes = subtitle_tracks::extract_font(
+        &Tools::discover().unwrap(),
+        &input,
+        1,
+        &Cancellation::default(),
+        Duration::from_secs(10),
+    )
+    .unwrap();
+    assert_eq!(
+        bytes,
+        include_bytes!("../../../tests/fixtures/subtitles/fixture-font.ttf")
+    );
+}

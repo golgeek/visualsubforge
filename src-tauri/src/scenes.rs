@@ -48,6 +48,7 @@ struct Job {
     mode: Option<Mode>,
     analysis_version: u32,
     scanning_detail: Detail,
+    video_stream: Option<u32>,
     scanning: Option<Mode>,
     identity: Option<crate::project::MediaIdentity>,
     // Last completed cache stays separate from live display results.
@@ -78,6 +79,16 @@ fn verify_detection(
 }
 
 impl Job {
+    fn clear_changed_media(&mut self, error: String) {
+        // A retained cache can only be saved after matching its original identity.
+        self.cuts.clear();
+        self.mode = None;
+        self.partial = false;
+        self.phase = None;
+        self.progress = 0.;
+        self.note = None;
+        self.error = Some(error);
+    }
     fn restore_completed(&mut self, note: &str) {
         if self.mode == Some(Mode::Visual)
             && let Some(cuts) = self.completed.take()
@@ -136,14 +147,7 @@ impl Job {
                 self.progress = 1.;
             }
             Err(ScanFailure::MediaIdentity(error)) => {
-                // Only saved() may read the completed cache, after matching its identity.
-                self.cuts.clear();
-                self.mode = None;
-                self.partial = false;
-                self.phase = None;
-                self.progress = 0.;
-                self.note = None;
-                self.error = Some(error);
+                self.clear_changed_media(error);
             }
             Err(ScanFailure::Analysis(error)) => {
                 self.restore_completed("Rescan failed; showing the previous scan");
@@ -184,6 +188,9 @@ pub struct SceneView {
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Saved {
+    /// Projects written before stream selection used the first non-artwork video.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    video_stream: Option<u32>,
     version: u32,
     mode: Mode,
     #[serde(serialize_with = "crate::ipc_number::finite::serialize_cuts")]
@@ -192,6 +199,18 @@ pub struct Saved {
     pub identity: crate::project::MediaIdentity,
 }
 impl Saved {
+    fn matches_video(
+        &mut self,
+        selected: u32,
+        first_video: impl FnOnce() -> Result<u32>,
+    ) -> Result<bool> {
+        let source = match self.video_stream {
+            Some(index) => index,
+            None => first_video()?,
+        };
+        self.video_stream = Some(source);
+        Ok(source == selected)
+    }
     pub fn validate(&self) -> Result<()> {
         if !matches!(self.version, 1..=6) {
             return Err("Unsupported scene analysis version; rescan media".into());
@@ -226,6 +245,7 @@ impl Scenes {
             return Err("Media changed since scene analysis; rescan before saving project".into());
         }
         Ok(Some(Saved {
+            video_stream: job.video_stream,
             version: job.analysis_version,
             mode: Mode::Visual,
             cuts: cuts.clone(),
@@ -237,6 +257,19 @@ impl Scenes {
         if saved.mode != Mode::Visual {
             return Err("Keyframes are not scene changes; run a visual scan".into());
         }
+        self.replace_restored_job(
+            session,
+            Job {
+                mode: Some(saved.mode),
+                video_stream: saved.video_stream,
+                analysis_version: saved.version,
+                cuts: saved.cuts,
+                identity: Some(saved.identity),
+                ..Job::default()
+            },
+        )
+    }
+    fn replace_restored_job(&self, session: u64, state: Job) -> Result<u64> {
         let mut worker = self.worker.lock().map_err(|_| "Scene worker unavailable")?;
         if worker.is_closing() {
             return Err("Application is shutting down".into());
@@ -247,11 +280,7 @@ impl Scenes {
         *job = Job {
             generation: job.generation + 1,
             session,
-            mode: Some(saved.mode),
-            analysis_version: saved.version,
-            cuts: saved.cuts,
-            identity: Some(saved.identity),
-            ..Job::default()
+            ..state
         };
         Ok(job.generation)
     }
@@ -296,17 +325,43 @@ impl Scenes {
         }
         worker.cancel_and_wait()
     }
-    fn stop(&self) -> Result<u64> {
-        let mut worker = self.worker.lock().map_err(|_| "Scene worker unavailable")?;
-        worker.cancel();
+    fn stop(
+        &self,
+        session: u64,
+        identify: impl FnOnce() -> Result<crate::project::MediaIdentity>,
+    ) -> Result<u64> {
+        let (generation, cached_identity) = {
+            let mut worker = self.worker.lock().map_err(|_| "Scene worker unavailable")?;
+            let mut job = self.job.lock().map_err(|_| "Scene state unavailable")?;
+            if job.session != session {
+                return Err("Scene analysis was replaced".into());
+            }
+            worker.cancel();
+            job.cancellation.cancel();
+            job.generation += 1;
+            job.running = false;
+            job.scanning = None;
+            job.error = None;
+            if job.completed.is_none() {
+                return Ok(job.generation);
+            }
+            // Keep coverage unavailable while the blocking worker reads file identity.
+            job.partial = true;
+            (job.generation, job.identity.clone())
+        };
+        let current = identify();
         let mut job = self.job.lock().map_err(|_| "Scene state unavailable")?;
-        job.cancellation.cancel();
-        job.generation += 1;
-        job.running = false;
-        job.scanning = None;
-        job.error = None;
-        job.restore_completed("Rescan stopped; showing the previous scan");
-        Ok(job.generation)
+        if job.generation != generation || job.session != session {
+            return Err("Scene analysis was replaced".into());
+        }
+        match current {
+            Ok(identity) if Some(&identity) == cached_identity.as_ref() => {
+                job.restore_completed("Rescan stopped; showing the previous scan")
+            }
+            Ok(_) => job.clear_changed_media("Media changed during scene analysis".into()),
+            Err(error) => job.clear_changed_media(error),
+        }
+        Ok(generation)
     }
     pub fn shutdown(&self) {
         if let Ok(mut worker) = self.worker.lock() {
@@ -319,6 +374,7 @@ impl Scenes {
         app: tauri::AppHandle,
         path: String,
         session: u64,
+        video_stream: u32,
         mode: Mode,
         detail: Detail,
     ) -> Result<u64> {
@@ -338,12 +394,13 @@ impl Scenes {
             let mut job = self.job.lock().map_err(|_| "Scene state unavailable")?;
             job.cancellation.cancel();
             let generation = job.generation + 1;
-            let identity = if job.session == session {
+            let same_stream = job.session == session && job.video_stream == Some(video_stream);
+            let identity = if same_stream {
                 job.identity.clone()
             } else {
                 None
             };
-            let completed = if job.session == session {
+            let completed = if same_stream {
                 if job.partial {
                     job.completed.clone()
                 } else if job.mode == Some(Mode::Visual) {
@@ -354,7 +411,7 @@ impl Scenes {
             } else {
                 None
             };
-            let (cuts, previous_mode, analysis_version) = if job.session == session {
+            let (cuts, previous_mode, analysis_version) = if same_stream {
                 (
                     std::mem::take(&mut job.cuts),
                     job.mode,
@@ -375,6 +432,7 @@ impl Scenes {
                 scanning_detail: detail,
                 generation,
                 session,
+                video_stream: Some(video_stream),
                 running: true,
                 ..Job::default()
             };
@@ -390,9 +448,12 @@ impl Scenes {
                     .and_then(|identity| {
                         let detection = Tools::discover()
                             .and_then(|tools| {
-                                media_analysis::scenes::scan(
+                                media_analysis::scenes::scan_video(
                                     &tools,
-                                    Path::new(&path),
+                                    media_analysis::scenes::VideoInput::Selected {
+                                        path: Path::new(&path),
+                                        index: video_stream,
+                                    },
                                     &cancellation,
                                     Duration::from_secs(1800),
                                     detail,
@@ -492,20 +553,22 @@ pub async fn scenes_start(
     detail: Option<Detail>,
 ) -> Result<crate::ipc_number::SafeU64> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<crate::media::Media>()
-            .with_current(session.get(), |selected| {
-                same_media(selected, Path::new(&path))?;
-                let generation = app.state::<crate::resync::Resync>().admit_scene(|| {
-                    app.state::<Scenes>().inner().clone().start(
-                        app.clone(),
-                        path,
-                        session.get(),
-                        mode,
-                        detail.unwrap_or_default(),
-                    )
-                })?;
-                Ok(crate::ipc_number::SafeU64::try_from(generation)?)
-            })
+        let media = app.state::<crate::media::Media>();
+        let stream = media.selected_video_stream(session.get())?;
+        media.with_current(session.get(), |selected| {
+            same_media(selected, Path::new(&path))?;
+            let generation = app.state::<crate::resync::Resync>().admit_scene(|| {
+                app.state::<Scenes>().inner().clone().start(
+                    app.clone(),
+                    path,
+                    session.get(),
+                    stream,
+                    mode,
+                    detail.unwrap_or_default(),
+                )
+            })?;
+            Ok(crate::ipc_number::SafeU64::try_from(generation)?)
+        })
     })
     .await
     .map_err(|error| error.to_string())?
@@ -516,12 +579,17 @@ pub async fn scenes_cancel(
     app: tauri::AppHandle,
     session: crate::ipc_number::SafeU64,
 ) -> Result<crate::ipc_number::SafeU64> {
-    if app.state::<crate::media::Media>().current_session() != session.get() {
-        return Err("Media changed".into());
-    }
-    Ok(crate::ipc_number::SafeU64::try_from(
-        app.state::<Scenes>().stop()?,
-    )?)
+    tauri::async_runtime::spawn_blocking(move || {
+        let session = session.get();
+        let media = app.state::<crate::media::Media>();
+        let path = media.with_current(session, |path| Ok(path.to_owned()))?;
+        let generation = app
+            .state::<Scenes>()
+            .stop(session, || crate::project::identify(&path))?;
+        Ok(crate::ipc_number::SafeU64::try_from(generation)?)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 #[tauri::command]
 #[specta::specta]
@@ -548,16 +616,32 @@ pub async fn scenes_restore(
     let session = session.get();
     tauri::async_runtime::spawn_blocking(move || {
         saved.validate()?;
-        app.state::<crate::media::Media>()
-            .with_current(session, |selected| {
-                same_media(selected, Path::new(&path))?;
-                if crate::project::identify(Path::new(&path))? != saved.identity {
-                    return Err("Media changed before restoring scene results".into());
-                }
-                Ok(crate::ipc_number::SafeU64::try_from(
-                    app.state::<Scenes>().restore(session, saved)?,
-                )?)
-            })
+        let media = app.state::<crate::media::Media>();
+        let selected_stream = media.selected_video_stream(session)?;
+        let selected = media.with_current(session, |path| Ok(path.to_owned()))?;
+        let path = Path::new(&path);
+        same_media(&selected, path)?;
+        let mut saved = saved;
+        let matches = saved.matches_video(selected_stream, || {
+            Tools::discover().and_then(|tools| media_analysis::scenes::first_video_stream(
+                &tools, path, &Cancellation::default(), Duration::from_secs(10),
+            )).map_err(|error| error.to_string())
+        })?;
+        if crate::project::identify(path)? != saved.identity {
+            return Err("Media changed before restoring scene results".into());
+        }
+        media.with_current(session, |_| {
+            let scenes = app.state::<Scenes>();
+            let generation = if matches {
+                scenes.restore(session, saved)?
+            } else {
+                scenes.replace_restored_job(session, Job {
+                    note: Some("Saved scene data is for another video track; rescan the selected track".into()),
+                    ..Job::default()
+                })?
+            };
+            Ok(crate::ipc_number::SafeU64::try_from(generation)?)
+        })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -587,6 +671,108 @@ mod tests {
         assert!(same_media(&a, &a).is_ok());
         assert!(same_media(&a, &b).is_err());
         assert!(same_media(&a, &directory.path().join("missing")).is_err());
+    }
+    #[test]
+    fn project_cache_restores_only_for_its_selected_or_historical_video_stream() {
+        let old: Saved = serde_json::from_value(serde_json::json!({
+            "version":5, "mode":"visual", "cuts":[1.0],
+            "identity":{"size":1, "modified":"fixture", "sampleHash":"fixture"},
+        }))
+        .unwrap();
+        assert!(!old.clone().matches_video(3, || Ok(2)).unwrap());
+        let mut matched = old;
+        assert!(matched.matches_video(2, || Ok(2)).unwrap());
+        assert_eq!(serde_json::to_value(&matched).unwrap()["videoStream"], 2);
+        assert!(!matched.matches_video(3, || panic!("known stream")).unwrap());
+        assert!(matched.matches_video(2, || panic!("known stream")).unwrap());
+        assert_eq!(matched.cuts, [1.0]);
+    }
+
+    #[test]
+    fn stopped_verification_cannot_restore_across_a_new_generation() {
+        let scenes = Scenes::default();
+        let identity: crate::project::MediaIdentity = serde_json::from_value(serde_json::json!({
+            "size": 1, "modified": "fixture", "sampleHash": "fixture"
+        }))
+        .unwrap();
+        let saved = Saved {
+            version: 5,
+            mode: Mode::Visual,
+            cuts: vec![1.],
+            video_stream: Some(0),
+            identity: identity.clone(),
+        };
+        scenes.restore(7, saved.clone()).unwrap();
+        scenes.job.lock().unwrap().completed = Some(vec![1.]);
+        let replacement = Saved {
+            cuts: vec![3.],
+            ..saved
+        };
+        assert!(
+            scenes
+                .stop(7, || {
+                    scenes.restore(8, replacement)?;
+                    Ok(identity)
+                })
+                .is_err()
+        );
+        assert_eq!(scenes.job.lock().unwrap().cuts, [3.]);
+    }
+
+    #[test]
+    fn stopping_a_rescan_checks_identity_before_restoring_coverage() {
+        for invalidation in [None, Some("replaced"), Some("removed")] {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("movie.mkv");
+            std::fs::write(&path, b"original").unwrap();
+            let identity = crate::project::identify(&path).unwrap();
+            let scenes = Scenes::default();
+            let generation = scenes
+                .restore(
+                    7,
+                    Saved {
+                        video_stream: Some(0),
+                        version: 5,
+                        mode: Mode::Visual,
+                        cuts: vec![1.],
+                        identity,
+                    },
+                )
+                .unwrap();
+            {
+                let mut job = scenes.job.lock().unwrap();
+                job.generation += 1;
+                job.completed = Some(job.cuts.clone());
+                job.cuts.push(2.);
+                job.partial = true;
+                job.running = true;
+                job.scanning = Some(Mode::Visual);
+            }
+            let changed = invalidation.is_some();
+            match invalidation {
+                Some("removed") => std::fs::remove_file(&path).unwrap(),
+                Some(_) => std::fs::write(&path, b"replacement").unwrap(),
+                None => {}
+            }
+            let stopped = scenes.stop(7, || crate::project::identify(&path)).unwrap();
+            assert!(
+                !scenes
+                    .job
+                    .lock()
+                    .unwrap()
+                    .finish(generation + 1, 7, 7, Ok(vec![3.]))
+            );
+            let view = scenes.view(stopped, 0., 10., 0.).unwrap();
+            assert_eq!(view.cuts, if changed { vec![] } else { vec![1.] });
+            let coverage = scenes.capture_quality(7, true).unwrap().data;
+            assert_eq!(
+                matches!(
+                    coverage,
+                    vsf_application::quality::scene::Scenes::Unavailable
+                ),
+                changed
+            );
+        }
     }
     #[test]
     fn stale_or_cancelled_results_are_never_published() {
@@ -636,7 +822,7 @@ mod tests {
             assert_eq!(job.analysis_version, 0);
         }
         assert!(scenes.saved(1, &identity).unwrap().is_none());
-        scenes.stop().unwrap();
+        scenes.stop(1, || Ok(identity.clone())).unwrap();
         assert!(!scenes.job.lock().unwrap().finish(0, 1, 1, Ok(vec![1.])));
         assert!(scenes.saved(1, &identity).unwrap().is_none());
     }
@@ -673,6 +859,7 @@ mod tests {
             .restore(
                 7,
                 Saved {
+                    video_stream: Some(0),
                     version: 3,
                     mode: Mode::Visual,
                     cuts: vec![1., 2.],
@@ -720,7 +907,7 @@ mod tests {
             job.scanning = Some(Mode::Visual);
             job.running = true;
         }
-        let generation = scenes.stop().unwrap();
+        let generation = scenes.stop(0, || panic!("no completed scan")).unwrap();
         let view = scenes.view(generation, 0., 5., 0.).unwrap();
         assert_eq!(view.cuts, vec![1., 2.]);
         assert_eq!(view.mode, Some(Mode::Visual));
@@ -763,6 +950,7 @@ mod tests {
             .restore(
                 7,
                 Saved {
+                    video_stream: Some(0),
                     version: 1,
                     mode: Mode::Visual,
                     cuts: vec![1., 2.],
@@ -794,6 +982,7 @@ mod tests {
         .unwrap();
         for version in 1..=6 {
             let saved = Saved {
+                video_stream: Some(0),
                 mode: Mode::Visual,
                 version,
                 cuts: vec![1.],
@@ -829,6 +1018,7 @@ mod tests {
             .restore(
                 7,
                 Saved {
+                    video_stream: Some(0),
                     version: 1,
                     mode: Mode::Visual,
                     cuts: vec![1.],
@@ -917,6 +1107,7 @@ mod tests {
             .restore(
                 7,
                 Saved {
+                    video_stream: Some(0),
                     version: 1,
                     mode: Mode::Visual,
                     cuts: vec![1.],
@@ -957,7 +1148,7 @@ mod tests {
         let saved = scenes.saved(7, &identity).unwrap().unwrap();
         assert_eq!(saved.cuts, vec![1.]);
         assert_eq!(saved.version, 1);
-        let stopped = scenes.stop().unwrap();
+        let stopped = scenes.stop(7, || Ok(identity.clone())).unwrap();
         let view = scenes.view(stopped, 0., 4., 0.).unwrap();
         assert!(!view.partial && !view.running);
         assert_eq!(view.cuts, saved.cuts);
@@ -1038,6 +1229,7 @@ mod tests {
                 .restore(
                     7,
                     Saved {
+                        video_stream: Some(0),
                         mode: Mode::Visual,
                         version: 3,
                         cuts: vec![1.],

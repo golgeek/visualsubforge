@@ -24,7 +24,7 @@ fn preview_delivery_does_not_change_completed_cuts() {
                 let mut preview = Vec::new();
                 let cuts = scan_with_budget(
                     &tools,
-                    &fixture(name),
+                    VideoInput::First(&fixture(name)),
                     &Cancellation::default(),
                     Duration::from_secs(30),
                     detail,
@@ -105,7 +105,7 @@ fn dense_verification_and_detail_cover_every_alternating_shot() {
     let mut verified_cuts = 0;
     let result = scan_with_budget(
         &Tools::default(),
-        &fixture("scene-dense.mkv"),
+        VideoInput::First(&fixture("scene-dense.mkv")),
         &Cancellation::default(),
         Duration::from_secs(300),
         Detail::Reduced,

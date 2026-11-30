@@ -37,6 +37,14 @@ command += ["-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0,setpts=PTS+5/T
             "-threads", "2", "-g", "250", "-keyint_min", "250", "-sc_threshold", "0",
             "-bf", "3", str(output / "scene-fixed-gop.mkv")]
 subprocess.run(command, check=True)
+# Alternate video angles: the first is flat; the default second angle cuts at 1 s.
+subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=64x64:r=10:d=2",
+                "-f", "lavfi", "-i", "color=black:s=64x64:r=10:d=1",
+                "-f", "lavfi", "-i", "color=white:s=64x64:r=10:d=1",
+                "-filter_complex", "[1:v][2:v]concat=n=2:v=1:a=0[angle]",
+                "-map", "0:v", "-map", "[angle]", "-c:v", "ffv1",
+                "-disposition:v:0", "0", "-disposition:v:1", "default",
+                str(output / "scene-two-angles.mkv")], check=True)
 # Continuous synthetic motion with periodic keyframes should not turn into cuts.
 subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i",
                 "testsrc2=s=720x1280:r=25:d=3", "-c:v", "libx264", "-threads", "2",
