@@ -43,6 +43,21 @@ fn field<'a>(source: &'a Source, style: usize, field: &str) -> &'a str {
 }
 
 #[test]
+fn escaped_srt_override_stays_literal_in_ass_and_ssa_export() {
+    let input = SRT.replace("<i>世界</i>\nSecond line", r"Show \{\an8} here");
+    for target in [ConversionFormat::Ass, ConversionFormat::Ssa] {
+        let proposal = propose(&input, target, ConversionPrecision::Exact);
+        let output =
+            subtitle_formats::parse(proposal.output().unwrap(), Some(target.format())).unwrap();
+        assert_eq!(
+            output.document.cues()[0].text(),
+            "Show \\\u{2060}\\{\\\u{2060}an8\\} here"
+        );
+        assert_eq!(output.document.cues()[1].text(), r"{\an8\k10}Fansub\Ntags");
+    }
+}
+
+#[test]
 fn all_six_directions_have_parseable_separate_outputs_and_explicit_losses() {
     for (input, targets) in [
         (SRT, [ConversionFormat::Ass, ConversionFormat::Ssa]),

@@ -1,14 +1,16 @@
 //! Conservative structural-edit policy, independent of desktop and renderer.
 use crate::Result;
 use crate::subtitle_markup::{MAX_CUE_BYTES, Projection};
+use std::borrow::Cow;
 use subtitle_core::{Cue, Milliseconds};
+use subtitle_formats::Format;
 
-pub fn validate_split(cue: &Cue, format: subtitle_formats::Format) -> Result<()> {
-    validate_split_text(cue, cue.text(), format)
+pub fn validate_split(cue: &Cue, format: Format) -> Result<()> {
+    inspect_cue(cue, format, false).map(|_| ())
 }
 
 /// The two endpoints of an accepted cue lie on the source time grid.
-pub fn split_midpoint(cue: &Cue, format: subtitle_formats::Format) -> Result<Milliseconds> {
+pub fn split_midpoint(cue: &Cue, format: Format) -> Result<Milliseconds> {
     validate_split(cue, format)?;
     let step = format.time_step_ms();
     let ticks = (cue.end().get() - cue.start().get()) / step;
@@ -23,8 +25,17 @@ pub fn split_midpoint(cue: &Cue, format: subtitle_formats::Format) -> Result<Mil
     )?)
 }
 
-fn validate_split_text(cue: &Cue, text: &str, format: subtitle_formats::Format) -> Result<()> {
-    if format == subtitle_formats::Format::WebVtt
+fn needs_projection(text: &str, format: Format) -> bool {
+    match format {
+        Format::Ass | Format::Ssa => text.contains('{'),
+        Format::Srt => text.contains('<') || text.contains("{\\"),
+        Format::WebVtt => text.contains('<'),
+    }
+}
+
+fn inspect_cue(cue: &Cue, format: Format, require_projection: bool) -> Result<Option<Projection>> {
+    let text = cue.text();
+    if format == Format::WebVtt
         && !subtitle_formats::webvtt::metadata(cue)?
             .identifier
             .is_empty()
@@ -40,68 +51,49 @@ fn validate_split_text(cue: &Cue, text: &str, format: subtitle_formats::Format) 
             "Split cannot preserve cue-relative event effects; edit these cues manually".into(),
         );
     }
-    if !text.contains("{\\") && !text.contains('<') {
-        return Ok(());
+    if !require_projection && !needs_projection(text, format) {
+        return Ok(None);
     }
     if text.len() > MAX_CUE_BYTES {
         return Err("Split requires manual review for text larger than 64 KiB".into());
     }
     let projection = Projection::for_format(text, format);
     if projection.timed || projection.ambiguous.is_some() {
-        return Err(if format == subtitle_formats::Format::WebVtt {
+        return Err(if format == Format::WebVtt {
             "Split cannot preserve absolute WebVTT timestamp markers or ambiguous markup; edit these cues manually"
         } else {
             "Split cannot preserve cue-relative effects or ambiguous markup; edit these cues manually"
         }.into());
     }
-    Ok(())
+    Ok(Some(projection))
 }
 
-pub fn validate_merge(first: &Cue, second: &Cue, format: subtitle_formats::Format) -> Result<()> {
-    validate_merge_text(first, first.text(), second, format)
-}
-
-fn validate_merge_text(
-    first: &Cue,
-    first_text: &str,
-    second: &Cue,
-    format: subtitle_formats::Format,
-) -> Result<()> {
-    for (cue, text) in [(first, first_text), (second, second.text())] {
-        validate_split_text(cue, text, format)?;
-        if !text.contains("{\\") && !text.contains('<') {
-            continue;
-        }
-        let projection = Projection::for_format(text, format);
-        if projection.layout || (format == subtitle_formats::Format::Srt && text.contains("{\\")) {
-            return Err("Merge cannot preserve independent positioning or mixed SRT/ASS style and escape contexts; edit these cues manually".into());
-        }
+fn inspect_merge(
+    cue: &Cue,
+    format: Format,
+    require_projection: bool,
+) -> Result<Option<Projection>> {
+    let projection = inspect_cue(cue, format, require_projection)?;
+    if projection.as_ref().is_some_and(|p| {
+        p.layout || (format == Format::Srt && crate::subtitle_text::has_markup(cue.text()))
+    }) {
+        return Err("Merge cannot preserve independent positioning or mixed SRT/ASS style and escape contexts; edit these cues manually".into());
     }
-    Ok(())
+    Ok(projection)
 }
 
-// A cue boundary implicitly closes this voice in WebVTT. Make the same
-// boundary explicit when another cue or a dialog prefix changes its scope.
-fn voice_end(text: &str, format: subtitle_formats::Format) -> &'static str {
-    if format == subtitle_formats::Format::WebVtt
-        && text.starts_with('<')
-        && Projection::for_webvtt(text).implicit_voice_end
-    {
-        "</v>"
-    } else {
-        ""
-    }
+pub fn validate_merge(first: &Cue, second: &Cue, format: Format) -> Result<()> {
+    merge_text([first, second].into_iter(), format, false).map(|_| ())
 }
 
-pub fn merge_separator(format: subtitle_formats::Format) -> &'static str {
+pub fn merge_separator(format: Format) -> &'static str {
     match format {
-        subtitle_formats::Format::Ass | subtitle_formats::Format::Ssa => "\\N{\\r}",
+        Format::Ass | Format::Ssa => "\\N{\\r}",
         _ => "\n",
     }
 }
 
-fn dialogue_side(text: &str, format: subtitle_formats::Format) -> Result<String> {
-    let projection = Projection::for_format(text, format);
+fn dialogue_side(text: &str, projection: &Projection) -> Result<String> {
     if projection.visible.trim().is_empty() {
         return Err("Merge as dialog needs text in both cues".into());
     }
@@ -127,7 +119,9 @@ fn dialogue_side(text: &str, format: subtitle_formats::Format) -> Result<String>
         }
     }
     result.push_str(&text[copied..]);
-    result.push_str(voice_end(text, format));
+    if projection.implicit_voice_end {
+        result.push_str("</v>");
+    }
     Ok(result)
 }
 
@@ -136,7 +130,7 @@ fn dialogue_side(text: &str, format: subtitle_formats::Format) -> Result<String>
 pub fn merge_run(
     document: &subtitle_core::Document,
     ids: Vec<subtitle_core::CueId>,
-    format: subtitle_formats::Format,
+    format: Format,
     dialogue: bool,
 ) -> Result<subtitle_core::Edit> {
     if dialogue && ids.len() != 2 {
@@ -151,39 +145,57 @@ pub fn merge_run(
         }
         error.to_string()
     })?;
-    let cues = &document.cues()[range];
-    for pair in cues.windows(2) {
-        validate_merge(&pair[0], &pair[1], format)?;
-    }
-    let separator = merge_separator(format);
-    let text = if dialogue {
-        cues.iter()
-            .map(|c| dialogue_side(c.text(), format))
-            .collect::<Result<Vec<_>>>()?
-            .join(separator)
-    } else {
-        let mut joined = String::new();
-        let mut has_markup = false;
-        for (index, cue) in cues.iter().enumerate() {
-            // From the third operand on, the left cue in a repeated merge is
-            // the accepted prefix. Its size and markup scope can differ from
-            // the preceding source cue even when both adjacent pairs are safe.
-            if index >= 2 && has_markup {
-                validate_merge_text(&cues[0], &joined, cue, format)?;
-            }
-            if !cue.text().is_empty() {
-                if !joined.is_empty() {
-                    joined.push_str(separator);
-                    has_markup |= separator.contains('{');
-                }
-                joined.push_str(cue.text());
-                joined.push_str(voice_end(cue.text(), format));
-                has_markup |= cue.text().contains(['<', '{', '&']);
-            }
-        }
-        joined
-    };
+    let text = merge_text(document.cues()[range].iter(), format, dialogue)?;
     Ok(subtitle_core::Edit::MergeRun { ids, text })
+}
+
+fn merge_text<'a>(
+    cues: impl ExactSizeIterator<Item = &'a Cue> + Clone,
+    format: Format,
+    dialogue: bool,
+) -> Result<String> {
+    let separator = merge_separator(format);
+    // Plain WebVTT can contain literal ampersands. In a run containing tags,
+    // the existing formatted-text policy also checks character references.
+    let tagged_vtt = format == Format::WebVtt && cues.clone().any(|cue| cue.text().contains('<'));
+    let mut parts = Vec::with_capacity(cues.len());
+    let mut bytes = 0usize;
+    let mut markup = false;
+    let mut unclosed_angle = false;
+    for cue in cues {
+        let text = cue.text();
+        let projection =
+            inspect_merge(cue, format, dialogue || (tagged_vtt && text.contains('&')))?;
+        // An unmatched literal '<' can become a tag when a later SRT cue supplies '>'.
+        if format == Format::Srt {
+            if unclosed_angle && text.contains('>') {
+                return Err(
+                    "Merge would form an HTML tag across a cue boundary; edit these cues manually"
+                        .into(),
+                );
+            }
+            unclosed_angle |= text.rfind('<') > text.rfind('>');
+        }
+        markup |= projection.is_some();
+        let side = match projection {
+            Some(p) if dialogue => Cow::Owned(dialogue_side(text, &p)?),
+            Some(p) if p.implicit_voice_end => Cow::Owned(format!("{text}</v>")),
+            _ if text.is_empty() => continue,
+            _ => Cow::Borrowed(text),
+        };
+        if !parts.is_empty() {
+            bytes += separator.len();
+            markup |= matches!(format, Format::Ass | Format::Ssa);
+        }
+        bytes += side.len();
+        if markup && bytes > MAX_CUE_BYTES {
+            return Err(
+                "Merge requires manual review for formatted text larger than 64 KiB".into(),
+            );
+        }
+        parts.push(side);
+    }
+    Ok(parts.join(separator))
 }
 
 #[derive(Clone, Copy)]
@@ -218,30 +230,28 @@ pub struct GroupActions {
     pub delete_many: Option<String>,
 }
 
-/// Try the real edits and serializer on a private document, without importing
-/// accepted history or allocating a frontend snapshot. None means available.
+/// The caller supplies one history-free trial. Undo each successful merge
+/// before trying the next action against the same selection and source.
 pub fn group_actions(
-    doc: &subtitle_core::Document,
-    source: &subtitle_formats::Source,
+    mut trial: subtitle_core::Editor<subtitle_formats::Source>,
     ids: &[subtitle_core::CueId],
 ) -> GroupActions {
-    let reason = |operation: GroupOperation| {
-        operation
-            .edit(doc, source, ids.to_vec())
-            .and_then(|edit| {
-                subtitle_core::Editor::new(doc.clone())
-                    .apply_edit(0, edit, |candidate| {
-                        crate::subtitle_file::validate_document(candidate, source)
-                    })
-                    .map(|_| ())
-                    .map_err(String::from)
-            })
-            .err()
+    let mut reason = |operation: GroupOperation| -> Result<()> {
+        let edit = operation.edit(trial.document(), trial.properties(), ids.to_vec())?;
+        let outcome = trial.apply_edit_with_properties(
+            trial.revision(),
+            edit,
+            crate::subtitle_file::validate_document,
+        )?;
+        if outcome.changed && !matches!(operation, GroupOperation::Delete) {
+            trial.undo(trial.revision())?;
+        }
+        Ok(())
     };
     GroupActions {
-        merge_run: reason(GroupOperation::Merge),
-        merge_as_dialog: reason(GroupOperation::Dialogue),
-        delete_many: reason(GroupOperation::Delete),
+        merge_run: reason(GroupOperation::Merge).err(),
+        merge_as_dialog: reason(GroupOperation::Dialogue).err(),
+        delete_many: reason(GroupOperation::Delete).err(),
     }
 }
 
@@ -267,6 +277,92 @@ mod tests {
             }
         };
         Document::new(texts.iter().enumerate().map(cue).collect()).unwrap()
+    }
+
+    #[test]
+    fn merge_projection_work_is_bounded_by_input_bytes() {
+        use crate::subtitle_markup::PROJECTED_BYTES;
+        let mut texts = vec!["Caption"; 512];
+        texts[0] = "<i>A</i>";
+        let doc = document(&texts, Format::Srt);
+        let ids = doc.cues().iter().map(Cue::id).collect();
+        PROJECTED_BYTES.set(0);
+        let subtitle_core::Edit::MergeRun { text, .. } =
+            merge_run(&doc, ids, Format::Srt, false).unwrap()
+        else {
+            panic!()
+        };
+        let bytes = PROJECTED_BYTES.get();
+        assert!(
+            bytes <= 2 * text.len(),
+            "projected {bytes} bytes for {} bytes of merged text",
+            text.len()
+        );
+    }
+
+    #[test]
+    fn merge_accounts_for_final_markup_separator_and_voice_closer() {
+        for (format, first, extra) in [
+            (Format::Srt, "<i>A</i>", 1),
+            (Format::Ass, "A", merge_separator(Format::Ass).len()),
+            (Format::WebVtt, "<v Alice>A", 1 + "</v>".len()),
+        ] {
+            for over in [0, 1] {
+                let last = "x".repeat(MAX_CUE_BYTES - first.len() - extra + over);
+                let doc = document(&[first, &last], format);
+                let result = merge_run(&doc, vec![CueId(1), CueId(2)], format, false);
+                assert_eq!(result.is_ok(), over == 0, "{format:?}, excess {over}");
+            }
+        }
+    }
+
+    #[test]
+    fn plain_webvtt_keeps_literal_ampersands_while_formatted_runs_check_entities() {
+        let plain = document(&["Art & science", "Next"], Format::WebVtt);
+        assert!(validate_split(&plain.cues()[0], Format::WebVtt).is_ok());
+        assert!(validate_merge(&plain.cues()[0], &plain.cues()[1], Format::WebVtt).is_ok());
+        for (body, safe) in [("Art & science", false), ("Art &amp; science", true)] {
+            let doc = document(&["<b>Title</b>", body, "End"], Format::WebVtt);
+            let ids = doc.cues().iter().map(Cue::id).collect();
+            assert_eq!(merge_run(&doc, ids, Format::WebVtt, false).is_ok(), safe);
+        }
+    }
+
+    #[test]
+    fn merge_preserves_literal_angles_without_forming_tags_between_cues() {
+        for (parts, safe) in [
+            (["2 < 3", "4 > 3", "A"], false),
+            (["2 < 3", "4", "5"], true),
+            (["4 > 3", "2 < 3", "0"], true),
+        ] {
+            let doc = document(&parts, Format::Srt);
+            let ids = doc.cues().iter().map(Cue::id).collect();
+            assert_eq!(merge_run(&doc, ids, Format::Srt, false).is_ok(), safe);
+        }
+        let plain = "a".repeat(MAX_CUE_BYTES);
+        let doc = document(&[&plain, "b"], Format::Srt);
+        assert!(validate_merge(&doc.cues()[0], &doc.cues()[1], Format::Srt).is_ok());
+    }
+
+    #[test]
+    fn ass_commands_after_comments_guard_split_and_merge() {
+        for format in [Format::Ass, Format::Ssa] {
+            for prefix in [r"{\fad(1000,0)}", r"{note\fad(1000,0)}", "{note}"] {
+                let text = format!("{prefix}Hello");
+                let doc = document(&[&text, "world"], format);
+                let safe = prefix == "{note}";
+                assert_eq!(
+                    validate_split(&doc.cues()[0], format).is_ok(),
+                    safe,
+                    "{text}"
+                );
+                assert_eq!(
+                    merge_run(&doc, vec![CueId(1), CueId(2)], format, false).is_ok(),
+                    safe,
+                    "{text}"
+                );
+            }
+        }
     }
 
     #[test]

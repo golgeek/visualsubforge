@@ -1,5 +1,5 @@
 //! Read-only availability for a captured selection. Trial edits run outside
-//! the store lock on private documents, through the same acceptance boundary.
+//! the store lock on a private document, through the same acceptance boundary.
 use super::{Documents, Editor, Result, Source};
 use crate::ipc_number::SafeU64;
 use subtitle_core::CueId;
@@ -40,7 +40,7 @@ impl Documents {
     ) -> Result<GroupActions> {
         self.inspect_cues(generation, revision, |editor| {
             let ids: Vec<_> = ids.into_iter().map(|id| CueId(id.get())).collect();
-            Ok(group_actions(editor.document(), editor.properties(), &ids))
+            Ok(group_actions(editor, &ids))
         })
     }
 

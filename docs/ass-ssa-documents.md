@@ -46,7 +46,8 @@ New cues use Default, or the first existing style, with zero layer/margins,
 Marked=0 for SSA and otherwise empty metadata. Splits copy metadata. Merges require
 matching metadata and insert an ASS line break/style reset. Structural operations
 reject cue-relative effects, ambiguous markup and unsafe merged positioning or
-mixed SRT/ASS contexts. The [resynchronization operation](resynchronization.md) also supports ASS/SSA
+mixed SRT/ASS contexts. Commands after a comment inside a brace block, such as
+`{note\fad(1000,0)}`, carry the same restrictions as a leading command. The [resynchronization operation](resynchronization.md) also supports ASS/SSA
 with direct source-grid rounding and refusal of unsafe timed-effect duration changes.
 
 ## Style editing and safe tools

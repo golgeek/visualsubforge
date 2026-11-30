@@ -67,6 +67,36 @@ fn state(docs: &Documents) -> (serde_json::Value, u64) {
 }
 
 #[test]
+fn refused_srt_copy_preserves_clipboard_and_successful_copy_pastes() {
+    for body in [
+        "x".repeat(65537),
+        "before\u{feff}after".into(),
+        "00:00:03,000 --> 00:00:04,000".into(),
+        "x".repeat(65536),
+    ] {
+        let (_root, docs, view) = open("sub.srt", &LATE.replace("same", &body));
+        let clip = Fake::text("existing clipboard");
+        let result = docs.copy_to(
+            &clip,
+            view.generation,
+            view.revision,
+            vec![safe(1)],
+            LineEnding::Lf,
+        );
+        if body.len() == 65536 {
+            result.unwrap();
+            let pasted = docs
+                .paste_from(&clip, view.generation, view.revision, Placement::Original)
+                .unwrap();
+            assert_eq!(pasted.document.cues[1].text, body);
+        } else {
+            assert!(result.is_err(), "copy accepted {} bytes", body.len());
+            assert_eq!(&*clip.text.borrow(), "existing clipboard");
+        }
+    }
+}
+
+#[test]
 fn copy_noncontiguous_rows_uses_document_order_and_platform_endings() {
     let third = EARLY.replace("日本語", "third");
     let (_root, docs, view) = open("sub.srt", &format!("{LATE}{EARLY}{third}"));

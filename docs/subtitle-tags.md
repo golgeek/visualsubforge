@@ -28,7 +28,8 @@ A complete override block opts **that cue** into ASS text escapes: `\N` hard
 break, `\n` soft break, `\h` nonbreaking space and libass's escaped braces.
 Use `{\r}` to opt in without changing the default style. Backslashes in ordinary
 SRT cues (including Windows paths) stay literal even when another cue uses ASS.
-Physical newlines remain hard breaks. Mixed HTML/ASS styles apply in text order;
+In plain SRT, an escaped opener such as `\{\an8}` displays literally in
+both a mixed preview and ASS/SSA export. Physical newlines remain hard breaks. Mixed HTML/ASS styles apply in text order;
 closing an HTML style emits its off override, rather than restoring an earlier
 ASS setting.
 

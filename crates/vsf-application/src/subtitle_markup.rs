@@ -43,6 +43,9 @@ pub(super) struct Projection {
     unbalanced: bool,
 }
 
+#[cfg(test)]
+thread_local! { pub(crate) static PROJECTED_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+
 impl Projection {
     pub fn new(source: &str) -> Self {
         let mut result = Self::parse(source, true, false);
@@ -56,6 +59,8 @@ impl Projection {
         Self::parse(source, false, true)
     }
     pub fn for_format(source: &str, format: subtitle_formats::Format) -> Self {
+        #[cfg(test)]
+        PROJECTED_BYTES.set(PROJECTED_BYTES.get() + source.len());
         match format {
             subtitle_formats::Format::Srt => Self::new(source),
             subtitle_formats::Format::Ass | subtitle_formats::Format::Ssa => {
@@ -115,20 +120,7 @@ impl Projection {
         };
         let mut at = 0;
         let mut styles = vec![];
-        // Match preview's cue-local ASS opt-in, ignoring escaped open braces.
-        let mut ass = ass_document;
-        while !ass_document && at < source.len() {
-            let rest = &source[at..];
-            if rest.starts_with("\\{") {
-                at += 2;
-            } else if rest.starts_with("{\\") {
-                ass = rest.contains('}');
-                break;
-            } else {
-                at += rest.chars().next().expect("in bounds").len_utf8();
-            }
-        }
-        at = 0;
+        let ass = ass_document || crate::subtitle_text::has_markup(source);
         let mut no_angle_closer = false;
         while at < source.len() {
             let rest = &source[at..];
@@ -215,7 +207,7 @@ impl Projection {
         });
     }
     fn inspect_override(&mut self, block: &str) {
-        for command in block.split('\\').skip(1) {
+        for command in override_commands(block) {
             let name = command
                 .trim_start_matches(['1', '2', '3', '4'])
                 .chars()
@@ -262,6 +254,15 @@ impl Projection {
                 .is_none_or(|p| p.start >= range.end)
     }
 }
+/// A native ASS block may start with a comment before its first command.
+pub(super) fn override_commands(block: &str) -> impl Iterator<Item = &str> {
+    block
+        .strip_prefix('{')
+        .and_then(|s| s.strip_suffix('}'))
+        .into_iter()
+        .flat_map(|body| body.split('\\').skip(1))
+}
+
 pub(super) fn html(rest: &str) -> Option<(usize, char, bool)> {
     let bytes = rest.as_bytes();
     if bytes.first() != Some(&b'<') {

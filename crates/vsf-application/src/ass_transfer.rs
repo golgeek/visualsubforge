@@ -130,12 +130,7 @@ pub(crate) fn map_events<'a>(
         return Err("No dialogue remains to transfer".into());
     }
     let document = Document::new(cues)?;
-    let text = cue_transfer::write_canonical(&document, ending)?;
-    if cue_transfer::read_srt_text(&text)? != document {
-        return Err(
-            "Converted ASS/SSA dialogue did not round-trip through the SRT transfer reader".into(),
-        );
-    }
+    let text = cue_transfer::write_clipboard(&document, ending)?;
     Ok(AssTransfer {
         document,
         text,
