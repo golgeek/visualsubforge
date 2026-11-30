@@ -619,12 +619,18 @@ export async function legacyImportWorkflow({
         const pixels = canvas
           .getContext('2d')
           .getImageData(0, 0, canvas.width, canvas.height).data;
+        const swatch = document.createElement('canvas').getContext('2d');
+        swatch.fillStyle = getComputedStyle(canvas)
+          .getPropertyValue('--wave')
+          .trim();
+        swatch.fillRect(0, 0, 1, 1);
+        const [red, green, blue] = swatch.getImageData(0, 0, 1, 1).data;
         let signalPixels = 0;
         for (let i = 0; i < pixels.length; i += 4) {
           if (
-            pixels[i] === 119 &&
-            pixels[i + 1] === 216 &&
-            pixels[i + 2] === 192 &&
+            pixels[i] === red &&
+            pixels[i + 1] === green &&
+            pixels[i + 2] === blue &&
             pixels[i + 3] === 255
           )
             signalPixels++;
