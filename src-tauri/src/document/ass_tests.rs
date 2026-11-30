@@ -413,8 +413,9 @@ fn unchanged_style_retains_field_whitespace_and_pathless_projects_have_no_format
     let docs = Documents::default();
     {
         let mut store = docs.0.lock().unwrap();
-        open(&mut store, &path);
-        apply(&mut store, edit("Title", 1000, "Changed")).unwrap();
+        let opened = open(&mut store, &path);
+        let style = opened.cues[0].style.as_deref().unwrap();
+        apply(&mut store, edit(style, 1000, "Changed")).unwrap();
         assert!(bytes(&store).contains("Dialogue:  Title  ,"));
     }
     docs.with_project_subtitle(Some(&path.canonicalize().unwrap()), |_, format, _, _| {
@@ -592,4 +593,32 @@ fn styled_timing_workers_capture_format_and_accept_serializable_undoable_proposa
         apply(&mut docs.0.lock().unwrap(), Action::Undo).unwrap();
         assert_eq!(bytes(&docs.0.lock().unwrap()), original);
     }
+}
+
+#[test]
+fn trailing_style_padding_can_be_preserved_or_explicitly_repaired() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("padded.ass");
+    let source = ASS.replace("Dialogue: Title,", "Dialogue: \tTitle ,");
+    fs::write(&path, &source).unwrap();
+    let mut store = Store::default();
+    assert_eq!(
+        open(&mut store, &path).cues[0].style.as_deref(),
+        Some("Title ")
+    );
+    apply(&mut store, edit("Title ", 1000, "edited text")).unwrap();
+    assert_eq!(bytes(&store), source.replace("Red title", "edited text"));
+    apply(&mut store, Action::Undo).unwrap();
+    apply(&mut store, edit("Title", 1000, "Red title")).unwrap();
+    let expected = source.replace("Dialogue: \tTitle ,", "Dialogue: \tTitle,");
+    assert_eq!(bytes(&store), expected);
+    apply(&mut store, Action::Undo).unwrap();
+    assert_eq!(bytes(&store), source);
+    apply(&mut store, Action::Redo).unwrap();
+    apply(&mut store, Action::Save { path: None }).unwrap();
+    assert_eq!(
+        open(&mut store, &path).cues[0].style.as_deref(),
+        Some("Title")
+    );
+    assert_eq!(bytes(&store), expected);
 }

@@ -89,7 +89,8 @@ Native authoring, field/reference proposals and scale acceptance remain open.
 Pure application proposals now create complete ASS/SSA definitions or copies,
 edit declared supported fields and rename ordinary named styles. They preserve
 unknown columns, existing record padding, cue IDs/order/times and all unrelated
-source. A rename updates exact Dialogue assignments, valid Comment assignments
+source. Dialogue and Comment style names ignore leading spaces and tabs and
+include any trailing whitespace. A rename updates exact Dialogue assignments, valid Comment assignments
 and named reset tags together; repeated renames use the current overlays. Event
 style references with leading stars retain those stars. Default's fallback
 identity stays stable; create a named copy instead of renaming to/from Default.

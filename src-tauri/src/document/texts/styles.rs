@@ -45,7 +45,11 @@ impl Documents {
                 .iter()
                 .map(|(name, value)| StyleFormField {
                     name: name.clone(),
-                    value: value.trim().into(),
+                    value: if name.eq_ignore_ascii_case("Name") {
+                        style.name.clone()
+                    } else {
+                        value.trim().into()
+                    },
                     editable: style_engine::supported_field(script.variant(), name),
                 })
                 .collect(),

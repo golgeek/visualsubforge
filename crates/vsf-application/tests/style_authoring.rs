@@ -347,3 +347,28 @@ fn style_limits_variant_fields_noop_and_cancellation_preserve_input() {
         .is_ok()
     );
 }
+
+#[test]
+fn rename_uses_significant_trailing_style_spaces_for_dialogue_and_comments() {
+    let input = ASS
+        .replace("Style: Title,", "Style: Title ,")
+        .replace("Dialogue: Title,", "Dialogue: \tTitle ,")
+        .replace("Dialogue: Default,", "Dialogue: Title,")
+        .replace("Comment: Default,", "Comment:  Title ,");
+    let parsed = subtitle_formats::parse(&input, None).unwrap();
+    let proposed = styles::propose(
+        &parsed.document,
+        &parsed.source,
+        &edit("Title ", &[("Name", "Title")]),
+        || Ok(()),
+    )
+    .unwrap();
+    let serialized = proposed.source().serialize(proposed.document()).unwrap();
+    let expected = input
+        .replace("Style: Title ,", "Style: Title,")
+        .replace("Dialogue: \tTitle ,", "Dialogue: \tTitle,")
+        .replace("Comment:  Title ,", "Comment:  Title,");
+    assert_eq!(serialized, expected);
+    assert_eq!(proposed.summary.changed_cues, 1);
+    assert_eq!(proposed.summary.changed_comments, 1);
+}

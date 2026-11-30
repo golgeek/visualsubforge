@@ -147,7 +147,12 @@ pub fn propose(
                     field.name
                 )
             })?;
-        if old.1.trim() == field.value {
+        let old_value = if field.name.eq_ignore_ascii_case("Name") {
+            original.name.as_str()
+        } else {
+            old.1.trim()
+        };
+        if old_value == field.value {
             continue;
         }
         validate_field(script.variant(), &field.name, &field.value)?;
@@ -173,7 +178,7 @@ pub fn propose(
     let mut reference_review_cues = 0;
     for cue in document.cues() {
         checkpoint()?;
-        let assigned = cue.metadata().and_then(|m| m.get("Style")).map(str::trim);
+        let assigned = cue.metadata().and_then(|m| m.style_name());
         let assignment_matches = assigned.is_some_and(|name| {
             let name = name.trim_start_matches('*');
             name == original.name

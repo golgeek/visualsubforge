@@ -2,7 +2,9 @@
 mod document;
 mod editor;
 mod error;
-pub use document::{Cue, CueId, CueMetadata, Document, Milliseconds};
+pub use document::{
+    Cue, CueId, CueMetadata, Document, Milliseconds, ass_style_name, replace_ass_style_name,
+};
 pub use error::Error;
 
 pub type Result<T> = std::result::Result<T, Error>;

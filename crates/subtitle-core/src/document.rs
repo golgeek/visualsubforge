@@ -23,6 +23,18 @@ impl Milliseconds {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CueId(pub u64);
 
+/// ASS/SSA skips spaces and tabs before a comma-delimited style name.
+/// Trailing whitespace belongs to the name and can select a distinct definition.
+pub fn ass_style_name(field: &str) -> &str {
+    field.trim_start_matches([' ', '\t'])
+}
+
+/// Keep the delimiter spacing of the source field when assigning a different name.
+pub fn replace_ass_style_name(field: &mut String, name: &str) {
+    field.truncate(field.len() - ass_style_name(field).len());
+    field.push_str(name);
+}
+
 /// Accepted event properties travel with a cue through history. Field parsing
 /// and format-specific meaning belong to the format/application boundaries.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,6 +77,9 @@ impl CueMetadata {
             .find(|(key, _)| key.eq_ignore_ascii_case(name))
             .map(|(_, value)| value.as_str())
     }
+    pub fn style_name(&self) -> Option<&str> {
+        self.get("Style").map(ass_style_name)
+    }
     pub fn with_style(&self, style: String) -> Result<Self> {
         if style.trim().is_empty() || style.contains(['\r', '\n', '\0', ',']) {
             return Err(Error::InvalidStyleName);
@@ -74,12 +89,7 @@ impl CueMetadata {
             .iter_mut()
             .find(|(key, _)| key.eq_ignore_ascii_case("Style"))
             .ok_or(Error::MissingStyle)?;
-        // Metadata retains original field bytes. Changing the logical style
-        // name should not discard padding, including the event delimiter space
-        // when Style happens to be the first source column.
-        let left = value.len() - value.trim_start_matches([' ', '\t']).len();
-        let right = value.trim_end_matches([' ', '\t']).len().max(left);
-        *value = format!("{}{}{}", &value[..left], style, &value[right..]);
+        replace_ass_style_name(value, &style);
         Ok(metadata)
     }
 }
