@@ -134,6 +134,7 @@ export async function translationWorkflow({
     );
   };
   const offset = async (value) => {
+    await panel();
     await input('Reference offset in milliseconds', String(value));
     await click('Apply offset');
     const doc = await documentIs(
