@@ -5,7 +5,11 @@ function pluginAdapter(input) {
   const state = original.map((cue) => ({ ...cue }));
   const byId = new Map(state.map((cue, index) => [cue.id, index]));
   const scope = new Set(input.scope);
-  const selected = new Set(input.context.selection);
+  // Selection membership is fixed for this invocation. Cue fields stay live
+  // in state and are read when an API call creates a snapshot or wrapper.
+  const selectedPositions = input.context.selection
+    .map((id) => byId.get(id))
+    .sort((left, right) => left - right);
   // Dense captured indexes need an array, not the engine's slower numeric Map.
   const wrappers = [];
   const identity = new WeakMap();
@@ -143,18 +147,22 @@ function pluginAdapter(input) {
     });
   const sceneData = () =>
     input.context.scenes ?? fail('Completed scene metadata is unavailable');
+  const insertionIndex = (sorted, value, afterEqual) => {
+    let low = 0,
+      high = sorted.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (sorted[mid] < value || (afterEqual && sorted[mid] === value))
+        low = mid + 1;
+      else high = mid;
+    }
+    return low;
+  };
   const sceneIndex = (time, previous) => {
     if (!Number.isSafeInteger(time))
       fail('Scene lookup requires integer milliseconds');
-    const cuts = sceneData().cutsMs;
-    let low = 0,
-      high = cuts.length;
-    while (low < high) {
-      const mid = (low + high) >>> 1;
-      if (cuts[mid] < time || (previous && cuts[mid] === time)) low = mid + 1;
-      else high = mid;
-    }
-    return previous ? low - 1 : low;
+    const index = insertionIndex(sceneData().cutsMs, time, previous);
+    return previous ? index - 1 : index;
   };
   const scene = {
     GetCount: () => sceneData().cutsMs.length,
@@ -188,15 +196,13 @@ function pluginAdapter(input) {
     GetFirst: () => legacy(0),
     GetNext: (cue) => neighbor(cue, 1),
     GetPrevious: (cue) => neighbor(cue, -1),
-    GetSelectedCount: () => selected.size,
-    GetFirstSelected: () =>
-      legacy(state.findIndex((cue) => selected.has(cue.id))),
+    GetSelectedCount: () => selectedPositions.length,
+    GetFirstSelected: () => legacy(selectedPositions[0] ?? -1),
     GetNextSelected: (cue) => {
       if (cue === null) return null;
       if (!identity.has(cue)) fail('Expected a captured VSS subtitle wrapper');
-      for (let i = identity.get(cue) + 1; i < state.length; ++i)
-        if (selected.has(state[i].id)) return legacy(i);
-      return null;
+      const next = insertionIndex(selectedPositions, identity.get(cue), true);
+      return legacy(selectedPositions[next] ?? -1);
     },
     GetAudioCursorPosition: () =>
       input.context.cursorMs ?? fail('Audio cursor is unavailable'),
@@ -282,12 +288,7 @@ function pluginAdapter(input) {
     getNext: (id) => modern(indexOf(id) + 1),
     getPrevious: (id) => modern(indexOf(id) - 1),
     getAllCues: () => Object.freeze(state.map((_, index) => modern(index))),
-    getSelection: () =>
-      Object.freeze(
-        state
-          .filter((cue) => selected.has(cue.id))
-          .map((cue) => modern(indexOf(cue.id))),
-      ),
+    getSelection: () => Object.freeze(selectedPositions.map(modern)),
     getSceneCuts: () => Object.freeze([...sceneData().cutsMs]),
     update: (id, patch) => {
       const index = indexOf(id);

@@ -138,6 +138,62 @@ fn authored_modern_and_vss_rules_have_reviewed_fixes_and_one_undo() {
     }
 }
 
+// Each callback looks up a single cue at the opposite end of a large file.
+// The ordinary helper deadline covers the same work as the desktop/CLI.
+fn check_last_selected_at_scale(package: Package) {
+    use std::fmt::Write;
+    let mut srt = String::new();
+    for i in 1..=10_000 {
+        writeln!(srt, "{i}\n00:00:00,000 --> 00:00:01,000\nCaption {i}\n").unwrap();
+    }
+    let p = parse(&srt, Some(Format::Srt)).unwrap();
+    let mut r = request(&p, Mode::Check);
+    r.context.selection = vec![CueId(10_000)];
+    let report = invoke(&p, package, &r).unwrap();
+    assert!(report.findings().is_empty());
+}
+
+#[test]
+fn modern_last_selected_at_scale() {
+    check_last_selected_at_scale(modern(
+        "check(c,h){const [selected]=h.getSelection(); if(selected.id!=='10000'||selected.text!=='Caption 10000')throw Error('selection'); return ''}",
+    ));
+}
+
+#[test]
+fn vss_last_selected_at_scale() {
+    check_last_selected_at_scale(vss(
+        "HasError(c){const selected=VSSCore.GetFirstSelected(); if(selected.Index!==10000||selected.Text!=='Caption 10000')throw Error('selection'); return ''}",
+    ));
+}
+
+#[test]
+fn selection_in_file_order_observes_earlier_fixes() {
+    let p = fixture();
+    let mut r = request(&p, Mode::Fix);
+    r.context.selection.reverse();
+    for package in [
+        modern(
+            r#"check(c,h){
+            const a=h.getSelection();
+            if(!Object.isFrozen(a)||!Object.isFrozen(a[1])||a.map(x=>x.id).join(',')!=='1,3')throw Error('order');
+            if(c.id!=='1'&&a[1].text!=='updated')throw Error('stale selection');
+            return c.id==='1'?'change':'';
+        },fix(c,h){h.update(h.getSelection()[1].id,{text:'updated'})}"#,
+        ),
+        vss(r#"HasError(c){
+            const first=VSSCore.GetFirstSelected(), last=VSSCore.GetNextSelected(first);
+            if(first.Index!==1||last.Index!==3||VSSCore.GetNextSelected(VSSCore.GetSubAt(1))!==last||VSSCore.GetNextSelected(last)!==null)throw Error('order');
+            if(c.Index!==1&&last.Text!=='updated')throw Error('stale selection');
+            return c.Index===1?'change':'';
+        },FixError(){VSSCore.GetNextSelected(VSSCore.GetFirstSelected()).Text='updated'}"#),
+    ] {
+        let proposal = invoke(&p, package, &r).unwrap();
+        assert_eq!(proposal.rows().len(), 1);
+        assert_eq!(proposal.rows()[0].after.text, "updated");
+    }
+}
+
 #[test]
 fn neighbor_wrappers_are_stable_and_observe_all_transaction_writes() {
     let p = fixture();

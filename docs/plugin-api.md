@@ -69,7 +69,7 @@ update other captured cues, and the review marks those outside the original scop
 | `cursorMs`, `settings` | Nullable integer cursor; fresh immutable effective-setting snapshot |
 | `getCue(id)` | Immutable `{id,index,startMs,endMs,text}` snapshot; index is 1-based; unknown ID fails |
 | `getNext(id)`, `getPrevious(id)` | Snapshot in file order, or null at an end |
-| `getAllCues()`, `getSelection()` | Immutable arrays of snapshots in file order |
+| `getAllCues()`, `getSelection()` | Immutable arrays of snapshots in file order. Each call reads current fields, including earlier fixes |
 | `getSceneCuts()` | Immutable completed mapped millisecond cuts; unavailable data fails |
 | `update(id, patch)` | Fix-only partial replacement of `text`, `startMs`, `endMs`; other fields fail |
 | `log(message)` | Same bounded diagnostic sink as `ScriptLog` |
