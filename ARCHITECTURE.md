@@ -623,7 +623,10 @@ obtain the still-live owner and revalidate context before committing. Other work
 own captured inputs/job state, not an independent accepted document.
 
 The plugin host creates a fresh helper process/runtime for each invocation.
-JavaScript values stay on that helper's execution thread. The parent bounds
+JavaScript values stay on that helper's execution thread. The adapter indexes the
+captured selection by file position once per invocation. Modern accessors copy
+current cue fields into frozen snapshots. VSS accessors resolve the same positions
+to stable wrappers that read current fields. The parent bounds
 pipes, deadlines and cancellation and reaps the child. The desktop launches the
 installed sibling CLI in helper mode; it does not discover an executable on PATH.
 On a pipe IO error the parent allows up to 50 ms within the existing deadline to collect the exit status and bounded stderr.
