@@ -1,5 +1,6 @@
 // Real desktop owner/files/player; generated DOM input is distinct from physical
 // input. Optional native-window observations inspect sibling video composition.
+import { recoverDocument } from './recovery-driver.mjs';
 import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import {
   chooseProjectReference,
@@ -380,11 +381,7 @@ export async function fontAuthoring({
         { kind: 'saveSubtitles', path: copy },
         { kind: 'saveSubtitles', path: recovered },
       ]);
-      const row = await browser.$(
-        `//div[contains(@class,"recovery-row")][span[starts-with(normalize-space(.),"font-copy.${extension} ")]]`,
-      );
-      await until('font recovery entry', () => row.isExisting());
-      await (await row.$('button=Recover')).click();
+      await recoverDocument(browser, until, copy);
       const recovery = await documentIs(
         'font change recovered',
         (d) => d.requiresSaveAs && d.format?.name === extension,

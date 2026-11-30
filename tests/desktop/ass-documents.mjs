@@ -1,3 +1,4 @@
+import { recoverDocument } from './recovery-driver.mjs';
 import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import {
   chooseProjectReference,
@@ -372,13 +373,7 @@ export async function assDocuments({
         { kind: 'saveSubtitles', path: copy },
         { kind: 'saveSubtitles', path: recovered },
       ]);
-      const recoveryRow = await browser.$(
-        `//div[contains(@class,"recovery-row")][.//span[normalize-space(.)="copy.${extension}"]]`,
-      );
-      await until('matching styled recovery entry', () =>
-        recoveryRow.isExisting(),
-      );
-      await (await recoveryRow.$('button=Recover')).click();
+      await recoverDocument(browser, until, copy);
       const recovery = await documentIs(
         'restored styled checkpoint',
         (d) => d.requiresSaveAs && d.cues[0]?.text === recoveryText,

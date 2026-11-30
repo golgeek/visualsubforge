@@ -1,3 +1,4 @@
+import { recoverDocument } from './recovery-driver.mjs';
 import {
   chooseProjectReference,
   submitCreateProject,
@@ -17,7 +18,7 @@ import {
   rmdir,
   writeFile,
 } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 export async function languageTools({
   restart,
@@ -446,11 +447,7 @@ export async function languageTools({
           { kind: 'saveSubtitles', path: saved },
           { kind: 'saveSubtitles', path: recovered },
         ]);
-        const row = await browser.$(
-          `//div[contains(@class,"recovery-row")][span[starts-with(normalize-space(.),"${basename(saved)} ")]]`,
-        );
-        await until('language recovery entry', () => row.isExisting());
-        await (await row.$('button=Recover')).click();
+        await recoverDocument(browser, until, saved);
         const recoveredDoc = await documentIs(
           'language correction recovered',
           (d) =>

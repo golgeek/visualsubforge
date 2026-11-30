@@ -1,3 +1,4 @@
+import { recoverDocument } from './recovery-driver.mjs';
 import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import {
   chooseProjectReference,
@@ -484,11 +485,7 @@ export async function webvttWorkflow({
       { kind: 'saveSubtitles', path: copy },
       { kind: 'saveSubtitles', path: recovered },
     ]);
-    const row = await browser.$(
-      '//div[contains(@class,"recovery-row")][span[starts-with(normalize-space(.),"copy.vtt ")]]',
-    );
-    await until('WebVTT recovery entry', () => row.isExisting());
-    await (await row.$('button=Recover')).click();
+    await recoverDocument(browser, until, copy);
     const recovery = await documentIs(
       'WebVTT recovered',
       (d) => d.requiresSaveAs && d.cues[0]?.text === recoveryText,

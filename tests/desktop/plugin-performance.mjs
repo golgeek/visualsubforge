@@ -1,5 +1,6 @@
 // Complete real desktop plugin workloads. File choices and DOM events are supplied;
 // this is not physical input/GPU/audio acceptance. Run without other CPU benchmarks.
+import { recoveryPaths } from './recovery-driver.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -721,23 +722,18 @@ export async function pluginPerformance({
         await install(browser);
         memory = await sampleMemory(getPid());
         result.memory.push(memory.report);
-        result.timings.recoveryOpenMs = await browser.execute(
-          async (output) => {
-            const b = window.__pluginBench;
-            const recover = await b.wait(() =>
-              window.__vsfRecoveryButton(output),
-            );
-            const at = performance.now();
-            recover.click();
-            await b.wait(async () => {
-              const d = await b.state();
-              return d.requiresSaveAs && d.cues.length === 10000 && b.ready();
-            });
-            await b.frame();
-            return performance.now() - at;
-          },
-          output,
-        );
+        result.timings.recoveryOpenMs = await browser.execute(async (paths) => {
+          const b = window.__pluginBench;
+          const recover = await b.wait(() => window.__vsfRecoveryButton(paths));
+          const at = performance.now();
+          recover.click();
+          await b.wait(async () => {
+            const d = await b.state();
+            return d.requiresSaveAs && d.cues.length === 10000 && b.ready();
+          });
+          await b.frame();
+          return performance.now() - at;
+        }, recoveryPaths(output));
         const restored = await status();
         assert.equal(restored.canUndo, false);
         assert.deepEqual(restored.cues, checkpoint.cues);

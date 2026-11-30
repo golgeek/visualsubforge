@@ -1,5 +1,6 @@
 // Exact library fixtures through real WebView/Rust/files and native project open.
 // DOM events and chooser responses are supplied; physical input is not measured.
+import { recoveryPaths } from './recovery-driver.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -433,9 +434,9 @@ export async function legacyImportPerformance({
       });
       browser = await restart([{ kind: 'saveSubtitles', path: recovered }]);
       await install(browser);
-      result.timings.recoveryOpenMs = await browser.execute(async (source) => {
+      result.timings.recoveryOpenMs = await browser.execute(async (paths) => {
         const b = window.__legacyBench;
-        const recover = await b.wait(() => window.__vsfRecoveryButton(source));
+        const recover = await b.wait(() => window.__vsfRecoveryButton(paths));
         const at = performance.now();
         recover.click();
         await b.wait(async () => {
@@ -444,7 +445,7 @@ export async function legacyImportPerformance({
         });
         await b.frame();
         return performance.now() - at;
-      }, source);
+      }, recoveryPaths(source));
       assert.deepEqual((await status()).cues, accepted.cues);
       result.timings.recoverySaveMs = await browser.execute(async (path) => {
         const b = window.__legacyBench,

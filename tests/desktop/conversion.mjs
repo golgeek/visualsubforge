@@ -1,3 +1,4 @@
+import { recoverDocument } from './recovery-driver.mjs';
 import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import {
   chooseProjectReference,
@@ -9,7 +10,7 @@ import { commitCue } from './editor-input.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { copyFile, readFile, readdir, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const choice = (format) => `export${format[0].toUpperCase()}${format.slice(1)}`;
 
@@ -444,11 +445,7 @@ export async function conversionWorkflow({
             { kind: 'subtitles', path: output },
             { kind: 'project', path: project },
           ]);
-          const row = await browser.$(
-            `//div[contains(@class,"recovery-row")][span[starts-with(normalize-space(.),"${basename(source)} ")]]`,
-          );
-          await until('conversion recovery entry', () => row.isExisting());
-          await (await row.$('button=Recover')).click();
+          await recoverDocument(browser, until, source);
           const recovered = await documentIs(
             'conversion source recovered',
             (d) => d.requiresSaveAs && d.loaded,
