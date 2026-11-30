@@ -93,3 +93,48 @@ export function startTimingProposal(invoke, until, request) {
     }
   });
 }
+
+// Start and measure in the same WebView call so driver latency does not move
+// the edit or cancellation outside the 10k calculation.
+export function measureTimingInteraction(browser, until, request, draft) {
+  return until('10k timing worker admission', () =>
+    browser.execute(
+      async (request, draft) => {
+        const invoke = window.__TAURI__.core.invoke;
+        let id;
+        try {
+          id = await invoke('timing_fix_start', request);
+        } catch (reason) {
+          if (reason?.kind === 'workerBusy') return false;
+          throw new Error(reason?.message ?? String(reason));
+        }
+        const input = document.querySelector('[aria-label="Subtitle text"]');
+        const start = performance.now();
+        input.value = draft;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const typingMs = performance.now() - start;
+        const cancelStart = performance.now();
+        await invoke('timing_fix_cancel', { id });
+        let view;
+        do {
+          view = await invoke('timing_fix_view', {
+            section: 'changes',
+            id,
+            offset: 0,
+            limit: 100,
+          });
+          if (performance.now() - cancelStart > 1000)
+            throw new Error('Timing cancellation exceeded budget');
+        } while (view.phase === 'cancelling');
+        return {
+          typingMs,
+          cancellationMs: performance.now() - cancelStart,
+          phase: view.phase,
+        };
+      },
+      request,
+      draft,
+    ),
+  );
+}

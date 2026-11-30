@@ -11,6 +11,7 @@ import {
   time,
   identity,
   makeVideos,
+  measureTimingInteraction,
   startTimingProposal,
 } from './timing-fixtures.mjs';
 async function prepare(root, context) {
@@ -359,52 +360,26 @@ async function durationPerformance({
     assert.equal(result.checking.filteredCount, 5000);
     assert.equal((await quality('duration_long')).filteredCount, 5000);
     delete result.checking;
-    result.interaction = await browser.execute(
-      async (doc, session) => {
-        const invoke = window.__TAURI__.core.invoke;
-        const id = await invoke('timing_fix_start', {
-          input: {
-            families: { gaps: false, speed: true, shots: false },
-            options: {
-              priority: 'readingSpeed',
-              startToleranceMs: 0,
-              sceneEdges: 'inward',
-            },
-            scope: null,
-            toggled: [],
-            omitTrades: false,
+    result.interaction = await measureTimingInteraction(
+      browser,
+      until,
+      {
+        input: {
+          families: { gaps: false, speed: true, shots: false },
+          options: {
+            priority: 'readingSpeed',
+            startToleranceMs: 0,
+            sceneEdges: 'inward',
           },
-          session,
-          generation: doc.generation,
-          revision: doc.revision,
-        });
-        const input = document.querySelector('[aria-label="Subtitle text"]');
-        const start = performance.now();
-        input.value = 'Duration performance draft';
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        await new Promise((r) => requestAnimationFrame(r));
-        const typingMs = performance.now() - start,
-          cancelStart = performance.now();
-        await invoke('timing_fix_cancel', { id });
-        let view;
-        do {
-          view = await invoke('timing_fix_view', {
-            section: 'changes',
-            id,
-            offset: 0,
-            limit: 100,
-          });
-          if (performance.now() - cancelStart > 1000)
-            throw new Error('Duration cancellation exceeded budget');
-        } while (view.phase === 'cancelling');
-        return {
-          typingMs,
-          cancellationMs: performance.now() - cancelStart,
-          phase: view.phase,
-        };
+          scope: null,
+          toggled: [],
+          omitTrades: false,
+        },
+        session: state.session,
+        generation: baseline.generation,
+        revision: baseline.revision,
       },
-      { generation: baseline.generation, revision: baseline.revision },
-      state.session,
+      'Duration performance draft',
     );
     assert.equal(result.interaction.phase, 'cancelled');
     assert.ok(result.interaction.typingMs < 1000);
