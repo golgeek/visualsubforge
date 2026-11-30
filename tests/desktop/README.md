@@ -108,6 +108,12 @@ physical input, speaker output, native composition or other-platform acceptance.
 ## Optional feature suites
 
 Append flags to `npm run test:desktop --`, or to the direct Node command above.
+The native preview checks match the media session and accepted document generation
+and revision after a seek settles. They also require configured video output and
+a positive swap count on adapters that expose it. Windows delegates presentation
+to mpv and acknowledges the revision with the swap counter unavailable. A
+screenshot or separate native-window observation is needed to verify pixels.
+
 The ordinary persistence/quality/text/recovery workflow runs before these lanes.
 Use the native-feature build for the media workflows in this table; the explicitly
 media-free plugin editor mode uses the default build. Generate the resync fixture

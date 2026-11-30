@@ -1,5 +1,7 @@
 // Actual webview/Rust/filesystem review. Generated DOM input is not physical
 // interaction or compositor-presentation evidence; runtime identity is retained.
+import { recoverDocument } from './recovery-driver.mjs';
+import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import {
   chooseProjectReference,
   submitCreateProject,
@@ -102,14 +104,7 @@ export async function styleAuthoring({
       const m = await state();
       assert.equal(m.subtitlePreviewError, null);
       assert.equal(m.error, null);
-      return (
-        m.loaded &&
-        !m.seeking &&
-        m.renderedFrames > 0 &&
-        m.previewDocumentGeneration === doc.generation &&
-        m.previewDocumentRevision === doc.revision &&
-        m
-      );
+      return previewAcknowledged(m, current.session, doc) && m;
     });
     await browser.saveScreenshot(join(evidence, `${label}.png`));
     return m;
@@ -360,11 +355,7 @@ export async function styleAuthoring({
         { kind: 'saveSubtitles', path: copy },
         { kind: 'saveSubtitles', path: recovered },
       ]);
-      const row = await browser.$(
-        `//div[contains(@class,"recovery-row")][span[starts-with(normalize-space(.),"style-copy.${extension} ")]]`,
-      );
-      await until('style recovery entry', () => row.isExisting());
-      await (await row.$('button=Recover')).click();
+      await recoverDocument(browser, until, copy);
       const recovery = await documentIs(
         'source properties recovered',
         (d) =>

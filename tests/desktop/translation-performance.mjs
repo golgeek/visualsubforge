@@ -1,5 +1,6 @@
 // Actual WebView/Rust/files with simultaneous target/reference/history/recovery.
 // Supplied chooser results and DOM events do not measure physical input latency.
+import { recoveryPaths } from './recovery-driver.mjs';
 import { installCreateProject } from './create-project.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -713,17 +714,11 @@ export async function translationPerformance({
       );
       result.memory.push(memory.report);
       console.log(`Translation 10k ${kind}: captured-reference recovery`);
-      result.timings.recoveryOpenMs = await browser.execute(async (target) => {
+      result.timings.recoveryOpenMs = await browser.execute(async (paths) => {
         const b = window.__translationBench;
-        const row = await b.wait(() =>
-          [...document.querySelectorAll('.recovery-row')].find(
-            (r) => r.querySelector('span')?.title === target,
-          ),
-        );
+        const recover = await b.wait(() => window.__vsfRecoveryButton(paths));
         const at = performance.now();
-        [...row.querySelectorAll('button:not(dialog:not([open]) button)')]
-          .find((e) => e.textContent.trim() === 'Recover')
-          .click();
+        recover.click();
         await b.wait(async () => {
           const d = await b.state();
           return (
@@ -735,7 +730,7 @@ export async function translationPerformance({
         });
         await b.frame();
         return performance.now() - at;
-      }, target);
+      }, recoveryPaths(target));
       const restored = await status();
       assert.deepEqual(restored.cues, accepted.cues);
       assert.equal(restored.translation.reference.sha256, digest);

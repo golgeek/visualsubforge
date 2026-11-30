@@ -79,7 +79,12 @@ clang++ -std=c++17 -Wall -Wextra -Werror -DMPV_STATIC -I/opt/homebrew/include te
 Linux uses the same C++17 source with mpv's pkg-config include flags. Windows
 uses the configured ARM64 MSVC developer environment, `/std:c++17 /EHsc /W4
 /WX /DMPV_STATIC` and the SDK include directory. Keep assertions enabled and
-record compiler/platform identity separately from application checks.
+record compiler/platform identity separately from application checks. From the
+repository root in a Developer Command Prompt with the SDK selected:
+
+```bat
+cl /nologo /std:c++17 /EHsc /W4 /WX /DMPV_STATIC /I"%VSF_MPV_SDK%\include" tests\native\mpv-client-test.cpp /Fo"%TEMP%\vsf-mpv-client-test.obj" /Fe"%TEMP%\vsf-mpv-client-test.exe" && "%TEMP%\vsf-mpv-client-test.exe"
+```
 
 ## Workflow performance observation
 

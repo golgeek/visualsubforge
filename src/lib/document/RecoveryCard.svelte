@@ -45,6 +45,7 @@
         </div>
         <button
           disabled={blocked || !!entry.error}
+          data-recovery-source={entry.sourcePath}
           onclick={() => void onchoose(entry.id, true)}>Recover</button
         >
         {#if recovery.discardId === entry.id}

@@ -1,11 +1,14 @@
 // Real WebView/Rust/helper/files and native preview. Chooser results and DOM
 // input are supplied. OS picker, physical input and full-scale gates are separate.
+import { recoverDocument } from './recovery-driver.mjs';
+import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { commitCue } from './editor-input.mjs';
 import { observePluginChildren } from './plugin-processes.mjs';
 const run = promisify(execFile);
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -147,24 +150,16 @@ export async function pluginWorkflow({
   };
   const nativePreview = async () => {
     const d = await status();
+    const { session } = await media();
     await invoke('media_action', {
       action: { kind: 'seek', seconds: d.cues[0].startMs / 1000 + 0.2 },
-      session: (await media()).session,
+      session,
     });
     return until('accepted native plugin preview', async () => {
       const m = await media();
       assert.equal(m.error, null);
       assert.equal(m.subtitlePreviewError, null);
-      return (
-        m.loaded &&
-        m.paused &&
-        !m.seeking &&
-        m.videoOutputConfigured &&
-        m.renderedFrames > 0 &&
-        m.previewDocumentGeneration === d.generation &&
-        m.previewDocumentRevision === d.revision &&
-        m
-      );
+      return previewAcknowledged(m, session, d) && m.paused && m;
     });
   };
   const capture = async (label) => {
@@ -202,7 +197,45 @@ export async function pluginWorkflow({
       );
     }
   };
+  const waitForCheckpoint = (label, matches) =>
+    until(label, async () => {
+      for (const entry of await readdir(join(root, 'recovery-v1'), {
+        withFileTypes: true,
+      })) {
+        if (!entry.isDirectory()) continue;
+        try {
+          const bytes = await readFile(
+            join(root, 'recovery-v1', entry.name, 'snapshot.json'),
+            'utf8',
+          );
+          if (matches(JSON.parse(bytes))) return true;
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      }
+      return false;
+    });
   try {
+    // Leave a second, genuinely recoverable document with the same basename
+    // as the first plugin output. Only the full source path distinguishes them.
+    const other = join(root, 'other', 'accepted-vsf-1-srt.srt');
+    await mkdir(dirname(other));
+    await writeFile(
+      other,
+      '1\n00:00:00,000 --> 00:00:01,000\nSecond document\n',
+    );
+    browser = await restart([{ kind: 'subtitles', path: other }]);
+    await menu('openSubtitles');
+    await documentIs('second recovery source', (d) => samePath(d.path, other));
+    await ready();
+    await input('Subtitle text', 'Independent recovery checkpoint');
+    await commitCue(browser);
+    await waitForCheckpoint(
+      'second document checkpoint written',
+      (stored) =>
+        samePath(stored.source_path, other) &&
+        stored.accepted_srt.includes('Independent recovery checkpoint'),
+    );
     for (const api of ['vsf-1', 'vss-1'])
       for (const format of ['srt', 'ass', 'ssa', 'vtt']) {
         const label = `${api}-${format}`,
@@ -447,47 +480,24 @@ export async function pluginWorkflow({
           );
           expected = expected.replace(raw, `${raw}?`);
         }
-        await until('durable plugin checkpoint', async () => {
-          for (const entry of await readdir(join(root, 'recovery-v1'), {
-            withFileTypes: true,
-          })) {
-            if (!entry.isDirectory()) continue;
-            try {
-              const stored = JSON.parse(
-                await readFile(
-                  join(root, 'recovery-v1', entry.name, 'snapshot.json'),
-                  'utf8',
-                ),
-              );
-              if (
-                samePath(stored.source_path, output) &&
-                stored.generation === checkpoint.generation &&
-                stored.revision === checkpoint.revision &&
-                stored.accepted_srt === expected
-              )
-                return true;
-            } catch (e) {
-              if (e.code !== 'ENOENT') throw e;
-            }
-          }
-          return false;
-        });
-        browser = await restart([{ kind: 'saveSubtitles', path: recovered }]);
-        await until('recover plugin document', () =>
-          browser.execute((path) => {
-            const row = [...document.querySelectorAll('.recovery-row')].find(
-              (r) => r.querySelector('span')?.title === path,
-            );
-            const b =
-              row &&
-              [...row.querySelectorAll('button')].find(
-                (b) => b.textContent.trim() === 'Recover' && !b.disabled,
-              );
-            if (!b) return false;
-            b.click();
-            return true;
-          }, checkpoint.path),
+        await waitForCheckpoint(
+          'durable plugin checkpoint',
+          (stored) =>
+            samePath(stored.source_path, output) &&
+            stored.generation === checkpoint.generation &&
+            stored.revision === checkpoint.revision &&
+            stored.accepted_srt === expected,
         );
+        browser = await restart([{ kind: 'saveSubtitles', path: recovered }]);
+        const recoverable = (await invoke('recovery_status')).entries;
+        for (const path of [other, checkpoint.path]) {
+          assert.ok(
+            recoverable.some(
+              (entry) => samePath(entry.sourcePath, path) && !entry.error,
+            ),
+          );
+        }
+        await recoverDocument(browser, until, checkpoint.path);
         const restored = await documentIs(
           'plugin document recovered',
           (d) => d.requiresSaveAs && d.cues.every((c) => c.text.endsWith('!?')),

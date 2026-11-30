@@ -1,3 +1,5 @@
+import { recoverDocument } from './recovery-driver.mjs';
+import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import {
   chooseProjectReference,
   submitCreateProject,
@@ -144,13 +146,8 @@ export async function webvttWorkflow({
       assert.equal(m.error, null);
       assert.equal(m.subtitlePreviewError, null);
       return (
-        m.loaded &&
-        !m.seeking &&
-        m.videoOutputConfigured &&
-        m.renderedFrames > 0 &&
+        previewAcknowledged(m, before.session, d) &&
         Math.abs(m.positionSeconds - seconds) < 0.05 &&
-        m.previewDocumentGeneration === d.generation &&
-        m.previewDocumentRevision === d.revision &&
         m
       );
     });
@@ -488,11 +485,7 @@ export async function webvttWorkflow({
       { kind: 'saveSubtitles', path: copy },
       { kind: 'saveSubtitles', path: recovered },
     ]);
-    const row = await browser.$(
-      '//div[contains(@class,"recovery-row")][span[starts-with(normalize-space(.),"copy.vtt ")]]',
-    );
-    await until('WebVTT recovery entry', () => row.isExisting());
-    await (await row.$('button=Recover')).click();
+    await recoverDocument(browser, until, copy);
     const recovery = await documentIs(
       'WebVTT recovered',
       (d) => d.requiresSaveAs && d.cues[0]?.text === recoveryText,

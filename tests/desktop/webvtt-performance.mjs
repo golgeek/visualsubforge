@@ -1,5 +1,6 @@
 // Exact library fixtures through actual WebView/Rust/files. Generated DOM events
 // and supplied file choices measure application latency, not physical input.
+import { recoveryPaths } from './recovery-driver.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
@@ -352,24 +353,18 @@ export async function webvttPerformance({
       });
       browser = await restart([{ kind: 'saveSubtitles', path: recovered }]);
       await install(browser);
-      result.timings.recoveryOpenMs = await browser.execute(async (copy) => {
+      result.timings.recoveryOpenMs = await browser.execute(async (paths) => {
         const b = window.__webvttBench;
-        const row = await b.wait(() =>
-          [...document.querySelectorAll('.recovery-row')].find(
-            (r) => r.querySelector('span')?.title === copy,
-          ),
-        );
+        const recover = await b.wait(() => window.__vsfRecoveryButton(paths));
         const start = performance.now();
-        [...row.querySelectorAll('button')]
-          .find((button) => button.textContent.trim() === 'Recover')
-          .click();
+        recover.click();
         await b.wait(async () => {
           const d = await b.state();
           return d.requiresSaveAs && d.cues.length === 10000 && b.ready();
         });
         await b.frame();
         return performance.now() - start;
-      }, copy);
+      }, recoveryPaths(copy));
       const restored = await status();
       assert.equal(restored.format.name, 'vtt');
       assert.equal(restored.canUndo, false);

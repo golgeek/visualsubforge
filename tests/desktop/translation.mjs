@@ -1,3 +1,5 @@
+import { recoverDocument } from './recovery-driver.mjs';
+import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import { submitCreateProject } from './create-project.mjs';
 import { commitCue, discardCue } from './editor-input.mjs';
 // Real WebView/Rust/files and native preview. Supplied chooser results/DOM input
@@ -159,24 +161,16 @@ export async function translationWorkflow({
   };
   const preview = async () => {
     const doc = await status();
+    const { session } = await media();
     await invoke('media_action', {
       action: { kind: 'seek', seconds: doc.cues[0].startMs / 1000 + 0.1 },
-      session: (await media()).session,
+      session,
     });
     return until('native translation target preview', async () => {
       const m = await media();
       assert.equal(m.error, null);
       assert.equal(m.subtitlePreviewError, null);
-      return (
-        m.loaded &&
-        m.paused &&
-        !m.seeking &&
-        m.videoOutputConfigured &&
-        m.renderedFrames > 0 &&
-        m.previewDocumentGeneration === doc.generation &&
-        m.previewDocumentRevision === doc.revision &&
-        m
-      );
+      return previewAcknowledged(m, session, doc) && m.paused && m;
     });
   };
   const capture = async (label) => {
@@ -500,21 +494,7 @@ export async function translationWorkflow({
         { kind: 'saveSubtitles', path: target },
         { kind: 'saveSubtitles', path: recovered },
       ]);
-      await until('recover target with missing reference', () =>
-        browser.execute((path) => {
-          const row = [...document.querySelectorAll('.recovery-row')].find(
-            (r) => r.querySelector('span')?.title === path,
-          );
-          const button =
-            row &&
-            [
-              ...row.querySelectorAll('button:not(dialog:not([open]) button)'),
-            ].find((b) => b.textContent.trim() === 'Recover' && !b.disabled);
-          if (!button) return false;
-          button.click();
-          return true;
-        }, target),
-      );
+      await recoverDocument(browser, until, target);
       const restored = await documentIs(
         'captured translation recovered',
         (d) =>
