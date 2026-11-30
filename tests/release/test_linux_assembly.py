@@ -75,6 +75,45 @@ class RuntimeProviders(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "linux", "Requires Linux ELF and Debian package tools")
 class LinuxAssembly(unittest.TestCase):
+    def test_reinstall_checks_command_permissions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home, distribution = root / "home", root / "package"
+            home.mkdir()
+            for command in ("bin/vsf", "bin/visualsubforge"):
+                path = distribution / command
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_text("#!/bin/sh\nexit 0\n")
+                path.chmod(0o755)
+            for file in ("share/doc/visualsubforge/native-runtime.json",
+                         "share/applications/visualsubforge.desktop",
+                         "share/icons/hicolor/512x512/apps/visualsubforge.png"):
+                path = distribution / file
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            for script in ("install.sh", "uninstall.sh"):
+                shutil.copy2(ROOT / "scripts/linux-portable" / script, distribution / script)
+            members = sorted(p for p in distribution.rglob("*") if p.is_file())
+            (distribution / "FILES.sha256").write_text("".join(
+                f"{PACKAGER.digest(p)}  {p.relative_to(distribution)}\n" for p in members))
+            def install():
+                return subprocess.run([distribution / "install.sh"], env={**os.environ, "HOME": str(home)},
+                                      capture_output=True, text=True)
+            self.assertEqual(install().returncode, 0)
+            self.assertEqual(install().returncode, 0)
+            public_cli = home / ".local/bin/vsf"
+            subprocess.run([public_cli], check=True)
+            public_cli.resolve().chmod(0o644)
+            result = install()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("bin/vsf", result.stderr)
+            public_cli.resolve().chmod(0o755)
+            subprocess.run([public_cli], check=True)
+            (distribution / "bin/vsf").chmod(0o644)
+            result = install()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("bin/vsf", result.stderr)
+
     def test_private_library_survives_sdk_removal_and_inputs_stay_unchanged(self):
         with tempfile.TemporaryDirectory(prefix="vsf ELF assembly ") as directory:
             root = Path(directory)

@@ -120,6 +120,11 @@ In that shell, enter the repository and run `make build PYTHON=python` or
 MSYS `link` utility cannot be selected accidentally. FFmpeg/mpv use CLANG64;
 Rust uses MSVC and an import library generated from the exact mpv DLL being bundled.
 
+The Linux portable installer checks executable permissions as well as content
+hashes on installation and reinstallation. If an extracted or installed command
+lost execute permission, the installer reports its path. Restore its permissions
+from the original archive and rerun the installer.
+
 ## Rebuilds and diagnostics
 
 Run the same Make command after editing. Rust rebuilds incrementally. Successful

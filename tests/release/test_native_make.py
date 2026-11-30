@@ -36,6 +36,13 @@ class NativeMakeTests(unittest.TestCase):
         path.chmod(0o755)
         return {**os.environ, 'PATH': str(self.root) + os.pathsep + os.environ['PATH']}
 
+    def test_stage_and_publish_keep_literal_output_names(self):
+        for script in ('native-stage.sh', 'native-publish.sh'):
+            with self.subTest(script=script):
+                self.output = self.root / f'{script} & path'
+                self.run_script(script, 'mkdir', '-p', '{output}/nested')
+                self.assertTrue((self.output / 'nested').is_dir())
+
     def test_stage_failed_attempt_is_preserved_and_retry_completes(self):
         result = self.run_script('native-stage.sh', 'bash', '-c',
                                  'mkdir "$1"; echo broken > "$1/log"; exit 7', '_',

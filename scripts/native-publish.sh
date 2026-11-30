@@ -20,6 +20,8 @@ require_owned_backups() {
 
 if [[ -e "$backups" || -L "$backups" ]]; then require_owned_backups; fi
 mkdir -p "$parent"
+# Treat replacement paths literally on Bash 5.2+. Earlier Bash does this by default.
+shopt -u patsub_replacement 2>/dev/null || true
 command=()
 for argument in "$@"; do command+=("${argument//\{output\}/$pending}"); done
 "${command[@]}"
