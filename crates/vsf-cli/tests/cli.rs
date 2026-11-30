@@ -427,3 +427,32 @@ fn ctrl_c_and_timeout_reap_the_active_tool_and_publish_nothing() {
         );
     }
 }
+
+#[test]
+fn compare_distinguishes_oversized_inputs_from_missing_files() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(
+        temp.path().join("valid.srt"),
+        "1\n00:00:00,000 --> 00:00:01,000\nHi\n",
+    )
+    .unwrap();
+    fs::File::create(temp.path().join("large.srt"))
+        .unwrap()
+        .set_len(vsf_application::srt_limits::MAX_BYTES as u64 + 1)
+        .unwrap();
+    let statuses = [
+        ("large.srt", "valid.srt"),
+        ("valid.srt", "large.srt"),
+        ("valid.srt", "missing.srt"),
+    ]
+    .map(|(a, b)| {
+        Command::new(env!("CARGO_BIN_EXE_vsf"))
+            .current_dir(temp.path())
+            .args(["compare", a, b])
+            .output()
+            .unwrap()
+            .status
+            .code()
+    });
+    assert_eq!(statuses, [Some(2), Some(2), Some(5)]);
+}

@@ -25,7 +25,7 @@ pub fn run(args: Compare, cancel: &Cancellation) -> Result<u8, (u8, String)> {
         return Err((2, "Choose distinct package and HTML output names".into()));
     }
     let read = |p: &std::path::Path| {
-        let bytes = subtitle_file::read(p).map_err(|e| (5, e))?;
+        let bytes = super::read_subtitle_input(p)?;
         let parsed = subtitle_file::parse_document(&bytes, p.extension().and_then(|s| s.to_str()))
             .map_err(|e| (2, e))?;
         Ok::<_, (u8, String)>((parsed, bytes))
