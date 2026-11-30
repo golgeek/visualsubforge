@@ -120,12 +120,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         for size in [245, 246, 255] {
             let name = "a".repeat(size - 4) + ".srt";
-            let path = dir.path().join(&name);
+            let path = crate::new_output::resolve(&dir.path().join(&name)).unwrap();
             let lease = acquire(&path).unwrap();
             crate::atomic_file::write(&path, b"old").unwrap();
             assert!(acquire(&path).is_err());
             crate::atomic_file::write(&path, b"new").unwrap();
-            let upper = dir.path().join(name.to_uppercase());
+            assert_eq!(fs::read(&path).unwrap(), b"new");
+            let upper = path.with_file_name(name.to_uppercase());
             if upper.exists() {
                 assert!(acquire(&upper).is_err());
             }
