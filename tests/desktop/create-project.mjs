@@ -38,4 +38,5 @@ export async function chooseProjectReference(browser, choice) {
   const button = await dialog.$('button=' + choice);
   await button.waitForDisplayed();
   await button.click();
+  await dialog.waitForDisplayed({ reverse: true });
 }

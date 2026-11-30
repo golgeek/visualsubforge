@@ -80,3 +80,16 @@ export async function makeVideos(root, stem, segments) {
   );
   return { small, large };
 }
+
+// An automatic cue preview can still be using the worker after Undo. Keep the
+// original session and revision so a stale request still fails immediately.
+export function startTimingProposal(invoke, until, request) {
+  return until('timing proposal worker admission', async () => {
+    try {
+      return await invoke('timing_fix_start', request);
+    } catch (error) {
+      if (error.cause?.kind === 'workerBusy') return false;
+      throw error;
+    }
+  });
+}

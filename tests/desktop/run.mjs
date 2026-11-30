@@ -287,21 +287,38 @@ async function launch(choices, dataRoot = root) {
   await record({ step: 'launch', pid: app.pid, port, mockedIpc: false });
 }
 async function invoke(command, args = {}) {
-  const result = await browser.execute(
-    async (name, input) => {
-      try {
-        return {
-          ok: true,
-          value: await window.__TAURI__.core.invoke(name, input),
-        };
-      } catch (error) {
-        return { ok: false, error: String(error) };
-      }
-    },
-    command,
-    args,
-  );
-  assert.equal(result.ok, true, result.error);
+  const result = await browser
+    .execute(
+      async (name, input) => {
+        try {
+          return {
+            ok: true,
+            value: await window.__TAURI__.core.invoke(name, input),
+          };
+        } catch (reason) {
+          // WebDriver reserves a top-level "error" field for protocol failures.
+          return { ok: false, reason };
+        }
+      },
+      command,
+      args,
+    )
+    .catch((error) => {
+      console.error(`WebDriver failed during ${command}`, {
+        name: error.name,
+        message: error.message,
+        json: JSON.stringify(error),
+        responseBody: error.response?.body ?? error.body ?? error.cause?.body,
+      });
+      throw error;
+    });
+  if (!result.ok) {
+    const reason = result.reason;
+    throw new Error(
+      `${command}: ${reason?.message ?? JSON.stringify(reason)}`,
+      { cause: reason },
+    );
+  }
   return result.value;
 }
 async function status() {
