@@ -56,9 +56,8 @@ Completed Standard scans use analysis version 5 and Reduced scans use version 6.
 Visual results from versions 1–4 load with their original detail level and remain
 available to the timeline, quality checks and timing repair. Scene status shows
 **Older scan** and offers **Rescan**. Opening the project preserves its bytes.
-An explicit project Save writes the last completed result. Automatic view saving
-on quit retains the previously saved scene result for matching media. An unknown
-analysis version requests a rescan.
+An explicit project Save writes the last completed result. An unknown analysis
+version requests a rescan.
 
 The candidate pass uses half the available logical CPUs for verification workers.
 The full pass uses one third for software decoder threads and one filter thread.

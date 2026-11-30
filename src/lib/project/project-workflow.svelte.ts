@@ -526,9 +526,6 @@ export class ProjectWorkflow {
     if (!path) return false;
     const request = {
       ...this.workspaceInput(session),
-      // Quiet quit writes view state. Explicit Save and Save As can publish
-      // the current completed scan, including a Save chosen during quit.
-      keepSavedScenes: purpose !== 'save' && !saveSubtitles && !as,
       path,
       token: this.token,
     };

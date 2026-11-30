@@ -586,9 +586,7 @@ Workers take seven-picture windows from that cursor and return scores through
 a bounded channel. The coordinator stages accepted times and may publish Quick
 previews while verification continues under the whole-job deadline. The job
 accepts the union with the detail pass only after the identity, session and
-generation checks succeed. Explicit project saves capture that result. Automatic
-quit saves read the matching saved cache from the project attachment instead.
-[Visual scan completion](docs/scene-quality.md#visual-scan-completion)
+generation checks succeed. [Visual scan completion](docs/scene-quality.md#visual-scan-completion)
 
 During a rescan the scene job retains the completed cuts and their provenance for the current media session. Stop or an analysis failure on matching media restores those cuts under the job mutex. An unreadable or changed media identity clears the timeline and makes scene coverage unavailable. Only project save can still read the completed cache, after verifying the media identity. Late worker updates still require the current generation and session.
 

@@ -611,8 +611,6 @@ pub enum SaveOutcome {
 #[serde(rename_all = "camelCase")]
 pub struct SaveRequest {
     #[serde(default)]
-    keep_saved_scenes: bool,
-    #[serde(default)]
     update_subtitle_reference: bool,
     path: String,
     #[serde(default, with = "crate::ipc_number::optional")]
@@ -655,19 +653,9 @@ fn save(app: &tauri::AppHandle, request: SaveRequest) -> Result<SaveOutcome> {
         .map(Path::canonicalize)
         .transpose()
         .map_err(|e| e.to_string())?;
-    let saved_scene_token = if request.keep_saved_scenes {
-        Some(
-            request
-                .token
-                .ok_or("Keeping saved scenes requires an attached project")?,
-        )
-    } else {
-        None
-    };
     with_workspace(
         app,
         request.workspace,
-        saved_scene_token,
         &destination,
         subtitle.as_deref(),
         |project| {
@@ -685,7 +673,6 @@ fn save(app: &tauri::AppHandle, request: SaveRequest) -> Result<SaveOutcome> {
 fn with_workspace<T>(
     app: &tauri::AppHandle,
     request: WorkspaceInput,
-    saved_scene_token: Option<u64>,
     destination: &Path,
     subtitle: Option<&Path>,
     publish: impl FnOnce(Project) -> Result<T>,
@@ -701,11 +688,9 @@ fn with_workspace<T>(
     let identity = media.as_deref().map(identify).transpose()?;
     let scenes = identity
         .as_ref()
-        .map(|identity| match saved_scene_token {
-            Some(token) => app.state::<Projects>().saved_scenes(token, identity),
-            None => app
-                .state::<crate::scenes::Scenes>()
-                .saved(request.session, identity),
+        .map(|identity| {
+            app.state::<crate::scenes::Scenes>()
+                .saved(request.session, identity)
         })
         .transpose()?
         .flatten();

@@ -70,26 +70,6 @@ impl Store {
     }
 }
 impl Projects {
-    // Quiet quit saves playback and layout. Keep the last explicitly saved
-    // scene result only while its media still matches. Publication rechecks
-    // the same attachment token before writing.
-    pub(super) fn saved_scenes(
-        &self,
-        token: u64,
-        identity: &MediaIdentity,
-    ) -> Result<Option<crate::scenes::Saved>> {
-        let store = self.state.lock().map_err(|_| "Project state unavailable")?;
-        let active = store
-            .active
-            .as_ref()
-            .filter(|saved| saved.token == token)
-            .ok_or("Project attachment changed before saving its view")?;
-        Ok(active
-            .saved_media
-            .as_ref()
-            .filter(|media| media.identity == *identity)
-            .and_then(|media| media.scenes.clone()))
-    }
     pub(super) fn subtitle_reference(
         &self,
         token: u64,
