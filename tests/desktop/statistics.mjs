@@ -117,6 +117,14 @@ export async function statisticsWorkflow({
         .getAttribute('aria-busy')
         .then((busy) => busy === 'false'),
     );
+  async function savePreferences(baseline, draft) {
+    const { preferences } = await invoke('preferences_save', {
+      baseline,
+      draft,
+      epoch: (await invoke('quality_settings')).current.epoch,
+    });
+    return preferences;
+  }
   async function report(selection = { range: null, excluded: [] }) {
     const doc = await status(),
       state = await media();
@@ -164,6 +172,12 @@ export async function statisticsWorkflow({
     path: profilePath,
     profile: context.profile,
   });
+  // vsf stats reads the profile with an empty lexicon.
+  const saved = await invoke('preferences_get');
+  const paritySettings = await savePreferences(saved, {
+    ...saved,
+    personalWords: { englishUs: [], french: [] },
+  });
   const parity = [];
   for (const selection of [
     { range: null, excluded: [] },
@@ -185,6 +199,7 @@ export async function statisticsWorkflow({
     assert.deepEqual(await status(), before);
     parity.push({ selection, desktop, cli: command });
   }
+  await savePreferences(paritySettings, saved);
   await writeFile(
     join(evidence, 'statistics-cli-parity.json'),
     JSON.stringify(parity, null, 2),
@@ -271,13 +286,10 @@ export async function statisticsWorkflow({
     source,
   );
   const old = await report();
-  const current = (await invoke('quality_settings')).current;
   const preferences = await invoke('preferences_get');
-  await invoke('preferences_save', {
-    baseline: preferences,
-    draft: preferences,
-    epoch: current.epoch,
-  });
+  const edited = structuredClone(preferences);
+  edited.quality.rules.empty = !preferences.quality.rules.empty;
+  const changedSettings = await savePreferences(preferences, edited);
   const stale = await invoke('statistics_view', {
     id: old.id,
     offset: 0,
@@ -285,6 +297,7 @@ export async function statisticsWorkflow({
   });
   assert.equal(stale.phase, 'stale');
   assert.equal(stale.summary, null);
+  await savePreferences(changedSettings, preferences);
   assert.deepEqual(await status(), before);
   await record({
     step: 'real read-only statistics, full/range/all-excluded CLI parity, rejected draft retention and commit-before-selection, exact source/history preservation, invalid scope and profile invalidation',
