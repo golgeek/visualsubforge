@@ -555,13 +555,15 @@ export type ProjectReferenceOverride = NonNullable<
 >;
 export type ProjectReferenceIssue = NonNullable<
   OpenedProject['referenceIssue']
-> & { reviewOriginal?: boolean };
+> & { reviewOriginal?: boolean; media?: boolean };
+export type ProjectMediaChoice = Parameters<typeof commands.projectOpen>[3];
 export function openProject(
   path: string,
   reference: ProjectReferenceOverride | null = null,
   review: Parameters<typeof commands.projectOpen>[2] = null,
+  media: ProjectMediaChoice = null,
 ): Promise<OpenedProject> {
-  return commands.projectOpen(path, reference, review);
+  return commands.projectOpen(path, reference, review, media);
 }
 export function attachProject(
   token: number,

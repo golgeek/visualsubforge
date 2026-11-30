@@ -23,3 +23,12 @@ writes the displayed subtitle reference. **Cancel** leaves the project file as
 saved. During quit, **Quit without updating the project** exits with the previous
 reference. Choosing **Discard changes** at the unsaved-work prompt also leaves
 the saved relationship intact.
+
+When the saved video is missing or changed, choose **Choose Media…** to inspect a
+replacement, **Use This Media** to confirm the displayed file, or **Open Without
+Media** to restore the rest of the project. Matching size and sampled bytes only
+suggest a candidate. A changed timestamp or sampled identity invalidates the
+saved cuts. Run a new visual scan to replace them. Relinking takes effect in the
+workspace immediately. Save Project writes the new reference to disk.
+
+An attached project keeps its last saved video path, identity, playback position and scene cuts while the video is offline. This applies when you choose **Open Without Media** and when the decoder cannot reopen the project's video. You can save the project with the video offline. Its saved cuts become available again only when the matching media is restored. Saving with media loaded records the current video, position and cuts. To use a different video, confirm a relink or open it outside the project. Quitting immediately after **Open Without Media** leaves the project file untouched.

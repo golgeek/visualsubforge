@@ -24,6 +24,7 @@ import type { ReviewSession } from '../review/review-session.svelte';
 import type { CueMenu } from '../cues/cue-menu.svelte';
 import type { CueClipboard } from '../cues/cue-clipboard-session';
 interface Owners {
+  projectAttached: () => boolean;
   clipboard: CueClipboard;
   preferences: WorkspacePreferences;
   layout: WorkspaceLayout;
@@ -96,6 +97,7 @@ export class WorkspaceCommands {
       document: doc.loaded,
       media: status.loaded,
       available: status.available,
+      projectAttached: this.owners.projectAttached(),
       cue: !!subtitles.cue,
       cues: !!doc.cues.length,
       draft: subtitles.dirty,

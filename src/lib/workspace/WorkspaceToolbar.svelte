@@ -89,7 +89,7 @@
     <button
       disabled={workspace.busy ||
         !workspace.ready ||
-        (!status.loaded && !doc.loaded)}
+        (!projects.path && !status.loaded && !doc.loaded)}
       title={projects.path ??
         'Save subtitle references, media, scene results and workspace options'}
       onclick={() => void workspace.run('saveProject')}>Save Project</button

@@ -16,7 +16,7 @@
     >;
     projectExitDecision: WorkspaceDecision<ProjectExitChoice, string>;
     projectReferenceDecision: WorkspaceDecision<
-      'cancel' | 'choose' | 'reload',
+      'cancel' | 'choose' | 'reload' | 'skip',
       ProjectReferenceIssue
     >;
     confirmation: HTMLDialogElement | undefined;

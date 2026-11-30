@@ -282,7 +282,7 @@
   );
   const projectReferenceDecision = disposeWithComponent(
     new WorkspaceDecision<
-      'cancel' | 'choose' | 'reload',
+      'cancel' | 'choose' | 'reload' | 'skip',
       ProjectReferenceIssue
     >('cancel', workspace, decisionEffects(media, videoOccluded)),
   );
@@ -759,7 +759,11 @@
           media.status.available &&
           (!media.status.loaded || (!projects.path && media.path !== path))
         )
-          await openMediaPath(mediaActions, path, !!projects.path);
+          await openMediaPath(
+            mediaActions,
+            path,
+            await projects.keepForExtractionMedia(path),
+          );
       },
       (path) =>
         projects.replaceSubtitle('extract', null, path, async () => true),
@@ -999,6 +1003,7 @@
   };
 
   const commands: WorkspaceCommands = new WorkspaceCommands({
+    projectAttached: () => !!projects.path,
     clipboard,
     review,
     preferences,

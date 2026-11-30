@@ -84,6 +84,7 @@ export interface ActionContext {
   ready: boolean;
   busy: boolean;
   document: boolean;
+  projectAttached?: boolean;
   media: boolean;
   available: boolean;
   cue: boolean;
@@ -119,7 +120,9 @@ export function unavailable(id: ActionId, state: ActionContext): string | null {
       return state.available ? null : 'Video playback is unavailable';
     case 'saveProject':
     case 'saveProjectAs':
-      return state.document || state.media ? null : 'Open subtitles or media';
+      return state.projectAttached || state.document || state.media
+        ? null
+        : 'Open subtitles or media';
     case 'closeMedia':
     case 'play':
     case 'replay':

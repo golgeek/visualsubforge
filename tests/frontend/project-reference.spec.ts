@@ -132,3 +132,68 @@ test('Discard on quit after subtitle Save As preserves the project reference', a
     '/other.srt',
   );
 });
+
+test('quitting after Open Without Media leaves the saved project untouched', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/projects/?referenceTrial=skipQuit');
+  await page.getByRole('button', { name: 'Open Without Media' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-exited', 'yes');
+  await expect(page.locator('body')).not.toHaveAttribute(
+    'data-saved-subtitle',
+    /.*/,
+  );
+});
+
+test('an offline media-only project still accepts Save Project', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/projects/?referenceTrial=skipSaveOnly');
+  await page.getByRole('button', { name: 'Open Without Media' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-saved-subtitle', '');
+});
+
+for (const [route, choice, detached, media] of [
+  ['skipExtractOther', 'Open without project', 'yes', '/other.mkv'],
+  ['skipExtractOwn', 'Use in project', 'no', '/clip.mkv'],
+  ['extractEmpty', 'Use in project', 'no', '/other.mkv'],
+] as const) {
+  test(`extraction with offline video selects the attachment before acceptance: ${route}`, async ({
+    page,
+  }) => {
+    await page.goto(`/tests/frontend/projects/?referenceTrial=${route}`);
+    if (route.startsWith('skip')) {
+      await page.getByRole('button', { name: 'Open Without Media' }).click();
+    }
+    const dialog = page.getByRole('dialog', { name: 'Project subtitles' });
+    if (detached === 'yes')
+      await expect(
+        dialog.getByRole('button', { name: 'Use in project' }),
+      ).toHaveCount(0);
+    await dialog.getByRole('button', { name: choice, exact: true }).click();
+    const state = page.locator('body');
+    await expect(state).toHaveAttribute(
+      'data-detached-at-acceptance',
+      detached,
+    );
+    await expect(state).toHaveAttribute('data-open-media', media);
+    if (detached === 'no')
+      await expect(state).not.toHaveAttribute('data-detached', 'yes');
+  });
+}
+
+test('a decoder refusal reopening project media saves the attached offline workspace', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/projects/?referenceTrial=recentRefused');
+  await page.getByRole('button', { name: 'Use in project' }).click();
+  await page.getByRole('button', { name: 'Update project' }).click();
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-offline-save',
+    '[41,null,0]',
+  );
+  await expect(page.locator('body')).not.toHaveAttribute(
+    'data-detached',
+    'yes',
+  );
+});

@@ -5,6 +5,7 @@ import type { updateMenu } from '../../../src/lib/client';
 import { defaultPreferences } from '../../../src/lib/client';
 import type {
   LegacyImportReview,
+  ProjectMediaChoice,
   ProjectReferenceIssue,
   ProjectReferenceOverride,
   TranslationAction,
@@ -44,6 +45,8 @@ let statusPolls = 0;
 let holdSceneCompletion = false;
 let mediaOpening = false;
 let referenceIssue: ProjectReferenceIssue | null = null;
+let testMediaRelink = referenceTrial?.startsWith('skip') ?? false;
+const mediaRequests: ProjectMediaChoice[] = [];
 const referenceRequests: (ProjectReferenceOverride | null)[] = [];
 const referenceSummary = {
   epoch: 1,
@@ -139,7 +142,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         kind?: string;
         reference?: ProjectReferenceOverride | null;
         subtitle?: string | null;
-        media?: string | null;
+        media?: string | ProjectMediaChoice;
       },
     ) {
       calls.push(command);
@@ -155,7 +158,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 kind: 'subtitles',
                 path: '/other.srt',
                 mediaPath:
-                  referenceTrial === 'recentOwn' ? '/clip.mkv' : '/other.mkv',
+                  referenceTrial === 'recentOther' ? '/other.mkv' : '/clip.mkv',
                 subtitlePath: '/other.srt',
                 usedAtMs: 1000,
                 summary: null,
@@ -196,6 +199,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (kind === 'accept') {
             doc = { ...doc, path: null, dirty: true, requiresSaveAs: true };
             document.body.dataset.acceptedExtraction = 'yes';
+            document.body.dataset.detachedAtAcceptance =
+              document.body.dataset.detached ?? 'no';
           }
           return {
             id: 1,
@@ -216,6 +221,34 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'project_open':
           openedPath = args.path;
           if (failOpen) throw new Error('Project media has changed');
+          if (testMediaRelink) {
+            const choice = typeof args.media === 'object' ? args.media : null;
+            mediaRequests.push(choice ?? null);
+            if (!choice || choice.kind === 'inspect') {
+              return {
+                ...structuredClone(project),
+                token: 0,
+                mediaIssue: {
+                  path: choice?.path ?? '/missing.mkv',
+                  message: choice ? 'Possible match' : 'Media unavailable',
+                  identity: choice ? project.mediaIdentity : null,
+                },
+              };
+            }
+          }
+          if (
+            testMediaRelink &&
+            typeof args.media === 'object' &&
+            args.media?.kind === 'skip'
+          )
+            return {
+              ...structuredClone(project),
+              token: 41,
+              mediaPath: null,
+              mediaIdentity: null,
+              positionSeconds: 0,
+              scenes: null,
+            };
           referenceRequests.push(args.reference ?? null);
           if (
             referenceIssue &&
@@ -268,6 +301,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           savedSubtitle = args.request!.subtitlePath as string | null;
           document.body.dataset.savedSubtitle = savedSubtitle ?? '';
           saves.push(args.request!);
+          if (referenceTrial === 'recentRefused') {
+            document.body.dataset.offlineSave = JSON.stringify([
+              args.request!.token,
+              args.request!.mediaPath,
+              args.request!.positionSeconds,
+            ]);
+          }
           if (doc.translation) doc.translation.dirty = false;
           return {
             kind: 'saved',
@@ -416,6 +456,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           if (action.kind === 'open') {
             document.body.dataset.openMedia = action.path;
+            if (
+              referenceTrial === 'recentRefused' &&
+              calls.includes('project_attach')
+            ) {
+              mediaOpening = false;
+              media = {
+                ...emptyStatus,
+                available: true,
+                surfaceAboveWebview: true,
+                session: media.session + 1,
+              };
+              return {
+                ...media,
+                openFailure: 'cleared',
+                error: 'Decoder refused project video',
+              };
+            }
             loadingPolls = 0;
             mediaOpening = true;
             media = {
@@ -571,8 +628,12 @@ async function run() {
     await restoreProject();
   }
   try {
-    if (referenceTrial?.startsWith('recent')) project.subtitlePath = null;
-    if (referenceTrial === 'closeOnly') {
+    if (
+      referenceTrial?.startsWith('recent') ||
+      referenceTrial === 'skipSaveOnly'
+    )
+      project.subtitlePath = null;
+    if (referenceTrial === 'closeOnly' || referenceTrial === 'extractEmpty') {
       project.mediaPath = null;
       project.mediaIdentity = null;
       project.scenes = null;
@@ -583,6 +644,7 @@ async function run() {
     if (referenceTrial) {
       chosenPath = '/other.srt';
       switch (referenceTrial) {
+        case 'recentRefused':
         case 'recentOwn':
         case 'recentOther': {
           // The attached media-only project's playback ended. Start now shows Recent.
@@ -591,6 +653,14 @@ async function run() {
             () => !!host.querySelector('.recent .open:not(:disabled)'),
           );
           host.querySelector<HTMLButtonElement>('.recent .open')!.click();
+          if (referenceTrial === 'recentRefused') {
+            await until(
+              () =>
+                !!host.textContent?.includes('Decoder refused project video') &&
+                workspaceReady(),
+            );
+            menuAction('saveProject');
+          }
           break;
         }
         case 'dropOwn':
@@ -618,10 +688,14 @@ async function run() {
           );
           button('Recover');
           break;
+        case 'skipExtractOther':
+        case 'skipExtractOwn':
+        case 'extractEmpty':
         case 'extractOwn':
         case 'extractOther':
-          chosenPath =
-            referenceTrial === 'extractOwn' ? '/clip.mkv' : '/other.mkv';
+          chosenPath = referenceTrial.endsWith('Own')
+            ? '/clip.mkv'
+            : '/other.mkv';
           menuAction('extractSubtitles');
           await until(
             () =>
@@ -635,6 +709,14 @@ async function run() {
           break;
         case 'compareFiles':
           menuAction('compareFiles');
+          break;
+        case 'skipSaveOnly':
+          menuAction('saveProject');
+          await until(() => calls.includes('project_save'));
+          break;
+        case 'skipQuit':
+          menuAction('quit');
+          await until(() => calls.includes('finish_exit'));
           break;
         case 'discardQuit':
         case 'save':
@@ -1173,6 +1255,51 @@ async function run() {
     button('Cancel');
     await until(workspaceReady);
     referenceIssue = null;
+
+    testMediaRelink = true;
+    menuAction('openProject');
+    await until(() => !!referenceDialog());
+    assert(
+      !referenceDialog()!.textContent?.includes('Use This Media'),
+      'Missing media requires a candidate',
+    );
+    chosenPath = '/relocated.mkv';
+    button('Choose Media…');
+    await until(
+      () => !!referenceDialog()?.textContent?.includes('Use This Media'),
+    );
+    assert(
+      mediaRequests.at(-1)?.kind === 'inspect' &&
+        media.session === beforeReferenceSession,
+      'Choosing a file only inspects it',
+    );
+    button('Use This Media');
+    const dirtyDialog = () =>
+      !!host.querySelector(
+        'dialog[aria-label="Unsaved subtitle changes"][open]',
+      );
+    await until(dirtyDialog);
+    const confirmed = mediaRequests.at(-1);
+    assert(
+      confirmed?.kind === 'confirm' &&
+        confirmed.path === chosenPath &&
+        confirmed.identity.modified === project.mediaIdentity?.modified,
+      'Confirmation carries the displayed media version',
+    );
+    button('Cancel');
+    await until(workspaceReady);
+    menuAction('openProject');
+    await until(() => !!referenceDialog());
+    button('Open Without Media');
+    await until(dirtyDialog);
+    assert(
+      mediaRequests.at(-1)?.kind === 'skip' &&
+        media.session === beforeReferenceSession,
+      'Skipping missing media proceeds with normal project protection',
+    );
+    button('Cancel');
+    await until(workspaceReady);
+    testMediaRelink = false;
 
     attachReference = true;
     referenceSummary.dirty = true;

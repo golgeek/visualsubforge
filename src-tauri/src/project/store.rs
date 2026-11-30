@@ -20,6 +20,7 @@ struct Store {
     pending: Option<Baseline>,
 }
 struct Baseline {
+    saved_media: Option<SavedMedia>,
     token: u64,
     path: PathBuf,
     bytes: Vec<u8>,
@@ -38,6 +39,8 @@ pub struct Attachment {
 }
 #[derive(Serialize, specta::Type)]
 pub struct Opened {
+    #[serde(rename = "mediaIssue", skip_serializing_if = "Option::is_none")]
+    media_issue: Option<MediaIssue>,
     #[serde(flatten)]
     project: Project,
     #[serde(rename = "referenceIssue", skip_serializing_if = "Option::is_none")]
@@ -79,14 +82,28 @@ impl Projects {
             .as_ref()
             .filter(|saved| saved.token == token)
             .ok_or("Project attachment changed; retry from the current workspace")?;
+        let referenced_media = saved.saved_media.as_ref().and_then(|reference| {
+            saved
+                .path
+                .parent()
+                .map(|base| absolute(base, &reference.path))
+        });
+        // The command canonicalizes the candidate. Resolve aliases in the saved
+        // path only for a media comparison; a missing video still has a reference.
+        let different_media = media.is_some_and(|candidate| {
+            referenced_media.as_ref().is_none_or(|reference| {
+                reference != candidate
+                    && reference.canonicalize().ok().as_deref() != Some(candidate)
+            })
+        });
         Ok(SubtitleReference {
             from: saved
                 .subtitle_path
                 .as_deref()
                 .map(|p| p.to_string_lossy().into_owned()),
             changed: saved.subtitle_path.as_deref() != subtitle,
-            has_media: saved.media_path.is_some(),
-            different_media: media.is_some() && saved.media_path.as_deref() != media,
+            has_media: referenced_media.is_some(),
+            different_media,
         })
     }
     pub(crate) fn recent_paths(
@@ -118,6 +135,7 @@ impl Projects {
             path,
             overrides,
             &crate::document::review::ProjectOverride::default(),
+            None,
         )
     }
     pub fn open_review_with(
@@ -125,6 +143,7 @@ impl Projects {
         path: &Path,
         overrides: &ReferenceOverride,
         review_override: &crate::document::review::ProjectOverride,
+        media_choice: Option<&MediaChoice>,
     ) -> Result<Opened> {
         let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
         let path = path
@@ -132,16 +151,19 @@ impl Projects {
             .map_err(|e| format!("Cannot open project: {e}"))?;
         let bytes = read_bytes(&path)?;
         let Resolved {
+            saved_media,
             project,
             translation,
             review,
             reference_issue,
             review_issue,
-        } = resolve(&path, &bytes, overrides, review_override)?;
-        if reference_issue.is_some() || review_issue.is_some() {
+            media_issue,
+        } = resolve(&path, &bytes, overrides, review_override, media_choice)?;
+        if reference_issue.is_some() || review_issue.is_some() || media_issue.is_some() {
             return Ok(Opened {
                 project,
                 token: 0,
+                media_issue,
                 reference_issue,
                 review_issue,
             });
@@ -157,6 +179,7 @@ impl Projects {
             }
         };
         store.pending = Some(Baseline {
+            saved_media,
             token,
             path,
             bytes,
@@ -169,6 +192,7 @@ impl Projects {
         Ok(Opened {
             project,
             token,
+            media_issue: None,
             reference_issue: None,
             review_issue: None,
         })
@@ -271,7 +295,15 @@ impl Projects {
         } else {
             destination(path)?
         };
-        let bytes = serialize(&path, project)?;
+        let offline = active
+            .filter(|_| project.media_path.is_none())
+            .and_then(|saved| Some((saved.path.parent()?, saved.saved_media.as_ref()?)));
+        let mut persisted = std::borrow::Cow::Borrowed(project);
+        if let Some((old_base, media)) = offline {
+            let base = path.parent().ok_or("Project path has no parent")?;
+            media.apply(persisted.to_mut(), old_base, base);
+        }
+        let bytes = serialize_for_save(&path, &persisted, offline.is_some())?;
         let _lease = crate::save_lease::acquire(&path)?;
         if let Some(saved) = active.filter(|saved| saved.path == path)
             && read_bytes(&path).ok().as_ref() != Some(&saved.bytes)
@@ -297,6 +329,7 @@ impl Projects {
             prepared.commit()?;
         }
         let saved = Baseline {
+            saved_media: SavedMedia::from_project(&persisted),
             token,
             path: path.clone(),
             bytes,
@@ -326,6 +359,7 @@ pub(super) fn ipc_sample(
     reference_issue: Option<ReferenceIssue>,
 ) -> serde_json::Value {
     serde_json::to_value(Opened {
+        media_issue: None,
         project,
         reference_issue,
         review_issue: None,
