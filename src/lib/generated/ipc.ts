@@ -3517,6 +3517,7 @@ export type visualsubforge_scenes_SceneView_Deserialize = {
   phase: media_analysis_scenes_Phase | null;
   progress: number;
   partial: boolean;
+  olderScan: boolean;
   note: string | null;
 };
 
@@ -3534,6 +3535,7 @@ export type visualsubforge_scenes_SceneView_Serialize = {
   phase: media_analysis_scenes_Phase | null;
   progress: number;
   partial: boolean;
+  olderScan: boolean;
   note: string | null;
 };
 

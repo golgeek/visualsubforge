@@ -24,7 +24,9 @@ Waveform zoom retains following, panning suspends it temporarily, and cue select
 centers the range with optional zoom. Unselected cue edges share timing gestures.
 During playback the waveform reuses its cue layer and redraws the playhead at
 most once per animation frame. The scene scan uses separate worker limits to
-publish early cuts sooner and leave CPU time for playback during full decoding.
+publish provisional cuts and leave CPU time for playback during full decoding.
+Completed cuts include every verified H.264 candidate at either detail level,
+independently of the Quick preview deadline.
 See [waveform drawing](../ARCHITECTURE.md#timeline-visual-projections) and
 [scene detection](scene-quality.md).
 

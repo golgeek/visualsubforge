@@ -51,3 +51,30 @@ for rate in ["cfr", "vfr"]:
                     "-threads", "2", "-g", "250", "-keyint_min", "250",
                     "-sc_threshold", "40", "-fps_mode", "passthrough",
                     str(output / f"scene-intra-{rate}.mkv")], check=True)
+
+# One non-key I at 1 s. The 2 s return to gray is only visible at Standard.
+def encode_luma(name, width, height, pictures, gop=250):
+    with subprocess.Popen([
+        ffmpeg, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p",
+        "-s", f"{width}x{height}", "-r", "25", "-i", "-", "-c:v", "libx264",
+        "-crf", "12", "-threads", "2", "-x264-params",
+        f"keyint={gop}:min-keyint={gop}:scenecut=40", str(output / name),
+    ], stdin=subprocess.PIPE) as encoder:
+        chroma = bytes([128]) * (width * height // 2)
+        for luma, count in pictures:
+            frame = luma + chroma
+            for _ in range(count):
+                encoder.stdin.write(frame)
+        encoder.stdin.close()
+        if encoder.wait():
+            raise RuntimeError(f"Could not encode {name}")
+
+
+gray = bytes([128]) * (640 * 360)
+stripes = bytes([96, 96, 160, 160]) * (640 * 360 // 4)
+encode_luma("scene-stripes.mkv", 640, 360, [(gray, 25), (stripes, 25), (gray, 25)])
+
+# Short shots alternate every eight frames. Periodic IDRs bound seek distance.
+shades = [bytes([level]) * (64 * 64) for level in (16, 235)]
+encode_luma("scene-dense.mkv", 64, 64,
+            ((shades[i % 2], 8) for i in range(2401)), gop=160)

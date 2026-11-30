@@ -320,6 +320,7 @@ The later [experimental core patch](../native/libvlc-seek/README.md) passes the 
 ```sh
 python3 scripts/scene-fixtures.py
 cargo test --locked -p media-analysis --test scenes -- --ignored
+cargo test --locked -p media-analysis --lib scenes:: -- --ignored --test-threads=1
 ```
 
 FFmpeg generates black/white/black frames without external media, with a five-second

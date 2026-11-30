@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { countLabel } from '../ui/count-label';
   import { onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
@@ -228,7 +229,7 @@
       <p>
         {countLabel(view.scopeCount, 'cue')} in scope; {view.selectionCount} selected.
         Scene coverage:
-        {view.sceneCoverage}. Cursor: {view.cursorMs === null
+        {view.sceneCoverage}. <OlderSceneScan /> Cursor: {view.cursorMs === null
           ? 'unavailable'
           : formatTime(view.cursorMs)}.
       </p>

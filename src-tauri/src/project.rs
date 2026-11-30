@@ -833,7 +833,7 @@ fn write(path: &Path, project: &Project) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[cfg(unix)]
@@ -850,7 +850,7 @@ mod tests {
         assert_eq!(error, "Project must be a regular file");
     }
 
-    pub(super) fn fixture(root: &Path) -> Project {
+    pub(crate) fn fixture(root: &Path) -> Project {
         let media = root.join("clip.mkv");
         fs::write(&media, b"synthetic media identity").unwrap();
         Project {
@@ -988,6 +988,28 @@ mod tests {
             assert!(read(&path).is_err());
         }
     }
+    #[test]
+    fn opening_saved_scene_versions_preserves_the_project_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scene.vsfproject");
+        let mut project = fixture(dir.path());
+        for version in 1..=6 {
+            project.scenes = Some(
+                serde_json::from_value(serde_json::json!({
+                    "version": version, "mode": "visual", "cuts": [1.],
+                    "identity": project.media_identity,
+                }))
+                .unwrap(),
+            );
+            write(&path, &project).unwrap();
+            let bytes = fs::read(&path).unwrap();
+            let loaded = serde_json::to_value(read(&path).unwrap().scenes).unwrap();
+            assert_eq!(loaded["version"], version);
+            assert_eq!(loaded["cuts"], serde_json::json!([1.]));
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+        }
+    }
+
     #[test]
     fn project_roundtrip_resolves_relative_paths_and_preserves_options() {
         let dir = tempfile::tempdir().unwrap();

@@ -28,13 +28,43 @@ can miss cuts. A completed empty scan is different from unavailable data.
 
 Stopping a rescan or encountering a detector error on matching media restores the previous completed cuts for the same media session. The timeline, quality checks, timing repairs and project saves use that scan and its original detail level. The error remains visible after a failed rescan. If the file changes or its identity cannot be read, the timeline clears the cuts and quality checks and timing repairs report scenes as unavailable. A project can save the completed scan only if the media identity matches. A first scan can only show its partial results.
 
-The quick pass uses half the available logical CPUs for verification workers.
+## Visual scan completion
+
+Both detail levels decode every picture in the selected video stream. Standard
+scores at a width of up to 640 pixels. Reduced uses bilinear scaling to a height
+of up to 64 pixels. A detail score of 10 or more marks a cut. Fine image detail
+can disappear during scaling, so these two passes can return different cuts.
+
+Both levels also include every eligible H.264 candidate with a score of at least
+5 at width 320. The header pass requires a non-key I picture with an unambiguous
+slice type and presentation timestamp. In presentation order, three pictures on
+either side must fit the existing two-second seek window. Verification scores
+the candidate at its PTS with both immediate predecessors present. The scanner
+maps both passes to seconds from the container origin, sorts their union and
+deduplicates timestamps within one microsecond.
+
+A scan completes after the detail pass, the supported header pass and every
+required verification succeed on the same input and stream. Quick can show
+provisional marks for 30 seconds. The same workers finish verifying the remaining
+candidates after that deadline or after the 2,000-candidate preview limit.
+Each candidate is decoded for verification once. Other codecs and H.264 header
+layouts with ambiguous packet, slice or timing information use the detail pass
+alone. A failed child, read error, missing verification context, whole-job timeout,
+cancellation or media replacement leaves the new scan incomplete.
+
+Completed Standard scans use analysis version 5 and Reduced scans use version 6.
+Visual results from versions 1–4 load with their original detail level and remain
+available to the timeline, quality checks and timing repair. Scene status shows
+**Older scan** and offers **Rescan**. Opening the project preserves its bytes.
+An explicit project Save writes the last completed result. An unknown analysis
+version requests a rescan.
+
+The candidate pass uses half the available logical CPUs for verification workers.
 The full pass uses one third for software decoder threads and one filter thread.
 Both counts are rounded to the nearest integer and limited to 2–8.
 On macOS/Linux the scan increases FFmpeg niceness by 5 when `/usr/bin/nice`
 is available and uses normal priority otherwise. It uses below-normal priority on
-Windows. Scheduling does not alter the Standard/Reduced detector settings or
-their saved-project analysis versions (3/4).
+Windows.
 
 ## Reviewing shot changes
 

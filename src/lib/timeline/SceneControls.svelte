@@ -35,6 +35,8 @@
     autoScan?: boolean;
     detail?: SceneDetail;
     onstate?: (state: {
+      olderScan: boolean;
+      canRescan: boolean;
       qualityKey: string;
       running: boolean;
       pending: boolean;
@@ -163,6 +165,8 @@
   });
   $effect(() => {
     onstate({
+      olderScan: !!view?.olderScan,
+      canRescan: loaded && !disabled && !pending && !view?.running,
       qualityKey: `${generation}/${view?.running}/${view?.partial}/${view?.mode}/${view?.error}`,
       running: !!view?.running,
       pending,
@@ -173,7 +177,8 @@
   let wasRunning = false;
   $effect(() => {
     const running = !!view?.running;
-    if (wasRunning && !running && view?.mode === 'visual') onfinish(message);
+    if (wasRunning && !running && view?.mode === 'visual')
+      onfinish(view.olderScan ? `${message} · Older scan` : message);
     wasRunning = running;
   });
   export async function rescan() {
@@ -210,6 +215,7 @@
             progress: 0,
             partial: true,
             note: null,
+            olderScan: false,
             generation: next,
             running: true,
             error: null,
@@ -260,7 +266,7 @@
   });
 </script>
 
-{#if view?.running || error || view?.error || view?.truncated || view?.partial || view?.note}
+{#if view?.running || error || view?.error || view?.truncated || view?.partial || view?.note || view?.olderScan}
   <div class="scenes" aria-label="Scene detection">
     {#if view?.running}
       <progress
@@ -275,6 +281,10 @@
       title={view?.running && view.note ? `${message} · ${view.note}` : message}
       >{message}</span
     >
+    {#if view?.olderScan}
+      <span>Older scan</span>
+      <button disabled={disabled || pending} onclick={rescan}>Rescan</button>
+    {/if}
   </div>
 {/if}
 

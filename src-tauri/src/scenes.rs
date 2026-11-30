@@ -129,7 +129,7 @@ impl Job {
             Ok(cuts) => {
                 self.cuts = cuts;
                 self.mode = self.scanning;
-                self.analysis_version = self.scanning_detail.analysis_version() + 2;
+                self.analysis_version = self.scanning_detail.analysis_version();
                 self.partial = false;
                 self.completed = None;
                 self.progress = 1.;
@@ -177,6 +177,7 @@ pub struct SceneView {
     #[specta(type = crate::ipc_number::finite::FiniteF64)]
     progress: f64,
     pub(crate) partial: bool,
+    older_scan: bool,
     note: Option<String>,
 }
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
@@ -191,7 +192,7 @@ pub struct Saved {
 }
 impl Saved {
     pub fn validate(&self) -> Result<()> {
-        if !matches!(self.version, 1..=4) {
+        if !matches!(self.version, 1..=6) {
             return Err("Unsupported scene analysis version; rescan media".into());
         }
         if self.cuts.len() > 100_000
@@ -472,6 +473,10 @@ impl Scenes {
             phase: job.phase,
             progress: job.progress,
             partial: job.partial,
+            older_scan: job.mode == Some(Mode::Visual)
+                && !job.running
+                && !job.partial
+                && matches!(job.analysis_version, 1..=4),
             note: job.note.clone(),
         })
     }
@@ -597,6 +602,44 @@ mod tests {
         assert!(!job.finish(2, 3, 3, Ok(vec![3.])));
         assert_eq!(job.cuts, vec![2.]);
     }
+    #[test]
+    fn incomplete_first_scan_and_late_success_supply_no_project_cache() {
+        let scenes = Scenes::default();
+        let identity = serde_json::from_value(serde_json::json!({
+            "size": 1, "modified": "fixture", "sampleHash": "fixture"
+        }))
+        .unwrap();
+        {
+            let mut job = scenes.job.lock().unwrap();
+            job.session = 1;
+            job.running = true;
+            job.scanning = Some(Mode::Visual);
+            job.update(
+                0,
+                1,
+                1,
+                Update {
+                    phase: Phase::Verifying,
+                    progress: 0.5,
+                    cuts: vec![1.],
+                    note: None,
+                },
+            );
+            assert!(!job.finish(0, 1, 2, Ok(vec![1.])));
+            assert!(job.finish(
+                0,
+                1,
+                1,
+                Err(ScanFailure::Analysis("verification failed".into()))
+            ));
+            assert_eq!(job.analysis_version, 0);
+        }
+        assert!(scenes.saved(1, &identity).unwrap().is_none());
+        scenes.stop().unwrap();
+        assert!(!scenes.job.lock().unwrap().finish(0, 1, 1, Ok(vec![1.])));
+        assert!(scenes.saved(1, &identity).unwrap().is_none());
+    }
+
     #[test]
     fn view_bounds_and_navigation_are_independent_of_visible_window() {
         let scenes = Scenes::default();
@@ -742,11 +785,44 @@ mod tests {
         scenes.shutdown();
     }
     #[test]
+    fn historical_visual_versions_remain_usable_until_a_completed_rescan_is_saved() {
+        let scenes = Scenes::default();
+        let identity: crate::project::MediaIdentity = serde_json::from_value(serde_json::json!({
+            "size": 1, "modified": "fixture", "sampleHash": "fixture"
+        }))
+        .unwrap();
+        for version in 1..=6 {
+            let saved = Saved {
+                mode: Mode::Visual,
+                version,
+                cuts: vec![1.],
+                identity: identity.clone(),
+            };
+            let generation = scenes.restore(1, saved).unwrap();
+            let view = scenes.view(generation, 0., 2., 0.).unwrap();
+            assert_eq!(view.older_scan, version <= 4);
+            assert_eq!(view.cuts, [1.]);
+            let data = scenes.capture_quality(1, true).unwrap().data;
+            use vsf_application::quality::scene::Scenes::{Complete, Reduced};
+            if version % 2 == 0 {
+                assert!(matches!(data, Reduced(_)));
+            } else {
+                assert!(matches!(data, Complete(_)));
+            }
+            assert_eq!(
+                scenes.saved(1, &identity).unwrap().unwrap().version,
+                version
+            );
+        }
+    }
+
+    #[test]
     fn visual_cache_version_tracks_completed_analysis_not_rescan_attempts() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("clip");
-        std::fs::write(&path, b"fixture").unwrap();
-        let identity = crate::project::identify(&path).unwrap();
+        let path = dir.path().join("scan.vsfproject");
+        let mut project = crate::project::tests::fixture(dir.path());
+        let identity = project.media_identity.clone().unwrap();
+        let projects = crate::project::Projects::default();
         let scenes = Scenes::default();
         let generation = scenes
             .restore(
@@ -759,7 +835,9 @@ mod tests {
                 },
             )
             .unwrap();
-        assert_eq!(scenes.saved(7, &identity).unwrap().unwrap().version, 1);
+        project.scenes = scenes.saved(7, &identity).unwrap();
+        let attachment = projects.save(&path, None, &project).unwrap();
+        let original = std::fs::read(&path).unwrap();
         {
             let mut job = scenes.job.lock().unwrap();
             job.scanning = Some(Mode::Visual);
@@ -771,20 +849,34 @@ mod tests {
             ));
         }
         assert_eq!(scenes.saved(7, &identity).unwrap().unwrap().version, 1);
-        {
-            let mut job = scenes.job.lock().unwrap();
-            job.scanning = Some(Mode::Visual);
-            job.scanning_detail = Detail::Reduced;
-            assert!(job.finish(generation, 7, 7, Ok(vec![2.])));
+        let mut token = attachment.token;
+        for (detail, version) in [(Detail::Standard, 5), (Detail::Reduced, 6)] {
+            let previous = std::fs::read(&path).unwrap();
+            {
+                let mut job = scenes.job.lock().unwrap();
+                job.scanning = Some(Mode::Visual);
+                job.scanning_detail = detail;
+                assert!(job.finish(generation, 7, 7, Ok(vec![2.])));
+            }
+            assert_eq!(std::fs::read(&path).unwrap(), previous);
+            project.scenes = scenes.saved(7, &identity).unwrap();
+            token = projects.save(&path, Some(token), &project).unwrap().token;
+            let reopened: crate::project::Project =
+                serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            let saved = reopened.scenes.unwrap();
+            assert_eq!(saved.version, version);
+            assert_eq!(saved.cuts, [2.]);
+            assert_ne!(std::fs::read(&path).unwrap(), original);
+            let restored = Scenes::default();
+            restored.restore(8, saved).unwrap();
+            assert_eq!(
+                restored.saved(8, &identity).unwrap().unwrap().version,
+                version
+            );
         }
-        let saved = scenes.saved(7, &identity).unwrap().unwrap();
-        assert_eq!(saved.version, Detail::Reduced.analysis_version() + 2);
-        let mut future = saved.clone();
+        let mut future = project.scenes.unwrap();
         future.version = 999;
-        assert!(future.validate().is_err());
-        let restored = Scenes::default();
-        restored.restore(8, saved).unwrap();
-        assert_eq!(restored.saved(8, &identity).unwrap().unwrap().version, 4);
+        assert!(future.validate().unwrap_err().contains("rescan"));
     }
     #[test]
     fn legacy_keyframes_cannot_be_restored_displayed_or_saved_as_cuts() {
@@ -873,7 +965,7 @@ mod tests {
             job.finish(stopped, 7, 7, Ok(vec![2., 3.]));
         }
         let saved = scenes.saved(7, &identity).unwrap().unwrap();
-        assert_eq!(saved.version, 3);
+        assert_eq!(saved.version, 5);
         assert_eq!(saved.cuts, vec![2., 3.]);
         scenes.cancel();
         {

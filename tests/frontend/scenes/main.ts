@@ -54,6 +54,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           throw new Error('Scene analysis was replaced');
         return {
           generation,
+          olderScan: generation === 40 && !running,
           running,
           mode,
           scanning,
@@ -230,14 +231,17 @@ async function run() {
     cuts = [4];
     button('Restore scenes').click();
     await until(() => host.querySelector('#cuts')?.textContent === '[4]');
-    assert(true, 'Restored generation supplies cached scene changes');
+    assert(
+      !!host.textContent?.includes('Older scan'),
+      'Restored older scan supplies usable cached scene changes',
+    );
     const detailSelect = host.querySelector<HTMLSelectElement>(
       '[aria-label="Scene scan detail"]',
     )!;
     detailSelect.value = 'reduced';
     detailSelect.dispatchEvent(new Event('change', { bubbles: true }));
     await tick();
-    button('Rescan scenes').click();
+    button('Rescan').click();
     await until(() => generation === 41);
     assert(
       details.at(-1) === 'reduced',
@@ -250,6 +254,7 @@ async function run() {
     await new Promise((r) => setTimeout(r, 350));
     assert(
       host.querySelector('#cuts')?.textContent === '[5]' &&
+        !host.textContent?.includes('Older scan') &&
         !host.textContent?.includes('Scene analysis was replaced'),
       'Media status polling cannot rewind a rescan to the restored generation',
     );

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { tick } from 'svelte';
   import { settled } from '../ui/settled.svelte';
   import { countLabel } from '../ui/count-label';
@@ -261,7 +262,10 @@
             'cues with issues',
           )}
         </p>
-        <p class="policy">{sceneCoverage(view.sceneCoverage)}</p>
+        <p class="policy">
+          {sceneCoverage(view.sceneCoverage)}
+          <OlderSceneScan />
+        </p>
         {#if view.languageCoverage?.enabled}
           <p class="policy">
             {view.profile.languageTools?.dictionary === 'fr'

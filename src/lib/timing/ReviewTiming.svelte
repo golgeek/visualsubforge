@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { settled } from '../ui/settled.svelte';
   import { onMount, tick, untrack } from 'svelte';
   import {
@@ -464,6 +465,8 @@
           </p>{/if}
       </div>
     {/if}
+    {#if coverage === 'checked' || coverage === 'reduced'}<OlderSceneScan
+      />{/if}
     {#if coverage === 'notRequired'}<p>
         Scene checks are disabled because both scene buffers are zero.
       </p>{/if}{#if coverage === 'reduced'}<p>

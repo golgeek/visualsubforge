@@ -67,6 +67,7 @@
     previous: null,
     next: null,
     phase: 'full',
+    olderScan: false,
     progress: 1,
     partial: false,
     note: null,
