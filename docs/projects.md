@@ -1,7 +1,7 @@
 # Working with projects
 
 A `.vsfproject` stores references to your media and working subtitle file, along
-with workspace settings. Choose **File → Save Project** to create one. Keep the
+with workspace settings. The extension is case-insensitive. Saving an attached project preserves its filename. Choose **File → Save Project** to create one. Keep the
 project and its files together when moving a folder between machines. References
 inside the project folder use relative paths with forward slashes.
 

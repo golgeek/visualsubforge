@@ -102,7 +102,7 @@ pub(super) fn publish(
     hook: impl FnOnce() -> Result<()>,
 ) -> std::result::Result<(), ExportError> {
     checkpoint()?;
-    if selected.extension().and_then(|s| s.to_str()) != Some("vsfproject") {
+    if !vsf_application::create_project::has_project_extension(selected) {
         return Err("Imported project filename must end in .vsfproject"
             .to_owned()
             .into());

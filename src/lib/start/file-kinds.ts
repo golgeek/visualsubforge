@@ -25,6 +25,9 @@ const media = new Set([
   'ogg',
   'opus',
 ]);
+export function hasProjectExtension(path: string) {
+  return /\.vsfproject$/i.test(path);
+}
 export function classifyFiles(paths: string[]): OpenFile[] {
   if (!paths.length || paths.length > 2)
     throw new Error(
@@ -38,7 +41,7 @@ export function classifyFiles(paths: string[]): OpenFile[] {
       .pop()
       ?.toLowerCase();
     if (!path || path.includes('\0')) throw new Error('Invalid file path.');
-    if (extension === 'vsfproject') return { path, kind: 'project' };
+    if (hasProjectExtension(path)) return { path, kind: 'project' };
     if (extension === 'vssprj') return { path, kind: 'legacy' };
     if (['srt', 'ass', 'ssa', 'vtt'].includes(extension ?? ''))
       return { path, kind: 'subtitles' };

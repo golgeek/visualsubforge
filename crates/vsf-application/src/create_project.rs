@@ -27,6 +27,14 @@ pub enum Outcome<T> {
     },
 }
 
+pub fn has_project_extension(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("vsfproject"))
+        || path
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case(".vsfproject"))
+}
+
 impl Targets {
     pub fn new(
         folder: &Path,
@@ -48,7 +56,7 @@ impl Targets {
             }
             new_output::resolve(&folder.join(name)).map_err(|e| e.to_string())
         };
-        if !project_name.ends_with(".vsfproject") {
+        if !has_project_extension(Path::new(project_name)) {
             return Err("Project filename must end in .vsfproject".into());
         }
         let project = output(project_name)?;
@@ -91,6 +99,13 @@ mod tests {
     use super::*;
     use crate::atomic_file;
     use std::fs;
+    #[test]
+    fn project_creation_accepts_the_existing_extension_spelling() {
+        let dir = tempfile::tempdir().unwrap();
+        let targets = Targets::new(dir.path(), "Episode.VSFPROJECT", None).unwrap();
+        assert_eq!(targets.project.file_name().unwrap(), "Episode.VSFPROJECT");
+    }
+
     #[test]
     fn collisions_are_refused_before_either_write_and_partial_retries_only_the_project() {
         let dir = tempfile::tempdir().unwrap();

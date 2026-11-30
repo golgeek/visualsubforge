@@ -182,6 +182,12 @@ fn review_seals_inputs_context_raw_changes_and_publishes_only_to_new_paths() {
         run.publish(&output, &run.report().review_id, &budget)
             .is_err()
     );
+    for size in [245, 246, 255] {
+        let long_output = root.path().join("x".repeat(size - 4) + ".srt");
+        run.publish(&long_output, &run.report().review_id, &budget)
+            .unwrap();
+        assert_eq!(fs::read(long_output).unwrap(), fs::read(&output).unwrap());
+    }
     assert!(root.path().join(".out.srt.vsf-lock").is_file());
 }
 

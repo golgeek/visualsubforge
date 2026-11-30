@@ -4,7 +4,6 @@ use std::{
     fmt, fs,
     path::{Path, PathBuf},
 };
-use unicode_normalization::UnicodeNormalization;
 
 #[derive(Debug)]
 pub enum Error {
@@ -59,11 +58,7 @@ pub fn require_absent(path: &Path) -> Result<(), Error> {
 /// Unicode normalization policies, including when neither file exists yet.
 pub fn equivalent_name(left: &Path, right: &Path) -> bool {
     left == right
-        || left
-            .to_string_lossy()
-            .nfd()
-            .flat_map(char::to_lowercase)
-            .eq(right.to_string_lossy().nfd().flat_map(char::to_lowercase))
+        || caseless::canonical_caseless_match_str(&left.to_string_lossy(), &right.to_string_lossy())
 }
 /// Protect provenance even when the original file was deleted after opening.
 /// Existing file/symlink/hardlink aliases are already rejected by resolve.
