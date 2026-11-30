@@ -23,7 +23,7 @@ export async function batchPerformance({
     await b.wait(
       () =>
         document
-          .querySelector('.table-head')
+          .querySelector('.cue-count')
           .textContent.includes('10000 selected') && b.ready(),
     );
     await b.frame();
@@ -88,7 +88,7 @@ export async function batchPerformance({
       throw new Error('Batch corrupted timings or source fields');
     if (
       !document
-        .querySelector('.table-head')
+        .querySelector('.cue-count')
         .textContent.includes('10000 selected')
     )
       throw new Error('Acceptance lost selection');
@@ -124,15 +124,23 @@ export async function batchPerformance({
       action: { kind: 'status' },
       session: 0,
     });
+    const request = {
+      session: media.session,
+      generation: doc.generation,
+      revision: doc.revision,
+      request: {
+        scope: { kind: 'all' },
+        change: { kind: 'shift', earlier: false, amountMs: 100 },
+      },
+    };
     const start = () =>
-      b.invoke('batch_timing_start', {
-        session: media.session,
-        generation: doc.generation,
-        revision: doc.revision,
-        request: {
-          scope: { kind: 'all' },
-          change: { kind: 'shift', earlier: false, amountMs: 100 },
-        },
+      b.wait(async () => {
+        try {
+          return await b.invoke('batch_timing_start', request);
+        } catch (reason) {
+          if (reason?.kind === 'workerBusy') return false;
+          throw reason;
+        }
       });
     const view = (id) =>
       b.invoke('batch_timing_view', { id, offset: 0, limit: 200 });

@@ -42,6 +42,10 @@ export async function batchTiming({
     });
     return m.loaded && !m.seeking && m;
   });
+  await until(
+    'batch media open completed',
+    async () => (await browser.$('main').getAttribute('aria-busy')) === 'false',
+  );
   await menu('openSubtitles');
   await until(
     'batch subtitles',

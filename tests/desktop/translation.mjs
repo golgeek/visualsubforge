@@ -126,12 +126,15 @@ export async function translationWorkflow({
   const footer = () =>
     browser.$('footer [role="status"]').then((e) => e.getText());
   const panel = async () => {
+    if (await browser.$('[aria-label="Translation reference"]').isExisting())
+      return;
     await menu('translationReference');
     await until('reference panel', () =>
       browser.$('[aria-label="Translation reference"]').isExisting(),
     );
   };
   const offset = async (value) => {
+    await panel();
     await input('Reference offset in milliseconds', String(value));
     await click('Apply offset');
     const doc = await documentIs(
@@ -142,6 +145,7 @@ export async function translationWorkflow({
     return doc;
   };
   const browse = async () => {
+    await panel();
     await browser.execute(() => {
       const select = document.querySelector('[aria-label="Reference view"]');
       select.selectedIndex = 1;
@@ -507,7 +511,6 @@ export async function translationWorkflow({
       assert.deepEqual(restored.cues, recovery.cues);
       assert.equal(restored.translation.reference.offsetMs, -3000);
       assert.equal(await absent(referencePath), true);
-      await panel();
       await browse();
       assert.ok((await panelText()).includes('Reading text'));
       await menu('saveAs');
