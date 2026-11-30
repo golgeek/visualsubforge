@@ -364,7 +364,7 @@ Optional trailing fixture names narrow a review (for example `font-authoring`).
 ### Version comparison release lane
 
 `node tests/desktop/version-comparison.mjs --binary /absolute/path/to/visualsubforge --root /private/tmp/vsf-029-review`
-runs synthetic reviewer/author workflows through real Rust and the WebView.
+runs synthetic reviewer/author workflows through real Rust and the WebView. Pass `--removals 10000` to measure the first and last removed cues before a single survivor in the real WebView. The receipt records mounted details, table checkboxes and the largest observed animation-frame interval. This lane also runs on the media-free desktop-test build.
 Build with `desktop-e2e` and the platform native media feature first; use a separate
 bundle identifier and test data directory. The lane generates subtitles and FFmpeg
 media, supplies chooser results, and records screenshots and a JSON receipt in a

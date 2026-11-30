@@ -1,5 +1,5 @@
 use super::*;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 pub(super) fn matches(change: &engine::Change, filter: Option<engine::Kind>) -> bool {
     change.kind != engine::Kind::Unchanged
         && filter.is_none_or(|f| match f {
@@ -48,6 +48,36 @@ pub(super) fn stops<'a>(
     }
     result
 }
+// Revert follows file order, while the comparison can sort both inputs by time.
+// Keep unchanged groups as anchors even when a filter selects only removals.
+fn original_insertion_positions(result: &engine::Comparison, revised_len: usize) -> Vec<usize> {
+    let mut aligned = vec![None; result.statistics.original_cues as usize];
+    for change in &result.changes {
+        let indices = change.revised.iter().map(|cue| cue.source_index as usize);
+        if let (Some(first), Some(last)) = (indices.clone().min(), indices.max()) {
+            for cue in &change.original {
+                aligned[cue.source_index as usize] = Some((first, last + 1));
+            }
+        }
+    }
+    // A run of removals precedes its next aligned neighbor. At EOF, place it
+    // just after the previous group, or at the end if no group survived.
+    let mut next = aligned
+        .iter()
+        .rev()
+        .flatten()
+        .next()
+        .map_or(revised_len, |&(_, end)| end);
+    let mut positions = vec![0; aligned.len()];
+    for (i, span) in aligned.into_iter().enumerate().rev() {
+        if let Some((first, _)) = span {
+            next = first;
+        }
+        positions[i] = next;
+    }
+    positions
+}
+
 impl Store {
     pub(super) fn comparison(&mut self, key: ReviewKey) -> Result<&engine::Comparison> {
         self.check_review_key(key)?;
@@ -74,6 +104,7 @@ impl Store {
         if let Some(reason) = self.loaded_mut()?.revert_disabled_reason() {
             return Err(reason);
         }
+        let current_len = self.loaded_mut()?.editor.document().cues().len();
         let result = self.comparison(key)?;
         let scope = match block {
             Some(first) => {
@@ -98,7 +129,6 @@ impl Store {
                             .is_some_and(|cue| cue.source_index == index)
                     })
             })
-            .cloned()
             .collect();
         if changes.is_empty() {
             return Err("That change no longer exists".into());
@@ -107,6 +137,16 @@ impl Store {
             return Err(
                 "Identical duplicate changes share this key; use Revert All in Filter".into(),
             );
+        }
+        let positions = original_insertion_positions(result, current_len);
+        let mut restored = vec![None; positions.len()];
+        let mut removed = HashSet::new();
+        for change in changes {
+            removed.extend(change.revised.iter().map(|cue| cue.cue_id));
+            for (i, cue) in change.original.iter().enumerate() {
+                restored[cue.source_index as usize] =
+                    Some(change.revised.get(i).map(|c| CueId(c.cue_id)));
+            }
         }
         let loaded = self.loaded_mut()?;
         let original = &loaded
@@ -117,41 +157,23 @@ impl Store {
             .ok_or("Review has ended")?
             .reference;
         let current = loaded.editor.document().cues();
-        let mut removed = HashSet::new();
-        let mut inserts: BTreeMap<usize, Vec<subtitle_core::CueReplacement>> = BTreeMap::new();
-        for change in &changes {
-            for cue in &change.revised {
-                removed.insert(cue.cue_id);
-            }
-            let index = change
-                .revised
-                .iter()
-                .map(|c| c.source_index as usize)
-                .min()
-                .unwrap_or_else(|| {
-                    let start = change.original.first().map_or(0, |c| c.start_ms);
-                    current
-                        .iter()
-                        .position(|c| c.start().get() >= start)
-                        .unwrap_or(current.len())
+        let mut inserts: Vec<Vec<_>> = (0..=current.len()).map(|_| Vec::new()).collect();
+        for (i, id) in restored.into_iter().enumerate() {
+            if let Some(id) = id {
+                let source = &original.cues()[i];
+                inserts[positions[i]].push(subtitle_core::CueReplacement {
+                    id,
+                    start: source.start(),
+                    end: source.end(),
+                    text: source.text().into(),
+                    metadata: source.metadata().cloned(),
                 });
-            for (i, cue) in change.original.iter().enumerate() {
-                let source = &original.cues()[cue.source_index as usize];
-                inserts
-                    .entry(index)
-                    .or_default()
-                    .push(subtitle_core::CueReplacement {
-                        id: change.revised.get(i).map(|c| CueId(c.cue_id)),
-                        start: source.start(),
-                        end: source.end(),
-                        text: source.text().into(),
-                        metadata: source.metadata().cloned(),
-                    });
             }
         }
         let mut cues = Vec::new();
-        for (index, cue) in current.iter().enumerate() {
-            cues.extend(inserts.remove(&index).unwrap_or_default());
+        let mut inserts = inserts.into_iter();
+        for (cue, before) in current.iter().zip(&mut inserts) {
+            cues.extend(before);
             if !removed.contains(&cue.id().0) {
                 cues.push(subtitle_core::CueReplacement {
                     id: Some(cue.id()),
@@ -162,7 +184,7 @@ impl Store {
                 });
             }
         }
-        cues.extend(inserts.remove(&current.len()).unwrap_or_default());
+        cues.extend(inserts.flatten());
         loaded.apply_edit(key.revision.get(), Edit::ReplaceCues { cues })?;
         Ok(())
     }
@@ -187,8 +209,7 @@ impl Store {
             .ok_or("Open subtitles")?
             .review
             .discussion;
-        let mut changed = 0;
-        let mut unchanged = 0;
+        let mut markers = 0;
         let rows = job
             .result
             .as_ref()
@@ -197,20 +218,18 @@ impl Store {
             .iter()
             .enumerate()
             .filter(|(_, c)| {
-                c.revised.iter().any(|cue| ids.contains(&cue.cue_id))
-                    || c.kind == engine::Kind::Removed
-                        && c.original
-                            .iter()
-                            .any(|cue| cue.start_ms <= end && cue.end_ms >= start)
-            })
-            .filter(|(_, c)| {
-                let count = if c.kind == engine::Kind::Unchanged {
-                    &mut unchanged
-                } else {
-                    &mut changed
-                };
-                *count += 1;
-                *count <= 200
+                if c.kind != engine::Kind::Removed {
+                    return c.revised.iter().any(|cue| ids.contains(&cue.cue_id));
+                }
+                if markers < 200
+                    && c.original
+                        .iter()
+                        .any(|cue| cue.start_ms <= end && cue.end_ms >= start)
+                {
+                    markers += 1;
+                    return true;
+                }
+                false
             })
             .map(|(i, c)| {
                 if let Some(page) = &mut reply.discussion {

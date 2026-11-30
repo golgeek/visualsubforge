@@ -101,11 +101,7 @@ export class ReviewSession {
       id === this.selectedCue
         ? this.index.bySource.get(this.selectedRow)
         : null;
-    const candidates = [
-      selected,
-      id == null ? null : this.index.byCue.get(id),
-      ...(id == null ? [] : (this.index.removals.get(id) ?? [])),
-    ];
+    const candidates = [selected, id == null ? null : this.index.byCue.get(id)];
     for (const candidate of candidates) {
       if (!candidate) continue;
       const row =
@@ -116,7 +112,9 @@ export class ReviewSession {
           : candidate;
       if (row && this.stopNumbers.has(row)) return row;
     }
-    return null;
+    return (
+      this.selectedRemovalGroup.find((row) => this.stopNumbers.has(row)) ?? null
+    );
   });
   get activeRowId() {
     return this.activeStop
@@ -191,11 +189,36 @@ export class ReviewSession {
   includeUnchanged = $state(false);
   threadFilter = $state<'open' | 'commented' | null>(null);
   removalDetails = $state.raw<ReadonlyMap<string, ReviewChange>>(new Map());
-  get selectedRemovals() {
-    const id = this.subtitles.selected;
-    return (id == null ? [] : (this.index.removals.get(id) ?? [])).flatMap(
-      (row) => this.removalDetails.get(checkKey(row)) ?? [],
+  private readonly selectedRemovalGroup = $derived.by(() =>
+    this.subtitles.selected == null
+      ? []
+      : (this.index.removals.get(this.subtitles.selected) ?? []),
+  );
+  readonly removalPosition = $derived.by(() => {
+    const row =
+      this.selectedCapture === JSON.stringify(this.key()) &&
+      this.selectedCue === this.subtitles.selected &&
+      this.selectedRow
+        ? this.index.bySource.get(this.selectedRow)
+        : null;
+    return row?.kind === 'removed' && row.nextCue === this.subtitles.selected
+      ? this.selectedRemovalGroup.indexOf(row)
+      : 0;
+  });
+  get removalCount() {
+    return this.selectedRemovalGroup.length;
+  }
+  private readonly removalRow = $derived(
+    this.selectedRemovalGroup[this.removalPosition],
+  );
+  get selectedRemoval() {
+    return (
+      this.removalRow && this.removalDetails.get(checkKey(this.removalRow))
     );
+  }
+  async goToRemoval(position: number) {
+    const row = this.selectedRemovalGroup[position];
+    if (row) await this.goToRow(row);
   }
   visibleDiscussion = $state.raw<ReviewReply['discussion']>(undefined);
   currentThread = $state<string | null>(null);
@@ -384,9 +407,14 @@ export class ReviewSession {
     const key = this.key();
     const serial = ++this.projectionSequence;
     if (JSON.stringify(this.page?.key) !== JSON.stringify(key)) return;
-    const removals = input.ids.flatMap(
-      (id) => this.index.removals.get(id) ?? [],
-    );
+    // The editor needs one occurrence. The table tooltip previews only the
+    // first removal for each visible successor; all other rows stay as IDs.
+    const removals = new Set<ReviewRow>();
+    if (this.removalRow) removals.add(this.removalRow);
+    for (const id of input.ids) {
+      const first = this.index.removals.get(id)?.[0];
+      if (first && removals.size < 200) removals.add(first);
+    }
     const current = () =>
       this.alive &&
       serial === this.projectionSequence &&
@@ -407,12 +435,14 @@ export class ReviewSession {
         const row = change.kind === 'removed' && this.rowSummary(change);
         if (row) details.set(checkKey(row), change);
       }
-      const missing = removals.filter((row) => !details.has(checkKey(row)));
-      for (let i = 0; i < missing.length; i += 200) {
+      const missing = [...removals].filter(
+        (row) => !details.has(checkKey(row)),
+      );
+      if (missing.length) {
         const batch = await reviewAction({
           kind: 'projectRemovals',
           key,
-          indices: missing.slice(i, i + 200).map((row) => row.index),
+          indices: missing.map((row) => row.index),
         });
         if (!current()) return;
         for (const change of batch.rows) {

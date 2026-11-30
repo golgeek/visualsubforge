@@ -144,13 +144,13 @@ content and opens Changes without changing the layout preset. Normal Save then
 writes that copy. The copy must use an extension compatible with the source format. Save/Discard/Cancel protects unsaved work first. Compare with
 Original attaches a file to the ordinary working document; Compare Files asks for
 original then revised and works from an empty workspace. If the original has a
-newer modification time, Swap/Keep/Cancel makes the direction explicit.
+newer modification time, Swap/Keep/Cancel makes the direction explicit. Inspection rejects identical inputs, including hard links and symlinks, before asking to discard work.
 
 The immutable original is separate from the translation reference; both may be
 attached at once. Attach, options and End Review change context rather than
 subtitle history. Original and copied-source paths are protected from Save As and
 conversion output, including deleted paths. Checked marks last for the current review session.
-The Changes tab pages at most 200 groups (100 by default). The cue/timeline projection has separate allowances of 200 changed and 200 unchanged groups so a removed cue can still draw its ghost in a wide view.
+The Changes tab pages at most 200 groups (100 by default). The cue/timeline projection includes all requested working cues (up to 200 IDs) and up to 200 removed groups in the visible time range. Revert uses aligned source positions to put removed cues back in file order, including simultaneous dialogue.
 
 Comparison captures run on one worker with no queue, a cooperative ten-second
 deadline and generation/revision/review-epoch checks. The frontend debounces
@@ -169,7 +169,7 @@ is 528 MiB including the version 8 thread budget and metadata. Version 5 project
 Changes offers text, timing, additions, removals, split/merge and style filters.
 The cue list has All cues, Changed only and With threads filters. Original is a
 movable, resizable column while a review is attached. A removal marks the next
-surviving cue. Its tooltip shows the removed text. Select that row to check or revert individual removals in the editor. Trailing removals remain available in Changes. Checked marks
+surviving cue. Its tooltip previews the first removal. The table shows up to three removal checkboxes per row. Select the successor and use First, Previous, Next or Last in the editor to check or revert any individual removal. Trailing removals remain available in Changes. Checked marks
 track individual change occurrences. Changing or removing a checked change
 clears its mark. Export shows unchecked changes and can take you to the first
 one. Marks stay outside subtitle Undo, projects and review packages.
