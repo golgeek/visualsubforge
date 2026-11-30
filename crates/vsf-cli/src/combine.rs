@@ -114,16 +114,7 @@ pub fn run(files: &[PathBuf], output: &Path, cancel: &Cancellation) -> Result<u8
             if file.extension().is_some() && !is_srt(file) {
                 return Err((2, format!("{label}: combine accepts SRT files only")));
             }
-            let bytes = subtitle_file::read_bounded(file).map_err(|e| {
-                (
-                    if e.kind() == io::ErrorKind::InvalidData {
-                        2
-                    } else {
-                        5
-                    },
-                    format!("{label}: {e}"),
-                )
-            })?;
+            let bytes = super::read_subtitle_input(file)?;
             total += bytes.len();
             srt_limits::validate_size(total).map_err(|e| (2, format!("{label}: {e}")))?;
             let doc = subtitle_file::parse(&bytes)

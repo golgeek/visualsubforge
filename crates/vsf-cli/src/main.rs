@@ -27,6 +27,17 @@ use vsf_application::resync::{
     self, Budget, Cancellation, Error, OutputPaths, Publication, Request, Stage, Subtitles,
 };
 
+fn read_subtitle_input(path: &Path) -> Result<Vec<u8>, (u8, String)> {
+    vsf_application::subtitle_file::read_bounded(path).map_err(|error| {
+        let code = if error.kind() == io::ErrorKind::InvalidData {
+            2
+        } else {
+            5
+        };
+        (code, format!("{}: {error}", path.display()))
+    })
+}
+
 pub(crate) fn main() -> ExitCode {
     if let Some(code) = vsf_plugin_host::worker_entry() {
         return code;
