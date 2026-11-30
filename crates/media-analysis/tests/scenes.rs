@@ -240,3 +240,26 @@ fn pipeline_cancellation_between_phases_never_reports_completion() {
         assert!(matches!(result, Err(Error::Cancelled)));
     }
 }
+
+#[test]
+#[ignore = "requires scene fixtures and FFmpeg"]
+fn scan_uses_the_selected_video_stream_within_one_container() {
+    let input = fixture("scene-two-angles.mkv");
+    let cancel = Cancellation::default();
+    let tools = tools();
+    for (index, expected) in [(1, vec![1.0]), (0, vec![])] {
+        let result = media_analysis::scenes::scan_video(
+            &tools,
+            media_analysis::scenes::VideoInput::Selected {
+                path: &input,
+                index,
+            },
+            &cancel,
+            Duration::from_secs(10),
+            Detail::Standard,
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(result.seconds, expected, "FFmpeg stream {index}");
+    }
+}

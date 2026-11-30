@@ -153,6 +153,11 @@ run(base + ['-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=25:duration=5',
     for i in range(10000)))
 run(base + ['-i', str(subtitles / 'ten-thousand.srt'), '-c:s', 'copy', str(subtitles / 'ten-thousand.mkv')])
 
+for name, inputs in [('audio-font', ['-f', 'lavfi', '-i', 'sine=duration=1', '-c:a', 'flac']),
+                     ('subtitles-font', ['-i', str(subtitles / 'text.srt'), '-c:s', 'copy'])]:
+    run(base + inputs + ['-attach', str(font), '-metadata:s:t:0', 'mimetype=font/ttf',
+                         str(subtitles / f'{name}.mkv')])
+
 run(['python3', 'scripts/subtitle-edge-fixtures.py', str(subtitles)])
 
 (args.output / 'generation.json').write_text(json.dumps({'versions': versions, 'commands': commands}, indent=2) + '\n')

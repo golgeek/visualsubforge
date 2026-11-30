@@ -101,6 +101,9 @@ pub struct Status {
     /// Container-declared cadence for approximate editor nudges, not frame PTS.
     #[serde(default)]
     pub nominal_frame_rate: Option<f64>,
+    #[serde(skip)]
+    #[specta(skip)]
+    video_stream: Option<u32>,
     pub audio_track: Option<f64>,
     pub audio_tracks: Vec<AudioTrack>,
     pub av_sync_seconds: Option<f64>,
@@ -261,6 +264,17 @@ impl Media {
     }
     pub fn current_session(&self) -> u64 {
         self.latest.load(Ordering::Relaxed)
+    }
+    /// The native worker reads the FFmpeg index from the selected mpv track.
+    /// Call before locking the media selection; a later with_current guards admission.
+    pub(crate) fn selected_video_stream(&self, session: u64) -> Result<u32, String> {
+        let status = self.request(Action::Status, session)?;
+        if status.session != session || !status.loaded {
+            return Err("Media changed or is not ready for scene detection".into());
+        }
+        status
+            .video_stream
+            .ok_or_else(|| "The selected media has no video track to analyze".into())
     }
     pub fn available(&self) -> bool {
         self.sender.is_some()
@@ -730,6 +744,17 @@ impl Media {
                             status.loaded = active.file_loaded()
                                 && status.duration_seconds.is_some()
                                 && status.error.is_none();
+                            status.video_stream =
+                                if status.loaded && !active.flag(c"current-tracks/video/image") {
+                                    active
+                                        .number(c"current-tracks/video/ff-index")
+                                        .filter(|n| {
+                                            n.fract() == 0. && (0. ..=u32::MAX as f64).contains(n)
+                                        })
+                                        .map(|n| n as u32)
+                                } else {
+                                    None
+                                };
                             if status.loaded && status.audio_tracks.is_empty() {
                                 status.audio_tracks = audio_tracks(active);
                             }

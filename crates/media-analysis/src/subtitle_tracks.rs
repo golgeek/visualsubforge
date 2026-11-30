@@ -222,7 +222,8 @@ pub fn extract(
 }
 
 /// Dump attachment bytes into the owned bounded pipe, never a metadata filename.
-/// Attachments are header data; zero video frames avoid scanning the movie.
+/// The selected attachment is header data. A zero-duration stream copy gives
+/// FFmpeg an explicit output without selecting or decoding a soundtrack.
 pub fn extract_font(
     tools: &Tools,
     path: &Path,
@@ -252,7 +253,17 @@ pub fn extract_font(
             "-i",
         ])
         .arg(path)
-        .args(["-map", "0:v:0?", "-frames:v", "0", "-f", "null", "-"]);
+        .args([
+            "-map",
+            &format!("0:{index}"),
+            "-t",
+            "0",
+            "-c",
+            "copy",
+            "-f",
+            "null",
+            "-",
+        ]);
     process::run(
         command,
         cancel,

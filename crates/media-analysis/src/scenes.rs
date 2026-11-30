@@ -200,10 +200,36 @@ pub fn scan(
     detail: Detail,
     publish: impl FnMut(Update) + Send,
 ) -> Result<SceneCuts> {
+    scan_video(
+        tools,
+        VideoInput::First(path),
+        cancellation,
+        timeout,
+        detail,
+        publish,
+    )
+}
+
+#[derive(Clone, Copy)]
+pub enum VideoInput<'a> {
+    First(&'a Path),
+    Selected { path: &'a Path, index: u32 },
+}
+
+/// Use an absolute FFmpeg stream index from the playback owner. Headless
+/// callers without a selection use the first non-artwork video stream.
+pub fn scan_video(
+    tools: &Tools,
+    input: VideoInput<'_>,
+    cancellation: &Cancellation,
+    timeout: Duration,
+    detail: Detail,
+    publish: impl FnMut(Update) + Send,
+) -> Result<SceneCuts> {
     let available = std::thread::available_parallelism().map_or(1, usize::from);
     scan_with_budget(
         tools,
-        path,
+        input,
         cancellation,
         timeout,
         detail,
@@ -214,7 +240,7 @@ pub fn scan(
 
 fn scan_with_budget(
     tools: &Tools,
-    path: &Path,
+    input: VideoInput<'_>,
     cancellation: &Cancellation,
     timeout: Duration,
     detail: Detail,
@@ -222,7 +248,12 @@ fn scan_with_budget(
     mut publish: impl FnMut(Update) + Send,
 ) -> Result<SceneCuts> {
     let started = Instant::now();
-    let source = inspect(tools, path, cancellation, timeout)?;
+    let source = match input {
+        VideoInput::First(path) => inspect(tools, path, cancellation, timeout)?,
+        VideoInput::Selected { path, index } => {
+            inspect_video(tools, path, Some(index), cancellation, timeout)?
+        }
+    };
     publish(Update {
         phase: Phase::Candidates,
         progress: 0.,
@@ -397,6 +428,52 @@ fn inspect(
     cancellation: &Cancellation,
     timeout: Duration,
 ) -> Result<Source> {
+    inspect_video(tools, path, None, cancellation, timeout)
+}
+
+/// Older desktop caches used the first non-artwork stream implicitly.
+pub fn first_video_stream(
+    tools: &Tools,
+    path: &Path,
+    cancel: &Cancellation,
+    timeout: Duration,
+) -> Result<u32> {
+    let (_, stream, _) = probe_video(tools, path, None, cancel, timeout)?;
+    Ok(stream.index)
+}
+
+fn inspect_video(
+    tools: &Tools,
+    path: &Path,
+    selected: Option<u32>,
+    cancellation: &Cancellation,
+    timeout: Duration,
+) -> Result<Source> {
+    let (path, stream, format) = probe_video(tools, path, selected, cancellation, timeout)?;
+    let origin = number(format.start_time.as_deref(), "container start time")?;
+    let duration = number(format.duration.as_deref(), "media duration")?;
+    if duration <= 0.0 || duration > 14_400.0 {
+        return Err(Error::Message(
+            "Scene detection currently supports media up to four hours".into(),
+        ));
+    }
+    Ok(Source {
+        path,
+        stream: stream.index,
+        origin,
+        duration,
+        codec: stream.codec_name,
+        time_base: stream.time_base,
+    })
+}
+
+fn probe_video(
+    tools: &Tools,
+    path: &Path,
+    selected: Option<u32>,
+    cancellation: &Cancellation,
+    timeout: Duration,
+) -> Result<(PathBuf, Stream, Format)> {
     let path = path.canonicalize()?;
     if !path.is_file() {
         return Err(Error::Message("Media must be a local file".into()));
@@ -408,7 +485,7 @@ fn inspect(
             "-v",
             "error",
             "-select_streams",
-            "V:0",
+            if selected.is_some() { "V" } else { "V:0" },
             "-show_entries",
             "stream=index,codec_name,time_base:format=start_time,duration",
             "-of",
@@ -422,23 +499,15 @@ fn inspect(
         .map_err(|e| Error::Message(format!("Invalid scene probe: {e}")))?;
     let stream = probe
         .streams
-        .first()
-        .ok_or_else(|| Error::Message("This media has no video track to analyze".into()))?;
-    let origin = number(probe.format.start_time.as_deref(), "container start time")?;
-    let duration = number(probe.format.duration.as_deref(), "media duration")?;
-    if duration <= 0.0 || duration > 14_400.0 {
-        return Err(Error::Message(
-            "Scene detection currently supports media up to four hours".into(),
-        ));
-    }
-    Ok(Source {
-        path,
-        stream: stream.index,
-        origin,
-        duration,
-        codec: stream.codec_name.clone(),
-        time_base: stream.time_base.clone(),
-    })
+        .into_iter()
+        .find(|stream| selected.is_none_or(|index| stream.index == index))
+        .ok_or_else(|| {
+            Error::Message(match selected {
+                Some(index) => format!("Video track {index} is unavailable for scene analysis"),
+                None => "This media has no video track to analyze".into(),
+            })
+        })?;
+    Ok((path, stream, probe.format))
 }
 
 /// Fast encoded-packet candidates, not confirmed visual scene cuts.
@@ -596,7 +665,7 @@ mod tests {
                 let cancelled = Cancellation::default();
                 let result = scan_with_budget(
                     &tools,
-                    &path,
+                    VideoInput::First(&path),
                     &cancelled,
                     timeout,
                     detail,
@@ -613,7 +682,7 @@ mod tests {
                     let mut complete = None;
                     let result = scan_with_budget(
                         &tools,
-                        &path,
+                        VideoInput::First(&path),
                         &Cancellation::default(),
                         timeout,
                         detail,
