@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { countLabel } from '../ui/count-label';
   import { qualityText } from './quality-display';
   import { onMount, untrack } from 'svelte';
@@ -113,7 +114,10 @@
       <strong>{summary.profile.name}</strong> · revision {summary.profile
         .revision}
     </p>
-    <p class="notice">{sceneCoverage(summary.sceneCoverage)}</p>
+    <p class="notice">
+      {sceneCoverage(summary.sceneCoverage)}
+      <OlderSceneScan />
+    </p>
     {#if summary.languageCoverage.enabled}<p class="notice">
         Whole-document language coverage: {countLabel(
           summary.languageCoverage.checkedWords,

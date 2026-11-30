@@ -574,11 +574,20 @@ Explicit review services use bounded admission rather than unbounded queues;
 Fix, batch and selected-cue repair share one timing worker, and text/style/font/conversion share
 another. Waveform and scene analysis each allow one active request and one
 replaceable pending request. Replacement cancels obsolete work before reuse.
-The scene worker derives the quick verifier count and full decoder thread count
+The scene worker derives the candidate verifier count and full decoder thread count
 from available parallelism at scan start. The media-analysis command constructor starts Windows FFmpeg and ffprobe
 without console windows and combines that flag with below-normal priority for
 scene scans. Unix scans use `/usr/bin/nice` when available. The supervisor owns each child
 through exit, cancellation and reaping.
+
+A visual scan owns one header index and one verification cursor for the probed
+stream. The index orders the bounded frame metadata by presentation time.
+Workers take seven-picture windows from that cursor and return scores through
+a bounded channel. The coordinator stages accepted times and may publish Quick
+previews. Once the preview limit is reached, progress-only updates leave the
+last displayed cuts in place while workers finish under the whole-job deadline. The job
+accepts the union with the detail pass only after the identity, session and
+generation checks succeed. [Visual scan completion](docs/scene-quality.md#visual-scan-completion)
 
 During a rescan the scene job retains the completed cuts and their provenance for the current media session. Stop or an analysis failure on matching media restores those cuts under the job mutex. An unreadable or changed media identity clears the timeline and makes scene coverage unavailable. Only project save can still read the completed cache, after verifying the media identity. Late worker updates still require the current generation and session.
 

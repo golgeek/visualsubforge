@@ -34,7 +34,11 @@ import { textEditing } from './text.mjs';
 import { textPerformance } from './text-performance.mjs';
 import { qualityIndexBudget } from './quality-index-budget.mjs';
 import { qualityPerformance } from './performance.mjs';
-import { sceneQuality } from './scene-quality.mjs';
+import {
+  prepareSceneFixtures,
+  sceneQuality,
+  rescanBeforeQuit,
+} from './scene-quality.mjs';
 import { durationQuality } from './duration-quality.mjs';
 import { editReconciliation } from './edit-reconciliation.mjs';
 import { statisticsWorkflow } from './statistics.mjs';
@@ -67,6 +71,7 @@ const { values } = parseArgs({
     performance: { type: 'boolean', default: false },
     'extraction-performance': { type: 'boolean', default: false },
     scenes: { type: 'boolean', default: false },
+    'scene-quit-save': { type: 'boolean', default: false },
     duration: { type: 'boolean', default: false },
     statistics: { type: 'boolean', default: false },
     ass: { type: 'boolean', default: false },
@@ -355,7 +360,38 @@ async function terminate() {
   log = undefined;
 }
 
+async function quitNormally() {
+  await menu('quit').catch(() => {}); // app can exit before the event ACK reaches WebDriver
+  const stopped = await Promise.race([
+    exit,
+    delay(15_000, undefined, { ref: false }).then(() => {
+      throw new Error('Normal application quit timed out');
+    }),
+  ]);
+  assert.equal(stopped.code, 0);
+  await record({ step: 'normal application shutdown', ...stopped });
+}
+
 try {
+  if (values['scene-quit-save']) {
+    const data = join(root, 'quit-rescan');
+    await mkdir(data);
+    const path = join(data, 'scene-small.vsfproject');
+    await launch([{ kind: 'project', path }], data);
+    await prepareSceneFixtures(
+      data,
+      (await invoke('quality_settings')).current,
+    );
+    const cuts = await rescanBeforeQuit({ browser, menu, invoke, until, path });
+    await quitNormally();
+    const saved = JSON.parse(await readFile(path, 'utf8'));
+    assert.equal(saved.scenes.version, 5);
+    assert.deepEqual(saved.scenes.cuts, cuts);
+    await record({
+      step: 'quit saved the completed Standard rescan over version 3',
+    });
+    await terminate();
+  }
   await launch([
     { kind: 'subtitles', path: source },
     { kind: 'qualityPreset', path: null },
@@ -1049,15 +1085,7 @@ try {
       },
     });
   }
-  await menu('quit').catch(() => {}); // app can exit before the event ACK reaches WebDriver
-  const stopped = await Promise.race([
-    exit,
-    delay(15_000, undefined, { ref: false }).then(() => {
-      throw new Error('Normal application quit timed out');
-    }),
-  ]);
-  assert.equal(stopped.code, 0);
-  await record({ step: 'normal application shutdown', ...stopped });
+  await quitNormally();
   receipt.status = 'passed';
   console.log(
     `PASS: real desktop IPC, history, saves and recovery. Evidence: ${evidence}`,

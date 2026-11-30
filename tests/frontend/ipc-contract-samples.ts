@@ -2807,6 +2807,7 @@ export const sceneView = {
   mode: 'visual',
   next: 3.5,
   note: null,
+  olderScan: false,
   partial: false,
   phase: 'full',
   previous: 1.25,

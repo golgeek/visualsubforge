@@ -161,7 +161,7 @@
   const appearance = disposeWithComponent(new Appearance());
   $effect(() => appearance.apply(preferences.preferences.appearance));
 
-  const scenes = new WorkspaceScenes();
+  const scenes = setContext(WorkspaceScenes, new WorkspaceScenes());
 
   const subtitles = disposeWithComponent(new DocumentSession());
 

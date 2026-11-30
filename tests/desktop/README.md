@@ -115,6 +115,7 @@ with `python3 scripts/resync-fixtures.py` before lanes that consume it.
 
 | Flag | Coverage and additional prerequisites |
 | --- | --- |
+| `--scene-quit-save` | Opens a version 3 scene cache, runs a Standard rescan, quits normally and checks the new version and cuts on disk. |
 | `--scenes` | Generated known-cut media/caches, actual FFmpeg rescanning, protected drafts, mapped coverage, timed-tag refusal, exact save/Undo and stale media/scene rejection. Includes a 10k-cue/cut paging, acceptance, cancellation and invalidation case. |
 | `--duration` | Selected/all duration proposals, fixed starts and static tags, timed-tag skips, exact save/history and rescan rejection; includes its own 10k-cue/cut fixture. Can combine with `--scenes`. See [duration policy](../../docs/duration-repairs.md). |
 | `--statistics` | Desktop/CLI parity, scope/exclusions, unavailable populations, protected navigation, unchanged history/source, profile/media/rescan invalidation and 10k paging/cancellation. Can combine with scenes/duration. |

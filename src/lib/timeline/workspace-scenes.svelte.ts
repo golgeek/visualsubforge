@@ -8,6 +8,8 @@ export class WorkspaceScenes {
     navigate: (backwards: boolean) => void;
   }>();
   sceneState = $state({
+    olderScan: false,
+    canRescan: false,
     qualityKey: '',
     running: false,
     pending: false,

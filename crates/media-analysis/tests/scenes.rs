@@ -190,7 +190,11 @@ fn pipeline_verifies_intra_candidates_and_fills_fixed_gop_and_other_codec_gaps()
             Duration::from_secs(30),
             Detail::Standard,
             |update| match update.phase {
-                Phase::Verifying => quick = update.cuts,
+                Phase::Verifying => {
+                    if let Some(cuts) = update.cuts {
+                        quick = cuts;
+                    }
+                }
                 Phase::Full => progress.push(update.progress),
                 _ => {}
             },

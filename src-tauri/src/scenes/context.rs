@@ -67,7 +67,7 @@ impl Scenes {
             }
             // Different sub-millisecond cuts may round to the same domain point.
             cuts.dedup();
-            if matches!(job.analysis_version, 2 | 4) {
+            if matches!(job.analysis_version, 2 | 4 | 6) {
                 QualityScenes::Reduced(cuts)
             } else {
                 QualityScenes::Complete(cuts)

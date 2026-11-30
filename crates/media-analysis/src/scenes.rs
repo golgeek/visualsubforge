@@ -1,5 +1,7 @@
 //! Hard-cut candidates, in seconds relative to the same container origin as audio.
 //! Blocks on supervised FFmpeg children; callers must use an analysis worker.
+#[cfg(test)]
+mod completion_tests;
 mod quick;
 pub mod visual;
 
@@ -25,8 +27,8 @@ pub enum Detail {
 impl Detail {
     pub fn analysis_version(self) -> u32 {
         match self {
-            Self::Standard => 1,
-            Self::Reduced => 2,
+            Self::Standard => 5,
+            Self::Reduced => 6,
         }
     }
     fn scale(self) -> &'static str {
@@ -152,7 +154,8 @@ pub enum Phase {
 pub struct Update {
     pub phase: Phase,
     pub progress: f64,
-    pub cuts: Vec<f64>,
+    /// A progress-only update keeps the last published cut snapshot.
+    pub cuts: Option<Vec<f64>>,
     pub note: Option<String>,
 }
 struct Source {
@@ -166,6 +169,9 @@ struct Source {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ScanBudget {
+    progress_interval: Duration,
+    preview_timeout: Duration,
+    preview_candidates: usize,
     quick_workers: usize,
     full_threads: usize,
 }
@@ -175,13 +181,16 @@ struct ScanBudget {
 fn scan_budget(available: usize) -> ScanBudget {
     let full_threads = (available.saturating_add(1) / 3).clamp(2, 8);
     ScanBudget {
+        progress_interval: Duration::from_millis(200),
+        preview_timeout: Duration::from_secs(30),
+        preview_candidates: 2000,
         quick_workers: available.div_ceil(2).clamp(2, 8),
         full_threads,
     }
 }
 
-/// Quick, image-verified non-key I pictures followed by a gentle whole-video
-/// scan. Neither absence nor presence of I candidates establishes coverage.
+/// Complete visual scan: verify supported header candidates and decode every
+/// frame at the chosen detail. Quick snapshots share the verifier results.
 /// Callbacks run on analysis/pipe-reader workers, never on the UI thread.
 pub fn scan(
     tools: &Tools,
@@ -217,31 +226,31 @@ fn scan_with_budget(
     publish(Update {
         phase: Phase::Candidates,
         progress: 0.,
-        cuts: vec![],
+        cuts: Some(vec![]),
         note: None,
     });
-    let quick_budget = timeout
-        .saturating_sub(started.elapsed())
-        .min(Duration::from_secs(30));
-    let (mut cuts, note) = match quick::detect(
+    let (mut cuts, unverifiable) = quick::detect(
         tools,
         &source,
         cancellation,
-        quick_budget,
-        budget.quick_workers,
+        timeout
+            .checked_sub(started.elapsed())
+            .ok_or(Error::Timeout)?,
+        budget,
         &mut publish,
-    ) {
-        Ok(cuts) => (cuts, None),
-        Err(Error::Cancelled) => return Err(Error::Cancelled),
-        Err(error) => (vec![], Some(format!("Quick scan unavailable: {error}"))),
-    };
+    )?;
     if cancellation.is_cancelled() {
         return Err(Error::Cancelled);
     }
+    let note = match unverifiable {
+        0 => None,
+        1 => Some("1 candidate could not be verified".into()),
+        n => Some(format!("{n} candidates could not be verified")),
+    };
     publish(Update {
         phase: Phase::Full,
         progress: 0.,
-        cuts: cuts.clone(),
+        cuts: Some(cuts.clone()),
         note: note.clone(),
     });
     let mut command = ToolLaunch::SceneScan.command(&tools.ffmpeg);
@@ -288,11 +297,11 @@ fn scan_with_budget(
             if seconds > 0. && seconds <= 14_400. && score >= 10. {
                 insert(&mut cuts, seconds)?;
             }
-            if last.elapsed() >= Duration::from_millis(200) {
+            if last.elapsed() >= budget.progress_interval {
                 publish(Update {
                     phase: Phase::Full,
                     progress: (through / source.duration).clamp(0., 0.999),
-                    cuts: cuts.clone(),
+                    cuts: Some(cuts.clone()),
                     note: note.clone(),
                 });
                 last = Instant::now();
@@ -300,10 +309,16 @@ fn scan_with_budget(
             Ok(())
         })
     })?;
+    if cancellation.is_cancelled() {
+        return Err(Error::Cancelled);
+    }
+    if started.elapsed() >= timeout {
+        return Err(Error::Timeout);
+    }
     publish(Update {
         phase: Phase::Full,
         progress: 1.,
-        cuts: cuts.clone(),
+        cuts: Some(cuts.clone()),
         note,
     });
     Ok(SceneCuts { seconds: cuts })
@@ -555,7 +570,10 @@ mod tests {
                 scan_budget(available),
                 ScanBudget {
                     quick_workers,
-                    full_threads
+                    full_threads,
+                    progress_interval: Duration::from_millis(200),
+                    preview_timeout: Duration::from_secs(30),
+                    preview_candidates: 2000,
                 }
             );
         }
@@ -603,9 +621,9 @@ mod tests {
                         |update| {
                             if matches!(update.phase, Phase::Full) {
                                 if update.progress == 0. {
-                                    quick = Some(update.cuts);
+                                    quick = update.cuts;
                                 } else if update.progress == 1. {
-                                    complete = Some(update.cuts);
+                                    complete = update.cuts;
                                 }
                             }
                         },
