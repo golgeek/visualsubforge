@@ -36,6 +36,16 @@ fn convert(text: &str, html: bool) -> (String, bool) {
     // this cue into ASS text escapes; {\r} is an explicit neutral opt-in.
     let ass_escapes = has_markup(text);
     while !rest.is_empty() {
+        if let Some(tail) = rest.strip_prefix(r"\{") {
+            // In plain SRT both the slash and brace are visible. Consume both
+            // characters so the escaped brace cannot start an override.
+            if !ass_escapes {
+                out.push_str("\\\u{2060}");
+            }
+            out.push_str(r"\{");
+            rest = tail;
+            continue;
+        }
         if rest.starts_with("{\\") {
             let Some(end) = rest.find('}') else {
                 // Preserve an incomplete block literally, including its escapes.

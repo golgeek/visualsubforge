@@ -159,7 +159,7 @@ impl Documents {
             let document =
                 Document::new(cues.into_iter().map(|(_, cue)| cue).collect()).map_err(rejected)?;
             (
-                cue_transfer::write_canonical(&document, ending).map_err(rejected)?,
+                cue_transfer::write_clipboard(&document, ending).map_err(rejected)?,
                 CueTransferSummary::of(document.cues())?,
             )
         };

@@ -87,6 +87,25 @@ pub fn write_canonical(document: &Document, ending: LineEnding) -> Result<String
     Ok(srt::serialize(document, &source)?)
 }
 
+/// Clipboard framing is stricter than file output. Ignore document-local IDs
+/// when comparing the newly numbered transfer with the original selection.
+pub fn write_clipboard(document: &Document, ending: LineEnding) -> Result<String> {
+    let text = write_canonical(document, ending)?;
+    let parsed = read_srt_text(&text)?;
+    fn payload(cue: &Cue) -> (Milliseconds, Milliseconds, &str) {
+        (cue.start(), cue.end(), cue.text())
+    }
+    if !parsed
+        .cues()
+        .iter()
+        .map(payload)
+        .eq(document.cues().iter().map(payload))
+    {
+        return Err("Selected cues did not round-trip through the SRT transfer reader".into());
+    }
+    Ok(text)
+}
+
 /// Keep the encounter index so callers can identify the origin of a sorted row
 /// even when IDs from independently parsed documents collide.
 pub fn chronological_order<'a>(cues: impl IntoIterator<Item = &'a Cue>) -> Vec<(usize, &'a Cue)> {

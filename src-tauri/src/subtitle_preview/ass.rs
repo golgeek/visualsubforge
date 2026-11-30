@@ -195,6 +195,90 @@ mod tests {
     }
 
     #[test]
+    fn escaped_srt_override_stays_literal_in_mixed_preview_packets() {
+        let parsed = subtitle_formats::srt::parse("1\n00:00:00,000 --> 00:00:01,000\nShow \\{\\an8} here\n\n2\n00:00:01,000 --> 00:00:02,000\n{\\an8}Styled\n").unwrap();
+        let bytes = decode_url(&serialize(&parsed.document).unwrap().unwrap());
+        for packet in [
+            "0,0,Default,,0,0,0,,Show \\\u{2060}\\{\\\u{2060}an8\\} here",
+            r"1,0,Default,,0,0,0,,{\an8}Styled",
+        ] {
+            assert!(
+                bytes
+                    .windows(packet.len())
+                    .any(|part| part == packet.as_bytes()),
+                "{packet}"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "requires FFmpeg built with libass"]
+    fn render_escaped_srt_override_in_preview_and_export() {
+        use vsf_application::conversion::{
+            self, ConversionFormat, ConversionOptions, ConversionPrecision,
+        };
+        let srt = "1\n00:00:00,000 --> 00:00:01,000\nShow \\{\\an8} here\n\n2\n00:00:01,000 --> 00:00:02,000\n{\\an8}Styled\n";
+        let parsed = subtitle_formats::parse(srt, Some(subtitle_formats::Format::Srt)).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let exported = conversion::propose(
+            &parsed.document,
+            &parsed.source,
+            ConversionOptions {
+                target: ConversionFormat::Ass,
+                precision: ConversionPrecision::Exact,
+            },
+            || Ok(()),
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("export.ass"), exported.output().unwrap()).unwrap();
+        let preview = serialize(&parsed.document).unwrap().unwrap();
+        std::fs::write(dir.path().join("preview.mks"), decode_url(&preview)).unwrap();
+        for filename in ["export.ass", "preview.mks"] {
+            let output = std::process::Command::new("ffmpeg")
+                .current_dir(dir.path())
+                .args([
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=black:s=384x288:r=1:d=2",
+                    "-vf",
+                    &format!("subtitles={filename}"),
+                    "-pix_fmt",
+                    "gray",
+                    "-f",
+                    "rawvideo",
+                    "-",
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert_eq!(output.stdout.len(), 2 * 384 * 288);
+            for (index, frame) in output
+                .stdout
+                .as_chunks::<{ 384 * 288 }>()
+                .0
+                .iter()
+                .enumerate()
+            {
+                let row = frame
+                    .as_chunks::<384>()
+                    .0
+                    .iter()
+                    .position(|line| line.iter().any(|&value| value > 127))
+                    .expect("subtitle ink");
+                eprintln!("{filename} frame {index}: first bright subtitle pixel at y={row}");
+                assert_eq!(row >= 144, index == 0);
+            }
+        }
+    }
+
+    #[test]
     fn html_styles_stay_balanced_and_malformed_html_remains_literal() {
         assert_eq!(
             preview_text(r"{\an8}<b>outer <b>inner</b> outer</b>"),

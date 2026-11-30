@@ -105,6 +105,8 @@ filters. Delete accepts a discontinuous selection. Each operation takes one Undo
 step. A merge keeps the first cue’s ID, the earliest start and the latest end.
 The cues must have compatible metadata and pass the source format’s merge checks.
 The group menu shows the format’s reason beside each unavailable action.
+The 64 KiB text-tool limit applies to the complete formatted merge, including
+line breaks, ASS style resets and WebVTT voice closers.
 
 **Merge as Dialog** joins two adjacent cues into two speaker lines. Each cue needs visible text after formatting. It flattens
 line breaks within each side and keeps existing hyphens and en/em dashes.
@@ -137,7 +139,7 @@ In an ASS or SSA document, **Copy Cues** copies the selected dialogue as numbere
 
 Paste also accepts an ASS/SSA script, an Events fragment with named Format columns, or bare Aegisub Dialogue lines. A fragment Format needs Start, End and a final Text column. Bare records use the standard ten fields, including integer margins; commas after the ninth belong to the caption. Both paste modes use the same fansub mapping as Copy Cues. Cursor placement anchors on the first retained dialogue after skipping Comment and empty events. Errors identify the source line and reject the entire paste.
 
-Use a blank line between cues in pasted SRT text. A complete SRT timing line inside cue text is ambiguous and is rejected. When combining files containing such text, pass separate paths to `vsf combine`. Clipboard input is limited to 16 MiB, cue text to 64 KiB, and the resulting document to 100,000 cues.
+Use a blank line between cues in pasted SRT text. A complete SRT timing line inside cue text is ambiguous and is rejected. When combining files containing such text, pass separate paths to `vsf combine`. Clipboard input is limited to 16 MiB, cue text to 64 KiB, and the resulting document to 100,000 cues. Copy checks that Paste can read back every selected cue’s text and times before replacing the clipboard.
 
 Whole-cue clipboard actions are available on macOS, Windows and Linux. On Linux, use a Wayland compositor with data-control support or an accessible X11 clipboard (XWayland also works). Without either, the clipboard operation fails and the document keeps its current state. After VSF quits on Linux, copied text survives only if another clipboard owner or manager takes it over.
 

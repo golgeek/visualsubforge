@@ -134,6 +134,18 @@ fn ass_line_repairs_preserve_overrides_metadata_and_undo() {
 }
 
 #[test]
+fn ass_formatting_preserves_comment_prefixed_style_and_reset() {
+    for prefix in [r"{note\b1}", r"{note\rDefault}"] {
+        let text = format!("{prefix}Hello world");
+        let start = prefix.len() as u32;
+        assert!(
+            format_ass_selection(&text, start, start + 5, Format::Bold, false).is_err(),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn ass_formatting_restores_inherited_styles_and_toggles_only_its_exact_span() {
     let text = "😀 A<B>";
     let formatted = format_ass_selection(text, 3, 4, Format::Italic, false).unwrap();

@@ -131,12 +131,11 @@ fn format_selection_inherited(
             return false;
         }
         let block = &source[r.clone()];
-        block.starts_with("{\\")
-            && block.split('\\').skip(1).any(|part| {
-                (inherited.is_some() && part.starts_with('r'))
-                    || (part.starts_with(style)
-                        && part.chars().nth(1).is_none_or(|c| !c.is_ascii_alphabetic()))
-            })
+        crate::subtitle_markup::override_commands(block).any(|part| {
+            (inherited.is_some() && part.starts_with('r'))
+                || (part.starts_with(style)
+                    && part.chars().nth(1).is_none_or(|c| !c.is_ascii_alphabetic()))
+        })
     }) {
         return Err(Error::Invalid(
             "This style is controlled by ASS overrides; edit those tags manually.".into(),
