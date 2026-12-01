@@ -500,6 +500,8 @@ async function projectFixture(
     () => {},
     async (action) => {
       await step(`media:${action.kind}`);
+      if (action.kind === 'seek')
+        current = { ...current, positionSeconds: action.seconds };
       if (action.kind === 'open') {
         current = status(current.session + 1);
         if (

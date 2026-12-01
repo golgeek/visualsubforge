@@ -287,7 +287,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   : '/media.mp4';
         case 'media_action': {
           const a = args.action as MediaAction;
-          if (a.kind === 'seek')
+          if (safety && a.kind === 'seek')
             media = { ...media, positionSeconds: a.seconds };
           if (a.kind === 'open')
             media = {
