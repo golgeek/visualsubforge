@@ -238,22 +238,24 @@ impl Source {
         let mut active: Option<Block<'_>> = None;
         for (index, line) in self.0.lines.iter().enumerate() {
             let text = body(&line.raw).trim_start_matches('\u{feff}').trim();
-            // Canonical font data can itself begin '[' and end ']'. Only a
-            // recognized header, or text outside the encoding alphabet, can
-            // delimit it. Guessing a section here would split valid fonts.
-            if section_header(text, section == Some(AttachmentKind::Font)) {
+            // A bracketed line can encode font or bitmap bytes. Graphics is a
+            // known section for graphic records, but players reading fonts may
+            // consume it as font data.
+            let graphics_header = text.eq_ignore_ascii_case("[Graphics]");
+            let repeated_graphics = section == Some(AttachmentKind::Graphic) && graphics_header;
+            if repeated_graphics || section_header(text, section.is_some()) {
                 if let Some(mut block) = active.take() {
                     block.end = index;
-                    if block.kind == AttachmentKind::Font && !recognized_header(text) {
+                    if !repeated_graphics && !recognized_header(text) {
                         block.problem = Some(
-                            "An unknown section after this font may be parsed as font data by players; preserve it unchanged",
+                            "An unknown section after this attachment may be parsed as payload; preserve it unchanged",
                         );
                     }
                     visit(block);
                 }
                 section = if text.eq_ignore_ascii_case("[Fonts]") {
                     Some(AttachmentKind::Font)
-                } else if text.eq_ignore_ascii_case("[Graphics]") {
+                } else if graphics_header {
                     Some(AttachmentKind::Graphic)
                 } else {
                     None
@@ -326,10 +328,10 @@ fn body(raw: &str) -> &str {
         .or_else(|| raw.strip_suffix('\n'))
         .unwrap_or(raw)
 }
-pub(super) fn section_header(text: &str, in_fonts: bool) -> bool {
+pub(super) fn section_header(text: &str, in_attachment: bool) -> bool {
     text.starts_with('[')
         && text.ends_with(']')
-        && (!in_fonts
+        && (!in_attachment
             || recognized_header(text)
             || text.len() > 80
             || !text.bytes().all(|b| (33..=96).contains(&b)))
@@ -363,6 +365,31 @@ mod tests {
             .unwrap();
         value
     }
+    #[test]
+    fn graphic_inventory_keeps_bracketed_lines_and_subsequent_records() {
+        let original = format!(
+            "{ASS}[Graphics]\nfilename: first.bmp\n!!!!\n[!!!!!!!!!!!!!!!!!!!!!!]\n$$$$\nfilename: second.bmp\n####\n[Unknown]\nopaque\n"
+        );
+        let parsed = parse(&original).unwrap();
+        let inventory = parsed.source.attachments(200);
+        assert_eq!(inventory.total, 2);
+        let first = &inventory.entries[0];
+        assert_eq!(first.name, "first.bmp");
+        assert_eq!(first.problem, None);
+        assert_eq!(
+            payload(&parsed.source, first.id),
+            "!!!![!!!!!!!!!!!!!!!!!!!!!!]$$$$"
+        );
+        let second = &inventory.entries[1];
+        assert_eq!(second.name, "second.bmp");
+        assert_eq!(payload(&parsed.source, second.id), "####");
+        assert!(second.problem.unwrap().contains("unknown section"));
+        assert_eq!(
+            serialize(&parsed.document, &parsed.source).unwrap(),
+            original
+        );
+    }
+
     #[test]
     fn font_overlays_preserve_unrelated_bytes_and_share_history_storage() {
         for base in [ASS, SSA] {
