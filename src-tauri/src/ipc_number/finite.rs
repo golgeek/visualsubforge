@@ -72,6 +72,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn json_preserves_statistics_mean_bits() {
+        // Linux WebDriver reparses IPC results as JSON before comparing them with CLI output.
+        let mean = serde_json::from_str::<f64>("3.8555555555555556").unwrap();
+        assert_eq!(mean.to_bits(), 3.8555555555555556_f64.to_bits());
+    }
+
+    #[test]
     fn required_numbers_reject_nonfinite_values_instead_of_serializing_null() {
         #[derive(Serialize, Deserialize)]
         struct Sample {
