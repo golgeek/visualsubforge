@@ -102,12 +102,13 @@ impl Loaded {
     }
 }
 impl Documents {
-    fn import_comparison(
+    fn inspect_revision(
         &self,
         key: ReviewKey,
         p: &Package,
         incoming: &subtitle_formats::Parsed,
-    ) -> Result<Option<engine::Comparison>> {
+        align_for_adoption: bool,
+    ) -> Result<(ImportCase, Option<engine::Comparison>)> {
         let captured = {
             let store = self.0.lock().map_err(|_| "Document unavailable")?;
             store.check_review_key(key)?;
@@ -125,9 +126,21 @@ impl Documents {
                 .map(|local| (local.editor.document().clone(), local.source().clone()))
         };
         let Some((document, source)) = captured else {
-            return Ok(None);
+            return Ok((ImportCase::New, None));
         };
-        engine::compare_sources(
+        if source.format() != incoming.source.format() {
+            return Ok((ImportCase::Different, None));
+        }
+        let local = source.serialize(&document)?;
+        let peer = incoming.source.serialize(&incoming.document)?;
+        if record_lines(&local).eq(record_lines(&peer)) {
+            return Ok((ImportCase::Same, None));
+        }
+        if !align_for_adoption {
+            return Ok((ImportCase::Different, None));
+        }
+        // Alignment supplies local cue IDs only when the user adopts the peer's content.
+        let comparison = engine::compare_sources(
             document.cues(),
             &source,
             incoming.document.cues(),
@@ -139,10 +152,20 @@ impl Documents {
                 ignore_line_breaks: false,
             },
             || Ok(()),
-        )
-        .map(Some)
+        )?;
+        Ok((ImportCase::Different, Some(comparison)))
     }
 }
+
+// Compare serialized content after decoding so format-specific records and
+// their order participate. Preserve blank records and a missing final newline.
+fn record_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.strip_prefix('\u{feff}')
+        .unwrap_or(text)
+        .split('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+}
+
 pub(super) fn reference(path: &Path, sub: &Subtitle) -> Result<ReferenceFile> {
     let selected = std::path::absolute(path).map_err(|e| e.to_string())?;
     let path = selected.canonicalize().map_err(|e| e.to_string())?;
@@ -180,21 +203,14 @@ impl Documents {
     ) -> Result<ReviewReply> {
         let (p, digest) = vsf_application::review_file::read_identified(path)?;
         let incoming = p.revised.parsed()?;
-        let comparison = self.import_comparison(key, &p, &incoming)?;
+        let (case, comparison) = self.inspect_revision(
+            key,
+            &p,
+            &incoming,
+            matches!(accept, Some((_, ImportChoice::UseTheirs, _))),
+        )?;
         let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
         store.check_review_key(key)?;
-        let case = match &comparison {
-            None => ImportCase::New,
-            Some(c)
-                if c.rendering_notice.is_none()
-                    && c.changes
-                        .iter()
-                        .all(|row| row.kind == engine::Kind::Unchanged) =>
-            {
-                ImportCase::Same
-            }
-            _ => ImportCase::Different,
-        };
         let revised_format =
             Format::from_extension(&p.revised.format).ok_or("Unknown revised format")?;
         let use_theirs_disabled_reason = store.loaded.as_ref().and_then(|loaded| {

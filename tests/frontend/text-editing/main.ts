@@ -39,6 +39,7 @@ const original: DocumentSnapshot = {
 let doc = structuredClone(original),
   before = structuredClone(original);
 let view: TextView = structuredClone(sample);
+const failurePhase = new URLSearchParams(location.search).get('acceptFailure');
 let starts = 0,
   accepts = 0,
   edits = 0;
@@ -284,6 +285,19 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           cancelled.push(args.id!);
           return;
         case 'text_accept': {
+          if (failurePhase) {
+            host.setAttribute(
+              'data-mutations',
+              String(Number(host.getAttribute('data-mutations')) + 1),
+            );
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-accept', () => resolve(), {
+                once: true,
+              }),
+            );
+            if (failurePhase === 'before')
+              throw new Error('Interrupted text acceptance');
+          }
           if (failAccept) throw new Error('Injected stale text preview');
           accepts++;
           before = structuredClone(doc);
@@ -297,6 +311,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               text: view.rows.find((r) => r.cueId === c.id)?.after ?? c.text,
             })),
           };
+          if (failurePhase) throw new Error('Interrupted text acceptance');
           return structuredClone(doc);
         }
         case 'text_format':
@@ -307,6 +322,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           };
         case 'document_action': {
           const a = args.action!;
+          if (a.kind === 'status' && host.hasAttribute('data-mutations')) {
+            host.setAttribute('data-refreshed', String(doc.revision));
+            if (host.hasAttribute('data-offline'))
+              throw new Error('Status offline');
+          }
           if (a.kind === 'edit') {
             if (failApply)
               throw { kind: 'rejected', message: 'Injected draft failure' };
@@ -414,6 +434,8 @@ async function run() {
       'Failed acceptance changed state',
     );
     failAccept = false;
+    button('Preview text changes').click();
+    await until(() => !button('Accept Replace All').disabled);
     button('Accept Replace All').click();
     await until(() => !host.querySelector('dialog[open]'));
     assert(
@@ -635,4 +657,11 @@ async function run() {
     await unmount(app);
   }
 }
-void run();
+if (failurePhase) {
+  await open();
+  await mode('replace');
+  input('Find text', 'été');
+  input('Replace with', 'summer');
+  await tick();
+  button('Preview text changes').click();
+} else void run();

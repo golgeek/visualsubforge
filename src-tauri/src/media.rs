@@ -229,12 +229,18 @@ impl Drop for CommandSender {
         self.stop();
     }
 }
+struct SelectedFile {
+    path: std::path::PathBuf,
+    // Set only after the decoder confirms the open.
+    opened_identity: Option<crate::project::MediaIdentity>,
+}
+
 pub struct Media {
     sender: Option<CommandSender>,
     latest: Arc<AtomicU64>,
     // Serializes file-session replacement with resync capture/acceptance.
     // Never held by the native worker or while waiting for a native reply.
-    selection: std::sync::Mutex<Option<std::path::PathBuf>>,
+    selection: std::sync::Mutex<Option<SelectedFile>>,
     stopping: Arc<AtomicBool>,
     shutdown_complete: AtomicBool,
     worker: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
@@ -258,7 +264,10 @@ impl Media {
     pub(crate) fn test_selection(path: &std::path::Path) -> Self {
         Self {
             latest: Arc::new(AtomicU64::new(1)),
-            selection: std::sync::Mutex::new(Some(path.into())),
+            selection: std::sync::Mutex::new(Some(SelectedFile {
+                path: path.into(),
+                opened_identity: None,
+            })),
             ..Default::default()
         }
     }
@@ -307,14 +316,14 @@ impl Media {
                 .canonicalize()
                 .map_err(|e| format!("Cannot open media: {e}"))
                 .and_then(|p| {
-                    if !p.is_file() {
-                        return Err("Media must be a local file".into());
-                    }
-                    p.into_os_string()
+                    let identity = crate::project::identify(&p)?;
+                    let path = p
+                        .into_os_string()
                         .into_string()
-                        .map_err(|_| "Media path is not valid UTF-8".into())
+                        .map_err(|_| "Media path is not valid UTF-8".to_owned())?;
+                    Ok((path, identity))
                 });
-            let canonical = match canonical {
+            let (canonical, identity) = match canonical {
                 Ok(path) => path,
                 Err(message) => {
                     return Ok(Status {
@@ -345,7 +354,28 @@ impl Media {
                         });
                     }
                     Ok(status) if status.error.is_some() => break status.error.unwrap_or_default(),
-                    Ok(status) if status.loaded => return Ok(status),
+                    Ok(status) if status.loaded => {
+                        match crate::project::identify(std::path::Path::new(&path)) {
+                            Ok(current) if current == identity => {}
+                            Ok(_) => break "Media changed while opening. Reopen the media.".into(),
+                            Err(error) => break format!("{error}. Reopen the media."),
+                        }
+                        let mut selection = self
+                            .selection
+                            .lock()
+                            .map_err(|_| "Media selection unavailable")?;
+                        if self.current_session() != session {
+                            return Ok(Status {
+                                open_failure: Some(OpenFailure::Superseded),
+                                ..Default::default()
+                            });
+                        }
+                        selection
+                            .as_mut()
+                            .ok_or("Media selection unavailable")?
+                            .opened_identity = Some(identity);
+                        return Ok(status);
+                    }
                     Err(message) => break message,
                     _ if std::time::Instant::now() >= deadline => {
                         break "Timed out loading media".into();
@@ -405,7 +435,10 @@ impl Media {
         // attachment and proposal acceptance. Reset before publishing the
         // new session, so a late Open reply cannot erase an attached policy.
         replace()?;
-        *selection = path.map(Into::into);
+        *selection = path.map(|path| SelectedFile {
+            path: path.into(),
+            opened_identity: None,
+        });
         self.latest.store(next, Ordering::Relaxed);
         Ok(next)
     }
@@ -438,6 +471,30 @@ impl Media {
         session: u64,
         operation: impl FnOnce(Option<&std::path::Path>) -> Result<T, String>,
     ) -> Result<T, String> {
+        self.with_selection(session, |selected| {
+            operation(selected.map(|file| file.path.as_path()))
+        })
+    }
+
+    pub(crate) fn scene_source(
+        &self,
+        session: u64,
+    ) -> Result<(std::path::PathBuf, crate::project::MediaIdentity), String> {
+        self.with_selection(session, |selected| {
+            let file = selected.ok_or("Open the target video first")?;
+            let identity = file
+                .opened_identity
+                .clone()
+                .ok_or("Wait until the media has opened")?;
+            Ok((file.path.clone(), identity))
+        })
+    }
+
+    fn with_selection<T>(
+        &self,
+        session: u64,
+        operation: impl FnOnce(Option<&SelectedFile>) -> Result<T, String>,
+    ) -> Result<T, String> {
         let selection = self
             .selection
             .lock()
@@ -445,7 +502,7 @@ impl Media {
         if self.stopping.load(Ordering::Relaxed) || self.current_session() != session {
             return Err("Media changed or is shutting down".into());
         }
-        operation(selection.as_deref())
+        operation(selection.as_ref())
     }
 
     pub fn shutdown_complete(&self) -> bool {

@@ -1,5 +1,5 @@
 use crate::args::Compare;
-use std::io::{self, Write};
+use std::io::Write;
 use vsf_application::{
     comparison::{self, Options, ReportOptions},
     resync::Cancellation,
@@ -139,7 +139,7 @@ pub fn run(args: Compare, cancel: &Cancellation) -> Result<u8, (u8, String)> {
             )
         })?;
     }
-    let mut stdout = io::stdout().lock();
+    let mut stdout = super::report_stdout();
     if args.json {
         serde_json::to_writer_pretty(&mut stdout, &result).map_err(|e| (5, e.to_string()))?;
         writeln!(stdout).map_err(|e| (5, e.to_string()))?;

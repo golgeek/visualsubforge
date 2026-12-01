@@ -292,8 +292,11 @@ supports separate shared font replacement/addition overlays. Original graphic an
 ambiguous records remain read-only. Font edits share base source and authored
 payloads across history and unrelated style edits. Save size accounting and preview
 headers consume the same overlays; removing a block preserves surrounding records
-and newline state. Canonical encoded lines that happen to start/end with brackets
-remain font data rather than being mistaken for section headers.
+and newline state. Bracketed lines within the encoding alphabet and line-length
+limit remain font or graphic payload unless they identify a recognized section.
+An unknown section after either kind of attachment makes its boundary ambiguous
+and blocks cross-script retention. A Graphics section following font data also
+has this ambiguity for players reading fonts.
 
 Validation: `cargo test --locked -p subtitle-formats` passes 20 tests, including
 four new both-variant attachment inventory/stream/overlay/history/boundary/limit

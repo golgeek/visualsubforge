@@ -29,6 +29,37 @@ fn edited(path: &Path, text: &str) -> Store {
     store
 }
 
+#[cfg(unix)]
+#[test]
+fn dangling_save_as_preserves_link_and_accepted_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.srt");
+    fs::write(&source, ORIGINAL).unwrap();
+    let link = dir.path().join("alias.srt");
+    std::os::unix::fs::symlink("target.srt", &link).unwrap();
+    let save_as = |path: &Path| Action::Save {
+        path: Some(path.to_str().unwrap().into()),
+    };
+    let mut store = edited(&source, "Edited");
+    let original_key = store.checkpoint_key();
+    assert!(store.apply(save_as(&link), 1, 1).is_err());
+    assert_eq!(fs::read_link(&link).unwrap(), Path::new("target.srt"));
+    let target = dir.path().join("target.srt");
+    assert!(!target.exists());
+    assert_eq!(fs::read_to_string(&source).unwrap(), ORIGINAL);
+    assert!(store.checkpoint_key() == original_key);
+    let status = store.snapshot();
+    assert!(status.dirty && status.can_undo);
+    assert_eq!(status.cues[0].text, "Edited");
+    fs::write(&target, ORIGINAL).unwrap();
+    assert!(!store.apply(save_as(&link), 1, 1).unwrap().dirty);
+    assert_eq!(fs::read_link(&link).unwrap(), Path::new("target.srt"));
+    assert!(fs::read_to_string(&target).unwrap().contains("Edited"));
+    let new_path = dir.path().join("new.srt");
+    assert!(!store.apply(save_as(&new_path), 1, 1).unwrap().dirty);
+    assert_eq!(fs::read(new_path).unwrap(), fs::read(target).unwrap());
+}
+
 #[test]
 fn save_and_reopen_full_length_subtitle_names() {
     let dir = tempfile::tempdir().unwrap();

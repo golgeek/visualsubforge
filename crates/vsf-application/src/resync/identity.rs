@@ -5,7 +5,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::Read,
+    io::{self, Read},
     path::{Path, PathBuf},
 };
 
@@ -21,11 +21,18 @@ pub struct FileIdentity {
 }
 impl FileIdentity {
     pub fn capture(path: &Path, limit: u64, budget: &Budget<'_>) -> Result<Self> {
-        read_hashed(path, limit, budget, |_| {})
+        read_hashed(path, limit, budget, ReadPhase::Capture, |_| {})
     }
 
     pub fn verify(&self, budget: &Budget<'_>) -> Result<()> {
-        let current = Self::capture(&self.requested_path, self.bytes, budget).map_err(|error| {
+        let current = read_hashed(
+            &self.requested_path,
+            self.bytes,
+            budget,
+            ReadPhase::Verify,
+            |_| {},
+        )
+        .map_err(|error| {
             match error {
                 // A previously valid regular file that grew or changed type
                 // is a changed input, not an invalid original request.
@@ -51,20 +58,36 @@ impl FileIdentity {
 /// that could attach a newer identity to an older subtitle snapshot.
 pub(super) fn read_subtitles(path: &Path, budget: &Budget<'_>) -> Result<(FileIdentity, Vec<u8>)> {
     let mut bytes = Vec::new();
-    let identity = read_hashed(path, crate::srt_limits::MAX_BYTES as u64, budget, |chunk| {
-        bytes.extend_from_slice(chunk)
-    })?;
+    let identity = read_hashed(
+        path,
+        crate::srt_limits::MAX_BYTES as u64,
+        budget,
+        ReadPhase::Capture,
+        |chunk| bytes.extend_from_slice(chunk),
+    )?;
     Ok((identity, bytes))
+}
+
+enum ReadPhase {
+    Capture,
+    Verify,
 }
 
 fn read_hashed(
     path: &Path,
     limit: u64,
     budget: &Budget<'_>,
+    phase: ReadPhase,
     mut consume: impl FnMut(&[u8]),
 ) -> Result<FileIdentity> {
     budget.check()?;
-    let io_error = |e| Error::Io(format!("Cannot read {}: {e}", path.display()));
+    let io_error = |e: io::Error| {
+        if matches!(phase, ReadPhase::Verify) && e.kind() == io::ErrorKind::NotFound {
+            Error::InputChanged(path.display().to_string())
+        } else {
+            Error::Io(format!("Cannot read {}: {e}", path.display()))
+        }
+    };
     let requested_path = std::path::absolute(path).map_err(io_error)?;
     let canonical_path = requested_path.canonicalize().map_err(io_error)?;
     // Check type before opening, so an ordinary named pipe is never opened for
@@ -163,13 +186,14 @@ mod tests {
         let cancel = Cancellation::default();
         let budget = Budget::new(&cancel, Duration::from_secs(5));
         assert!(matches!(
-            read_hashed(&path, 200_000, &budget, |_| cancel.cancel()),
+            read_hashed(&path, 200_000, &budget, ReadPhase::Capture, |_| cancel
+                .cancel()),
             Err(Error::Cancelled)
         ));
         let cancel = Cancellation::default();
         let budget = Budget::new(&cancel, Duration::from_secs(5));
         let mut grew = false;
-        let result = read_hashed(&path, 200_000, &budget, |_| {
+        let result = read_hashed(&path, 200_000, &budget, ReadPhase::Capture, |_| {
             if !grew {
                 use std::io::Write;
                 fs::OpenOptions::new()

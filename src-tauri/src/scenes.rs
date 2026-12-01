@@ -63,16 +63,23 @@ enum ScanFailure {
     MediaIdentity(String),
 }
 
+struct SceneSource {
+    path: std::path::PathBuf,
+    opened_identity: crate::project::MediaIdentity,
+    video_stream: u32,
+}
+
 fn verify_detection(
     path: &Path,
     initial: &crate::project::MediaIdentity,
     cached: Option<&crate::project::MediaIdentity>,
     detection: Result<Vec<f64>>,
 ) -> std::result::Result<Vec<f64>, ScanFailure> {
-    let current = crate::project::identify(path).map_err(ScanFailure::MediaIdentity)?;
+    let current = crate::project::identify(path)
+        .map_err(|error| ScanFailure::MediaIdentity(format!("{error}. Reopen the media.")))?;
     if current != *initial || (detection.is_err() && cached.is_some_and(|old| old != &current)) {
         return Err(ScanFailure::MediaIdentity(
-            "Media changed during scene analysis".into(),
+            "Media changed during scene analysis. Reopen the media.".into(),
         ));
     }
     detection.map_err(ScanFailure::Analysis)
@@ -391,12 +398,16 @@ impl Scenes {
     fn start(
         &self,
         app: tauri::AppHandle,
-        path: String,
+        source: SceneSource,
         session: u64,
-        video_stream: u32,
         mode: Mode,
         detail: Detail,
     ) -> Result<u64> {
+        let SceneSource {
+            path,
+            opened_identity,
+            video_stream,
+        } = source;
         if mode != Mode::Visual {
             return Err(
                 "Keyframe scene detection is no longer supported; run a visual scan".into(),
@@ -460,17 +471,22 @@ impl Scenes {
         let state = self.clone();
         worker
             .replace(cancellation.clone(), move || {
-                let source_identity = crate::project::identify(Path::new(&path));
-                let result = source_identity
-                    .as_ref()
-                    .map_err(|error| ScanFailure::MediaIdentity(error.clone()))
-                    .and_then(|identity| {
+                let result = crate::project::identify(&path)
+                    .map_err(|error| {
+                        ScanFailure::MediaIdentity(format!("{error}. Reopen the media."))
+                    })
+                    .and_then(|current| {
+                        if current != opened_identity {
+                            return Err(ScanFailure::MediaIdentity(
+                                "Media changed since opening. Reopen the media.".into(),
+                            ));
+                        }
                         let detection = Tools::discover()
                             .and_then(|tools| {
                                 media_analysis::scenes::scan_video(
                                     &tools,
                                     media_analysis::scenes::VideoInput::Selected {
-                                        path: Path::new(&path),
+                                        path: &path,
                                         index: video_stream,
                                     },
                                     &cancellation,
@@ -492,8 +508,8 @@ impl Scenes {
                             .map(|data| data.seconds)
                             .map_err(|error| error.to_string());
                         verify_detection(
-                            Path::new(&path),
-                            identity,
+                            &path,
+                            &opened_identity,
                             cached_identity.as_ref(),
                             detection,
                         )
@@ -507,7 +523,7 @@ impl Scenes {
                         result,
                     ) && succeeded
                     {
-                        job.identity = source_identity.ok();
+                        job.identity = Some(opened_identity);
                     }
                 }
             })
@@ -574,14 +590,18 @@ pub async fn scenes_start(
     tauri::async_runtime::spawn_blocking(move || {
         let media = app.state::<crate::media::Media>();
         let stream = media.selected_video_stream(session.get())?;
-        media.with_current(session.get(), |selected| {
-            same_media(selected, Path::new(&path))?;
+        let (selected, opened_identity) = media.scene_source(session.get())?;
+        same_media(&selected, Path::new(&path))?;
+        media.with_current(session.get(), |_| {
             let generation = app.state::<crate::resync::Resync>().admit_scene(|| {
                 app.state::<Scenes>().inner().clone().start(
                     app.clone(),
-                    path,
+                    SceneSource {
+                        path: path.into(),
+                        opened_identity,
+                        video_stream: stream,
+                    },
                     session.get(),
-                    stream,
                     mode,
                     detail.unwrap_or_default(),
                 )

@@ -181,26 +181,23 @@ pub fn extract(
         None => return Err(Error::Message("Unsupported subtitle track".into())),
     };
     let mut command = ToolLaunch::Normal.command(&tools.ffmpeg);
-    command
-        .args(["-v", "error", "-nostdin", "-i"])
-        .arg(path)
-        .args([
-            "-map",
-            &format!("0:{index}"),
-            "-vn",
-            "-an",
-            "-dn",
-            "-c:s",
-            if track.codec == "mov_text" {
-                "srt"
-            } else {
-                "copy"
-            },
-            "-f",
-            format,
-            "pipe:1",
-        ]);
-    let bytes = process::run(
+    command.args(["-nostdin", "-i"]).arg(path).args([
+        "-map",
+        &format!("0:{index}"),
+        "-vn",
+        "-an",
+        "-dn",
+        "-c:s",
+        if track.codec == "mov_text" {
+            "srt"
+        } else {
+            "copy"
+        },
+        "-f",
+        format,
+        "pipe:1",
+    ]);
+    let bytes = process::run_demux(
         command,
         cancel,
         timeout

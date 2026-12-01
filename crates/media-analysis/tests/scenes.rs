@@ -263,3 +263,35 @@ fn scan_uses_the_selected_video_stream_within_one_container() {
         assert_eq!(result.seconds, expected, "FFmpeg stream {index}");
     }
 }
+
+#[test]
+#[ignore = "requires generated scene fixtures and FFmpeg"]
+fn full_scan_accepts_shorter_video_and_rejects_early_demux_eof() {
+    use media_analysis::scenes::{Phase, scan};
+    for (name, complete) in [("demux-intact.mkv", true), ("demux-incomplete.mkv", false)] {
+        let mut published_complete = false;
+        let result = scan(
+            &tools(),
+            &fixture(name),
+            &Cancellation::default(),
+            Duration::from_secs(20),
+            Detail::Standard,
+            |update| {
+                if matches!(update.phase, Phase::Full) && update.progress == 1.0 {
+                    published_complete = true;
+                }
+            },
+        );
+        assert_eq!(published_complete, complete, "{name}");
+        if complete {
+            assert_eq!(result.unwrap().seconds, [3.]);
+        } else {
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("File ended prematurely")
+            );
+        }
+    }
+}
