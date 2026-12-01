@@ -24,7 +24,14 @@ const media = {
 test('clipboard reasons require an SRT document, a selection for copy and an available anchor for cursor placement', () => {
   for (const action of clipboardActions) {
     assert.match(
-      clipboardReason(action, { loaded: false }, 0, media, false, null)!,
+      clipboardReason(
+        action,
+        { loaded: false },
+        0,
+        media,
+        media.positionSeconds,
+        null,
+      )!,
       /Open subtitles/,
     );
     const reason = clipboardReason(
@@ -35,14 +42,14 @@ test('clipboard reasons require an SRT document, a selection for copy and an ava
       },
       1,
       media,
-      false,
+      media.positionSeconds,
       null,
     );
     if (action === 'copyCues') assert.equal(reason, null);
     else assert.match(reason!, /SRT.*ASS/);
   }
   assert.match(
-    clipboardReason('copyCues', doc, 0, media, false, null)!,
+    clipboardReason('copyCues', doc, 0, media, media.positionSeconds, null)!,
     /Select/,
   );
   assert.equal(
@@ -51,7 +58,7 @@ test('clipboard reasons require an SRT document, a selection for copy and an ava
       doc,
       0,
       { ...media, loaded: false },
-      false,
+      media.positionSeconds,
       null,
     ),
     null,
@@ -63,20 +70,13 @@ test('clipboard reasons require an SRT document, a selection for copy and an ava
         doc,
         0,
         { ...media, paused: false },
-        false,
+        null,
         clicked,
       )!,
       /Pause/,
     );
     assert.equal(
-      clipboardReason(
-        'pasteCuesAtCursor',
-        doc,
-        0,
-        { ...media, seeking: true },
-        true,
-        clicked,
-      ),
+      clipboardReason('pasteCuesAtCursor', doc, 0, media, null, clicked),
       clicked === null ? 'Wait for the playhead to settle' : null,
     );
     assert.equal(
@@ -85,7 +85,7 @@ test('clipboard reasons require an SRT document, a selection for copy and an ava
         doc,
         0,
         { ...media, loaded: false },
-        false,
+        null,
         clicked,
       ),
       clicked === null ? 'Open media first' : null,

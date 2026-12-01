@@ -145,7 +145,7 @@ async function run() {
       target: host,
       props: {
         subtitles,
-        media: () => emptyStatus,
+        media: { status: emptyStatus, pausedCursorMs: null },
         context: () => 'profile/scene',
         onclose: () => {},
         onaccepted: () => {

@@ -27,7 +27,7 @@ export class CueEditing {
   private allowed = false;
   constructor(
     private subtitles: DocumentSession,
-    private media: Pick<MediaSession, 'status' | 'pending'>,
+    private media: Pick<MediaSession, 'status' | 'settledPosition'>,
     private timeline: Pick<TimelineView, 'range'>,
     private effects: {
       canCommit: () => boolean;
@@ -174,10 +174,8 @@ export class CueEditing {
       selected,
       loaded: doc.loaded,
       draftDirty,
-      positionSeconds:
-        status.loaded && !status.seeking && !this.media.pending
-          ? status.positionSeconds
-          : null,
+      positionSeconds: this.media.settledPosition,
+      waitingForPlayhead: status.loaded && this.media.settledPosition === null,
       range: this.timeline.range,
     };
   });

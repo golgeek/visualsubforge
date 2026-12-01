@@ -58,7 +58,7 @@
 {#if workspaceModal.identity === 'plugins'}
   <PluginDialog
     {subtitles}
-    media={() => status}
+    {media}
     context={() => `${qualityContext}/${sceneState.qualityKey}`}
     onclose={() => void dialogs.closeAuthoring()}
     onaccepted={() => void dialogs.closeAuthoring(true)}

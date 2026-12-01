@@ -418,13 +418,20 @@ export class ProjectWorkflow {
   }
   private workspaceInput(session: number) {
     const current = this.workspace.read();
+    const position = this.media.settledPosition;
+    if (
+      this.media.status.loaded &&
+      position === null &&
+      this.media.status.positionSeconds !== null
+    )
+      throw new Error(
+        'Wait for the playhead to settle before saving the project',
+      );
     return {
       mediaPath: this.media.status.loaded ? current.mediaPath : null,
       subtitlePath: this.document.snapshot.path,
       session,
-      positionSeconds: this.media.status.loaded
-        ? (this.media.status.positionSeconds ?? 0)
-        : 0,
+      positionSeconds: position ?? 0,
       options: current.options,
     };
   }

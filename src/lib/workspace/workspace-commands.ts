@@ -114,6 +114,11 @@ export class WorkspaceCommands {
       previousProblem: !!quality.view?.previousCue,
       nextProblem: !!quality.view?.nextCue,
       operations: {
+        ...(status.loaded &&
+          media.settledPosition === null && {
+            setStart: 'Wait for the playhead to settle',
+            setEnd: 'Wait for the playhead to settle',
+          }),
         copyCues: this.owners.clipboard.reason('copyCues'),
         pasteCues: this.owners.clipboard.reason('pasteCues'),
         pasteCuesAtCursor: this.owners.clipboard.reason('pasteCuesAtCursor'),

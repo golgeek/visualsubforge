@@ -24,7 +24,7 @@ export class CueClipboard {
       DocumentSession,
       'snapshot' | 'selectedIds' | 'dirty' | 'pasteCues' | 'command'
     >,
-    private media: Pick<MediaSession, 'status' | 'pending'>,
+    private media: Pick<MediaSession, 'status' | 'settledPosition'>,
     private editing: Pick<CueEditing, 'composing' | 'flush'>,
     private navigation: Pick<
       CueNavigation,
@@ -37,7 +37,7 @@ export class CueClipboard {
       this.subtitles.snapshot,
       this.subtitles.selectedIds.size,
       this.media.status,
-      this.media.pending,
+      this.media.settledPosition,
       clickedMs,
     );
   }
@@ -68,16 +68,6 @@ export class CueClipboard {
         }
         const expected = this.subtitles.snapshot;
         const session = this.media.status.session;
-        const placement =
-          action === 'pasteCuesAtCursor'
-            ? {
-                kind: 'atCursor' as const,
-                cursorMs: cursorAnchor(
-                  clickedMs,
-                  this.media.status.positionSeconds,
-                ),
-              }
-            : { kind: 'original' as const };
         // Flush reactive state from draft settlement before admitting the IPC call.
         await tick();
         if (
@@ -101,6 +91,13 @@ export class CueClipboard {
           );
         const unavailable = this.reason(action, clickedMs);
         if (unavailable) throw new Error(unavailable);
+        const placement =
+          action === 'pasteCuesAtCursor'
+            ? {
+                kind: 'atCursor' as const,
+                cursorMs: cursorAnchor(clickedMs, this.media.settledPosition),
+              }
+            : { kind: 'original' as const };
         try {
           const reply =
             action === 'copyCues'

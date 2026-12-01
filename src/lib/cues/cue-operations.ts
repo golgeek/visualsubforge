@@ -15,6 +15,7 @@ export interface OperationContext {
   loaded: boolean;
   draftDirty: boolean;
   positionSeconds: number | null;
+  waitingForPlayhead?: boolean;
   range: readonly [number, number] | null;
   timeStepMs?: number;
 }
@@ -46,6 +47,8 @@ export function planCueOperation(
   const step = context.timeStepMs ?? 1;
   const cue = cues[index];
   if (operation === 'createCue') {
+    if (!range && context.waitingForPlayhead)
+      throw new Error('Wait for the playhead to settle');
     const start = range?.[0] ?? positionSeconds ?? (cue?.endMs ?? 0) / 1000;
     const startMs = milliseconds(start, step);
     const endMs = milliseconds(range?.[1] ?? start + 2, step);

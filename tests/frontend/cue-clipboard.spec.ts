@@ -241,3 +241,48 @@ for (const change of [
     },
   );
 }
+
+for (const action of ['pasteCuesAtCursor', 'setEnd', 'setStart'] as const) {
+  test(
+    action + ' waits for a fresh paused position after a seek',
+    async ({ page }) => {
+      // Both the old and the settled position are legal start times in the Set Start case.
+      await setup(page, '&echo=' + (action === 'setStart' ? '2' : '9'));
+      const host = page.locator('#test');
+      await row(page, 1).click();
+      await expect(host).toHaveAttribute('data-last-seek', '1');
+      await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+      await shortcut(page, 'k');
+      const item = page.locator('dialog[open] [data-action="' + action + '"]');
+      await expect(item).toBeDisabled();
+      await page.keyboard.press('Escape');
+      expect(await host.getAttribute('data-transfer')).toBeNull();
+      await expect(page.getByLabel('Cue end', { exact: true })).toHaveValue(
+        '00:00:04,000',
+      );
+      await expect(page.getByLabel('Cue start', { exact: true })).toHaveValue(
+        '00:00:01,000',
+      );
+      const landed = action === 'pasteCuesAtCursor' ? '1' : '1.5';
+      await host.evaluate((el, time) => {
+        el.dataset.settled = time;
+      }, landed);
+      await expect(host).toHaveAttribute('data-observed', landed);
+      await discovery(page, action);
+      if (action === 'pasteCuesAtCursor') {
+        await expect(host).toHaveAttribute('data-transfer', /"cursorMs":1000/);
+        await expect(row(page, 4)).toBeVisible();
+        await expect(row(page, 5)).toBeVisible();
+        await page.getByRole('button', { name: 'Undo', exact: true }).click();
+        await expect(row(page, 4)).toHaveCount(0);
+        await expect(row(page, 5)).toHaveCount(0);
+      } else {
+        await expect(
+          page.getByLabel(action === 'setEnd' ? 'Cue end' : 'Cue start', {
+            exact: true,
+          }),
+        ).toHaveValue('00:00:01,500');
+      }
+    },
+  );
+}

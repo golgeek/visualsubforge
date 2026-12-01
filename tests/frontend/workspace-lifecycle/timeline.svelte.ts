@@ -18,6 +18,7 @@ export async function timelineCases(passed: (message: string) => void) {
     owner = new TimelineView(
       {
         status: () => status,
+        settledPosition: () => status.positionSeconds,
         mediaPath: () => '',
         preview: () => null,
         pending: () => false,

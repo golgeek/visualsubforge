@@ -236,7 +236,7 @@
       enabled={!busy && !confirming && !mediaPending && status.loaded}
       {start}
       {span}
-      position={status.positionSeconds}
+      position={media.settledPosition}
       {duration}
       cues={waveCues}
       {range}

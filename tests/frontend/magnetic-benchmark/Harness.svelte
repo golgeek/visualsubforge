@@ -49,6 +49,7 @@
   const workspace = new Workspace();
   const timeline = new TimelineView({
     status: () => media.status,
+    settledPosition: () => media.settledPosition,
     mediaPath: () => '',
     pending: () => false,
     cues: () => subtitles.snapshot.cues,

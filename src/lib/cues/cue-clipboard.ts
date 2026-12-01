@@ -15,8 +15,8 @@ export function clipboardReason(
   action: CueClipboardAction,
   doc: Pick<DocumentSnapshot, 'loaded' | 'format'>,
   selected: number,
-  media: Pick<MediaStatus, 'loaded' | 'paused' | 'seeking' | 'positionSeconds'>,
-  pending: boolean,
+  media: Pick<MediaStatus, 'loaded' | 'paused'>,
+  settledPosition: number | null,
   clickedMs: number | null,
 ): string | null {
   if (!doc.loaded) return 'Open subtitles first';
@@ -31,10 +31,7 @@ export function clipboardReason(
   if (action !== 'pasteCuesAtCursor') return null;
   if (clickedMs === null && !media.loaded) return 'Open media first';
   if (!media.paused) return 'Pause playback first';
-  if (
-    clickedMs === null &&
-    (pending || media.seeking || media.positionSeconds === null)
-  )
+  if (clickedMs === null && settledPosition === null)
     return 'Wait for the playhead to settle';
   return null;
 }

@@ -41,7 +41,7 @@ export async function clipboardRace(
       command: unused,
       pasteCues: unused,
     },
-    { status: media, pending: false },
+    { status: media, settledPosition: null },
     {
       flush: async () => {
         flushes++;

@@ -41,6 +41,7 @@ export class MediaSession {
   private value = $state.raw<MediaStatus>({ ...emptyStatus });
   private waiting = $state(false);
   private preSeekPosition = $state<number | null>(null);
+  private followEcho = $state(false);
   private alive = true;
   private revision = 0;
   private polling = false;
@@ -67,11 +68,26 @@ export class MediaSession {
   get pending() {
     return this.waiting;
   }
+  get settledPosition() {
+    return this.value.loaded &&
+      !this.pending &&
+      !this.value.seeking &&
+      this.preSeekPosition === null
+      ? this.value.positionSeconds
+      : null;
+  }
+  get pausedCursorMs() {
+    const seconds = this.settledPosition;
+    return this.value.paused && seconds !== null
+      ? Math.round(seconds * 1000)
+      : null;
+  }
   get awaitingSeekPosition() {
-    return this.preSeekPosition !== null;
+    return this.preSeekPosition !== null && !this.followEcho;
   }
   allowFollowingCurrentPosition() {
-    this.preSeekPosition = null;
+    // An explicit Follow can select the displayed frame without making it an edit anchor.
+    this.followEcho = true;
   }
   private publish(next: MediaStatus) {
     if (
@@ -108,6 +124,7 @@ export class MediaSession {
         // A paused seek may echo the previous frame even with seeking=false.
         // Keep publishing the raw transport status while cue following waits.
         const previous = this.value.positionSeconds ?? this.preSeekPosition;
+        this.followEcho = false;
         this.preSeekPosition = action.seconds === previous ? null : previous;
       }
       this.publish(next);
