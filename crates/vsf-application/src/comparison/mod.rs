@@ -296,10 +296,7 @@ fn snapshots(
                 .metadata()
                 .and_then(|m| m.style_name())
                 .map(str::to_owned),
-            actor: cue
-                .metadata()
-                .and_then(|m| m.get("Name"))
-                .map(str::to_owned),
+            actor: cue.metadata().and_then(|m| m.actor()).map(str::to_owned),
             characters: metrics.count,
             cps,
             reading_speed,
