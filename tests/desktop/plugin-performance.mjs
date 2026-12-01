@@ -329,6 +329,28 @@ async function install(browser) {
   });
 }
 
+function checkTimes(timings) {
+  for (const [name, ms] of Object.entries(timings))
+    assert(
+      ms < (name.endsWith('PreparationMs') ? 10000 : 1000),
+      `${name} exceeded budget: ${ms}ms`,
+    );
+}
+
+export function finishPluginWorkload(result) {
+  checkTimes(result.timings);
+  result.status = 'passed';
+}
+
+export function failPluginReport(report, workload, e) {
+  report.status = 'failed';
+  report.error = String(e.stack ?? e);
+  if (workload) {
+    workload.status = 'failed';
+    workload.error = report.error;
+  }
+}
+
 export async function pluginPerformance({
   restart,
   status,
@@ -368,19 +390,24 @@ export async function pluginPerformance({
       join(evidence, 'plugin-performance.json'),
       JSON.stringify(report, null, 2) + '\n',
     );
-  const checkTimes = (values) => {
-    for (const [name, ms] of Object.entries(values))
-      assert(
-        ms < (name.endsWith('PreparationMs') ? 10000 : 1000),
-        `${name} exceeded budget: ${ms}ms`,
-      );
-  };
-  let browser, memory;
+  let browser, memory, activeWorkload;
   try {
     for (const [kind, format, fixture, digest] of fixtures.filter(([kind]) =>
       selected.includes(kind),
     ))
       for (const api of ['vsf-1', 'vss-1']) {
+        const result = {
+          status: 'running',
+          kind,
+          format,
+          api,
+          cycles: [],
+          pages: [],
+          timings: {},
+          memory: [],
+        };
+        activeWorkload = result;
+        report.workloads.push(result);
         const bytes = fixture
           ? await readFile(resolve('tests/fixtures/generated', fixture))
           : Buffer.from(
@@ -390,7 +417,11 @@ export async function pluginPerformance({
                   `${i + 1}\n00:00:01,000 --> 00:00:05,000\n{\\an8\\k20}<i>Été 世界 😀 ${i + 1}</i>\nSecond line\n\n`,
               ).join(''),
             );
-        assert.equal(hash(bytes), digest);
+        Object.assign(result, {
+          sourceSha256: hash(bytes),
+          inputBytes: bytes.length,
+        });
+        assert.equal(result.sourceSha256, digest);
         const original = bytes.toString('utf8'),
           label = `${kind}-${api}`,
           source = join(root, `source-${label}.${format}`),
@@ -437,18 +468,6 @@ export async function pluginPerformance({
           { kind: 'plugin', path: manifest },
         ]);
         await install(browser);
-        const result = {
-          kind,
-          format,
-          api,
-          sourceSha256: digest,
-          inputBytes: bytes.length,
-          cycles: [],
-          pages: [],
-          timings: {},
-          memory: [],
-        };
-        report.workloads.push(result);
         memory = await sampleMemory(getPid());
         result.memory.push(memory.report);
         await save();
@@ -750,21 +769,20 @@ export async function pluginPerformance({
         Object.assign(result, {
           outputSha256: hash(expected),
           recoverySha256: hash(expectedRecovery),
-          status: 'passed',
         });
+        finishPluginWorkload(result);
         await save();
-        checkTimes(result.timings);
         await record({
           step: `plugin10k ${label}: full pages, five check/fix/history/save cycles, reopen, cancellation/stale, recovery`,
           timings: result.timings,
         });
+        activeWorkload = undefined;
       }
     report.status = 'passed';
     await save();
   } catch (e) {
     if (memory) await memory.stop().catch(() => {});
-    report.status = 'failed';
-    report.error = String(e.stack ?? e);
+    failPluginReport(report, activeWorkload, e);
     await save();
     throw e;
   }
