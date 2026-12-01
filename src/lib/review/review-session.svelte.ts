@@ -44,6 +44,22 @@ export type ExchangeAnswer =
 export type BlockRow = NonNullable<ReviewReply['blocks']>[number];
 export class ReviewSession {
   page = $state.raw<ReviewReply | null>(null);
+  bulkPage = $state.raw<{
+    key: ReviewReply['key'];
+    filter: ReviewSession['filter'];
+    matched: number;
+  } | null>(null);
+  private loadingPage = $state(false);
+  get canRevertPage() {
+    return (
+      this.canRevert &&
+      !this.loadingPage &&
+      !this.threadFilter &&
+      !!this.bulkPage?.matched &&
+      this.bulkPage.filter === this.filter &&
+      JSON.stringify(this.bulkPage.key) === JSON.stringify(this.key())
+    );
+  }
   expanded = $state.raw<number[]>([]);
   summary = $state.raw<Summary | null>(null);
   private summaryCapture = '';
@@ -372,6 +388,7 @@ export class ReviewSession {
       const filter = this.filter;
       const threadFilter = this.threadFilter;
       const sequence = ++this.sequence;
+      this.loadingPage = true;
       if (this.documentCapture !== documentCapture) {
         this.documentCapture = documentCapture;
         this.checked = new Set();
@@ -380,6 +397,7 @@ export class ReviewSession {
         this.selectedRow = null;
         this.tableFilter = 'all';
         this.page = null;
+        this.bulkPage = null;
         this.projection = [];
         this.removalDetails = new Map();
         this.visibleDiscussion = undefined;
@@ -535,18 +553,20 @@ export class ReviewSession {
     }
   }
   async revert(change: ReviewChange | null) {
-    if (!this.canRevert) return;
+    if (!this.canRevert || (!change && !this.canRevertPage)) return;
+    const key = change ? this.key() : this.bulkPage!.key;
+    const filter = change ? null : this.bulkPage!.filter;
     await this.workspace.task(async () => {
       await this.subtitles.changeReview(
         {
           kind: 'revert',
-          key: this.key(),
+          key,
           changeKey: change?.key ?? null,
           sourceIndex:
             change?.original[0]?.source_index ??
             change?.revised[0]?.source_index ??
             null,
-          filter: change ? null : this.filter,
+          filter,
         },
         this.subtitles.snapshot,
       );
@@ -815,6 +835,13 @@ export class ReviewSession {
         this.checked = retainedChecks(presentation.rows, this.checked);
       }
       if (!reply.working || reply.statistics || !this.page) this.page = reply;
+      if (!reply.working) {
+        this.bulkPage =
+          reply.statistics && !threadFilter
+            ? { key: reply.key, filter, matched: reply.matched }
+            : null;
+        this.loadingPage = false;
+      }
       this.error = reply.error ?? '';
       if (reply.working)
         setTimeout(() => {

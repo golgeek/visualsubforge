@@ -250,13 +250,13 @@
     </section>{/if}
   {#if !review.threadFilter}<button
       title={review.revertDisabledReason}
-      disabled={!review.canRevert || !review.page?.total}
+      disabled={!review.canRevertPage}
       onclick={() => void review.revert(null)}
-      >Revert {review.page?.matched ?? 0}
-      {review.filter
-        ? (filters.find(([v]) => v === review.filter)?.[1] ??
-            label(review.filter)) + ' '
-        : ''}{review.page?.matched === 1 ? 'Change' : 'Changes'}</button
+      >Revert {review.bulkPage?.matched ?? 0}
+      {review.bulkPage?.filter
+        ? (filters.find(([v]) => v === review.bulkPage?.filter)?.[1] ??
+            label(review.bulkPage.filter)) + ' '
+        : ''}{review.bulkPage?.matched === 1 ? 'Change' : 'Changes'}</button
     >{/if}
   {#if review.page}
     {#if review.page.total}
