@@ -112,7 +112,7 @@ fn json_receipt_prints_the_resolved_utf8_output() {
 }
 
 #[test]
-#[ignore = "requires generated scene fixtures and FFmpeg"]
+#[ignore = "requires generated media fixtures and FFmpeg"]
 fn sparse_subtitles_publish_only_after_complete_demux() {
     let root = tempfile::tempdir().unwrap();
     let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/generated");

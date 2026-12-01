@@ -224,7 +224,7 @@ fn cancelled_and_timed_out_jobs_return_no_waveform() {
 }
 
 #[test]
-#[ignore = "requires generated scene fixtures and FFmpeg"]
+#[ignore = "requires generated media fixtures and FFmpeg"]
 fn waveform_rejects_pcm_from_a_prematurely_ended_container() {
     let decode = |name| {
         analyze(
