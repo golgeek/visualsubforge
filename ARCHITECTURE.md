@@ -728,6 +728,7 @@ All frontend/backend application communication goes through `src/lib/client.ts`.
 contracts. The client exposes short aliases; generated names are not a domain API.
 Checked integer codecs reject values outside JavaScript's exact range, and required
 floating-point outputs must be finite. Optional native measurements may be null.
+The desktop app and CLI enable serde_json’s `float_roundtrip` feature so serialized `f64` values parse back to the same bits.
 `npm run ipc:check` detects generated-contract drift.
 
 ## Native media boundary
