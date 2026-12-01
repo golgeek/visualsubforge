@@ -46,17 +46,30 @@ impl From<std::io::Error> for Error {
 }
 
 #[derive(Clone, Default)]
-pub struct Cancellation(Arc<AtomicBool>);
+pub struct Cancellation {
+    flag: Arc<AtomicBool>,
+    parent: Option<Arc<Cancellation>>,
+}
 impl Cancellation {
     /// Share the existing service cancellation owner with subprocess supervision.
     pub fn from_flag(flag: Arc<AtomicBool>) -> Self {
-        Self(flag)
+        Self { flag, parent: None }
     }
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.flag.store(true, Ordering::Relaxed);
     }
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        self.flag.load(Ordering::Relaxed)
+            || self
+                .parent
+                .as_ref()
+                .is_some_and(|parent| parent.is_cancelled())
+    }
+    fn child(&self) -> Self {
+        Self {
+            parent: Some(Arc::new(self.clone())),
+            ..Self::default()
+        }
     }
 }
 
@@ -232,7 +245,7 @@ pub fn analyze(
     };
     let mut decode = ToolLaunch::Normal.command(&tools.ffmpeg);
     // Waveform may coexist with resync; bound its decoder/filter threads too.
-    decode.args(["-v", "error", "-nostdin", "-threads", "2", "-copyts", "-i"]);
+    decode.args(["-nostdin", "-threads", "2", "-copyts", "-i"]);
     decode.arg(&path);
     decode.args([
         "-map",
@@ -256,7 +269,7 @@ pub fn analyze(
         "pipe:1",
     ]);
     let remaining = timeout.checked_sub(start.elapsed()).ok_or(Error::Timeout)?;
-    let (sample_count, peaks) = process::run(decode, cancellation, remaining, |r| {
+    let (sample_count, peaks) = process::run_demux(decode, cancellation, remaining, |r| {
         peaks(BufReader::new(r))
     })?;
     if sample_count == 0 {

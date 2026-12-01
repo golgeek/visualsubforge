@@ -1,7 +1,7 @@
 //! Owns each direct child until it is reaped. No shell or detached process is used.
 use crate::{Cancellation, Error, Result};
 use std::{
-    io::Read,
+    io::{BufRead, BufReader, Read},
     process::{Child, Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -22,7 +22,7 @@ pub(crate) fn run<T: Send>(
     timeout: Duration,
     read: impl FnOnce(Box<dyn Read + Send>) -> Result<T> + Send,
 ) -> Result<T> {
-    run_pipe(command, cancellation, timeout, false, read)
+    run_pipe(command, cancellation, timeout, Pipe::Stdout, read)
 }
 
 // trace_headers writes packet metadata to stderr; drain the unused pipe too.
@@ -32,14 +32,69 @@ pub(crate) fn run_stderr<T: Send>(
     timeout: Duration,
     read: impl FnOnce(Box<dyn Read + Send>) -> Result<T> + Send,
 ) -> Result<T> {
-    run_pipe(command, cancellation, timeout, true, read)
+    run_pipe(command, cancellation, timeout, Pipe::Stderr, read)
+}
+
+enum Pipe {
+    Stdout,
+    Stderr,
+    Demux,
+}
+
+/// A full demux must finish without an input error, even if FFmpeg exits zero.
+pub(crate) fn run_demux<T: Send>(
+    mut command: Command,
+    cancellation: &Cancellation,
+    timeout: Duration,
+    read: impl FnOnce(Box<dyn Read + Send>) -> Result<T> + Send,
+) -> Result<T> {
+    command.args(["-loglevel", "level+error"]);
+    run_pipe(command, cancellation, timeout, Pipe::Demux, read)
+}
+
+struct Diagnostic {
+    prefix: Vec<u8>,
+    demux_error: Option<String>,
+}
+
+fn read_diagnostic(reader: impl Read, check_demux: bool) -> std::io::Result<Diagnostic> {
+    let mut reader = BufReader::new(reader);
+    let mut diagnostic = Diagnostic {
+        prefix: Vec::new(),
+        demux_error: None,
+    };
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if (&mut reader).take(4096).read_until(b'\n', &mut line)? == 0 {
+            break;
+        }
+        diagnostic
+            .prefix
+            .extend(line.iter().take(16_384 - diagnostic.prefix.len()));
+        if check_demux && diagnostic.demux_error.is_none() {
+            let text = String::from_utf8_lossy(&line);
+            if let Some((component, line)) = text.split_once("] ")
+                && let Some(message) = ["[error] ", "[fatal] ", "[panic] "].iter().find_map(|level| line.strip_prefix(level))
+                // Older FFmpeg labels the Matroska demuxer by name instead of in#N.
+                && (component.starts_with("[in#") || message.starts_with("File ended prematurely"))
+            {
+                diagnostic.demux_error = Some(message.trim_end().to_owned());
+            }
+        }
+        // Diagnostic lines and FFmpeg metadata can be arbitrarily long.
+        if !line.ends_with(b"\n") {
+            reader.skip_until(b'\n')?;
+        }
+    }
+    Ok(diagnostic)
 }
 
 fn run_pipe<T: Send>(
     mut command: Command,
     cancellation: &Cancellation,
     timeout: Duration,
-    use_stderr: bool,
+    pipe: Pipe,
     read: impl FnOnce(Box<dyn Read + Send>) -> Result<T> + Send,
 ) -> Result<T> {
     if cancellation.is_cancelled() {
@@ -68,20 +123,14 @@ fn run_pipe<T: Send>(
             .stderr
             .take()
             .ok_or_else(|| Error::Message("Missing stderr pipe".into()))?;
-        let (selected, other): (Box<dyn Read + Send>, Box<dyn Read + Send>) = if use_stderr {
-            (Box::new(stderr), Box::new(stdout))
-        } else {
-            (Box::new(stdout), Box::new(stderr))
-        };
+        let (selected, other): (Box<dyn Read + Send>, Box<dyn Read + Send>) =
+            if matches!(pipe, Pipe::Stderr) {
+                (Box::new(stderr), Box::new(stdout))
+            } else {
+                (Box::new(stdout), Box::new(stderr))
+            };
         let output = scope.spawn(move || read(selected));
-        let diagnostic = scope.spawn(move || {
-            // Keep a bounded diagnostic, but drain everything to avoid a full pipe.
-            let mut reader = other;
-            let mut prefix = Vec::new();
-            let _ = (&mut reader).take(16_384).read_to_end(&mut prefix);
-            let _ = std::io::copy(&mut reader, &mut std::io::sink());
-            prefix
-        });
+        let diagnostic = scope.spawn(move || read_diagnostic(other, matches!(pipe, Pipe::Demux)));
         let start = Instant::now();
         let status = loop {
             if cancellation.is_cancelled() {
@@ -100,7 +149,7 @@ fn run_pipe<T: Send>(
             .map_err(|_| Error::Message("Output reader panicked".into()))?;
         let diagnostic = diagnostic
             .join()
-            .map_err(|_| Error::Message("Diagnostic reader panicked".into()))?;
+            .map_err(|_| Error::Message("Diagnostic reader panicked".into()))??;
         if cancellation.is_cancelled() {
             return Err(Error::Cancelled);
         }
@@ -109,8 +158,11 @@ fn run_pipe<T: Send>(
         if !status.success() {
             return Err(Error::Message(format!(
                 "{label} exited {status}: {}",
-                String::from_utf8_lossy(&diagnostic)
+                String::from_utf8_lossy(&diagnostic.prefix)
             )));
+        }
+        if let Some(message) = diagnostic.demux_error {
+            return Err(Error::Message(format!("Incomplete media: {message}")));
         }
         Ok(output)
     })

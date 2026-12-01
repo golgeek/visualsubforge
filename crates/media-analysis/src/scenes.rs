@@ -287,8 +287,6 @@ fn scan_with_budget(
     let mut command = ToolLaunch::SceneScan.command(&tools.ffmpeg);
     command
         .args([
-            "-v",
-            "error",
             "-nostdin",
             "-threads",
             &budget.full_threads.to_string(),
@@ -319,7 +317,7 @@ fn scan_with_budget(
     let remaining = timeout
         .checked_sub(started.elapsed())
         .ok_or(Error::Timeout)?;
-    process::run(command, cancellation, remaining, |reader| {
+    process::run_demux(command, cancellation, remaining, |reader| {
         let mut last = Instant::now();
         let mut through: f64 = 0.;
         scores(BufReader::new(reader), |pts, score| {
