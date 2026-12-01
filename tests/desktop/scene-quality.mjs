@@ -6,7 +6,7 @@ import { chooseCommand } from './commands.mjs';
 // Real media-enabled WebView/IPC workflow. Synthetic media has known cut times;
 // prepared project caches exercise restoration separately from the live rescan.
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   time,
@@ -118,6 +118,58 @@ export async function rescanBeforeQuit({ browser, menu, invoke, until, path }) {
   return completed.cuts;
 }
 
+async function scanReplacedMedia(root, invoke, until) {
+  const path = join(root, 'open-video.mkv');
+  const replacement = join(root, 'replacement.mkv');
+  await copyFile(join(root, 'scene-large.mkv'), path);
+  await copyFile(join(root, 'scene-small.mkv'), replacement);
+  const open = () =>
+    invoke('media_action', {
+      action: { kind: 'open', path, hardware: false },
+      session: 0,
+    });
+  const scan = (session) =>
+    invoke('scenes_start', {
+      session,
+      path,
+      mode: 'visual',
+      detail: 'standard',
+    });
+  const first = await open();
+  assert.equal(first.loaded, true);
+  await rename(replacement, path);
+  const rejected = await scan(first.session);
+  const sceneView = (generation) =>
+    invoke('scenes_view', {
+      generation,
+      start: 0,
+      end: 12,
+      position: 0,
+    });
+  const refused = await until('refused scan of replaced media', async () => {
+    const view = await sceneView(rejected);
+    return !view.running && view;
+  });
+  assert.match(refused.error ?? '', /reopen/i);
+  assert.deepEqual(refused.cuts, []);
+
+  const reopened = await open();
+  assert.equal(reopened.loaded, true);
+  assert.ok(reopened.session > first.session);
+  const generation = await scan(reopened.session);
+  const view = await until('completed scan of replacement', async () => {
+    const view = await sceneView(generation);
+    assert.equal(view.error, null);
+    return !view.running && view;
+  });
+  assert.equal(view.partial, false);
+  assert.ok(view.cuts.includes(1));
+  await invoke('media_action', {
+    action: { kind: 'close' },
+    session: reopened.session,
+  });
+}
+
 export async function sceneQuality({
   browser,
   menu,
@@ -130,6 +182,7 @@ export async function sceneQuality({
 }) {
   const context = (await invoke('quality_settings')).current;
   const source = await prepareSceneFixtures(root, context);
+  await scanReplacedMedia(root, invoke, until);
   const ready = () =>
     until('scene workspace ready', () =>
       browser
