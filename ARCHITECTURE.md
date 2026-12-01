@@ -1050,7 +1050,7 @@ The selected range is painted over it, then a transparent raster supplies cue
 and scene buffers, cut markers, distance warnings and the gap strip. A strip
 whose edges only partially cover backing pixels is painted directly on the
 composition. Range moves reuse decorations. Playhead and guide moves reuse the
-whole composition. The component copies rasters at device resolution. When more than 128 cue labels fit the viewport, it paints their fills, strokes and text in document order on a private canvas over successive animation frames. Each frame displays the current raster with its ruler, peaks and overlays. New cue pixels, selection, theme or viewport geometry supersede unfinished painting. Disposal cancels the scheduled frame and releases the raster.
+whole composition. The component copies rasters at device resolution. When more than 128 cue labels fit the viewport, it paints their fills, strokes and text in document order on a private canvas over successive animation frames. The first frame paints every cue’s geometry and issue stripe, the selected label and a bounded set of labels from the ends of runs of coincident intervals. The private raster replaces that preview after all labels finish. Ruler, peaks and interaction overlays remain available throughout. New cue pixels, selection, theme or viewport geometry supersede unfinished painting. Disposal cancels the scheduled frame and releases the raster.
 
 During an edge preview the moving cue still changes its fill and label. When
 only that cue changes, the cue canvas repaints the affected device-pixel columns

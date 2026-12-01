@@ -156,6 +156,7 @@ async function denseLabelFrames(replace = false) {
   let perFrame = 0;
   let maximum = 0;
   const labels: number[] = [];
+  let firstFrame: number[] | undefined;
   CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
     if (text.startsWith('Dense label ')) {
       labels.push(Number(text.slice('Dense label '.length)));
@@ -175,11 +176,13 @@ async function denseLabelFrames(replace = false) {
     props.selected = 2;
     await tick();
     const deadline = performance.now() + 15000;
-    while (labels.length < props.cues.length && performance.now() < deadline) {
+    while (performance.now() < deadline) {
       await new Promise(requestAnimationFrame);
       maximum = Math.max(maximum, perFrame);
       perFrame = 0;
-      if (replace && labels.length) {
+      if (!labels.length) continue;
+      firstFrame ??= [...labels];
+      if (replace) {
         const beforeReplacement = labels.length;
         props.cues = [
           { id: 81, text: 'Replacement', startMs: 850, endMs: 1700 },
@@ -190,15 +193,20 @@ async function denseLabelFrames(replace = false) {
         await paint();
         return {
           maximum,
+          firstFrame,
           complete:
             beforeReplacement < 10000 && labels.length === beforeReplacement,
         };
       }
+      if (labels.length >= 10000 + firstFrame.length) break;
     }
+    const finalLabels = labels.slice(firstFrame?.length ?? 0);
     return {
       maximum,
+      firstFrame,
       complete:
-        labels.length === 10000 && labels.every((id, index) => id === index),
+        finalLabels.length === 10000 &&
+        finalLabels.every((id, index) => id === index),
     };
   } finally {
     CanvasRenderingContext2D.prototype.fillText = paintText;

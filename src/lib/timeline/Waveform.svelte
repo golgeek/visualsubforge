@@ -235,7 +235,7 @@
   function* drawCues(
     context: CanvasRenderingContext2D,
     repair: [number, number] | null,
-    staged = false,
+    mode: 'full' | 'preview' | 'staged' = 'full',
   ) {
     const colors = palette;
     context.fillStyle = colors.background;
@@ -281,7 +281,19 @@
       // An empty clip cannot contribute label pixels. Preserve even a partial
       // glyph in a narrow interval, and always issue the selected label.
       if (right - left <= 8 && cue.id !== selected) continue;
-      if (staged) {
+      if (mode === 'preview' && cue.id !== selected) {
+        // Consecutive coincident intervals share their clip. Show the last
+        // label in each run, reserving one slot for the selection. Geometry
+        // and issue stripes above are painted for every cue in source order.
+        const next = cues[index + 1];
+        if (
+          labels >= labelsPerFrame - 1 ||
+          (next?.startMs === cue.startMs && next.endMs === cue.endMs)
+        )
+          continue;
+        labels++;
+      }
+      if (mode === 'staged') {
         if (
           labels === labelsPerFrame ||
           (labels > 0 &&
@@ -656,27 +668,23 @@
           stagedCues.width / scale,
           stagedCues.height / scale,
         );
-        paintRows = drawCues(staged, null, true);
-        cuesDirty = false;
+        paintRows = drawCues(staged, null, 'staged');
+        scheduleDraw();
       }
     }
-    if (paintRows && stagedCues) {
-      const complete = paintRows.next().done;
-      const target = cueLayer.getContext('2d');
-      if (!target) return;
-      target.save();
-      target.resetTransform();
-      target.clearRect(0, 0, cueLayer.width, cueLayer.height);
-      target.drawImage(stagedCues, 0, 0);
-      if (!complete) {
-        target.setTransform(scale, 0, 0, scale, 0, 0);
-        drawRulerAndPeaks(target);
-        scheduleDraw();
-      } else {
+    if (paintRows && stagedCues && !stageLabels) {
+      if (paintRows.next().done) {
+        // Publish the complete raster atomically. A partially replayed stack
+        // would temporarily erase later cues, their labels and issue stripes.
+        const target = cueLayer.getContext('2d');
+        if (!target) return;
+        target.clearRect(0, 0, cueLayer.width, cueLayer.height);
+        target.drawImage(stagedCues, 0, 0);
         paintRows = null;
+        marksDirty = true;
+      } else {
+        scheduleDraw();
       }
-      target.restore();
-      marksDirty = true;
     }
     if (cuesDirty) {
       resize(cueLayer);
@@ -689,7 +697,7 @@
       context.save();
       context.setTransform(scale, 0, 0, scale, 0, 0);
       context.clearRect(0, 0, target.width / scale, target.height / scale);
-      drawCues(context, repair).next();
+      drawCues(context, repair, stageLabels ? 'preview' : 'full').next();
       context.restore();
       if (repair && repair[1] > repair[0]) {
         const cached = cueLayer.getContext('2d');
