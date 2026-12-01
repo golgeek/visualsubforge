@@ -155,10 +155,18 @@ pub fn resolve_path(path: &Path) -> Result<PathBuf, String> {
         .map_err(|e| format!("Cannot access save directory: {e}"))?
         .join(name);
     // Resolve an existing symlink, preserving its meaning when saving through it.
-    if target.exists() {
-        target.canonicalize().map_err(|e| e.to_string())
-    } else {
-        Ok(target)
+    match std::fs::symlink_metadata(&target) {
+        Ok(_) => target.canonicalize().map_err(|e| {
+            format!(
+                "Cannot resolve subtitle save destination {}: {e}",
+                target.display()
+            )
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(target),
+        Err(e) => Err(format!(
+            "Cannot inspect subtitle save destination {}: {e}",
+            target.display()
+        )),
     }
 }
 
@@ -277,6 +285,34 @@ mod tests {
         assert!(!state.editor.dirty());
         assert!(fs::read_to_string(path).unwrap().contains("Edited"));
     }
+    #[cfg(unix)]
+    #[test]
+    fn dangling_save_as_preserves_link_and_editor_save_point() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.srt");
+        fs::write(&source, ORIGINAL).unwrap();
+        let link = dir.path().join("alias.srt");
+        std::os::unix::fs::symlink("target.srt", &link).unwrap();
+        let target = dir.path().join("target.srt");
+        let mut state = State::new(Some(source.clone()));
+        let before = state.persistence();
+        assert!(state.save(1, Some(&link), &[]).is_err());
+        assert_eq!(fs::read_link(&link).unwrap(), Path::new("target.srt"));
+        assert!(!target.exists());
+        assert_eq!(state.persistence(), before);
+        assert!(state.editor.dirty() && state.editor.can_undo());
+        assert_eq!(fs::read_to_string(&source).unwrap(), ORIGINAL);
+
+        fs::write(&target, ORIGINAL).unwrap();
+        state.save(1, Some(&link), &[]).unwrap();
+        assert_eq!(fs::read_link(&link).unwrap(), Path::new("target.srt"));
+        assert_eq!(fs::read(target).unwrap(), state.bytes);
+        assert!(!state.editor.dirty());
+        let new_path = dir.path().join("new.srt");
+        state.save(1, Some(&new_path), &[]).unwrap();
+        assert_eq!(fs::read(new_path).unwrap(), state.bytes);
+    }
+
     #[test]
     fn ordinary_save_and_save_as_keep_history_and_saved_identity() {
         let directory = tempfile::tempdir().unwrap();

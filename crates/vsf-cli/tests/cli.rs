@@ -456,3 +456,142 @@ fn compare_distinguishes_oversized_inputs_from_missing_files() {
     });
     assert_eq!(statuses, [Some(2), Some(2), Some(5)]);
 }
+
+#[cfg(unix)]
+#[test]
+#[ignore = "Requires generated resync fixtures and FFmpeg/ffprobe"]
+fn changed_inputs_exit_six_and_missing_initial_input_exits_five() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let mut outcomes = Vec::new();
+    for (filename, operation) in [
+        ("source.srt", "move"),
+        ("source.srt", "edit"),
+        ("source.srt", "initially-missing"),
+        ("source.mkv", "move"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("source.srt"), SRT).unwrap();
+        symlink(fixtures().join("source.mkv"), root.join("source.mkv")).unwrap();
+        let input = root.join(filename);
+        if operation == "initially-missing" {
+            fs::remove_file(&input).unwrap();
+        }
+        // Tool-version discovery happens after all three paths are captured.
+        // Decoders still have the canonical video path when its alias moves.
+        let tool = root.join("ffmpeg-wrapper");
+        fs::write(
+            &tool,
+            r#"#!/bin/sh
+if [ "$1" = -version ]; then
+    case "$CHANGE" in
+        move) mv "$INPUT" "$INPUT.moved" || exit 1 ;;
+        edit) printf 'changed' >> "$INPUT" || exit 1 ;;
+    esac
+fi
+exec "$REAL_FFMPEG" "$@"
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        let output = run(vsf()
+            .current_dir(root)
+            .env(
+                "REAL_FFMPEG",
+                std::env::var_os("VSF_FFMPEG").unwrap_or_else(|| "ffmpeg".into()),
+            )
+            .env("VSF_FFMPEG", &tool)
+            .env("CHANGE", operation)
+            .env("INPUT", &input)
+            .args(["resync", "--source-video", "source.mkv", "--target-video"])
+            .arg(fixtures().join("offset.mkv"))
+            .args([
+                "--source-subtitles",
+                "source.srt",
+                "--analysis-only",
+                "--report",
+                "report.json",
+            ]));
+        assert!(!root.join("report.json").exists());
+        outcomes.push(output.status.code());
+    }
+    assert_eq!(outcomes, [Some(6), Some(6), Some(5), Some(6)]);
+}
+
+#[cfg(unix)]
+#[test]
+fn stdout_report_can_be_interrupted_or_consumed_by_a_slow_reader() {
+    use std::io::Read;
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("large.srt");
+    let text = (1..=1400)
+        .map(|i| {
+            format!(
+                "{i}\n00:00:01,000 --> 00:00:02,000\n{}\n\n",
+                "A".repeat(100)
+            )
+        })
+        .collect::<String>();
+    fs::write(&source, text).unwrap();
+    let preset = dir.path().join("report.vsfpreset");
+    let mut profile =
+        vsf_application::quality::Profile::default().custom("report".into(), "Report".into());
+    profile.timing.scene_before_ms = 0;
+    profile.timing.scene_after_ms = 0;
+    vsf_application::quality::write_profile(&preset, &profile).unwrap();
+    let start = || {
+        vsf()
+            .args(["check", "--subtitles"])
+            .arg(&source)
+            .arg("--profile")
+            .arg(&preset)
+            .arg("--json")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+
+    let mut child = start();
+    let mut pipe = child.stdout.take().unwrap();
+    let mut first = [0u8; 1];
+    pipe.read_exact(&mut first).unwrap();
+    assert_eq!(first[0], b'{');
+    assert!(
+        Command::new("kill")
+            .args(["-INT", &child.id().to_string()])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break Some(status);
+        }
+        if Instant::now() >= deadline {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+
+    let mut slow = start();
+    let mut reader = slow.stdout.take().unwrap();
+    let mut bytes = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        let n = reader.read(&mut chunk).unwrap();
+        if n == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&chunk[..n]);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(slow.wait().unwrap().code(), Some(1));
+    let report: vsf_application::quality::Report = serde_json::from_slice(&bytes).unwrap();
+    assert!(report.complete);
+    assert_eq!(report.metrics.len(), 1400);
+    assert_eq!(status.and_then(|s| s.code()), Some(130));
+}
