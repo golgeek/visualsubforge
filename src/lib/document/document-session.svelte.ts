@@ -339,6 +339,10 @@ export class DocumentSession {
       (this.client.textAccept ?? textAccept)(id, target),
     );
   }
+  refreshTextOutcome() {
+    this.stateConfirmed = false;
+    return this.refreshExclusively(this.accepted, this.selection, false);
+  }
   acceptStyle(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
       return Promise.reject(
