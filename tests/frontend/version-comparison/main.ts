@@ -8,6 +8,7 @@ import {
   emptyStatus,
   type DocumentSnapshot,
   type DocumentAction,
+  type MediaAction,
   type ReviewAction,
   type ReviewReply,
   type ReviewChange,
@@ -285,7 +286,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   ? String(args.current)
                   : '/media.mp4';
         case 'media_action': {
-          const a = args.action as { kind: string };
+          const a = args.action as MediaAction;
+          if (a.kind === 'seek')
+            media = { ...media, positionSeconds: a.seconds };
           if (a.kind === 'open')
             media = {
               ...media,
