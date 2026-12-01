@@ -239,6 +239,7 @@
       position={status.positionSeconds}
       {duration}
       cues={waveCues}
+      documentCues={subtitles.snapshot.cues}
       {range}
       {selected}
       previewRange={heldTiming
