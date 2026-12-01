@@ -42,6 +42,7 @@
     position,
     duration,
     cues,
+    documentCues,
     range,
     enabled = true,
     onseek,
@@ -80,6 +81,7 @@
     position: number | null;
     duration: number;
     cues: Cue[];
+    documentCues?: Cue[];
     range: [number, number] | null;
     enabled?: boolean;
     onseek: (time: number) => void;
@@ -796,11 +798,11 @@
   }
   // null means no press; a guarded-out press yields undefined and has no menu.
   let secondaryTarget: ReturnType<typeof seekAtPointer> | null = null;
-  function menuTarget(seconds: number | null, hitCues: boolean) {
+  function menuTarget(seconds: number | null, candidates: Cue[] | null) {
     return {
       cueId:
-        hitCues && seconds !== null
-          ? (cueAt(cues, selected, seconds)?.id ?? null)
+        candidates && seconds !== null
+          ? (cueAt(candidates, selected, seconds)?.id ?? null)
           : null,
       inRange:
         seconds !== null &&
@@ -822,7 +824,10 @@
       span,
       duration,
     });
-    const target = menuTarget(seconds, e.clientY - rect.top >= 20);
+    const target = menuTarget(
+      seconds,
+      e.clientY - rect.top >= 20 ? cues : null,
+    );
     onseek(seconds);
     return { ...target, clickedMs: Math.round(seconds * 1000) };
   }
@@ -1021,7 +1026,7 @@
     if (!enabled || duration <= 0) return;
     cancel();
     const rect = canvas.getBoundingClientRect();
-    const target = menuTarget(playhead, true);
+    const target = menuTarget(playhead, documentCues ?? cues);
     oncontext?.(rect.left, rect.top, target.cueId, target.inRange, null);
   }
   function cancelPointer(e: PointerEvent) {

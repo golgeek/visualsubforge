@@ -5,10 +5,10 @@ type Point = { x: number; y: number };
 type View = { start: number; span: number; width: number };
 
 export function cueAt(cues: Cue[], selected: number | null, seconds: number) {
-  const ms = seconds * 1000;
   let last: Cue | undefined;
   for (const cue of cues) {
-    if (ms < cue.startMs || ms >= cue.endMs) continue;
+    if (!(cue.startMs / 1000 <= seconds && seconds < cue.endMs / 1000))
+      continue;
     if (cue.id === selected) return cue;
     last = cue;
   }
