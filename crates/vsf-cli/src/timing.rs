@@ -55,13 +55,13 @@ pub fn run(args: FixTiming, cancel: &AtomicBool) -> Result<u8> {
         },
         cancel,
     )?;
-    let mut out = io::stdout().lock();
     let io_error = |e: io::Error| Error::Io(e.to_string());
     let written = match (args.output, args.accept) {
         (Some(path), Some(id)) => Some(review.publish(&path, &id, cancel)?),
         _ => None,
     };
     let report = review.report();
+    let mut out = super::report_stdout();
     if args.json {
         serde_json::to_writer(&mut out, report).map_err(|e| Error::Io(e.to_string()))?;
         writeln!(out).map_err(io_error)?;

@@ -229,6 +229,13 @@
     {:else}Search or create a preview to begin.{/if}
   </p>
   {#if session.error}<p role="alert" class="error">{session.error}</p>{/if}
+  {#if session.uncertain}
+    <button
+      disabled={session.pending || session.accepting}
+      onclick={() => void session.refreshOutcome()}
+      >Refresh accepted subtitles</button
+    >
+  {/if}
   {#if view?.phase === 'reviewing' && session.current}
     {#if session.mode === 'languageSuggestions'}
       <section aria-label="Spelling suggestions">

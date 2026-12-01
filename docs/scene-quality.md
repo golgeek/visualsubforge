@@ -51,7 +51,7 @@ If a verifier exits successfully but lacks an unambiguous score at the candidate
 PTS with both predecessors, that candidate contributes no cut. The scan note
 reports how many candidates could not be verified. Other codecs and unsupported
 H.264 header layouts, including a successful header pass with no parseable
-packets, use the detail pass alone. FFmpeg can conceal decode errors. A child
+packets, use the detail pass alone. The first failed verifier cancels its siblings. FFmpeg can conceal decode errors. An explicit demux error during the full pass, including premature end of input with a successful process exit, leaves the scan incomplete. The selected video may end before the audio. A child
 that fails to start or exits unsuccessfully, a read error, the whole-job timeout,
 cancellation or media replacement leaves the new scan incomplete.
 

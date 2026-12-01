@@ -150,3 +150,41 @@ test('macOS Control-click seeks once and preserves the range', async ({
   ).toBeVisible();
   await expect(host).toHaveAttribute('data-seek-count', String(before + 1));
 });
+
+test('panning keeps the keyboard waveform menu on the paused cue', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?groupMenu');
+  const host = page.locator('#test');
+  await expect(host).toHaveAttribute('data-midpoint-enabled', 'true');
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  const canvas = page.getByLabel(/^Audio waveform:/);
+  const minimap = page.getByRole('slider', { name: 'Timeline minimap' });
+  async function editAtPlayhead() {
+    await canvas.focus();
+    await canvas.dispatchEvent('keydown', { key: 'F10', shiftKey: true });
+    await canvas.dispatchEvent('contextmenu', { clientX: 0, clientY: 0 });
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    const actions = await menu.getByRole('menuitem').allTextContents();
+    await menu
+      .getByRole('menuitem', { name: 'Edit cue text' })
+      .click({ timeout: 3000 });
+    await expect(page.locator('[data-cue-id="1"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByLabel('Subtitle text', { exact: true })).toHaveValue(
+      'One issue',
+    );
+    return actions;
+  }
+  const before = await editAtPlayhead();
+  const zoom = page.getByRole('button', { name: 'Zoom in waveform' });
+  await zoom.click();
+  await zoom.click();
+  await minimap.press('End');
+  await expect(minimap).toHaveAttribute('aria-valuenow', '15');
+  expect(await editAtPlayhead()).toEqual(before);
+  expect(await host.getAttribute('data-seek-count')).toBeNull();
+});

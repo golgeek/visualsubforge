@@ -196,7 +196,9 @@ fn color(value: &str) -> Result<u32> {
 fn convert_style(style: &Style, target: Variant, report: &mut ConversionReport) -> Style {
     let mut next = default_style(target);
     for (name, value) in &mut next.fields {
-        if let Some(original) = field(style, name) {
+        if name == "Name" {
+            value.clone_from(&style.name);
+        } else if let Some(original) = field(style, name) {
             *value = original.into();
         } else if !matches!(
             name.as_str(),
@@ -340,8 +342,20 @@ pub(super) fn metadata(
                 "Marked=0".into()
             },
         ),
-        ("Style".into(), get("Style", "Default")),
-        ("Name".into(), get("Name", "")),
+        (
+            "Style".into(),
+            cue.metadata()
+                .and_then(CueMetadata::style_name)
+                .unwrap_or("Default")
+                .into(),
+        ),
+        (
+            "Name".into(),
+            cue.metadata()
+                .and_then(CueMetadata::actor)
+                .unwrap_or_default()
+                .into(),
+        ),
         ("MarginL".into(), get("MarginL", "0")),
         ("MarginR".into(), get("MarginR", "0")),
         ("MarginV".into(), get("MarginV", "0")),
@@ -349,6 +363,11 @@ pub(super) fn metadata(
     ];
     if let Some(metadata) = cue.metadata() {
         for (name, value) in metadata.fields() {
+            // A lone Actor column was copied to Name above. If both were
+            // declared, report the separate field omitted from the target.
+            if name.eq_ignore_ascii_case("Actor") && metadata.get("Name").is_none() {
+                continue;
+            }
             if !fields.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)) {
                 report.issue("event_fields_removed", ConversionSeverity::Loss, "Event fields outside the destination schema are omitted; ASS layering and SSA Marked state do not have equivalent meanings.", 1, Some(cue), &format!("{name} = {}", value.trim()));
             }
