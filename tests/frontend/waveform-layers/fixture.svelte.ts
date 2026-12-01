@@ -151,7 +151,62 @@ function pixels(canvas: HTMLCanvasElement) {
     .getContext('2d')!
     .getImageData(0, 0, canvas.width, canvas.height).data;
 }
+async function denseLabelFrames(replace = false) {
+  const paintText = CanvasRenderingContext2D.prototype.fillText;
+  let perFrame = 0;
+  let maximum = 0;
+  const labels: number[] = [];
+  CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+    if (text.startsWith('Dense label ')) {
+      labels.push(Number(text.slice('Dense label '.length)));
+      perFrame++;
+    }
+    paintText.call(this, text, ...args);
+  };
+  try {
+    props.cues = Array.from({ length: 10000 }, (_, index) => ({
+      id: index + 1,
+      startMs: index === 9999 ? 2000 : 1000,
+      endMs: index === 9999 ? 6000 : 5000,
+      text: 'Dense label ' + index,
+    }));
+    props.view = null;
+    props.sceneCuts = [];
+    props.selected = 2;
+    await tick();
+    const deadline = performance.now() + 15000;
+    while (labels.length < props.cues.length && performance.now() < deadline) {
+      await new Promise(requestAnimationFrame);
+      maximum = Math.max(maximum, perFrame);
+      perFrame = 0;
+      if (replace && labels.length) {
+        const beforeReplacement = labels.length;
+        props.cues = [
+          { id: 81, text: 'Replacement', startMs: 850, endMs: 1700 },
+        ];
+        props.start = 0.25;
+        props.span = 3;
+        props.selected = 81;
+        await paint();
+        return {
+          maximum,
+          complete:
+            beforeReplacement < 10000 && labels.length === beforeReplacement,
+        };
+      }
+    }
+    return {
+      maximum,
+      complete:
+        labels.length === 10000 && labels.every((id, index) => id === index),
+    };
+  } finally {
+    CanvasRenderingContext2D.prototype.fillText = paintText;
+  }
+}
+
 const fixture = {
+  denseLabelFrames,
   paint,
   async step(name: keyof typeof steps) {
     const before = paints;

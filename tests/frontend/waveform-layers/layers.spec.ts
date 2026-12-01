@@ -100,3 +100,29 @@ test('waveform invalidates decorations when the mounted DPR changes', async ({
     0,
   );
 });
+
+test('dense overlapping labels paint in document order across bounded frames', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/waveform-layers/');
+  await page.evaluate(() => window.waveLayers.paint());
+  const result = await page.evaluate(() =>
+    window.waveLayers.denseLabelFrames(),
+  );
+  expect(result.complete).toBe(true);
+  expect(result.maximum).toBeLessThanOrEqual(128);
+});
+
+test('new cues and viewport retire unfinished dense painting', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/waveform-layers/');
+  await page.evaluate(() => window.waveLayers.paint());
+  const result = await page.evaluate(() =>
+    window.waveLayers.denseLabelFrames(true),
+  );
+  expect(result.complete).toBe(true);
+  expect(await page.evaluate(() => window.waveLayers.differentPixels())).toBe(
+    0,
+  );
+});
