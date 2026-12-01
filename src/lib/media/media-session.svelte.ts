@@ -40,6 +40,7 @@ export class MediaSession {
   hardware = $state(true);
   private value = $state.raw<MediaStatus>({ ...emptyStatus });
   private waiting = $state(false);
+  private preSeekPosition = $state<number | null>(null);
   private alive = true;
   private revision = 0;
   private polling = false;
@@ -66,6 +67,22 @@ export class MediaSession {
   get pending() {
     return this.waiting;
   }
+  get awaitingSeekPosition() {
+    return this.preSeekPosition !== null;
+  }
+  allowFollowingCurrentPosition() {
+    this.preSeekPosition = null;
+  }
+  private publish(next: MediaStatus) {
+    if (
+      next.session !== this.value.session ||
+      !next.paused ||
+      (next.positionSeconds !== null &&
+        next.positionSeconds !== this.preSeekPosition)
+    )
+      this.preSeekPosition = null;
+    this.value = next;
+  }
   private current(request: number) {
     return this.alive && request === this.revision;
   }
@@ -87,7 +104,13 @@ export class MediaSession {
         await this.loop.stop();
         if (!this.current(request)) return false;
       }
-      this.value = next;
+      if (action.kind === 'seek' && this.value.paused) {
+        // A paused seek may echo the previous frame even with seeking=false.
+        // Keep publishing the raw transport status while cue following waits.
+        const previous = this.value.positionSeconds ?? this.preSeekPosition;
+        this.preSeekPosition = action.seconds === previous ? null : previous;
+      }
+      this.publish(next);
       if (next.openFailure === 'cleared') {
         this.path = '';
         throw new ClearedMediaError(next.error ?? 'Cannot load media');
@@ -108,7 +131,7 @@ export class MediaSession {
     try {
       const next = await this.send({ kind: 'status' }, this.value.session);
       if (this.current(request) && !sameStatus(this.value, next))
-        this.value = next;
+        this.publish(next);
     } catch (error) {
       if (this.current(request)) this.failed(error);
     } finally {
