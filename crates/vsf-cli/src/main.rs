@@ -19,13 +19,26 @@ use std::{
     process::ExitCode,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
     },
     time::Duration,
 };
 use vsf_application::resync::{
     self, Budget, Cancellation, Error, OutputPaths, Publication, Request, Stage, Subtitles,
 };
+
+// These are terminal phases of a single CLI invocation. An interrupt while
+// working remains cooperative until all publishers and child owners return.
+static PHASE: AtomicU8 = AtomicU8::new(0);
+const INTERRUPTED: u8 = 1;
+const REPORTING: u8 = 2;
+
+fn report_stdout() -> io::StdoutLock<'static> {
+    if PHASE.swap(REPORTING, Ordering::AcqRel) == INTERRUPTED {
+        std::process::exit(130);
+    }
+    io::stdout().lock()
+}
 
 fn read_subtitle_input(path: &Path) -> Result<Vec<u8>, (u8, String)> {
     vsf_application::subtitle_file::read_bounded(path).map_err(|error| {
@@ -55,14 +68,15 @@ pub(crate) fn main() -> ExitCode {
     let file_cancel = Arc::new(AtomicBool::new(false));
     let file_token = Arc::clone(&file_cancel);
     if let Err(error) = ctrlc::set_handler(move || {
+        if PHASE.swap(INTERRUPTED, Ordering::AcqRel) == REPORTING {
+            std::process::exit(130);
+        }
         token.cancel();
         file_token.store(true, Ordering::Release);
     }) {
         diagnostic(format!("Cannot install cancellation handler: {error}"));
         return ExitCode::from(5);
     }
-    // Returning from main drops all owned state. Do not exit from a signal
-    // handler: the current synchronous call must reap children/clean temporaries.
     let result = match cli.command {
         Command::Combine { files, output } => combine::run(&files, &output, &cancel),
         Command::Extract(args) => extract::run(args, &cancel),
@@ -160,7 +174,7 @@ fn run(args: Resync, cancel: &Cancellation) -> resync::Result<u8> {
         }
     });
     if let Some(json) = json {
-        let mut stdout = io::stdout().lock();
+        let mut stdout = report_stdout();
         stdout
             .write_all(&json)
             .and_then(|_| stdout.write_all(b"\n"))

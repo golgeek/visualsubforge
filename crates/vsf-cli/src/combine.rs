@@ -137,7 +137,7 @@ pub fn run(files: &[PathBuf], output: &Path, cancel: &Cancellation) -> Result<u8
     checkpoint(cancel)?;
     prepared.commit_new_checked().map_err(output_error)?;
     writeln!(
-        io::stdout().lock(),
+        super::report_stdout(),
         "{count} cues from {} input(s) written to {}",
         inputs.len(),
         output.display()

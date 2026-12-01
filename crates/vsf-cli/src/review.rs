@@ -1,8 +1,5 @@
 use crate::args::Review;
-use std::{
-    io::{self, Write},
-    path::Path,
-};
+use std::{io::Write, path::Path};
 use vsf_application::{
     comparison,
     resync::Cancellation,
@@ -28,7 +25,6 @@ pub(super) fn prepare_package(
 }
 pub fn run(args: Review, cancel: &Cancellation) -> Result<u8> {
     let read = |p: &Path| review_file::read(p).map_err(|e| (2, e));
-    let mut out = io::stdout().lock();
     match args {
         Review::Show { file, json } => {
             let p = read(&file)?;
@@ -56,6 +52,7 @@ pub fn run(args: Review, cancel: &Cancellation) -> Result<u8> {
                 .iter()
                 .map(|t| serde_json::json!({"resolved":t.resolved(),"thread":t}))
                 .collect();
+            let mut out = super::report_stdout();
             if json {
                 let summary = serde_json::json!({
                     "round": p.round,
@@ -126,7 +123,7 @@ pub fn run(args: Review, cancel: &Cancellation) -> Result<u8> {
                 .commit_new()
                 .map_err(|e| (5, e))?;
             writeln!(
-                out,
+                super::report_stdout(),
                 "Revised subtitles from {} (round {})",
                 source.display(),
                 best.round
