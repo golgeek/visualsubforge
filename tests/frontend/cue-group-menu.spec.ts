@@ -223,3 +223,25 @@ test('the single-cue menu explains a midpoint refusal and a group has no midpoin
   ).toBeVisible();
   await expect(item).toHaveCount(0);
 });
+
+test('splitting selects only the created half for Split, Copy and Delete', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?groupMenu&midpoint&clipboard');
+  const host = page.locator('#test');
+  await expect(host).toHaveAttribute('data-midpoint-enabled', 'true');
+  await host.dispatchEvent('fixture-native-midpoint');
+  const created = page.locator('[data-cue-id="4"]');
+  await expect(created).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-cue-id][aria-pressed="true"]')).toHaveCount(
+    1,
+  );
+  await expect(host).toHaveAttribute('data-midpoint-enabled', 'true');
+  await created.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy Cues', exact: true }).click();
+  await expect(host).toHaveAttribute('data-transfer', /"ids":\[4\]/);
+  await created.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Delete cue', exact: true }).click();
+  await expect(created).toHaveCount(0);
+  await expect(page.locator('[data-cue-id="1"]')).toBeVisible();
+});
