@@ -25,6 +25,10 @@ before selecting and revealing the target, just like selecting a cue in the list
 The dock stays on the same tab. If the commit is rejected, the editor stays on
 the original cue with the draft, its outline and the rejection reason.
 
+When you select a cue while paused, playback following keeps that selection while
+the player still reports its pre-seek position. Following resumes when the
+position changes, playback starts or you explicitly resume following.
+
 Consecutive text-only commits to the same cue in one focus session coalesce into
 one Rust Undo step, with a five-second maximum idle interval between commits.
 Timing/style changes, other cues, commands, Undo/Redo and file-save checkpoints

@@ -217,13 +217,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               );
               host.dataset.seek = 'done';
             }
+            if (action.kind === 'status' && host.dataset.sample)
+              host.dataset.observed = host.dataset.sample;
             return {
               ...emptyStatus,
               available: true,
               loaded: true,
-              paused: !activityTrial,
+              paused: host.dataset.paused === 'true' || !activityTrial,
               session: 1,
-              positionSeconds: 0,
+              positionSeconds: Number(host.dataset.position ?? 0),
               durationSeconds: 340,
             };
           }

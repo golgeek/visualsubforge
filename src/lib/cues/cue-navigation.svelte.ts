@@ -55,7 +55,8 @@ export class CueNavigation {
         this.subtitles.dirty ||
         this.editorFocused ||
         !this.workspace.canAct ||
-        this.media.pending;
+        this.media.pending ||
+        this.media.awaitingSeekPosition;
       const next = followedSelection(
         this.tableView.activeIds,
         this.subtitles.selected,
@@ -316,6 +317,7 @@ export class CueNavigation {
   };
 
   setFollowing = (enabled: boolean) => {
+    if (enabled) this.media.allowFollowingCurrentPosition();
     this.following = changeFollowing(
       this.following,
       enabled ? 'enable' : 'disable',
@@ -323,6 +325,7 @@ export class CueNavigation {
     );
   };
   resumeFollowing = () => {
+    this.media.allowFollowingCurrentPosition();
     this.tableView.clearFilter();
     this.lastRevealedCue = '';
     this.following = changeFollowing(

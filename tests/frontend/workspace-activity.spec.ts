@@ -58,6 +58,53 @@ for (const delay of [35, 210, 1000]) {
   });
 }
 
+test('a seek reply echoing the old playhead cannot undo a cue click', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?activity');
+  const host = page.locator('#test');
+  const first = page.locator('[data-cue-id="1"]');
+  const third = page.locator('[data-cue-id="3"]');
+  async function poll(position: number, sample: string, paused = true) {
+    await host.evaluate(
+      (el, { position, sample, paused }) => {
+        el.dataset.paused = String(paused);
+        el.dataset.position = String(position);
+        el.dataset.sample = sample;
+      },
+      { position, sample, paused },
+    );
+    await expect(host).toHaveAttribute('data-observed', sample);
+  }
+  async function clickFirst(attempt: number) {
+    await first.click();
+    await expect(host).toHaveAttribute('data-seeks', String(attempt));
+    await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+    // Both the seek acknowledgement and this poll still report the old frame.
+    await poll(9, 'echo-' + attempt);
+    await expect(first).toHaveAttribute('aria-pressed', 'true');
+  }
+  await poll(9, 'before-click');
+  await expect(third).toHaveAttribute('aria-pressed', 'true');
+  await clickFirst(1);
+  // The decoded frame can land just before the requested cue start.
+  await poll(0.999, 'landed');
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await poll(9, 'later');
+  await expect(third).toHaveAttribute('aria-pressed', 'true');
+  await clickFirst(2);
+  await poll(9, 'playing', false);
+  await expect(third).toHaveAttribute('aria-pressed', 'true');
+  await poll(9, 'paused');
+  await clickFirst(3);
+  const follow = page
+    .locator('.cue-followbar')
+    .getByRole('checkbox', { name: 'Follow playhead', exact: true });
+  await follow.uncheck();
+  await follow.check();
+  await expect(third).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('settle and overlapping activity lifetimes with a fake clock', async ({
   page,
 }) => {
