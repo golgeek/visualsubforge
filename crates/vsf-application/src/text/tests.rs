@@ -455,3 +455,66 @@ fn malformed_markup_remains_searchable_and_long_words_are_explained() {
     );
     assert_eq!(p.matches(), MAX_CUE_BYTES);
 }
+
+#[test]
+fn replace_all_skips_invalid_payloads_and_undo_restores_the_batch() {
+    use subtitle_formats::Format;
+    for (format, source) in [
+        (
+            Format::Srt,
+            "1\n00:00:01,000 --> 00:00:02,000\nKeep\nX\nEnd\n\n2\n00:00:03,000 --> 00:00:04,000\nword X here\n",
+        ),
+        (
+            Format::WebVtt,
+            "WEBVTT\n\n00:01.000 --> 00:02.000\nKeep\nX\nEnd\n\n00:03.000 --> 00:04.000\nword X here\n",
+        ),
+    ] {
+        let parsed = subtitle_formats::parse(source, Some(format)).unwrap();
+        let original = parsed.document.clone();
+        let mut editor = Editor::with_properties(parsed.document, parsed.source);
+        let proposal = propose_for_format(
+            original.clone(),
+            format,
+            &profile(),
+            &replace("X", ""),
+            || Ok(()),
+        )
+        .unwrap();
+        assert_eq!(proposal.changed(), 1, "{format:?}");
+        assert!(
+            proposal.rows()[0]
+                .skipped
+                .is_some_and(|reason| reason.contains("line"))
+        );
+        assert!(proposal.edit(&original, Some((0, 0))).is_err());
+        let edit = proposal.edit(&original, None).unwrap();
+        editor
+            .apply_edit_with_properties(0, edit, crate::subtitle_file::validate_document)
+            .unwrap();
+        assert_eq!(editor.document().cues()[0], original.cues()[0]);
+        assert_eq!(editor.document().cues()[1].text(), "word  here");
+        assert!(editor.undo(1).unwrap());
+        assert_eq!(editor.document(), &original);
+        assert!(!editor.can_undo());
+    }
+}
+
+#[test]
+fn replacing_one_match_rechecks_its_own_payload() {
+    for format in [
+        subtitle_formats::Format::Srt,
+        subtitle_formats::Format::WebVtt,
+    ] {
+        let original = document(&["X\nKeep X here"]);
+        let proposal = propose_for_format(
+            original.clone(),
+            format,
+            &profile(),
+            &replace("X", ""),
+            || Ok(()),
+        )
+        .unwrap();
+        assert!(proposal.edit(&original, Some((0, 0))).is_err());
+        assert!(proposal.edit(&original, Some((0, 1))).is_ok());
+    }
+}
