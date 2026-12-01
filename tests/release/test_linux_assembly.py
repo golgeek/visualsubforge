@@ -75,27 +75,80 @@ class RuntimeProviders(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "linux", "Requires Linux ELF and Debian package tools")
 class LinuxAssembly(unittest.TestCase):
+    def portable_fixture(self, root):
+        home, distribution = root / 'My home', root / "package"
+        home.mkdir()
+        for command in ("bin/vsf", "bin/visualsubforge"):
+            path = distribution / command
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_text("#!/bin/sh\nexit 0\n")
+            path.chmod(0o755)
+        for file in ("share/doc/visualsubforge/native-runtime.json",
+                     "share/applications/visualsubforge.desktop",
+                     "share/icons/hicolor/512x512/apps/visualsubforge.png"):
+            path = distribution / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        (distribution / "share/applications/visualsubforge.desktop").write_text(
+            "[Desktop Entry]\nType=Application\nName=VSF\nExec=visualsubforge\n")
+        for script in ("install.sh", "uninstall.sh"):
+            shutil.copy2(ROOT / "scripts/linux-portable" / script, distribution / script)
+        members = sorted(p for p in distribution.rglob("*") if p.is_file())
+        (distribution / "FILES.sha256").write_text("".join(
+            f"{PACKAGER.digest(p)}  {p.relative_to(distribution)}\n" for p in members))
+        return home, distribution
+
+    def test_user_launcher_uses_installed_executable_and_checks_ownership(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home, package = self.portable_fixture(Path(directory))
+            home = home.rename(home.with_name('My "$' + chr(92) + '`% home'))
+            env = {**os.environ, "HOME": str(home)}
+            install = package / "install.sh"
+            subprocess.run([install], env=env, check=True)
+            public = home / ".local/share/applications/visualsubforge.desktop"
+            executable = home / ".local/opt/visualsubforge/bin/visualsubforge"
+            escape = {chr(92): chr(92) * 4, '"': chr(92) * 2 + '"',
+                      '$': chr(92) * 2 + '$', '`': chr(92) * 2 + '`', '%': '%%'}
+            quoted = ''.join(escape.get(c, c) for c in str(executable))
+            self.assertIn(f'Exec="{quoted}"', public.read_text().splitlines())
+            self.assertIn('Exec=visualsubforge', (package / 'share/applications/visualsubforge.desktop').read_text())
+            subprocess.run([install], env=env, check=True)
+            held = public.rename(public.with_suffix(".held"))
+            public.write_text("user-owned entry")
+            blocked = subprocess.run([package / "uninstall.sh"], env=env, capture_output=True)
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertEqual(public.read_text(), "user-owned entry")
+            public.unlink()
+            held.rename(public)
+            unrelated = public.with_name("another.desktop")
+            unrelated.write_text("keep")
+            subprocess.run([package / "uninstall.sh"], env=env, check=True)
+            self.assertFalse(public.exists() or public.is_symlink())
+            self.assertEqual(unrelated.read_text(), "keep")
+
+    def test_system_launcher_links_the_verified_desktop_entry(self):
+        # Exercise the real fixed system paths only inside a private mount namespace.
+        unshare = shutil.which("unshare")
+        if not unshare or os.geteuid() != 0 or subprocess.run(
+                [unshare, "--mount", "true"], capture_output=True).returncode:
+            self.skipTest("requires an isolated Linux mount namespace with root privileges")
+        with tempfile.TemporaryDirectory() as directory:
+            _, package = self.portable_fixture(Path(directory))
+            subprocess.run([unshare, "--mount", "--propagation", "private", "sh", "-ec", """
+                mount -t tmpfs tmpfs /usr/local
+                mount -t tmpfs tmpfs /opt
+                "$1/install.sh" --system
+                entry=/usr/local/share/applications/visualsubforge.desktop
+                test "$(readlink "$entry")" = /opt/visualsubforge/share/applications/visualsubforge.desktop
+                cmp "$entry" "$1/share/applications/visualsubforge.desktop"
+                "$1/uninstall.sh" --system
+                test ! -L "$entry"
+            """, "_", package], check=True)
+
     def test_reinstall_checks_command_permissions(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            home, distribution = root / "home", root / "package"
-            home.mkdir()
-            for command in ("bin/vsf", "bin/visualsubforge"):
-                path = distribution / command
-                path.parent.mkdir(exist_ok=True, parents=True)
-                path.write_text("#!/bin/sh\nexit 0\n")
-                path.chmod(0o755)
-            for file in ("share/doc/visualsubforge/native-runtime.json",
-                         "share/applications/visualsubforge.desktop",
-                         "share/icons/hicolor/512x512/apps/visualsubforge.png"):
-                path = distribution / file
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.touch()
-            for script in ("install.sh", "uninstall.sh"):
-                shutil.copy2(ROOT / "scripts/linux-portable" / script, distribution / script)
-            members = sorted(p for p in distribution.rglob("*") if p.is_file())
-            (distribution / "FILES.sha256").write_text("".join(
-                f"{PACKAGER.digest(p)}  {p.relative_to(distribution)}\n" for p in members))
+            home, distribution = self.portable_fixture(root)
             def install():
                 return subprocess.run([distribution / "install.sh"], env={**os.environ, "HOME": str(home)},
                                       capture_output=True, text=True)

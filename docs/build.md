@@ -148,6 +148,9 @@ leaves the last completed app intact. After a successful replacement, the build 
 package in `target/native/<platform>/<profile>/.package.backups/previous-<pid>`.
 macOS and Windows installs use the same layout in the chosen install directory,
 under `.VisualSubForge.app.backups/` and `.VisualSubForge.backups/` respectively.
+Publishers from different checkouts share a lock beside the canonical destination.
+A busy installation reports the lock path. If a publisher was killed, verify
+that the recorded process has stopped before removing the lock directory.
 The publisher marks the backup directory with a regular file named
 `.visualsubforge-publisher`. It refuses to use an unmarked directory or a symlink.
 Backup names gain a `-1` suffix on collision and never end in `.app`.

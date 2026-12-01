@@ -4,8 +4,23 @@
 set -euo pipefail
 output=$1
 shift
-pending="$output.pending-$$"
 parent=$(dirname "$output")
+mkdir -p "$parent"
+lock_parent=$(cd "$parent" && pwd -P)
+pending="$output.pending-$$"
+# mkdir is atomic across checkouts and is available on macOS and MSYS2.
+lock="$lock_parent/.$(basename "$output").publish-lock"
+if ! mkdir -m 700 "$lock" 2>/dev/null; then
+    printf 'Publication busy at %s. If the publisher was killed, verify it stopped before removing %s.\n' "$output" "$lock" >&2
+    exit 1
+fi
+trap 'rm -f -- "$lock/pid"; rmdir -- "$lock"' EXIT
+printf '%s\n' "$$" > "$lock/pid"
+
+# rename takes a literal destination even if a directory appears there.
+rename_directory() {
+    "${VSF_NATIVE_PYTHON:-python3}" -c 'import os, sys; os.rename(sys.argv[1], sys.argv[2])' "$1" "$2"
+}
 backups="$parent/.$(basename "$output").backups"
 marker="$backups/.visualsubforge-publisher"
 backup=""
@@ -19,7 +34,6 @@ require_owned_backups() {
 }
 
 if [[ -e "$backups" || -L "$backups" ]]; then require_owned_backups; fi
-mkdir -p "$parent"
 # Treat replacement paths literally on Bash 5.2+. Earlier Bash does this by default.
 shopt -u patsub_replacement 2>/dev/null || true
 command=()
@@ -36,10 +50,10 @@ if [[ -e "$output" ]]; then
     backup="$backups/previous-$$"
     # A long-lived backup can outlast its publisher's PID.
     while [[ -e "$backup" || -L "$backup" ]]; do backup+=-1; done
-    mv "$output" "$backup"
+    rename_directory "$output" "$backup"
 fi
-if ! mv "$pending" "$output"; then
-    if [[ -n "$backup" ]]; then mv "$backup" "$output"; fi
+if ! rename_directory "$pending" "$output"; then
+    if [[ -n "$backup" ]]; then rename_directory "$backup" "$output"; fi
     exit 1
 fi
 
