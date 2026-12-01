@@ -231,10 +231,12 @@ pub(super) fn detect(
     let (send, receive) = sync_channel(workers);
     let mut cuts = Vec::new();
     let mut unverifiable = 0;
+    let verifiers = cancellation.child();
     std::thread::scope(|scope| -> Result<()> {
         for _ in 0..workers {
             let send = send.clone();
             let next = &next;
+            let cancellation = &verifiers;
             scope.spawn(move || {
                 while !cancellation.is_cancelled() {
                     let candidate = next.lock().expect("candidate cursor").next();
@@ -256,8 +258,8 @@ pub(super) fn detect(
         let mut count = 0;
         let mut last = Instant::now();
         for (time, result) in receive {
-            match result? {
-                Some(true) => insert(&mut cuts, time)?,
+            match result.inspect_err(|_| verifiers.cancel())? {
+                Some(true) => insert(&mut cuts, time).inspect_err(|_| verifiers.cancel())?,
                 Some(false) => {}
                 None => unverifiable += 1,
             }

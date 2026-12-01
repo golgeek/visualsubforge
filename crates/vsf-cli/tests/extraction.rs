@@ -110,3 +110,33 @@ fn json_receipt_prints_the_resolved_utf8_output() {
     let resolved = parent.join("new.srt").canonicalize().unwrap();
     assert_eq!(receipt["output"].as_str(), resolved.to_str());
 }
+
+#[test]
+#[ignore = "requires generated scene fixtures and FFmpeg"]
+fn sparse_subtitles_publish_only_after_complete_demux() {
+    let root = tempfile::tempdir().unwrap();
+    let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/generated");
+    for (name, complete) in [("demux-intact", true), ("demux-incomplete", false)] {
+        let output = root.path().join(format!("{name}.srt"));
+        let run = Command::new(env!("CARGO_BIN_EXE_vsf"))
+            .arg("extract")
+            .arg(fixtures.join(format!("{name}.mkv")))
+            .args(["--track", "2", "-o"])
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert_eq!(
+            run.status.success(),
+            complete,
+            "{name}: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        if complete {
+            let subtitles = std::fs::read_to_string(output).unwrap();
+            assert!(subtitles.contains("First") && subtitles.contains("Later"));
+        } else {
+            assert!(String::from_utf8_lossy(&run.stderr).contains("File ended prematurely"));
+            assert!(!output.exists());
+        }
+    }
+}

@@ -222,3 +222,24 @@ fn cancelled_and_timed_out_jobs_return_no_waveform() {
         "Cancellation/cleanup stalled"
     );
 }
+
+#[test]
+#[ignore = "requires generated scene fixtures and FFmpeg"]
+fn waveform_rejects_pcm_from_a_prematurely_ended_container() {
+    let decode = |name| {
+        analyze(
+            &tools(),
+            &fixture(name),
+            0,
+            &Cancellation::default(),
+            Duration::from_secs(20),
+        )
+    };
+    assert_eq!(decode("demux-intact.mkv").unwrap().sample_count, 64000);
+    assert!(
+        decode("demux-incomplete.mkv")
+            .unwrap_err()
+            .to_string()
+            .contains("File ended prematurely")
+    );
+}
