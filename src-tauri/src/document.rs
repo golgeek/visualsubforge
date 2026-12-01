@@ -447,10 +447,7 @@ impl Store {
                     .cues()
                     .iter()
                     .map(|c| CueView {
-                        actor: c
-                            .metadata()
-                            .and_then(|m| m.get("Name"))
-                            .map(|s| s.trim().to_owned()),
+                        actor: c.metadata().and_then(|m| m.actor()).map(str::to_owned),
                         style: c.metadata().and_then(|m| m.style_name()).map(str::to_owned),
                         id: c.id().0,
                         start_ms: c.start().get(),
