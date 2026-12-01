@@ -102,7 +102,7 @@ jobs:
       - name: Compile the macOS ANGLE adapter against pinned headers
         if: runner.os == 'macOS'
         run: |
-          python scripts/prepare-angle-headers.py --archive "$RUNNER_TEMP/angle-include.tar.gz" --output "$RUNNER_TEMP/angle-headers"
+          python scripts/prepare-angle-headers.py --cache-archive "$RUNNER_TEMP/angle-include.tar.gz" --output "$RUNNER_TEMP/angle-headers"
           clang++ -std=c++17 -fobjc-arc -DVSF_USE_ANGLE -fsyntax-only -I"$RUNNER_TEMP/angle-headers/include" -I"$RUNNER_TEMP/mpv-headers/source/include" crates/media-player/native/player.mm
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         if: runner.os == 'Windows'

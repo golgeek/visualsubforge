@@ -622,3 +622,25 @@ fn trailing_style_padding_can_be_preserved_or_explicitly_repaired() {
     );
     assert_eq!(bytes(&store), expected);
 }
+
+#[test]
+fn actor_snapshot_reads_the_alias_and_prefers_a_declared_name() {
+    for (column, value, expected) in [
+        ("Actor", "   Alice ", "Alice "),
+        ("Actor, Name", "Bob, Alice", "Alice"),
+        ("Name, Actor", ",Bob", ""),
+    ] {
+        let source = format!(
+            "[Script Info]\nScriptType: v4.00+\n[V4+ Styles]\nFormat: Name, Fontname\nStyle: Default,Sans\n[Events]\nFormat: Start, End, Style, {column}, Text\nDialogue: 0:00:01.00,0:00:02.00,Default,{value},Caption\n"
+        );
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("actor.ass");
+        fs::write(&path, &source).unwrap();
+        let mut store = Store::default();
+        assert_eq!(
+            open(&mut store, &path).cues[0].actor.as_deref(),
+            Some(expected)
+        );
+        assert_eq!(bytes(&store), source);
+    }
+}

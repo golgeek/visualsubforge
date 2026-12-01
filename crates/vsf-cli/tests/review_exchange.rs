@@ -168,3 +168,34 @@ fn compare_outputs_refuses_colliding_names() {
         assert!(!dir.path().join(alias).exists());
     }
 }
+
+#[test]
+fn actor_comparison_reports_either_column_and_ignores_leading_padding() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = |column, actor| {
+        format!(
+            "[Script Info]\nScriptType: v4.00+\n[V4+ Styles]\nFormat: Name, Fontname\nStyle: Default,Sans\n[Events]\nFormat: Start, End, Style, {column}, Text\nDialogue: 0:00:01.00,0:00:02.00,Default,{actor},Caption\n"
+        )
+    };
+    for column in ["Actor", "Name"] {
+        fs::write(dir.path().join("a.ass"), script(column, "Alice")).unwrap();
+        for (value, changes) in [("Bob", 1), ("   Alice", 0)] {
+            fs::write(dir.path().join("b.ass"), script(column, value)).unwrap();
+            let output = Command::new(env!("CARGO_BIN_EXE_vsf"))
+                .current_dir(dir.path())
+                .args(["compare", "a.ass", "b.ass", "--json"])
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(report["statistics"]["changes"], changes);
+            let row = &report["changes"][0];
+            assert_eq!(row["original"][0]["actor"], "Alice");
+            assert_eq!(row["revised"][0]["actor"], value.trim_start());
+        }
+    }
+}

@@ -136,6 +136,8 @@ impl Proposal {
                     "This replacement would change markup or exceed the cue limit.".into(),
                 ));
             }
+            replacement_payload(self.format, &after)
+                .map_err(|reason| Error::Invalid(reason.into()))?;
             changed = after != source;
             texts[cue].text = after;
         } else {
@@ -558,7 +560,14 @@ fn replace_row(
         }
         after.push_str(&source[at..]);
         if after != source {
-            if !same_markup(source, &after, projection.format) {
+            if let Err(reason) = replacement_payload(projection.format, &after) {
+                row.skipped = Some(reason);
+                // Only the complete replacement has been validated. Another occurrence
+                // in the same cue can still be safe when replaced on its own.
+                if let [found] = row.matches.as_mut_slice() {
+                    found.skipped = Some(reason);
+                }
+            } else if !same_markup(source, &after, projection.format) {
                 for found in &mut row.matches {
                     found.skipped =
                         Some("Replacement would create or change markup; edit manually.");
@@ -569,6 +578,21 @@ fn replace_row(
         }
     }
     Ok(row)
+}
+
+fn replacement_payload(
+    format: subtitle_formats::Format,
+    text: &str,
+) -> std::result::Result<(), &'static str> {
+    use subtitle_formats::{Format, srt, webvtt};
+    match format {
+        Format::Srt => srt::validate_text(text)
+            .map_err(|_| "Replacement would leave a blank line in an SRT cue."),
+        Format::WebVtt => webvtt::validate_payload(text)
+            .map_err(|_| "Replacement would create an empty line or invalid WebVTT cue payload."),
+        // ASS/SSA replacement input already excludes line breaks and control characters.
+        Format::Ass | Format::Ssa => Ok(()),
+    }
 }
 
 fn same_markup(before: &str, after: &str, format: subtitle_formats::Format) -> bool {

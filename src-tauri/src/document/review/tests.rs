@@ -1774,3 +1774,95 @@ fn measure_trailing_removal_revert() {
         assert_eq!(snapshot(&d).cues.len(), n);
     }
 }
+
+fn inspect_peer_revision(format: subtitle_formats::Format, local_text: &str, peer_text: &str) {
+    use super::super::Action;
+    use exchange::{ImportCase, ImportChoice, OutputKind};
+    let dir = tempfile::tempdir().unwrap();
+    let ext = format.extension();
+    let original = dir.path().join(format!("original.{ext}"));
+    let working = dir.path().join(format!("working.{ext}"));
+    fs::write(&original, local_text).unwrap();
+    fs::write(&working, local_text).unwrap();
+    let d = Documents::default();
+    action(
+        &d,
+        Action::Open {
+            path: working.to_string_lossy().into(),
+            discard: false,
+        },
+    );
+    attach(&d, &original);
+
+    let path = dir.path().join("incoming.vsfreview");
+    d.publish_review(key(&d), &path, OutputKind::Package, "Local", 0, false)
+        .unwrap();
+    let mut p = vsf_application::review_file::read(&path).unwrap();
+    let write_peer = |p: &mut review_package::Package, bytes| {
+        p.revised = review_package::Subtitle::capture(&p.revised.name, format, bytes);
+        fs::write(&path, p.write().unwrap()).unwrap();
+    };
+    let inspect = || {
+        d.import_review(key(&d), &path, None)
+            .unwrap()
+            .inspection
+            .unwrap()
+    };
+
+    // The working document is UTF-8/LF. Neither encoding nor EOL affects the case.
+    let mut utf16 = vec![255, 254];
+    utf16.extend(
+        local_text
+            .replace('\n', "\r\n")
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes),
+    );
+    write_peer(&mut p, &utf16);
+    assert_eq!(inspect().case, ImportCase::Same);
+    write_peer(&mut p, peer_text.as_bytes());
+    let info = inspect();
+    assert_eq!(info.case, ImportCase::Different);
+    d.import_review(
+        key(&d),
+        &path,
+        Some((&info.digest, ImportChoice::UseTheirs, false)),
+    )
+    .unwrap();
+    assert_eq!(inspect().case, ImportCase::Same);
+
+    let exported_text = |name| {
+        let out = dir.path().join(name);
+        d.publish_review(key(&d), &out, OutputKind::Package, "Local", 0, false)
+            .unwrap();
+        vsf_application::review_file::read(&out)
+            .unwrap()
+            .revised
+            .decode()
+            .unwrap()
+    };
+    assert_eq!(exported_text("adopted.vsfreview"), peer_text.as_bytes());
+    let restored = action(&d, Action::Undo);
+    assert!(!restored.can_undo);
+    assert_eq!(exported_text("undone.vsfreview"), local_text.as_bytes());
+}
+
+#[test]
+fn import_preserves_vtt_identifiers_referenced_in_css() {
+    let vtt = "WEBVTT\n\nSTYLE\n::cue(#speaker) { color: red }\n\nspeaker\n00:01.000 --> 00:02.000 align:start\nOne\n";
+    inspect_peer_revision(
+        subtitle_formats::Format::WebVtt,
+        vtt,
+        &vtt.replace("\nspeaker\n", "\nnarrator\n"),
+    );
+}
+
+#[test]
+fn import_preserves_srt_record_order() {
+    let a = "1\n00:00:01,000 --> 00:00:02,000\nOne\n";
+    let b = "2\n00:00:03,000 --> 00:00:04,000\nTwo\n";
+    inspect_peer_revision(
+        subtitle_formats::Format::Srt,
+        &format!("{a}\n{b}\n"),
+        &format!("{b}\n{a}\n"),
+    );
+}

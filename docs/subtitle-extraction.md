@@ -23,7 +23,7 @@ authored with CRLF can mix endings inside multi-line cues. Extraction unifies
 such mixed output to LF; uniform CRLF is kept and bare CR is still rejected.
 Opening a mixed-ending file directly remains an error.
 The default deadline is thirty minutes. Cancellation terminates and reaps the
-owned child, and incomplete results never become documents or output files.
+owned child. A demux error, including premature end of input reported with a successful FFmpeg exit, discards the partial subtitles before publication. A sparse track whose last cue ends early can still be extracted in full.
 
 An equal SRT/ASS/WebVTT endpoint is repaired to the next strictly later cue start,
 capped at five seconds; the last such cue gets five seconds. Repairs are reported

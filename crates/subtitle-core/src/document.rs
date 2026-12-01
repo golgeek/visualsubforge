@@ -80,6 +80,13 @@ impl CueMetadata {
     pub fn style_name(&self) -> Option<&str> {
         self.get("Style").map(ass_style_name)
     }
+    /// ASS/SSA accepts either event column spelling. A declared Name column
+    /// takes precedence, including an explicitly empty name.
+    pub fn actor(&self) -> Option<&str> {
+        self.get("Name")
+            .or_else(|| self.get("Actor"))
+            .map(|value| value.trim_start_matches([' ', '\t']))
+    }
     pub fn with_style(&self, style: String) -> Result<Self> {
         if style.trim().is_empty() || style.contains(['\r', '\n', '\0', ',']) {
             return Err(Error::InvalidStyleName);

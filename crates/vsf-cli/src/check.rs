@@ -1,9 +1,6 @@
 //! Output/argument adapter only; both application callers share the evaluator.
 use crate::args::Check;
-use std::{
-    io::{self, Write},
-    path::Path,
-};
+use std::{io::Write, path::Path};
 use vsf_application::{
     quality::{self, Error, Profile},
     resync::Cancellation,
@@ -36,7 +33,7 @@ pub fn run(args: Check, cancel: &Cancellation) -> quality::Result<u8> {
     } else {
         1
     };
-    let mut stdout = io::stdout().lock();
+    let mut stdout = super::report_stdout();
     if args.json {
         serde_json::to_writer(&mut stdout, &report)
             .map_err(|e| Error::Io(format!("Cannot write quality report: {e}")))?;

@@ -18,6 +18,7 @@ export class TextSession {
   error = $state('');
   pending = $state(false);
   accepting = $state(false);
+  uncertain = $state(false);
   applyingDraft = $state(false);
   mode = $state<TextOperation['kind']>('find');
   query = $state('');
@@ -71,10 +72,16 @@ export class TextSession {
     );
   }
   get canClose() {
-    return !this.accepting && !this.applyingDraft;
+    return !this.uncertain && !this.accepting && !this.applyingDraft;
   }
   get canStart() {
-    return this.alive && !this.pending && !this.accepting && !this.running;
+    return (
+      this.alive &&
+      !this.uncertain &&
+      !this.pending &&
+      !this.accepting &&
+      !this.running
+    );
   }
   get current() {
     return (
@@ -229,6 +236,21 @@ export class TextSession {
       throw new Error('Search changed; search again.');
     return found;
   }
+  async refreshOutcome() {
+    if (!this.alive || !this.uncertain || this.pending) return;
+    this.pending = true;
+    try {
+      if (await this.subtitles.refreshTextOutcome()) {
+        this.uncertain = false;
+        if (!this.accepting) this.error = '';
+      }
+    } catch (e) {
+      if (this.alive)
+        this.error = 'Could not refresh accepted subtitles: ' + String(e);
+    } finally {
+      if (this.alive) this.pending = false;
+    }
+  }
   async accept(target: TextTarget = null): Promise<boolean> {
     if (!this.canAccept || this.id === null || !this.capture) return false;
     ++this.epoch;
@@ -242,7 +264,17 @@ export class TextSession {
       );
       return this.alive && accepted;
     } catch (e) {
-      if (this.alive) this.error = String(e);
+      if (this.alive) {
+        this.error = String(e);
+        this.uncertain = true;
+        const id = this.id;
+        this.view = null;
+        this.id = null;
+        this.capture = null;
+        // Retire a proposal that may have been consumed despite the missing reply.
+        if (id !== null) void this.api.textCancel(id).catch(() => {});
+        await this.refreshOutcome();
+      }
       return false;
     } finally {
       if (this.alive) this.accepting = false;

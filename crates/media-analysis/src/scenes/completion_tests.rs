@@ -303,3 +303,68 @@ fn cancellation_with_live_header_or_verifier_reaps_the_child() {
         });
     }
 }
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires generated H.264 fixture and FFmpeg"]
+fn first_failed_verifier_reaps_its_blocked_sibling() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let dir = tempfile::tempdir().unwrap();
+    let wrapper = dir.path().join("ffmpeg");
+    fs::write(
+        &wrapper,
+        r#"#!/bin/sh
+for arg do
+    if [ "$arg" = -ss ]; then
+        if mkdir "$0.first" 2>/dev/null; then
+            while [ ! -s "$0.sibling" ]; do sleep 0.01; done
+            touch "$0.failed"
+            exit 72
+        fi
+        echo $$ > "$0.sibling"
+        exec sleep 5
+    fi
+done
+exec ffmpeg "$@"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+    let tools = Tools {
+        ffmpeg: wrapper,
+        ..Tools::default()
+    };
+    let token = Cancellation::default();
+    let error = scan_with_budget(
+        &tools,
+        VideoInput::First(&fixture("scene-intra-cfr.mkv")),
+        &token,
+        Duration::from_secs(15),
+        Detail::Standard,
+        scan_budget(4),
+        |_| {},
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("72"), "{error}");
+    assert!(!token.is_cancelled());
+    let failed_at = fs::metadata(dir.path().join("ffmpeg.failed"))
+        .unwrap()
+        .modified()
+        .unwrap();
+    assert!(
+        failed_at.elapsed().unwrap() < Duration::from_secs(2),
+        "waited for the sibling"
+    );
+    let pid = fs::read_to_string(dir.path().join("ffmpeg.sibling")).unwrap();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Check that the supervised sibling PID was reaped"
+    )]
+    let alive = std::process::Command::new("kill")
+        .args(["-0", pid.trim()])
+        .output()
+        .unwrap()
+        .status
+        .success();
+    assert!(!alive);
+}

@@ -256,6 +256,48 @@ fn style_mapping_preserves_names_positions_and_ssa_color_semantics_and_reports_l
 }
 
 #[test]
+fn graphic_export_preserves_every_bitmap_byte_including_a_bracketed_tail() {
+    let bitmap = include_bytes!("../../../tests/fixtures/subtitles/bracket-tail.bmp");
+    let encoded = fonts::encode(bitmap, || Ok(())).unwrap();
+    assert_eq!(encoded.lines().last().unwrap(), "[!!!!!!!!!!!!!!!!!!!!!!]");
+    let input = format!("{ASS}[Graphics]\nfilename: sample.bmp\n{encoded}\n");
+    let proposal = propose(&input, ConversionFormat::Ssa, ConversionPrecision::Exact);
+    let parsed = subtitle_formats::parse(proposal.output().unwrap(), None).unwrap();
+    let script = parsed.source.ass().unwrap();
+    let inventory = script.attachments(200);
+    assert_eq!(issue(&proposal, "attachments_retained").count, 1);
+    assert_eq!(
+        fonts::decode(script, inventory.entries[0].id, || Ok(())).unwrap(),
+        bitmap
+    );
+}
+
+#[test]
+fn graphic_export_refuses_unknown_sections_and_preserves_font_order_policy() {
+    let graphic = "[Graphics]\nfilename: sample.bmp\n!!!!\n";
+    let font = "[Fonts]\nfontname: sample.ttf\n####\n";
+    for suffix in [
+        format!("{font}{graphic}"),
+        format!("{graphic}[Unknown]\nother content\n"),
+    ] {
+        let proposal = propose(
+            &format!("{ASS}{suffix}"),
+            ConversionFormat::Ssa,
+            ConversionPrecision::Exact,
+        );
+        assert!(proposal.output().is_none());
+        issue(&proposal, "attachment_boundary");
+    }
+    let proposal = propose(
+        &format!("{ASS}{graphic}{font}"),
+        ConversionFormat::Ssa,
+        ConversionPrecision::Exact,
+    );
+    assert!(proposal.output().is_some());
+    assert_eq!(issue(&proposal, "attachments_retained").count, 2);
+}
+
+#[test]
 fn attachments_are_preserved_between_scripts_or_reported_lost_in_srt() {
     for base in [ASS, SSA] {
         let input = format!("\u{feff}{base}[Graphics]\nfilename: drawing.bmp\nOPAQUE!\n[Fonts]\nfontname: Original.ttf\n{}\n", fonts::encode(FONT, || Ok(())).unwrap()).replace('\n', "\r\n");

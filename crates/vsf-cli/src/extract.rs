@@ -1,9 +1,6 @@
 use crate::args::Extract;
 use media_analysis::{Cancellation, Tools, subtitle_tracks};
-use std::{
-    io::{self, Write},
-    time::Duration,
-};
+use std::{io::Write, time::Duration};
 use vsf_application::subtitle_extraction;
 pub fn run(args: Extract, cancel: &Cancellation) -> Result<u8, (u8, String)> {
     let operation = || -> Result<(), String> {
@@ -68,7 +65,7 @@ pub fn run(args: Extract, cancel: &Cancellation) -> Result<u8, (u8, String)> {
             subtitle_extraction::publish(&prepared, &resolved, cancel)?;
             text
         };
-        writeln!(io::stdout().lock(), "{text}").map_err(|e| e.to_string())
+        writeln!(super::report_stdout(), "{text}").map_err(|e| e.to_string())
     };
     operation()
         .map(|()| 0)
