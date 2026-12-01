@@ -182,6 +182,11 @@
   // Copy at device resolution. The transparent decorations go above the range.
   let cueLayer: HTMLCanvasElement;
   let decorationLayer: HTMLCanvasElement;
+  let stagedCues: HTMLCanvasElement | undefined;
+  let paintRows: Generator<void> | null = null;
+  // Text shaping dominates dense overlapping intervals. Bound each frame
+  // while retaining the original translucent paint order on a private raster.
+  const labelsPerFrame = 128;
   let markedLayer: HTMLCanvasElement;
   let gapStrip: HTMLCanvasElement;
   // While a cue edge moves, its warning tags can change independently of the
@@ -217,9 +222,22 @@
     if (target.height !== h) target.height = h;
   }
 
-  function drawCues(
+  function needsStagedLabels() {
+    if (cues.length <= labelsPerFrame) return false;
+    let labels = 0;
+    for (const cue of cues) {
+      const left = Math.max(0, x(cue.startMs / 1000));
+      const right = Math.min(width, x(cue.endMs / 1000));
+      if (right <= left || (right - left <= 8 && cue.id !== selected)) continue;
+      if (++labels > labelsPerFrame) return true;
+    }
+    return false;
+  }
+
+  function* drawCues(
     context: CanvasRenderingContext2D,
     repair: [number, number] | null,
+    mode: 'full' | 'preview' | 'staged' = 'full',
   ) {
     const colors = palette;
     context.fillStyle = colors.background;
@@ -232,6 +250,8 @@
     const toMs = repair
       ? (start + ((repair[1] / scale + 2) * span) / width) * 1000
       : Infinity;
+    let labels = 0;
+    let sliceStart = performance.now();
     for (const [index, cue] of cues.entries()) {
       if (cue.endMs < fromMs || cue.startMs > toMs) continue;
       const left = Math.max(0, x(cue.startMs / 1000));
@@ -263,6 +283,31 @@
       // An empty clip cannot contribute label pixels. Preserve even a partial
       // glyph in a narrow interval, and always issue the selected label.
       if (right - left <= 8 && cue.id !== selected) continue;
+      if (mode === 'preview' && cue.id !== selected) {
+        // Consecutive coincident intervals share their clip. Show the last
+        // label in each run, reserving one slot for the selection. Geometry
+        // and issue stripes above are painted for every cue in source order.
+        const next = cues[index + 1];
+        if (
+          labels >= labelsPerFrame - 1 ||
+          (next?.startMs === cue.startMs && next.endMs === cue.endMs)
+        )
+          continue;
+        labels++;
+      }
+      if (mode === 'staged') {
+        if (
+          labels === labelsPerFrame ||
+          (labels > 0 &&
+            labels % 16 === 0 &&
+            performance.now() - sliceStart >= 6)
+        ) {
+          yield;
+          labels = 0;
+          sliceStart = performance.now();
+        }
+        labels++;
+      }
       context.save();
       context.beginPath();
       context.rect(
@@ -281,6 +326,11 @@
       );
       context.restore();
     }
+    drawRulerAndPeaks(context);
+  }
+
+  function drawRulerAndPeaks(context: CanvasRenderingContext2D) {
+    const colors = palette;
     context.font = `10px ${colors.fontFamily}`;
     context.fillStyle = colors.rulerText;
     context.strokeStyle = colors.rulerLine;
@@ -600,7 +650,44 @@
     cueLayer ??= document.createElement('canvas');
     markedLayer ??= document.createElement('canvas');
     decorationLayer ??= document.createElement('canvas');
-    const repair = checkCues ? reconcileCues() : null;
+    let repair = checkCues ? reconcileCues() : null;
+    const stageLabels = cuesDirty && needsStagedLabels();
+    if (cuesDirty && (paintRows || stageLabels)) {
+      // An invalidation supersedes the unfinished raster, including a move
+      // between dense and ordinary views. Rebuild it from current inputs.
+      repair = null;
+      paintRows = null;
+      if (stageLabels) {
+        stagedCues ??= document.createElement('canvas');
+        resize(stagedCues);
+        resize(cueLayer);
+        const staged = stagedCues.getContext('2d');
+        if (!staged) return;
+        staged.setTransform(scale, 0, 0, scale, 0, 0);
+        staged.clearRect(
+          0,
+          0,
+          stagedCues.width / scale,
+          stagedCues.height / scale,
+        );
+        paintRows = drawCues(staged, null, 'staged');
+        scheduleDraw();
+      }
+    }
+    if (paintRows && stagedCues && !stageLabels) {
+      if (paintRows.next().done) {
+        // Publish the complete raster atomically. A partially replayed stack
+        // would temporarily erase later cues, their labels and issue stripes.
+        const target = cueLayer.getContext('2d');
+        if (!target) return;
+        target.clearRect(0, 0, cueLayer.width, cueLayer.height);
+        target.drawImage(stagedCues, 0, 0);
+        paintRows = null;
+        marksDirty = true;
+      } else {
+        scheduleDraw();
+      }
+    }
     if (cuesDirty) {
       resize(cueLayer);
       // A clipping path can change the antialiasing of the waveform itself.
@@ -612,7 +699,7 @@
       context.save();
       context.setTransform(scale, 0, 0, scale, 0, 0);
       context.clearRect(0, 0, target.width / scale, target.height / scale);
-      drawCues(context, repair);
+      drawCues(context, repair, stageLabels ? 'preview' : 'full').next();
       context.restore();
       if (repair && repair[1] > repair[0]) {
         const cached = cueLayer.getContext('2d');
@@ -747,12 +834,14 @@
     });
     return () => {
       if (animation !== null) cancelAnimationFrame(animation);
+      paintRows = null;
       unwatch();
       canvas.removeEventListener('wheel', navigate);
       observer.disconnect();
       cancel();
       for (const surface of [
         cueLayer,
+        stagedCues,
         editBands,
         decorationLayer,
         markedLayer,
