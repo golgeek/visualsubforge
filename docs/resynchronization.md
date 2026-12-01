@@ -58,7 +58,8 @@ is always required; outputs must not already exist, even for a repeated run.
 Unresolved cues produce a report and exit 3, with no subtitle output. The default total
 time budget is 1800 seconds; `--timeout-seconds` accepts 1–14400. Ctrl-C requests
 cancellation and waits for owned child cleanup; Unix SIGTERM/SIGHUP use the same
-path. The publication commit boundary below still applies.
+path. After publication and cleanup, interrupting a blocked stdout receipt exits
+130. Published files remain available.
 
 Progress and errors go to stderr. Normal operation leaves stdout empty; `--json`
 prints one version-1 completion object containing `status`, `report`, `output`

@@ -104,7 +104,7 @@ pub fn run(command: PluginCommand, cancel: &AtomicBool) -> plugin_files::Result<
             })
         })
         .transpose()?;
-    let mut stdout = io::stdout().lock();
+    let mut stdout = super::report_stdout();
     let io_error = |e: io::Error| Error::Io(format!("Cannot write plugin result: {e}"));
     if args.json {
         if let Some((_, Some(json))) = &output {

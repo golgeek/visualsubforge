@@ -43,7 +43,7 @@ pub fn run(args: Stats, cancel: &Cancellation) -> quality::Result<u8> {
         checkpoint,
     )?;
     let summary = &report.summary;
-    let mut stdout = io::stdout().lock();
+    let mut stdout = super::report_stdout();
     let io_error = |e: io::Error| Error::Io(format!("Cannot write statistics: {e}"));
     if args.json {
         serde_json::to_writer(&mut stdout, &report)

@@ -4,6 +4,8 @@ import argparse
 import hashlib
 import json
 import subprocess
+
+from demux_fixtures import generate_demux_fixtures
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -27,6 +29,8 @@ def probe(path, entries, selector):
     return json.loads(run([args.ffprobe, '-v', 'error', '-select_streams', selector,
                            '-show_entries', entries, '-of', 'json', str(path)]))
 
+
+generate_demux_fixtures(args.output, args.ffmpeg)
 
 versions = {name: run([tool, '-version']).splitlines()[0]
             for name, tool in [('ffmpeg', args.ffmpeg), ('ffprobe', args.ffprobe)]}

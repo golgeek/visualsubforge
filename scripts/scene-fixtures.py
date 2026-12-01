@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import subprocess
 
+from demux_fixtures import generate_demux_fixtures
+
 output = Path("tests/fixtures/generated")
 output.mkdir(parents=True, exist_ok=True)
 ffmpeg = os.environ.get("VSF_FFMPEG", "ffmpeg")
@@ -86,3 +88,5 @@ encode_luma("scene-stripes.mkv", 640, 360, [(gray, 25), (stripes, 25), (gray, 25
 shades = [bytes([level]) * (64 * 64) for level in (16, 235)]
 encode_luma("scene-dense.mkv", 64, 64,
             ((shades[i % 2], 8) for i in range(2401)), gop=160)
+
+generate_demux_fixtures(output, ffmpeg)

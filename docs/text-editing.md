@@ -31,7 +31,7 @@ use the cue editor or Join/Reflow to change breaks explicitly.
 The preview shows exact original/proposed source, match counts, skipped reasons,
 the effective profile and whole-plan quality finding totals. **Replace this
 match** accepts one safe occurrence. **Accept Replace All** accepts all safe
-replacements across all pages. **Accept text repairs** accepts all safe line
+replacements across all pages. The preview skips cues whose replacements would create invalid format payloads, such as an empty line in WebVTT. If delivery of an acceptance reply fails, Text Tools refreshes the accepted document and retains any unapplied cue draft. A failed read offers **Refresh accepted subtitles** before another operation. **Accept text repairs** accepts all safe line
 changes. Each acceptance creates one Undo step. Saving is separate; recovery
 and resynchronization Save As protections remain in force.
 
