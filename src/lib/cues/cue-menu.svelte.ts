@@ -8,6 +8,7 @@ import type { TimelineView } from '../timeline/timeline-view.svelte';
 import type { TimingGesture } from '../timing/timing-gesture.svelte';
 import type { CueEditing } from './cue-editing.svelte';
 import { commitCueGroup, commitSplitInHalf } from './cue-actions';
+import { cursorSplitItem } from './cue-menu-split';
 import {
   planCueOperation,
   orderedGroupIds,
@@ -72,6 +73,13 @@ export class CueMenu {
   get items(): { id: string; label: string; reason?: string | null }[] {
     return this.context ? this.itemsFor(this.context) : [];
   }
+  private cursorSplit(menu: MenuContext, draftDirty = this.subtitles.dirty) {
+    return cursorSplitItem(
+      menu,
+      { ...this.effects.operationContext(), draftDirty },
+      this.media.status.paused,
+    );
+  }
   private itemsFor(menu: MenuContext) {
     const ids = menu.tableIds;
     const group = menu.group;
@@ -108,6 +116,9 @@ export class CueMenu {
         label: 'Split in half',
         reason: menu.midpointReason,
       });
+      // Menu commands settle pending fields before dispatch.
+      const cursorSplit = this.cursorSplit(menu, false);
+      if (cursorSplit) items.push(cursorSplit);
       if (ids) {
         for (const [id, label] of [
           ['mergePrevious', 'Merge with previous'],
@@ -316,7 +327,21 @@ export class CueMenu {
           !this.subtitles.snapshot.cues.some((cue) => cue.id === context.cueId)
         )
           throw new Error('This cue no longer exists.');
-        if (action === 'splitInHalf') {
+        if (action === 'splitAtCursor') {
+          // Replan against the settled draft and current keyboard playhead.
+          const split = this.cursorSplit(context);
+          if (!split) return;
+          if (!split.plan) throw new Error(split.reason);
+          const { plan } = split;
+          if (
+            (await this.subtitles.command(plan.action, {
+              version: this.subtitles.snapshot,
+              plan,
+            })) &&
+            !this.video.disposed
+          )
+            await this.navigation.revealSelection();
+        } else if (action === 'splitInHalf') {
           if (
             (await commitSplitInHalf(
               this.subtitles,

@@ -17,7 +17,8 @@ The cue list’s context menu follows the selection. Group delete and contiguous
 merges use one history entry. Two adjacent cues can merge as speaker dialogue.
 For a single cue, **Split in half** rounds the midpoint to the format’s time step
 and keeps the full text in both halves. Use **Split at Playhead** for a chosen
-boundary. See the [cue menu](cue-editor.md#cue-list-context-menu).
+boundary, or choose **Split at Cursor** where you right-clicked the waveform.
+See [cue editing](cue-editor.md).
 
 Manual list scrolling pauses following; row clicks retain it and Jump resumes.
 Waveform zoom retains following, panning suspends it temporarily, and cue selection

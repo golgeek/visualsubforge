@@ -16,7 +16,15 @@ reason. Retry never blindly replays an unknown outcome: it first refreshes Rust'
 state, then asks you to review before another mutation. If the target was removed
 or replaced, retained text remains available to copy without attaching to a new cue.
 
-Right-clicking the waveform (or Control-clicking on macOS) seeks on press, including during playback, and keeps the selected range. Opening the context menu from the keyboard targets the cue and range at the current playhead without moving it. The menu opens when an action applies.
+Right-clicking the waveform (or Control-clicking on macOS) seeks on press,
+including during playback, and keeps the selected range. Choose **Split at
+Cursor** to split the cue at the right-click point, even when another cue is
+selected. Opening the menu from the keyboard targets the cue and range at the
+playhead without moving it. **Split at Cursor** then uses the paused, settled
+playhead. The split point rounds to the format’s time step and must fall
+strictly inside the cue. The menu opens when an action applies and explains
+when a split is unavailable. The new second half is selected, and one Undo
+restores the original cue.
 
 On the waveform, a hand marks a cue that a click will select. Its timing edges show a horizontal resize cursor. A crosshair marks a seek or range selection, including a click inside the selected cue when its exact range is already active.
 

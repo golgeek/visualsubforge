@@ -78,7 +78,7 @@ export function planCueOperation(
       throw new Error('Wait for a settled media playhead before splitting.');
     const atMs = milliseconds(positionSeconds, step);
     if (atMs <= cue.startMs || atMs >= cue.endMs)
-      throw new Error('Move the playhead strictly inside the selected cue.');
+      throw new Error('The split point must be strictly inside the cue.');
     return {
       action: { kind: 'split', cueId: cue.id, atMs },
       selection: 'created',
