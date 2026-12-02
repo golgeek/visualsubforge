@@ -85,7 +85,7 @@
     range: [number, number] | null;
     enabled?: boolean;
     onseek: (time: number) => void;
-    onclearrange?: (seek?: number) => void;
+    onclearrange?: (seek?: number, clearLoop?: boolean) => void;
     onselect?: (cueId: number) => void;
     onedge?:
       | {
@@ -1091,8 +1091,10 @@
         onselect(previous.cueId);
       else {
         const seconds = pointerTime(e.clientX, previous);
-        if (range && onclearrange && !cueAt(previous.cues, selected, seconds))
-          onclearrange(seconds);
+        const releasedCue = cueAt(previous.cues, selected, seconds);
+        if (alreadyRanged && releasedCue?.id === previous.cueId && onclearrange)
+          onclearrange(seconds, true);
+        else if (range && onclearrange && !releasedCue) onclearrange(seconds);
         else onseek(seconds);
       }
     } else onrange(snappedRange(e, previous));
@@ -1153,9 +1155,9 @@
       onclearrange();
     }
   }}
-  aria-label="Audio waveform: click a cue to select it, click empty space to clear the range and seek, drag to select a range"
+  aria-label="Audio waveform: click a cue to select its range. Click inside that cue again to seek there and clear the range and any loop. Click empty space to clear the range and seek. Drag to select a range."
   aria-describedby={guides.length ? snapId : undefined}
-  title="Click a cue to select its range; click inside it again to seek. Scroll horizontally to pan; vertically to zoom. Shift+wheel also pans."
+  title="Click a cue to select its range. Click inside that cue again to seek there and clear the range and any loop. Scroll horizontally to pan or vertically to zoom. Shift+wheel also pans."
   tabindex="0"
   oncontextmenu={contextMenu}
   onpointerdown={begin}

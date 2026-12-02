@@ -18,6 +18,7 @@
   let complete = $state(false);
   let ranges: [number, number][] = [];
   let seeks: number[] = [];
+  let clearLoopRequests: boolean[] = [];
   let menuOpens = 0;
   let cues = $state<Cue[]>([]);
   let position = $state<number | null>(null);
@@ -54,6 +55,7 @@
     timing = { ...defaultTiming };
     ranges = [];
     seeks = [];
+    clearLoopRequests = [];
     menuOpens = 0;
     cues = [];
     selected = null;
@@ -265,18 +267,22 @@
         'PASS: waveform layers preserve zoomed cue pixels and reuse them while the playhead moves',
       );
       await reset();
-      await pointer('pointerdown', 180, 1, 2);
-      await pointer('pointerup', 180, 1, 2);
+      cues = [{ id: 1, startMs: 1000, endMs: 2000, text: 'Selected' }];
+      selected = 1;
+      await tick();
+      await pointer('pointerdown', 90, 1, 2);
+      await pointer('pointerup', 90, 1, 2);
       assert(
         !ranges.length &&
+          !clearLoopRequests.length &&
           range?.[0] === 1 &&
           range?.[1] === 2 &&
           seeks.length === 1,
         'Right-click preserves the range and seeks once',
       );
       const secondaryTarget = seeks[0];
-      await pointer('pointerdown', 180);
-      await pointer('pointerup', 180);
+      await pointer('pointerdown', 90);
+      await pointer('pointerup', 90);
       assert(
         seeks[1] === secondaryTarget,
         'Both buttons seek to the same pixel time',
@@ -363,6 +369,8 @@
       assert(
         !ranges.length &&
           range === null &&
+          clearLoopRequests.length === 1 &&
+          clearLoopRequests[0] === false &&
           seeks.length === 1 &&
           Math.abs(seeks[0]! - 181 / 60) < 0.00001,
         'Empty-space click must clear the range and seek',
@@ -380,9 +388,13 @@
         }),
       );
       assert(
-        range === null && !seeks.length,
-        'Escape on the waveform clears the range without seeking',
+        range === null &&
+          !seeks.length &&
+          clearLoopRequests.length === 1 &&
+          clearLoopRequests[0] === false,
+        'Escape on the waveform clears the range without seeking or clearing the loop',
       );
+      results.push('PASS: focused Escape clears only the range');
       await reset();
       enabled = false;
       position = 1.5;
@@ -493,10 +505,16 @@
         'PASS: overlap selection agrees with context menu and half-open intervals',
       );
       const count = selections.length;
+      selected = 1;
+      range = [2, 4];
+      await tick();
       await pointer('pointerdown', 150);
       await pointer('pointerup', 360);
       assert(
-        selections.length === count && ranges.length === 1 && !seeks.length,
+        selections.length === count &&
+          ranges.length === 1 &&
+          !clearLoopRequests.length &&
+          !seeks.length,
         'Drag beginning in cue must remain range selection',
       );
       await pointer('pointerdown', 150);
@@ -509,7 +527,6 @@
       results.push(
         'PASS: cue drags select ranges; cancelled clicks release viewport without selecting',
       );
-      selected = 1;
       range = [2, 4];
       await tick();
       const selectionCount = selections.length;
@@ -517,22 +534,47 @@
       await pointer('pointerup', 210);
       assert(
         selections.length === selectionCount &&
+          selected === 1 &&
           seeks.at(-1) === 3.5 &&
-          range[0] === 2 &&
-          range[1] === 4,
-        'Repeated cue click must seek inside unchanged range',
+          range === null &&
+          clearLoopRequests.length === 1 &&
+          clearLoopRequests[0] === true,
+        'Second click must clear the range and loop at the click and keep the cue selected',
+      );
+      results.push(
+        'PASS: second cue click clears the range and loop at the pointer',
+      );
+      await pointer('pointerdown', 210);
+      await pointer('pointerup', 210);
+      assert(
+        selections.length === selectionCount + 1 && selections.at(-1) === 1,
+        'Click without a range must select the same cue again',
       );
       range = [2.1, 4];
       await tick();
       await pointer('pointerdown', 210);
       await pointer('pointerup', 210);
       assert(
-        selections.length === selectionCount + 1 && selections.at(-1) === 1,
+        selections.length === selectionCount + 2 &&
+          selections.at(-1) === 1 &&
+          clearLoopRequests.length === 1 &&
+          seeks.length === 1,
         'Different range must select cue again',
       );
       results.push(
-        'PASS: exact selected cue range seeks on repeat click; a different range reselects',
+        'PASS: clicking the cue with a missing or different range delegates cue selection',
       );
+      range = [2, 4];
+      await tick();
+      await pointer('pointerdown', 121);
+      await pointer('pointerup', 119);
+      assert(
+        range === null &&
+          clearLoopRequests.length === 2 &&
+          clearLoopRequests.at(-1) === false,
+        'Releasing just outside the cue must keep the empty-space loop policy',
+      );
+      results.push('PASS: releasing over empty space keeps the active loop');
       for (const theme of ['dark', 'light']) {
         await reset();
         document.documentElement.dataset.theme = theme;
@@ -706,7 +748,8 @@
       ongesture={(active) => (activeGesture = active)}
       {range}
       onseek={(value) => seeks.push(value)}
-      onclearrange={(seconds) => {
+      onclearrange={(seconds, clearLoop = false) => {
+        clearLoopRequests.push(clearLoop);
         range = null;
         if (seconds !== undefined) seeks.push(seconds);
       }}

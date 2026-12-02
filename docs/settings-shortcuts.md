@@ -40,10 +40,13 @@ or stale. They do not count findings or unsaved cue text.
 
 Play/Pause plays a selected range once, from its start to its end. Play again
 replays it. If you pause during that playback while strictly inside the same
-range, Play resumes there. With no range, playback continues from the cursor.
+range, Play resumes there. Click inside the selected cue while its exact range is
+active to clear the range and any loop. Playback continues from the click, or
+stays paused if already paused. The cue stays selected. With no range, Play
+starts from the cursor.
 Click empty waveform space to clear the range and seek, or press Escape on the
 focused waveform to clear it in place. Loop range repeats the selected interval.
-Play/Pause pauses and resumes an active loop. Press it again to clear an active loop. Previous Frame and
+Play/Pause pauses and resumes an active loop. Press Loop range again to clear it. Previous Frame and
 Next Frame are available in the Playback menu. With Current VSF bindings, comma
 steps back one frame and period steps forward when the list or waveform has
 focus. They follow the character your keyboard layout produces, including when

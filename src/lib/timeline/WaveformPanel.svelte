@@ -132,6 +132,32 @@
   function zoom(factor: number) {
     if (!busy) timeline.zoom(factor);
   }
+  function clearRange(seconds?: number, clearLoop = false) {
+    gestures.cancelHeld();
+    const session = media.status.session;
+    const generation = subtitles.snapshot.generation;
+    const previous = timeline.range;
+    const current = () =>
+      !workspace.disposed &&
+      media.status.session === session &&
+      subtitles.snapshot.generation === generation &&
+      timeline.range === previous;
+    // Hold transport admission through both replies. Clearing a queued-audio
+    // loop may seek to its continuation point, so the click seek must come last.
+    void workspace.task(async () => {
+      if (clearLoop && media.status.loopActive) {
+        if (!(await media.command({ kind: 'clearLoop' })) || !current()) return;
+      }
+      if (
+        (await media.command({
+          kind: 'clearPlaySelection',
+          seek: seconds ?? null,
+        })) &&
+        current()
+      )
+        timeline.range = null;
+    });
+  }
 </script>
 
 <section class="wave panel" aria-label="Waveform">
@@ -250,18 +276,7 @@
       oncontext={(x, y, cueId, inRange, clickedMs) =>
         void actions.openCueMenu(x, y, cueId, inRange, clickedMs)}
       onseek={(t) => void actions.seek(t)}
-      onclearrange={(seconds) => {
-        gestures.cancelHeld();
-        void workspace.task(async () => {
-          if (
-            await media.command({
-              kind: 'clearPlaySelection',
-              seek: seconds ?? null,
-            })
-          )
-            timeline.range = null;
-        });
-      }}
+      onclearrange={clearRange}
       onselect={(id) => void actions.selectCue(id)}
       {ongesture}
       onedge={{

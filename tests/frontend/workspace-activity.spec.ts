@@ -90,6 +90,31 @@ test('a seek reply echoing the old playhead cannot undo a cue click', async ({
   // The decoded frame can land just before the requested cue start.
   await poll(0.999, 'landed');
   await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await poll(1.5, 'inside');
+  const split = page.getByRole('button', {
+    name: 'Split at playhead',
+    exact: true,
+  });
+  await expect(split).toBeEnabled();
+  // Release the exact selected range at 2 s. The fixture keeps reporting
+  // 1.5 s with seeking=false, which would also be a valid split in this cue.
+  const scrubber = page.getByLabel('Video scrubber');
+  const start = Number(await scrubber.getAttribute('aria-valuemin'));
+  const end = Number(await scrubber.getAttribute('aria-valuemax'));
+  const waveform = page.getByLabel(/^Audio waveform:/);
+  const box = (await waveform.boundingBox())!;
+  await waveform.click({
+    position: { x: (box.width * (2 - start)) / (end - start), y: 35 },
+  });
+  await expect(
+    page.getByLabel('Selection start, end and length'),
+  ).toContainText('—');
+  await poll(1.5, 'still-inside');
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await expect(split).toBeDisabled();
+  await poll(2, 'click-landed');
+  await expect(split).toBeEnabled();
   await poll(9, 'later');
   await expect(third).toHaveAttribute('aria-pressed', 'true');
   await clickFirst(2);

@@ -161,10 +161,13 @@ export class MediaSession {
   async command(action: MediaAction): Promise<boolean> {
     if (!this.alive) return false;
     const request = ++this.revision;
-    if (action.kind === 'seek') {
+    const rangeTarget =
+      action.kind === 'clearPlaySelection' ? action.seek : null;
+    const target = action.kind === 'seek' ? action.seconds : rangeTarget;
+    if (target !== null) {
       this.stopSeekTimer();
       this.seek = {
-        target: action.seconds,
+        target,
         previous: this.settledPosition,
         session: this.value.session,
         followDisplayed: false,
@@ -195,7 +198,7 @@ export class MediaSession {
       return true;
     } catch (error) {
       if (this.current(request)) {
-        if (action.kind === 'seek') this.clearSeek();
+        if (target !== null) this.clearSeek();
         throw error;
       }
       return false;
