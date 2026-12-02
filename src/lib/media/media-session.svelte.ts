@@ -131,13 +131,21 @@ export class MediaSession {
     const rounding = 0.0005;
     const coversTarget =
       position <= seek.target + rounding && seek.target < position + frame;
+    // mpv can land on the next frame at an exact seek (e.g. 10.020833
+    // requests a 10.042 PTS). An unrelated changed value may be the first
+    // seek’s old displayed frame when a second seek overlaps it.
+    const landedOnNextFrame =
+      seek.previous !== null &&
+      position !== seek.previous &&
+      position > seek.target &&
+      position <= seek.target + frame + rounding;
     const duration = next.durationSeconds;
     // Container duration may include an audio tail beyond the last video PTS.
     const atEnd =
       duration !== null &&
       seek.target >= duration &&
       position >= duration - 2 * frame - rounding;
-    if (position !== seek.previous || coversTarget || atEnd) {
+    if (coversTarget || landedOnNextFrame || atEnd) {
       this.clearSeek();
     } else {
       this.seekTimer ??= setTimeout(
@@ -157,7 +165,7 @@ export class MediaSession {
       this.stopSeekTimer();
       this.seek = {
         target: action.seconds,
-        previous: this.value.paused ? this.value.positionSeconds : null,
+        previous: this.settledPosition,
         session: this.value.session,
         followDisplayed: false,
       };

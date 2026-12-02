@@ -93,3 +93,17 @@ test('explicit Follow immediately follows the displayed frame while edit anchors
   await page.clock.runFor(401);
   expect(await u.evaluate((u) => u.media.settledPosition)).toBe(9);
 });
+
+test('a second far seek cannot settle on a stale displayed frame after a transient seeking position', async ({
+  page,
+}) => {
+  const u = await owner(page);
+  await u.evaluate(async (u) => {
+    await u.seek(1.02);
+    await u.poll({ positionSeconds: 1.02, seeking: true });
+    await u.seek(60.012, { positionSeconds: 9, seeking: false });
+  });
+  expect(await u.evaluate((u) => u.media.settledPosition)).toBe(null);
+  await u.evaluate((u) => u.poll({ positionSeconds: 60 }));
+  expect(await u.evaluate((u) => u.media.settledPosition)).toBe(60);
+});

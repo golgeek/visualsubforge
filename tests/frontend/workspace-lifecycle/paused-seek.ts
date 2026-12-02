@@ -23,7 +23,8 @@ export async function pausedSeek() {
       reply = { ...reply, ...update };
       await media.poll();
     },
-    seek(seconds: number) {
+    seek(seconds: number, response?: Partial<MediaStatus>) {
+      if (response) reply = { ...reply, ...response };
       return media.command({ kind: 'seek', seconds });
     },
   };
