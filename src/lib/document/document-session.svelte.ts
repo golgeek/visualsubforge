@@ -471,7 +471,8 @@ export class DocumentSession {
           : preferred;
     this.multi = options.insertedIds
       ? insertedSelection(options.insertedIds)
-      : next.generation !== before.generation
+      : next.generation !== before.generation ||
+          options.plan?.selection === 'created'
         ? selectCues(next.cues, this.multi, this.selection, 'replace')
         : reconcileSelection(next.cues, this.multi, this.selection);
     if (!options.submittedDraft || next.generation !== before.generation)

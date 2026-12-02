@@ -189,3 +189,40 @@ test('a failed quality read retains stripes, markers, metrics and layout until r
     page.getByRole('button', { name: 'Next cue · F4' }),
   ).toBeEnabled();
 });
+
+for (const pause of ['short', 'indefinite']) {
+  test(
+    'paused metrics mark an edited cue stale during a ' + pause + ' pause',
+    async ({ page }) => {
+      await page.goto('/tests/frontend/quality-checking/?anchor=0&pauseTrial');
+      const metric = page.getByLabel('Accepted cue metrics', { exact: true });
+      await expect(metric).toBeVisible();
+      const slot = page.locator('.metric-slot');
+      await page
+        .getByRole('button', { name: 'Pause checking', exact: true })
+        .click();
+      const before = await metric.innerText();
+      const editor = page.getByLabel('Subtitle text', { exact: true });
+      await editor.fill('Longer accepted cue');
+      await editor.press('Tab');
+      await expect(page.locator('#test')).toHaveAttribute('data-edits', '1');
+      await expect(slot).toHaveAttribute('aria-busy', 'true');
+      await expect(metric).toHaveText(before, { useInnerText: true });
+      await expect(slot).toContainText('Last checked');
+      if (pause === 'indefinite') {
+        await page.clock.install();
+        await page.clock.fastForward(60_000);
+        await expect(slot).toContainText('Last checked');
+        await expect(
+          page.getByText('Checking paused', { exact: true }),
+        ).toBeVisible();
+      }
+      await page
+        .getByRole('button', { name: 'Check again', exact: true })
+        .click();
+      await expect(slot).toHaveAttribute('aria-busy', 'false');
+      await expect(metric).toContainText('19 characters');
+      await expect(slot).not.toContainText('Last checked');
+    },
+  );
+}
