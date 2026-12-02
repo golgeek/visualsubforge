@@ -127,7 +127,9 @@ const media = {
   seeking: new URLSearchParams(location.search).has('seeking'),
   paused: !new URLSearchParams(location.search).has('playing'),
   durationSeconds: 20,
-  positionSeconds: 2,
+  positionSeconds: Number(
+    new URLSearchParams(location.search).get('echo') ?? 2,
+  ),
   nominalFrameRate: 25,
 };
 function issueProjection(
@@ -317,8 +319,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'media_action': {
           const action = args.action as MediaAction;
 
+          if (action.kind === 'status' && host.dataset.settled) {
+            media.positionSeconds = Number(host.dataset.settled);
+            host.dataset.observed = host.dataset.settled;
+          }
           if (action.kind === 'seek') {
-            media.positionSeconds = action.seconds;
+            if (!new URLSearchParams(location.search).has('echo'))
+              media.positionSeconds = action.seconds;
             host.dataset.lastSeek = String(action.seconds);
             host.dataset.seekCount = String(
               Number(host.dataset.seekCount ?? 0) + 1,
@@ -389,6 +396,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             args.placement?.kind === 'atCursor'
               ? args.placement.cursorMs
               : 2000;
+          history.push(structuredClone(snapshot));
           const next = Math.max(...snapshot.cues.map((c) => c.id)) + 1;
           const added = [
             {

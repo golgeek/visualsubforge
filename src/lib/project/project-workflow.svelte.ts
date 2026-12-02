@@ -422,9 +422,7 @@ export class ProjectWorkflow {
       mediaPath: this.media.status.loaded ? current.mediaPath : null,
       subtitlePath: this.document.snapshot.path,
       session,
-      positionSeconds: this.media.status.loaded
-        ? (this.media.status.positionSeconds ?? 0)
-        : 0,
+      positionSeconds: this.media.projectPosition ?? 0,
       options: current.options,
     };
   }

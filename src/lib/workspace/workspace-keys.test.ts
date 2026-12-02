@@ -365,6 +365,9 @@ test('edge shortcuts commit pending text, round once and reject a changed select
     },
     gestures: { cancelHeld() {} },
     media: {
+      get settledPosition() {
+        return this.status.positionSeconds;
+      },
       status: {
         loaded: true,
         seeking: false,
@@ -398,6 +401,9 @@ test('replay seeks before playing and never resumes after a rejected or stale se
     const calls: unknown[] = [];
     const media = {
       pending: false,
+      get settledPosition() {
+        return this.status.positionSeconds;
+      },
       status: { loaded: true, positionSeconds: 1.5, session: 7, paused: true },
       async command(action: unknown) {
         calls.push(action);

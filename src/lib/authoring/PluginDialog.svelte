@@ -3,7 +3,7 @@
   import { countLabel } from '../ui/count-label';
   import { onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
-  import type { MediaStatus } from '../client';
+  import type { MediaSession } from '../media/media-session.svelte';
   import { PluginSession } from './plugin-session.svelte';
   import { formatTime } from '../timeline/timeline';
   let {
@@ -14,23 +14,17 @@
     onaccepted,
   }: {
     subtitles: DocumentSession;
-    media: () => MediaStatus;
+    media: Pick<MediaSession, 'status' | 'pausedCursorMs'>;
     context: () => string;
     onclose: () => void;
     onaccepted: () => void;
   } = $props();
-  function cursor() {
-    const s = media();
-    return s.loaded && s.paused && !s.seeking && s.positionSeconds !== null
-      ? Math.round(s.positionSeconds * 1000)
-      : null;
-  }
   const session = untrack(
     () =>
       new PluginSession(subtitles, () => ({
-        session: media().session,
+        session: media.status.session,
         quality: context(),
-        cursorMs: cursor(),
+        cursorMs: media.pausedCursorMs,
       })),
   );
   const view = $derived(session.view);
@@ -97,8 +91,8 @@
       playhead</label
     >
     <p class="note">
-      Cursor: {session.includeCursor && cursor() !== null
-        ? formatTime(cursor()!)
+      Cursor: {session.includeCursor && media.pausedCursorMs !== null
+        ? formatTime(media.pausedCursorMs)
         : 'unavailable'}. Pause playback before opening this dialog to provide
       its position. Completed scene results and the active quality profile are
       included when available.

@@ -35,12 +35,22 @@ function sameStatus(current: MediaStatus, next: MediaStatus) {
 // Native layout and waveform gestures have their own workspace/timeline owners.
 export class ClearedMediaError extends Error {}
 
+// The regular status poll is 100 ms. Allow four polls while the transport
+// continuously reports not seeking; a seeking reply restarts this window.
+const pausedSeekFallbackMs = 400;
+
 export class MediaSession {
   path = $state('');
   hardware = $state(true);
   private value = $state.raw<MediaStatus>({ ...emptyStatus });
   private waiting = $state(false);
-  private preSeekPosition = $state<number | null>(null);
+  private seek = $state.raw<{
+    target: number;
+    previous: number | null;
+    session: number;
+    followDisplayed: boolean;
+  } | null>(null);
+  private seekTimer: ReturnType<typeof setTimeout> | null = null;
   private alive = true;
   private revision = 0;
   private polling = false;
@@ -67,21 +77,82 @@ export class MediaSession {
   get pending() {
     return this.waiting;
   }
+  get settledPosition() {
+    return this.value.loaded &&
+      !this.pending &&
+      !this.value.seeking &&
+      this.seek === null
+      ? this.value.positionSeconds
+      : null;
+  }
+  get pausedCursorMs() {
+    const seconds = this.settledPosition;
+    return this.value.paused && seconds !== null
+      ? Math.round(seconds * 1000)
+      : null;
+  }
+  get projectPosition() {
+    return (
+      this.settledPosition ?? this.seek?.target ?? this.value.positionSeconds
+    );
+  }
   get awaitingSeekPosition() {
-    return this.preSeekPosition !== null;
+    return this.seek !== null && !this.seek.followDisplayed;
   }
   allowFollowingCurrentPosition() {
-    this.preSeekPosition = null;
+    // Explicit Follow may select the displayed cue even while an edit or save
+    // must still distinguish that stale frame from the requested position.
+    if (this.seek) this.seek = { ...this.seek, followDisplayed: true };
+  }
+  private stopSeekTimer() {
+    if (this.seekTimer !== null) clearTimeout(this.seekTimer);
+    this.seekTimer = null;
+  }
+  private clearSeek() {
+    this.stopSeekTimer();
+    this.seek = null;
   }
   private publish(next: MediaStatus) {
-    if (
-      next.session !== this.value.session ||
-      !next.paused ||
-      (next.positionSeconds !== null &&
-        next.positionSeconds !== this.preSeekPosition)
-    )
-      this.preSeekPosition = null;
     this.value = next;
+    const seek = this.seek;
+    if (!seek) return;
+    if (next.session !== seek.session || !next.loaded || !next.paused) {
+      this.clearSeek();
+      return;
+    }
+    const position = next.positionSeconds;
+    if (next.seeking || position === null) {
+      this.stopSeekTimer();
+      return;
+    }
+    const rate = next.nominalFrameRate;
+    const frame = rate && Number.isFinite(rate) && rate > 0 ? 1 / rate : 1 / 24;
+    // Matroska's millisecond time base can round a frame start up by 0.5 ms.
+    const rounding = 0.0005;
+    const coversTarget =
+      position <= seek.target + rounding && seek.target < position + frame;
+    // mpv can land on the next frame at an exact seek (e.g. 10.020833
+    // requests a 10.042 PTS). An unrelated changed value may be the first
+    // seek’s old displayed frame when a second seek overlaps it.
+    const landedOnNextFrame =
+      seek.previous !== null &&
+      position !== seek.previous &&
+      position > seek.target &&
+      position <= seek.target + frame + rounding;
+    const duration = next.durationSeconds;
+    // Container duration may include an audio tail beyond the last video PTS.
+    const atEnd =
+      duration !== null &&
+      seek.target >= duration &&
+      position >= duration - 2 * frame - rounding;
+    if (coversTarget || landedOnNextFrame || atEnd) {
+      this.clearSeek();
+    } else {
+      this.seekTimer ??= setTimeout(
+        () => this.clearSeek(),
+        pausedSeekFallbackMs,
+      );
+    }
   }
   private current(request: number) {
     return this.alive && request === this.revision;
@@ -90,6 +161,17 @@ export class MediaSession {
   async command(action: MediaAction): Promise<boolean> {
     if (!this.alive) return false;
     const request = ++this.revision;
+    if (action.kind === 'seek') {
+      this.stopSeekTimer();
+      this.seek = {
+        target: action.seconds,
+        previous: this.settledPosition,
+        session: this.value.session,
+        followDisplayed: false,
+      };
+    } else if (action.kind === 'open' || action.kind === 'close') {
+      this.clearSeek();
+    }
     this.waiting = true;
     try {
       if (['close', 'clearLoop'].includes(action.kind)) await this.loop.stop();
@@ -104,12 +186,6 @@ export class MediaSession {
         await this.loop.stop();
         if (!this.current(request)) return false;
       }
-      if (action.kind === 'seek' && this.value.paused) {
-        // A paused seek may echo the previous frame even with seeking=false.
-        // Keep publishing the raw transport status while cue following waits.
-        const previous = this.value.positionSeconds ?? this.preSeekPosition;
-        this.preSeekPosition = action.seconds === previous ? null : previous;
-      }
       this.publish(next);
       if (next.openFailure === 'cleared') {
         this.path = '';
@@ -118,7 +194,10 @@ export class MediaSession {
       if (action.kind === 'loop') this.loop.activate(next.session);
       return true;
     } catch (error) {
-      if (this.current(request)) throw error;
+      if (this.current(request)) {
+        if (action.kind === 'seek') this.clearSeek();
+        throw error;
+      }
       return false;
     } finally {
       if (this.current(request)) this.waiting = false;
@@ -170,6 +249,7 @@ export class MediaSession {
   }
   dispose() {
     this.alive = false;
+    this.clearSeek();
     ++this.revision;
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;

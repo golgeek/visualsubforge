@@ -294,21 +294,19 @@ export async function editingKey(action: EditingShortcut, owners: KeyOwners) {
   } = owners;
   if (!workspace.canAct || owners.menu || owners.waveformGesture) return;
   gestures.cancelHeld();
+  const seconds = media.settledPosition;
   if (action === 'setStart' || action === 'setEnd') {
     const { subtitles } = owners;
     const selected = subtitles.selected;
     const generation = subtitles.snapshot.generation;
     const status = media.status;
-    if (
-      !status.loaded ||
-      media.pending ||
-      status.seeking ||
-      status.positionSeconds === null ||
-      !subtitles.cue
-    )
+    if (!subtitles.cue || !status.loaded) return;
+    if (seconds === null) {
+      workspace.notice = 'Wait for the playhead to settle';
       return;
+    }
     const step = subtitles.snapshot.format?.timeStepMs ?? 1;
-    const position = Math.round((status.positionSeconds * 1000) / step) * step;
+    const position = Math.round((seconds * 1000) / step) * step;
     await workspace.task(async () => {
       if (
         !(await subtitles.apply()) ||
@@ -337,12 +335,14 @@ export async function editingKey(action: EditingShortcut, owners: KeyOwners) {
   }
   if (action === 'replay') {
     const status = media.status;
-    if (!status.loaded || media.pending || status.positionSeconds === null)
-      return;
-    const seconds = Math.max(0, status.positionSeconds - 2);
+    if (seconds === null) return;
+    const replayStart = Math.max(0, seconds - 2);
     await workspace.task(async () => {
       if (
-        !(await media.command({ kind: 'clearPlaySelection', seek: seconds })) ||
+        !(await media.command({
+          kind: 'clearPlaySelection',
+          seek: replayStart,
+        })) ||
         workspace.disposed ||
         media.status.session !== status.session
       )
@@ -365,12 +365,11 @@ export async function editingKey(action: EditingShortcut, owners: KeyOwners) {
     return;
   }
   if (action.startsWith('seek')) {
-    if (media.status.positionSeconds !== null && media.status.loaded) {
+    if (seconds !== null) {
       const amount = action.endsWith('Far') ? 5 : 1;
       await seek(
         clamp(
-          media.status.positionSeconds +
-            (action.includes('Back') ? -amount : amount),
+          seconds + (action.includes('Back') ? -amount : amount),
           0,
           timeline.duration,
         ),

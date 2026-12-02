@@ -102,7 +102,7 @@ async function fixture() {
   const cleanup = $effect.root(() => {
     editing = new CueEditing(
       session,
-      { status: emptyStatus, pending: false },
+      { status: emptyStatus, settledPosition: null },
       { range: null },
       { canCommit: () => true, leaveEditor: () => left++ },
     );

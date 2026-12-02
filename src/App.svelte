@@ -359,6 +359,7 @@
   const timeline = disposeWithComponent(
     new TimelineView({
       status: () => status,
+      settledPosition: () => media.settledPosition,
       mediaPath: () => media.path,
       pending: () => media.pending,
       cues: () => doc.cues,
@@ -1326,13 +1327,7 @@
               {view}
               {subtitles}
               {tableView}
-              playhead={() =>
-                media.status.loaded &&
-                media.status.paused &&
-                !media.status.seeking &&
-                media.status.positionSeconds !== null
-                  ? Math.round(media.status.positionSeconds * 1000)
-                  : null}
+              playhead={() => media.pausedCursorMs}
               mediaSession={() => media.status.session}
               context={timingContext}
               previewIds={reviewPreviewIds}

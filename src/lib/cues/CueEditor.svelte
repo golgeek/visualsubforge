@@ -234,11 +234,11 @@
         disabled={!cue ||
           busy ||
           !status.loaded ||
-          status.positionSeconds === null}
+          media.settledPosition === null}
         onclick={() => {
-          if (status.positionSeconds !== null)
+          if (media.settledPosition !== null)
             subtitles.start = formatTime(
-              Math.round((status.positionSeconds * 1000) / timeStepMs) *
+              Math.round((media.settledPosition * 1000) / timeStepMs) *
                 timeStepMs,
             );
         }}>Start here</button
@@ -246,11 +246,11 @@
         disabled={!cue ||
           busy ||
           !status.loaded ||
-          status.positionSeconds === null}
+          media.settledPosition === null}
         onclick={() => {
-          if (status.positionSeconds !== null)
+          if (media.settledPosition !== null)
             subtitles.end = formatTime(
-              Math.round((status.positionSeconds * 1000) / timeStepMs) *
+              Math.round((media.settledPosition * 1000) / timeStepMs) *
                 timeStepMs,
             );
         }}>End here</button

@@ -13,6 +13,7 @@ import {
 
 interface TimelineEffects {
   status: () => MediaStatus;
+  settledPosition: () => number | null;
   mediaPath: () => string;
   preview?: () => Cue | null;
   pending: () => boolean;
@@ -90,7 +91,7 @@ export class TimelineView {
     });
     $effect(() => {
       if (!this.alive) return;
-      const position = this.effects.status().positionSeconds;
+      const position = this.effects.settledPosition();
       if (
         this.follow &&
         !this.suspended &&
@@ -188,9 +189,17 @@ export class TimelineView {
   }
   zoom(factor: number) {
     if (!this.alive) return;
+    const seconds = this.effects.settledPosition();
+    if (
+      this.follow &&
+      !this.suspended &&
+      seconds === null &&
+      this.effects.status().loaded
+    )
+      return;
     const center =
       this.follow && !this.suspended
-        ? (this.effects.status().positionSeconds ?? this.start + this.span / 2)
+        ? (seconds ?? this.start + this.span / 2)
         : this.start + this.span / 2;
     const next = viewport(
       center - (this.span * factor) / 2,
