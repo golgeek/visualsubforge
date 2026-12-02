@@ -1,5 +1,60 @@
 import { expect, test } from '@playwright/test';
 
+test('waveform cursor split targets the clicked cue, selects the new half and undoes in one edit', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') });
+  await page.goto('/tests/frontend/cue-editor/?groupMenu&echo=2');
+  const row = (id: number) => page.locator('[data-cue-id="' + id + '"]');
+  const host = page.locator('#test');
+  await expect(row(1)).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  const canvas = page.getByLabel(/^Audio waveform:/);
+  const box = (await canvas.boundingBox())!;
+  await canvas.click({
+    button: 'right',
+    position: { x: Math.round(box.width * 0.32), y: 35 },
+  });
+  const split = page.getByRole('menuitem', { name: 'Split at Cursor' });
+  await expect(split).toBeEnabled();
+  await expect(row(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(2)).toHaveAttribute('aria-pressed', 'false');
+  const seek = Number(await host.getAttribute('data-last-seek'));
+  expect(seek).toBeCloseTo(6.4, 1);
+  await split.click();
+  await expect(host).toHaveAttribute(
+    'data-split-request',
+    JSON.stringify({
+      action: { kind: 'split', cueId: 2, atMs: Math.round(seek * 1000) },
+      revision: 0,
+    }),
+  );
+  await expect(row(4)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-cue-id][aria-pressed=true]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(row(4)).toHaveCount(0);
+  await page.clock.pauseAt(new Date('2030-01-01T00:01:00Z'));
+  await row(2).dispatchEvent('click');
+  await expect(page.getByLabel('Cue start', { exact: true })).toHaveValue(
+    '00:00:05,000',
+  );
+  await expect(page.getByLabel('Cue end', { exact: true })).toHaveValue(
+    '00:00:08,000',
+  );
+  await expect(page.getByLabel('Subtitle text', { exact: true })).toHaveValue(
+    'Three issues',
+  );
+  // The old frame is not a cue target for a keyboard-opened menu.
+  await canvas.focus();
+  await canvas.dispatchEvent('contextmenu');
+  await page.clock.runFor(32);
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect(split).toHaveCount(0);
+  await expect(
+    page.getByRole('menuitem', { name: 'Paste Cues at Cursor' }),
+  ).toBeDisabled();
+});
+
 test('table context menu keeps a selected run and retargets outside it', async ({
   page,
 }) => {
