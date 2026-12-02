@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,6 +36,27 @@ class NativeMakeTests(unittest.TestCase):
         path.write_text('#!/bin/sh\n' + script + '\n')
         path.chmod(0o755)
         return {**os.environ, 'PATH': str(self.root) + os.pathsep + os.environ['PATH']}
+
+    def test_publish_creates_private_directories_without_a_later_chmod(self):
+        # MSYS2 on NTFS can create the directory and then fail mkdir -m's chmod.
+        env = self.stub('mkdir', 'if [ "$1" = -m ]; then\n'
+                        '    "$REAL_MKDIR" "$3" || exit 1\n'
+                        '    echo "cannot change permissions" >&2; exit 1\n'
+                        'fi\nexec "$REAL_MKDIR" "$@"')
+        env['REAL_MKDIR'] = shutil.which('mkdir')
+        lock = self.root / '.app with spaces.publish-lock'
+        mode = self.root / 'lock-mode'
+        first = self.run_script('native-publish.sh', 'bash', '-ec',
+                                'ls -ld "$2" > "$3"; mkdir "$1"; echo one > "$1/version"',
+                                '_', '{output}', lock, mode, env=env, check=False)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(mode.read_text()[:10], 'drwx------')
+        self.publish('two', env=env)
+        self.assertFalse(lock.exists())
+        self.assertEqual(self.backups.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((self.output / 'version').read_text(), 'two\n')
+        previous, = self.backups.glob('previous-*')
+        self.assertEqual((previous / 'version').read_text(), 'one\n')
 
     def test_stage_and_publish_keep_literal_output_names(self):
         for script in ('native-stage.sh', 'native-publish.sh'):
@@ -71,6 +93,36 @@ class NativeMakeTests(unittest.TestCase):
         pending, = self.root.glob('*.pending-*')
         self.assertEqual((pending / 'log').read_text(), 'failure\n')
 
+    def test_concurrent_publishers_share_the_destination_lock(self):
+        for existing in (False, True):
+            with self.subTest(existing=existing):
+                self.output = self.root / f'package-{existing}'
+                if existing:
+                    self.publish('old')
+                staged = self.root / f'staged-{existing}'
+                release = self.root / f'proceed-{existing}'
+                command = ['bash', str(ROOT / 'scripts/native-publish.sh'), str(self.output),
+                           'bash', '-ec', 'mkdir "$1"; echo first > "$1/version"; touch "$2"; '
+                           'while [[ ! -e "$3" ]]; do sleep 0.02; done', '_',
+                           '{output}', str(staged), str(release)]
+                with subprocess.Popen(command, stderr=subprocess.PIPE, text=True) as first:
+                    try:
+                        deadline = time.monotonic() + 5
+                        while not staged.exists() and time.monotonic() < deadline:
+                            time.sleep(0.02)
+                        self.assertTrue(staged.exists())
+                        second = self.publish('second', check=False)
+                    finally:
+                        release.touch()
+                        _, errors = first.communicate(timeout=5)
+                    self.assertEqual(first.returncode, 0, errors)
+                self.assertNotEqual(second.returncode, 0)
+                self.assertIn('busy', second.stderr.lower())
+                self.assertEqual(list(self.output.iterdir()), [self.output / 'version'])
+                self.assertEqual((self.output / 'version').read_text(), 'first\n')
+                versions = self.root.glob(f'.{self.output.name}.backups/previous-*/version')
+                self.assertEqual([p.read_text() for p in versions], ['old\n'] if existing else [])
+
     def test_three_publishes_retain_only_immediate_predecessor(self):
         self.publish('one')
         self.assertFalse(self.backups.exists())
@@ -105,8 +157,8 @@ class NativeMakeTests(unittest.TestCase):
         self.publish('one')
         self.publish('working')
         previous, = self.backups.glob('previous-*')
-        env = self.stub('mv', 'case "$1" in *.pending-*) exit 1;; esac\nexec "$REAL_MV" "$@"')
-        env['REAL_MV'] = shutil.which('mv')
+        env = self.stub('rename-python', 'case "$3" in *.pending-*) exit 1;; esac\nexec python3 "$@"')
+        env['VSF_NATIVE_PYTHON'] = str(self.root / 'rename-python')
         result = self.publish('failed', check=False, env=env)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((self.output / 'version').read_text(), 'working\n')
@@ -192,7 +244,9 @@ class NativeMakeTests(unittest.TestCase):
         self.publish('two')
         locked, = self.backups.glob('previous-*')
         # Model a locked Windows backup without depending on host permissions.
-        result = self.publish('three', env=self.stub('rm', 'exit 1'))
+        env = self.stub('rm', 'if [ "$1" = -rf ]; then exit 1; fi\nexec "$REAL_RM" "$@"')
+        env['REAL_RM'] = shutil.which('rm')
+        result = self.publish('three', env=env)
         self.assertIn(f'Could not remove old package: {locked}', result.stderr)
         self.assertEqual((self.output / 'version').read_text(), 'three\n')
         self.assertEqual((locked / 'version').read_text(), 'one\n')

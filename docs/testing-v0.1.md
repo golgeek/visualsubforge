@@ -14,7 +14,9 @@ Open the [v0.1.0 test release](https://github.com/golgeek/visualsubforge/release
 | Ubuntu 22.04, 24.04 or 26.04 and Debian 12 or 13 | Run `sudo apt install ./VisualSubForge_0.1.0_amd64.deb` on amd64 or use `VisualSubForge_0.1.0_arm64.deb` on arm64. Remove with `sudo apt remove visualsubforge`. |
 | Fedora 45 (amd64 or arm64), Arch Linux (amd64), or a per-user Linux install | Download `VisualSubForge_0.1.0_x86_64_linux.tar.gz` or `VisualSubForge_0.1.0_aarch64_linux.tar.gz`. Extract it, enter the extracted directory and run `./install.sh`. Open VisualSubForge from Applications. |
 
-The portable installation lives in `~/.local/opt/visualsubforge`. Use
+The per-user installer creates an Applications launcher pointing directly to
+the executable in `~/.local/opt/visualsubforge/bin`. It works even when the
+graphical session omits `~/.local/bin` from its search path. Use
 `~/.local/opt/visualsubforge/uninstall.sh` to remove it. For all users run
 `./install.sh --system` and later `/opt/visualsubforge/uninstall.sh --system`.
 If the app needs a system library, run `~/.local/bin/visualsubforge` in a terminal.
