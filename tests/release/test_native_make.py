@@ -37,6 +37,27 @@ class NativeMakeTests(unittest.TestCase):
         path.chmod(0o755)
         return {**os.environ, 'PATH': str(self.root) + os.pathsep + os.environ['PATH']}
 
+    def test_publish_creates_private_directories_without_a_later_chmod(self):
+        # MSYS2 on NTFS can create the directory and then fail mkdir -m's chmod.
+        env = self.stub('mkdir', 'if [ "$1" = -m ]; then\n'
+                        '    "$REAL_MKDIR" "$3" || exit 1\n'
+                        '    echo "cannot change permissions" >&2; exit 1\n'
+                        'fi\nexec "$REAL_MKDIR" "$@"')
+        env['REAL_MKDIR'] = shutil.which('mkdir')
+        lock = self.root / '.app with spaces.publish-lock'
+        mode = self.root / 'lock-mode'
+        first = self.run_script('native-publish.sh', 'bash', '-ec',
+                                'ls -ld "$2" > "$3"; mkdir "$1"; echo one > "$1/version"',
+                                '_', '{output}', lock, mode, env=env, check=False)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(mode.read_text()[:10], 'drwx------')
+        self.publish('two', env=env)
+        self.assertFalse(lock.exists())
+        self.assertEqual(self.backups.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((self.output / 'version').read_text(), 'two\n')
+        previous, = self.backups.glob('previous-*')
+        self.assertEqual((previous / 'version').read_text(), 'one\n')
+
     def test_stage_and_publish_keep_literal_output_names(self):
         for script in ('native-stage.sh', 'native-publish.sh'):
             with self.subTest(script=script):

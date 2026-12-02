@@ -10,7 +10,13 @@ lock_parent=$(cd "$parent" && pwd -P)
 pending="$output.pending-$$"
 # mkdir is atomic across checkouts and is available on macOS and MSYS2.
 lock="$lock_parent/.$(basename "$output").publish-lock"
-if ! mkdir -m 700 "$lock" 2>/dev/null; then
+# MSYS2 may create an NTFS directory then fail mkdir -m's separate chmod.
+# Apply the private creation mask only inside this operation.
+create_private_directory() (
+    umask 077
+    mkdir -- "$1"
+)
+if ! create_private_directory "$lock" 2>/dev/null; then
     printf 'Publication busy at %s. If the publisher was killed, verify it stopped before removing %s.\n' "$output" "$lock" >&2
     exit 1
 fi
@@ -43,7 +49,7 @@ test -d "$pending"
 
 if [[ -e "$output" ]]; then
     # Only the mkdir winner writes the marker, always outside the package.
-    if [[ ! -e "$backups" && ! -L "$backups" ]] && mkdir -m 700 "$backups"; then
+    if [[ ! -e "$backups" && ! -L "$backups" ]] && create_private_directory "$backups"; then
         touch "$marker"
     fi
     require_owned_backups
