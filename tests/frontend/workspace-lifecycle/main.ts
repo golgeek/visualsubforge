@@ -454,6 +454,7 @@ async function projectFixture(
 ) {
   const previous = { path: '/previous.vsfproject', token: 6 };
   let committedToken: number | null = null;
+  const savedPositions: number[] = [];
   let nextToken = 7;
   function refuses(stage: string) {
     if (failure?.stage !== stage) return false;
@@ -500,6 +501,14 @@ async function projectFixture(
     () => {},
     async (action) => {
       await step(`media:${action.kind}`);
+      if (
+        action.kind === 'seek' &&
+        hold === 'pending seek' &&
+        committedToken !== null
+      ) {
+        await step('pending seek');
+        return current;
+      }
       if (action.kind === 'seek')
         current = { ...current, positionSeconds: action.seconds };
       if (action.kind === 'open') {
@@ -601,7 +610,8 @@ async function projectFixture(
       projectSubtitleReference: async () => {
         throw new Error('Unexpected reference check');
       },
-      saveProject: async () => {
+      saveProject: async (request) => {
+        savedPositions.push(request.positionSeconds);
         await step('save');
         return {
           kind: 'saved',
@@ -634,6 +644,7 @@ async function projectFixture(
     workflow,
     media,
     subtitles,
+    savedPositions,
     events,
     timeline,
     preferences,
@@ -740,6 +751,28 @@ async function projectCases() {
   passed(
     'decoder refusal and a lost open reply both clear the failed restore exactly once',
   );
+  const seeking = await projectFixture('pending seek');
+  await seeking.workflow.open();
+  const pendingSeek = seeking.media.command({ kind: 'seek', seconds: 17.25 });
+  await until(() => seeking.events.includes('pending seek'));
+  try {
+    await seeking.workflow.save(false);
+  } finally {
+    seeking.gate.resolve();
+    await pendingSeek;
+  }
+  seeking.media.allowFollowingCurrentPosition();
+  await seeking.workflow.save(false);
+  assert(
+    seeking.savedPositions.length === 2 &&
+      seeking.savedPositions.every((value) => value === 17.25),
+    'Project Save must retain the requested position before and after a stale seek reply',
+  );
+  seeking.dispose();
+  passed(
+    'project save keeps the user’s intended position while the seek is pending',
+  );
+
   const normal = await projectFixture();
   await normal.workflow.open();
   assert(

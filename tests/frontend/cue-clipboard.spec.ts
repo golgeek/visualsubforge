@@ -286,3 +286,24 @@ for (const action of ['pasteCuesAtCursor', 'setEnd', 'setStart'] as const) {
     },
   );
 }
+
+test('same-frame paused seek allows Set Start, Paste at Cursor and the relative seek key', async ({
+  page,
+}) => {
+  await setup(page, '&echo=0.98');
+  const host = page.locator('#test');
+  await row(page, 1).click();
+  await expect(host).toHaveAttribute('data-last-seek', '1');
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await shortcut(page, 'k');
+  const palette = page.locator('dialog[open]');
+  await expect(palette.locator('[data-action="setStart"]')).toBeEnabled();
+  const paste = palette.locator('[data-action="pasteCuesAtCursor"]');
+  await expect(paste).toBeEnabled();
+  await paste.click();
+  await expect(host).toHaveAttribute('data-transfer', /"cursorMs":980/);
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await page.getByLabel(/^Audio waveform:/).focus();
+  await page.keyboard.press('Alt+ArrowRight');
+  await expect(host).toHaveAttribute('data-last-seek', '1.98');
+});
