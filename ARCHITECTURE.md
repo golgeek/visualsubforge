@@ -305,7 +305,7 @@ from confirmed rejection. Error types add no worker, lock or document owner.
 | `TimingGesture` | Held-Space timing, boundary preview/captured version, magnetic targets and range/loop restoration. It exposes activity; Workspace derives the gate and owns messages. |
 | `CueTableView` | Filtered file-indexed rows, fixed-density virtualization, column projection and active cue IDs. App supplies accepted cues/playback reads; CueTable owns its DOM observer and cleanup. |
 | `TimelineView` | Waveform viewport, selection range and live-loop preview updates, visible cues, duration, analysis start/polling and stale-reply rejection. App supplies playback and gesture state. |
-| `MediaSession` | Playback projection, polling and response ordering, plus serialized/coalesced live-loop requests. During a paused seek, it identifies repeats of the pre-seek position so CueNavigation can defer automatic selection and CueEditing can wait for a settled playhead. |
+| `MediaSession` | Playback projection, polling and response ordering, plus serialized/coalesced live-loop requests. It tracks paused seek targets and publishes the settled playhead used by cue following and cursor edits. |
 | `ProjectWorkflow` | Project attachment projection and ordered open/save/quit continuations. Rust owns the persisted identity. |
 | Feature sessions | Dialog inputs, bounded review projections, request identities and cancellation/disposal. Rust owns proposals and acceptance. |
 | `WorkspaceDecision` | Unsaved-work, project-save-failure, project-reference and legacy-import hide/wait/answer lifetimes. Decisions own typed display payloads; LegacyImportDecision also owns return focus. App supplies media callbacks; Workspace derives confirming; save/exit policy stays in UnsavedChanges and ProjectWorkflow. |
@@ -718,10 +718,20 @@ the one-shot target, its media session and whether the user paused it. It sets
 mpv’s playback `end` before seeking and unpausing. mpv clips decoded output and
 `keep-open` pauses after drain, independently of status reads and worker wakeups.
 A seek outside the interval releases the target. Unloading a reused player
-resets `end` alongside its loop endpoints. Clicking inside the exact selected
-cue range holds workspace transport admission while an active loop clears, then
-releases the one-shot target and seeks to the click. The waveform drops its
-range when the current commands succeed.
+resets `end` alongside its loop endpoints. A second click inside the exact selected
+cue range holds a workspace task while an active loop clears. The subsequent
+`clearPlaySelection` command removes the one-shot end and seeks to the clicked
+time. On success, the task drops the range if the original media session,
+document generation and range are still current.
+
+The worker acknowledges the seek command and samples mpv’s position and `seeking`
+flag. For a paused range-clear seek to a different time, the command reply can
+still report the previous frame. `MediaSession` checks the frame against the
+target. An observed transition from seeking to idle can confirm a repeated frame
+near the target. If polling misses that transition, the shared 400 ms idle
+timeout settles the displayed position. A seeking or positionless status cancels
+the timer, and a new seek replaces the target.
+
 The waveform keeps the latest local pointer position in Svelte. Hover feedback and click selection share cue hit testing, exact-range checks and the edge tolerance. A stationary pointer follows changes to the time mapping and selection.
 
 Timeline helpers convert explicitly before committing edits.

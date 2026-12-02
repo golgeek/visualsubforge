@@ -130,6 +130,98 @@ test('a seek reply echoing the old playhead cannot undo a cue click', async ({
   await expect(third).toHaveAttribute('aria-pressed', 'true');
 });
 
+for (const seekEdge of [true, false]) {
+  test(`splitting on the same paused frame settles with seeking transition ${seekEdge ? 'observed' : 'missed'}`, async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') });
+    await page.goto('/tests/frontend/cue-editor/?groupMenu&sameFrame');
+    const host = page.locator('#test');
+    const waveform = page.getByLabel(/^Audio waveform:/);
+    const playheadSplit = page.getByRole('button', {
+      name: 'Split at playhead',
+      exact: true,
+    });
+    const scrubber = page.getByLabel('Video scrubber');
+    async function openKeyboardMenu() {
+      await waveform.focus();
+      await waveform.dispatchEvent('keydown', { key: 'F10', shiftKey: true });
+      await waveform.dispatchEvent('contextmenu', { clientX: 0, clientY: 0 });
+      await page.clock.runFor(32);
+      await expect(page.getByRole('menu')).toBeVisible();
+    }
+    await page.locator('[data-cue-id="1"]').click();
+    await expect(host).toHaveAttribute('data-seek-count', '1');
+    await page.getByRole('button', { name: 'Fit', exact: true }).click();
+    // Park inside cue 1 using the range-preserving secondary click.
+    const box = (await waveform.boundingBox())!;
+    const x = Math.round(box.width / 10);
+    await waveform.click({ button: 'right', position: { x, y: 35 } });
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(playheadSplit).toBeEnabled();
+    const resting = Number(await scrubber.getAttribute('aria-valuenow'));
+    await page.clock.pauseAt(new Date('2030-01-01T00:01:00Z'));
+    const current = (await waveform.boundingBox())!;
+    // Seeking just before this frame can land back on it. Seeking just after
+    // its start can also echo the same PTS with seeking=false throughout.
+    const direction = seekEdge ? -1 : 1;
+    await page.mouse.click(current.x + x + direction, current.y + 35);
+    await expect(host).toHaveAttribute('data-seek-count', '3');
+    const requested = Number(await host.getAttribute('data-last-range-seek'));
+    const distance = (requested - resting) * direction;
+    expect(distance).toBeGreaterThan(0);
+    expect(distance).toBeLessThan(1 / 24);
+    await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+    await expect(scrubber).toHaveAttribute('aria-valuenow', String(resting));
+    await expect(playheadSplit).toBeDisabled();
+    if (seekEdge) {
+      // mpv can briefly report the requested time-pos while it decodes, then
+      // return to the original PTS when the seek finishes on that same frame.
+      await host.evaluate((el) => {
+        el.dataset.rangeSeekSample = 'seeking';
+      });
+      await page.clock.runFor(100);
+      await expect(host).toHaveAttribute(
+        'data-observed-range-sample',
+        'seeking',
+      );
+      await expect(scrubber).toHaveAttribute(
+        'aria-valuenow',
+        String(requested),
+      );
+      await expect(playheadSplit).toBeDisabled();
+      await openKeyboardMenu();
+      await expect(
+        page.getByRole('menuitem', {
+          name: 'Split at Cursor',
+          disabled: false,
+        }),
+      ).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await host.evaluate((el) => {
+        el.dataset.rangeSeekSample = 'idle';
+      });
+      await page.clock.runFor(100);
+      await expect(host).toHaveAttribute('data-observed-range-sample', 'idle');
+    } else {
+      // An idle acknowledgement and identical early polls can all be echoes.
+      await page.clock.runFor(200);
+      await expect(host).toHaveAttribute('data-observed-range-sample', 'idle');
+      await expect(playheadSplit).toBeDisabled();
+      await page.clock.runFor(300);
+    }
+    await expect(playheadSplit).toBeEnabled();
+    // Keyboard menus capture the cue under the settled playhead when opened.
+    await openKeyboardMenu();
+    await expect(
+      page.getByRole('menuitem', { name: 'Split at Cursor' }),
+    ).toBeEnabled();
+    await expect(host).toHaveAttribute('data-seek-count', '3');
+    await expect(scrubber).toHaveAttribute('aria-valuenow', String(resting));
+  });
+}
+
 test('settle and overlapping activity lifetimes with a fake clock', async ({
   page,
 }) => {

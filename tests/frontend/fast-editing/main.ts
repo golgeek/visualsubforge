@@ -600,7 +600,6 @@ async function run() {
     await until(() => document.activeElement === editor && !editor.readOnly);
     key(editor, 'Escape');
     await tick();
-    const rect = canvas.getBoundingClientRect();
     let capture: number | null = null;
     canvas.setPointerCapture = (id) => {
       capture = id;
@@ -609,26 +608,28 @@ async function run() {
     canvas.releasePointerCapture = () => {
       capture = null;
     };
-    const cueClick = (type: string) =>
-      canvas.dispatchEvent(
-        new PointerEvent(type, {
-          pointerId: 1,
-          isPrimary: true,
-          button: 0,
-          bubbles: true,
-          cancelable: true,
-          clientX:
-            rect.left +
-            (rect.width * (19 - Number(pan.getAttribute('aria-valuenow')))) /
-              20,
-          clientY: rect.top + 40,
-        }),
-      );
+    function clickInsideCue() {
+      // Each PASS row above the app can move the canvas between clicks.
+      const rect = canvas.getBoundingClientRect();
+      const start = Number(pan.getAttribute('aria-valuenow'));
+      const point = {
+        pointerId: 1,
+        isPrimary: true,
+        button: 0,
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + (rect.width * (19 - start)) / 20,
+        clientY: rect.top + 40,
+      };
+      const release = new PointerEvent('pointerup', point);
+      canvas.dispatchEvent(new PointerEvent('pointerdown', point));
+      canvas.dispatchEvent(release);
+      return start + ((release.clientX - rect.left) / rect.width) * 20;
+    }
     const seekCount = transport.filter(
       (k) => k === 'seek' || k === 'seekToCue',
     ).length;
-    cueClick('pointerdown');
-    cueClick('pointerup');
+    clickInsideCue();
     await until(
       () => !(!menuState || !menuState!.enabled.includes('settings')),
     );
@@ -668,11 +669,11 @@ async function run() {
       'Starting the loop moved controls or failed to show its state',
     );
     const beforeClick = transport.length;
-    cueClick('pointerdown');
-    cueClick('pointerup');
+    const playingTarget = clickInsideCue();
     key(canvas, ' ', { altKey: true });
     await until(
-      () => media.positionSeconds === 19 && !button('Pause').disabled,
+      () =>
+        media.positionSeconds === playingTarget && !button('Pause').disabled,
     );
     assert(
       !media.paused &&
@@ -693,19 +694,17 @@ async function run() {
     );
 
     // Reselect, play once and pause inside it, leaving a resumable end clip.
-    cueClick('pointerdown');
-    cueClick('pointerup');
+    clickInsideCue();
     await until(() => !loop.disabled && media.positionSeconds === 18);
     await toggle(true);
     await toggle(false);
     media.positionSeconds = 18.5;
     await toggle(true);
     const beforePausedClick = transport.length;
-    cueClick('pointerdown');
-    cueClick('pointerup');
+    const pausedTarget = clickInsideCue();
     await until(() => loop.disabled && !button('Play').disabled);
     assert(
-      media.paused && media.positionSeconds === 19,
+      media.paused && media.positionSeconds === pausedTarget,
       'Paused click must only move the cursor',
     );
     await toggle(false);
@@ -714,15 +713,14 @@ async function run() {
         .slice(beforePausedClick)
         .filter((kind) => kind !== 'occlude')
         .join(',') === 'clearPlaySelection,pause' &&
-        media.positionSeconds === 19,
+        media.positionSeconds === pausedTarget,
       'Play after clearing a paused one-shot must resume at the click without a range',
     );
     passed(
       'A later click restores the range; clearing a paused one-shot lets Play resume at the click',
     );
 
-    cueClick('pointerdown');
-    cueClick('pointerup');
+    clickInsideCue();
     await until(() => !loop.disabled && media.positionSeconds === 18);
     loop.click();
     await until(
@@ -836,6 +834,7 @@ async function run() {
     );
     const sentLoops = loops.length;
     // Drag outwards from the left viewport edge. Both ends clamp to its start.
+    const rect = canvas.getBoundingClientRect();
     for (const [type, x] of [
       ['pointerdown', rect.left],
       ['pointerup', rect.left - 10],
