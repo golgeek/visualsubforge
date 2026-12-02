@@ -41,7 +41,7 @@
   });
 </script>
 
-<section aria-label="Changes">
+<section aria-label="Changes" aria-busy={review.loadingPage}>
   {#if review.revertDisabledReason}<p>{review.revertDisabledReason}</p>{/if}
   {#if review.error}<p role="alert">{review.error}</p>{/if}
   {#if review.page?.statistics}{@const s = review.page.statistics}

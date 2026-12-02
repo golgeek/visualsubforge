@@ -49,7 +49,7 @@ export class ReviewSession {
     filter: ReviewSession['filter'];
     matched: number;
   } | null>(null);
-  private loadingPage = $state(false);
+  loadingPage = $state(false);
   get canRevertPage() {
     return (
       this.canRevert &&
@@ -388,7 +388,6 @@ export class ReviewSession {
       const filter = this.filter;
       const threadFilter = this.threadFilter;
       const sequence = ++this.sequence;
-      this.loadingPage = true;
       if (this.documentCapture !== documentCapture) {
         this.documentCapture = documentCapture;
         this.checked = new Set();
@@ -403,6 +402,7 @@ export class ReviewSession {
         this.visibleDiscussion = undefined;
       }
       if (!snapshot.review?.path) return;
+      this.loadingPage = true;
       const timer = setTimeout(
         () =>
           void this.query(
@@ -417,6 +417,10 @@ export class ReviewSession {
       );
       return () => {
         clearTimeout(timer);
+        if (sequence === this.sequence) {
+          ++this.sequence;
+          this.loadingPage = false;
+        }
       };
     });
   }
@@ -794,6 +798,7 @@ export class ReviewSession {
     expanded: number[],
     threadFilter: typeof this.threadFilter,
   ) {
+    let pollScheduled = false;
     try {
       let reply = await reviewAction({
         kind: 'query',
@@ -826,6 +831,7 @@ export class ReviewSession {
         offset > 0 &&
         offset >= reply.total
       ) {
+        this.bulkPage = null;
         this.offset = Math.floor(Math.max(0, reply.total - 1) / 100) * 100;
         return;
       }
@@ -837,13 +843,13 @@ export class ReviewSession {
       if (!reply.working || reply.statistics || !this.page) this.page = reply;
       if (!reply.working) {
         this.bulkPage =
-          reply.statistics && !threadFilter
+          reply.statistics && !reply.error && !threadFilter
             ? { key: reply.key, filter, matched: reply.matched }
             : null;
-        this.loadingPage = false;
       }
       this.error = reply.error ?? '';
-      if (reply.working)
+      if (reply.working) {
+        pollScheduled = true;
         setTimeout(() => {
           if (this.alive && sequence === this.sequence)
             void this.query(
@@ -855,8 +861,15 @@ export class ReviewSession {
               threadFilter,
             );
         }, 75);
+      }
     } catch (error) {
-      if (this.alive && sequence === this.sequence) this.error = String(error);
+      if (this.alive && sequence === this.sequence) {
+        this.bulkPage = null;
+        this.error = String(error);
+      }
+    } finally {
+      if (sequence === this.sequence && !pollScheduled)
+        this.loadingPage = false;
     }
   }
   private confirmReplacement(
@@ -992,6 +1005,7 @@ export class ReviewSession {
   };
   dispose() {
     this.alive = false;
+    this.loadingPage = false;
     ++this.sequence;
   }
 }

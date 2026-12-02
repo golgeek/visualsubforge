@@ -450,6 +450,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 }),
               );
             }
+            if (host.dataset.rejectFilter === (a.filter ?? 'all')) {
+              host.dataset.rejectedFilter = a.filter ?? 'all';
+              throw new Error('Comparison page read failed');
+            }
             queryCount++;
             starts++;
             const captured = reply();
@@ -1504,4 +1508,8 @@ if (safety) {
     () => !!button('New subtitles') && !button('New subtitles').disabled,
   );
   await chooseCommand(host, 'compareFiles');
+  host.addEventListener(
+    'end-review',
+    () => void chooseCommand(host, 'endReview'),
+  );
 } else void run();
