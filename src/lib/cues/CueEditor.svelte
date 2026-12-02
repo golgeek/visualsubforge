@@ -109,6 +109,13 @@
       (!lineMetric && quality.error) ||
       quality.view?.error,
   );
+  const pausedMetricStale = $derived(
+    quality.paused &&
+      !!acceptedMetric &&
+      !!cue &&
+      report?.key.revision !== doc.revision &&
+      (!quality.retainingIndex || quality.checkingCue(cue.id)),
+  );
   const updating = settled(
     () =>
       quality.refreshStarted &&
@@ -311,13 +318,17 @@
       onreview={actions.reviewIssue}
     />
     {#if showQualityMetrics && cue}
-      <div class="metric-slot" aria-busy={updating.showUpdating}>
+      <div
+        class="metric-slot"
+        aria-busy={pausedMetricStale || updating.showUpdating}
+      >
         {#if metricError}<span role="alert"
             >{draftDirty
               ? 'Draft metrics unavailable: '
               : 'Metrics unavailable: '}{metricError}</span
           >
         {:else if lineMetric && report}
+          {#if pausedMetricStale}<span>Last checked</span>{/if}
           <CueMetrics
             value={lineMetric}
             profile={report.profile}

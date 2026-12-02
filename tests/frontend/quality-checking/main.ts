@@ -179,7 +179,11 @@ function read(request: QualityRequest): QualityView {
       )?.id ?? '',
     ) || null;
   view.selected =
-    base.metrics.find((m) => m.data.cueId === String(request.selected)) ?? null;
+    view.metrics.find((m) => m.data.cueId === String(request.selected)) ?? null;
+  if (view.selected && new URLSearchParams(location.search).has('pauseTrial')) {
+    const selected = document.cues.find((cue) => cue.id === request.selected)!;
+    view.selected.data.characters = [...selected.text].length;
+  }
   view.metrics = base.metrics.slice(
     request.metricsOffset,
     request.metricsOffset + request.metricsLimit,
