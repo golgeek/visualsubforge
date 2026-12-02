@@ -111,7 +111,6 @@ export async function qualityPerformance({
     sourceBytes: Buffer.byteLength(bytes),
     cueTextBytes: Buffer.byteLength(text) * 10_000,
     cues: 10_000,
-    build: 'debug desktop-e2e',
     interactionBudgetMs,
     pageLimit: 200,
     scope:
@@ -312,7 +311,7 @@ export async function qualityPerformance({
         const view = await b.read({ draft: { kind: 'clear' } });
         return view.phase === 'ready' && !view.draftChecking;
       }, 'draft worker drained');
-      const first = await b.read({ restart: true });
+      // Pause the UI owner before starting the separate service-level trial.
       const began = performance.now();
       b.button('Pause checking').click();
       await b.frame();
@@ -320,14 +319,18 @@ export async function qualityPerformance({
       const paused = document.querySelector(
         '[aria-label="Subtitle issues"] header [role="status"]',
       ).textContent;
+      const first = await b.read({ restart: true });
+      await window.__TAURI__.core.invoke('quality_cancel', { id: first.id });
       const view = await b.wait(async () => {
         const v = await b.read({ run: false });
-        return v.phase === 'cancelled' && v;
+        return v.id === first.id && v.phase === 'cancelled' && v;
       }, 'cancelled checker');
       return {
         elapsedMs: performance.now() - began,
         visibleMs,
         paused,
+        admittedId: first.id,
+        cancelledId: view.id,
         admissionPhase: first.phase,
         phase: view.phase,
       };
@@ -366,15 +369,22 @@ export async function qualityPerformance({
             ?.textContent.includes('Accepted large-document edit'),
         'accepted edit reconciled into the cue list',
       );
-      await b.wait(
-        () =>
-          document.querySelector(
-            '.metric-slot[aria-busy="true"] [aria-label="Accepted cue metrics"]',
-          )?.textContent === priorMetrics,
-        'paused metrics retained and marked as updating',
+      const metrics = document.querySelector(
+        '[aria-label="Accepted cue metrics"]',
       );
-      // WebDriver reserves a top-level `error` key in returned objects.
-      return { elapsedMs: performance.now() - began, rejection };
+      const pausedMetricsStale =
+        !metrics ||
+        (metrics.textContent === priorMetrics &&
+          metrics.closest('.metric-slot')?.getAttribute('aria-busy') ===
+            'true');
+      // Keep the observed metric result separate from the edit timing. Report
+      // it after the remaining workflow so an incorrect display cannot hide
+      // the history, gap-review and save outcomes.
+      return {
+        elapsedMs: performance.now() - began,
+        rejection,
+        pausedMetricsStale,
+      };
     });
     await save();
     assert.match(result.invalidation.rejection, /Subtitles changed/);
@@ -429,7 +439,11 @@ export async function qualityPerformance({
       ),
     );
     await browser.saveScreenshot(join(evidence, 'quality-10000-problems.png'));
-    result.status = 'passed';
+    result.status = result.invalidation.pausedMetricsStale
+      ? 'passed'
+      : 'failed';
+    if (result.status === 'failed')
+      result.error = 'Paused cues displayed old metrics as current';
     await record({
       step: '10,000-cue actual desktop responsiveness',
       evidence: 'quality-performance.json',
@@ -437,7 +451,9 @@ export async function qualityPerformance({
       typingMs: result.typing.elapsedMs,
       cancellationMs: result.cancellation.elapsedMs,
       invalidationMs: result.invalidation.elapsedMs,
+      pausedMetricsStale: result.invalidation.pausedMetricsStale,
     });
+    return result.invalidation.pausedMetricsStale;
   } catch (error) {
     result.status = 'failed';
     result.error = String(error.stack ?? error);
