@@ -44,6 +44,22 @@ export type ExchangeAnswer =
 export type BlockRow = NonNullable<ReviewReply['blocks']>[number];
 export class ReviewSession {
   page = $state.raw<ReviewReply | null>(null);
+  bulkPage = $state.raw<{
+    key: ReviewReply['key'];
+    filter: ReviewSession['filter'];
+    matched: number;
+  } | null>(null);
+  loadingPage = $state(false);
+  get canRevertPage() {
+    return (
+      this.canRevert &&
+      !this.loadingPage &&
+      !this.threadFilter &&
+      !!this.bulkPage?.matched &&
+      this.bulkPage.filter === this.filter &&
+      JSON.stringify(this.bulkPage.key) === JSON.stringify(this.key())
+    );
+  }
   expanded = $state.raw<number[]>([]);
   summary = $state.raw<Summary | null>(null);
   private summaryCapture = '';
@@ -380,11 +396,13 @@ export class ReviewSession {
         this.selectedRow = null;
         this.tableFilter = 'all';
         this.page = null;
+        this.bulkPage = null;
         this.projection = [];
         this.removalDetails = new Map();
         this.visibleDiscussion = undefined;
       }
       if (!snapshot.review?.path) return;
+      this.loadingPage = true;
       const timer = setTimeout(
         () =>
           void this.query(
@@ -399,6 +417,10 @@ export class ReviewSession {
       );
       return () => {
         clearTimeout(timer);
+        if (sequence === this.sequence) {
+          ++this.sequence;
+          this.loadingPage = false;
+        }
       };
     });
   }
@@ -535,18 +557,20 @@ export class ReviewSession {
     }
   }
   async revert(change: ReviewChange | null) {
-    if (!this.canRevert) return;
+    if (!this.canRevert || (!change && !this.canRevertPage)) return;
+    const key = change ? this.key() : this.bulkPage!.key;
+    const filter = change ? null : this.bulkPage!.filter;
     await this.workspace.task(async () => {
       await this.subtitles.changeReview(
         {
           kind: 'revert',
-          key: this.key(),
+          key,
           changeKey: change?.key ?? null,
           sourceIndex:
             change?.original[0]?.source_index ??
             change?.revised[0]?.source_index ??
             null,
-          filter: change ? null : this.filter,
+          filter,
         },
         this.subtitles.snapshot,
       );
@@ -774,6 +798,7 @@ export class ReviewSession {
     expanded: number[],
     threadFilter: typeof this.threadFilter,
   ) {
+    let pollScheduled = false;
     try {
       let reply = await reviewAction({
         kind: 'query',
@@ -806,6 +831,7 @@ export class ReviewSession {
         offset > 0 &&
         offset >= reply.total
       ) {
+        this.bulkPage = null;
         this.offset = Math.floor(Math.max(0, reply.total - 1) / 100) * 100;
         return;
       }
@@ -815,8 +841,15 @@ export class ReviewSession {
         this.checked = retainedChecks(presentation.rows, this.checked);
       }
       if (!reply.working || reply.statistics || !this.page) this.page = reply;
+      if (!reply.working) {
+        this.bulkPage =
+          reply.statistics && !reply.error && !threadFilter
+            ? { key: reply.key, filter, matched: reply.matched }
+            : null;
+      }
       this.error = reply.error ?? '';
-      if (reply.working)
+      if (reply.working) {
+        pollScheduled = true;
         setTimeout(() => {
           if (this.alive && sequence === this.sequence)
             void this.query(
@@ -828,8 +861,15 @@ export class ReviewSession {
               threadFilter,
             );
         }, 75);
+      }
     } catch (error) {
-      if (this.alive && sequence === this.sequence) this.error = String(error);
+      if (this.alive && sequence === this.sequence) {
+        this.bulkPage = null;
+        this.error = String(error);
+      }
+    } finally {
+      if (sequence === this.sequence && !pollScheduled)
+        this.loadingPage = false;
     }
   }
   private confirmReplacement(
@@ -965,6 +1005,7 @@ export class ReviewSession {
   };
   dispose() {
     this.alive = false;
+    this.loadingPage = false;
     ++this.sequence;
   }
 }

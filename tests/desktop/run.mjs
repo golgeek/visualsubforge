@@ -392,6 +392,7 @@ async function quitNormally() {
   await record({ step: 'normal application shutdown', ...stopped });
 }
 
+let pausedMetricsStale = true;
 try {
   if (values['uppercase-project']) {
     const file = join(root, 'Episode.VSFPROJECT');
@@ -425,6 +426,9 @@ try {
     await menu('openProject');
     await documentIs('opened uppercase project', (doc) =>
       samePath(doc.path, source),
+    );
+    await until('uppercase project restore idle', () =>
+      layoutIs(layout.active),
     );
     await menu('layoutEditorAbove');
     await until('changed project layout', () => layoutIs('editorAbove'));
@@ -773,7 +777,7 @@ try {
     step: 'real recovery UI, external conflict and separate Save As',
   });
   if (values.performance || values['extraction-performance']) {
-    await qualityPerformance({
+    pausedMetricsStale = await qualityPerformance({
       extraction: values['extraction-performance'],
       cli,
       browser,
@@ -1165,6 +1169,7 @@ try {
     });
   }
   await quitNormally();
+  assert.ok(pausedMetricsStale, 'Paused cues displayed old metrics as current');
   receipt.status = 'passed';
   console.log(
     `PASS: real desktop IPC, history, saves and recovery. Evidence: ${evidence}`,

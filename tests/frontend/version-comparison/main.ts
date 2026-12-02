@@ -444,6 +444,19 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return { ...reply(), document: structuredClone(doc) };
           }
           if (a.kind === 'query') {
+            if (host.dataset.holdFilter === (a.filter ?? 'all')) {
+              const filter = a.filter ?? 'all';
+              host.dataset.waitingFilter = filter;
+              await new Promise<void>((resolve) =>
+                host.addEventListener('release-' + filter, () => resolve(), {
+                  once: true,
+                }),
+              );
+            }
+            if (host.dataset.rejectFilter === (a.filter ?? 'all')) {
+              host.dataset.rejectedFilter = a.filter ?? 'all';
+              throw new Error('Comparison page read failed');
+            }
             queryCount++;
             starts++;
             const captured = reply();
@@ -516,10 +529,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
           }
           if (a.kind === 'revert') {
+            host.dataset.revertedFilter = a.filter ?? 'all';
+            const before = rows.length;
             history.push(structuredClone(rows));
             rows = a.changeKey
               ? rows.filter((c) => c.key !== a.changeKey)
               : rows.filter((c) => a.filter && c.kind !== a.filter);
+            host.dataset.reverted = String(before - rows.length);
             doc.revision++;
             doc.dirty = true;
             doc.canUndo = true;
@@ -1489,4 +1505,14 @@ if (safety) {
     }),
   );
   mount(App, { target: host });
+} else if (new URLSearchParams(location.search).has('bulkRevert')) {
+  mount(App, { target: host });
+  await until(
+    () => !!button('New subtitles') && !button('New subtitles').disabled,
+  );
+  await chooseCommand(host, 'compareFiles');
+  host.addEventListener(
+    'end-review',
+    () => void chooseCommand(host, 'endReview'),
+  );
 } else void run();

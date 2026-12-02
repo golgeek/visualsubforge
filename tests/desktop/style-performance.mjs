@@ -187,17 +187,12 @@ export async function stylePerformance({
         );
         const cue = doc.cues[0];
         const staleAt = performance.now();
-        const changed = await b.invoke('document_action', {
-          generation: doc.generation,
-          revision: doc.revision,
-          action: {
-            kind: 'edit',
-            cueId: cue.id,
-            startMs: cue.startMs,
-            endMs: cue.endMs,
-            text: cue.text + '!',
-          },
-        });
+        b.input('Subtitle text', cue.text + '!');
+        await window.__vsfEditorInput.commit();
+        await b.wait(
+          async () =>
+            (await b.state()).revision === doc.revision + 1 && b.ready(),
+        );
         if ((await b.invoke('style_view', { id: newer })).phase !== 'stale')
           throw new Error('Edited context kept review current');
         await b.frame();
@@ -209,14 +204,26 @@ export async function stylePerformance({
           rejected = true;
         }
         if (!rejected) throw new Error('Stale style accepted');
-        await b.invoke('document_action', {
-          generation: changed.generation,
-          revision: changed.revision,
-          action: { kind: 'undo' },
-        });
-        if ((await b.state()).dirty)
+        b.button('Undo').click();
+        await b.wait(
+          async () =>
+            (await b.state()).revision === doc.revision + 2 && b.ready(),
+        );
+        const restored = await b.state();
+        if (restored.dirty || restored.cues[0].text !== cue.text)
           throw new Error('Guard cleanup did not restore source');
-        return { cancelMs, staleMs };
+
+        // Opening the form validates the WebView's generation and revision
+        // against Rust. A stale snapshot cannot pass this read-only check.
+        b.button('Inspect styles…').click();
+        await b.wait(() => b.button('Edit style'));
+        b.button('Edit style').click();
+        await b.wait(() =>
+          document.querySelector('[aria-label="Edit style fields"]'),
+        );
+        b.button('Close styles').click();
+        await b.wait(b.ready);
+        return { cancelMs, staleMs, verifiedRevision: restored.revision };
       });
       Object.assign(result, guards);
       const interaction = [

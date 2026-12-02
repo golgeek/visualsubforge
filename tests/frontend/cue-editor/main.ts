@@ -487,6 +487,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 snapshot.cues[2]!,
               ],
             };
+          } else if (groupTrial && action.kind === 'delete') {
+            history.push(structuredClone(snapshot));
+            snapshot = {
+              ...snapshot,
+              revision: snapshot.revision + 1,
+              canUndo: true,
+              cues: snapshot.cues.filter((cue) => cue.id !== action.cueId),
+            };
           } else if (action.kind === 'undo') {
             const previous = history.pop()!;
             snapshot = {
