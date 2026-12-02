@@ -26,16 +26,25 @@ strictly inside the cue. The menu opens when an action applies and explains
 when a split is unavailable. The new second half is selected, and one Undo
 restores the original cue.
 
-On the waveform, a hand marks a cue that a click will select. Its timing edges show a horizontal resize cursor. A crosshair marks a seek or range selection, including a click inside the selected cue when its exact range is already active.
+On the waveform, a hand marks a cue that a click will select along with its exact
+range. Its timing edges show a horizontal resize cursor. A crosshair inside that
+selected range means a click seeks to the pointer and clears the range and any
+loop. Playback continues past the cue end if playing, or stays paused. The
+cue stays selected. Clicking it again selects its range. Dragging inside a cue
+selects a range.
 
 Following a cue link from Issues, Timing or Statistics commits the current draft
 before selecting and revealing the target, just like selecting a cue in the list.
 The dock stays on the same tab. If the commit is rejected, the editor stays on
 the original cue with the draft, its outline and the rejection reason.
 
-When you select a cue while paused, playback following keeps that selection while
-the player still reports its pre-seek position. Following resumes when the
-position changes, playback starts or you explicitly resume following.
+After a paused seek, cue following and **Split at Playhead** wait for the
+displayed frame to settle. A click that clears a range can land on the frame
+already displayed. VSF can confirm that frame when the player returns from
+seeking to idle. If status checks miss that transition, VSF accepts the repeated
+time after 400 ms of idle status. You can then use **Split at Playhead** or open
+the waveform menu from the keyboard and choose **Split at Cursor**. Starting
+playback or turning Follow back on also resumes cue following.
 
 Consecutive text-only commits to the same cue in one focus session coalesce into
 one Rust Undo step, with a five-second maximum idle interval between commits.
@@ -98,9 +107,9 @@ past the visible window, its handle stays at the edge until you finish the edit.
 
 Play runs from the selection start to its end once. A second Play replays the
 range. Pausing inside it lets you resume. Selecting another cue during one-shot
-playback moves playback to that cue. To play onward, click empty waveform space
-to clear the range and seek, or press Escape on the focused waveform to clear
-the range at the current cursor. Loop range remains an explicit transport action.
+playback moves playback to that cue. Clicking empty waveform space clears the
+range and seeks. Escape on the focused waveform clears the range at the current
+cursor. Use **Loop range** to repeat a selected interval.
 
 ## Cue list context menu
 

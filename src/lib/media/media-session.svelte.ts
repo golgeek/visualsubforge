@@ -49,6 +49,7 @@ export class MediaSession {
     previous: number | null;
     session: number;
     followDisplayed: boolean;
+    rangeSeek: 'waiting' | 'seeking' | null;
   } | null>(null);
   private seekTimer: ReturnType<typeof setTimeout> | null = null;
   private alive = true;
@@ -122,6 +123,8 @@ export class MediaSession {
     }
     const position = next.positionSeconds;
     if (next.seeking || position === null) {
+      if (next.seeking && seek.rangeSeek === 'waiting')
+        seek.rangeSeek = 'seeking';
       this.stopSeekTimer();
       return;
     }
@@ -136,7 +139,7 @@ export class MediaSession {
     // seek’s old displayed frame when a second seek overlaps it.
     const landedOnNextFrame =
       seek.previous !== null &&
-      position !== seek.previous &&
+      (position !== seek.previous || seek.rangeSeek === 'seeking') &&
       position > seek.target &&
       position <= seek.target + frame + rounding;
     const duration = next.durationSeconds;
@@ -145,7 +148,14 @@ export class MediaSession {
       duration !== null &&
       seek.target >= duration &&
       position >= duration - 2 * frame - rounding;
-    if (coversTarget || landedOnNextFrame || atEnd) {
+    // Clearing a range can acknowledge a sub-frame seek at the previous PTS
+    // before decoding starts. A seeking → idle transition confirms a repeated
+    // frame near the target. A missed transition uses the shared idle deadline.
+    const echoedRangeFrame =
+      seek.rangeSeek === 'waiting' &&
+      (seek.previous === null || position === seek.previous) &&
+      position !== seek.target;
+    if (!echoedRangeFrame && (coversTarget || landedOnNextFrame || atEnd)) {
       this.clearSeek();
     } else {
       this.seekTimer ??= setTimeout(
@@ -161,13 +171,17 @@ export class MediaSession {
   async command(action: MediaAction): Promise<boolean> {
     if (!this.alive) return false;
     const request = ++this.revision;
-    if (action.kind === 'seek') {
+    const rangeTarget =
+      action.kind === 'clearPlaySelection' ? action.seek : null;
+    const target = action.kind === 'seek' ? action.seconds : rangeTarget;
+    if (target !== null) {
       this.stopSeekTimer();
       this.seek = {
-        target: action.seconds,
+        target,
         previous: this.settledPosition,
         session: this.value.session,
         followDisplayed: false,
+        rangeSeek: rangeTarget === null ? null : 'waiting',
       };
     } else if (action.kind === 'open' || action.kind === 'close') {
       this.clearSeek();
@@ -195,7 +209,7 @@ export class MediaSession {
       return true;
     } catch (error) {
       if (this.current(request)) {
-        if (action.kind === 'seek') this.clearSeek();
+        if (target !== null) this.clearSeek();
         throw error;
       }
       return false;

@@ -600,7 +600,6 @@ async function run() {
     await until(() => document.activeElement === editor && !editor.readOnly);
     key(editor, 'Escape');
     await tick();
-    const rect = canvas.getBoundingClientRect();
     let capture: number | null = null;
     canvas.setPointerCapture = (id) => {
       capture = id;
@@ -609,26 +608,28 @@ async function run() {
     canvas.releasePointerCapture = () => {
       capture = null;
     };
-    const cueClick = (type: string) =>
-      canvas.dispatchEvent(
-        new PointerEvent(type, {
-          pointerId: 1,
-          isPrimary: true,
-          button: 0,
-          bubbles: true,
-          cancelable: true,
-          clientX:
-            rect.left +
-            (rect.width * (19 - Number(pan.getAttribute('aria-valuenow')))) /
-              20,
-          clientY: rect.top + 40,
-        }),
-      );
+    function clickInsideCue() {
+      // Each PASS row above the app can move the canvas between clicks.
+      const rect = canvas.getBoundingClientRect();
+      const start = Number(pan.getAttribute('aria-valuenow'));
+      const point = {
+        pointerId: 1,
+        isPrimary: true,
+        button: 0,
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + (rect.width * (19 - start)) / 20,
+        clientY: rect.top + 40,
+      };
+      const release = new PointerEvent('pointerup', point);
+      canvas.dispatchEvent(new PointerEvent('pointerdown', point));
+      canvas.dispatchEvent(release);
+      return start + ((release.clientX - rect.left) / rect.width) * 20;
+    }
     const seekCount = transport.filter(
       (k) => k === 'seek' || k === 'seekToCue',
     ).length;
-    cueClick('pointerdown');
-    cueClick('pointerup');
+    clickInsideCue();
     await until(
       () => !(!menuState || !menuState!.enabled.includes('settings')),
     );
@@ -650,17 +651,6 @@ async function run() {
       'Cue selection retained the preceding range',
     );
     passed('Cue click replaces the previous waveform range with cue bounds');
-    cueClick('pointerdown');
-    cueClick('pointerup');
-    await until(() => media.positionSeconds === 19);
-    assert(
-      host.textContent?.includes('Range 18.000–21.000 s') === true &&
-        !media.paused,
-      'Repeat click changed cue range or playback state',
-    );
-    passed(
-      'Second click seeks inside selected cue without replacing its range',
-    );
     const loop = button('Loop range');
     const beforeLoop = transportGeometry();
     assert(
@@ -673,14 +663,72 @@ async function run() {
         loops.length > 0 &&
         !(!menuState || !menuState!.enabled.includes('settings')),
     );
-    const edge = host.querySelector<HTMLButtonElement>(
-      '[aria-label^="Cue end boundary"]',
-    )!;
     assert(
       loop.getAttribute('aria-pressed') === 'true' &&
         beforeLoop === transportGeometry(),
       'Starting the loop moved controls or failed to show its state',
     );
+    const beforeClick = transport.length;
+    const playingTarget = clickInsideCue();
+    key(canvas, ' ', { altKey: true });
+    await until(
+      () =>
+        media.positionSeconds === playingTarget && !button('Pause').disabled,
+    );
+    assert(
+      !media.paused &&
+        !media.loopActive &&
+        loop.disabled &&
+        !host.querySelector('footer')?.textContent?.includes('Range ') &&
+        host
+          .querySelector('.cue-row.selected')
+          ?.textContent?.includes('00:00:18,000') === true &&
+        transport
+          .slice(beforeClick)
+          .filter((kind) => kind !== 'occlude')
+          .join(',') === 'clearLoop,clearPlaySelection',
+      'Repeat click must release the loop before seeking and keep the playing cue selected',
+    );
+    passed(
+      'Second click while looping seeks to the pointer and keeps playing with no range',
+    );
+
+    // Reselect, play once and pause inside it, leaving a resumable end clip.
+    clickInsideCue();
+    await until(() => !loop.disabled && media.positionSeconds === 18);
+    await toggle(true);
+    await toggle(false);
+    media.positionSeconds = 18.5;
+    await toggle(true);
+    const beforePausedClick = transport.length;
+    const pausedTarget = clickInsideCue();
+    await until(() => loop.disabled && !button('Play').disabled);
+    assert(
+      media.paused && media.positionSeconds === pausedTarget,
+      'Paused click must only move the cursor',
+    );
+    await toggle(false);
+    assert(
+      transport
+        .slice(beforePausedClick)
+        .filter((kind) => kind !== 'occlude')
+        .join(',') === 'clearPlaySelection,pause' &&
+        media.positionSeconds === pausedTarget,
+      'Play after clearing a paused one-shot must resume at the click without a range',
+    );
+    passed(
+      'A later click restores the range; clearing a paused one-shot lets Play resume at the click',
+    );
+
+    clickInsideCue();
+    await until(() => !loop.disabled && media.positionSeconds === 18);
+    loop.click();
+    await until(
+      () => loop.getAttribute('aria-pressed') === 'true' && !loop.disabled,
+    );
+    const edge = host.querySelector<HTMLButtonElement>(
+      '[aria-label^="Cue end boundary"]',
+    )!;
     const editRevision = snapshot.revision;
     key(edge, 'ArrowRight', { shiftKey: true });
     await until(() => loops.at(-1)?.[1] === 21.1);
@@ -749,11 +797,14 @@ async function run() {
         !(!menuState || !menuState!.enabled.includes('settings')),
     );
     const firstRow = host.querySelector<HTMLButtonElement>('.cue-row')!;
+    const beforeRowSeek = transport.filter(
+      (k) => k === 'seek' || k === 'seekToCue',
+    ).length;
     firstRow.click();
     await until(
       () =>
         transport.filter((k) => k === 'seek' || k === 'seekToCue').length ===
-          seekCount + 4 &&
+          beforeRowSeek + 1 &&
         !(!menuState || !menuState!.enabled.includes('settings')),
     );
     assert(
@@ -783,6 +834,7 @@ async function run() {
     );
     const sentLoops = loops.length;
     // Drag outwards from the left viewport edge. Both ends clamp to its start.
+    const rect = canvas.getBoundingClientRect();
     for (const [type, x] of [
       ['pointerdown', rect.left],
       ['pointerup', rect.left - 10],
@@ -850,7 +902,7 @@ async function run() {
     passed(
       'Selection Play, ordinary Play and active-loop Play use distinct transport policies',
     );
-    heading.textContent = 'PASS: all 25 fast-editing checks';
+    heading.textContent = 'PASS: all 26 fast-editing checks';
   } catch (error) {
     heading.textContent = `FAIL: ${String(error)}`;
   } finally {

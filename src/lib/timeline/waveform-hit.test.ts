@@ -39,6 +39,7 @@ test('cursor follows drag, edge, overlapping cue selection and exact range', () 
   assert.equal(at(106), 'ew-resize');
   assert.equal(at(107), 'pointer');
   assert.equal(at(200, { selected: 1, range: [1, 3] }), 'crosshair');
+  assert.equal(at(200, { selected: 1, range: null }), 'pointer');
   assert.equal(at(200, { selected: 1, range: [1, 2] }), 'pointer');
   assert.equal(at(200, { y: 19 }), 'crosshair');
   assert.equal(at(400), 'crosshair');

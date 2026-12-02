@@ -84,6 +84,7 @@ const clipboardTrial = new URLSearchParams(location.search).has('clipboard');
 let clipboardCalls = 0;
 let statusReads = 0;
 const groupTrial = new URLSearchParams(location.search).has('groupMenu');
+const sameFrameTrial = new URLSearchParams(location.search).has('sameFrame');
 const explanationsTrial = new URLSearchParams(location.search).has(
   'explanations',
 );
@@ -130,7 +131,7 @@ const media = {
   positionSeconds: Number(
     new URLSearchParams(location.search).get('echo') ?? 2,
   ),
-  nominalFrameRate: 25,
+  nominalFrameRate: sameFrameTrial ? 24 : 25,
 };
 function issueProjection(
   cueId: number,
@@ -319,17 +320,42 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'media_action': {
           const action = args.action as MediaAction;
 
+          if (
+            action.kind === 'status' &&
+            host.dataset.lastRangeSeek &&
+            sameFrameTrial
+          ) {
+            const sample = host.dataset.rangeSeekSample;
+            host.dataset.observedRangeSample = sample ?? 'idle';
+            if (sample === 'seeking')
+              return {
+                ...media,
+                seeking: true,
+                positionSeconds: Number(host.dataset.lastRangeSeek),
+              };
+          }
           if (action.kind === 'status' && host.dataset.settled) {
             media.positionSeconds = Number(host.dataset.settled);
             host.dataset.observed = host.dataset.settled;
           }
           if (action.kind === 'seek') {
             if (!new URLSearchParams(location.search).has('echo'))
-              media.positionSeconds = action.seconds;
+              media.positionSeconds = sameFrameTrial
+                ? Math.round(action.seconds * media.nominalFrameRate) /
+                  media.nominalFrameRate
+                : action.seconds;
             host.dataset.lastSeek = String(action.seconds);
             host.dataset.seekCount = String(
               Number(host.dataset.seekCount ?? 0) + 1,
             );
+          }
+          if (action.kind === 'clearPlaySelection' && action.seek !== null) {
+            host.dataset.lastRangeSeek = String(action.seek);
+            host.dataset.seekCount = String(
+              Number(host.dataset.seekCount ?? 0) + 1,
+            );
+            // The native command can acknowledge a close target at the old,
+            // idle frame before the next poll sees decoding start.
           }
           return structuredClone(media);
         }
