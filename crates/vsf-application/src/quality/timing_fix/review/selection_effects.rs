@@ -183,18 +183,10 @@ impl<'a> SelectionEffects<'a> {
                     .iter()
                     .any(|c| c.index == index && c.rule == rule)
                     && a != b
-                    && let Some((segment, cut)) = effects::shot(
-                        label,
-                        a,
-                        b,
-                        &self.proposal.scenes,
-                        &self.proposal.before.profile,
-                    )
+                    && let Some(segment) =
+                        effects::shot(label, a, b, &self.proposal.windows, &mut unit.cut_timecodes)
                 {
                     unit.effects_text.push(segment);
-                    if !unit.cut_timecodes.contains(&cut) {
-                        unit.cut_timecodes.push(cut);
-                    }
                 }
             }
             if unit.claims.iter().any(|c| {

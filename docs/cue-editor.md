@@ -33,10 +33,10 @@ loop. Playback continues past the cue end if playing, or stays paused. The
 cue stays selected. Clicking it again selects its range. Dragging inside a cue
 selects a range.
 
-Following a cue link from Issues, Timing or Statistics commits the current draft
-before selecting and revealing the target, just like selecting a cue in the list.
-The dock stays on the same tab. If the commit is rejected, the editor stays on
-the original cue with the draft, its outline and the rejection reason.
+Following a finding or timing proposal commits the current draft before showing
+the target cue in the editor, cue list and waveform. Playback and any disjoint
+list selection stay in place. A rejected edit keeps the original cue, draft,
+focus and inline reason. Statistics links keep their playback navigation.
 
 After a paused seek, cue following and **Split at Playhead** wait for the
 displayed frame to settle. A click that clears a range can land on the frame

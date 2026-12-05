@@ -136,7 +136,7 @@ export class WorkspaceDialogsState {
     }
     await this.modal.close();
   }
-  async openTimingReview(kind: TimingKind) {
+  async openTimingReview(kind: TimingKind, currentCue = false) {
     if (
       !this.workspace.canAct ||
       !this.subtitles.snapshot.cues.length ||
@@ -146,7 +146,14 @@ export class WorkspaceDialogsState {
       return;
     this.workspace.error = '';
     this.effects.suspendFollowing();
-    this.view.openReview('timing', kind);
+    this.view.openTiming(
+      kind,
+      {
+        id: this.subtitles.selected,
+        generation: this.subtitles.snapshot.generation,
+      },
+      currentCue,
+    );
   }
   async openText(mode?: 'find' | 'replace' | TextOperation) {
     if (

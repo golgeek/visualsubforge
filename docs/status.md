@@ -43,7 +43,9 @@ text. ⌥↑/↓ retains paragraph navigation in text fields and jumps cues from
 list or waveform. **Single-key editing** is an opt-in preset. See
 [Settings and shortcuts](settings-shortcuts.md#shortcut-presets).
 
-The docked Review panel combines Issues, timing repairs, Shift, Statistics and Changes.
+Issues shows the findings and affected cue counts and opens a timing review in place.
+The active review owns the timing ghosts and checked proposal units. Back returns
+to the finding list. The Review panel also provides Statistics and Changes.
 Opening [Shift](batch-timing.md#shift--align-cues) starts the first valid preview
 immediately. Subsequent input changes wait briefly for typing to settle.
 Review menu actions and issue entry points reveal it in the current layout;

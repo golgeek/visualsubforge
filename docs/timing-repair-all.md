@@ -1,11 +1,17 @@
 # Fix all timing
 
-Choose **Fix All Timing…** in Commands or **Fix timing issues…** in Issues.
-Review → Timing → Fix opens with gaps and overlaps, duration and reading speed,
-and shot changes ticked. The three individual repair commands open the same
-review with just their family ticked. Scope can be the whole document, selected
-rows, filtered rows, or the current cue. Other cues and unticked rules stay
-protected. Review → Timing → Shift provides the separate shift and align tools.
+Choose **Review timing fixes…** in Issues or **Fix All Timing…** in Commands.
+Both open a whole-file timing review inside Issues with all three families enabled.
+The gap, speed and shot commands open the same review with one family enabled.
+From a timing finding, **Review cue timing…** starts with its family and the
+current cue. Scope can also use the selected rows or the filtered list.
+
+Issues counts diagnostic findings and affected cues. The review counts proposal
+units. One unit can move two neighboring cues or resolve several findings.
+**Back to Issues** restores the finding list, filters and entry cue. Apply
+returns to Issues and checks the new revision. Where a finding remains, the
+inspector follows the next finding unless the user has moved on.
+Use **Shift / Align Cues…** for an explicit batch shift.
 
 Open the policy summary to choose which rules win. **Keep reading speed** protects
 CPS and RS. **Keep spacing** allows a speed trade-off only to repair a gap,
@@ -73,7 +79,7 @@ An unchecked row previews the result of ticking it, including its prerequisites
 and any replaced alternatives. Following a cue keeps its review tab. The editor commits a pending
 draft before following the link. A rejected edit keeps the original cue selected.
 Under Whole file, navigation within the same document revision preserves the checked changes, expanded rows and anchored row position.
-Switching tabs and returning to Timing restores those choices and the proposal
+Reopening the same timing review restores those choices and the proposal
 page. The dock anchors by cue identity and uses the nearest surviving row if a
 refresh removes the anchor. Changing the document revision, media session,
 scope IDs, policy, families or review context starts a fresh selection. Closing

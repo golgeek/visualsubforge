@@ -1,3 +1,5 @@
+import { inspectorProjection } from './inspector';
+import { chooseCommand } from '../command-discovery';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, tick, unmount } from 'svelte';
 import App from '../../../src/App.svelte';
@@ -80,6 +82,7 @@ if (new URLSearchParams(location.search).has('midpoint')) {
   original.cues[0]!.endMs = 4001;
   original.cues[1]!.endMs = 5001;
 }
+const inspectorTrial = new URLSearchParams(location.search).has('inspector');
 const clipboardTrial = new URLSearchParams(location.search).has('clipboard');
 let clipboardCalls = 0;
 let statusReads = 0;
@@ -99,6 +102,15 @@ if (readDelay !== null) {
     inset: '0',
     overflow: 'hidden',
   });
+}
+if (inspectorTrial) {
+  original.cues = Array.from({ length: 10 }, (_, i) => ({
+    id: i + 1,
+    startMs: i * 15000,
+    endMs: i * 15000 + 1600,
+    text: 'Cue ' + (i + 1),
+  }));
+  Object.assign(original.cues[8]!, { startMs: 138000, endMs: 142200 });
 }
 if (explanationsTrial) original.cues[2]!.id = 35;
 let snapshot = structuredClone(original);
@@ -136,6 +148,8 @@ const media = {
 function issueProjection(
   cueId: number,
 ): NonNullable<QualityView['selectedIssues']> {
+  if (inspectorTrial)
+    return inspectorProjection(cueId, snapshot.cues[8]!.startMs === 138255);
   const rules =
     cueId === 35
       ? (['scene_start', 'scene_end', 'gap', 'line_length'] as const)
@@ -228,6 +242,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'quality_cancel':
           return null;
         case 'quality_read': {
+          if (
+            inspectorTrial &&
+            args.request?.revision &&
+            host.dataset.holdRecheck
+          ) {
+            host.dataset.rechecking = 'true';
+            await new Promise<void>((resolve) =>
+              host.addEventListener(
+                'release-recheck',
+                () => {
+                  delete host.dataset.holdRecheck;
+                  resolve();
+                },
+                { once: true },
+              ),
+            );
+          }
           if (explanationsTrial)
             await new Promise((resolve) =>
               setTimeout(resolve, Number(readDelay ?? 90)),
@@ -250,10 +281,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             ...view,
             issueIndex: fixtureIssueIndex(args, findings),
             selectedIssues: projection,
-            findingsCount: 9,
-            affectedCues: 3,
-            filteredCount: 9,
-            filteredCues: 3,
+            findingsCount: findings.length,
+            timingFindingsCount: findings.filter(
+              (row) => row.rule === 'scene_start',
+            ).length,
+            affectedCues: new Set(findings.map((row) => row.cueId)).size,
+            filteredCount: findings.length,
+            filteredCues: new Set(findings.map((row) => row.cueId)).size,
             findings,
           };
         }
@@ -292,7 +326,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             cueId: String(plan.cue),
             phase: 'reviewing',
             error: null,
-            fixed: plan.cue === 3 ? 2 : 1,
+            fixed: inspectorTrial
+              ? Number(plan.cue === 9)
+              : plan.cue === 3
+                ? 2
+                : 1,
             remaining: 3,
           };
         }
@@ -311,7 +349,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             dirty: true,
             cues: snapshot.cues.map((c) =>
               c.id === plan.cue
-                ? { ...c, text: 'Fixed\ntext', endMs: c.endMs + 100 }
+                ? inspectorTrial
+                  ? { ...c, startMs: 138255 }
+                  : { ...c, text: 'Fixed\ntext', endMs: c.endMs + 100 }
                 : c,
             ),
           };
@@ -580,6 +620,14 @@ async function run() {
     host.addEventListener('fixture-native-dialogue', () =>
       callbacks.get(handler)?.({ payload: 'mergeAsDialog' }),
     );
+    return;
+  }
+  if (inspectorTrial) {
+    host.addEventListener('fixture-native-action', (e) =>
+      callbacks.get(handler)?.({ payload: (e as CustomEvent<string>).detail }),
+    );
+    await until(() => !!menuState?.enabled.includes('problems'));
+    await chooseCommand(host, 'problems');
     return;
   }
   if (explanationsTrial) return;

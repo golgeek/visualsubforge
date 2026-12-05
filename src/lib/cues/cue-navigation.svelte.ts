@@ -122,6 +122,7 @@ export class CueNavigation {
     id: number,
     mode: SelectionMode = 'replace',
     expected?: DocumentSnapshot,
+    presentation: 'frame' | 'inspect' = 'frame',
   ): Promise<boolean> => {
     // True means selection and its presentation completed for the captured
     // target. Workspace.task also resolves after an early exit.
@@ -156,6 +157,21 @@ export class CueNavigation {
       )
         return;
       if (id !== this.subtitles.selected) this.effects.userSelectedCue?.();
+      if (presentation === 'inspect') {
+        const snapshot = this.subtitles.snapshot;
+        this.subtitles.inspectCue(id);
+        this.timeline.frameCue(
+          this.subtitles.cue!,
+          this.effects.zoomToCue?.() ?? true,
+        );
+        await this.revealSelection();
+        selected =
+          this.alive &&
+          this.subtitles.snapshot === snapshot &&
+          this.subtitles.selected === id &&
+          this.media.status.session === session;
+        return;
+      }
       this.subtitles.select(
         id,
         mode,
@@ -266,7 +282,7 @@ export class CueNavigation {
     return selected;
   };
   reviewNavigating = $state(false);
-  requestProblem = async (id: string) => {
+  requestProblem = async (id: string, inspect = true) => {
     if (
       this.workspace.busy ||
       this.workspace.confirming ||
@@ -277,7 +293,12 @@ export class CueNavigation {
     this.suspendFollowing();
     this.reviewNavigating = true;
     try {
-      return await this.selectCue(Number(id));
+      return await this.selectCue(
+        Number(id),
+        'replace',
+        undefined,
+        inspect ? 'inspect' : 'frame',
+      );
     } finally {
       this.reviewNavigating = false;
     }

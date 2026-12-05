@@ -338,8 +338,10 @@ disclosures, related cues and repair actions have independent hit targets and
 keyboard focus. Timing disclosure updates the review’s expanded rows.
 Following a cue keeps the originating dock tab. ReviewDock defers focus transfer
 on a dirty cue link until the click has captured its target. Dock links and F4
-delegate to CueNavigation.selectCue, the same apply-before-selection workspace
-task used by list rows. A rejected commit leaves the selection, draft and inline
+use CueNavigation’s apply-before-selection workspace task. Inspecting a finding
+or proposal frames its cue without changing playback. DocumentSession keeps a
+disjoint list selection and its range anchor independent of the inspected cue,
+including across revision adoption. A rejected commit leaves the selection, draft and inline
 reason in the editor. After success the dock focuses the invoking button, or its
 replacement when the refreshed report arrives. Further input or closing the
 dock cancels focus restoration. Translation can temporarily hide the dock. Preference initialization,
@@ -437,7 +439,12 @@ Only the current capture and Rust proposal can admit Apply. The retained timing 
 through the generated IPC error kind. Other refusals display their message immediately.
 Read-only admission retries stop after three attempts; mutations
 are never retried. The capture is reactive and accepted snapshots remain immutable.
-Switching away from Timing disposes its worker. On return, the semantic key
+The finding browser stays mounted during timing review. Back restores its filter,
+finding anchor and entry cue. Leaving the timing review disposes its worker
+and removes waveform and table previews. Browsing permits the independent
+single-cue repair owner to prepare a fix. A repair started in Issues captures the
+editor selection separately from the finding to follow. A selection change cancels
+the pending follow even when navigation occurs outside the WebView. On return, the semantic key
 (document generation/revision, media session, scope IDs, quality/scene context,
 families and options) determines which review choices the new session receives.
 Closing the dock clears those choices. Read-only Timing and Statistics captures
@@ -1188,7 +1195,7 @@ units, comparing grid-aligned candidates using the selected families and
 priority. A unit can include the following cue’s delayed start. Whole-document
 checking covers coupled reading starts, including cues outside the scope.
 The same capture validates a selection before returning one domain retime edit.
-ReviewDock presents the saved policy, family ticks, Rust counts, changes and manual work in Timing → Fix. Timing → Shift retains batch operations. The Fix operation replaces the dedicated gap worker and the scene and duration operations. Fix N composes text and language corrections with this engine using the selected cue as its entire scope. It captures the session’s timing policy on the same worker. A policy change retires the old Fix or Fix N proposal.
+ReviewDock presents the saved policy, family ticks, Rust counts, changes and manual work within Issues. The Shift command opens a separate batch review. The Fix operation replaces the dedicated gap worker and the scene and duration operations. Fix N composes text and language corrections with this engine using the selected cue as its entire scope. It captures the session’s timing policy on the same worker. A policy change retires the old Fix or Fix N proposal.
 
 The `vsf fix timing` adapter captures bounded subtitle, preset and scene inputs and calls the shared review projection. Its reviewed output uses the same file identity, path protection, lease and atomic new-file publication code as plugin review. The SHA-256 review ID covers the planned result bytes and canonical schema-1 review.
 

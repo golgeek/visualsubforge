@@ -51,7 +51,7 @@
     onclose: () => void;
     onpreview: (value: TimingPreview | null) => void;
     onaccepted: () => void;
-    onnavigate: (id: string) => Promise<boolean>;
+    onnavigate: (id: string, inspect?: boolean) => Promise<boolean>;
   } = $props();
   let panel: HTMLElement;
   let focusRequest: AbortController | undefined;
@@ -65,7 +65,7 @@
     )
       event.preventDefault();
   }
-  const navigate: Navigate = async (id, button) => {
+  function beginFocusRequest() {
     focusRequest?.abort();
     const request = new AbortController();
     focusRequest = request;
@@ -73,20 +73,25 @@
     const options = { capture: true, signal: request.signal };
     document.addEventListener('pointerdown', stop, options);
     document.addEventListener('keydown', stop, options);
-    const selected = await onnavigate(id);
+    return request;
+  }
+  const navigate: Navigate = async (id, button) => {
+    const request = beginFocusRequest();
+    const selected = await onnavigate(id, view.reviewTab !== 'statistics');
     await tick();
     if (request.signal.aborted) return;
     if (!selected || subtitles.dirty) {
-      stop();
+      request.abort();
       return;
     }
     const key = button.dataset.navKey!;
     const selector = `button[data-nav-key="${CSS.escape(key)}"]:enabled`;
     const restore = () => {
       const replacement = panel.querySelector<HTMLButtonElement>(selector);
-      if (!replacement || replacement.closest('[inert]')) return false;
+      if (!replacement || replacement.closest('[inert], [hidden]'))
+        return false;
       replacement.focus({ preventScroll: true });
-      stop();
+      request.abort();
       return true;
     };
     if (restore()) return;
@@ -124,24 +129,52 @@
   let scope = $state<
     'all' | 'selected' | 'filtered' | 'following' | 'playhead' | 'current'
   >('all');
+  async function backToIssues() {
+    if (busy || !enabled()) return;
+    const request = beginFocusRequest();
+    try {
+      const cue = view.returnCue;
+      if (
+        cue?.id != null &&
+        cue.generation === subtitles.snapshot.generation &&
+        cue.id !== subtitles.selected &&
+        subtitles.snapshot.cues.some((row) => row.id === cue.id) &&
+        !(await onnavigate(String(cue.id)))
+      )
+        return;
+      if (!view.reviewingFixes || !panel.isConnected) return;
+      view.openReview('issues');
+      await tick();
+      if (request.signal.aborted || subtitles.dirty) return;
+      const anchor =
+        panel.querySelector<HTMLButtonElement>(
+          '.finding .primary[data-inspected]',
+        ) ??
+        panel.querySelector<HTMLButtonElement>(
+          '.finding[aria-current=true] .primary',
+        ) ??
+        panel.querySelector<HTMLButtonElement>(
+          '[aria-label="Review timing fixes…"]',
+        );
+      anchor?.focus({ preventScroll: true });
+    } finally {
+      request.abort();
+    }
+  }
   $effect(() => {
     if (
-      !(view.reviewTab === 'timing' && view.timingMode === 'shift') &&
+      view.reviewTab !== 'shift' &&
       (scope === 'following' || scope === 'playhead')
-    )
-      scope = 'all';
-    if (
-      scope === 'current' &&
-      (view.reviewTab !== 'timing' || view.timingMode === 'shift')
     )
       scope = 'all';
   });
   const scopeIds = () => {
-    if (scope === 'all') return null;
-    if (scope === 'current')
+    const active = view.reviewingFixes ? view.fixScope : scope;
+    if (active === 'all') return null;
+    if (active === 'current')
       return subtitles.selected === null ? [] : [subtitles.selected];
-    if (scope === 'selected') return [...subtitles.selectedIds];
-    if (scope === 'following') {
+    if (active === 'selected') return [...subtitles.selectedIds];
+    if (active === 'following') {
       const index = subtitles.snapshot.cues.findIndex(
         (cue) => cue.id === subtitles.selected,
       );
@@ -149,7 +182,7 @@
         ? []
         : subtitles.snapshot.cues.slice(index).map((cue) => cue.id);
     }
-    if (scope === 'playhead') {
+    if (active === 'playhead') {
       const position = scopePlayhead;
       return position === null
         ? []
@@ -160,6 +193,8 @@
     return tableView.filteredScopeIds;
   };
   $effect.pre(() => {
+    // A statistics scope or the finding browser cannot invalidate repair choices.
+    if (!view.reviewingFixes) return;
     const key = JSON.stringify([
       subtitles.snapshot.generation,
       subtitles.snapshot.revision,
@@ -174,7 +209,6 @@
   });
   const tabs = [
     { id: 'issues', label: 'Issues' },
-    { id: 'timing', label: 'Timing' },
     { id: 'statistics', label: 'Statistics' },
     { id: 'changes', label: 'Changes' },
   ] as const;
@@ -185,9 +219,16 @@
     <strong>Review</strong>
     <nav aria-label="Review tools">
       {#each tabs as tab (tab.id)}<button
-          disabled={busy}
+          disabled={busy ||
+            (tab.id === 'issues' && view.reviewingFixes && !enabled())}
+          data-nav-key={tab.id === 'issues' && view.reviewingFixes
+            ? 'issues-tab-back'
+            : undefined}
           aria-pressed={view.reviewTab === tab.id}
-          onclick={() => (view.reviewTab = tab.id)}
+          onclick={() =>
+            tab.id === 'issues' && view.reviewingFixes
+              ? void backToIssues()
+              : view.openReview(tab.id)}
           >{tab.label}{tab.id === 'issues' ? ' ' + issueCount : ''}</button
         >{/each}
     </nav>
@@ -199,46 +240,37 @@
     >
   </header>
   <div class="review-options">
-    {#if view.reviewTab === 'timing'}<div
-        class="mode"
-        role="radiogroup"
-        aria-label="Timing mode"
-      >
-        {#each ['fix', 'shift'] as const as mode (mode)}<label
-            ><input
-              type="radio"
-              name="timing-mode"
-              checked={view.timingMode === mode}
-              disabled={busy}
-              onchange={() => (view.timingMode = mode)}
-            />{mode === 'fix' ? 'Fix' : 'Shift'}</label
-          >{/each}
-      </div>{/if}
-    {#if view.reviewTab !== 'issues' && view.reviewTab !== 'changes'}<label
+    {#if view.reviewingFixes}<button
+        data-nav-key="back-to-issues"
+        disabled={busy || !enabled()}
+        onclick={backToIssues}>Back to Issues</button
+      >{/if}
+    {#if view.reviewTab === 'shift' || view.reviewTab === 'statistics' || view.reviewingFixes}<label
         class="scope"
         >Scope <select
           disabled={busy}
           aria-label="Review scope"
           onchange={(event) => {
+            if (view.reviewingFixes)
+              view.fixScope = event.currentTarget.value as typeof view.fixScope;
+            else scope = event.currentTarget.value as typeof scope;
             if (event.currentTarget.value === 'playhead')
               scopePlayhead = playhead();
           }}
-          bind:value={scope}
+          value={view.reviewingFixes ? view.fixScope : scope}
           ><option value="all">Whole file</option><option value="selected"
             >List selection</option
           ><option value="filtered">Filtered list</option
-          >{#if view.reviewTab === 'timing' && view.timingMode === 'shift'}<option
-              value="following">Current cue onward</option
+          >{#if view.reviewTab === 'shift'}<option value="following"
+              >Current cue onward</option
             ><option value="playhead" disabled={playhead() === null}
               >At or after paused playhead</option
-            >{:else if view.reviewTab === 'timing'}<option value="current"
+            >{:else if view.reviewingFixes}<option value="current"
               >Current cue</option
             >{/if}</select
         ></label
       >{/if}
-    {#if view.reviewTab === 'timing' && view.timingMode === 'shift' && scope === 'playhead'}<div
-        class="scope"
-      >
+    {#if view.reviewTab === 'shift' && scope === 'playhead'}<div class="scope">
         <span
           >From {scopePlayhead === null ? '—' : formatTime(scopePlayhead)}</span
         ><button
@@ -247,7 +279,7 @@
           >Capture scope playhead</button
         >
       </div>{/if}
-    {#if view.reviewTab === 'timing' && view.timingMode === 'fix'}<button
+    {#if view.reviewingFixes}<button
         class="policy-button"
         data-variant="quiet"
         aria-expanded={view.policyOpen}
@@ -266,8 +298,12 @@
     class:document-panel={view.reviewTab === 'changes' ||
       view.reviewTab === 'statistics'}
   >
-    {#if view.reviewTab === 'issues'}{@render issues(navigate)}
-    {:else if view.reviewTab === 'changes'}{@render changes()}
+    {#if view.reviewTab === 'issues'}
+      <div class="issue-browser" hidden={view.reviewingFixes}>
+        {@render issues(navigate)}
+      </div>
+    {/if}
+    {#if view.reviewTab === 'changes'}{@render changes()}
     {:else if view.reviewTab === 'statistics'}<StatisticsPanel
         {subtitles}
         {mediaSession}
@@ -277,7 +313,7 @@
         {onclose}
         onnavigate={navigate}
       />
-    {:else if view.timingMode === 'shift'}<ReviewShift
+    {:else if view.reviewTab === 'shift'}<ReviewShift
         {activity}
         {subtitles}
         {mediaSession}
@@ -290,7 +326,7 @@
         {onpreview}
         {onaccepted}
       />
-    {:else}<ReviewTiming
+    {:else if view.reviewingFixes}<ReviewTiming
         {activity}
         previewEnabled={() => enabled() || navigating()}
         {view}
@@ -371,6 +407,9 @@
     min-height: 0;
     flex: 1;
   }
+  .issue-browser {
+    height: 100%;
+  }
   .document-panel > :global(section) {
     height: 100%;
     overflow-y: auto;
@@ -386,31 +425,6 @@
     margin-inline-start: auto;
     white-space: normal;
     text-align: end;
-  }
-  .mode {
-    display: inline-flex;
-  }
-  .mode label {
-    position: relative;
-    cursor: pointer;
-    border: 1px solid var(--line-strong);
-    padding: var(--control-pad-y) var(--control-pad-x);
-  }
-  .mode label:has(:checked) {
-    color: var(--accent-text);
-    background: var(--accent-soft);
-  }
-  .mode input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    cursor: pointer;
-    opacity: 0;
-  }
-  .mode label:focus-within {
-    outline: 2px solid var(--focus);
   }
   @container (max-width: 360px) {
     header {
