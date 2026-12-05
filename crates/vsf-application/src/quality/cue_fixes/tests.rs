@@ -132,6 +132,8 @@ fn safe_fix_rejects_missing_selection_and_neighbor_changes() {
         before: before.clone(),
         after: Document::new(vec![before.cues()[1].clone()]).unwrap(),
         cue_id: CueId(1),
+        original_issues: HashMap::from([(Rule::SceneStart, 1)]),
+        remaining_issues: HashMap::new(),
         fixed: 1,
         remaining: 0,
     };
