@@ -234,8 +234,9 @@ Windows/Linux feature execution and physical GPU/audio acceptance are unverified
 
 ## Manual scene changes
 
-Open the waveform context menu in a cue or a gap to add a scene change. The
-menu shows the time it captured, even if playback continues. For a pointer
+Open the waveform context menu in a cue or a gap to add a scene change. With
+the waveform focused, press Shift+F10 or the Context Menu key. The menu shows
+the time it captured, even if playback continues. For a pointer
 invocation, the editor checks the nearest decoded frame boundary in the
 selected video track. A timestamp marked **frame unmeasured** uses the
 captured millisecond. Audio-only media also uses that fallback. A paused
@@ -262,3 +263,15 @@ provisional evidence and rechecks the selected repairs if the evidence changes.
 Use **Save Project** to keep additions and suppressions with the video. Undo
 and Redo follow cue edits and marker edits in order, including when no
 subtitles are open. Saving the subtitle file only writes subtitle content.
+
+The Rust marker tests cover detector collisions, project identity, failed saves
+and Undo order. The browser tests cover menu admission and focus in Chromium
+and WebKit using modeled IPC. The frame lookup test uses a generated VFR video
+with a nonzero presentation origin.
+
+```sh
+cargo test --locked -p visualsubforge marker
+npm run test:browser -- scene-markers.spec.ts waveform-context.spec.ts
+python3 scripts/scene-fixtures.py
+cargo test --locked -p media-analysis --test scenes marker_frame_lookup -- --ignored
+```
