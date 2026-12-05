@@ -130,7 +130,7 @@
     'all' | 'selected' | 'filtered' | 'following' | 'playhead' | 'current'
   >('all');
   async function backToIssues() {
-    if (busy) return;
+    if (busy || !enabled()) return;
     const request = beginFocusRequest();
     try {
       const cue = view.returnCue;
@@ -219,7 +219,8 @@
     <strong>Review</strong>
     <nav aria-label="Review tools">
       {#each tabs as tab (tab.id)}<button
-          disabled={busy}
+          disabled={busy ||
+            (tab.id === 'issues' && view.reviewingFixes && !enabled())}
           data-nav-key={tab.id === 'issues' && view.reviewingFixes
             ? 'issues-tab-back'
             : undefined}
@@ -241,7 +242,7 @@
   <div class="review-options">
     {#if view.reviewingFixes}<button
         data-nav-key="back-to-issues"
-        disabled={busy}
+        disabled={busy || !enabled()}
         onclick={backToIssues}>Back to Issues</button
       >{/if}
     {#if view.reviewTab === 'shift' || view.reviewTab === 'statistics' || view.reviewingFixes}<label

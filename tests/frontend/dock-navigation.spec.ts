@@ -163,6 +163,7 @@ test('inspecting a cue outside a disjoint list selection preserves the exact gro
 }) => {
   await page.goto('/tests/frontend/scene-quality/?policy&scroll&navigation=70');
   const dock = page.getByRole('complementary', { name: 'Review panel' });
+  await expect(dock.locator('.apply')).toHaveText('Apply 160 changes');
   const row = (id: number) => page.locator(`[data-cue-id="${id}"]`);
   await row(2).click();
   await row(4).click({ modifiers: ['ControlOrMeta'] });
