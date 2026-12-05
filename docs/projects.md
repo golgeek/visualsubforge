@@ -49,4 +49,6 @@ On reopen, VSF compares the entire video with the SHA-256 digest saved with
 the corrections. Touching the file preserves the corrections. When video
 content differs, you can choose the original file, open without media, or
 confirm the displayed replacement to work without the original corrections.
+If you then save that explicit relink, the project records the replacement
+video’s corrections. Use **Save Project As** to keep the original project too.
 Saving a project offline retains its saved corrections for a later reopen.
