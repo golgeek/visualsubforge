@@ -154,7 +154,7 @@ const media = {
     : new URLSearchParams(location.search).has('pausedRun')
       ? 'paused'
       : 'idle',
-  durationSeconds: 20,
+  durationSeconds: inspectorTrial ? 150 : 20,
   positionSeconds: Number(
     new URLSearchParams(location.search).get('echo') ?? 2,
   ),
@@ -244,6 +244,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return null;
         case 'update_menu':
           menuState = args.state;
+          if (clipboardTrial)
+            host.dataset.cursorPasteEnabled = String(
+              menuState?.enabled.includes('pasteCuesAtCursor'),
+            );
           if (groupTrial) {
             host.dataset.midpointEnabled = String(
               menuState?.enabled.includes('splitInHalf'),
@@ -477,6 +481,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               };
           }
           if (action.kind === 'status' && host.dataset.settled) {
+            media.seeking = false;
             media.positionSeconds = Number(host.dataset.settled);
             host.dataset.observed = host.dataset.settled;
           }

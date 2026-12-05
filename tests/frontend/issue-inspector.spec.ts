@@ -222,9 +222,12 @@ test('playback cue following takes precedence over a delayed repair recheck', as
   await panel
     .getByRole('button', { name: 'Cue 9 · Start near shot change' })
     .click();
-  // Inspection suspends automatic follow. Resume in the gap before cue 2.
-  await page.getByRole('button', { name: 'Jump to playhead' }).click();
+  // Resume follow inside the repairable cue, then move playback during the recheck.
   const host = page.locator('#test');
+  await host.evaluate((el) => (el.dataset.settled = '138.5'));
+  await expect(host).toHaveAttribute('data-observed', '138.5');
+  await page.getByRole('button', { name: 'Jump to playhead' }).click();
+  await expect(page.getByLabel('Subtitle text')).toHaveValue('Cue 9');
   await host.evaluate((el) => {
     el.dataset.holdRecheck = 'true';
   });
