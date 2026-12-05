@@ -304,6 +304,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           currentAttachment = null;
           return true;
         case 'project_save':
+          if (referenceTrial === 'changedMarkerMedia') {
+            if (!args.request!.omitMarkersFor)
+              return {
+                kind: 'markerMediaChanged',
+                identity: project.mediaIdentity,
+              };
+            detachedMarkers = true;
+            document.body.dataset.omittedMarkers = 'true';
+          }
           if (projectSaveError) throw new Error(projectSaveError);
           if (
             referenceTrial &&
@@ -730,6 +739,7 @@ async function run() {
         case 'compareFiles':
           menuAction('compareFiles');
           break;
+        case 'changedMarkerMedia':
         case 'skipSaveOnly':
           menuAction('saveProject');
           await until(() => calls.includes('project_save'));

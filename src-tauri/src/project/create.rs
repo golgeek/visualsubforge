@@ -13,7 +13,20 @@ pub struct CreateRequest {
     workspace: WorkspaceInput,
 }
 
-fn create(app: &tauri::AppHandle, request: CreateRequest) -> Result<Outcome<Attachment>> {
+#[derive(serde::Serialize, specta::Type)]
+#[serde(untagged)]
+pub enum CreateResponse {
+    Publication(Outcome<Attachment>),
+    Decision(CreateDecision),
+}
+
+#[derive(serde::Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CreateDecision {
+    MarkerMediaChanged { identity: MediaIdentity },
+}
+
+fn create(app: &tauri::AppHandle, request: CreateRequest) -> Result<CreateResponse> {
     let targets = Targets::new(
         &request.folder,
         &request.project_name,
@@ -30,25 +43,37 @@ fn create(app: &tauri::AppHandle, request: CreateRequest) -> Result<Outcome<Atta
         request.workspace,
         &targets.project,
         subtitle,
-        |outcome| matches!(outcome, Outcome::Created { .. }),
+        |identity| {
+            Ok(CreateResponse::Decision(
+                CreateDecision::MarkerMediaChanged { identity },
+            ))
+        },
+        |outcome| {
+            matches!(
+                outcome,
+                CreateResponse::Publication(Outcome::Created { .. })
+            )
+        },
         |project| {
             let projects = app.state::<Projects>();
             projects.require_unattached()?;
-            app.state::<crate::document::Documents>().create_project(
-                (request.generation.get(), request.revision.get()),
-                original.as_deref(),
-                &targets,
-                |context, format, translation, review| {
-                    let project = project.with_document(
-                        &targets.project,
-                        context,
-                        format,
-                        translation,
-                        review,
-                    )?;
-                    projects.publish(&targets.project, None, &project, true)
-                },
-            )
+            app.state::<crate::document::Documents>()
+                .create_project(
+                    (request.generation.get(), request.revision.get()),
+                    original.as_deref(),
+                    &targets,
+                    |context, format, translation, review| {
+                        let project = project.with_document(
+                            &targets.project,
+                            context,
+                            format,
+                            translation,
+                            review,
+                        )?;
+                        projects.publish(&targets.project, None, &project, true)
+                    },
+                )
+                .map(CreateResponse::Publication)
         },
     )
 }
@@ -58,9 +83,10 @@ fn create(app: &tauri::AppHandle, request: CreateRequest) -> Result<Outcome<Atta
 pub async fn create_project(
     app: tauri::AppHandle,
     request: CreateRequest,
-) -> Result<Outcome<Attachment>> {
+) -> Result<CreateResponse> {
     tauri::async_runtime::spawn_blocking(move || {
-        create(&app, request).unwrap_or_else(|error| Outcome::NothingWritten { error })
+        create(&app, request)
+            .unwrap_or_else(|error| CreateResponse::Publication(Outcome::NothingWritten { error }))
     })
     .await
     .map_err(|e| format!("Project worker failed: {e}"))

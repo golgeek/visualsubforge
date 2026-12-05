@@ -1,4 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
+
+function invokeWorkspaceAction(host: Locator, action: string) {
+  return host.evaluate((element, detail) => {
+    element.dispatchEvent(
+      new CustomEvent('fixture-native-clipboard', { detail }),
+    );
+  }, action);
+}
 
 // Browser IPC modeling only. Rust tests cover frame lookup, effective cuts,
 // accepted history, the saved files and failed writes.
@@ -216,7 +224,7 @@ for (const action of ['quit', 'closeMedia', 'openMedia'] as const)
       .poll(() => host.getAttribute('data-error-polled'))
       .toBe('true');
     await expect(page.getByText('Unsaved scene changes')).toBeVisible();
-    await host.dispatchEvent('fixture-native-clipboard', { detail: action });
+    await invokeWorkspaceAction(host, action);
     const prompt = page.getByRole('dialog', {
       name: 'Unsaved project changes',
     });
@@ -241,9 +249,7 @@ for (const action of ['quit', 'closeMedia'] as const)
     await page.getByLabel(/^Audio waveform:/).press('Shift+F10');
     await page.getByRole('menuitem', { name: /^Add scene change at/ }).click();
     await expect(page.getByText('Unsaved scene changes')).toBeVisible();
-    await page
-      .locator('#test')
-      .dispatchEvent('fixture-native-clipboard', { detail: action });
+    await invokeWorkspaceAction(page.locator('#test'), action);
     const dialog = page.getByRole('dialog', {
       name: 'Unsaved project changes',
     });
@@ -252,3 +258,27 @@ for (const action of ['quit', 'closeMedia'] as const)
       await expect(dialog).toContainText('subtitle or cue-draft');
     else await expect(dialog).not.toContainText('subtitle or cue-draft');
   });
+
+test('saving other project work after a video replacement requires consent', async ({
+  page,
+}) => {
+  await page.goto(
+    '/tests/frontend/projects/?referenceTrial=changedMarkerMedia',
+  );
+  const prompt = page.getByRole('dialog', { name: 'Video content changed' });
+  await expect(prompt).toContainText('remain unsaved');
+  await expect(page.locator('body')).not.toHaveAttribute(
+    'data-omitted-markers',
+    'true',
+  );
+  await prompt
+    .getByRole('button', { name: 'Save without scene changes' })
+    .click();
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-omitted-markers',
+    'true',
+  );
+  await expect(
+    page.getByText('Unsaved scene changes', { exact: true }),
+  ).toBeVisible();
+});

@@ -517,9 +517,10 @@ export const commands = {
   createProject: (
     request: visualsubforge_project_create_CreateRequest_Deserialize,
   ) =>
-    __TAURI_INVOKE<
-      vsf_application_create_project_Outcome<visualsubforge_project_store_Attachment_Serialize>
-    >('create_project', { request }),
+    __TAURI_INVOKE<visualsubforge_project_create_CreateResponse_Serialize>(
+      'create_project',
+      { request },
+    ),
   projectImportStart: (
     request: visualsubforge_project_import_api_LegacyImportRequest,
   ) => __TAURI_INVOKE<number>('project_import_start', { request }),
@@ -1600,6 +1601,20 @@ export type vsf_application_language_analysis_Coverage = {
   personalized: boolean;
 };
 
+export type visualsubforge_project_create_CreateDecision =
+  | visualsubforge_project_create_CreateDecision_Serialize
+  | visualsubforge_project_create_CreateDecision_Deserialize;
+
+export type visualsubforge_project_create_CreateDecision_Deserialize = {
+  kind: 'markerMediaChanged';
+  identity: visualsubforge_project_MediaIdentity_Deserialize;
+};
+
+export type visualsubforge_project_create_CreateDecision_Serialize = {
+  kind: 'markerMediaChanged';
+  identity: visualsubforge_project_MediaIdentity_Serialize;
+};
+
 export type visualsubforge_project_create_CreateRequest =
   | visualsubforge_project_create_CreateRequest_Serialize
   | visualsubforge_project_create_CreateRequest_Deserialize;
@@ -1621,6 +1636,18 @@ export type visualsubforge_project_create_CreateRequest_Serialize = {
   revision: number;
   workspace: visualsubforge_project_WorkspaceInput_Serialize;
 };
+
+export type visualsubforge_project_create_CreateResponse =
+  | visualsubforge_project_create_CreateResponse_Serialize
+  | visualsubforge_project_create_CreateResponse_Deserialize;
+
+export type visualsubforge_project_create_CreateResponse_Deserialize =
+  | vsf_application_create_project_Outcome<visualsubforge_project_store_Attachment_Deserialize>
+  | visualsubforge_project_create_CreateDecision_Deserialize;
+
+export type visualsubforge_project_create_CreateResponse_Serialize =
+  | vsf_application_create_project_Outcome<visualsubforge_project_store_Attachment_Serialize>
+  | visualsubforge_project_create_CreateDecision_Serialize;
 
 export type visualsubforge_cue_fixes_CueFixesView =
   | visualsubforge_cue_fixes_CueFixesView_Serialize
@@ -3667,25 +3694,33 @@ export type visualsubforge_project_SaveOutcome =
 
 export type visualsubforge_project_SaveOutcome_Deserialize =
   | ({
+      kind: 'markerMediaChanged';
+      identity: visualsubforge_project_MediaIdentity_Deserialize;
+    } & { attachment?: never; from?: never; to?: never })
+  | ({
       kind: 'saved';
       attachment: visualsubforge_project_store_Attachment_Deserialize;
-    } & { from?: never; to?: never })
+    } & { from?: never; identity?: never; to?: never })
   | ({
       kind: 'subtitleReferenceChanged';
       from: string | null;
       to: string | null;
-    } & { attachment?: never });
+    } & { attachment?: never; identity?: never });
 
 export type visualsubforge_project_SaveOutcome_Serialize =
   | ({
+      kind: 'markerMediaChanged';
+      identity: visualsubforge_project_MediaIdentity_Serialize;
+    } & { attachment?: never; from?: never; to?: never })
+  | ({
       kind: 'saved';
       attachment: visualsubforge_project_store_Attachment_Serialize;
-    } & { from?: never; to?: never })
+    } & { from?: never; identity?: never; to?: never })
   | ({
       kind: 'subtitleReferenceChanged';
       from: string | null;
       to: string | null;
-    } & { attachment?: never });
+    } & { attachment?: never; identity?: never });
 
 export type visualsubforge_project_SaveRequest =
   | visualsubforge_project_SaveRequest_Serialize
@@ -4625,6 +4660,7 @@ export type visualsubforge_project_WorkspaceInput =
   | visualsubforge_project_WorkspaceInput_Deserialize;
 
 export type visualsubforge_project_WorkspaceInput_Deserialize = {
+  omitMarkersFor?: visualsubforge_project_MediaIdentity_Deserialize | null;
   mediaPath: string | null;
   subtitlePath: string | null;
   session: number;
@@ -4633,6 +4669,7 @@ export type visualsubforge_project_WorkspaceInput_Deserialize = {
 };
 
 export type visualsubforge_project_WorkspaceInput_Serialize = {
+  omitMarkersFor: visualsubforge_project_MediaIdentity_Serialize | null;
   mediaPath: string | null;
   subtitlePath: string | null;
   session: number;

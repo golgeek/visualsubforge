@@ -12,6 +12,7 @@ import {
   restoreScenes,
   finishExit,
   type ProjectAttachment,
+  type SaveProjectRequest,
   type MarkerStatus,
   type DocumentSnapshot,
   type ProjectOptions,
@@ -46,6 +47,7 @@ export type ReferencePrompt = {
   to: string | null;
   action: Replacement | 'save' | 'quit';
   canKeep: boolean;
+  omitMarkers?: boolean;
   differentMedia?: string | null;
 };
 export type ReferenceChoice = 'keep' | 'detach' | 'quit' | 'cancel';
@@ -505,9 +507,10 @@ export class ProjectWorkflow {
     const session = this.media.status.session;
     if (!this.media.status.loaded && !opening.loaded) return false;
     let partial: { path: string; revision: number } | null = null;
-    return this.workspace.createProject({
+    let omitted = false;
+    const created = await this.workspace.createProject({
       ...projectDefaults(opening, this.workspace.read().mediaPath),
-      submit: async (names) => {
+      submit: async (names, omitMarkersFor) => {
         this.check(operation, session);
         if (opening.generation !== this.document.snapshot.generation)
           throw new Error(
@@ -532,10 +535,13 @@ export class ProjectWorkflow {
           revision: version.revision,
           workspace: {
             ...this.workspaceInput(session),
+            omitMarkersFor: omitMarkersFor ?? null,
             subtitlePath: partial?.path ?? opening.path,
           },
         });
         this.check(operation, session);
+        if (outcome.kind === 'markerMediaChanged') return outcome;
+        omitted = !!omitMarkersFor && outcome.kind === 'created';
         if (outcome.kind !== 'nothingWritten') {
           if (outcome.kind === 'created') this.attachment = outcome.attachment;
           else
@@ -545,7 +551,8 @@ export class ProjectWorkflow {
             };
           try {
             await this.document.command({ kind: 'status' });
-            await this.workspace.refreshMarkers?.();
+            const markers = await this.workspace.refreshMarkers?.();
+            if (markers && !markers.dirty) omitted = false;
           } catch (error) {
             this.check(operation, session);
             // Publication is known even if the follow-up status read fails.
@@ -559,11 +566,16 @@ export class ProjectWorkflow {
           }
           this.check(operation, session);
           if (outcome.kind === 'created')
-            this.workspace.notify('Project created');
+            this.workspace.notify(
+              omitted
+                ? 'Project created without scene changes. The current scene changes remain unsaved.'
+                : 'Project created',
+            );
         }
         return outcome;
       },
     });
+    return created && !omitted;
   }
   private async saveAt(
     operation: number,
@@ -598,42 +610,56 @@ export class ProjectWorkflow {
         : this.path;
     this.check(operation, session);
     if (!path) return false;
-    const request = {
+    const request: SaveProjectRequest = {
       ...this.workspaceInput(session),
       path,
       token: this.token,
     };
     let outcome = await this.client.saveProject(request);
     this.check(operation, session);
-    if (outcome.kind === 'subtitleReferenceChanged') {
-      if (purpose === 'discard') return true;
-      const answer = await this.workspace.confirmReference({
-        project: path,
-        from: outcome.from,
-        to: outcome.to,
-        action: purpose,
-        canKeep: true,
-      });
-      this.check(operation, session);
-      if (purpose === 'quit' && answer === 'quit') {
-        onQuitWithoutSaving?.();
-        return true;
+    while (outcome.kind !== 'saved') {
+      if (outcome.kind === 'markerMediaChanged') {
+        const answer = await this.workspace.confirmReference({
+          project: path,
+          action: 'save',
+          from: null,
+          to: null,
+          canKeep: true,
+          omitMarkers: true,
+        });
+        this.check(operation, session);
+        if (answer !== 'keep') return false;
+        request.omitMarkersFor = outcome.identity;
+      } else {
+        if (purpose === 'discard') return true;
+        const answer = await this.workspace.confirmReference({
+          project: path,
+          from: outcome.from,
+          to: outcome.to,
+          action: purpose,
+          canKeep: true,
+        });
+        this.check(operation, session);
+        if (purpose === 'quit' && answer === 'quit') {
+          onQuitWithoutSaving?.();
+          return true;
+        }
+        if (answer !== 'keep') return false;
+        request.updateSubtitleReference = true;
       }
-      if (answer !== 'keep') return false;
-      outcome = await this.client.saveProject({
-        ...request,
-        updateSubtitleReference: true,
-      });
+      outcome = await this.client.saveProject(request);
       this.check(operation, session);
-      if (outcome.kind !== 'saved')
-        throw new Error(
-          'Project subtitle reference changed during confirmation',
-        );
     }
     this.attachment = outcome.attachment;
-    await this.workspace.refreshMarkers?.();
+    const markers = await this.workspace.refreshMarkers?.();
     if (!(await this.document.command({ kind: 'status' }))) return false;
     this.check(operation, session);
+    if (request.omitMarkersFor && markers?.dirty !== false) {
+      this.workspace.notify(
+        'Project saved without scene changes. The current scene changes remain unsaved.',
+      );
+      return false; // Keep the workspace open after a partial save.
+    }
     this.workspace.notify('Project saved');
     return true;
   }

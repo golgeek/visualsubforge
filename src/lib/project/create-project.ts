@@ -1,4 +1,8 @@
-import type { CreateProjectOutcome, DocumentSnapshot } from '../client';
+import type {
+  CreateProjectOutcome,
+  DocumentSnapshot,
+  SaveProjectRequest,
+} from '../client';
 
 export interface ProjectNames {
   projectName: string;
@@ -9,7 +13,10 @@ export interface ProjectNames {
 export interface CreateProjectPrompt extends ProjectNames {
   reference: string | null;
   suffix: string;
-  submit: (names: ProjectNames) => Promise<CreateProjectOutcome>;
+  submit: (
+    names: ProjectNames,
+    omitMarkersFor?: SaveProjectRequest['omitMarkersFor'],
+  ) => Promise<CreateProjectOutcome>;
 }
 
 export function projectDefaults(doc: DocumentSnapshot, mediaPath: string) {

@@ -62,3 +62,26 @@ test('ASS creation keeps an edited companion name, reports partial publication a
   expect(payload.companionName).toBeNull();
   expect(payload.workspace.subtitlePath).toBe('/destination/Speaker.fr.ass');
 });
+
+test('creating without scene changes requires a second explicit submission', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/start-screen/?preview&createProject=srt');
+  await page.getByRole('button', { name: 'New subtitles' }).click();
+  const host = page.locator('#test');
+  await expect(page.getByLabel('Subtitle text', { exact: true })).toBeVisible();
+  await host.dispatchEvent('fixture-save-project');
+  const dialog = page.getByRole('dialog', { name: 'Create Project' });
+  await dialog.getByLabel('Project name').fill('Changed');
+  await dialog.getByRole('button', { name: 'Create Project' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('unsaved');
+  await expect(host).not.toHaveAttribute('data-create-writes', /./);
+  await dialog
+    .getByRole('button', { name: 'Create without scene changes' })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  expect(
+    JSON.parse((await host.getAttribute('data-create-request'))!).workspace
+      .omitMarkersFor,
+  ).toEqual({ size: 10, modified: 'replacement', sampleHash: 'sample' });
+});

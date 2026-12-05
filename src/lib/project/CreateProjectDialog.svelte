@@ -1,7 +1,7 @@
 <script lang="ts">
   import { hasProjectExtension } from '../start/file-kinds';
   import { onMount, untrack } from 'svelte';
-  import { chooseFile } from '../client';
+  import { chooseFile, type SaveProjectRequest } from '../client';
   import type { CreateProjectPrompt } from './create-project';
   let {
     prompt,
@@ -33,19 +33,29 @@
       busy = false;
     }
   }
+  let omitMarkersFor = $state<SaveProjectRequest['omitMarkersFor']>();
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     busy = true;
     error = '';
     try {
-      const result = await prompt.submit({
-        projectName: hasProjectExtension(projectName)
-          ? projectName
-          : projectName + '.vsfproject',
-        folder,
-        companionName: saved ? null : companion,
-      });
+      const result = await prompt.submit(
+        {
+          projectName: hasProjectExtension(projectName)
+            ? projectName
+            : projectName + '.vsfproject',
+          folder,
+          companionName: saved ? null : companion,
+        },
+        omitMarkersFor,
+      );
+      if (result.kind === 'markerMediaChanged') {
+        omitMarkersFor = result.identity;
+        error =
+          'Video content changed. Creating this project without its scene changes leaves those corrections unsaved in this workspace.';
+        return;
+      }
       if (result.kind === 'created') {
         onclose(true);
         return;
@@ -115,7 +125,11 @@
           >{saved ? 'Close' : 'Cancel'}</button
         >
         <button type="submit" data-variant="primary"
-          >{saved ? 'Retry project' : 'Create Project'}</button
+          >{omitMarkersFor
+            ? 'Create without scene changes'
+            : saved
+              ? 'Retry project'
+              : 'Create Project'}</button
         >
       </div>
     </fieldset>

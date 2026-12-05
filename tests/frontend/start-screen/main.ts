@@ -161,6 +161,18 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'create_project': {
           const req = args.request!;
+          if (
+            req.projectName === 'Changed.vsfproject' &&
+            !req.workspace.omitMarkersFor
+          )
+            return {
+              kind: 'markerMediaChanged',
+              identity: {
+                size: 10,
+                modified: 'replacement',
+                sampleHash: 'sample',
+              },
+            };
           host.dataset.createWrites = String(
             Number(host.dataset.createWrites ?? 0) + 1,
           );

@@ -731,6 +731,9 @@ pub async fn project_subtitle_reference(
 #[derive(Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SaveOutcome {
+    MarkerMediaChanged {
+        identity: MediaIdentity,
+    },
     Saved {
         attachment: Attachment,
     },
@@ -754,6 +757,8 @@ pub struct SaveRequest {
 #[derive(Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceInput {
+    #[serde(default)]
+    omit_markers_for: Option<MediaIdentity>,
     media_path: Option<String>,
     subtitle_path: Option<String>,
     #[serde(with = "crate::ipc_number")]
@@ -790,6 +795,7 @@ fn save(app: &tauri::AppHandle, request: SaveRequest) -> Result<SaveOutcome> {
         request.workspace,
         &destination,
         subtitle.as_deref(),
+        |identity| Ok(SaveOutcome::MarkerMediaChanged { identity }),
         |outcome| matches!(outcome, SaveOutcome::Saved { .. }),
         |project| {
             app.state::<Projects>().save_document(
@@ -808,6 +814,7 @@ fn with_workspace<T>(
     request: WorkspaceInput,
     destination: &Path,
     subtitle: Option<&Path>,
+    media_changed: impl FnOnce(MediaIdentity) -> Result<T>,
     was_published: impl FnOnce(&T) -> bool,
     publish: impl FnOnce(Project) -> Result<T>,
 ) -> Result<T> {
@@ -825,12 +832,16 @@ fn with_workspace<T>(
         manual_markers,
         checkpoint,
         identity_changed,
-    } = markers::capture_for_save(
+    } = match markers::capture_for_save(
         &scene_owner,
         &app.state::<crate::media::Media>(),
         request.session,
         identity.as_ref(),
-    )?;
+        request.omit_markers_for.as_ref(),
+    )? {
+        markers::CaptureDecision::Ready(capture) => capture,
+        markers::CaptureDecision::MediaChanged(identity) => return media_changed(identity),
+    };
     // A verified touch preserves manual contributions even during an open
     // session. The independent automatic cache still follows its strict policy.
     let scenes = identity

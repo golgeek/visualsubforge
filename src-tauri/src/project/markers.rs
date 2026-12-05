@@ -81,14 +81,20 @@ pub(super) struct SaveCapture {
     pub(super) identity_changed: bool,
 }
 
+pub(super) enum CaptureDecision {
+    Ready(SaveCapture),
+    MediaChanged(MediaIdentity),
+}
+
 pub(super) fn capture_for_save(
     scenes: &crate::scenes::Scenes,
     player: &crate::media::Media,
     session: u64,
     current: Option<&MediaIdentity>,
-) -> Result<SaveCapture> {
+    confirmed: Option<&MediaIdentity>,
+) -> Result<CaptureDecision> {
     let Some(stream) = scenes.marker_source(session)? else {
-        return Ok(SaveCapture::default());
+        return Ok(CaptureDecision::Ready(SaveCapture::default()));
     };
     if player.selected_marker_track(session)? != stream {
         return Err("Media track changed before saving manual scene changes".into());
@@ -96,27 +102,48 @@ pub(super) fn capture_for_save(
     let (path, opened) = player.scene_source(session)?;
     let (sets, digest) = scenes.marker_sets(session, stream)?;
     let current = current.ok_or("Marker media is no longer open")?;
-    let identity_changed = &opened != current;
-    if !sets.is_empty() || (identity_changed && digest.is_some()) {
-        let expected = digest
-            .as_deref()
-            .ok_or("Missing identity for manual scene changes")?;
-        if marker_media_digest(&path, current)? != expected {
-            return Err("Video content changed since editing scene changes; restore the original file before saving".into());
+    capture_bound_sets(stream, sets, digest, &opened, current, confirmed, || {
+        marker_media_digest(&path, current)
+    })
+}
+
+fn capture_bound_sets(
+    stream: MarkerTrack,
+    sets: MarkerSets,
+    digest: Option<String>,
+    opened: &MediaIdentity,
+    current: &MediaIdentity,
+    confirmed: Option<&MediaIdentity>,
+    hash: impl FnOnce() -> Result<String>,
+) -> Result<CaptureDecision> {
+    let identity_changed = opened != current;
+    let manual_markers = if sets.is_empty() {
+        None
+    } else {
+        let sha256 = digest.ok_or("Missing identity for manual scene changes")?;
+        if identity_changed && hash()? != sha256 {
+            if confirmed != Some(current) {
+                return Ok(CaptureDecision::MediaChanged(current.clone()));
+            }
+            // Publication advances only the saved baseline. Live corrections
+            // remain available for the original source and dirty until discarded.
+            return Ok(CaptureDecision::Ready(SaveCapture {
+                manual_markers: None,
+                checkpoint: Some((stream, MarkerSets::default())),
+                identity_changed,
+            }));
         }
-    }
-    let manual_markers = digest
-        .filter(|_| !sets.is_empty())
-        .map(|sha256| ManualMarkers {
+        Some(ManualMarkers {
             video_stream: stream,
             sha256,
             sets: sets.clone(),
-        });
-    Ok(SaveCapture {
+        })
+    };
+    Ok(CaptureDecision::Ready(SaveCapture {
         manual_markers,
         checkpoint: Some((stream, sets)),
         identity_changed,
-    })
+    }))
 }
 
 /// All writes use the captured sets as the checkpoint. An error, a deferred
@@ -144,6 +171,55 @@ mod tests {
         fs::FileTimes,
         io::{Seek, SeekFrom, Write},
     };
+
+    #[test]
+    fn marker_save_only_hashes_changed_identity_and_requires_consent_for_replacement() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = super::super::tests::fixture(dir.path());
+        let source = dir.path().join("clip.mkv");
+        let marker = correction(&project, &source);
+        let opened = project.media_identity.as_ref().unwrap();
+        let path = dir.path().join("initial.vsfproject");
+        let mut saved = project.clone();
+        saved.manual_markers = Some(marker.clone());
+        saved.version = saved.version_for_save();
+        super::super::write(&path, &saved).unwrap();
+        let before = fs::read(&path).unwrap();
+        let decide =
+            |current: &MediaIdentity, confirmed: Option<&MediaIdentity>, calls: &mut usize| {
+                capture_bound_sets(
+                    marker.video_stream,
+                    marker.sets.clone(),
+                    Some(marker.sha256.clone()),
+                    opened,
+                    current,
+                    confirmed,
+                    || {
+                        *calls += 1;
+                        marker_media_digest(&source, current)
+                    },
+                )
+                .unwrap()
+            };
+        let mut calls = 0;
+        assert!(matches!(
+            decide(opened, None, &mut calls),
+            CaptureDecision::Ready(_)
+        ));
+        assert_eq!(calls, 0);
+        fs::write(&source, b"different media").unwrap();
+        let changed = identify(&source).unwrap();
+        assert!(
+            matches!(decide(&changed, None, &mut calls), CaptureDecision::MediaChanged(id) if id == changed)
+        );
+        assert_eq!(calls, 1);
+        assert_eq!(fs::read(path).unwrap(), before);
+        let CaptureDecision::Ready(capture) = decide(&changed, Some(&changed), &mut calls) else {
+            panic!("confirmed omission")
+        };
+        assert!(capture.manual_markers.is_none());
+        assert!(capture.checkpoint.unwrap().1.is_empty());
+    }
 
     fn correction(project: &Project, path: &Path) -> ManualMarkers {
         ManualMarkers {
