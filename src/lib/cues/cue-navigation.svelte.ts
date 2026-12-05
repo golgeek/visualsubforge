@@ -134,7 +134,8 @@ export class CueNavigation {
       !this.subtitles.snapshot.cues.some((c) => c.id === id)
     )
       return false;
-    const snapshot = this.subtitles.snapshot;
+    const initialSnapshot = this.subtitles.snapshot;
+    const applyingDraft = this.subtitles.dirty;
     const filter = this.tableView.filterKey;
     const visible = this.tableView.indexOf(id) >= 0;
     const session = this.media.status.session;
@@ -157,9 +158,16 @@ export class CueNavigation {
         !this.subtitles.snapshot.cues.some((c) => c.id === id)
       )
         return;
+      const snapshot = this.subtitles.snapshot;
+      // Applying this navigation's own draft can advance the same document.
+      if (
+        presentation === 'inspect' &&
+        snapshot !== initialSnapshot &&
+        (!applyingDraft || snapshot.generation !== initialSnapshot.generation)
+      )
+        return;
       if (id !== this.subtitles.selected) this.effects.userSelectedCue?.();
       if (presentation === 'inspect') {
-        if (this.subtitles.snapshot !== snapshot) return;
         this.subtitles.inspectCue(id);
         this.timeline.frameCue(
           this.subtitles.cue!,

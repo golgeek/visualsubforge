@@ -25,9 +25,9 @@ Double-click a cue body to mark its interval, reveal the row and focus its text 
 Dragging marks a free interval. Shift adjusts the nearer endpoint. On a cue-bound range, dragging the endpoint retimes that cue through one Undo operation. Free ranges shorter than 40 ms clear on release. An equal-sized free range keeps its own identity even when both endpoints coincide with a cue.
 
 Following a finding or timing proposal commits the current draft before showing
-the target cue in the editor, cue list and waveform. Playback and any disjoint
-list selection stay in place. A rejected edit keeps the original cue, draft,
-focus and inline reason. Statistics links keep their playback navigation.
+the target cue in the editor, cue list and waveform. The edit cursor, range, playback and any
+disjoint list selection stay in place. A rejected edit keeps the original cue, draft,
+focus and inline reason. Statistics links activate and frame the cue, bind its interval and preview its start when stopped.
 
 During playback, list follow reveals the active cue and retains a disjoint batch selection. A focused or dirty editor keeps its fields and keyboard focus. A clean, unfocused editor clears in a gap. The waveform pages when the playing position leaves the view. Holding the pointer freezes paging.
 
