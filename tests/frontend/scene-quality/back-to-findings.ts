@@ -14,6 +14,7 @@ export function backToFindings(
 ): QualityView {
   const { request } = args as { request: QualityRequest };
   const findings = doc.cues.flatMap((cue, index) => {
+    if (cue.startMs !== index * 2000) return [];
     const row = {
       ...qualityView.findings[0]!,
       cueId: String(cue.id),
@@ -34,7 +35,7 @@ export function backToFindings(
     ...emptyQuality(args),
     findingsCount: findings.length,
     timingFindingsCount: findings.length,
-    affectedCues: doc.cues.length,
+    affectedCues: new Set(findings.map((f) => f.cueId)).size,
     filteredCount: filtered.length,
     filteredCues: new Set(filtered.map((f) => f.cueId)).size,
     issueIndex: fixtureIssueIndex(args, findings),

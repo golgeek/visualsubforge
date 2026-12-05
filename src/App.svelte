@@ -662,7 +662,7 @@
           view.reviewTab === 'issues' &&
           !view.reviewingFixes
         )
-          quality.followAfterRepair(subtitles.snapshot);
+          quality.followAfterRepair(subtitles.snapshot, subtitles.selected);
       }
     });
   }
@@ -1368,8 +1368,13 @@
                   'Timings accepted. Undo restores the whole change.';
                 quality.restart();
                 if (view.reviewingFixes) {
+                  const origin =
+                    view.fixScope !== 'current' &&
+                    view.returnCue?.generation === subtitles.snapshot.generation
+                      ? view.returnCue.id
+                      : subtitles.selected;
                   view.openReview('issues');
-                  quality.followAfterRepair(subtitles.snapshot);
+                  quality.followAfterRepair(subtitles.snapshot, origin);
                 }
               }}
               onclose={() => view.closeProblems()}

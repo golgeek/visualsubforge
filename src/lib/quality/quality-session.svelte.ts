@@ -5,6 +5,7 @@ import {
   readQuality,
   cancelQuality,
   type Cue,
+  type DocumentSnapshot,
   type QualityRequest,
   type QualityView,
   type QualityDraft,
@@ -83,16 +84,24 @@ export class QualitySession {
   followRequest = $state.raw<{
     generation: number;
     revision: number;
+    cueIndex: number;
+    firstPage: number;
+    lastPage: number | null;
+    takeFirst: boolean;
     rule: QualityRequest['rule'];
     severity: QualityRequest['severity'];
   } | null>(null);
-  followAfterRepair({
-    generation,
-    revision,
-  }: Pick<QualityInput, 'generation' | 'revision'>) {
+  followAfterRepair(document: DocumentSnapshot, cueId: number | null) {
     this.followRequest = {
-      generation,
-      revision,
+      generation: document.generation,
+      revision: document.revision,
+      cueIndex: Math.max(
+        0,
+        document.cues.findIndex((cue) => cue.id === cueId),
+      ),
+      firstPage: 0,
+      lastPage: null,
+      takeFirst: false,
       rule: this.rule,
       severity: this.severity,
     };

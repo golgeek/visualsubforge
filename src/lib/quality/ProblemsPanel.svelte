@@ -118,27 +118,57 @@
       (view.offset !== session.offset && session.offset < view.filteredCount)
     )
       return;
-    const anchor =
-      followed?.generation === request.generation ? followed : null;
-    const retained = findingRows.findIndex((row) => row.key === anchor?.key);
-    const next =
-      retained >= 0
-        ? findingRows[retained + 1]
-        : findingRows.find(
-            (row) => row.finding.cueIndex >= (anchor?.cueIndex ?? 0),
-          );
-    if (!next && view.offset + findingRows.length < view.filteredCount) {
-      followed = null;
-      session.offset = view.offset + findingRows.length;
-      return;
-    }
-    if (!next && view.offset > 0) {
-      followed = null;
-      session.offset = 0;
-      return;
+    const page = Math.floor(view.offset / 100);
+    const finalPage = Math.max(0, Math.ceil(view.filteredCount / 100) - 1);
+    const retained =
+      followed?.generation === request.generation &&
+      followed.cueIndex === request.cueIndex
+        ? findingRows.findIndex((row) => row.key === followed?.key)
+        : -1;
+    let target;
+    if (request.takeFirst) target = findingRows[0];
+    else if (retained >= 0) {
+      target = findingRows[retained + 1];
+      if (!target) {
+        // Continue the exact inspected finding's order across the page edge.
+        const nextPage = page < finalPage ? page + 1 : 0;
+        if (nextPage !== page) {
+          session.followRequest = { ...request, takeFirst: true };
+          session.offset = nextPage * 100;
+          return;
+        }
+        target = findingRows[0];
+      }
+    } else {
+      // The checker publishes findings in file order. Find the first page
+      // whose last cue reaches the origin, including when the old finding
+      // disappeared or the review was opened directly from a later cue.
+      target = findingRows.find(
+        (row) => row.finding.cueIndex >= request.cueIndex,
+      );
+      let first = request.firstPage;
+      let last = Math.min(request.lastPage ?? finalPage, finalPage);
+      if (!target && page < last) first = page + 1;
+      else if (target === findingRows[0] && page > first) last = page;
+      else first = last = page;
+      const nextPage = Math.floor((first + last) / 2);
+      if (nextPage !== page) {
+        session.followRequest = {
+          ...request,
+          firstPage: first,
+          lastPage: last,
+        };
+        session.offset = nextPage * 100;
+        return;
+      }
+      if (!target && page > 0) {
+        session.followRequest = { ...request, takeFirst: true };
+        session.offset = 0;
+        return;
+      }
+      target ??= findingRows[0];
     }
     session.followRequest = null;
-    const target = next ?? findingRows[0];
     if (!target) return;
     const button = findings.querySelector<HTMLButtonElement>(
       `button[data-nav-key="${CSS.escape('issue-' + target.key)}"]`,

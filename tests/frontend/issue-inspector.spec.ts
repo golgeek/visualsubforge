@@ -106,3 +106,35 @@ test('an editor draft and its focus survive a late post-fix diagnostic reply', a
   await expect(editor).toBeFocused();
   await expect(editor).toHaveValue('Continue editing cue nine');
 });
+
+for (const [origin, next, pageRange] of [
+  [135, 136, '101–159 of 159'],
+  [160, 1, '1–100 of 160'],
+] as const) {
+  test(`current-cue Apply from cue ${origin} finds cue ${next} across issue pages`, async ({
+    page,
+  }) => {
+    await page.goto(
+      '/tests/frontend/scene-quality/?policy&scroll&navigation=0&issueBack',
+    );
+    const dock = page.getByRole('complementary', { name: 'Review panel' });
+    await dock
+      .getByRole('navigation', { name: 'Timing proposal pages' })
+      .getByRole('button', { name: 'Next' })
+      .click();
+    await dock
+      .getByRole('button', { name: 'Go to cue ' + origin, exact: true })
+      .click();
+    await expect(page.getByLabel('Subtitle text')).toHaveValue('Cue ' + origin);
+    await dock.getByLabel('Review scope').selectOption('current');
+    await dock
+      .getByRole('button', { name: 'Apply 1 change', exact: true })
+      .click();
+    const panel = dock.getByLabel('Subtitle issues');
+    await expect(
+      panel.getByRole('button', { name: new RegExp('^Cue ' + next + ' ·') }),
+    ).toBeFocused();
+    await expect(panel.getByText(pageRange)).toBeAttached();
+    await expect(page.getByLabel('Subtitle text')).toHaveValue('Cue ' + next);
+  });
+}
