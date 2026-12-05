@@ -16,35 +16,20 @@ reason. Retry never blindly replays an unknown outcome: it first refreshes Rust'
 state, then asks you to review before another mutation. If the target was removed
 or replaced, retained text remains available to copy without attaching to a new cue.
 
-Right-clicking the waveform (or Control-clicking on macOS) seeks on press,
-including during playback, and keeps the selected range. Choose **Split at
-Cursor** to split the cue at the right-click point, even when another cue is
-selected. Opening the menu from the keyboard targets the cue and range at the
-playhead without moving it. **Split at Cursor** then uses the paused, settled
-playhead. The split point rounds to the format’s time step and must fall
-strictly inside the cue. The menu opens when an action applies and explains
-when a split is unavailable. The new second half is selected, and one Undo
-restores the original cue.
+## Waveform and list interaction
 
-On the waveform, a hand marks a cue that a click will select along with its exact
-range. Its timing edges show a horizontal resize cursor. A crosshair inside that
-selected range means a click seeks to the pointer and clears the range and any
-loop. Playback continues past the cue end if playing, or stays paused. The
-cue stays selected. Clicking it again selects its range. Dragging inside a cue
-selects a range.
+Click the waveform to place the edit cursor and clear the marked range. Snap can align the point to a cue edge or cut. Hold Alt/Option for an unsnapped point. A stopped click previews the containing frame on the bundled player. A click during playback or a paused run preserves the run and its resume position.
+
+Double-click a cue body to mark its interval, reveal the row and focus its text at the current zoom. A single list click loads the row for editing. A list double-click also frames its interval using the saved zoom setting. A right-click or macOS Control-click captures the pointer millisecond and preserves the range for the menu. A keyboard waveform menu captures the edit cursor. **Split at Cursor** rounds that captured time to the subtitle format’s grid. **Split at Playhead** rounds the settled playback position.
+
+Dragging marks a free interval. Shift adjusts the nearer endpoint. On a cue-bound range, dragging the endpoint retimes that cue through one Undo operation. Free ranges shorter than 40 ms clear on release. An equal-sized free range keeps its own identity even when both endpoints coincide with a cue.
 
 Following a cue link from Issues, Timing or Statistics commits the current draft
 before selecting and revealing the target, just like selecting a cue in the list.
 The dock stays on the same tab. If the commit is rejected, the editor stays on
 the original cue with the draft, its outline and the rejection reason.
 
-After a paused seek, cue following and **Split at Playhead** wait for the
-displayed frame to settle. A click that clears a range can land on the frame
-already displayed. VSF can confirm that frame when the player returns from
-seeking to idle. If status checks miss that transition, VSF accepts the repeated
-time after 400 ms of idle status. You can then use **Split at Playhead** or open
-the waveform menu from the keyboard and choose **Split at Cursor**. Starting
-playback or turning Follow back on also resumes cue following.
+During playback, list follow reveals the active cue and retains a disjoint batch selection. A focused or dirty editor keeps its fields and keyboard focus. A clean, unfocused editor clears in a gap. The waveform pages when the playing position leaves the view. Holding the pointer freezes paging.
 
 Consecutive text-only commits to the same cue in one focus session coalesce into
 one Rust Undo step, with a five-second maximum idle interval between commits.
@@ -98,18 +83,9 @@ another modal retires the plan. Native video, variable-rate timing and physical
 platform input require separate desktop validation; browser fixtures model IPC.
 
 Waveform cue edges within six pixels can start a timing drag even when the cue
-is not selected, after more than three pixels of pointer movement. A plain click
-keeps cue selection and seek behavior. Pending fields commit before selecting that cue; the captured
-pointer is checked again before starting. Edges use the existing snap, preview,
-Escape-cancel and single-Undo timing operation. A drag outside the edge tolerance
-continues to select a range. When you drag or arrow-nudge a selected boundary
-past the visible window, its handle stays at the edge until you finish the edit.
+is not selected, after more than three pixels of pointer movement. Pending fields commit before the drag changes editor target. Escape and pointer capture loss cancel the preview. The accepted retime uses the document’s format grid and one Undo step. When a keyboard boundary edit moves outside the visible window, its handle stays at the edge until release.
 
-Play runs from the selection start to its end once. A second Play replays the
-range. Pausing inside it lets you resume. Selecting another cue during one-shot
-playback moves playback to that cue. Clicking empty waveform space clears the
-range and seeks. Escape on the focused waveform clears the range at the current
-cursor. Use **Loop range** to repeat a selected interval.
+Play and Loop start at the marked interval or at the edit cursor through EOF. Pause/Resume keeps the run. Stop ends it and preserves the edit cursor for replay. **Play Selection Start** and **Play Selection End** audition the first or last 500 ms, clipped to the selection. A replacement range retargets a selection-based run. An in-range position continues. Outside the replacement interval a one-shot stops and a loop jumps to its new start, preserving pause. Clearing a range leaves the existing run intact. Cursor-to-EOF playback ignores later selections.
 
 ## Cue list context menu
 
@@ -159,7 +135,7 @@ In an SRT document, select one or more rows and choose **Copy Cues** to put numb
 
 In an ASS or SSA document, **Copy Cues** copies the selected dialogue as numbered fansub SRT. Overrides, drawings, karaoke and inline escapes follow Export As. The notice gives the retained cue count and span, the omitted script and event fields, and the count of selected empty events. Hover over a shortened footer notice to read it in full. WebVTT copy is unavailable. Paste requires an SRT destination.
 
-**Paste Cues at Cursor** shifts the group together so the first cue in clipboard order starts at the anchor. A pointer-opened waveform menu uses the point you clicked. A keyboard-opened waveform menu, the cue list, the Cue menu, command discovery and an assigned shortcut use the paused, settled playhead. After a paused seek, cursor commands use the displayed frame once it settles. If the player keeps reporting the same position without seeking, the commands use that position after 400 ms. Turning Follow back on can select the displayed cue while a cursor command is still waiting. Set Start, Set End and the editor’s **Start here** and **End here** buttons use the same position. A shift outside the supported time range is refused.
+**Paste Cues at Cursor** shifts the group together so the first cue in clipboard order starts at the anchor. A pointer-opened waveform menu uses the point you clicked. Keyboard, cue-list, menu and shortcut invocation use the edit cursor. The invocation captures the anchor before pending text settles. Set Start/End at Playhead and the editor’s **Start here** and **End here** buttons use the settled native play position. A shift outside the supported time range is refused.
 
 Paste also accepts an ASS/SSA script, an Events fragment with named Format columns, or bare Aegisub Dialogue lines. A fragment Format needs Start, End and a final Text column. Bare records use the standard ten fields, including integer margins; commas after the ninth belong to the caption. Both paste modes use the same fansub mapping as Copy Cues. Cursor placement anchors on the first retained dialogue after skipping Comment and empty events. Errors identify the source line and reject the entire paste.
 
@@ -167,4 +143,4 @@ Use a blank line between cues in pasted SRT text. A complete SRT timing line ins
 
 Whole-cue clipboard actions are available on macOS, Windows and Linux. On Linux, use a Wayland compositor with data-control support or an accessible X11 clipboard (XWayland also works). Without either, the clipboard operation fails and the document keeps its current state. After VSF quits on Linux, copied text survives only if another clipboard owner or manager takes it over.
 
-VSF exchanges plain SRT text in both directions with VisualSubSync 1.0.2016.1204 on Windows. Both applications anchor cursor paste on the first cue in clipboard order. VisualSubSync trims trailing whitespace from the text it copies. In VSF, a waveform right-click seeks and keeps the selection range. **Paste Cues at Cursor** has no default shortcut.
+VSF exchanges plain SRT text in both directions with VisualSubSync 1.0.2016.1204 on Windows. Both applications anchor cursor paste on the first cue in clipboard order. VisualSubSync trims trailing whitespace from the text it copies. In VSF a waveform right-click captures its own time and keeps the selection range. **Paste Cues at Cursor** has no default shortcut.

@@ -1,0 +1,106 @@
+--- a/player/core.h
++++ b/player/core.h
+@@ -79,6 +79,7 @@
+     MPSEEK_KEYFRAME,
+     MPSEEK_EXACT,
+     MPSEEK_VERY_EXACT,
++    MPSEEK_CONTAINING, // paused VSF point preview
+ };
+
+ enum seek_flags {
+--- a/player/playloop.c
++++ b/player/playloop.c
+@@ -303,7 +303,7 @@
+         seek.type = MPSEEK_ABSOLUTE;
+     }
+
+-    bool hr_seek_very_exact = seek.exact == MPSEEK_VERY_EXACT;
++    bool hr_seek_very_exact = seek.exact >= MPSEEK_VERY_EXACT;
+     double current_time = get_playback_time(mpctx);
+     if (current_time == MP_NOPTS_VALUE && seek.type == MPSEEK_RELATIVE)
+         return;
+--- a/player/video.c
++++ b/player/video.c
+@@ -521,7 +521,9 @@
+     struct vo_chain *vo_c = mpctx->vo_chain;
+     bool hrseek = false;
+     double hrseek_pts = mpctx->hrseek_pts;
+-    double tolerance = mpctx->hrseek_backstep ? 0 : .005;
++    bool containing = mpctx->current_seek.exact == MPSEEK_CONTAINING;
++    // Allow only numerical noise at an exact boundary (e.g. 2.1 s).
++    double tolerance = containing ? 1e-9 : (mpctx->hrseek_backstep ? 0 : .005);
+     if (mpctx->video_status == STATUS_SYNCING) {
+         hrseek = mpctx->hrseek_active;
+         // playback_pts is normally only set when audio and video have started
+@@ -582,6 +584,11 @@
+                 /* just skip - but save in case it was the last frame */
+                 mp_image_setrefp(&mpctx->saved_frame, img);
+             } else {
++                if (hrseek && containing && img->pts > hrseek_pts + tolerance &&
++                    mpctx->saved_frame) {
++                    add_new_frame(mpctx, mpctx->saved_frame);
++                    mpctx->saved_frame = NULL;
++                }
+                 if (hrseek && mpctx->hrseek_backstep) {
+                     if (mpctx->saved_frame) {
+                         add_new_frame(mpctx, mpctx->saved_frame);
+--- a/player/command.c
++++ b/player/command.c
+@@ -2774,6 +2774,12 @@
+     return M_PROPERTY_UNAVAILABLE;
+ }
+
++static int mp_property_frame_preview_version(void *ctx, struct m_property *prop,
++                                             int action, void *arg)
++{
++    return m_property_int_ro(action, arg, 1);
++}
++
+ static int mp_property_video_frame_info(void *ctx, struct m_property *prop,
+                                         int action, void *arg)
+ {
+@@ -2825,6 +2831,12 @@
+     }
+
+     struct m_sub_property props[] = {
++        // VO owns this image. Withhold its previous image across a queued seek,
++        // preroll, an outstanding step, or a core/VO frame handover.
++        {"vsf-pts", SUB_PROP_DOUBLE(f->pts),
++         .unavailable = !mpctx->paused || mpctx->seek.type || mpctx->step_frames ||
++                        !mpctx->restart_complete || f->pts == MP_NOPTS_VALUE ||
++                        f->pts != mpctx->video_pts},
+         {"picture-type",    SUB_PROP_STR(pict_type), .unavailable = !pict_type},
+         {"interlaced",      SUB_PROP_BOOL(!!(f->fields & MP_IMGFIELD_INTERLACED))},
+         {"tff",             SUB_PROP_BOOL(!!(f->fields & MP_IMGFIELD_TOP_FIRST))},
+@@ -4810,6 +4822,7 @@
+     {"video-out-params", mp_property_vo_imgparams},
+     {"video-dec-params", mp_property_dec_imgparams},
+     {"video-params", mp_property_vd_imgparams},
++    {"vsf-frame-preview-version", mp_property_frame_preview_version},
+     {"video-frame-info", mp_property_video_frame_info},
+     M_PROPERTY_ALIAS("video-format", "current-tracks/video/codec"),
+     M_PROPERTY_ALIAS("video-codec", "current-tracks/video/codec-desc"),
+@@ -6088,6 +6101,13 @@
+         return;
+     }
+
++    if (cmd->args[1].v.i & 64) {
++        if (abs != 2 || !mpctx->paused || mpctx->play_dir < 0) {
++            cmd->success = false;
++            return;
++        }
++        precision = MPSEEK_CONTAINING;
++    }
+     mark_seek(mpctx);
+     switch (abs) {
+     case 0: { // Relative seek
+@@ -7664,7 +7684,8 @@
+                 {"absolute", 4|2},
+                 {"relative-percent", 4|3},
+                 {"keyframes", 32|8},
+-                {"exact", 32|16}),
++                {"exact", 32|16},
++                {"containing", 64}),
+                 OPTDEF_INT(4|0)},
+             // backwards compatibility only
+             {"legacy", OPT_CHOICE(v.i,

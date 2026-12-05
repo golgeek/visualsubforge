@@ -107,3 +107,138 @@ test('a second far seek cannot settle on a stale displayed frame after a transie
   await u.evaluate((u) => u.poll({ positionSeconds: 60 }));
   expect(await u.evaluate((u) => u.media.settledPosition)).toBe(60);
 });
+
+test('rapid stopped clicks keep only the latest pending preview and use actual PTS', async ({
+  page,
+}) => {
+  const url = '/tests/frontend/workspace-lifecycle/paused-seek.ts';
+  await page.goto(url);
+  const values = await page.evaluate(async (url) => {
+    const { pointPreview }: typeof import('./paused-seek') = await import(url);
+    const fixture = await pointPreview();
+    const { media } = fixture;
+    void media.placePoint(1.11);
+    void media.placePoint(2.22);
+    const latest = media.placePoint(3.33);
+    const pending = [
+      media.editCursorSeconds,
+      media.displayedFrameSeconds,
+      media.pending,
+    ];
+    fixture.release();
+    await latest;
+    const ack = media.displayedFrameSeconds;
+    await fixture.poll({ displayedFrameSeconds: 3.211, positionSeconds: 3.33 });
+    const result = {
+      pending,
+      ack,
+      cursor: media.projectPosition,
+      pts: media.displayedFrameSeconds,
+      previews: fixture.actions
+        .filter((action) => action.kind === 'previewPoint')
+        .map((action) => action.seconds),
+    };
+    media.dispose();
+    return result;
+  }, url);
+  expect(values).toEqual({
+    pending: [3.33, null, false],
+    ack: null,
+    cursor: 3.33,
+    pts: 3.211,
+    previews: [1.11, 3.33],
+  });
+});
+
+test('starting playback drains an outstanding preview and supersedes its queued successor', async ({
+  page,
+}) => {
+  const url = '/tests/frontend/workspace-lifecycle/paused-seek.ts';
+  await page.goto(url);
+  const result = await page.evaluate(async (url) => {
+    const { pointPreview }: typeof import('./paused-seek') = await import(url);
+    const fixture = await pointPreview();
+    const { media } = fixture;
+    void media.placePoint(1);
+    void media.placePoint(2);
+    const play = media.command({
+      kind: 'startRun',
+      start: media.editCursorSeconds,
+      end: null,
+      audition: 'whole',
+      looping: false,
+    });
+    fixture.release();
+    await play;
+    await media.placePoint(4);
+    await fixture.poll({
+      runState: 'paused',
+      paused: true,
+      positionSeconds: 2.75,
+      displayedFrameSeconds: 2.68,
+    });
+    await media.placePoint(5);
+    const result = {
+      actions: fixture.actions.map((action) => action.kind),
+      edit: media.editCursorSeconds,
+      resume: media.settledPosition,
+      pts: media.displayedFrameSeconds,
+    };
+    media.dispose();
+    return result;
+  }, url);
+  expect(result).toEqual({
+    actions: ['status', 'previewPoint', 'startRun', 'status'],
+    edit: 5,
+    resume: 2.75,
+    pts: 2.68,
+  });
+});
+
+test('a frame step adopts the observed VFR timestamp after ACK, and a later point supersedes it', async ({
+  page,
+}) => {
+  const url = '/tests/frontend/workspace-lifecycle/paused-seek.ts';
+  await page.goto(url);
+  const values = await page.evaluate(async (url) => {
+    const { pointPreview }: typeof import('./paused-seek') = await import(url);
+    const u = await pointPreview();
+    await u.poll({
+      displayedFrameSeconds: 1,
+      positionSeconds: 1,
+      nominalFrameRate: 60,
+    });
+    await u.media.command({ kind: 'step', backwards: false });
+    const ack = [
+      u.media.editCursorSeconds,
+      u.media.displayedFrameSeconds,
+      u.media.settledPosition,
+    ];
+    await u.poll({ displayedFrameSeconds: null, seeking: true });
+    const transit = u.media.editCursorSeconds;
+    await u.poll({
+      displayedFrameSeconds: 1.131,
+      positionSeconds: 1.15,
+      seeking: false,
+    });
+    const step = [
+      u.media.editCursorSeconds,
+      u.media.displayedFrameSeconds,
+      u.media.settledPosition,
+    ];
+    await u.media.command({ kind: 'step', backwards: true });
+    const point = u.media.placePoint(2.361);
+    u.release();
+    await point;
+    await u.poll({ displayedFrameSeconds: 2.294, positionSeconds: 2.361 });
+    const last = [u.media.editCursorSeconds, u.media.displayedFrameSeconds];
+    u.media.dispose();
+    return { ack, transit, step, last };
+  }, url);
+  expect(values).toEqual({
+    ack: [0, null, null],
+    transit: 0,
+    step: [1.131, 1.131, 1.15],
+    last: [2.361, 2.294],
+  });
+});

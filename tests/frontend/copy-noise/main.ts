@@ -1,3 +1,4 @@
+import { modelPlayback } from '../model-playback';
 import { qualitySettingsData } from '../quality-settings-data';
 import { emptyQuality } from '../empty-quality';
 import { openCommands } from '../command-discovery';
@@ -86,7 +87,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'document_action':
           return structuredClone(snapshot);
         case 'media_action':
-          if (args.action?.kind === 'clearLoop') media.loopActive = false;
+          if (args.action) modelPlayback(media, args.action);
           if (args.action?.kind === 'occlude') occluded = args.action.occluded;
           return structuredClone(media);
         case 'recovery_status':
@@ -123,7 +124,7 @@ async function run() {
       'Playhead timing actions hidden without media',
     );
     assert(
-      button('Play') && !button('Pause'),
+      button('Play')?.disabled && button('Pause')?.disabled,
       'Unloaded transport does not say Pause',
     );
     assert(
@@ -160,19 +161,19 @@ async function run() {
     media.session = 1;
     media.positionSeconds = 1.5;
     media.paused = false;
+    media.runState = 'running';
     await until(
       () => !!button('Start here') && !!button('End here') && !!button('Pause'),
     );
     const loop = button('Loop range')!;
-    assert(loop.disabled, 'Loop needs a range or an active loop');
-    media.loopActive = true;
-    await until(
-      () => !loop.disabled && loop.getAttribute('aria-pressed') === 'true',
+    assert(
+      !loop.disabled,
+      'An empty range can loop from the edit cursor to EOF',
     );
     loop.click();
-    await until(
-      () => loop.disabled && loop.getAttribute('aria-pressed') === 'false',
-    );
+    await until(() => loop.getAttribute('aria-pressed') === 'true');
+    button('Stop')!.click();
+    await until(() => loop.getAttribute('aria-pressed') === 'false');
     passed('Both playhead actions return when media becomes available');
     media.loaded = false;
     media.session = 2;

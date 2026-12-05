@@ -460,7 +460,7 @@ async function run() {
   await until(() => current.shortcuts.preset === 'visualSubSyncClassic');
   check(
     current.shortcuts.bindings.some(
-      (binding) => binding.action === 'play' && binding.key === 'F1',
+      (binding) => binding.action === 'restartPlayback' && binding.key === 'F1',
     ),
     'Shortcut preset applies and persists through the same confirmed settings owner',
   );
@@ -544,7 +544,7 @@ async function run() {
   check(
     [...host.querySelectorAll('.shortcut-row')].some(
       (row) =>
-        row.textContent?.includes('Play / Pause') &&
+        row.textContent?.includes('Play from Start') &&
         row.textContent?.includes('F1'),
     ),
     'Shortcut sheet displays the selected preset',

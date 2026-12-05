@@ -162,6 +162,67 @@ mod tests {
     use super::*;
 
     #[test]
+    fn transport_shortcuts_keep_saved_classic_and_custom_bindings() {
+        use crate::preferences::{self, shortcuts::Preset};
+        let presets: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../src/lib/workspace/shortcut-presets.json"
+        ))
+        .unwrap();
+        let mut shortcuts = Shortcuts {
+            preset: Preset::VisualSubSyncClassic,
+            bindings: serde_json::from_value(presets["visualSubSyncClassic"].clone()).unwrap(),
+        };
+        for mac in [false, true] {
+            assert_eq!(
+                native_binding("restartPlayback", "Play from Start", &shortcuts, mac).1,
+                Some("F1")
+            );
+            assert_eq!(
+                native_binding("playRange", "Loop", &shortcuts, mac).1,
+                Some("F2")
+            );
+            assert_eq!(
+                native_binding("play", "Pause / Resume", &shortcuts, mac).1,
+                None
+            );
+        }
+        // Earlier classic profiles stored F1 on the toggle. Loading those
+        // slots must not synthesize today's restart action or steal a custom F1.
+        shortcuts.bindings.retain(|b| b.action != "restartPlayback");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        for (preset, f1_action) in [
+            (Preset::VisualSubSyncClassic, "play"),
+            (Preset::Custom, "nextFrame"),
+        ] {
+            shortcuts.preset = preset;
+            for binding in &mut shortcuts.bindings {
+                if binding.mode == Mode::Global
+                    && matches!(binding.action.as_str(), "play" | "nextFrame")
+                {
+                    binding.key = if binding.action == f1_action {
+                        "F1"
+                    } else {
+                        ""
+                    }
+                    .into();
+                }
+            }
+            let mut saved = preferences::read(&path).unwrap();
+            saved.shortcuts = shortcuts.clone();
+            preferences::write(&path, &saved).unwrap();
+            let loaded = preferences::read(&path).unwrap().shortcuts;
+            for mac in [false, true] {
+                assert_eq!(native_binding(f1_action, "", &loaded, mac).1, Some("F1"));
+                assert_eq!(
+                    native_binding("restartPlayback", "Play from Start", &loaded, mac).1,
+                    None
+                );
+            }
+        }
+    }
+
+    #[test]
     fn cue_jumps_have_platform_menu_shortcuts_and_scoped_keys_stay_in_the_webview() {
         let shortcuts = Shortcuts::default();
         for (id, label, arrow, key) in [

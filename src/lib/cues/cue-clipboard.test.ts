@@ -64,20 +64,13 @@ test('clipboard reasons require an SRT document, a selection for copy and an ava
     null,
   );
   for (const clicked of [null, 321]) {
-    assert.match(
-      clipboardReason(
-        'pasteCuesAtCursor',
-        doc,
-        0,
-        { ...media, paused: false },
-        null,
-        clicked,
-      )!,
-      /Pause/,
+    assert.equal(
+      clipboardReason('pasteCuesAtCursor', doc, 0, media, 2, clicked),
+      null,
     );
     assert.equal(
       clipboardReason('pasteCuesAtCursor', doc, 0, media, null, clicked),
-      clicked === null ? 'Wait for the playhead to settle' : null,
+      clicked === null ? 'Place the edit cursor first' : null,
     );
     assert.equal(
       clipboardReason(

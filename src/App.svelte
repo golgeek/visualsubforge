@@ -439,6 +439,26 @@
   gestures.connect(navigation, cueMenu);
   navigation.connectMenu(cueMenu);
   timeline.connectPreview(() => gestures.edit?.preview ?? null);
+  // Bound intervals track accepted retimes and history. A numerically equal free range stays free.
+  let rangeGeneration = subtitles.snapshot.generation;
+  $effect(() => {
+    const generation = subtitles.snapshot.generation;
+    if (generation !== rangeGeneration) {
+      rangeGeneration = generation;
+      timeline.clearRange();
+      return;
+    }
+    if (gestures.edit || timeline.boundCueId === null) return;
+    const cue = subtitles.snapshot.cues.find(
+      (cue) => cue.id === timeline.boundCueId,
+    );
+    if (!cue) timeline.clearRange();
+    else if (
+      timeline.range?.[0] !== cue.startMs / 1000 ||
+      timeline.range[1] !== cue.endMs / 1000
+    )
+      timeline.selectRange([cue.startMs / 1000, cue.endMs / 1000], cue.id);
+  });
 
   // Feature workflows and projections.
 
@@ -932,6 +952,13 @@
       case 'compareFiles':
       case 'endReview':
         return review.run(action);
+      case 'playPreviousCue':
+      case 'playNextCue':
+        return navigation.playAdjacent(action === 'playNextCue');
+      case 'restartPlayback':
+      case 'stopPlayback':
+      case 'playSelectionStart':
+      case 'playSelectionEnd':
       case 'clearLoop':
       case 'closeMedia':
       case 'nextFrame':
@@ -1202,7 +1229,7 @@
           ongesture={(active) => (timeline.interacting = active)}
           actions={{
             seek: (time: number) => seekMedia(mediaActions, time),
-            selectCue: navigation.selectCue,
+            selectCue: navigation.activateCue,
             openCueMenu: (x, y, id, inRange, clickedMs) =>
               cueMenu.open(x, y, id, inRange, { clickedMs }),
           }}
@@ -1290,13 +1317,13 @@
               columns: () => void workspaceModal.open('columns'),
               openCueMenu: (x, y, id, row) =>
                 cueMenu.open(x, y, id, false, { row }),
-              selectCue: navigation.selectCue,
+              selectCue: navigation.selectListRow,
               cueSelectionKey: (event, id) => {
                 workspaceKeydown(event, keys);
                 if (!event.defaultPrevented)
                   navigation.cueSelectionKey(event, id);
               },
-              focusText: navigation.focusText,
+              activateCue: (id) => navigation.activateCue(id, true),
             }}
           >
             {#snippet controls()}
@@ -1418,10 +1445,9 @@
         metrics={preferences.showQualityMetrics}
         draftMetricError={workspaceQuality.draft.error}
         bind:textEditor
-        bind:editorFocused={navigation.editorFocused}
+        oneditorfocus={(value) => (navigation.editorFocused = value)}
         onmeasure={(part, height) => layout.measureEditor(part, height)}
         actions={{
-          suspendCueFollowing: navigation.suspendFollowing,
           showCueIssues: () => void workspaceModal.open('cueIssues'),
           reviewIssue: (rule) => {
             if (

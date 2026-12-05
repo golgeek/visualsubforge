@@ -278,10 +278,13 @@ async function run() {
     passed('horizontal wheel pans independently and preserves Follow playhead');
     button('Jump to waveform playhead').click();
     await until(
-      () => checkbox.checked && Number(pan.getAttribute('aria-valuenow')) === 0,
+      () =>
+        checkbox.checked && Number(pan.getAttribute('aria-valuenow')) === 2.5,
     );
     assert(transport.length === 0, 'Follow checkbox sought the video');
-    passed('Jump to playhead resumes following without seeking');
+    passed(
+      'Jump to playhead places it one-eighth into the page without seeking',
+    );
     heading.textContent = 'PASS: all 6 new-subtitle/navigation checks';
   } catch (error) {
     heading.textContent = `FAIL: ${String(error)}`;

@@ -18,7 +18,9 @@
   let complete = $state(false);
   let ranges: [number, number][] = [];
   let seeks: number[] = [];
-  let clearLoopRequests: boolean[] = [];
+  let clearRequests = 0;
+  let boundCueId = $state<number | null>(null);
+  let editCursor = $state<number | null>(null);
   let menuOpens = 0;
   let cues = $state<Cue[]>([]);
   let position = $state<number | null>(null);
@@ -55,7 +57,9 @@
     timing = { ...defaultTiming };
     ranges = [];
     seeks = [];
-    clearLoopRequests = [];
+    clearRequests = 0;
+    boundCueId = null;
+    editCursor = null;
     menuOpens = 0;
     cues = [];
     selected = null;
@@ -82,12 +86,21 @@
       captured = null;
     };
   }
-  async function pointer(type: string, x: number, pointerId = 1, button = 0) {
+  async function pointer(
+    type: string,
+    x: number,
+    pointerId = 1,
+    button = 0,
+    shiftKey = false,
+    altKey = false,
+  ) {
     const element = canvas();
     element.dispatchEvent(
       new PointerEvent(type, {
         pointerId,
         button,
+        shiftKey,
+        altKey,
         isPrimary: pointerId === 1,
         bubbles: true,
         clientX: element.getBoundingClientRect().left + x,
@@ -242,26 +255,10 @@
       cues = [{ id: 1, startMs: 1000, endMs: 2000, text: 'Hover' }];
       await tick();
       await pointer('pointerenter', 90);
-      const cursor = () => getComputedStyle(canvas()).cursor;
       assert(
-        cursor() === 'pointer',
-        'Entering a selectable cue should show a hand',
+        getComputedStyle(canvas()).cursor === 'crosshair',
+        'A cue body is a point placement target',
       );
-      selected = 1;
-      await tick();
-      assert(
-        cursor() === 'crosshair',
-        'Selection updates under a stationary pointer',
-      );
-      selected = null;
-      start = 2;
-      await tick();
-      assert(cursor() === 'crosshair', 'Panning away should clear the hand');
-      start = 0;
-      await tick();
-      assert(cursor() === 'pointer', 'Panning back should restore the hand');
-      await pointer('pointerleave', 90);
-      assert(cursor() === 'crosshair', 'Leaving clears the hover position');
       await checkCueLayer();
       results.push(
         'PASS: waveform layers preserve zoomed cue pixels and reuse them while the playhead moves',
@@ -274,7 +271,7 @@
       await pointer('pointerup', 90, 1, 2);
       assert(
         !ranges.length &&
-          !clearLoopRequests.length &&
+          !clearRequests &&
           range?.[0] === 1 &&
           range?.[1] === 2 &&
           seeks.length === 1,
@@ -369,10 +366,9 @@
       assert(
         !ranges.length &&
           range === null &&
-          clearLoopRequests.length === 1 &&
-          clearLoopRequests[0] === false &&
+          clearRequests === 1 &&
           seeks.length === 1 &&
-          Math.abs(seeks[0]! - 181 / 60) < 0.00001,
+          seeks[0] === 3.017,
         'Empty-space click must clear the range and seek',
       );
       results.push(
@@ -388,10 +384,7 @@
         }),
       );
       assert(
-        range === null &&
-          !seeks.length &&
-          clearLoopRequests.length === 1 &&
-          clearLoopRequests[0] === false,
+        range === null && !seeks.length && clearRequests === 1,
         'Escape on the waveform clears the range without seeking or clearing the loop',
       );
       results.push('PASS: focused Escape clears only the range');
@@ -418,11 +411,12 @@
       );
       results.push('PASS: disabled waveform cannot start a gesture');
       await reset();
-      const wheel = (deltaX: number, deltaY: number) => {
+      const wheel = (deltaX: number, deltaY: number, ctrlKey = false) => {
         const element = canvas();
         const event = new WheelEvent('wheel', {
           deltaX,
           deltaY,
+          ctrlKey,
           bubbles: true,
           cancelable: true,
           clientX: element.getBoundingClientRect().left + 300,
@@ -439,14 +433,14 @@
       await tick();
       await pointer('pointerup', 360);
       assert(
-        start === 1 && span === 10 && !ranges.length && !seeks.length,
+        start === 0.375 && span === 10 && !ranges.length && !seeks.length,
         'Pan must cancel drag without changing range or seeking',
       );
       results.push(
         'PASS: wheel pans and cancels pending selection without seeking',
       );
       const anchor = start + span / 2;
-      wheel(0, -100);
+      wheel(0, -100, true);
       await tick();
       assert(
         span < 10 &&
@@ -455,6 +449,30 @@
         'Zoom must preserve pointer anchor and transport',
       );
       results.push('PASS: wheel zoom preserves pointer anchor and transport');
+      const pinchStart = start,
+        pinchSpan = span;
+      for (const [name, scale] of [
+        ['gesturestart', 1],
+        ['gesturechange', 2],
+        ['gestureend', 2],
+      ] as const) {
+        const event = new Event(name, { cancelable: true });
+        Object.assign(event, {
+          scale,
+          clientX: canvas().getBoundingClientRect().left + 150,
+        });
+        canvas().dispatchEvent(event);
+        await tick();
+      }
+      assert(
+        span === pinchSpan / 2 &&
+          Math.abs(start + span / 4 - (pinchStart + pinchSpan / 4)) < 1e-9 &&
+          !activeGesture,
+        'Cumulative WebKit pinch preserves anchor and releases paging',
+      );
+      results.push(
+        'PASS: WebKit gesture magnification keeps the pointer anchor',
+      );
       enabled = false;
       await tick();
       const priorStart = start;
@@ -476,105 +494,86 @@
       ];
       await tick();
       await pointer('pointerdown', 150);
-      assert(activeGesture, 'Pointer down must suspend viewport following');
+      assert(activeGesture, 'Pointer down freezes paging');
       await pointer('pointerup', 150);
       assert(
-        selections[0] === 1 &&
-          !seeks.length &&
-          !ranges.length &&
-          !activeGesture,
-        'Cue click must select without seeking/ranging and release viewport',
+        !selections.length &&
+          !activeGesture &&
+          range === null &&
+          seeks.at(-1) === 2.5,
+        'A point click leaves list focus alone',
       );
-      results.push(
-        'PASS: cue click selects without seeking and brackets viewport freeze',
+      await pointer('pointerdown', 150);
+      await pointer('pointerup', 150);
+      assert(
+        !selections.length && seeks.at(-1) === 2.5,
+        'A repeated point click is still a point',
       );
+      results.push('PASS: point clicks clear range without cue activation');
+      function activate(x: number) {
+        const rect = canvas().getBoundingClientRect();
+        canvas().dispatchEvent(
+          new MouseEvent('dblclick', {
+            bubbles: true,
+            clientX: rect.left + x,
+            clientY: rect.top + 40,
+          }),
+        );
+      }
       selected = 1;
       await tick();
-      await pointer('pointerdown', 210);
-      await pointer('pointerup', 210);
-      assert(selections.at(-1) === 1, 'Selected overlap must win');
+      activate(210);
+      assert(
+        selections.at(-1) === 1,
+        'Selected overlapping cue wins activation',
+      );
       selected = null;
       await tick();
-      await pointer('pointerdown', 210);
-      await pointer('pointerup', 210);
-      assert(selections.at(-1) === 2, 'Topmost overlap must win otherwise');
-      await pointer('pointerdown', 240);
-      await pointer('pointerup', 240);
-      assert(selections.at(-1) === 2, 'Half-open endpoint selected ending cue');
-      results.push(
-        'PASS: overlap selection agrees with context menu and half-open intervals',
+      activate(210);
+      assert(
+        selections.at(-1) === 2,
+        'Last painted overlapping cue wins otherwise',
       );
       const count = selections.length;
-      selected = 1;
-      range = [2, 4];
-      await tick();
+      activate(240);
+      assert(
+        selections.length === count,
+        'Double-click on edge has no plugin hook',
+      );
+      results.push(
+        'PASS: double-click activates the selected or topmost cue body',
+      );
       await pointer('pointerdown', 150);
       await pointer('pointerup', 360);
       assert(
-        selections.length === count &&
-          ranges.length === 1 &&
-          !clearLoopRequests.length &&
-          !seeks.length,
-        'Drag beginning in cue must remain range selection',
+        ranges.length === 1 && range?.[0] === 2.5 && range?.[1] === 6,
+        'Drag in a cue marks a free range',
       );
-      await pointer('pointerdown', 150);
-      window.dispatchEvent(new Event('blur'));
-      await tick();
+      await pointer('pointerdown', 305, 1, 0, true);
+      await pointer('pointerup', 310, 1, 0, true);
       assert(
-        !activeGesture && selections.length === count,
-        'Cancellation must release viewport without selection',
+        range?.[0] === 2.5 && range?.[1] === 5.167,
+        'Shift moves only nearer free endpoint',
       );
       results.push(
-        'PASS: cue drags select ranges; cancelled clicks release viewport without selecting',
+        'PASS: drag and Shift adjust the free range independently of cues',
       );
-      range = [2, 4];
+      span = 1;
+      await paint();
+      await pointer('pointerdown', 200);
+      await pointer('pointerup', 218);
+      assert(range === null, 'Drop free range shorter than 40 ms');
+      await pointer('pointerdown', 200);
+      await pointer('pointerup', 224);
+      assert(ranges.at(-1)?.[1] === 0.373, 'Keep 40 ms free range');
+      results.push('PASS: 40 ms minimum applies to free ranges');
+      start = 2;
       await tick();
-      const selectionCount = selections.length;
-      await pointer('pointerdown', 210);
-      await pointer('pointerup', 210);
-      assert(
-        selections.length === selectionCount &&
-          selected === 1 &&
-          seeks.at(-1) === 3.5 &&
-          range === null &&
-          clearLoopRequests.length === 1 &&
-          clearLoopRequests[0] === true,
-        'Second click must clear the range and loop at the click and keep the cue selected',
-      );
-      results.push(
-        'PASS: second cue click clears the range and loop at the pointer',
-      );
-      await pointer('pointerdown', 210);
-      await pointer('pointerup', 210);
-      assert(
-        selections.length === selectionCount + 1 && selections.at(-1) === 1,
-        'Click without a range must select the same cue again',
-      );
-      range = [2.1, 4];
-      await tick();
-      await pointer('pointerdown', 210);
-      await pointer('pointerup', 210);
-      assert(
-        selections.length === selectionCount + 2 &&
-          selections.at(-1) === 1 &&
-          clearLoopRequests.length === 1 &&
-          seeks.length === 1,
-        'Different range must select cue again',
-      );
-      results.push(
-        'PASS: clicking the cue with a missing or different range delegates cue selection',
-      );
-      range = [2, 4];
-      await tick();
-      await pointer('pointerdown', 121);
-      await pointer('pointerup', 119);
-      assert(
-        range === null &&
-          clearLoopRequests.length === 2 &&
-          clearLoopRequests.at(-1) === false,
-        'Releasing just outside the cue must keep the empty-space loop policy',
-      );
-      results.push('PASS: releasing over empty space keeps the active loop');
+      await pointer('pointerdown', 200, 1, 1);
+      await pointer('pointermove', 260, 1, 1);
+      await pointer('pointerup', 260, 1, 1);
+      assert(start === 1.9 && !activeGesture, 'Middle drag pans independently');
+      results.push('PASS: middle drag pans without changing the range');
       for (const theme of ['dark', 'light']) {
         await reset();
         document.documentElement.dataset.theme = theme;
@@ -654,8 +653,8 @@
       assert(!edges.length, 'Three pixels of movement remain a click');
       await pointer('pointerup', 126);
       assert(
-        selections.at(-1) === 5 && !edges.length,
-        'Clicking near an unselected edge selects normally without timing edits',
+        seeks.at(-1) === 2.1 && !edges.length,
+        'Clicking near an edge places a point without editing',
       );
       selected = 5;
       range = [2, 4];
@@ -702,6 +701,49 @@
       results.push(
         'PASS: unselected edges, six-pixel near misses and Escape use boundary callbacks',
       );
+      await reset();
+      testEdges = true;
+      selected = 5;
+      cues = [{ id: 5, startMs: 2000, endMs: 2400, text: 'ASS line' }];
+      start = 2;
+      span = 1;
+      range = [2, 2.4];
+      await paint();
+      const priorEdges = edges.length;
+      await pointer('pointerdown', 240, 1, 0, true);
+      await pointer('pointermove', 246, 1, 0, true);
+      await pointer('pointerup', 246, 1, 0, true);
+      assert(
+        range?.[1] === 2.41 && edges.length === priorEdges,
+        'Free range equal to cue times stays free under Shift',
+      );
+      range = [2, 2.4];
+      boundCueId = 5;
+      await tick();
+      await pointer('pointerdown', 246, 1, 0, true);
+      await pointer('pointerup', 246, 1, 0, true);
+      assert(
+        edges.at(-2)?.boundary === 'end' &&
+          edges.at(-2)?.ms === 2410 &&
+          edges.at(-1)?.commit === true,
+        'Bound Shift-click requests the 10 ms cue end change',
+      );
+      results.push(
+        'PASS: equal free and bound ranges have distinct Shift endpoint behavior',
+      );
+      await reset();
+      sceneCuts = [3.1];
+      timing = { ...defaultTiming, enabled: true };
+      await tick();
+      await pointer('pointerdown', 185);
+      await pointer('pointerup', 185);
+      assert(seeks.at(-1) === 3.1, 'Point snaps to the cut itself');
+      await pointer('pointerdown', 185, 1, 0, false, true);
+      await pointer('pointerup', 185, 1, 0, false, true);
+      assert(seeks.at(-1) === 3.083, 'Alt bypasses magnetic point snap');
+      results.push(
+        'PASS: point snapping and Alt bypass preserve millisecond targeting',
+      );
       complete = true;
     } catch (error) {
       results.push(`FAIL: ${String(error)}`);
@@ -731,6 +773,8 @@
       {position}
       {cues}
       {selected}
+      {editCursor}
+      {boundCueId}
       {issues}
       onedge={testEdges
         ? {
@@ -747,11 +791,14 @@
       onselect={(id) => selections.push(id)}
       ongesture={(active) => (activeGesture = active)}
       {range}
-      onseek={(value) => seeks.push(value)}
-      onclearrange={(seconds, clearLoop = false) => {
-        clearLoopRequests.push(clearLoop);
+      onpoint={(value) => {
+        seeks.push(value);
+        editCursor = value;
+      }}
+      onclearrange={() => {
+        clearRequests++;
         range = null;
-        if (seconds !== undefined) seeks.push(seconds);
+        boundCueId = null;
       }}
       onrange={(value) => {
         ranges.push(value);

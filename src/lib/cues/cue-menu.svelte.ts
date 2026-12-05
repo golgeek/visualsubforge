@@ -28,6 +28,7 @@ interface MenuContext {
   midpointReason: string | null;
   range: [number, number] | null;
   clickedMs: number | null;
+  cursorMs: number | null;
   generation: number;
   revision: number;
   session: number;
@@ -74,11 +75,10 @@ export class CueMenu {
     return this.context ? this.itemsFor(this.context) : [];
   }
   private cursorSplit(menu: MenuContext, draftDirty = this.subtitles.dirty) {
-    return cursorSplitItem(
-      menu,
-      { ...this.effects.operationContext(), draftDirty },
-      this.media.status.paused,
-    );
+    return cursorSplitItem(menu, {
+      ...this.effects.operationContext(),
+      draftDirty,
+    });
   }
   private itemsFor(menu: MenuContext) {
     const ids = menu.tableIds;
@@ -89,7 +89,7 @@ export class CueMenu {
         .map((id) => ({
           id,
           label: actionDescription(id).label,
-          reason: this.effects.clipboard.reason(id, menu.clickedMs),
+          reason: this.effects.clipboard.reason(id, menu.cursorMs),
         }));
     if (ids && group) {
       items.push(
@@ -156,6 +156,13 @@ export class CueMenu {
     this.gestures.cancelHeld();
     const doc = this.subtitles.snapshot;
     const session = this.media.status.session;
+    // Freeze cursor actions before draft settlement, tooltip retirement or occlusion.
+    const clickedMs = 'clickedMs' in target ? target.clickedMs : null;
+    const cursorMs =
+      clickedMs ??
+      (this.media.status.loaded
+        ? Math.round(this.media.editCursorSeconds * 1000)
+        : null);
     const row = 'row' in target ? target.row : null;
     const tableIds =
       row && cueId !== null
@@ -190,7 +197,8 @@ export class CueMenu {
           this.subtitles.select(cueId);
       }
       const candidate: MenuContext = {
-        clickedMs: 'clickedMs' in target ? target.clickedMs : null,
+        clickedMs,
+        cursorMs,
         group: null,
         midpointReason: null,
         x,
@@ -290,7 +298,7 @@ export class CueMenu {
       )
         throw new Error('The document or media changed; open the menu again.');
       if (isCueClipboardAction(action)) {
-        await this.effects.clipboard.run(action, context.clickedMs);
+        await this.effects.clipboard.run(action, context.cursorMs);
         return;
       }
       if (!(await this.subtitles.apply()) || this.video.disposed) return;
@@ -328,7 +336,7 @@ export class CueMenu {
         )
           throw new Error('This cue no longer exists.');
         if (action === 'splitAtCursor') {
-          // Replan against the settled draft and current keyboard playhead.
+          // Replan against the settled draft using the invocation-time cursor.
           const split = this.cursorSplit(context);
           if (!split) return;
           if (!split.plan) throw new Error(split.reason);

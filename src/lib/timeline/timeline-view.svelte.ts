@@ -5,7 +5,7 @@ import {
   type MediaStatus,
   type Cue,
 } from '../client';
-import { clamp, viewport } from './timeline';
+import { viewport } from './timeline';
 import {
   playbackViewportStart,
   waveformRequestWindow,
@@ -30,6 +30,7 @@ export class TimelineView {
   start = $state(0);
   span = $state(20);
   range = $state<[number, number] | null>(null);
+  boundCueId = $state<number | null>(null);
   wave = $state<WaveformView | null>(null);
   generation = $state<number | null>(null);
   error = $state('');
@@ -83,16 +84,11 @@ export class TimelineView {
             this.error = String(e);
         });
     });
-    let wasPaused = this.effects.status().paused;
-    $effect(() => {
-      const paused = this.effects.status().paused;
-      if (wasPaused && !paused) this.suspended = false;
-      wasPaused = paused;
-    });
     $effect(() => {
       if (!this.alive) return;
       const position = this.effects.settledPosition();
       if (
+        !this.effects.status().paused &&
         this.follow &&
         !this.suspended &&
         !this.preview?.() &&
@@ -102,7 +98,12 @@ export class TimelineView {
         this.effects.status().loaded &&
         position !== null
       ) {
-        this.start = playbackViewportStart(position, this.span, this.duration);
+        this.start = playbackViewportStart(
+          this.start,
+          position,
+          this.span,
+          this.duration,
+        );
       }
     });
   }
@@ -129,8 +130,19 @@ export class TimelineView {
           (c.startMs - this.effects.gap()) / 1000 <= this.start + this.span,
       );
   });
-  selectRange(next: [number, number]) {
+  clearRange() {
+    this.range = null;
+    this.boundCueId = null;
+  }
+  selectRange(next: [number, number], boundCueId: number | null = null) {
     if (!this.alive) return;
+    if (
+      this.boundCueId === boundCueId &&
+      this.range?.[0] === next[0] &&
+      this.range[1] === next[1]
+    )
+      return;
+    this.boundCueId = boundCueId;
     this.range = next;
     if (this.hasRange)
       this.effects.selectRange(this.effects.status().session, next);
@@ -143,7 +155,7 @@ export class TimelineView {
     ++this.waveRequest;
     this.wave = null;
     this.generation = null;
-    this.range = null;
+    this.clearRange();
     if (rewind) this.start = 0;
   }
   restore(start: number, span: number) {
@@ -163,7 +175,7 @@ export class TimelineView {
   frameCue(cue: Cue, zoom = true) {
     if (!this.alive) return;
     const span = zoom
-      ? clamp((cue.endMs - cue.startMs) / 600, 8, 120)
+      ? 1.2 * Math.max(10, (cue.endMs - cue.startMs) / 1000)
       : this.span;
     const next = viewport(
       (cue.startMs + cue.endMs) / 2000 - span / 2,
@@ -176,16 +188,19 @@ export class TimelineView {
   }
   resumeFollowing() {
     this.suspended = false;
+    const position = this.effects.settledPosition();
+    if (this.follow && !this.interacting && position !== null)
+      this.start = playbackViewportStart(
+        this.start,
+        position,
+        this.span,
+        this.duration,
+      );
   }
   navigate(next: { start: number; span: number }) {
     if (!this.alive) return;
-    if (next.span !== this.span) {
-      if (this.follow && !this.suspended) this.zoom(next.span / this.span);
-      else this.restore(next.start, next.span);
-    } else {
-      this.suspended = true;
-      this.start = next.start;
-    }
+    this.suspended = true;
+    this.restore(next.start, next.span);
   }
   zoom(factor: number) {
     if (!this.alive) return;

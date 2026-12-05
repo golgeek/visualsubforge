@@ -141,6 +141,7 @@ async function documentCases() {
     },
     gestures: { cancelHeld: () => {} },
     timeline: {
+      boundCueId: 2,
       selectRange: (range: [number, number]) => {
         selectedRange = range;
       },

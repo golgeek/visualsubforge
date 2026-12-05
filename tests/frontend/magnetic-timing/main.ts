@@ -1,3 +1,4 @@
+import { modelPlayback } from '../model-playback';
 import { qualitySettingsData } from '../quality-settings-data';
 import { emptyQuality } from '../empty-quality';
 import type { updateMenu } from '../../../src/lib/client';
@@ -194,11 +195,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               durationSeconds: 100,
               positionSeconds: 0,
             };
-          if (action.kind === 'loop') {
-            media.loopActive = true;
+          modelPlayback(media, action);
+          if (
+            (action.kind === 'retargetRun' || action.kind === 'startRun') &&
+            action.end !== null
+          )
             loops.push([action.start, action.end]);
-          }
-          if (action.kind === 'clearLoop') media.loopActive = false;
           if (action.kind === 'seek') media.positionSeconds = action.seconds;
           return structuredClone(media);
         }
@@ -383,6 +385,14 @@ async function run() {
           .querySelector('.cue-row.selected')
           ?.textContent?.includes('Edited'),
     );
+    host
+      .querySelectorAll<HTMLButtonElement>('.cue-row')[1]!
+      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await until(
+      () =>
+        !!host.querySelector('footer')?.textContent?.includes('Range ') &&
+        !!menuState?.enabled.includes('settings'),
+    );
     button('Loop range').click();
     await until(
       () =>
@@ -449,6 +459,10 @@ async function run() {
     capture(canvas);
     const rect = canvas.getBoundingClientRect();
     const at = (ms: number) => rect.left + (rect.width * ms) / 10000;
+    canvas.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    await tick();
     pointer(canvas, 'pointerdown', at(2010));
     pointer(canvas, 'pointermove', at(950));
     pointer(canvas, 'pointerup', at(950));
@@ -458,6 +472,10 @@ async function run() {
       'A selection cannot magnetically land inside an existing cue or gap',
     );
     const beforeRange = doc.revision;
+    canvas.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    await tick();
     pointer(canvas, 'pointerdown', at(200));
     pointer(canvas, 'pointermove', at(950));
     pointer(canvas, 'pointerup', at(950));
@@ -467,6 +485,10 @@ async function run() {
         doc.revision === beforeRange,
       'New range snaps to the cue gap without changing subtitle history',
     );
+    canvas.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    await tick();
     pointer(canvas, 'pointerdown', at(950));
     pointer(canvas, 'pointermove', at(200));
     pointer(canvas, 'pointerup', at(200));
@@ -475,6 +497,10 @@ async function run() {
       host.textContent?.includes('Range 0.200–0.920 s') === true,
       'Reverse range drag uses the same start/end policy',
     );
+    canvas.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    await tick();
     pointer(canvas, 'pointerdown', at(950));
     pointer(canvas, 'pointermove', at(200), true);
     pointer(canvas, 'pointerup', at(200), true);
@@ -592,6 +618,10 @@ async function run() {
       'ASS edge drag commits the grid tick outside the scene buffer',
     );
 
+    canvas.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    await tick();
     pointer(canvas, 'pointerdown', at(8133));
     pointer(canvas, 'pointermove', at(9000));
     await tick();

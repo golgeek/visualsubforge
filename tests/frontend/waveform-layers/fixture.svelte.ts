@@ -40,7 +40,7 @@ const props = $state<ComponentProps<typeof Waveform>>({
   sceneCuts: [3.2, 7.7],
   timing: { ...defaultTiming },
   gaps: [{ fromMs: 3800, toMs: 4500, milliseconds: 700, severity: 'neutral' }],
-  onseek() {},
+  onpoint() {},
   onrange() {},
   onwidth() {},
 });

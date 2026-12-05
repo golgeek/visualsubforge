@@ -15,8 +15,8 @@ export function clipboardReason(
   action: CueClipboardAction,
   doc: Pick<DocumentSnapshot, 'loaded' | 'format'>,
   selected: number,
-  media: Pick<MediaStatus, 'loaded' | 'paused'>,
-  settledPosition: number | null,
+  media: Pick<MediaStatus, 'loaded'>,
+  editCursorSeconds: number | null,
   clickedMs: number | null,
 ): string | null {
   if (!doc.loaded) return 'Open subtitles first';
@@ -30,9 +30,8 @@ export function clipboardReason(
   if (action === 'copyCues' && !selected) return 'Select at least one cue';
   if (action !== 'pasteCuesAtCursor') return null;
   if (clickedMs === null && !media.loaded) return 'Open media first';
-  if (!media.paused) return 'Pause playback first';
-  if (clickedMs === null && settledPosition === null)
-    return 'Wait for the playhead to settle';
+  if (clickedMs === null && editCursorSeconds === null)
+    return 'Place the edit cursor first';
   return null;
 }
 export function cursorAnchor(
@@ -40,8 +39,7 @@ export function cursorAnchor(
   positionSeconds: number | null,
 ) {
   if (clickedMs !== null) return clickedMs;
-  if (positionSeconds === null)
-    throw new Error('Wait for the playhead to settle');
+  if (positionSeconds === null) throw new Error('Place the edit cursor first');
   return Math.round(positionSeconds * 1000);
 }
 
