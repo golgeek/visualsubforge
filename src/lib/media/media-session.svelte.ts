@@ -222,21 +222,22 @@ export class MediaSession {
     if (next.runState === 'idle') this.loop.deactivate();
     this.value = next;
     if (this.awaitingFramePoll) return;
-    if (this.step?.session === next.session && !next.seeking && next.paused) {
+    if (this.step && performance.now() >= this.step.deadline) {
+      // Audio-only media, EOF or an unsettled decoder may never produce a frame.
+      this.step = null;
+    } else if (
+      this.step?.session === next.session &&
+      !next.seeking &&
+      next.paused
+    ) {
       const time =
         next.displayedFrameSeconds ??
-        (!next.framePreviewAvailable &&
+        ((!next.framePreviewAvailable || next.videoStream == null) &&
         next.positionSeconds !== this.step.previous
           ? next.positionSeconds
           : null);
       if (time != null) {
         this.editCursorSeconds = time;
-        this.step = null;
-      } else if (
-        !next.framePreviewAvailable &&
-        performance.now() >= this.step.deadline
-      ) {
-        // A step at EOF may never advance. Keep the edit cursor on timeout.
         this.step = null;
       }
     }

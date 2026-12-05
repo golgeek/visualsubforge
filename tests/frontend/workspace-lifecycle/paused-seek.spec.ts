@@ -206,6 +206,8 @@ test('a frame step adopts the observed VFR timestamp after ACK, and a later poin
     const { pointPreview }: typeof import('./paused-seek') = await import(url);
     const u = await pointPreview();
     await u.poll({
+      framePreviewAvailable: true,
+      videoStream: 0,
       displayedFrameSeconds: 1,
       positionSeconds: 1,
       nominalFrameRate: 60,
@@ -217,6 +219,11 @@ test('a frame step adopts the observed VFR timestamp after ACK, and a later poin
       u.media.settledPosition,
     ];
     await u.poll({ displayedFrameSeconds: null, seeking: true });
+    await u.poll({
+      displayedFrameSeconds: null,
+      seeking: false,
+      positionSeconds: 1.15,
+    });
     const transit = u.media.editCursorSeconds;
     await u.poll({
       displayedFrameSeconds: 1.131,
@@ -244,6 +251,46 @@ test('a frame step adopts the observed VFR timestamp after ACK, and a later poin
     last: [2.361, 2.294],
   });
 });
+
+for (const scenario of [
+  'advanced audio',
+  'stationary audio',
+  'seeking video',
+] as const) {
+  test(`patched frame step stops publishing unchanged status for ${scenario}`, async ({
+    page,
+  }) => {
+    const u = await owner(page);
+    await u.evaluate(async (u, scenario) => {
+      await u.poll({
+        framePreviewAvailable: true,
+        videoStream: scenario === 'seeking video' ? 0 : null,
+      });
+      await u.media.command({ kind: 'step', backwards: false });
+      if (scenario === 'advanced audio') await u.poll({ positionSeconds: 9.1 });
+      else if (scenario === 'seeking video')
+        await u.poll({ positionSeconds: 9.1, seeking: true });
+    }, scenario);
+    if (scenario !== 'advanced audio') {
+      await page.clock.runFor(401);
+      await u.evaluate((u) => u.poll({}));
+    }
+    const result = await u.evaluate(async (u) => {
+      let publications = 0;
+      for (let i = 0; i < 5; i++) {
+        const before = u.media.status;
+        await u.poll({});
+        if (u.media.status !== before) publications++;
+      }
+      u.media.dispose();
+      return { cursor: u.media.editCursorSeconds, publications };
+    });
+    expect(result).toEqual({
+      cursor: scenario === 'advanced audio' ? 9.1 : 0,
+      publications: 0,
+    });
+  });
+}
 
 test('system mpv delayed steps adopt the advanced clock and Play starts there', async ({
   page,
