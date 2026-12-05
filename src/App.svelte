@@ -29,7 +29,10 @@
   import { SceneMarkers } from './lib/timeline/scene-markers.svelte';
   import { WorkspaceScenes } from './lib/timeline/workspace-scenes.svelte';
   import { LegacyImportDecision } from './lib/project/legacy-import-decision.svelte';
-  import { UnsavedChanges } from './lib/document/unsaved-changes';
+  import {
+    UnsavedChanges,
+    type UnsavedScope,
+  } from './lib/document/unsaved-changes';
   import { TranslationReference } from './lib/translation/translation-reference';
   import {
     readProjectView,
@@ -250,7 +253,7 @@
   );
 
   const subtitleDecision = disposeWithComponent(
-    new WorkspaceDecision<'save' | 'discard' | 'cancel', 'review' | 'markers'>(
+    new WorkspaceDecision<'save' | 'discard' | 'cancel', UnsavedScope>(
       'cancel',
       workspace,
       decisionEffects(media, videoOccluded, () => confirmation!.close()),

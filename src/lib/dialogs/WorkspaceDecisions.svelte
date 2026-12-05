@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { UnsavedScope } from '../document/unsaved-changes';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { WorkspaceDecision } from './workspace-decision.svelte';
   import type { ProjectReferenceIssue } from '../client';
@@ -14,7 +15,7 @@
     subtitles: DocumentSession;
     subtitleDecision: WorkspaceDecision<
       'save' | 'discard' | 'cancel',
-      'review' | 'markers'
+      UnsavedScope
     >;
     projectExitDecision: WorkspaceDecision<ProjectExitChoice, string>;
     projectReferenceDecision: WorkspaceDecision<
@@ -28,8 +29,8 @@
   } from '../project/ProjectSaveFailureDialog.svelte';
   import ProjectReferenceDialog from '../project/ProjectReferenceDialog.svelte';
   const projectDirty = $derived(
-    subtitleDecision.payload === 'markers' ||
-      subtitleDecision.payload === 'review' ||
+    subtitleDecision.payload?.markers ||
+      subtitleDecision.payload?.review ||
       subtitles.snapshot.projectRulesDirty ||
       subtitles.snapshot.translation?.dirty ||
       subtitles.snapshot.review?.dirty,
@@ -50,22 +51,29 @@
   <h2>
     {projectDirty ? 'Save project changes?' : 'Save subtitle changes?'}
   </h2>
-  <p>
-    {subtitleDecision.payload === 'review'
-      ? doc.review?.hasDiscussion
-        ? 'Continuing removes the current review, including its discussion and export history. Save a project to keep it.'
-        : 'Continuing removes the current review. Save a project to keep its original and comparison options.'
-      : subtitleDecision.payload === 'markers'
-        ? 'Save your added and removed scene changes in a project.'
-        : doc.projectRulesDirty
-          ? 'Save the edited rules with this project.'
-          : doc.review?.dirty
-            ? 'Save the review original and comparison options in a project.'
-            : projectDirty
-              ? 'Save your subtitle changes and the translation reference and offset in a project.'
-              : 'Your current document or cue draft has changes.'}
-  </p>
-  {#if subtitleDecision.payload === 'markers' && !mediaLoaded}
+  {#if !subtitleDecision.payload?.mediaOnly && (doc.dirty || subtitles.dirty)}
+    <p>Discard will lose unsaved subtitle or cue-draft changes.</p>
+  {/if}
+  {#if subtitleDecision.payload?.markers}
+    <p>Discard will lose your added and removed scene changes.</p>
+  {/if}
+  {#if doc.projectRulesDirty}
+    <p>Discard will lose the edited project rules.</p>
+  {/if}
+  {#if !subtitleDecision.payload?.mediaOnly && doc.translation?.dirty}
+    <p>
+      Discard will lose unsaved changes to the translation reference and offset.
+    </p>
+  {/if}
+  {#if !subtitleDecision.payload?.mediaOnly && (doc.review?.dirty || subtitleDecision.payload?.review)}
+    <p>
+      Continuing removes the current review original and comparison options{doc
+        .review?.hasDiscussion
+        ? ', including its discussion and export history'
+        : ''}.
+    </p>
+  {/if}
+  {#if subtitleDecision.payload?.markers && !mediaLoaded}
     <p>
       Playback failed. Scene changes cannot be saved while the media is
       unavailable.
@@ -76,7 +84,7 @@
     ><button onclick={() => subtitleDecision.answer('discard')}
       >Discard changes</button
     ><button
-      disabled={subtitleDecision.payload === 'markers' && !mediaLoaded}
+      disabled={subtitleDecision.payload?.markers && !mediaLoaded}
       onclick={() => subtitleDecision.answer('save')}
       >{projectDirty ? 'Save project' : 'Save changes'}</button
     >

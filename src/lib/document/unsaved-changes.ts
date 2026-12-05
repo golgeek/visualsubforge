@@ -2,6 +2,11 @@ import { getQualitySettings, type TimingSettings } from '../client';
 import type { Workspace } from '../workspace/workspace.svelte';
 import type { DocumentSession } from './document-session.svelte';
 import type { WorkspaceDecision } from '../dialogs/workspace-decision.svelte';
+export type UnsavedScope = {
+  review: boolean;
+  markers: boolean;
+  mediaOnly: boolean;
+};
 export type UnsavedDecision =
   'continue' | 'discard' | 'cancel' | { save: () => Promise<boolean> };
 
@@ -13,7 +18,7 @@ export class UnsavedChanges {
     private subtitles: DocumentSession,
     private decision: WorkspaceDecision<
       'save' | 'discard' | 'cancel',
-      'review' | 'markers'
+      UnsavedScope
     >,
     private show: () => void,
     private restoreTiming: (timing: TimingSettings) => void,
@@ -27,6 +32,7 @@ export class UnsavedChanges {
     saveContext: () => Promise<boolean>,
     review = false,
     markers = false,
+    mediaOnly = false,
   ): Promise<UnsavedDecision> => {
     if (!this.alive) return 'cancel';
     if (
@@ -46,8 +52,7 @@ export class UnsavedChanges {
       : null;
     if (!this.alive) return 'cancel';
     const choice = await this.decision.ask(() => {
-      if (review) this.decision.payload = 'review';
-      else if (markers) this.decision.payload = 'markers';
+      this.decision.payload = { review, markers, mediaOnly };
       this.show();
     });
     if (!this.alive) return 'cancel';
@@ -76,8 +81,9 @@ export class UnsavedChanges {
     saveContext: () => Promise<boolean>,
     onDiscard?: () => void,
     markers = false,
+    mediaOnly = false,
   ): Promise<boolean> => {
-    const decision = await this.decide(saveContext, false, markers);
+    const decision = await this.decide(saveContext, false, markers, mediaOnly);
     if (decision === 'discard') onDiscard?.();
     return typeof decision === 'object'
       ? decision.save()

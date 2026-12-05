@@ -229,3 +229,26 @@ for (const action of ['quit', 'closeMedia', 'openMedia'] as const)
       action === 'quit' ? 'true' : '1',
     );
   });
+
+for (const action of ['quit', 'closeMedia'] as const)
+  test(`combined dirty prompt describes losses for ${action}`, async ({
+    page,
+  }) => {
+    await page.goto(
+      '/tests/frontend/cue-editor/?groupMenu&markers&dirtySubtitle',
+    );
+    await page.getByRole('button', { name: 'Fit', exact: true }).click();
+    await page.getByLabel(/^Audio waveform:/).press('Shift+F10');
+    await page.getByRole('menuitem', { name: /^Add scene change at/ }).click();
+    await expect(page.getByText('Unsaved scene changes')).toBeVisible();
+    await page
+      .locator('#test')
+      .dispatchEvent('fixture-native-clipboard', { detail: action });
+    const dialog = page.getByRole('dialog', {
+      name: 'Unsaved project changes',
+    });
+    await expect(dialog).toContainText('added and removed scene changes');
+    if (action === 'quit')
+      await expect(dialog).toContainText('subtitle or cue-draft');
+    else await expect(dialog).not.toContainText('subtitle or cue-draft');
+  });

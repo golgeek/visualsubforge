@@ -260,6 +260,8 @@ still have an independent finding at its start near another cut.
 Manual cuts are usable before a scan. Timing review treats those cuts as
 provisional evidence and rechecks the selected repairs if the evidence changes.
 
+The quit prompt lists unsaved subtitle and project changes. Replacing only media keeps the current subtitles and cue draft.
+
 After a playback error, unsaved scene changes remain visible. Close, open and quit offer Cancel or Discard while saving is unavailable.
 
 Use **Save Project** to keep additions and suppressions with the video. Undo

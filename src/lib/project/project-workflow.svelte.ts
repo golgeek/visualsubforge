@@ -64,6 +64,7 @@ export interface ProjectWorkspace {
     saveContext: () => Promise<boolean>,
     onDiscard?: () => void,
     markers?: boolean,
+    mediaOnly?: boolean,
   ): Promise<boolean>;
   confirmReference(prompt: ReferencePrompt): Promise<ReferenceChoice>;
   referenceIssue?(
@@ -128,6 +129,7 @@ export class ProjectWorkflow {
         if (markers?.dirty) discard = { session, revision: markers.revision };
       },
       markers?.dirty,
+      !saveProjectToReplace,
     );
     return proceed ? { discard } : false;
   }

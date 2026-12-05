@@ -123,6 +123,8 @@ let snapshot = structuredClone(
     ? emptyDocument
     : original,
 );
+if (new URLSearchParams(location.search).has('dirtySubtitle'))
+  snapshot.dirty = true;
 let stage = 'start';
 const history: DocumentSnapshot[] = [];
 const commands: string[] = [];
