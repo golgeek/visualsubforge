@@ -17,6 +17,9 @@ test('waveform cursor split targets the clicked cue, selects the new half and un
   });
   const split = page.getByRole('menuitem', { name: 'Split at Cursor' });
   await expect(split).toBeEnabled();
+  await expect(
+    page.getByRole('menuitem', { name: /Shift \/ Align Cues/ }),
+  ).toHaveCount(0);
   await expect(row(1)).toHaveAttribute('aria-pressed', 'true');
   await expect(row(2)).toHaveAttribute('aria-pressed', 'false');
   const seek = Number(await host.getAttribute('data-last-seek'));
@@ -69,10 +72,16 @@ test('table context menu keeps a selected run and retargets outside it', async (
   ).toBeEnabled();
   await expect(row(2)).toHaveAttribute('aria-pressed', 'true');
   await expect(row(3)).toHaveAttribute('aria-pressed', 'true');
+  await expect(
+    menu.getByRole('menuitem', { name: 'Shift / Align Cues… (2 cues)' }),
+  ).toBeEnabled();
   await page.keyboard.press('Escape');
   await row(1).click({ button: 'right' });
   await expect(row(1)).toHaveAttribute('aria-pressed', 'true');
   await expect(row(2)).toHaveAttribute('aria-pressed', 'false');
+  await expect(
+    menu.getByRole('menuitem', { name: 'Shift / Align Cues… (1 cue)' }),
+  ).toBeEnabled();
   await expect(
     menu.getByRole('menuitem', { name: 'Merge with previous', exact: true }),
   ).toBeDisabled();
@@ -95,6 +104,26 @@ test('table context menu keeps a selected run and retargets outside it', async (
   ).toBeEnabled();
   await page.keyboard.press('Escape');
   await expect(row(10)).toBeFocused();
+});
+
+test('an invalid cue time prevents an outside context target from replacing the selection', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?groupMenu');
+  const first = page.locator('[data-cue-id="1"]');
+  const outside = page.locator('[data-cue-id="2"]');
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  const start = page.getByLabel('Cue start', { exact: true });
+  await start.fill('invalid');
+  await outside.click({ button: 'right' });
+  await expect(page.locator('footer')).toContainText('Use HH:MM:SS,mmm');
+  await expect(
+    page.getByRole('menu', { name: 'Subtitle actions' }),
+  ).toHaveCount(0);
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await expect(outside).toHaveAttribute('aria-pressed', 'false');
+  await expect(start).toHaveValue('invalid');
+  await expect(start).toBeFocused();
 });
 
 for (const route of ['native', 'context']) {

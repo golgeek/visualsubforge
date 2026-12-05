@@ -1,12 +1,10 @@
 <script lang="ts">
   import { onMount, tick, type Snippet } from 'svelte';
-  import { formatTime } from '../timeline/timeline';
   import type { WorkspaceView } from './workspace-view.svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { CueTableView } from '../cues/cue-table-view.svelte';
   import type { TimingPreview } from '../timing/review-preview';
   import type { TimingFixOptions } from '../client';
-  import ReviewShift from '../timing/ReviewShift.svelte';
   import ReviewTiming from '../timing/ReviewTiming.svelte';
   import StatisticsPanel from '../quality/StatisticsPanel.svelte';
   import type { WorkspaceActivity } from '../workspace/workspace-activity.svelte';
@@ -21,7 +19,6 @@
     subtitles,
     tableView,
     mediaSession,
-    playhead,
     context,
     previewIds,
     enabled,
@@ -41,7 +38,6 @@
     subtitles: DocumentSession;
     tableView: CueTableView;
     mediaSession: () => number;
-    playhead: () => number | null;
     context: () => string;
     previewIds: () => readonly number[];
     enabled: () => boolean;
@@ -125,10 +121,7 @@
     };
   });
   const busy = $derived(view.reviewBusy);
-  let scopePlayhead = $state<number | null>(null);
-  let scope = $state<
-    'all' | 'selected' | 'filtered' | 'following' | 'playhead' | 'current'
-  >('all');
+  let scope = $state<'all' | 'selected' | 'filtered'>('all');
   async function backToIssues() {
     if (busy || !enabled()) return;
     const request = beginFocusRequest();
@@ -161,35 +154,13 @@
       request.abort();
     }
   }
-  $effect(() => {
-    if (
-      view.reviewTab !== 'shift' &&
-      (scope === 'following' || scope === 'playhead')
-    )
-      scope = 'all';
-  });
+
   const scopeIds = () => {
     const active = view.reviewingFixes ? view.fixScope : scope;
     if (active === 'all') return null;
     if (active === 'current')
       return subtitles.selected === null ? [] : [subtitles.selected];
     if (active === 'selected') return [...subtitles.selectedIds];
-    if (active === 'following') {
-      const index = subtitles.snapshot.cues.findIndex(
-        (cue) => cue.id === subtitles.selected,
-      );
-      return index < 0
-        ? []
-        : subtitles.snapshot.cues.slice(index).map((cue) => cue.id);
-    }
-    if (active === 'playhead') {
-      const position = scopePlayhead;
-      return position === null
-        ? []
-        : subtitles.snapshot.cues
-            .filter((cue) => cue.startMs >= position)
-            .map((cue) => cue.id);
-    }
     return tableView.filteredScopeIds;
   };
   $effect.pre(() => {
@@ -245,7 +216,7 @@
         disabled={busy || !enabled()}
         onclick={backToIssues}>Back to Issues</button
       >{/if}
-    {#if view.reviewTab === 'shift' || view.reviewTab === 'statistics' || view.reviewingFixes}<label
+    {#if view.reviewTab === 'statistics' || view.reviewingFixes}<label
         class="scope"
         >Scope <select
           disabled={busy}
@@ -254,31 +225,16 @@
             if (view.reviewingFixes)
               view.fixScope = event.currentTarget.value as typeof view.fixScope;
             else scope = event.currentTarget.value as typeof scope;
-            if (event.currentTarget.value === 'playhead')
-              scopePlayhead = playhead();
           }}
           value={view.reviewingFixes ? view.fixScope : scope}
           ><option value="all">Whole file</option><option value="selected"
             >List selection</option
           ><option value="filtered">Filtered list</option
-          >{#if view.reviewTab === 'shift'}<option value="following"
-              >Current cue onward</option
-            ><option value="playhead" disabled={playhead() === null}
-              >At or after paused playhead</option
-            >{:else if view.reviewingFixes}<option value="current"
+          >{#if view.reviewingFixes}<option value="current"
               >Current cue</option
             >{/if}</select
         ></label
       >{/if}
-    {#if view.reviewTab === 'shift' && scope === 'playhead'}<div class="scope">
-        <span
-          >From {scopePlayhead === null ? '—' : formatTime(scopePlayhead)}</span
-        ><button
-          disabled={busy || playhead() === null}
-          onclick={() => (scopePlayhead = playhead())}
-          >Capture scope playhead</button
-        >
-      </div>{/if}
     {#if view.reviewingFixes}<button
         class="policy-button"
         data-variant="quiet"
@@ -312,19 +268,6 @@
         enabled={() => enabled() || navigating()}
         {onclose}
         onnavigate={navigate}
-      />
-    {:else if view.reviewTab === 'shift'}<ReviewShift
-        {activity}
-        {subtitles}
-        {mediaSession}
-        {context}
-        {scopeIds}
-        {previewIds}
-        {playhead}
-        onbusy={(v) => (view.reviewBusy = v)}
-        {enabled}
-        {onpreview}
-        {onaccepted}
       />
     {:else if view.reviewingFixes}<ReviewTiming
         {activity}

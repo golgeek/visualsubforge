@@ -70,7 +70,7 @@ responsibilities across these folders.
 | `CueMenu` | Captured cue/range context, menu replacement, command activity and menu focus lifetime. |
 | `Recovery` | Recovery listing, polling/response epochs, discard confirmation and recovery action activity. |
 | `WorkspaceDialogsState` | Dialog eligibility, inputs and post-close continuations over WorkspaceModal identity; accepted content remains with DocumentSession. |
-| `WorkspaceModal` | Authoring, timing, Settings, resync, statistics and text-dialog identity/transitions, native-video occlusion handshake and focus restoration. App supplies effects/eligibility; feature sessions retain drafts and acceptance. |
+| `WorkspaceModal` | Authoring, Shift / Align Cues, Settings, resync and text-dialog identity/transitions, native-video occlusion handshake and focus restoration. App supplies effects/eligibility; feature sessions retain drafts and acceptance. |
 | `ProjectWorkflow` | Projection of Rust's project attachment, ordered project open/save, and quit sequencing. It asks App to present decisions and update view options. |
 | `TranslationSession` | Reference query pages, mutation/query lifetime and latest desired selection. It cancels/drains obsolete work and delegates accepted context/target copies to DocumentSession. |
 | `LegacyImportSession` | Dialog-lived file selections, immutable review projection and reply epochs. Rust inspects and publishes a new project; only an explicit Open action enters ProjectWorkflow's protected restoration. |
@@ -337,7 +337,7 @@ not depend on Specta, Tauri or native playback.
 
 ## Timing review
 
-ReviewDock mounts ReviewTiming inside Issues while the editor reviews a correction. The finding list keeps its filter, active finding and scroll position. Leaving the review disposes its proposal worker. The Shift command opens the batch tool separately. TimingFixSession supplies families, scope, selection and policy to the shared TimingRepairSession lifetime. Fix requests changed inputs immediately and retains the last display during refresh. Shift starts its first preview on open and debounces subsequent live input for 250 ms. Rust owns endpoints, findings, metrics, budgets, manual rows and acceptance. The dock projects bounded pages and at most 200 visible cue ghosts. DocumentSession reconciles one accepted revision. [Timing repair](../../docs/timing-repair-all.md)
+ReviewDock mounts ReviewTiming inside Issues while the editor reviews a correction. The finding list keeps its filter, active finding and scroll position. Leaving the review disposes its proposal worker. The Shift command opens its own WorkspaceModal dialog. TimingFixSession supplies families, scope, selection and policy to the shared TimingRepairSession lifetime. Fix requests changed inputs immediately and retains the last display during refresh. Shift starts its first preview on open and debounces subsequent live input for 250 ms. Rust owns endpoints, findings, metrics, budgets, manual rows and acceptance. The dock projects bounded pages and at most 200 visible cue ghosts. DocumentSession reconciles one accepted revision. [Timing repair](../../docs/timing-repair-all.md)
 
 ## Document statistics
 
@@ -392,7 +392,7 @@ sets along with its primary cue after protected selection and accepted commands.
 `CueNavigation` owns keyboard focus and virtual scrolling; focus-only Ctrl/Cmd navigation
 does not change membership. Existing single-cue controls still edit the primary.
 
-`ReviewTiming` uses the batch adapter of `TimingRepairSession` and
+`ReviewShift` uses the batch adapter of `TimingRepairSession` and
 captures an explicit request. Semantic comparison handles derived-object
 recomputation without accepting changed inputs. The paused playhead is captured,
 not followed during review. Rust computes exact endpoints; `acceptBatchTiming`

@@ -1,5 +1,14 @@
 import type { BatchTimingRequest } from '../client';
 
+export interface ShiftTarget {
+  generation: number;
+  session: number;
+  playhead: number | null;
+  primary: number | null;
+  ids: number[];
+  defaultScope: 'selected' | 'following' | 'all';
+}
+
 // A derived input can be recomputed after controls stop observing it. Compare
 // the actual request, not the identity of a transient derived object.
 export function sameBatchRequest(

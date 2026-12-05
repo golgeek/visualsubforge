@@ -4,7 +4,7 @@ import {
   chooseProjectReference,
   submitCreateProject,
 } from './create-project.mjs';
-import { acceptReview, closeReview } from './review.mjs';
+import { acceptReview, closeReview, setReviewScope } from './review.mjs';
 import { commitCue } from './editor-input.mjs';
 import { chooseCommand } from './commands.mjs';
 // Real WebView, IPC and files; queued choices and DOM input are test supplied.
@@ -367,12 +367,12 @@ export async function webvttWorkflow({
 
     const beforeTiming = await status();
     await chooseCommand(browser, 'shiftCues');
-    await input('Review scope', 'all');
+    await setReviewScope(browser, 'all');
     await input('Shift offset in milliseconds', '1');
     await until('WebVTT absolute marker refusal', () =>
       browser.execute(() =>
         document
-          .querySelector('[aria-label="Review panel"]')
+          .querySelector('dialog[open][aria-labelledby="shift-title"]')
           ?.textContent.includes('absolute media time'),
       ),
     );
@@ -380,7 +380,7 @@ export async function webvttWorkflow({
     await closeReview(browser, until);
     await ready();
     await chooseCommand(browser, 'shiftCues');
-    await input('Review scope', 'selected');
+    await setReviewScope(browser, 'selected');
     await input('Shift offset in milliseconds', '1');
     await acceptReview(browser, status, until);
     const shifted = await documentIs(

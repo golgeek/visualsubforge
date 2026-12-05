@@ -287,3 +287,105 @@ test('a delayed release wake from the previous proposal leaves the newer Fix pag
   await expect(dock.locator('.apply')).toBeEnabled();
   expect(await fixture.getAttribute('data-timing-reads')).toBe(reads);
 });
+
+test('Shift keeps the exact checked subset across pages', async ({ page }) => {
+  await page.goto('/tests/frontend/batch-timing/?paged');
+  const host = page.locator('#test');
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await host.dispatchEvent('open-shift');
+  const dialog = page.getByRole('dialog', { name: 'Shift / Align Cues' });
+  await expect(dialog.getByLabel('Review scope')).toHaveValue('following');
+  await dialog.getByLabel('Review scope').selectOption('all');
+  await expect(dialog.getByText('104 cues in scope')).toBeVisible();
+  await dialog
+    .getByRole('checkbox', { name: 'Include cue 2', exact: true })
+    .uncheck();
+  await expect(
+    dialog.getByRole('button', { name: 'Apply 103 changes' }),
+  ).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+  await dialog
+    .getByRole('checkbox', { name: 'Include cue 104', exact: true })
+    .uncheck();
+  await dialog.getByRole('button', { name: 'Apply 102 changes' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(
+    JSON.parse((await host.getAttribute('data-accepted-starts'))!),
+  ).toEqual(
+    Array.from(
+      { length: 104 },
+      (_, i) => 1000 + i * 2000 + (i === 1 || i === 103 ? 0 : 100),
+    ),
+  );
+});
+
+test('Shift palette and context entry use the invocation scope', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/batch-timing/?first-open');
+  const row = (id: number) => page.locator(`[data-cue-id="${id}"]`);
+  const dialog = page.getByRole('dialog', { name: 'Shift / Align Cues' });
+  const host = page.locator('#test');
+  const mod = (await page.evaluate(() => navigator.platform.includes('Mac')))
+    ? 'Meta'
+    : 'Control';
+  await row(2).click();
+  await row(2).press(mod + '+k');
+  await page.locator('dialog[open] [data-action="shiftCues"]').click();
+  await expect(dialog.getByLabel('Review scope')).toHaveValue('following');
+  await expect(dialog.getByText('5 cues in scope')).toBeVisible();
+  await expect(dialog.getByLabel('Shift offset in milliseconds')).toBeFocused();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(row(2)).toBeFocused();
+
+  await row(4).click({ modifiers: [mod] });
+  await expect(row(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(4)).toHaveAttribute('aria-pressed', 'true');
+  await row(2).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Shift \/ Align Cues/ }).click();
+  await expect(dialog.getByLabel('Review scope')).toHaveValue('selected');
+  await expect(dialog.getByText('2 cues in scope')).toBeVisible();
+  await dialog.getByLabel('Shift offset in milliseconds').fill('-120');
+  await dialog.getByRole('button', { name: 'Apply 2 changes' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(
+    JSON.parse((await host.getAttribute('data-accepted-starts'))!),
+  ).toEqual([1000, 2880, 5000, 6880, 9000, 11000]);
+  await expect(row(2)).toBeFocused();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await row(3).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Shift \/ Align Cues/ }).click();
+  await expect(dialog.getByLabel('Review scope')).toHaveValue('selected');
+  await expect(dialog.getByText('1 cue in scope')).toBeVisible();
+  await expect(
+    dialog.getByRole('checkbox', { name: 'Include cue 3' }),
+  ).toBeVisible();
+});
+
+test('replacing media invalidates the open Shift review until it is reopened', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/batch-timing/?first-open');
+  const host = page.locator('#test');
+  const dialog = page.getByRole('dialog', { name: 'Shift / Align Cues' });
+  await host.dispatchEvent('open-shift');
+  await dialog.getByLabel('Review scope').selectOption('all');
+  const apply = dialog.getByRole('button', { name: /^Apply / });
+  await expect(apply).toBeEnabled();
+  const proposal = (await host.getAttribute('data-starts'))!;
+  await expect(host).toHaveAttribute('data-start-session', '0');
+
+  await host.dispatchEvent('replace-media');
+  await expect(dialog.getByRole('alert')).toContainText('Close and reopen');
+  await expect(apply).toBeDisabled();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(host).toHaveAttribute('data-cancelled', proposal);
+  await expect(host).toHaveAttribute('data-starts', proposal);
+  expect(await host.getAttribute('data-accepted-starts')).toBeNull();
+
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+  await host.dispatchEvent('open-shift');
+  await expect(apply).toBeEnabled();
+  await expect(host).toHaveAttribute('data-start-session', '1');
+});

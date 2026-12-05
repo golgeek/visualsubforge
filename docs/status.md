@@ -46,9 +46,9 @@ list or waveform. **Single-key editing** is an opt-in preset. See
 Issues shows the findings and affected cue counts and opens a timing review in place.
 The active review owns the timing ghosts and checked proposal units. Back returns
 to the finding list. The Review panel also provides Statistics and Changes.
-Opening [Shift](batch-timing.md#shift--align-cues) starts the first valid preview
+The Cue menu, cue-list context menu and Commands open the [Shift dialog](batch-timing.md#shift--align-cues). It shows the scope count and starts the first valid preview
 immediately. Subsequent input changes wait briefly for typing to settle.
-Review menu actions and issue entry points reveal it in the current layout;
+Review menu actions and issue entry points reveal the dock in the current layout;
 Translation restores a displaced Review dock when closed. Layout presets inherit
 the current preview height until explicitly resized. Windows and Linux native
 geometry and input still require platform trials.

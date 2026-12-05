@@ -102,6 +102,7 @@ test('timing families, policy persistence, linked changes and protected navigati
     page.getByText(/Injected preference write failure/),
   ).toBeVisible();
   await expect(policy).toHaveText(/Keep reading speed/);
+  await expect(dock.getByLabel('Batch operation')).toHaveCount(0);
   await dock.getByRole('button', { name: 'Back to Issues' }).click();
   await expect(
     dock.getByRole('region', { name: 'Live timing review' }),

@@ -21,17 +21,25 @@ Selection is not saved in subtitle files or recovery history.
 
 ## Shift / align cues
 
-Choose **Shift / align cues…** from Commands to open the shift review.
-Options update a read-only preview automatically. Shifts accept signed integer
-milliseconds: positive moves later, negative earlier. Scope choices follow list selection, the filtered list, all cues, the current
-cue and following **file rows**, or cues whose **start** is at/after a captured paused
-playhead. **Capture scope playhead** updates that temporal scope explicitly. File order and chronological order can differ.
+Choose **Cue → Shift / Align Cues…**, find it in Commands, or press
+**Cmd/Ctrl+D** with a bundled shortcut preset. With one primary cue, the dialog
+starts at that row and includes every later row in file order, including rows
+hidden by a filter. With multiple selected cues, it starts with that selection.
+Right-click a cue in the list to shift just that row or, if it is already
+selected, the selected group. Both the context menu and dialog show the count.
+
+Choose **Scope** to use the list selection, filtered list, whole file, current
+cue onward, or cues starting at or after a captured paused playhead. **Capture
+scope playhead** updates that temporal scope. Enter a signed whole-millisecond
+offset to preview the change. Positive offsets move cues later and negative
+offsets move them earlier. An unapplied cue edit can be applied in the dialog
+or kept for further editing by closing the dialog.
 
 Alignment moves the earliest scoped start to a captured, paused and settled
 playhead. It preserves every selected cue's relative offset. The playhead is
 captured in milliseconds and rounded to the nearest source-format tick, with
-ties later; review shows the resulting target and offset. SRT retains 1 ms and
-ASS/SSA 10 ms precision. Entered shift offsets must already match the format tick.
+ties later; review shows the resulting target and offset. SRT and WebVTT use 1 ms ticks, and ASS/SSA uses 10 ms ticks.
+WebVTT cues with absolute timestamp markers keep their [timing protections](webvtt.md). Entered shift offsets must already match the format tick.
 The captured target stays fixed if playback later moves. Replacing media requires
 a fresh proposal.
 
@@ -52,8 +60,7 @@ Duration-changing resynchronization is a separate milestone with its own policy.
 ## Ownership walkthrough
 
 `DocumentSession` owns only the accepted projection, immutable selection sets and
-unapplied draft. The dock’s `ReviewTiming` captures its inputs and uses the existing
-`TimingRepairSession` cancellation/late-result guards. Request comparison uses
+unapplied draft. `WorkspaceDialogsState` captures the invocation’s primary cue, selected IDs, document generation and media position. The modal's `ReviewShift` uses the existing `TimingRepairSession` cancellation and late-result guards. Request comparison uses
 values, so recomputing a derived object does not invalidate an unchanged proposal.
 
 Typed IPC translates the request on a blocking worker. The existing single timing
@@ -92,7 +99,8 @@ npm run lint
 npm run format:check
 npm run build
 npm run ipc:check
-node tests/desktop/run.mjs --batch --binary /absolute/path/to/instrumented/visualsubforge
+node tests/desktop/run.mjs --shift --binary /absolute/path/to/instrumented/visualsubforge
+node tests/desktop/run.mjs --batch --binary /absolute/path/to/media-enabled/instrumented/visualsubforge
 ```
 
 The release example includes document capture, proposal, acceptance validation,

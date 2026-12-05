@@ -47,7 +47,9 @@ export async function batchPerformance({
           'dialog[aria-labelledby="action-browser-title"]',
         ),
     );
-    await b.wait(() => document.querySelector('[aria-label="Review panel"]'));
+    await b.wait(() =>
+      document.querySelector('dialog[open][aria-labelledby="shift-title"]'),
+    );
     await b.frame();
     started = performance.now();
     await b.wait(
@@ -73,8 +75,10 @@ export async function batchPerformance({
     );
     await b.frame();
     times.acceptMs = performance.now() - started;
-    b.button('Close').click();
-    await b.wait(() => !document.querySelector('[aria-label="Review panel"]'));
+    await b.wait(
+      () =>
+        !document.querySelector('dialog[open][aria-labelledby="shift-title"]'),
+    );
     const shifted = await b.state();
     if (
       !shifted.cues.every(

@@ -1,5 +1,5 @@
 import { TimingReviewSelection } from '../timing/timing-review-selection.svelte';
-export type TimingKind = 'gap' | 'scene' | 'duration' | 'all' | 'batch';
+export type TimingKind = 'gap' | 'scene' | 'duration' | 'all';
 /** Only workspace panel visibility and its existing open/close rules. */
 export class WorkspaceView {
   translationOpen = $state(false);
@@ -7,14 +7,12 @@ export class WorkspaceView {
   problemsOpen = $state(false);
   diagnostics = $state(false);
   reviewBusy = $state(false);
-  reviewTab = $state<'issues' | 'shift' | 'statistics' | 'changes'>('issues');
+  reviewTab = $state<'issues' | 'statistics' | 'changes'>('issues');
   reviewingFixes = $state(false);
   fixScope = $state<'all' | 'selected' | 'filtered' | 'current'>('all');
   returnCue: { id: number | null; generation: number } | null = null;
   get repairOpen() {
-    return (
-      this.problemsOpen && (this.reviewingFixes || this.reviewTab === 'shift')
-    );
+    return this.problemsOpen && this.reviewingFixes;
   }
   families = $state({ gaps: true, speed: true, shots: true });
   timingSelection = $state.raw(new TimingReviewSelection());
@@ -25,10 +23,6 @@ export class WorkspaceView {
     currentCue: boolean,
   ) {
     if (this.reviewBusy) return;
-    if (kind === 'batch') {
-      this.openReview('shift');
-      return;
-    }
     if (!this.reviewingFixes) this.returnCue = cue;
     this.openReview('issues');
     this.reviewingFixes = true;
@@ -39,7 +33,7 @@ export class WorkspaceView {
       shots: kind === 'all' || kind === 'scene',
     };
   }
-  openReview(tab: 'issues' | 'shift' | 'statistics' | 'changes') {
+  openReview(tab: 'issues' | 'statistics' | 'changes') {
     if (this.reviewBusy) return;
     this.reviewingFixes = false;
     this.reviewTab = tab;

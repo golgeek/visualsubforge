@@ -326,6 +326,7 @@ async function run() {
     passed(
       'Native menu projection exposes discovery and panel actions and tracks translation and preset checks',
     );
+    await until(() => menuState.enabled.includes('settings'));
     callbacks.get(listener)!({ payload: 'settings' });
     await until(() => !!host.querySelector('[aria-label="Shortcut preset"]'));
     button('Shortcuts')!.click();
@@ -333,13 +334,23 @@ async function run() {
       '[aria-label="Shortcut preset"]',
     )!;
     await until(() => !preset.disabled);
+    const shiftBinding = () =>
+      host.querySelector<HTMLInputElement>(
+        '[aria-label="Shift / Align Cues… — Everywhere"]',
+      )!;
+    assert(
+      shiftBinding().value === 'CmdOrCtrl+D',
+      'Current shows the Shift shortcut',
+    );
     preset.value = 'vsfDefault';
     preset.dispatchEvent(new Event('change', { bubbles: true }));
     await until(() => preferences.shortcuts.preset === 'vsfDefault');
     button('Close')!.click();
     await until(() => !host.querySelector('dialog[open]') && !occluded);
+    await until(() => menuState.enabled.includes('settings'));
     callbacks.get(listener)!({ payload: 'settings' });
     await until(() => !!host.querySelector('[aria-label="Shortcut preset"]'));
+    button('Shortcuts')!.click();
     const savedPreset = host.querySelector<HTMLSelectElement>(
       '[aria-label="Shortcut preset"]',
     )!;
@@ -349,6 +360,35 @@ async function run() {
     assert(
       savedPreset.selectedOptions[0]?.textContent === 'Single-key editing',
       'Saved vsfDefault loads as Single-key editing',
+    );
+    assert(
+      shiftBinding().value === 'CmdOrCtrl+D',
+      'Single-key editing shows the Shift shortcut',
+    );
+    const setShiftKey = (key: string) => {
+      const field = shiftBinding();
+      field.value = key;
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    setShiftKey('CmdOrCtrl+Shift+D');
+    await until(
+      () =>
+        !!host
+          .querySelector('[role="alert"]')
+          ?.textContent?.includes('Delete Cue'),
+    );
+    assert(
+      preferences.shortcuts.preset === 'vsfDefault',
+      'A conflict preserves saved bindings',
+    );
+    setShiftKey('');
+    await until(() => preferences.shortcuts.preset === 'custom');
+    const savedShift = preferences.shortcuts.bindings.find(
+      (b) => b.action === 'shiftCues' && b.mode === 'global',
+    );
+    assert(savedShift?.key === '', 'Clearing Shift saves an empty Custom slot');
+    passed(
+      'Settings displays the shipped Shift shortcut, reports the Delete conflict and saves an explicit clear',
     );
     button('Close')!.click();
     await until(() => !host.querySelector('dialog[open]') && !occluded);

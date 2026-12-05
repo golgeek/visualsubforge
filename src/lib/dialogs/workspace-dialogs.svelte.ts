@@ -1,4 +1,6 @@
 import { tick } from 'svelte';
+import { orderedGroupIds } from '../cues/cue-operations';
+import type { ShiftTarget } from '../timing/batch-timing';
 import { getQualitySettings } from '../client';
 import type {
   QualityProfile,
@@ -20,6 +22,7 @@ import type { DocumentSession } from '../document/document-session.svelte';
 import type { QualitySession } from '../quality/quality-session.svelte';
 import type { CueMenu } from '../cues/cue-menu.svelte';
 interface Effects {
+  shiftMedia: () => { session: number; playhead: number | null };
   requestProblem: (id: string) => void;
   selectCue: (
     id: number,
@@ -31,6 +34,7 @@ interface Effects {
   selectText: (start: number, end: number) => void;
 }
 export class WorkspaceDialogsState {
+  shiftTarget = $state.raw<ShiftTarget | null>(null);
   textOperation = $state<TextOperation>({
     kind: 'find',
     query: '',
@@ -136,6 +140,48 @@ export class WorkspaceDialogsState {
     }
     await this.modal.close();
   }
+  async openShift(contextIds?: number[]) {
+    const doc = this.subtitles.snapshot;
+    if (
+      !this.workspace.canAct ||
+      !doc.cues.length ||
+      this.cueMenu.context ||
+      this.timeline.interacting
+    )
+      return;
+    this.workspace.error = '';
+    this.effects.suspendFollowing();
+    const ids =
+      contextIds ?? orderedGroupIds([...this.subtitles.selectedIds], doc.cues);
+    const target: ShiftTarget = {
+      ...this.effects.shiftMedia(),
+      generation: doc.generation,
+      primary: this.subtitles.selected,
+      ids,
+      defaultScope:
+        contextIds || ids.length > 1
+          ? 'selected'
+          : this.subtitles.selected !== null
+            ? 'following'
+            : 'all',
+    };
+    this.shiftTarget = target;
+    await this.modal.open('shift');
+    if (this.shiftTarget === target && this.modal.identity !== 'shift')
+      this.shiftTarget = null;
+  }
+
+  async closeShift(accepted = false) {
+    if (!this.alive || this.modal.identity !== 'shift') return;
+    if (accepted) {
+      this.workspace.notice =
+        'Timings accepted. Undo restores the whole change.';
+      this.quality.restart();
+    }
+    this.shiftTarget = null;
+    await this.modal.close();
+  }
+
   async openTimingReview(kind: TimingKind, currentCue = false) {
     if (
       !this.workspace.canAct ||
