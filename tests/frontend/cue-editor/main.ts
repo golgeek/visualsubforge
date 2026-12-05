@@ -86,6 +86,10 @@ const inspectorTrial = new URLSearchParams(location.search).has('inspector');
 const clipboardTrial = new URLSearchParams(location.search).has('clipboard');
 let clipboardCalls = 0;
 let statusReads = 0;
+const snapPreviewTrial = new URLSearchParams(location.search).has(
+  'snapPreview',
+);
+if (snapPreviewTrial) original.cues[0]!.endMs = 2100;
 const auditionTrial = new URLSearchParams(location.search).has('assAudition');
 if (auditionTrial)
   original.format = { name: 'ass', timeStepMs: 10, styles: [], scriptInfo: [] };
@@ -367,6 +371,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         }
         case 'media_action': {
           const action = args.action as MediaAction;
+          // VFR sample with a boundary at 2.100 s. Distinguish an exact
+          // seek to that new shot from the preceding 2.000 s frame.
+          if (snapPreviewTrial && action.kind === 'previewPoint') {
+            media.displayedFrameSeconds = action.seconds < 2.1 ? 2 : 2.1;
+          }
           if (auditionTrial && action.kind === 'startRun') {
             host.dataset.audition = JSON.stringify(action);
             media.paused = false;
@@ -414,6 +423,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             // The native command can acknowledge a close target at the old,
             // idle frame before the next poll sees decoding start.
           }
+          if (snapPreviewTrial && action.kind === 'previewPoint')
+            return { ...media, displayedFrameSeconds: null };
           return structuredClone(media);
         }
         case 'cue_split_midpoint': {
@@ -631,6 +642,10 @@ async function select(id: number) {
 async function run() {
   const app = mount(App, { target: host });
   if (groupTrial) {
+    if (snapPreviewTrial)
+      host.addEventListener('fixture-show-diagnostics', () =>
+        callbacks.get(handler)?.({ payload: 'diagnostics' }),
+      );
     if (auditionTrial)
       host.addEventListener('fixture-audition-action', (e) =>
         callbacks.get(handler)?.({
