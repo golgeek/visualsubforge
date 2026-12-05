@@ -14,7 +14,9 @@ test('Issues inspects cut evidence, applies a prepared cue fix, follows the next
     panel.getByText('2 affected cues', { exact: true }),
   ).toBeVisible();
   await scene.click();
-  await expect(scene.locator('..')).toContainText('cut 138.125 s');
+  await expect(scene.locator('..')).toContainText(
+    'Start is strictly inside the buffer around cut 00:02:18,125. Crossing a cut alone is allowed.',
+  );
   await expect(scene.locator('..')).toContainText('(137995, 138255) ms');
   await expect(
     panel.getByRole('button', { name: 'Review cue timing…' }),
