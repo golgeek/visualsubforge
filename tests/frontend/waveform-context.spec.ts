@@ -91,8 +91,7 @@ for (const stalePress of [false, true]) {
       });
       await expect(host).toHaveAttribute('data-seek-count', '2');
     }
-    await canvas.dispatchEvent('keydown', { key: 'F10', shiftKey: true });
-    await canvas.dispatchEvent('contextmenu', { clientX: 0, clientY: 0 });
+    await canvas.press('Shift+F10');
     await expect(
       page.getByRole('menuitem', { name: 'Edit cue text' }),
     ).toBeVisible();
@@ -164,8 +163,7 @@ test('panning keeps the keyboard waveform menu on the paused cue', async ({
   const minimap = page.getByRole('slider', { name: 'Timeline minimap' });
   async function editAtPlayhead() {
     await canvas.focus();
-    await canvas.dispatchEvent('keydown', { key: 'F10', shiftKey: true });
-    await canvas.dispatchEvent('contextmenu', { clientX: 0, clientY: 0 });
+    await canvas.press('Shift+F10');
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
     const actions = await menu.getByRole('menuitem').allTextContents();

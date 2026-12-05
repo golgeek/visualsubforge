@@ -111,6 +111,7 @@ if (readDelay !== null) {
 if (explanationsTrial) original.cues[2]!.id = 35;
 const markerTrial = new URLSearchParams(location.search).has('markers');
 let markerRevision = 0;
+let markerLookups = 0;
 let manualAt: number | null = null;
 let previousMarker: number | null = null;
 let snapshot = structuredClone(
@@ -360,6 +361,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return structuredClone(snapshot);
         }
         case 'scene_marker_target': {
+          host.dataset.markerLookups = String(++markerLookups);
           host.dataset.markerAnchor = String(args.anchorMs);
           host.dataset.markerSource = args.source;
           const atUs = Math.round(args.anchorMs! * 1000);

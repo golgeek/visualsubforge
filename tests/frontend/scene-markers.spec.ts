@@ -88,9 +88,9 @@ test('adding and undoing a scene change inside a free range keeps a disjoint cue
   );
 });
 
-for (const [run, source, label] of [
-  ['pausedRun', 'displayedFrame', '00:00:02.017'],
-  ['playing', 'cursor', '00:00:02.000 (frame unmeasured)'],
+for (const [run, source, label, key] of [
+  ['pausedRun', 'displayedFrame', '00:00:02.017', 'Shift+F10'],
+  ['playing', 'cursor', '00:00:02.000 (frame unmeasured)', 'ContextMenu'],
 ] as const)
   test(`keyboard marker uses the invocation-time ${source} while ${run}`, async ({
     page,
@@ -101,9 +101,7 @@ for (const [run, source, label] of [
     const host = page.locator('#test');
     await expect(host).toHaveAttribute('data-midpoint-enabled', 'true');
     const wave = page.getByLabel(/^Audio waveform:/);
-    await wave.focus();
-    await wave.dispatchEvent('keydown', { key: 'F10', shiftKey: true });
-    await wave.dispatchEvent('contextmenu', { clientX: 0, clientY: 0 });
+    await wave.press(key);
     const add = page.getByRole('menuitem', {
       name: 'Add scene change at ' + label,
       exact: true,
@@ -114,6 +112,7 @@ for (const [run, source, label] of [
       element.dataset.settled = '17';
     });
     await expect(host).toHaveAttribute('data-observed', '17');
+    await expect(host).toHaveAttribute('data-marker-lookups', '1');
     await add.click();
     await expect(host).toHaveAttribute(
       'data-manual-at',
