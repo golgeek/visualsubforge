@@ -81,6 +81,8 @@ complete plans remain in Rust.
 - Complete held-pointer cancellation, dialog parenting/modality, lifetime,
   display-scale and composition checks. Keep generated input, physical interaction,
   native frame observations and presentation latency distinct.
+- Long-GOP stopped previews can miss intermediate targets during rapid clicking.
+  Validate click-to-visible-frame latency on representative media and hardware.
 - Complete physical-device/GPU/audio and install/distribution acceptance for each
   claimed platform, including source/license inventories and package identities.
   Follow [preview acceptance](preview-acceptance.md); VM/software-renderer and
