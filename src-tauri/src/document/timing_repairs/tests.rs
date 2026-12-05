@@ -949,3 +949,53 @@ fn checkbox_admission_requires_the_exact_reviewed_snapshot() {
     ready(&docs, start(vec![0], Some(capture().snapshot)).unwrap());
     ready(&docs, start(vec![], None).unwrap());
 }
+
+#[test]
+fn serialized_review_snapshot_round_trips_through_checkbox_admission() {
+    for attached in [true, false] {
+        let (_dir, docs) = if attached {
+            let (dir, docs, _) = fixture();
+            (dir, docs)
+        } else {
+            super::gap_tests::fixture()
+        };
+        let scenes = Scenes::default();
+        if attached {
+            scenes.test_quick(7, vec![1., 4., 6.]);
+        }
+        let capture = || {
+            scenes
+                .capture_quality(if attached { 7 } else { 0 }, attached)
+                .unwrap()
+        };
+        let input = Input::preset(!attached, false, attached);
+        let start = |input| docs.timing_fix_start(1, 0, capture(), input);
+        let first = ready(&docs, start(input.clone()).unwrap());
+        let view = serde_json::to_value(&first).unwrap();
+        let snapshot = &view["sceneSnapshot"];
+        assert_eq!(snapshot["identity"].is_object(), attached);
+        if !attached {
+            assert!(snapshot.get("identity").unwrap().is_null());
+        }
+        assert_eq!(
+            snapshot["coverage"],
+            if attached { "quick" } else { "noMedia" }
+        );
+        let mut request = serde_json::json!({
+            "families": input.families, "options": input.options, "scope": null,
+            "toggled": [first.rows[0].cue_index], "omitTrades": false, "toggledAgainst": snapshot
+        });
+        let admitted = ready(
+            &docs,
+            start(serde_json::from_value::<Input>(request.clone()).unwrap()).unwrap(),
+        );
+        assert_ne!(first.rows[0].selected, admitted.rows[0].selected);
+        request["toggledAgainst"]["revision"] = (snapshot["revision"].as_u64().unwrap() + 1).into();
+        assert_eq!(
+            start(serde_json::from_value::<Input>(request).unwrap())
+                .unwrap_err()
+                .kind,
+            TimingStartKind::SelectionEvidenceChanged
+        );
+    }
+}

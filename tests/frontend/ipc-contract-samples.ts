@@ -13,6 +13,7 @@ import type {
   Preferences,
   ResyncView,
   QualityView,
+  TimingFixInput,
   TimingFixView,
   BatchTimingView,
   StatisticsView,
@@ -1748,6 +1749,33 @@ export const pluginTextChunk = {
   text: '{\\i1}Été 😀{\\i0}!',
   totalBytes: 21,
 } satisfies PluginTextChunk;
+export const timingFixInput = {
+  families: {
+    gaps: false,
+    shots: true,
+    speed: false,
+  },
+  omitTrades: false,
+  options: {
+    priority: 'readingSpeed',
+    sceneEdges: 'inward',
+    startToleranceMs: 0,
+  },
+  scope: null,
+  toggled: [0],
+  toggledAgainst: {
+    analysisVersion: 3,
+    coverage: 'complete',
+    identity: {
+      modified: 'fixture',
+      sampleHash: 'fixture',
+      size: 1,
+    },
+    revision: 1,
+    session: 7,
+    videoStream: 0,
+  },
+} satisfies TimingFixInput;
 export const statisticsView = {
   error: null,
   findings: [

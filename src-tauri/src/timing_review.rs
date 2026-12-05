@@ -43,7 +43,7 @@ pub(crate) enum Section {
     Changes,
     Manual,
 }
-#[derive(Clone, Default, Deserialize, specta::Type)]
+#[derive(Clone, Default, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Input {
     pub families: Families,
