@@ -35,6 +35,11 @@ CoreAudio cleanup prerequisites are already upstream; ancestry is checked.
 The render series also guards mpv's Swift `MetalLayer` reference with
 `HAVE_VULKAN`, matching its source-selection condition. This fixes compilation
 with the Mac preview's OpenGL-only libplacebo while retaining the Vulkan path.
+The [frame-preview patch](../tests/native/mpv-render/README.md) adds a paused
+seek to the frame containing a point and reports its video-output timestamp.
+System libmpv builds without the patch use regular exact seeks and report
+the displayed timestamp as unavailable. Pointer and edit-cursor times retain
+their millisecond precision on either runtime.
 GGML unload, subtitle-renderer reuse, legacy VLC and WASAPI instrumentation are
 separate experiments, not additions to the selected audio recipe.
 
