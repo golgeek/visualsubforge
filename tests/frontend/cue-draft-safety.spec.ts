@@ -145,7 +145,11 @@ for (const action of actions) {
         issued.filter((c) =>
           /^(range |\{|import |copy_cues|paste_cues|open$|save$)/.test(c),
         ),
-      ).toEqual([]);
+      ).toEqual(
+        action === 'Save project layout'
+          ? [JSON.stringify({ kind: 'pause', paused: true })]
+          : [],
+      );
       await host(page).dispatchEvent('fixture-read-version');
       await expect(host(page)).toHaveAttribute('data-revision', '0');
     });
@@ -236,6 +240,7 @@ test('a still-typing draft survives Save project layout', async ({ page }) => {
   await act(page, 'Save project layout');
   const issued = (await calls(page)).slice(before);
   expect(issued.slice(0, issued.indexOf('status') + 1)).toEqual([
+    JSON.stringify({ kind: 'pause', paused: true }),
     'project_save',
     'status',
   ]);
