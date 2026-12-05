@@ -134,3 +134,28 @@ for (const delay of [0, 120]) {
     await expect(editor).toHaveValue(draft);
   });
 }
+
+test('a provisional cue fix and pending scene counts share the Quick capture', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?explanations&provisional');
+  await page.locator('[data-cue-id="35"]').click();
+  const strip = page.locator('.issue-strip');
+  await expect(
+    strip.getByRole('button', { name: 'Fix 1 (provisional timing)' }),
+  ).toBeEnabled();
+  await expect(strip.getByText('Scene check pending')).toHaveAttribute(
+    'title',
+    /Quick results/,
+  );
+  await expect(page.locator('.list-controls')).toContainText(
+    '3 cues pending a full scene check',
+  );
+  await strip.getByRole('button', { name: 'All explanations…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'All cue issues' });
+  await expect(dialog).toContainText('Quick results · provisional');
+  await dialog.getByRole('button', { name: 'Show all issues in file' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Subtitle issues' }),
+  ).toContainText('3 cues pending a full scene check');
+});

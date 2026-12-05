@@ -1,6 +1,7 @@
 import { inspectorProjection } from './inspector';
 import { chooseCommand } from '../command-discovery';
 import { modelPlayback } from '../model-playback';
+import { snapshot as sceneSnapshot } from '../provisional-scenes';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, tick, unmount } from 'svelte';
 import App from '../../../src/App.svelte';
@@ -100,6 +101,9 @@ const groupTrial = new URLSearchParams(location.search).has('groupMenu');
 const sameFrameTrial = new URLSearchParams(location.search).has('sameFrame');
 const explanationsTrial = new URLSearchParams(location.search).has(
   'explanations',
+);
+const provisionalTrial = new URLSearchParams(location.search).has(
+  'provisional',
 );
 const readDelay = new URLSearchParams(location.search).get('readDelay');
 if (readDelay !== null) {
@@ -298,6 +302,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             );
           return {
             ...view,
+            ...(provisionalTrial
+              ? {
+                  sceneSnapshot: sceneSnapshot('quick'),
+                  sceneCoverage: 'partial',
+                  scenePendingCues: snapshot.cues.length,
+                }
+              : {}),
             issueIndex: fixtureIssueIndex(args, findings),
             selectedIssues: projection,
             findingsCount: findings.length,
@@ -350,6 +361,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               : plan.cue === 3
                 ? 2
                 : 1,
+            provisional: provisionalTrial,
+            sceneSnapshot: sceneSnapshot(
+              provisionalTrial ? 'quick' : 'complete',
+            ),
             remaining: 3,
           };
         }

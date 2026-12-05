@@ -163,13 +163,12 @@ for (const theme of ['dark', 'light'])
       );
       await capture('partial');
       await open('&incomplete');
-      await expect(dock.locator('.scan-reason')).toHaveText(
-        'Finish the scene scan to apply timing changes.',
-      );
+      await expect(dock.locator('.scan-reason')).toContainText('provisional');
       await expect(dock.locator('footer .apply')).toBeDisabled();
       await expect(
-        dock.getByText('No changes for the ticked rules in this scope.'),
+        dock.getByText('Provisional', { exact: true }).first(),
       ).toBeVisible();
+      await expect(dock.locator('.change input:checked')).toHaveCount(0);
       await capture('incomplete');
     });
   }

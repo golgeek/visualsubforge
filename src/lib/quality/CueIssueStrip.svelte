@@ -4,7 +4,7 @@
   import { settled } from '../ui/settled.svelte';
   import Chip from '../ui/Chip.svelte';
   import type { QualitySession } from './quality-session.svelte';
-  import { qualityRules, qualityText } from './quality-display';
+  import { qualityRules, qualityText, sceneCoverage } from './quality-display';
   let {
     quality,
     fixes,
@@ -26,6 +26,9 @@
     quality.displayedList?.selectedIssues?.cueId === String(cueId)
       ? quality.displayedList.selectedIssues
       : null,
+  );
+  const pendingScenes = $derived(
+    (quality.displayedList?.scenePendingCues ?? 0) > 0,
   );
   const fresh = $derived(
     !quality.stale &&
@@ -107,18 +110,28 @@
           : quality.error
             ? 'Issues unavailable'
             : projection
-              ? 'No issues'
+              ? pendingScenes
+                ? 'No known issues'
+                : 'No issues'
               : quality.paused
                 ? 'Issues paused'
                 : 'Checking issues…'}</span
       >
     {/if}
+    {#if projection && pendingScenes}<span
+        title={sceneCoverage(
+          quality.displayedList?.sceneCoverage,
+          quality.displayedList?.sceneSnapshot,
+        )}>Scene check pending</span
+      >{/if}
     <span class="spacer"></span>
     {#if fixes.count}<button
         disabled={disabled || updating.showUpdating || fixes.accepting}
         onclick={() => fresh && onfix()}
         title="Apply safe fixes as one Undo step; never split a cue"
-        >Fix {fixes.count}</button
+        >Fix {fixes.count}{fixes.view?.provisional
+          ? ' (provisional timing)'
+          : ''}</button
       >
     {:else if fixes.error}<span class="fix-reason" title={fixes.error}
         >{fixes.error}</span

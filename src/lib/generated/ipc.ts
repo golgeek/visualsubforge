@@ -104,16 +104,19 @@ export const commands = {
     layout: visualsubforge_preferences_layout_LayoutPreferences_Deserialize,
   ) => __TAURI_INVOKE<null>('layout_save', { layout }),
   recentList: () =>
-    __TAURI_INVOKE<visualsubforge_recent_Entry[]>('recent_list'),
+    __TAURI_INVOKE<visualsubforge_recent_RecentEntry_Serialize[]>(
+      'recent_list',
+    ),
   recentCapture: (request: visualsubforge_recent_Request) =>
-    __TAURI_INVOKE<visualsubforge_recent_Entry[]>('recent_capture', {
-      request,
-    }),
+    __TAURI_INVOKE<visualsubforge_recent_RecentEntry_Serialize[]>(
+      'recent_capture',
+      { request },
+    ),
   recentForget: (kind: visualsubforge_recent_Kind, entryPath: string) =>
-    __TAURI_INVOKE<visualsubforge_recent_Entry[]>('recent_forget', {
-      kind,
-      entryPath,
-    }),
+    __TAURI_INVOKE<visualsubforge_recent_RecentEntry_Serialize[]>(
+      'recent_forget',
+      { kind, entryPath },
+    ),
   qualitySettings: (recoverSave: string | null) =>
     __TAURI_INVOKE<visualsubforge_quality_profile_SettingsData_Serialize>(
       'quality_settings',
@@ -172,7 +175,10 @@ export const commands = {
   timingSlotCancelWait: (id: number) =>
     __TAURI_INVOKE<null>('timing_slot_cancel_wait', { id }),
   cueFixesView: (id: number) =>
-    __TAURI_INVOKE<visualsubforge_cue_fixes_View>('cue_fixes_view', { id }),
+    __TAURI_INVOKE<visualsubforge_cue_fixes_CueFixesView_Serialize>(
+      'cue_fixes_view',
+      { id },
+    ),
   cueFixesCancel: (id: number) =>
     __TAURI_INVOKE<null>('cue_fixes_cancel', { id }),
   cueFixesAccept: (id: number) =>
@@ -1577,6 +1583,34 @@ export type visualsubforge_project_create_CreateRequest_Serialize = {
   workspace: visualsubforge_project_WorkspaceInput_Serialize;
 };
 
+export type visualsubforge_cue_fixes_CueFixesView =
+  | visualsubforge_cue_fixes_CueFixesView_Serialize
+  | visualsubforge_cue_fixes_CueFixesView_Deserialize;
+
+export type visualsubforge_cue_fixes_CueFixesView_Deserialize = {
+  id: number;
+  key: visualsubforge_quality_check_Key;
+  phase: visualsubforge_timing_review_Phase;
+  error: string | null;
+  cueId: string | null;
+  sceneSnapshot: visualsubforge_scenes_context_SceneSnapshot_Deserialize;
+  provisional: boolean;
+  fixed: number;
+  remaining: number;
+};
+
+export type visualsubforge_cue_fixes_CueFixesView_Serialize = {
+  id: number;
+  key: visualsubforge_quality_check_Key;
+  phase: visualsubforge_timing_review_Phase;
+  error: string | null;
+  cueId: string | null;
+  sceneSnapshot: visualsubforge_scenes_context_SceneSnapshot_Serialize;
+  provisional: boolean;
+  fixed: number;
+  remaining: number;
+};
+
 /**
  *  Selected-cue projection is independent of the Problems filters. Speed rules
  *  share one issue, while each other finding retains its own identity/detail.
@@ -1781,15 +1815,6 @@ export type vsf_application_quality_timing_fix_effects_EffectSegment = {
 export type vsf_application_quality_timing_fix_Endpoints = {
   startMs: number | null;
   endMs: number | null;
-};
-
-export type visualsubforge_recent_Entry = {
-  kind: visualsubforge_recent_Kind;
-  path: string;
-  mediaPath: string | null;
-  subtitlePath: string | null;
-  usedAtMs: number;
-  summary: visualsubforge_recent_Summary | null;
 };
 
 export type visualsubforge_recovery_store_Entry =
@@ -2014,6 +2039,7 @@ export type visualsubforge_timing_review_FixView_Deserialize = {
   error: string | null;
   selectionError: string | null;
   selectionConflicts: number[];
+  sceneSnapshot: visualsubforge_scenes_context_SceneSnapshot_Deserialize;
   coverage: vsf_application_quality_scene_SceneCoverage | null;
   before: vsf_application_quality_timing_fix_review_Counts;
   after: vsf_application_quality_timing_fix_review_Counts;
@@ -2037,6 +2063,7 @@ export type visualsubforge_timing_review_FixView_Serialize = {
   error: string | null;
   selectionError: string | null;
   selectionConflicts: number[];
+  sceneSnapshot: visualsubforge_scenes_context_SceneSnapshot_Serialize;
   coverage: vsf_application_quality_scene_SceneCoverage | null;
   before: vsf_application_quality_timing_fix_review_Counts;
   after: vsf_application_quality_timing_fix_review_Counts;
@@ -2991,6 +3018,54 @@ export type vsf_application_quality_statistics_RatingCount = {
   percentage: number | null;
 };
 
+export type visualsubforge_recent_RecentEntry =
+  | visualsubforge_recent_RecentEntry_Serialize
+  | visualsubforge_recent_RecentEntry_Deserialize;
+
+export type visualsubforge_recent_RecentEntry_Deserialize = {
+  kind: visualsubforge_recent_Kind;
+  path: string;
+  mediaPath: string | null;
+  subtitlePath: string | null;
+  usedAtMs: number;
+  summary: visualsubforge_recent_RecentSummary_Deserialize | null;
+};
+
+export type visualsubforge_recent_RecentEntry_Serialize = {
+  kind: visualsubforge_recent_Kind;
+  path: string;
+  mediaPath: string | null;
+  subtitlePath: string | null;
+  usedAtMs: number;
+  summary: visualsubforge_recent_RecentSummary_Serialize | null;
+};
+
+export type visualsubforge_recent_RecentSummary =
+  | visualsubforge_recent_RecentSummary_Serialize
+  | visualsubforge_recent_RecentSummary_Deserialize;
+
+export type visualsubforge_recent_RecentSummary_Deserialize = {
+  cues: number;
+  issues: number;
+  complete: boolean;
+  sceneSnapshot?: visualsubforge_scenes_context_SceneSnapshot_Deserialize | null;
+  profileName: string;
+  profileHash: string;
+  sourceSha256: string;
+  checkedAtMs: number;
+};
+
+export type visualsubforge_recent_RecentSummary_Serialize = {
+  cues: number;
+  issues: number;
+  complete: boolean;
+  sceneSnapshot?: visualsubforge_scenes_context_SceneSnapshot_Serialize | null;
+  profileName: string;
+  profileHash: string;
+  sourceSha256: string;
+  checkedAtMs: number;
+};
+
 export type visualsubforge_document_RecoveryStatus =
   | visualsubforge_document_RecoveryStatus_Serialize
   | visualsubforge_document_RecoveryStatus_Deserialize;
@@ -3517,11 +3592,34 @@ export type vsf_application_quality_scene_SceneCoverage =
 export type vsf_application_quality_timing_fix_SceneEdges =
   'inward' | 'nearest';
 
+export type visualsubforge_scenes_context_SceneSnapshot =
+  | visualsubforge_scenes_context_SceneSnapshot_Serialize
+  | visualsubforge_scenes_context_SceneSnapshot_Deserialize;
+
+export type visualsubforge_scenes_context_SceneSnapshot_Deserialize = {
+  session: number;
+  identity: visualsubforge_project_MediaIdentity_Deserialize | null;
+  videoStream: number | null;
+  analysisVersion: number | null;
+  revision: number;
+  coverage: visualsubforge_scenes_context_SnapshotCoverage;
+};
+
+export type visualsubforge_scenes_context_SceneSnapshot_Serialize = {
+  session: number;
+  identity: visualsubforge_project_MediaIdentity_Serialize | null;
+  videoStream: number | null;
+  analysisVersion: number | null;
+  revision: number;
+  coverage: visualsubforge_scenes_context_SnapshotCoverage;
+};
+
 export type visualsubforge_scenes_SceneView =
   | visualsubforge_scenes_SceneView_Serialize
   | visualsubforge_scenes_SceneView_Deserialize;
 
 export type visualsubforge_scenes_SceneView_Deserialize = {
+  snapshot: visualsubforge_scenes_context_SceneSnapshot_Deserialize;
   mode: visualsubforge_scenes_Mode | null;
   scanning: visualsubforge_scenes_Mode | null;
   generation: number;
@@ -3540,6 +3638,7 @@ export type visualsubforge_scenes_SceneView_Deserialize = {
 };
 
 export type visualsubforge_scenes_SceneView_Serialize = {
+  snapshot: visualsubforge_scenes_context_SceneSnapshot_Serialize;
   mode: visualsubforge_scenes_Mode | null;
   scanning: visualsubforge_scenes_Mode | null;
   generation: number;
@@ -3658,6 +3757,16 @@ export type visualsubforge_document_Snapshot =
   | visualsubforge_document_Snapshot_Serialize
   | visualsubforge_document_Snapshot_Deserialize;
 
+export type visualsubforge_scenes_context_SnapshotCoverage =
+  | 'noMedia'
+  | 'unavailable'
+  | 'pending'
+  | 'quickUnsupported'
+  | 'quickEmpty'
+  | 'quick'
+  | 'complete'
+  | 'reduced';
+
 export type vsf_application_review_package_threads_SnapshotCue = {
   start_ms: number | null;
   end_ms: number | null;
@@ -3735,6 +3844,7 @@ export type visualsubforge_statistics_StatisticsView_Deserialize = {
   key: visualsubforge_quality_check_Key;
   session: number;
   phase: visualsubforge_statistics_Phase;
+  sceneSnapshot: visualsubforge_scenes_context_SceneSnapshot_Deserialize;
   error: string | null;
   summary: vsf_application_quality_statistics_Summary_Deserialize | null;
   offset: number;
@@ -3746,6 +3856,7 @@ export type visualsubforge_statistics_StatisticsView_Serialize = {
   key: visualsubforge_quality_check_Key;
   session: number;
   phase: visualsubforge_statistics_Phase;
+  sceneSnapshot: visualsubforge_scenes_context_SceneSnapshot_Serialize;
   error: string | null;
   summary: vsf_application_quality_statistics_Summary_Serialize | null;
   offset: number;
@@ -3900,16 +4011,6 @@ export type visualsubforge_document_translation_Summary = {
   epoch: number;
   dirty: boolean;
   reference: visualsubforge_document_translation_ReferenceInfo | null;
-};
-
-export type visualsubforge_recent_Summary = {
-  cues: number;
-  issues: number;
-  complete: boolean;
-  profileName: string;
-  profileHash: string;
-  sourceSha256: string;
-  checkedAtMs: number;
 };
 
 export type vsf_application_quality_statistics_Summary =
@@ -4110,16 +4211,6 @@ export type vsf_application_quality_timing_fix_Unit = {
   tradeOff: boolean;
 };
 
-export type visualsubforge_cue_fixes_View = {
-  id: number;
-  key: visualsubforge_quality_check_Key;
-  phase: visualsubforge_timing_review_Phase;
-  error: string | null;
-  cueId: string | null;
-  fixed: number;
-  remaining: number;
-};
-
 export type visualsubforge_plugin_review_View = {
   id: number;
   key: visualsubforge_quality_check_Key;
@@ -4178,6 +4269,8 @@ export type visualsubforge_quality_check_View_Deserialize = {
   profile: vsf_application_quality_profile_Profile_Deserialize;
   profileHash: string | null;
   sceneCoverage: vsf_application_quality_scene_SceneCoverage | null;
+  sceneSnapshot: visualsubforge_scenes_context_SceneSnapshot_Deserialize | null;
+  scenePendingCues: number;
   languageCoverage: vsf_application_language_analysis_Coverage | null;
   error: string | null;
   findingsCount: number;
@@ -4207,6 +4300,8 @@ export type visualsubforge_quality_check_View_Serialize = {
   profile: vsf_application_quality_profile_Profile_Serialize;
   profileHash: string | null;
   sceneCoverage: vsf_application_quality_scene_SceneCoverage | null;
+  sceneSnapshot: visualsubforge_scenes_context_SceneSnapshot_Serialize | null;
+  scenePendingCues: number;
   languageCoverage: vsf_application_language_analysis_Coverage | null;
   error: string | null;
   findingsCount: number;

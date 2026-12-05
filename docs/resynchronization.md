@@ -133,7 +133,7 @@ residuals. `ResyncSession` owns only the frontend projection and operation epoch
 `src-tauri/src/resync.rs` owns one analysis worker, with no pending queue. It
 cancels and drains scene scanning before decoding; the existing scene generation
 stays readable so frontend polling observes the stop. Completed scene caches and
-partial markers remain available. New scans are rejected while resync analysis
+published Quick markers remain available. The scan status identifies a stop for resync. Start a new scan after resync to continue analysis. New scans are rejected while resync analysis
 or acceptance runs. Waveform may keep its one supervised child; both analyses
 request two decoder threads and one filter thread, with decode passes sequential
 inside each service. These are thread/process bounds, not a CPU-percentage limit.

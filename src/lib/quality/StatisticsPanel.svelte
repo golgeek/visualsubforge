@@ -115,7 +115,7 @@
         .revision}
     </p>
     <p class="notice">
-      {sceneCoverage(summary.sceneCoverage)}
+      {sceneCoverage(summary.sceneCoverage, view?.sceneSnapshot)}
       <OlderSceneScan />
     </p>
     {#if summary.languageCoverage.enabled}<p class="notice">

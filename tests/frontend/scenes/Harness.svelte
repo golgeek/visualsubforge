@@ -15,6 +15,7 @@
     navigate: (backwards: boolean) => void;
   };
   let scanState = $state({
+    qualityKey: '',
     running: false,
     pending: false,
     previous: false,
@@ -59,6 +60,7 @@
   disabled={!scanState.next}
   onclick={() => controls.navigate(false)}>Next</button
 >
+<output id="quality-key">{scanState.qualityKey}</output>
 <output id="running">{String(scanState.running)}</output>
 <SceneControls
   bind:this={controls}

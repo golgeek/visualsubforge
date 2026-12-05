@@ -33,7 +33,25 @@ analysis and partial/running scans are not passing scene results. Completed
 Standard and Reduced scans can supply checks; both remain heuristic, and Reduced
 can miss cuts. A completed empty scan is different from unavailable data.
 
-Stopping a rescan or encountering a detector error on matching media restores the previous completed cuts for the same media session. The timeline, quality checks, timing repairs and project saves use that scan and its original detail level. The error remains visible after a failed rescan. If the file changes or its identity cannot be read, the timeline clears the cuts and quality checks and timing repairs report scenes as unavailable. A project can save the completed scan only if the media identity matches. A first scan can only show its partial results.
+## Editing during a scan
+
+When Quick finishes on a first scan, its known cuts become available for navigation, snapping, Issues, Statistics and timing review. The evidence label distinguishes a pending scan, unsupported Quick, Quick with zero cuts, and a completed scan with zero cuts. The Full pass can report progress while the Quick capture stays fixed. The progress display does not certify any interval as clear.
+
+A known cut can already produce a finding. For example, a 10.050 s cut falls within a 130 ms buffer of a 9.950 s endpoint. During incomplete coverage, Issues also counts the cues still awaiting complete scene evidence. Later cuts trigger a new check of the accepted document. The user can review and undo any subsequent timing change.
+
+On a matching rescan, the timeline and editing tools continue to use the previous completed scan and its original detail level. Cancellation or detector failure retains that baseline, or the published Quick capture on a first scan. A file-identity failure withdraws the working cuts and shows an error. Project saves and the legacy plugin scene API use matching completed cuts only. Statistics and recent-work counts retain the evidence from their own check. Recent Work reuses historical video counts on reopening a saved pairing only when the recorded file identity, selected stream and saved subtitle bytes match. Entries written before scene identity was recorded remain readable.
+
+### Checking publication and Apply
+
+The Rust worker and planner tests use deterministic scene captures. They exercise a completed baseline during rescan, cancellation and failure, Quick-to-Full promotion on either side of Apply, and whole-selection validation. The integration test reads short synthetic media through FFmpeg and checks the Quick publication at the transition into Full.
+
+```sh
+cargo test --locked -p visualsubforge scenes::context
+cargo test --locked -p visualsubforge promotion
+cargo test --locked -p vsf-application provisional
+python3 scripts/scene-fixtures.py
+cargo test --locked -p media-analysis --test scenes pipeline_verifies_intra_candidates_and_fills_fixed_gop_and_other_codec_gaps -- --ignored --exact
+```
 
 ## Visual scan completion
 
@@ -62,9 +80,7 @@ packets, use the detail pass alone. The first failed verifier cancels its siblin
 that fails to start or exits unsuccessfully, a read error, the whole-job timeout,
 cancellation or media replacement leaves the new scan incomplete.
 
-Quick can show provisional marks for 30 seconds or 2,000 candidates. After
-either limit, the marks stay at their last snapshot and verification progress
-continues until the detail pass starts.
+Quick verification reports progress and publishes its editing capture on transition to Full. The detector’s intermediate preview budget is 30 seconds or 2,000 candidates.
 
 Completed Standard scans use analysis version 5 and Reduced scans use version 6.
 Visual results from versions 1–4 load with their original detail level and remain
@@ -222,5 +238,3 @@ schema 2 adds scene coverage: the CLI returns incomplete coverage for nonzero
 scene buffers because it supplies no scene data. See [scene quality](scene-quality.md)
 for exact commands, retained evidence and the Mac OpenGL runtime scope. New
 Windows/Linux feature execution and physical GPU/audio acceptance are unverified.
-
-With attached video, an incomplete or unavailable scene scan blocks every timing change. Finish the scan before applying repairs. With no video, only Shot changes is disabled.

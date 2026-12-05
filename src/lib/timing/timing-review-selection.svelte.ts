@@ -2,6 +2,7 @@
 // Session captures, proposal pages and worker identities stay in the mounted panel.
 export class TimingReviewSelection {
   selectionKey = '';
+  sceneKey = $state<string | null>(null);
   toggled = $state<number[]>([]);
   openRows = $state<number[]>([]);
   manualOpen = $state(true);

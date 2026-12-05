@@ -87,6 +87,7 @@ export type MenuState = IPC.visualsubforge_desktop_MenuState;
 export type WaveformView = IPC.visualsubforge_waveform_WaveformView_Serialize;
 export type SceneMode = IPC.visualsubforge_scenes_Mode;
 export type SceneView = IPC.visualsubforge_scenes_SceneView_Serialize;
+export type SceneSnapshot = SceneView['snapshot'];
 export type ResyncView = Awaited<ReturnType<typeof commands.resyncView>>;
 export type TimingFixView = Awaited<ReturnType<typeof commands.timingFixView>>;
 export type TimingFixInput = Parameters<typeof commands.timingFixStart>[3];

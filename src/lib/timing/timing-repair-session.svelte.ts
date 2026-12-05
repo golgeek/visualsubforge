@@ -346,6 +346,7 @@ export class TimingRepairSession<V extends Review, S = string | null> {
   }
   retry() {
     if (!this.alive || this.accepting) return;
+    this.released = true; // Refresh retires Apply before asynchronous admission.
     this.error = '';
     this.liveDirty = true;
     this.attempts = 0;

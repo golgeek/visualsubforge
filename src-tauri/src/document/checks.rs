@@ -44,6 +44,7 @@ struct Worker {
     finished: CancellationToken,
 }
 struct AcceptedReport {
+    scene_snapshot: crate::scenes::SceneSnapshot,
     data: Report,
     index: ReportIndex,
 }
@@ -135,7 +136,7 @@ impl Checks {
         document: subtitle_core::Document,
         capture: super::quality::Capture,
         draft: Option<Draft>,
-        scenes: engine::scene::Scenes,
+        scenes: crate::scenes::SceneCapture,
     ) -> Result<()> {
         self.launch_with(key, draft.clone(), move |cancel, cache| {
             let began = Instant::now();
@@ -164,14 +165,23 @@ impl Checks {
                 Ok(())
             };
             match draft {
-                Some(draft) => {
-                    draft_metric(&document, context, &scenes, draft.cue_id.get(), checkpoint)
-                        .map(Output::Draft)
-                }
+                Some(draft) => draft_metric(
+                    &document,
+                    context,
+                    &scenes.data,
+                    draft.cue_id.get(),
+                    checkpoint,
+                )
+                .map(Output::Draft),
                 None => {
-                    let report =
-                        engine::evaluate_cached(&document, context, &scenes, cache, checkpoint)
-                            .map_err(|e| e.to_string())?;
+                    let report = engine::evaluate_cached(
+                        &document,
+                        context,
+                        &scenes.data,
+                        cache,
+                        checkpoint,
+                    )
+                    .map_err(|e| e.to_string())?;
                     let index = ReportIndex::build(&report, || {
                         if cancel.load(Ordering::Relaxed) {
                             return Err("Quality check cancelled".into());
@@ -183,6 +193,7 @@ impl Checks {
                     })?;
                     Ok(Output::Accepted(Box::new(AcceptedReport {
                         data: report,
+                        scene_snapshot: scenes.snapshot,
                         index,
                     })))
                 }
@@ -324,19 +335,18 @@ impl Documents {
                 && !checks.closed
                 && checks.error.is_none()
         });
-        let summary =
-            report
-                .map(|r| &r.data)
-                .zip(checks.completed_at_ms)
-                .map(|(report, checked_at_ms)| crate::recent::Summary {
-                    cues: loaded.editor.document().cues().len() as u32,
-                    issues: report.findings.len() as u32,
-                    complete: report.complete,
-                    profile_name: report.profile.name.clone(),
-                    profile_hash: report.profile_hash.clone(),
-                    source_sha256: String::new(),
-                    checked_at_ms,
-                });
+        let summary = report
+            .zip(checks.completed_at_ms)
+            .map(|(report, checked_at_ms)| crate::recent::RecentSummary {
+                cues: loaded.editor.document().cues().len() as u32,
+                issues: report.data.findings.len() as u32,
+                complete: report.data.complete,
+                scene_snapshot: Some(report.scene_snapshot.clone()),
+                profile_name: report.data.profile.name.clone(),
+                profile_hash: report.data.profile_hash.clone(),
+                source_sha256: String::new(),
+                checked_at_ms,
+            });
         Ok(Some(crate::recent::SubtitleCapture {
             path: path.clone(),
             bytes: summary.as_ref().map(|_| loaded.saved_bytes.clone()),
@@ -448,9 +458,7 @@ impl Documents {
                     .source()
                     .format();
                 let capture = store.quality.capture(format);
-                store
-                    .checks
-                    .launch(key, document, capture, draft, scenes.data)?;
+                store.checks.launch(key, document, capture, draft, scenes)?;
             }
         }
         project_view(&store.checks, key, profile, &request)
@@ -517,6 +525,8 @@ fn project_view(
         profile,
         profile_hash: None,
         scene_coverage: None,
+        scene_snapshot: None,
+        scene_pending_cues: 0,
         language_coverage: None,
         error: checks.error.clone(),
         findings_count: 0,
@@ -546,6 +556,7 @@ fn project_view(
     };
     let Some(AcceptedReport {
         data: report,
+        scene_snapshot,
         index,
     }) = &checks.report
     else {
@@ -555,6 +566,10 @@ fn project_view(
     index.project(report, request, &mut view);
     view.profile_hash = Some(report.profile_hash.clone());
     view.scene_coverage = Some(report.scene_coverage);
+    view.scene_snapshot = Some(scene_snapshot.clone());
+    if report.scene_coverage.provisional() {
+        view.scene_pending_cues = report.metrics.len() as u32;
+    }
     view.language_coverage = Some(report.language_coverage.clone());
     view.findings_count = report.findings.len() as u32;
     view.affected_cues = report.affected_cues;

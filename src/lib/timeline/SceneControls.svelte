@@ -1,5 +1,6 @@
 <script lang="ts">
   import { countLabel } from '../ui/count-label';
+  import { sceneEvidence, sceneSnapshotKey } from '../quality/quality-display';
   import { SceneOverview } from './scene-overview.svelte';
   import { onMount, untrack } from 'svelte';
   import {
@@ -62,16 +63,13 @@
       shown &&
         loaded &&
         duration > 0 &&
-        generation !== null &&
         view?.mode === 'visual' &&
-        !view.running &&
-        !pending &&
-        !error &&
-        !(view.error && view.partial)
+        view.snapshot?.session === session
         ? {
             session,
-            generation,
+            generation: view.generation,
             duration,
+            revision: view.snapshot.revision,
             total: view.total,
             partial: view.partial,
           }
@@ -104,13 +102,22 @@
   );
   const message = $derived(
     error ||
-      (view?.error && [view.error, view.note].filter(Boolean).join(' · ')) ||
-      (view?.running
-        ? `${phaseLabel}${view.phase === 'candidates' ? '…' : ` ${percent}%`} · ${countLabel(view.total, 'scene change')}`
-        : view?.note ||
-          (view?.mode === 'visual'
-            ? `${countLabel(view.total, 'scene change')}${view.partial ? ' · partial' : ''}${view.truncated ? ' · zoom for all' : ''}`
-            : '')),
+      (view
+        ? [
+            view.snapshot && sceneEvidence(view.snapshot),
+            view.running
+              ? `${phaseLabel}${view.phase === 'candidates' ? '…' : ` ${percent}%`}`
+              : '',
+            view.mode === 'visual'
+              ? countLabel(view.total, 'scene change')
+              : '',
+            view.error,
+            view.note,
+            view.truncated ? 'Zoom for all' : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : ''),
   );
   $effect(() => {
     const key = `${session}:${loaded}:${path}`;
@@ -167,7 +174,7 @@
     onstate({
       olderScan: !!view?.olderScan,
       canRescan: loaded && !disabled && !pending && !view?.running,
-      qualityKey: `${generation}/${view?.running}/${view?.partial}/${view?.mode}/${view?.error}`,
+      qualityKey: sceneSnapshotKey(view?.snapshot),
       running: !!view?.running,
       pending,
       previous: view?.previous != null,
@@ -208,29 +215,15 @@
         if (alive && request === epoch) {
           generation = next;
           if (!automatic) shown = true;
-          view = {
-            mode: view?.mode ?? null,
-            scanning: 'visual',
-            phase: 'candidates',
-            progress: 0,
-            partial: true,
-            note: null,
-            olderScan: false,
-            generation: next,
-            running: true,
-            error: null,
-            total: view?.total ?? 0,
-            truncated: false,
-            cuts: view?.cuts ?? [],
-            previous: view?.previous ?? null,
-            next: view?.next ?? null,
-          };
         }
       }
     } catch (e) {
       if (alive && request === epoch) error = String(e);
     } finally {
-      if (alive && request === epoch) pending = false;
+      if (alive && request === epoch) {
+        pending = false;
+        void poll();
+      }
     }
   }
   async function poll() {
@@ -266,7 +259,7 @@
   });
 </script>
 
-{#if view?.running || error || view?.error || view?.truncated || view?.partial || view?.note || view?.olderScan}
+{#if view?.running || error || view?.error || view?.truncated || view?.partial || view?.note || view?.olderScan || (view?.mode === 'visual' && view.total === 0)}
   <div class="scenes" aria-label="Scene detection">
     {#if view?.running}
       <progress

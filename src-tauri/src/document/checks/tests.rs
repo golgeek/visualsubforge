@@ -132,6 +132,86 @@ pub(super) fn ready(docs: &Documents) -> View {
     }
 }
 #[test]
+fn quick_findings_remain_stable_until_promotion_and_rechecking_leaves_edits_in_history() {
+    use crate::scenes::{Scenes, SnapshotCoverage};
+
+    let docs = fixture();
+    let before = docs.apply(Action::Status, 0, 0).unwrap();
+    let accepted = docs
+        .apply(
+            Action::Edit {
+                cue_id: 3,
+                start_ms: 2_300,
+                end_ms: 9_950,
+                text: "Third".into(),
+            },
+            before.generation,
+            before.revision,
+        )
+        .unwrap();
+    let scenes = Scenes::default();
+    let read = || {
+        let mut req = request(&docs);
+        req.session = 7.try_into().unwrap();
+        docs.quality_read_scenes(req, scenes.capture_quality(7, true).unwrap())
+            .unwrap()
+    };
+    let ready = || {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let view = read();
+            if view.phase == Phase::Ready {
+                break view;
+            }
+            assert_ne!(view.phase, Phase::Failed, "{:?}", view.error);
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    scenes.test_quick(7, vec![1.0]);
+    let quick = ready();
+    assert_eq!(
+        quick.scene_snapshot.as_ref().unwrap().coverage,
+        SnapshotCoverage::Quick
+    );
+    assert_eq!(quick.scene_pending_cues, 3);
+    assert!(
+        quick
+            .findings
+            .iter()
+            .any(|f| f.cue_id == "1" && f.rule == engine::Rule::SceneStart)
+    );
+    assert!(
+        !quick
+            .findings
+            .iter()
+            .any(|f| f.cue_id == "3" && f.rule == engine::Rule::SceneEnd)
+    );
+
+    scenes.test_progress(7, 0.5);
+    let progress = read();
+    assert_eq!(progress.report_id, quick.report_id);
+    assert_eq!(progress.scene_snapshot, quick.scene_snapshot);
+    scenes.test_completed(7, vec![1.0, 10.050], false);
+    let promoted = ready();
+    assert_ne!(promoted.report_id, quick.report_id);
+    assert_eq!(promoted.scene_pending_cues, 0);
+    assert!(
+        promoted
+            .findings
+            .iter()
+            .any(|f| f.cue_id == "3" && f.rule == engine::Rule::SceneEnd)
+    );
+    let current = docs.apply(Action::Status, 0, 0).unwrap();
+    assert_eq!(current.revision, accepted.revision);
+    assert_eq!(current.cues[2].end_ms, 9_950);
+    let undo = docs
+        .apply(Action::Undo, current.generation, current.revision)
+        .unwrap();
+    assert_eq!(undo.cues[2].end_ms, before.cues[2].end_ms);
+}
+
+#[test]
 fn desktop_pages_match_shared_checker_and_checking_preserves_history() {
     let docs = fixture();
     let before = serde_json::to_value(docs.apply(Action::Status, 0, 0).unwrap()).unwrap();
@@ -636,6 +716,7 @@ fn recent_summary_uses_only_current_completed_checks_of_saved_content() {
         "Media-free scene coverage remains explicitly partial"
     );
     assert_eq!(summary.issues, report.findings_count);
+    assert_eq!(summary.scene_snapshot, report.scene_snapshot);
     assert_eq!(Some(summary.profile_hash), report.profile_hash);
     assert_eq!(captured.bytes.unwrap(), fs::read(&path).unwrap());
     let recorded = summary.checked_at_ms;
