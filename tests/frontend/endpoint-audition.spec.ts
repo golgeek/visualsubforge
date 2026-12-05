@@ -124,8 +124,20 @@ test('late retarget after one-shot completion preserves cue preview and editor f
   await expect(host).toHaveAttribute('data-observed-idle', 'true');
   await page.locator('[data-cue-id="2"]').dblclick();
   await expect(host).toHaveAttribute('data-waiting-for', 'previewPoint');
+  // Move the active row above a one-row viewport while its preview is pending.
+  const row = page.locator('[data-cue-id="2"]');
+  const list = page.locator('.cue-list');
+  await list.evaluate((el) => {
+    const rowHeight = el
+      .querySelector('.cue-row')!
+      .getBoundingClientRect().height;
+    el.style.maxHeight = rowHeight + 'px';
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(row).not.toBeInViewport();
   await host.dispatchEvent('release-retargetRun');
   await host.dispatchEvent('release-previewPoint');
+  await expect(row).toBeInViewport();
   await expect(page.getByLabel('Subtitle text', { exact: true })).toBeFocused();
   await expect(host).toHaveAttribute('data-retargets', '1');
 });
