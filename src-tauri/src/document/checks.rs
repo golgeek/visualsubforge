@@ -259,11 +259,7 @@ impl Store {
     pub(super) fn quality_key(&self) -> Result<Key> {
         Ok(Key {
             generation: self.generation.try_into()?,
-            revision: self
-                .loaded
-                .as_ref()
-                .map_or(0, |d| d.editor.revision())
-                .try_into()?,
+            revision: self.revision().try_into()?,
             epoch: self.quality.effective_epoch().try_into()?,
             loaded: self.loaded.is_some(),
         })

@@ -562,11 +562,14 @@ pub async fn finish_exit(
     discard: bool,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<crate::document::Documents>().approve_exit(
-            generation.get(),
-            revision.get(),
-            discard,
-        )?;
+        app.state::<crate::scenes::Scenes>()
+            .with_marker_exit(discard, || {
+                app.state::<crate::document::Documents>().approve_exit(
+                    generation.get(),
+                    revision.get(),
+                    discard,
+                )
+            })?;
         app.state::<std::sync::Arc<crate::clipboard::ClipboardOwner>>()
             .shutdown();
         app.state::<crate::resync::Resync>().shutdown();

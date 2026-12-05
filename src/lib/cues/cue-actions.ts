@@ -28,6 +28,8 @@ interface Owners {
   workspace: Workspace;
   subtitles: DocumentSession;
   gestures: TimingGesture;
+  markerRevision?: () => number | undefined;
+  refreshMarkers?: () => Promise<unknown>;
   timeline: Pick<TimelineView, 'selectRange'>;
   splitMidpoint: CueEditing['splitMidpoint'];
   operationContext: Parameters<typeof planCueOperation>[1];
@@ -131,9 +133,24 @@ export async function runCueAction(
       case 'undo':
       case 'redo':
         if (!(await subtitles.apply())) return;
-        if (subtitles.snapshot.loaded) {
+        if (
+          subtitles.snapshot.loaded ||
+          (action === 'undo'
+            ? subtitles.snapshot.canUndo
+            : subtitles.snapshot.canRedo)
+        ) {
+          const before = owners.markerRevision?.();
+          try {
+            if (!(await subtitles.command({ kind: action }))) return;
+          } finally {
+            await owners.refreshMarkers?.();
+          }
+          if (
+            !subtitles.snapshot.loaded ||
+            owners.markerRevision?.() !== before
+          )
+            return;
           suspendFollowing();
-          await subtitles.command({ kind: action });
           // History is authoritative in Rust. Rebuild the visible selection from
           // the returned snapshot, never from the gesture's former preview.
           const cue = subtitles.cue;

@@ -30,6 +30,7 @@ fn create(app: &tauri::AppHandle, request: CreateRequest) -> Result<Outcome<Atta
         request.workspace,
         &targets.project,
         subtitle,
+        |outcome| matches!(outcome, Outcome::Created { .. }),
         |project| {
             let projects = app.state::<Projects>();
             projects.require_unattached()?;

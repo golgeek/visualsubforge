@@ -217,3 +217,28 @@ for exact commands, retained evidence and the Mac OpenGL runtime scope. New
 Windows/Linux feature execution and physical GPU/audio acceptance are unverified.
 
 With attached video, an incomplete or unavailable scene scan blocks every timing change. Finish the scan before applying repairs. With no video, only Shot changes is disabled.
+
+## Manual scene changes
+
+Open the waveform context menu in a cue or a gap to add a scene change. The
+menu shows the time it captured, even if playback continues. For a pointer
+invocation, the editor checks the nearest decoded frame boundary in the
+selected video track. A timestamp marked **frame unmeasured** uses the
+captured millisecond. Audio-only media also uses that fallback. The editor records the distinction with the marker.
+
+**Remove manual scene change** removes an addition. If a later scan also
+found that cut, its automatic mark becomes visible again. **Suppress detected
+scene change** hides the automatic PTS, including after another scan. Remove
+chooses the nearest effective cut within the waveform's snap distance. Exact
+duplicate additions leave history unchanged.
+
+Navigation, waveform snapping and timing checks use the effective cuts.
+A manual mark takes precedence over an automatic timestamp within half the
+observed adjacent frame spacing. An unmeasured mark coalesces only with its
+exact timestamp. With a 130 ms before-cut buffer, a cut at 141.000 s can
+produce a finding for a start at 140.950 s. A cue that crosses 141.000 s can
+still have an independent finding at its start near another cut.
+
+Use **Save Project** to keep additions and suppressions with the video. Undo
+and Redo follow cue edits and marker edits in order, including when no
+subtitles are open. Saving the subtitle file only writes subtitle content.

@@ -29,6 +29,7 @@ const referenceTrial = new URLSearchParams(location.search).get(
   'referenceTrial',
 );
 let dropHandler = 0;
+let detachedMarkers = false;
 let savedSubtitle: string | null = '/captions.srt';
 let media = { ...emptyStatus, available: true, surfaceAboveWebview: true };
 let doc = structuredClone(emptyDocument);
@@ -276,6 +277,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'project_abort_restore':
           if (args.originalGeneration != null) currentAttachment = null;
           return { session: media.session, attachment: currentAttachment };
+        case 'scene_marker_status':
+          return {
+            generation: referenceTrial === 'detachMarkers' ? 4 : 0,
+            revision: referenceTrial === 'detachMarkers' ? 1 : 0,
+            dirty: detachedMarkers,
+          };
+        case 'project_restore_media_markers':
+          return null;
         case 'project_attach':
           savedSubtitle = project.subtitlePath;
           if (attachReference)
@@ -290,6 +299,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             differentMedia: !!args.media && args.media !== project.mediaPath,
           };
         case 'project_detach':
+          detachedMarkers = referenceTrial === 'detachMarkers';
           document.body.dataset.detached = 'yes';
           currentAttachment = null;
           return true;

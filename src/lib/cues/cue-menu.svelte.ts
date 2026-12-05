@@ -1,4 +1,12 @@
-import { cueGroupActions, type CueGroupActions } from '../client';
+import {
+  cueGroupActions,
+  sceneMarkerTarget,
+  type CueGroupActions,
+  type MarkerTarget,
+} from '../client';
+import { captureMarkerAnchor } from '../timeline/marker-anchor';
+import { formatTime } from '../timeline/timeline';
+import type { SceneMarkers } from '../timeline/scene-markers.svelte';
 import type { CueNavigation } from './cue-navigation.svelte';
 import { HideVideo, type HideVideoEffects } from '../dialogs/hide-video.svelte';
 import type { Workspace } from '../workspace/workspace.svelte';
@@ -24,6 +32,7 @@ interface MenuContext {
   y: number;
   cueId: number | null;
   tableIds: number[] | null;
+  markers: { target: MarkerTarget | null; reason: string | null } | null;
   group: CueGroupActions | null;
   midpointReason: string | null;
   range: [number, number] | null;
@@ -34,6 +43,8 @@ interface MenuContext {
 }
 interface Effects extends HideVideoEffects {
   clipboard: CueClipboard;
+  markers: SceneMarkers;
+  snapDistancePx: () => number;
   overlaps: () => boolean;
   retireTooltip: () => Promise<void>;
   splitMidpoint: CueEditing['splitMidpoint'];
@@ -91,6 +102,28 @@ export class CueMenu {
           label: actionDescription(id).label,
           reason: this.effects.clipboard.reason(id, menu.clickedMs),
         }));
+    if (menu.markers) {
+      const { target, reason } = menu.markers;
+      const time = (us: number) => formatTime(us / 1000).replace(',', '.');
+      items.push(
+        {
+          id: 'addMarker',
+          label: target
+            ? `Add scene change at ${time(target.atUs)}${target.measured ? '' : ' (frame unmeasured)'}`
+            : 'Add scene change',
+          reason,
+        },
+        {
+          id: 'removeMarker',
+          label: target?.remove
+            ? `${target.remove.source === 'manual' ? 'Remove manual' : 'Suppress detected'} scene change at ${time(target.remove.atUs)}${target.remove.measured ? '' : ' (frame unmeasured)'}`
+            : 'Remove scene change',
+          reason:
+            reason ??
+            (target?.remove ? null : 'No scene change within snap distance'),
+        },
+      );
+    }
     if (ids && group) {
       items.push(
         ...(
@@ -157,6 +190,17 @@ export class CueMenu {
     const doc = this.subtitles.snapshot;
     const session = this.media.status.session;
     const row = 'row' in target ? target.row : null;
+    const clickedMs = 'clickedMs' in target ? target.clickedMs : null;
+    // Capture the invocation before tooltip retirement, draft settlement or a
+    // native hide. The display and playback clock can advance independently.
+    const anchor =
+      !row && this.media.status.loaded
+        ? captureMarkerAnchor(clickedMs, this.media)
+        : null;
+    const snapMs = Math.round(
+      (1000 * this.timeline.span * this.effects.snapDistancePx()) /
+        Math.max(1, this.timeline.width),
+    );
     const tableIds =
       row && cueId !== null
         ? this.subtitles.selectedIds.has(cueId)
@@ -190,7 +234,16 @@ export class CueMenu {
           this.subtitles.select(cueId);
       }
       const candidate: MenuContext = {
-        clickedMs: 'clickedMs' in target ? target.clickedMs : null,
+        clickedMs,
+        markers:
+          row || !this.media.status.loaded
+            ? null
+            : {
+                target: null,
+                reason: anchor
+                  ? 'Locating frame…'
+                  : 'No cursor or playback time available',
+              },
         group: null,
         midpointReason: null,
         x,
@@ -239,6 +292,30 @@ export class CueMenu {
         },
         { replace: true, overlaps: this.effects.overlaps },
       );
+      if (anchor && this.context === candidate) {
+        // Frame lookup is optional for the other menu actions.
+        void sceneMarkerTarget(session, anchor.anchorMs, anchor.source, snapMs)
+          .then(
+            (target) => ({ target, reason: null }),
+            (error: unknown) => ({ target: null, reason: String(error) }),
+          )
+          .then(async (markers) => {
+            if (this.context !== candidate || this.video.disposed) return;
+            // The timestamp and removal label can change the menu bounds.
+            await this.video.open(
+              () => {
+                this.context = { ...candidate, markers };
+              },
+              {
+                replace: true,
+                overlaps: this.effects.overlaps,
+              },
+            );
+          })
+          .catch((error: unknown) => {
+            if (!this.video.disposed) this.workspace.error = String(error);
+          });
+      }
     } catch (error) {
       if (!this.video.disposed) {
         this.workspace.error = String(error);
@@ -299,6 +376,14 @@ export class CueMenu {
         context.session !== this.media.status.session
       )
         throw new Error('The document or media changed; open the menu again.');
+      if (action === 'addMarker' || action === 'removeMarker') {
+        if (!context.markers?.target) return;
+        await this.effects.markers.edit(
+          context.markers.target,
+          action === 'addMarker' ? 'add' : 'remove',
+        );
+        return;
+      }
       this.navigation.suspendFollowing();
       if (action === 'create' && context.range) {
         const plan = planCueOperation('createCue', {

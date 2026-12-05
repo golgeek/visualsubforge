@@ -263,6 +263,19 @@ an earlier document. A coalesced text group that returns to its starting content
 drops its empty step, restores the prior identity and ends the group. Revisions
 continue advancing on every accepted edit and successful Undo/Redo.
 
+The document store orders manual scene edits with every subtitle tool by recording
+each marker delta at its subtitle content identity. A marker transaction ends
+the active text group and advances the command revision, including in a
+media-only workspace. Subtitle dirtiness still compares subtitle content to its
+own saved baseline. The native preview watches subtitle revisions so a marker
+operation leaves the current preview track attached. Undo and Redo hold the media selection, scene and document
+locks in that order. Replaying a marker moves only its manual contribution, so a
+cut the detector later confirms survives Undo. A new edit in either owner
+retires Redo in both. Replacing subtitles retains applied marker steps before
+the new subtitle history. Replacing media retires its marker steps and preserves
+subtitle history. The store retains up to 100,000 marker steps and stops Undo at
+the oldest retained boundary.
+
 A document generation identifies replacement/open/recovery; a revision identifies
 accepted edits within that generation. Document-edit requests carry both. Rust checks
 them before committing and validates candidate output against format and size
@@ -590,6 +603,8 @@ accepts the union with the detail pass only after the identity, session and
 generation checks succeed. [Visual scan completion](docs/scene-quality.md#visual-scan-completion)
 
 The media owner samples the project file identity before native Open and confirms it after decoder readiness. It records the identity with the successful session under the selection lock. Both reads occur outside that lock. Before decoding any scenes and before accepting the result, the scene worker verifies the path against this open-time identity. Replacement requires reopening the video. The mpv worker supplies the absolute FFmpeg index of its selected video track. The scene worker uses this index for probing, verification and full decoding. Completed project caches record the index alongside file identity. A legacy cache verifies against the first non-artwork video stream. During a rescan the scene job retains the completed cuts for the same stream and session. Stop cancels the job, advances its generation, and checks file identity outside the job mutex on a blocking worker. Only the matching generation and session can restore coverage. An unreadable or changed media identity clears the timeline and makes scene coverage unavailable. Only project save can still read the completed cache, after verifying the media identity. Late worker updates still require the current generation and session.
+
+The scene job keeps manual additions and detector suppressions separate from its replaceable detector cache. Project persistence binds those corrections to the file’s SHA-256 and absolute video stream. The first edit obtains the digest on a blocking worker. Save snapshots the corrections, verifies the source, and advances the saved baseline after atomic publication. Comparing against the published snapshot preserves dirtiness when another edit intervenes. The waveform and quality capture compose the same effective cuts from those two sources. Pointer targets use a bounded ffprobe read of decoded presentation timestamps, converted from container time to microseconds. The fallback retains an explicit unmeasured flag.
 
 Scene capture and guarded document work have different lock lifetimes. During
 timing, statistics and plugin start, `Media::with_context` holds media selection

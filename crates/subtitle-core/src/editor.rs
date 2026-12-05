@@ -141,6 +141,7 @@ pub struct Editor<P = ()> {
     redo_bytes: usize,
     redo: Vec<Change<P>>,
     revision: u64,
+    workspace_only_revisions: u64,
     state: u64,
     next_state: u64,
     saved_state: u64,
@@ -197,6 +198,7 @@ impl<P: Clone + PartialEq> Editor<P> {
             redo_bytes: 0,
             redo: Vec::new(),
             revision: 0,
+            workspace_only_revisions: 0,
             state: 0,
             next_state: 1,
             saved_state: 0,
@@ -212,6 +214,28 @@ impl<P: Clone + PartialEq> Editor<P> {
     }
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+    /// Revision of the subtitle content, excluding workspace-only operations.
+    pub fn subtitle_revision(&self) -> u64 {
+        self.revision - self.workspace_only_revisions
+    }
+    /// Position in cue history, restored by Undo and Redo.
+    pub fn content_state(&self) -> u64 {
+        self.state
+    }
+    /// Advances only on a new accepted subtitle edit, including a coalesced edit.
+    pub fn edit_sequence(&self) -> u64 {
+        self.next_state - 1
+    }
+    /// A workspace operation interrupts text coalescing and invalidates stale
+    /// commands without changing subtitle content or its saved identity.
+    pub fn advance_workspace_revision(&mut self, new_branch: bool) {
+        if new_branch {
+            self.clear_redo();
+        }
+        self.text_group = None;
+        self.revision += 1;
+        self.workspace_only_revisions += 1;
     }
     /// Identity of the saved content within this editor lifetime.
     pub fn saved_state(&self) -> u64 {
@@ -717,10 +741,14 @@ impl<P: Clone + PartialEq> Editor<P> {
         true
     }
 
-    fn push_change(&mut self, change: Change<P>) {
+    fn clear_redo(&mut self) {
         self.history_bytes -= self.redo_bytes;
         self.redo_bytes = 0;
         self.redo.clear();
+    }
+
+    fn push_change(&mut self, change: Change<P>) {
+        self.clear_redo();
         self.history_bytes += change.bytes;
         self.undo.push_back(change);
         self.evict_oldest();

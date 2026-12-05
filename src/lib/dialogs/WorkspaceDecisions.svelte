@@ -12,7 +12,7 @@
     subtitles: DocumentSession;
     subtitleDecision: WorkspaceDecision<
       'save' | 'discard' | 'cancel',
-      'review'
+      'review' | 'markers'
     >;
     projectExitDecision: WorkspaceDecision<ProjectExitChoice, string>;
     projectReferenceDecision: WorkspaceDecision<
@@ -26,7 +26,8 @@
   } from '../project/ProjectSaveFailureDialog.svelte';
   import ProjectReferenceDialog from '../project/ProjectReferenceDialog.svelte';
   const projectDirty = $derived(
-    subtitleDecision.payload === 'review' ||
+    subtitleDecision.payload === 'markers' ||
+      subtitleDecision.payload === 'review' ||
       subtitles.snapshot.projectRulesDirty ||
       subtitles.snapshot.translation?.dirty ||
       subtitles.snapshot.review?.dirty,
@@ -52,13 +53,15 @@
       ? doc.review?.hasDiscussion
         ? 'Continuing removes the current review, including its discussion and export history. Save a project to keep it.'
         : 'Continuing removes the current review. Save a project to keep its original and comparison options.'
-      : doc.projectRulesDirty
-        ? 'Save the edited rules with this project.'
-        : doc.review?.dirty
-          ? 'Save the review original and comparison options in a project.'
-          : projectDirty
-            ? 'Save your subtitle changes and the translation reference and offset in a project.'
-            : 'Your current document or cue draft has changes.'}
+      : subtitleDecision.payload === 'markers'
+        ? 'Save your added and removed scene changes in a project.'
+        : doc.projectRulesDirty
+          ? 'Save the edited rules with this project.'
+          : doc.review?.dirty
+            ? 'Save the review original and comparison options in a project.'
+            : projectDirty
+              ? 'Save your subtitle changes and the translation reference and offset in a project.'
+              : 'Your current document or cue draft has changes.'}
   </p>
   <div class="dialog-actions">
     <button onclick={() => subtitleDecision.answer('cancel')}>Cancel</button

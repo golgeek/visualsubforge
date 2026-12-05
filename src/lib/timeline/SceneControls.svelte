@@ -8,6 +8,7 @@
     scenesView,
     type SceneView,
     type SceneDetail,
+    type MarkerStatus,
   } from '../client';
   let {
     path,
@@ -22,6 +23,7 @@
     padding = 0,
     duration = 0,
     onoverview = () => {},
+    markerStatus = null,
     restored = null,
     shown = $bindable(true),
     autoScan = true,
@@ -44,6 +46,7 @@
       next: boolean;
     }) => void;
     padding?: number;
+    markerStatus?: (MarkerStatus & { session: number }) | null;
     restored?: { session: number; generation: number } | null;
     shown?: boolean;
     path: string;
@@ -71,6 +74,7 @@
         ? {
             session,
             generation,
+            markerRevision: markerStatus?.revision ?? 0,
             duration,
             total: view.total,
             partial: view.partial,
@@ -152,6 +156,16 @@
     }
   });
   $effect(() => {
+    if (!markerStatus || markerStatus.session !== session || !loaded) return;
+    const { generation: markerGeneration, revision } = markerStatus;
+    // A manual edit can be the first source of cuts. A subsequent detector
+    // replacement owns its own generation; refreshing markers never rewinds it.
+    untrack(() => {
+      if (generation === null && revision > 0) generation = markerGeneration;
+      void poll();
+    });
+  });
+  $effect(() => {
     // Wait for the parent's open/restore transaction to finish. A completed
     // project cache suppresses automatic work; Cancel never triggers a restart.
     if (loaded && path && !disabled) {
@@ -167,7 +181,7 @@
     onstate({
       olderScan: !!view?.olderScan,
       canRescan: loaded && !disabled && !pending && !view?.running,
-      qualityKey: `${generation}/${view?.running}/${view?.partial}/${view?.mode}/${view?.error}`,
+      qualityKey: `${generation}/${markerStatus?.revision ?? 0}/${view?.running}/${view?.partial}/${view?.mode}/${view?.error}`,
       running: !!view?.running,
       pending,
       previous: view?.previous != null,

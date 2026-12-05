@@ -331,7 +331,7 @@ impl Documents {
     ) -> Result<crate::project::Attachment> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
         if store.generation != generation
-            || store.loaded.as_ref().map_or(0, |d| d.editor.revision()) != revision
+            || store.revision() != revision
             || store.loaded.as_ref().map_or(0, |_| store.translation.epoch) != epochs.0
             || store.loaded.as_ref().map_or(0, |_| store.review.epoch) != epochs.1
         {

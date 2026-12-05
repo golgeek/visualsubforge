@@ -3,6 +3,7 @@ import { scenesView } from '../client';
 interface Input {
   session: number;
   generation: number;
+  markerRevision?: number;
   duration: number;
   total: number;
   partial: boolean;

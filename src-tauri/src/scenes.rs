@@ -13,7 +13,9 @@ use std::{
 };
 use tauri::Manager;
 mod context;
+pub(crate) mod markers;
 pub(crate) use context::{SceneCapture, SceneKey};
+pub(crate) use markers::{MarkerDelta, MarkerSets, MarkerTrack};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -28,17 +30,21 @@ type Result<T> = std::result::Result<T, String>;
 pub struct Scenes {
     job: Arc<Mutex<Job>>,
     worker: Arc<Mutex<Worker>>,
+    marker_lookup: Arc<Mutex<Cancellation>>,
 }
 impl Default for Scenes {
     fn default() -> Self {
         Self {
             job: Arc::default(),
+            marker_lookup: Arc::default(),
             worker: Arc::new(Mutex::new(Worker::new("scene-analysis"))),
         }
     }
 }
 #[derive(Default)]
 struct Job {
+    source_invalid: bool,
+    markers: markers::MarkerOverlay,
     generation: u64,
     session: u64,
     cancellation: Cancellation,
@@ -87,6 +93,7 @@ fn verify_detection(
 
 impl Job {
     fn clear_changed_media(&mut self, error: String) {
+        self.source_invalid = true;
         // A retained cache can only be saved after matching its original identity.
         self.cuts.clear();
         self.mode = None;
@@ -235,6 +242,15 @@ impl Saved {
     }
 }
 impl Scenes {
+    fn begin_marker_lookup(&self) -> Result<Cancellation> {
+        let mut active = self
+            .marker_lookup
+            .lock()
+            .map_err(|_| "Marker lookup unavailable")?;
+        active.cancel();
+        *active = Cancellation::default();
+        Ok(active.clone())
+    }
     pub fn saved(
         &self,
         session: u64,
@@ -306,6 +322,7 @@ impl Scenes {
         *job = Job {
             generation: job.generation + 1,
             session,
+            markers: std::mem::take(&mut job.markers),
             ..state
         };
         Ok(job.generation)
@@ -317,11 +334,16 @@ impl Scenes {
         }
     }
     fn invalidate(&self) {
+        if let Ok(lookup) = self.marker_lookup.lock() {
+            lookup.cancel();
+        }
         if let Ok(mut job) = self.job.lock() {
             job.cancellation.cancel();
             job.generation += 1;
             job.running = false;
             job.error = None;
+            job.source_invalid = false;
+            job.markers = markers::MarkerOverlay::default();
             job.cuts.clear();
             job.mode = None;
             job.scanning = None;
@@ -451,6 +473,7 @@ impl Scenes {
                 (Vec::new(), None, 0)
             };
             *job = Job {
+                markers: std::mem::take(&mut job.markers),
                 cuts,
                 identity,
                 mode: previous_mode,
@@ -547,17 +570,14 @@ impl Scenes {
         if generation != job.generation {
             return Err("Scene analysis was replaced".into());
         }
-        let cuts = if job.mode == Some(Mode::Visual) {
-            job.cuts.as_slice()
-        } else {
-            &[]
-        };
+        let cuts = job.effective_cuts();
+        let has_manual = !job.source_invalid && !job.markers.sets.added.is_empty();
         let first = cuts.partition_point(|t| *t < start);
         let last = cuts.partition_point(|t| *t <= end);
         let before = cuts.partition_point(|t| *t < position - 0.001);
         let after = cuts.partition_point(|t| *t <= position + 0.001);
         Ok(SceneView {
-            mode: job.mode.filter(|mode| *mode == Mode::Visual),
+            mode: (has_manual || job.mode == Some(Mode::Visual)).then_some(Mode::Visual),
             scanning: job.scanning,
             generation,
             running: job.running,
@@ -569,7 +589,7 @@ impl Scenes {
             next: cuts.get(after).copied(),
             phase: job.phase,
             progress: job.progress,
-            partial: job.partial,
+            partial: job.partial || (has_manual && job.mode != Some(Mode::Visual)),
             older_scan: job.mode == Some(Mode::Visual)
                 && !job.running
                 && !job.partial

@@ -367,11 +367,7 @@ impl Store {
     pub(super) fn review_key(&self) -> Result<ReviewKey> {
         Ok(ReviewKey {
             generation: self.generation.try_into()?,
-            revision: self
-                .loaded
-                .as_ref()
-                .map_or(0, |l| l.editor.revision())
-                .try_into()?,
+            revision: self.revision().try_into()?,
             epoch: self
                 .loaded
                 .as_ref()

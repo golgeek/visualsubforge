@@ -5,10 +5,15 @@ import * as __TAURI_EVENT from '@tauri-apps/api/event';
 
 /** Commands */
 export const commands = {
-  mediaAction: (action: visualsubforge_media_Action, session: number) =>
+  mediaAction: (
+    action: visualsubforge_media_Action,
+    session: number,
+    discardMarkerRevision: number | null,
+  ) =>
     __TAURI_INVOKE<visualsubforge_media_Status_Serialize>('media_action', {
       action,
       session,
+      discardMarkerRevision,
     }),
   extractionAction: (
     action: visualsubforge_extraction_ExtractionAction_Deserialize,
@@ -473,6 +478,12 @@ export const commands = {
       'project_attach',
       { token, session, generation, revision, referenceEpoch, reviewEpoch },
     ),
+  /**
+   *  Reopening an attached offline project's own video from a subtitle/video
+   *  pair bypasses staged project attachment. Restore the same verified edits.
+   */
+  projectRestoreMediaMarkers: (token: number, session: number) =>
+    __TAURI_INVOKE<null>('project_restore_media_markers', { token, session }),
   projectDetach: () => __TAURI_INVOKE<boolean>('project_detach'),
   projectAbortRestore: (
     token: number,
@@ -515,6 +526,31 @@ export const commands = {
     __TAURI_INVOKE<null>('project_import_cancel', { id }),
   projectImportPublish: (id: number, path: string) =>
     __TAURI_INVOKE<null>('project_import_publish', { id, path }),
+  sceneMarkerStatus: (session: number) =>
+    __TAURI_INVOKE<visualsubforge_scenes_markers_MarkerStatus_Serialize>(
+      'scene_marker_status',
+      { session },
+    ),
+  sceneMarkerTarget: (
+    session: number,
+    anchorMs: number,
+    source: visualsubforge_scenes_markers_AnchorSource,
+    snapMs: number,
+  ) =>
+    __TAURI_INVOKE<visualsubforge_scenes_markers_MarkerTarget_Serialize>(
+      'scene_marker_target',
+      { session, anchorMs, source, snapMs },
+    ),
+  sceneMarkerEdit: (
+    target: visualsubforge_scenes_markers_MarkerTarget_Deserialize,
+    action: visualsubforge_scenes_markers_MarkerAction,
+    generation: number,
+    revision: number,
+  ) =>
+    __TAURI_INVOKE<visualsubforge_scenes_markers_MarkerStatus_Serialize>(
+      'scene_marker_edit',
+      { target, action, generation, revision },
+    ),
   scenesRestore: (
     path: string,
     session: number,
@@ -1144,6 +1180,9 @@ export type vsf_application_quality_statistics_Aggregate = {
 export type vsf_application_review_package_threads_Anchor =
   | vsf_application_review_package_threads_Anchor_Serialize
   | vsf_application_review_package_threads_Anchor_Deserialize;
+
+export type visualsubforge_scenes_markers_AnchorSource =
+  'pointer' | 'cursor' | 'displayedFrame';
 
 export type vsf_application_review_package_threads_Anchor_Deserialize =
   | {
@@ -2357,11 +2396,113 @@ export type vsf_application_quality_timing_fix_Manual = {
   budget: vsf_application_quality_timing_fix_Budget | null;
 };
 
+export type visualsubforge_scenes_markers_ManualMarker =
+  | visualsubforge_scenes_markers_ManualMarker_Serialize
+  | visualsubforge_scenes_markers_ManualMarker_Deserialize;
+
+export type visualsubforge_scenes_markers_ManualMarker_Deserialize = {
+  atUs: number;
+  toleranceUs: number;
+  measured: boolean;
+};
+
+export type visualsubforge_scenes_markers_ManualMarker_Serialize = {
+  atUs: number;
+  toleranceUs: number;
+  measured: boolean;
+};
+
+export type visualsubforge_project_markers_ManualMarkers =
+  | visualsubforge_project_markers_ManualMarkers_Serialize
+  | visualsubforge_project_markers_ManualMarkers_Deserialize;
+
+export type visualsubforge_project_markers_ManualMarkers_Deserialize = {
+  videoStream: visualsubforge_scenes_markers_MarkerTrack;
+  sha256: string;
+  sets: visualsubforge_scenes_markers_MarkerSets_Deserialize;
+};
+
+export type visualsubforge_project_markers_ManualMarkers_Serialize = {
+  videoStream: visualsubforge_scenes_markers_MarkerTrack;
+  sha256: string;
+  sets: visualsubforge_scenes_markers_MarkerSets_Serialize;
+};
+
 export type vsf_application_quality_timing_fix_review_ManualRow = {
   cueId: string;
   cueNumber: number;
   detail: vsf_application_quality_timing_fix_Manual;
 };
+
+export type visualsubforge_scenes_markers_MarkerAction = 'add' | 'remove';
+
+export type visualsubforge_scenes_markers_MarkerSets =
+  | visualsubforge_scenes_markers_MarkerSets_Serialize
+  | visualsubforge_scenes_markers_MarkerSets_Deserialize;
+
+export type visualsubforge_scenes_markers_MarkerSets_Deserialize = {
+  added: visualsubforge_scenes_markers_ManualMarker_Deserialize[];
+  /**  Detector PTS rounded to the same microsecond precision as its cache. */
+  removed: number[];
+};
+
+export type visualsubforge_scenes_markers_MarkerSets_Serialize = {
+  added: visualsubforge_scenes_markers_ManualMarker_Serialize[];
+  /**  Detector PTS rounded to the same microsecond precision as its cache. */
+  removed: number[];
+};
+
+export type visualsubforge_scenes_markers_MarkerSource = 'manual' | 'detected';
+
+export type visualsubforge_scenes_markers_MarkerStatus =
+  | visualsubforge_scenes_markers_MarkerStatus_Serialize
+  | visualsubforge_scenes_markers_MarkerStatus_Deserialize;
+
+export type visualsubforge_scenes_markers_MarkerStatus_Deserialize = {
+  generation: number;
+  revision: number;
+  dirty: boolean;
+};
+
+export type visualsubforge_scenes_markers_MarkerStatus_Serialize = {
+  generation: number;
+  revision: number;
+  dirty: boolean;
+};
+
+export type visualsubforge_scenes_markers_MarkerTarget =
+  | visualsubforge_scenes_markers_MarkerTarget_Serialize
+  | visualsubforge_scenes_markers_MarkerTarget_Deserialize;
+
+export type visualsubforge_scenes_markers_MarkerTarget_Deserialize = {
+  session: number;
+  stream: visualsubforge_scenes_markers_MarkerTrack;
+  revision: number;
+  anchorMs: number;
+  atUs: number;
+  toleranceUs: number;
+  measured: boolean;
+  snapMs: number;
+  remove: visualsubforge_scenes_markers_RemoveTarget_Deserialize | null;
+};
+
+export type visualsubforge_scenes_markers_MarkerTarget_Serialize = {
+  session: number;
+  stream: visualsubforge_scenes_markers_MarkerTrack;
+  revision: number;
+  anchorMs: number;
+  atUs: number;
+  toleranceUs: number;
+  measured: boolean;
+  snapMs: number;
+  remove: visualsubforge_scenes_markers_RemoveTarget_Serialize | null;
+};
+
+/**
+ *  The selected video stream, or a media-only timeline without a mapped video.
+ *  A missing track never authorizes applying corrections to a different track.
+ */
+export type visualsubforge_scenes_markers_MarkerTrack = number | null;
 
 export type visualsubforge_text_review_Match = {
   start: number;
@@ -2924,6 +3065,7 @@ export type visualsubforge_project_Project_Deserialize = {
   positionSeconds: number;
   options: visualsubforge_project_Options_Deserialize;
   scenes: visualsubforge_scenes_Saved_Deserialize | null;
+  manualMarkers?: visualsubforge_project_markers_ManualMarkers_Deserialize | null;
 };
 
 export type visualsubforge_project_Project_Serialize = {
@@ -2937,6 +3079,7 @@ export type visualsubforge_project_Project_Serialize = {
   positionSeconds: number;
   options: visualsubforge_project_Options_Serialize;
   scenes: visualsubforge_scenes_Saved_Serialize | null;
+  manualMarkers?: visualsubforge_project_markers_ManualMarkers_Serialize | null;
 };
 
 export type vsf_application_subtitle_extraction_Provenance = {
@@ -3010,6 +3153,22 @@ export type visualsubforge_document_translation_project_ReferenceIssue = {
 export type visualsubforge_document_translation_project_ReferenceOverride = {
   path: string | null;
   reload?: boolean;
+};
+
+export type visualsubforge_scenes_markers_RemoveTarget =
+  | visualsubforge_scenes_markers_RemoveTarget_Serialize
+  | visualsubforge_scenes_markers_RemoveTarget_Deserialize;
+
+export type visualsubforge_scenes_markers_RemoveTarget_Deserialize = {
+  measured: boolean;
+  atUs: number;
+  source: visualsubforge_scenes_markers_MarkerSource;
+};
+
+export type visualsubforge_scenes_markers_RemoveTarget_Serialize = {
+  measured: boolean;
+  atUs: number;
+  source: visualsubforge_scenes_markers_MarkerSource;
 };
 
 export type visualsubforge_document_translation_Reply =

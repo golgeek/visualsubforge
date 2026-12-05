@@ -34,6 +34,10 @@ function sameStatus(current: MediaStatus, next: MediaStatus) {
 // and owns the polling/loop lifetimes, chosen path and hardware preference.
 // Native layout and waveform gestures have their own workspace/timeline owners.
 export class ClearedMediaError extends Error {}
+export interface MarkerDiscard {
+  session: number;
+  revision: number;
+}
 
 // The regular status poll is 100 ms. Allow four polls while the transport
 // continuously reports not seeking; a seeking reply restarts this window.
@@ -168,7 +172,10 @@ export class MediaSession {
     return this.alive && request === this.revision;
   }
 
-  async command(action: MediaAction): Promise<boolean> {
+  async command(
+    action: MediaAction,
+    discard: MarkerDiscard | null = null,
+  ): Promise<boolean> {
     if (!this.alive) return false;
     const request = ++this.revision;
     const rangeTarget =
@@ -191,7 +198,13 @@ export class MediaSession {
       if (['close', 'clearLoop'].includes(action.kind)) await this.loop.stop();
       else await this.loop.flush();
       if (!this.current(request)) return false;
-      const next = await this.send(action, this.value.session);
+      if (discard && this.value.session !== discard.session)
+        throw new Error('Media changed after confirming discard.');
+      const next = await this.send(
+        action,
+        this.value.session,
+        discard?.revision ?? null,
+      );
       if (!this.current(request)) return false;
       if (next.openFailure === 'superseded') return false;
       if (next.openFailure === 'previousSurvived')

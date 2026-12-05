@@ -142,6 +142,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'project_open':
           if (failOpen) throw new Error('Project media has changed');
           return { ...structuredClone(project), token: 41 };
+        case 'scene_marker_status':
+          return { generation: 0, revision: 0, dirty: false };
+        case 'project_restore_media_markers':
+          return null;
         case 'project_attach':
           return { path: '/work.vsfproject', token: 41 };
         case 'project_detach':

@@ -264,11 +264,7 @@ impl Store {
     pub(super) fn translation_key(&self) -> Result<Key> {
         Ok(Key {
             generation: self.generation.try_into()?,
-            revision: self
-                .loaded
-                .as_ref()
-                .map_or(0, |d| d.editor.revision())
-                .try_into()?,
+            revision: self.revision().try_into()?,
             epoch: self.translation.epoch.try_into()?,
         })
     }

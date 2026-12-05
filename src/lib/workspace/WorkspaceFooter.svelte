@@ -12,6 +12,7 @@
     timeline,
     extraction,
     documentGeneration,
+    markersDirty = false,
     saveWarning,
     showExtraction = false,
     checkError,
@@ -22,6 +23,7 @@
     timeline: TimelineView;
     extraction?: ExtractionSession;
     documentGeneration?: number;
+    markersDirty?: boolean;
     saveWarning?: string | null;
     showExtraction?: boolean;
     checkError?: string | null;
@@ -36,6 +38,7 @@
 </script>
 
 <footer>
+  {#if markersDirty}<span>Unsaved scene changes</span>{/if}
   {#if saveWarning}<span role="status">{saveWarning}</span>{/if}
   <span class="activity-slot" class:visible={workspace.activity.visible}>
     <span class="spinner" aria-hidden="true"></span>

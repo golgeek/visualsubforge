@@ -9,6 +9,7 @@ pub(crate) struct SceneKey {
     pub session: u64,
     pub attached: bool,
     generation: Option<u64>,
+    marker_revision: u64,
     ready: bool,
     partial: bool,
     version: Option<u32>,
@@ -23,6 +24,7 @@ impl Job {
             session,
             attached,
             generation: attached.then_some(self.generation),
+            marker_revision: if attached { self.markers.revision } else { 0 },
             partial: attached && self.session == session && (self.partial || self.running),
             version: attached.then_some(self.analysis_version),
             ready: attached
@@ -54,11 +56,12 @@ impl Scenes {
         } else if !key.ready {
             QualityScenes::Unavailable
         } else {
-            if job.cuts.len() > 100_000 || job.cuts.windows(2).any(|p| p[0] >= p[1]) {
+            let effective = job.effective_cuts();
+            if effective.len() > 100_000 || effective.windows(2).any(|p| p[0] >= p[1]) {
                 return Err("Timing preview requires bounded ordered scene timestamps".into());
             }
-            let mut cuts = Vec::with_capacity(job.cuts.len());
-            for seconds in &job.cuts {
+            let mut cuts = Vec::with_capacity(effective.len());
+            for seconds in effective.iter() {
                 let ms = (seconds * 1000.).round();
                 if !ms.is_finite() || ms < 0. || ms > Milliseconds::MAX as f64 {
                     return Err("Invalid scene timestamp for timing preview".into());
