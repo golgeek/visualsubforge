@@ -119,7 +119,7 @@ fn unavailable_partial_reduced_and_empty_complete_coverage_are_not_conflated() {
 fn overlapping_windows_merge_but_touching_windows_keep_the_safe_boundary() {
     let p = profile();
     let s = cuts(&[1000, 1200, 2000, 2250]);
-    let w = Windows::new(&p, &s, || Ok(())).unwrap();
+    let w = Windows::for_format(&p, &s, subtitle_formats::Format::Srt, || Ok(())).unwrap();
     assert_eq!(w.containing(1150), Some((900, 1350)));
     assert_eq!(w.containing(2150), None);
     assert_eq!(w.containing(2151), Some((2150, 2400)));
@@ -198,14 +198,35 @@ fn ass_merged_window_uses_format_edges_and_preserves_actual_cut_times() {
     let p = profile();
     let s = cuts(&[1003, 1254]); // The 1 ms gap has no representable ASS endpoint.
     let d = document(&[(1000, 3500, "Grid")]);
-    let proposal = timing_fix::propose(
-        d,
-        crate::quality::Evaluation::from(&p).with_format(subtitle_formats::Format::Ass),
-        &s,
-        timing_fix::Request::default(),
-        || Ok(()),
-    )
-    .unwrap();
+    let context = crate::quality::Evaluation::from(&p).with_format(subtitle_formats::Format::Ass);
+    let report = evaluate_with_scenes(&d, context, &s, |_, _| Ok(())).unwrap();
+    let finding = report
+        .findings
+        .iter()
+        .find(|f| f.rule == Rule::SceneStart)
+        .unwrap();
+    assert_eq!(
+        finding.expected,
+        "Endpoint outside (900, 1410) ms; outer edges allowed"
+    );
+    assert!(
+        finding
+            .explanation
+            .contains("cuts 00:00:01,003, 00:00:01,254")
+    );
+
+    // Compare every representable endpoint around the cuts to their original open buffers.
+    let windows = Windows::for_format(&p, &s, context.format, || Ok(())).unwrap();
+    for time in (890..=1420).step_by(10) {
+        let inside_raw = (903 < time && time < 1153) || (1154 < time && time < 1404);
+        assert_eq!(
+            windows.containing(time).is_some(),
+            inside_raw,
+            "at {time} ms"
+        );
+    }
+    let proposal =
+        timing_fix::propose(d, context, &s, timing_fix::Request::default(), || Ok(())).unwrap();
     let unit = &proposal.units()[0];
     assert_eq!(unit.endpoints[0].after.start_ms, 1410);
     assert_eq!(unit.cut_timecodes, ["00:00:01,003", "00:00:01,254"]);

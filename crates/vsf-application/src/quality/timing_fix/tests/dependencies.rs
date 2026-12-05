@@ -167,9 +167,10 @@ fn manual_causes_have_a_single_lead_and_at_most_two_facts() {
         (1020, 2200, "Next"),
     ]);
     let report = evaluate_with_scenes(&input, &profile, &Scenes::NoMedia, |_, _| Ok(())).unwrap();
-    let windows = Windows::new(
+    let windows = Windows::for_format(
         &profile,
         &Scenes::Complete(vec![ms(40), ms(940)]),
+        subtitle_formats::Format::Srt,
         || Ok(()),
     )
     .unwrap();

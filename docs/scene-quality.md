@@ -16,8 +16,9 @@ one of its endpoints lies inside an exclusion window.
 
 The Issues inspector identifies the cut behind each endpoint finding and gives
 the open bounds in milliseconds. When buffers merge, it lists the contributing
-cuts. The timing review uses the same cut timestamps and rounds the allowed
-edges to the subtitle format's precision. A chain of more than 16 cuts shows
+cuts. The checker and timing review both round the allowed edges outward to the
+subtitle format's precision before merging. For ASS/SSA this can join two
+windows when their gap contains no representable endpoint. A chain of more than 16 cuts shows
 its exact count and the first and last cut timecodes.
 
 The media adapter converts actual scene timestamps from seconds to integer

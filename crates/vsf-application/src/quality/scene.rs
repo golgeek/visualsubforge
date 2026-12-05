@@ -60,13 +60,6 @@ pub(super) fn cut_timecodes(cuts: &[Milliseconds]) -> Vec<String> {
         .collect()
 }
 impl Windows {
-    pub(super) fn new(
-        profile: &Profile,
-        scenes: &Scenes,
-        checkpoint: impl FnMut() -> Result<()>,
-    ) -> Result<Self> {
-        Self::for_format(profile, scenes, subtitle_formats::Format::Srt, checkpoint)
-    }
     /// Expanding open bounds to grid edges preserves exactly the permitted grid
     /// points. Merge expansions once so each later endpoint lookup stays O(log n).
     pub(super) fn for_format(
