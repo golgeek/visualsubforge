@@ -18,7 +18,7 @@ or replaced, retained text remains available to copy without attaching to a new 
 
 ## Waveform and list interaction
 
-Click the waveform to place the edit cursor and clear the marked range. Snap can align the point to a cue edge or cut. Hold Alt/Option for an unsnapped point. A stopped click previews the frame containing the pointer time on the bundled player, even if the edit cursor snaps across a frame boundary. A click during playback or a paused run preserves the run and its resume position.
+Click the waveform to place the edit cursor and clear the marked range. Snap can align the point to a cue edge or cut. Hold Alt/Option for an unsnapped point. A stopped click previews the containing frame on the bundled player. A click during playback or a paused run preserves the run and its resume position.
 
 Double-click a cue body to mark its interval, reveal the row and focus its text at the current zoom. A single list click loads the row for editing. A list double-click also frames its interval using the saved zoom setting. A right-click or macOS Control-click captures the pointer millisecond and preserves the range for the menu. A keyboard waveform menu captures the edit cursor. **Split at Cursor** rounds that captured time to the subtitle format’s grid. **Split at Playhead** rounds the settled playback position.
 

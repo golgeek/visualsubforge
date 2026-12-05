@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 for (const run of ['idle', 'playing', 'pausedRun']) {
-  test(`snapped edit cursor and raw frame preview stay independent during ${run}`, async ({
+  test(`snapped edit cursor governs stopped frame preview during ${run}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 2600, height: 900 });
@@ -18,6 +18,7 @@ for (const run of ['idle', 'playing', 'pausedRun']) {
     });
     const overview = page.getByLabel('Timeline minimap');
     await expect(overview).toHaveAttribute('aria-valuenow', '1.375');
+    await page.locator('[data-cue-id="2"]').click();
     await canvas.click({ position: { x: 724, y: 10 } });
     await fixture.dispatchEvent('fixture-show-diagnostics');
     const diagnostics = page.getByRole('complementary', {
@@ -25,8 +26,13 @@ for (const run of ['idle', 'playing', 'pausedRun']) {
     });
     await expect(diagnostics).toContainText('Edit cursor 2.100 s');
     if (run === 'idle') {
-      await expect(fixture).toHaveAttribute('data-last-seek', '2.099');
-      await expect(diagnostics).toContainText('Paused frame PTS 2.000000 s');
+      await expect(fixture).toHaveAttribute('data-last-seek', '2.1');
+      await expect(diagnostics).toContainText('Paused frame PTS 2.100000 s');
+      await fixture.dispatchEvent('fixture-show-diagnostics');
+      await page.getByRole('button',{name:'Start here',exact:true}).click();
+      await expect(page.getByLabel('Cue start',{exact:true})).toHaveValue('00:00:02,100');
+      await fixture.evaluate(el=>el.dispatchEvent(new CustomEvent('fixture-native-clipboard',{detail:'createCue'})));
+      await expect(fixture).toHaveAttribute('data-created-start','2100');
     } else {
       expect(await fixture.getAttribute('data-last-seek')).toBeNull();
       await expect(page.locator('.transport output')).toHaveText(

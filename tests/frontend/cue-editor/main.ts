@@ -1,5 +1,6 @@
 import { inspectorProjection } from './inspector';
 import { chooseCommand } from '../command-discovery';
+import { modelPlayback } from '../model-playback';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, tick, unmount } from 'svelte';
 import App from '../../../src/App.svelte';
@@ -374,7 +375,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           // VFR sample with a boundary at 2.100 s. Distinguish an exact
           // seek to that new shot from the preceding 2.000 s frame.
           if (snapPreviewTrial && action.kind === 'previewPoint') {
-            media.displayedFrameSeconds = action.seconds < 2.1 ? 2 : 2.1;
+            modelPlayback(media as typeof emptyStatus, action, [0, 1, 2, 2.1, 3, 5]);
           }
           if (auditionTrial && action.kind === 'startRun') {
             host.dataset.audition = JSON.stringify(action);
@@ -405,7 +406,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             host.dataset.observed = host.dataset.settled;
           }
           if (action.kind === 'seek' || action.kind === 'previewPoint') {
-            if (!new URLSearchParams(location.search).has('echo'))
+            if (!(snapPreviewTrial && action.kind === 'previewPoint') && !new URLSearchParams(location.search).has('echo'))
               media.positionSeconds = sameFrameTrial
                 ? Math.round(action.seconds * media.nominalFrameRate) /
                   media.nominalFrameRate
@@ -562,6 +563,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   : c,
               ),
             };
+          } else if (snapPreviewTrial && action.kind === 'create') {
+            host.dataset.createdStart = String(action.startMs);
+            snapshot = {...snapshot, revision:snapshot.revision+1,cues:[...snapshot.cues,{id:99,startMs:action.startMs,endMs:action.endMs,text:action.text}]};
           } else if (groupTrial && action.kind === 'mergeRun') {
             // The Rust parity test verifies serialization. This records the two UI routes' IPC.
             host.dataset.groupRequest = JSON.stringify({

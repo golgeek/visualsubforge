@@ -129,25 +129,17 @@ export class MediaSession {
   }
   // Only one preview is in IPC. Repeated clicks replace the waiting target.
   // Transport/lifecycle commands drain the in-flight request before dispatch.
-  async placePoint(
-    editSeconds: number,
-    previewSeconds = editSeconds,
-  ): Promise<boolean> {
-    if (
-      !this.alive ||
-      !this.value.loaded ||
-      !Number.isFinite(editSeconds) ||
-      !Number.isFinite(previewSeconds)
-    )
+  async placePoint(seconds: number): Promise<boolean> {
+    if (!this.alive || !this.value.loaded || !Number.isFinite(seconds))
       return false;
-    this.editCursorSeconds = editSeconds;
+    this.editCursorSeconds = seconds;
     this.steppedSession = null;
     if (this.waiting) return false;
     if (this.value.runState !== 'idle') return true;
     const previous = this.settledPosition;
     this.clearSeek();
     this.seek = {
-      target: previewSeconds,
+      target: seconds,
       previous,
       session: this.value.session,
       followDisplayed: false,
@@ -155,11 +147,7 @@ export class MediaSession {
     };
     this.awaitingFramePoll = true;
     const request = ++this.revision;
-    this.latestPreview = {
-      seconds: previewSeconds,
-      session: this.value.session,
-      request,
-    };
+    this.latestPreview = { seconds, session: this.value.session, request };
     if (!this.previewFlight) {
       this.previewing = true;
       this.previewFlight = this.drainPreviews();

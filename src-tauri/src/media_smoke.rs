@@ -116,13 +116,15 @@ fn waveform_transport(media: &Media, session: u64) -> Result<(), String> {
     let send = |action| media.request(action, session);
     let at_frame = |expected: f64| {
         wait(media, |s| {
-            s.displayed_frame_seconds
+            s.position_seconds.is_some_and(|t| (t - expected).abs() < 1e-6) && s.displayed_frame_seconds
                 .is_some_and(|pts| (pts - expected).abs() < 1e-6)
         })
     };
     send(Action::PreviewPoint { seconds: 2.05 })?;
     at_frame(2.0)?;
     send(Action::Step { backwards: false })?;
+    at_frame(2.1)?;
+    send(Action::PreviewPoint { seconds: 2.1 })?;
     at_frame(2.1)?;
     send(Action::StartRun {
         start: 0.5,
