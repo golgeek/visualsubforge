@@ -483,6 +483,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               .filter((row) => row.selected)
               .map((row) => row.cueId)
               .join(',');
+            if (host.dataset.finalRace) {
+              delete host.dataset.finalRace;
+              throw 'New scene data arrived while applying. Apply again to recheck.';
+            }
             if (host.dataset.changed && view.coverage === 'partial')
               throw new Error(
                 'Scene data changed the reviewed outcome. Review the timing changes again.',

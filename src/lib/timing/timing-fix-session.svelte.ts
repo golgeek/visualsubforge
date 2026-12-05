@@ -20,7 +20,7 @@ export class TimingFixSession extends TimingRepairSession<
 > {
   get changedDefaults() {
     const input = this.input();
-    if (this.selectionEvidenceChanged || this.applyFailed) return true;
+    if (this.selectionEvidenceChanged) return true;
     if (!input.toggled?.length || !this.view) return false;
     return (
       (this.view.phase === 'reviewing' || this.view.phase === 'failed') &&

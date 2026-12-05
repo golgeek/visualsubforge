@@ -251,13 +251,28 @@ try {
     summary: { ...view.summary!, sceneCoverage: 'partial', complete: false },
   };
   const before = JSON.stringify(doc);
+  let staleAlert = false;
+  const observer = new MutationObserver(() => {
+    staleAlert ||= [...host.querySelectorAll('[role="alert"]')].some((el) =>
+      el.textContent?.includes('Recalculate statistics.'),
+    );
+  });
+  observer.observe(host, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+  });
   publicationRace = true;
   await open();
   await report();
   assert(
-    !publicationRace && starts >= 2 && !host.querySelector('[role="alert"]'),
+    !staleAlert &&
+      !publicationRace &&
+      starts >= 2 &&
+      !host.querySelector('[role="alert"]'),
     'Statistics publication race must automatically refresh without an alert',
   );
+  observer.disconnect();
   assert(
     host.textContent?.includes('Quick analysis unsupported · provisional'),
     'Statistics lost its captured coverage',

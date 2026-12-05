@@ -322,11 +322,13 @@
           >
         </label>{/each}
     </div>
-    {#if newerEvidence || changedDefaults}
+    {#if newerEvidence || changedDefaults || session.sceneApplyRejected}
       <p class="scan-reason" role="status">
         {changedDefaults
           ? 'Scene data changed while updating your selection. Refresh the review to choose changes again.'
-          : 'New scene data is available. Apply rechecks the changes shown here.'}
+          : session.sceneApplyRejected
+            ? 'Refresh the review to choose changes against the new scene evidence.'
+            : 'New scene data is available. Apply rechecks the changes shown here.'}
         <button
           disabled={session.accepting || session.pending}
           onclick={refreshSceneReview}>Refresh scene review</button
@@ -542,8 +544,9 @@
         >
         <button
           onclick={() =>
-            changedDefaults ? refreshSceneReview() : session.retry()}
-          >Retry preview</button
+            changedDefaults || session.sceneApplyRejected
+              ? refreshSceneReview()
+              : session.retry()}>Retry preview</button
         >
       {:else if current?.selectionError}<span
           role="alert"

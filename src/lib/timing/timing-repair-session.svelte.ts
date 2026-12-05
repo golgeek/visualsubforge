@@ -54,7 +54,7 @@ export class TimingRepairSession<V extends Review, S = string | null> {
   preview = $state.raw<V | null>(null);
   error = $state('');
   selectionEvidenceChanged = $state(false);
-  applyFailed = $state(false);
+  sceneApplyRejected = $state(false);
   applyNotice = $state('');
   pending = $state(false);
   accepting = $state(false);
@@ -436,7 +436,7 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     };
     this.withdrawWatch();
     this.selectionEvidenceChanged = false;
-    this.applyFailed = false;
+    this.sceneApplyRejected = false;
     this.applyNotice = '';
     this.released = false;
     const epoch = ++this.epoch;
@@ -613,7 +613,9 @@ export class TimingRepairSession<V extends Review, S = string | null> {
           this.applyNotice = message;
         } else {
           this.error = message;
-          this.applyFailed = true;
+          this.sceneApplyRejected = message.includes(
+            'Review the timing changes again.',
+          );
         }
       }
       return false;

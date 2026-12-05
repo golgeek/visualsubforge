@@ -543,9 +543,11 @@ for (const notified of [false, true]) {
     await expect(fixture).toHaveAttribute('data-selected', '1');
     await expect(apply).toBeDisabled();
     await expect(fixture).not.toHaveAttribute('data-accepts', '1');
-    if (!notified)
-      await page.getByRole('button', { name: 'Deliver Full status' }).click();
-    await dock.getByRole('button', { name: 'Refresh scene review' }).click();
+    await dock
+      .getByRole('button', {
+        name: notified ? 'Refresh scene review' : 'Retry preview',
+      })
+      .click();
     await expect(
       dock.getByRole('button', { name: 'Apply 2 changes' }),
     ).toBeEnabled();
@@ -632,3 +634,29 @@ for (const failure of ['admission', 'view']) {
     });
   }
 }
+
+test('a publication during the final guard allows another Apply before the Full status poll', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?promotion');
+  const dock = page.getByRole('region', { name: 'Live timing review' });
+  await dock.locator('.change input').first().check();
+  const apply = dock.getByRole('button', {
+    name: 'Apply 1 change',
+    exact: true,
+  });
+  const fixture = page.locator('#test');
+  await fixture.evaluate((el) => {
+    el.dataset.finalRace = '1';
+  });
+  await apply.click();
+  await expect(
+    dock.getByText(
+      'New scene data arrived while applying. Apply again to recheck.',
+    ),
+  ).toBeVisible();
+  await expect(apply).toBeEnabled();
+  await apply.click();
+  await expect(fixture).toHaveAttribute('data-requests', '2');
+  await expect(fixture).toHaveAttribute('data-accepts', '1');
+});
