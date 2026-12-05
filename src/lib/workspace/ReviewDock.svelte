@@ -23,6 +23,7 @@
     mediaSession,
     playhead,
     context,
+    sceneKey,
     previewIds,
     enabled,
     navigating,
@@ -43,6 +44,7 @@
     mediaSession: () => number;
     playhead: () => number | null;
     context: () => string;
+    sceneKey: () => string;
     previewIds: () => readonly number[];
     enabled: () => boolean;
     navigating: () => boolean;
@@ -271,7 +273,7 @@
     {:else if view.reviewTab === 'statistics'}<StatisticsPanel
         {subtitles}
         {mediaSession}
-        {context}
+        context={() => `${context()}/${sceneKey()}`}
         {scopeIds}
         enabled={() => enabled() || navigating()}
         {onclose}
@@ -292,6 +294,7 @@
       />
     {:else}<ReviewTiming
         {activity}
+        {sceneKey}
         previewEnabled={() => enabled() || navigating()}
         {view}
         {subtitles}

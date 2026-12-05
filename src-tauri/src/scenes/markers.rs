@@ -94,10 +94,9 @@ impl MarkerSets {
         result.sort_unstable_by(f64::total_cmp);
         Cow::Owned(result)
     }
-    fn nearest(&self, detected: &[f64], anchor: u64, radius: u64) -> Option<RemoveTarget> {
+    fn nearest(&self, cuts: &[f64], anchor: u64, radius: u64) -> Option<RemoveTarget> {
         // Only a single candidate per source is needed. Ties go to the earlier
         // boundary. A manual contribution wins over its coalesced detector cut.
-        let cuts = self.effective(detected);
         let index = cuts.partition_point(|t| micros(*t) < anchor);
         let time = cuts
             .get(index)
@@ -161,6 +160,7 @@ impl MarkerDelta {
 #[derive(Default)]
 pub(super) struct MarkerOverlay {
     session: u64,
+    identity: Option<crate::project::MediaIdentity>,
     stream: Option<MarkerTrack>,
     digest: Option<String>,
     pub(super) sets: MarkerSets,
@@ -182,19 +182,52 @@ impl MarkerOverlay {
 }
 
 impl Job {
-    pub(super) fn effective_cuts(&self) -> Cow<'_, [f64]> {
-        if self.source_invalid {
-            return Cow::Borrowed(&[]);
+    fn require_marker_source(
+        &self,
+        session: u64,
+        stream: MarkerTrack,
+        identity: &crate::project::MediaIdentity,
+    ) -> Result<()> {
+        if self.source_invalid
+            || self.session != session
+            || self.identity.as_ref() != Some(identity)
+            || self.video_stream != stream.0
+            || (stream.0.is_none() && !self.confirmed_no_video)
+        {
+            return Err("Media changed or its selected track is unavailable; reopen the media before editing scene changes".into());
         }
-        self.markers.sets.effective(self.visual_cuts())
+        if !self.markers.sets.is_empty() && !self.markers_for_source() {
+            return Err("These manual scene changes belong to another media selection".into());
+        }
+        Ok(())
     }
-
-    pub(super) fn visual_cuts(&self) -> &[f64] {
-        if self.mode == Some(Mode::Visual) {
-            &self.cuts
-        } else {
-            &[]
+    fn markers_for_source(&self) -> bool {
+        !self.source_invalid
+            && self.identity.is_some()
+            && self.markers.identity == self.identity
+            && self
+                .markers
+                .matches(self.session, MarkerTrack(self.video_stream))
+            && (self.video_stream.is_some() || self.confirmed_no_video)
+    }
+    pub(super) fn has_manual_additions(&self) -> bool {
+        !self.markers.sets.added.is_empty() && self.markers_for_source()
+    }
+    pub(super) fn effective_cuts(&self) -> &[f64] {
+        if self.source_invalid {
+            return &[];
         }
+        let detected = self.working_cuts();
+        if self.markers.sets.is_empty() || !self.markers_for_source() {
+            return detected;
+        }
+        self.effective_cache
+            .get_or_init(|| self.markers.sets.effective(detected).into_owned())
+    }
+    fn apply_marker(&mut self, delta: MarkerDelta, forward: bool) -> Result<()> {
+        self.markers.apply(delta, forward)?;
+        self.evidence_changed();
+        Ok(())
     }
     fn marker_status(&self, session: u64) -> MarkerStatus {
         MarkerStatus {
@@ -211,7 +244,7 @@ impl Job {
                 if sets.added.binary_search_by_key(&at, |m| m.at_us).is_ok()
                     || (sets.removed.binary_search(&at).is_err()
                         && self
-                            .visual_cuts()
+                            .working_cuts()
                             .binary_search_by_key(&at, |&v| micros(v))
                             .is_ok())
                 {
@@ -228,7 +261,7 @@ impl Job {
                     return Err("No scene change near this position".into());
                 };
                 if sets.nearest(
-                    self.visual_cuts(),
+                    self.effective_cuts(),
                     (target.anchor_ms.get() * 1000.).round() as u64,
                     u64::from(target.snap_ms) * 1000,
                 ) != Some(remove)
@@ -335,12 +368,14 @@ impl Scenes {
         let result = attach()?;
         job.markers = MarkerOverlay {
             session,
+            identity: job.identity.clone(),
             stream: Some(stream),
             saved: sets.clone(),
             sets,
             digest,
             revision: job.markers.revision + 1,
         };
+        job.evidence_changed();
         Ok(result)
     }
     pub(crate) fn with_marker_replay<T>(
@@ -353,7 +388,7 @@ impl Scenes {
             if job.markers.session != session || job.markers.stream.is_none() {
                 return Err("Manual marker belongs to a different video".into());
             }
-            job.markers.apply(delta, forward)
+            job.apply_marker(delta, forward)
         })
     }
 }
@@ -480,11 +515,7 @@ pub async fn scene_marker_target(
         });
         media.with_current(session.get(), |_| {
             let job = scenes.job.lock().map_err(|_| "Scene state unavailable")?;
-            if job.source_invalid {
-                return Err(
-                    "The video changed; reopen the media before editing scene changes".into(),
-                );
-            }
+            job.require_marker_source(session.get(), stream, &identity)?;
             Ok(MarkerTarget {
                 session,
                 stream,
@@ -494,10 +525,11 @@ pub async fn scene_marker_target(
                 tolerance_us: boundary.map_or(0, |f| f.tolerance_us),
                 measured,
                 snap_ms,
-                remove: job
-                    .markers
-                    .sets
-                    .nearest(job.visual_cuts(), at, u64::from(snap_ms) * 1000),
+                remove: job.markers.sets.nearest(
+                    job.effective_cuts(),
+                    at,
+                    u64::from(snap_ms) * 1000,
+                ),
             })
         })
     })
@@ -544,11 +576,7 @@ pub async fn scene_marker_edit(
         };
         media.with_current(session, |_| {
             let mut job = scenes.job.lock().map_err(|_| "Scene state unavailable")?;
-            if job.source_invalid {
-                return Err(
-                    "The video changed; reopen the media before editing scene changes".into(),
-                );
-            }
+            job.require_marker_source(session, stream, &identity)?;
             if job.markers.revision != target.revision.get() {
                 return Err("Manual scene changes changed; reopen the menu".into());
             }
@@ -570,7 +598,8 @@ pub async fn scene_marker_edit(
                 if let Some(digest) = digest {
                     job.markers.digest = Some(digest);
                 }
-                job.markers.apply(delta, true)?;
+                job.markers.identity = Some(identity);
+                job.apply_marker(delta, true)?;
             }
             Ok(job.marker_status(session))
         })

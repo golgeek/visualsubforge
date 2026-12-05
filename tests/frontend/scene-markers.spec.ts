@@ -33,6 +33,9 @@ for (const [location, fraction] of [
     await add.click();
     await expect(host).toHaveAttribute('data-manual-at', String(anchor * 1000));
     await expect(page.getByText('Unsaved scene changes')).toBeVisible();
+    await expect(page.getByLabel('Scene detection')).toContainText(
+      'Manual scene changes · 1 scene change',
+    );
     await wave.click(click);
     await page
       .getByRole('menuitem', { name: /^Remove manual scene change at/ })

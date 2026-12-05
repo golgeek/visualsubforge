@@ -1,3 +1,4 @@
+import { snapshot as sceneSnapshot } from '../provisional-scenes';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, tick, unmount } from 'svelte';
 import App from '../../../src/App.svelte';
@@ -88,6 +89,9 @@ const groupTrial = new URLSearchParams(location.search).has('groupMenu');
 const sameFrameTrial = new URLSearchParams(location.search).has('sameFrame');
 const explanationsTrial = new URLSearchParams(location.search).has(
   'explanations',
+);
+const provisionalTrial = new URLSearchParams(location.search).has(
+  'provisional',
 );
 const readDelay = new URLSearchParams(location.search).get('readDelay');
 if (readDelay !== null) {
@@ -264,6 +268,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             );
           return {
             ...view,
+            ...(provisionalTrial
+              ? {
+                  sceneSnapshot: sceneSnapshot('quick'),
+                  sceneCoverage: 'partial',
+                  scenePendingCues: snapshot.cues.length,
+                }
+              : {}),
             issueIndex: fixtureIssueIndex(args, findings),
             selectedIssues: projection,
             findingsCount: 9,
@@ -308,6 +319,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             cueId: String(plan.cue),
             phase: 'reviewing',
             error: null,
+            provisional: provisionalTrial,
+            sceneSnapshot: sceneSnapshot(
+              provisionalTrial ? 'quick' : 'complete',
+            ),
             fixed: plan.cue === 3 ? 2 : 1,
             remaining: 3,
           };
@@ -383,6 +398,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           };
         case 'scenes_view':
           return {
+            snapshot: {
+              ...sceneSnapshot(manualAt === null ? 'unavailable' : 'manual'),
+              session: media.session,
+              revision: markerRevision,
+            },
             generation: 1,
             mode: 'visual',
             running: false,

@@ -341,7 +341,7 @@ impl Documents {
         let coverage = match scenes.data {
             Scenes::NoMedia => SceneCoverage::NoMedia,
             Scenes::Unavailable => SceneCoverage::Unavailable,
-            Scenes::Partial => SceneCoverage::Partial,
+            Scenes::Partial | Scenes::Provisional(_) => SceneCoverage::Partial,
             Scenes::Reduced(_) => SceneCoverage::Reduced,
             Scenes::Complete(_) => SceneCoverage::Checked,
         };

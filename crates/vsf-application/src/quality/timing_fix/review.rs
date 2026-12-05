@@ -95,6 +95,55 @@ impl Proposal {
         mut checkpoint: impl FnMut() -> Result<()>,
     ) -> Result<Review> {
         let (state, plan) = self.review_selection(toggled, omit_trades, &mut checkpoint)?;
+        self.project_review(state, plan, checkpoint)
+    }
+
+    /// Revalidate exactly the reviewed units. A promotion may change the defaults.
+    pub fn same_selected_outcome(
+        &self,
+        reviewed: &Review,
+        mut checkpoint: impl FnMut() -> Result<()>,
+    ) -> Result<bool> {
+        let selected = reviewed
+            .changes
+            .iter()
+            .filter(|row| row.selected)
+            .map(|row| row.cue_index)
+            .collect::<Vec<_>>();
+        let current_indices: HashSet<_> = self.units.iter().map(|unit| unit.index).collect();
+        if selected.iter().any(|id| !current_indices.contains(id)) {
+            return Ok(false);
+        }
+        let plan = self.select(&selected, &mut checkpoint)?;
+        if plan.error.is_some() || plan.candidate != reviewed.plan.candidate {
+            return Ok(false);
+        }
+        let current = self.project_review(
+            dependencies::CheckboxState {
+                selected,
+                disabled_by: HashMap::new(),
+            },
+            plan,
+            checkpoint,
+        )?;
+        Ok(current
+            .changes
+            .iter()
+            .filter(|row| row.selected)
+            .map(|row| &row.unit)
+            .eq(reviewed
+                .changes
+                .iter()
+                .filter(|row| row.selected)
+                .map(|row| &row.unit)))
+    }
+
+    fn project_review(
+        &self,
+        state: dependencies::CheckboxState,
+        plan: timing_selection::Plan,
+        mut checkpoint: impl FnMut() -> Result<()>,
+    ) -> Result<Review> {
         let chosen: HashSet<_> = state.selected.iter().copied().collect();
         let mut changes = Vec::new();
         let mut trades = 0;

@@ -104,6 +104,9 @@ pub struct Status {
     #[serde(skip)]
     #[specta(skip)]
     video_stream: Option<u32>,
+    #[serde(skip)]
+    #[specta(skip)]
+    confirmed_no_video: bool,
     pub audio_track: Option<f64>,
     pub audio_tracks: Vec<AudioTrack>,
     pub av_sync_seconds: Option<f64>,
@@ -140,10 +143,13 @@ pub struct AudioTrack {
     feature = "media-prototype",
     any(target_os = "macos", target_os = "windows", target_os = "linux")
 ))]
-fn audio_tracks(player: &mut media_player::Player) -> Vec<AudioTrack> {
-    let count = player.number(c"track-list/count").unwrap_or(0.0).min(256.0) as usize;
+fn inspect_tracks(player: &mut media_player::Player) -> (Vec<AudioTrack>, bool) {
+    let count = player.number(c"track-list/count").unwrap_or(0.0);
+    // A missing ff-index alone does not prove audio-only input. Only certify
+    // absence when the complete bounded inventory contains known non-video types.
+    let mut no_video = (1.0..=256.0).contains(&count) && count.fract() == 0.0;
     let mut tracks = Vec::new();
-    for index in 0..count {
+    for index in 0..count.min(256.0) as usize {
         let property = |key: &str| std::ffi::CString::new(format!("track-list/{index}/{key}")).ok();
         let text = |player: &mut media_player::Player, key: &str| {
             property(key).and_then(|name| player.text(&name))
@@ -151,7 +157,9 @@ fn audio_tracks(player: &mut media_player::Player) -> Vec<AudioTrack> {
         let number = |player: &mut media_player::Player, key: &str| {
             property(key).and_then(|name| player.number(&name))
         };
-        if text(player, "type").as_deref() != Some("audio") {
+        let kind = text(player, "type");
+        no_video &= matches!(kind.as_deref(), Some("audio" | "sub"));
+        if kind.as_deref() != Some("audio") {
             continue;
         }
         if let (Some(id), Some(stream)) = (number(player, "id"), number(player, "ff-index")) {
@@ -162,7 +170,7 @@ fn audio_tracks(player: &mut media_player::Player) -> Vec<AudioTrack> {
         }
     }
     tracks.sort_by_key(|t| t.0);
-    tracks
+    let audio = tracks
         .into_iter()
         .enumerate()
         .map(|(ordinal, (_, id, title))| AudioTrack {
@@ -170,7 +178,8 @@ fn audio_tracks(player: &mut media_player::Player) -> Vec<AudioTrack> {
             title,
             audio_ordinal: ordinal as u32,
         })
-        .collect()
+        .collect();
+    (audio, no_video)
 }
 fn validate(action: &Action) -> Result<(), String> {
     match action {
@@ -289,19 +298,23 @@ impl Media {
         if status.session != session || !status.loaded {
             return Err("Media changed or is not ready for scene editing".into());
         }
+        if status.video_stream.is_none() && !status.confirmed_no_video {
+            return Err("The selected video stream could not be identified; reopen the media before editing scene changes".into());
+        }
         Ok(crate::scenes::MarkerTrack(status.video_stream))
     }
     pub fn available(&self) -> bool {
         self.sender.is_some()
     }
     pub fn request(&self, action: Action, session: u64) -> Result<Status, String> {
-        self.request_with_replacement(action, session, || Ok(()))
+        self.request_with_replacement(action, session, || Ok(()), |_, _| Ok(()))
     }
     fn request_with_replacement(
         &self,
         action: Action,
         session: u64,
         replace: impl FnOnce() -> Result<(), String>,
+        opened: impl FnOnce(&Status, &crate::project::MediaIdentity) -> Result<(), String>,
     ) -> Result<Status, String> {
         validate(&action)?;
         let Some(sender) = &self.sender else {
@@ -375,6 +388,9 @@ impl Media {
                                 open_failure: Some(OpenFailure::Superseded),
                                 ..Default::default()
                             });
+                        }
+                        if let Err(error) = opened(&status, &identity) {
+                            break error;
                         }
                         selection
                             .as_mut()
@@ -819,7 +835,10 @@ impl Media {
                                     None
                                 };
                             if status.loaded && status.audio_tracks.is_empty() {
-                                status.audio_tracks = audio_tracks(active);
+                                let (tracks, no_video) = inspect_tracks(active);
+                                status.confirmed_no_video = status.video_stream.is_none()
+                                    && (no_video || active.flag(c"current-tracks/video/image"));
+                                status.audio_tracks = tracks;
                             }
                             status.loop_active = status.loaded
                                 && active.number(c"ab-loop-a").is_some()
@@ -882,25 +901,37 @@ pub async fn media_action(
             app.state::<crate::waveform::Waveforms>().cancel();
         }
         let media = app.state::<Media>();
-        media.request_with_replacement(action, session, || {
-            // reserve holds the selection lock while every correction edit,
-            // project attachment and marker history replay enters through it.
-            if media.current_session() != session {
-                return Err("Media changed before replacement; reopen the operation".into());
-            }
-            app.state::<crate::scenes::Scenes>()
-                .check_marker_replacement(
-                    session,
-                    discard_marker_revision.map(|revision| revision.get()),
-                )?;
-            app.state::<crate::document::Documents>()
-                .reset_marker_history()?;
-            app.state::<crate::document::Documents>().reset_quality()?;
-            app.state::<crate::resync::Resync>().cancel_current();
-            app.state::<crate::waveform::Waveforms>().cancel();
-            app.state::<crate::scenes::Scenes>().cancel();
-            Ok(())
-        })
+        media.request_with_replacement(
+            action,
+            session,
+            || {
+                // reserve holds the selection lock while every correction edit,
+                // project attachment and marker history replay enters through it.
+                if media.current_session() != session {
+                    return Err("Media changed before replacement; reopen the operation".into());
+                }
+                app.state::<crate::scenes::Scenes>()
+                    .check_marker_replacement(
+                        session,
+                        discard_marker_revision.map(|revision| revision.get()),
+                    )?;
+                app.state::<crate::document::Documents>()
+                    .reset_marker_history()?;
+                app.state::<crate::document::Documents>().reset_quality()?;
+                app.state::<crate::resync::Resync>().cancel_current();
+                app.state::<crate::waveform::Waveforms>().cancel();
+                app.state::<crate::scenes::Scenes>().cancel();
+                Ok(())
+            },
+            |status, identity| {
+                app.state::<crate::scenes::Scenes>().bind_source(
+                    status.session,
+                    identity,
+                    status.video_stream,
+                    status.confirmed_no_video,
+                )
+            },
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -945,6 +976,7 @@ mod tests {
     #[test]
     fn selection_guard_serializes_replacement_and_rejects_old_or_closed_sessions() {
         use std::time::Duration;
+        let scenes = crate::scenes::Scenes::default();
         let wait = Duration::from_secs(5);
         let (sender, receiver) = mpsc::sync_channel::<Message>(2);
         let media = Media {
@@ -966,6 +998,7 @@ mod tests {
                     .send(Ok(Status {
                         session: request.session,
                         loaded: true,
+                        video_stream: Some(3),
                         ..Default::default()
                     }))
                     .unwrap();
@@ -985,12 +1018,21 @@ mod tests {
             });
             locked_rx.recv_timeout(wait).unwrap();
             let replacement = scope.spawn(|| {
-                media.request(
+                media.request_with_replacement(
                     Action::Open {
                         path: "Cargo.toml".into(),
                         hardware: false,
                     },
                     1,
+                    || Ok(()),
+                    |status, identity| {
+                        scenes.bind_source(
+                            status.session,
+                            identity,
+                            status.video_stream,
+                            status.confirmed_no_video,
+                        )
+                    },
                 )
             });
             assert_eq!(media.current_session(), 1);
@@ -999,6 +1041,13 @@ mod tests {
             guard.join().unwrap().unwrap();
             assert_eq!(replacement.join().unwrap().unwrap().session, 2);
         });
+        let snapshot = scenes.capture_quality(2, true).unwrap().snapshot;
+        assert_eq!(snapshot.video_stream, Some(3));
+        assert_eq!(snapshot.identity, Some(media.scene_source(2).unwrap().1));
+        assert_eq!(
+            snapshot.coverage,
+            crate::scenes::SnapshotCoverage::Unavailable
+        );
         assert!(media.with_current(1, |_| Ok(())).is_err());
         media
             .with_current(2, |path| {
@@ -1026,9 +1075,12 @@ mod tests {
             hardware: false,
         };
         let result = media
-            .request_with_replacement(open("absent-media.mkv"), 1, || {
-                panic!("preflight retired media")
-            })
+            .request_with_replacement(
+                open("absent-media.mkv"),
+                1,
+                || panic!("preflight retired media"),
+                |_, _| panic!("preflight opened media"),
+            )
             .unwrap();
         assert_eq!(result.open_failure, Some(OpenFailure::PreviousSurvived));
         assert_eq!(media.current_session(), 1);

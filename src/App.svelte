@@ -539,8 +539,7 @@
   );
 
   let timingPreview = $state.raw<TimingPreview | null>(null);
-  const timingContext = () =>
-    `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`;
+  const timingContext = () => String(preferences.qualityContext);
   const reviewGhosts = $derived(
     timingPreview &&
       (timingPreview.retained
@@ -1339,6 +1338,7 @@
               playhead={() => media.pausedCursorMs}
               mediaSession={() => media.status.session}
               context={timingContext}
+              sceneKey={() => scenes.sceneState.qualityKey}
               previewIds={reviewPreviewIds}
               enabled={() =>
                 (workspace.canAct || view.reviewBusy) &&

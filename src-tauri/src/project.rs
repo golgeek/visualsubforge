@@ -23,7 +23,7 @@ mod translation_tests;
 pub use store::{Attachment, Opened, Projects};
 
 type Result<T> = std::result::Result<T, String>;
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaIdentity {
     #[serde(with = "crate::ipc_number")]

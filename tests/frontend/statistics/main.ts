@@ -1,3 +1,4 @@
+import { snapshot } from '../provisional-scenes';
 import { fixtureIssueIndex } from '../empty-quality';
 import { chooseCommand } from '../command-discovery';
 import { mount, unmount, tick } from 'svelte';
@@ -239,9 +240,18 @@ try {
   );
   failApply = true;
   input('Subtitle text', 'Keep my statistics draft');
+  view = {
+    ...view,
+    sceneSnapshot: snapshot('quickUnsupported'),
+    summary: { ...view.summary!, sceneCoverage: 'partial', complete: false },
+  };
   const before = JSON.stringify(doc);
   await open();
   await report();
+  assert(
+    host.textContent?.includes('Quick analysis unsupported · provisional'),
+    'Statistics lost its captured coverage',
+  );
   assert(
     host.textContent
       ?.replace(/\s+/g, ' ')

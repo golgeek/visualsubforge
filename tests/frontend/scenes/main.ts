@@ -3,6 +3,10 @@ import { isTauri } from '@tauri-apps/api/core';
 import Harness from './Harness.svelte';
 if (isTauri()) throw new Error('Browser fixture only');
 let generation = 0;
+let revision = 0;
+let coverage:
+  'pending' | 'quick' | 'quickEmpty' | 'quickUnsupported' | 'complete' =
+  'pending';
 let running = false;
 let mode: 'keyframes' | 'visual' | null = null;
 let scanning: 'keyframes' | 'visual' | null = null;
@@ -54,13 +58,21 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           throw new Error('Scene analysis was replaced');
         return {
           generation,
+          snapshot: {
+            session: 1,
+            revision,
+            analysisVersion: 2,
+            coverage,
+            videoStream: 0,
+            identity: null,
+          },
           olderScan: generation === 40 && !running,
           running,
           mode,
           scanning,
           phase,
           progress,
-          partial: running,
+          partial: coverage !== 'complete',
           note,
           error: null,
           total: cuts.length,
@@ -108,7 +120,33 @@ async function run() {
       'Opening media starts the visual pipeline once',
     );
     mode = 'visual';
+    phase = 'full';
+    for (const [source, label] of [
+      ['quickUnsupported', 'Quick analysis unsupported'],
+      ['quickEmpty', 'Quick found no cuts'],
+    ] as const) {
+      coverage = source;
+      ++revision;
+      await until(() => !!host.textContent?.includes(label));
+      assert(
+        host.textContent!.includes('0 scene changes'),
+        label + ' reports its own empty coverage',
+      );
+    }
+    coverage = 'complete';
+    ++revision;
+    running = false;
+    await until(
+      () =>
+        !!host
+          .querySelector('[role=status]')
+          ?.textContent?.includes('Completed Standard scan · 0 scene changes'),
+    );
+    running = true;
+    mode = 'visual';
     cuts = [1];
+    coverage = 'quick';
+    ++revision;
     phase = 'full';
     progress = 0.42;
     await until(() => !!host.textContent?.includes('Full scan 42%'));
@@ -122,8 +160,18 @@ async function run() {
     assert(
       host.querySelector('progress')?.value === 0.42 &&
         host.querySelector('#cuts')?.textContent === '[1]',
-      'Full scan shows percentage, progress bar and live cuts',
+      'Full scan shows progress alongside the finalized Quick cuts',
     );
+    const quickKey = host.querySelector('#quality-key')!.textContent;
+    progress = 0.6;
+    await until(() => !!host.textContent?.includes('Full scan 60%'));
+    assert(
+      host.querySelector('#quality-key')!.textContent === quickKey &&
+        host.textContent!.includes('Quick results'),
+      'Quick review context survives progress ticks',
+    );
+    coverage = 'complete';
+    ++revision;
     running = false;
     mode = 'visual';
     scanning = null;
@@ -172,14 +220,18 @@ async function run() {
     );
     host.querySelector<HTMLInputElement>('input')!.click();
     await tick();
+    const baseline = host.querySelector('#quality-key')!.textContent;
     button('Rescan scenes').click();
     await until(() => !!host.textContent?.includes('Full scan'));
     assert(
       host.querySelector('#cuts')?.textContent === '[1,2]',
       'Rescan keeps completed scene changes visible',
     );
-    cuts = [1, 2, 3];
-    await until(() => host.querySelector('#cuts')?.textContent === '[1,2,3]');
+    assert(
+      host.querySelector('#quality-key')!.textContent === baseline &&
+        host.textContent!.includes('Completed Standard scan'),
+      'Rescan keeps the completed evidence identity',
+    );
     button('Cancel scan').click();
     await until(
       () =>
@@ -213,6 +265,7 @@ async function run() {
     mode = 'visual';
     scanning = null;
     cuts = [3];
+    ++revision;
     await until(() => host.querySelector('#cuts')?.textContent === '[3]');
     assert(
       host.querySelector('#cuts')?.textContent === '[3]',
@@ -289,7 +342,7 @@ async function run() {
       'Manual scan remains available with automatic scanning disabled',
     );
     document.querySelector('#result')!.textContent =
-      'PASS: all 19 scene checks';
+      `PASS: all ${document.querySelector('#checks')!.children.length} scene checks`;
   } catch (e) {
     document.querySelector('#result')!.textContent = 'FAIL: ' + String(e);
   } finally {

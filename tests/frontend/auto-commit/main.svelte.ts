@@ -1,4 +1,5 @@
 import { tick } from 'svelte';
+import { snapshot as sceneSnapshot } from '../provisional-scenes';
 import { CueFixes } from '../../../src/lib/quality/cue-fixes.svelte';
 import {
   CueEditing,
@@ -177,6 +178,8 @@ async function fixesLifecycle() {
               key: { generation: 1, revision: 1, epoch: 1, loaded: true },
               cueId: '1',
               phase: 'reviewing',
+              sceneSnapshot: sceneSnapshot('noMedia'),
+              provisional: false,
               fixed: 2,
               remaining: 0,
               error: null,
@@ -249,6 +252,8 @@ async function fixesLifecycle() {
             key: { generation: 1, revision: 1, epoch: 1, loaded: true },
             cueId: String(id),
             phase: 'reviewing',
+            sceneSnapshot: sceneSnapshot('noMedia'),
+            provisional: false,
             fixed: id,
             remaining: 0,
             error: null,
@@ -312,6 +317,8 @@ async function fixesLifecycle() {
             key: { generation: 1, revision: 1, epoch: 1, loaded: true },
             cueId: '1',
             phase: 'reviewing',
+            sceneSnapshot: sceneSnapshot('noMedia'),
+            provisional: false,
             fixed: 1,
             remaining: 0,
             error: null,

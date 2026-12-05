@@ -124,6 +124,8 @@ pub(crate) struct View {
     pub profile: Profile,
     pub profile_hash: Option<String>,
     pub scene_coverage: Option<vsf_application::quality::scene::SceneCoverage>,
+    pub scene_snapshot: Option<crate::scenes::SceneSnapshot>,
+    pub scene_pending_cues: u32,
     pub language_coverage: Option<vsf_application::language::Coverage>,
     pub error: Option<String>,
     pub findings_count: u32,

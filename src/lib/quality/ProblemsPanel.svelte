@@ -239,6 +239,11 @@
           'cue',
         )}</span
       >
+      {#if view.scenePendingCues > 0}
+        <span
+          >{countLabel(view.scenePendingCues, 'cue')} pending a full scene check</span
+        >
+      {/if}
       {#if view.profile.limitations.length}
         <button
           title={view.profile.limitations.join(' · ')}
@@ -263,7 +268,7 @@
           )}
         </p>
         <p class="policy">
-          {sceneCoverage(view.sceneCoverage)}
+          {sceneCoverage(view.sceneCoverage, view.sceneSnapshot)}
           <OlderSceneScan />
         </p>
         {#if view.languageCoverage?.enabled}

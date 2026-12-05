@@ -108,10 +108,14 @@ impl Store {
         Ok(())
     }
     fn bump_marker_revision(&mut self, new_branch: bool) {
+        let previous = self.quality_key();
         if let Some(loaded) = &mut self.loaded {
             loaded.editor.advance_workspace_revision(new_branch);
         } else {
             self.media_only_revision += 1;
+        }
+        if let (Ok(before), Ok(after)) = (previous, self.quality_key()) {
+            self.timing_repairs.advance_marker_revision(before, after);
         }
         self.invalidate_checks();
     }

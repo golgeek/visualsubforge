@@ -1,4 +1,9 @@
 <script lang="ts">
+  import {
+    provisionalScenes,
+    sceneCoverage,
+    sceneSnapshotKey,
+  } from '../quality/quality-display';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { settled } from '../ui/settled.svelte';
   import { onMount, tick, untrack } from 'svelte';
@@ -22,6 +27,7 @@
     scopeIds,
     previewIds,
     context,
+    sceneKey,
     enabled,
     options,
     previewEnabled,
@@ -38,6 +44,7 @@
     scopeIds: () => number[] | null;
     previewIds: () => readonly number[];
     context: () => string;
+    sceneKey: () => string;
     enabled: () => boolean;
     options: TimingFixOptions;
     previewEnabled: () => boolean;
@@ -78,8 +85,15 @@
         previewIds,
       }),
   );
+  // Checkbox actions replay against the defaults in one Rust publication.
+  // Full can finish between a click and the next preview, ahead of scene polling.
+  const changedDefaults = $derived(
+    choices.toggled.length > 0 &&
+      session.view?.phase === 'reviewing' &&
+      choices.sceneKey !== sceneSnapshotKey(session.view.sceneSnapshot),
+  );
   const current = $derived(
-    session.current && session.view?.phase === 'reviewing'
+    !changedDefaults && session.current && session.view?.phase === 'reviewing'
       ? session.view
       : null,
   );
@@ -135,14 +149,24 @@
       void tick().then(restoreAnchor);
     }
   });
-  const result = $derived(current ?? session.displayed?.view);
+  const result = $derived(
+    changedDefaults ? null : (current ?? session.displayed?.view),
+  );
+  const newerEvidence = $derived(
+    !!sceneKey() &&
+      !!current &&
+      sceneKey() !== sceneSnapshotKey(current.sceneSnapshot),
+  );
   const updating = $derived(!current || session.accepting);
+  function refreshSceneReview() {
+    choices.toggled = [];
+    choices.sceneKey = null;
+    session.retry();
+  }
   const visual = settled(() => updating || !session.preview);
   const coverage = $derived(result?.coverage);
-  const blocked = $derived(
-    coverage === 'partial' || coverage === 'unavailable',
-  );
-  const unavailable = $derived(coverage === 'noMedia' || blocked);
+  const provisional = $derived(provisionalScenes(coverage));
+  const unavailable = $derived(coverage === 'noMedia');
   $effect(() => {
     const id = pageId,
       offset = choices.manualOffset,
@@ -171,10 +195,14 @@
 
   function toggle(index: number) {
     keepScroll();
+    if (!current) return;
+    choices.sceneKey = sceneSnapshotKey(current.sceneSnapshot);
     choices.toggled = [...choices.toggled, index];
   }
   function untickTrades() {
     keepScroll();
+    if (!current) return;
+    choices.sceneKey = sceneSnapshotKey(current.sceneSnapshot);
     choices.toggled = [
       ...choices.toggled,
       ...(result?.withoutTradesToggles ?? []),
@@ -189,16 +217,17 @@
   });
   $effect(() => {
     const last = session.displayed;
-    const preview = last?.preview
-      ? {
-          document: last.document,
-          retained: { session: last.session, context: last.context },
-          ghosts: timingGhosts(last.preview).map((ghost) => ({
-            ...ghost,
-            updating: visual.showUpdating,
-          })),
-        }
-      : null;
+    const preview =
+      !changedDefaults && last?.preview
+        ? {
+            document: last.document,
+            retained: { session: last.session, context: last.context },
+            ghosts: timingGhosts(last.preview).map((ghost) => ({
+              ...ghost,
+              updating: visual.showUpdating,
+            })),
+          }
+        : null;
     untrack(() => onpreview(preview));
   });
   onMount(() => () => {
@@ -287,10 +316,8 @@
               })}
           />{labels[family]}
           <span class="number"
-            >{#if family === 'shots' && unavailable}{blocked
-                ? 'scan incomplete'
-                : 'no video'}{:else if result}{result.before[family]} → {view
-                .families[family]
+            >{#if family === 'shots' && unavailable}no video{:else if result}{result
+                .before[family]} → {view.families[family]
                 ? result.after[family]
                 : result.before[family]}{view.families[family]
                 ? ''
@@ -298,8 +325,19 @@
           >
         </label>{/each}
     </div>
-    {#if blocked}<p class="scan-reason">
-        Finish the scene scan to apply timing changes.
+    {#if newerEvidence || changedDefaults}
+      <p class="scan-reason" role="status">
+        {changedDefaults
+          ? 'Scene data changed while updating your selection. Refresh the review to choose changes again.'
+          : 'New scene data is available. Apply rechecks the changes shown here.'}
+        <button
+          disabled={session.accepting || session.pending}
+          onclick={refreshSceneReview}>Refresh scene review</button
+        >
+      </p>
+    {/if}
+    {#if provisional}<p class="scan-reason">
+        {sceneCoverage(coverage, result?.sceneSnapshot)} Select the changes to apply.
       </p>{/if}
     {#if result}
       <div class="results" aria-busy={visual.showUpdating}>
@@ -314,6 +352,7 @@
         </div>
         <button
           disabled={updating ||
+            newerEvidence ||
             (!result.selectionError && !choices.toggled.length)}
           onclick={() => {
             keepScroll();
@@ -324,7 +363,7 @@
           <strong>Changes</strong><span class="number">{result.total}</span
           >{#if result.trades}<button
               data-variant="quiet"
-              disabled={updating}
+              disabled={updating || newerEvidence}
               onclick={untickTrades}>Untick trade-offs ({result.trades})</button
             >{/if}
         </div>
@@ -351,7 +390,7 @@
               type="checkbox"
               aria-label={'Include cue ' + row.cueLabel}
               checked={row.selected}
-              disabled={updating}
+              disabled={updating || newerEvidence}
               onchange={() => toggle(row.cueIndex)}
             />
             <button
@@ -371,6 +410,7 @@
               {#each [...new Set(row.unit.fixed.map(chip))] as name (name)}<span
                   class="chip">{name}</span
                 >{/each}
+              {#if provisional}<span class="chip">Provisional</span>{/if}
               {#if row.unit.partial}<span class="chip">Partial</span>{/if}
               {#if row.startMoved}<span class="chip moved">Start moved</span
                 >{/if}
@@ -465,7 +505,7 @@
           </p>{/if}
       </div>
     {/if}
-    {#if coverage === 'checked' || coverage === 'reduced'}<OlderSceneScan
+    {#if !newerEvidence && (coverage === 'checked' || coverage === 'reduced')}<OlderSceneScan
       />{/if}
     {#if coverage === 'notRequired'}<p>
         Scene checks are disabled because both scene buffers are zero.
@@ -473,8 +513,6 @@
         Reduced detection can miss cuts.
       </p>{/if}{#if coverage === 'noMedia'}<p>
         No video, so shot changes weren’t checked.
-      </p>{:else if blocked}<p>
-        Finish the scene scan to apply timing changes.
       </p>{/if}
     {#if previewIds().length > 200}<p>
         Preview shows the first 200 visible cues. Apply includes all checked
@@ -505,7 +543,7 @@
         <span role="status"
           >{subtitles.dirty
             ? 'Waiting for the cue edit to commit.'
-            : visual.showUpdating
+            : visual.showUpdating && !changedDefaults
               ? session.accepting
                 ? 'Applying timings…'
                 : 'Updating preview…'
@@ -516,8 +554,8 @@
     <button
       data-variant="primary"
       class="apply"
-      disabled={!session.canAccept ||
-        blocked ||
+      disabled={!current ||
+        !session.canAccept ||
         (coverage === 'noMedia' &&
           !view.families.gaps &&
           !view.families.speed) ||

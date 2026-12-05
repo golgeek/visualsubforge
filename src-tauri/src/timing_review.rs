@@ -88,6 +88,7 @@ pub(crate) struct FixView {
     pub error: Option<String>,
     pub selection_error: Option<String>,
     pub selection_conflicts: Vec<u32>,
+    pub scene_snapshot: crate::scenes::SceneSnapshot,
     pub coverage: Option<SceneCoverage>,
     pub before: Counts,
     pub after: Counts,
@@ -163,23 +164,44 @@ pub(crate) fn with_current<T>(
     operation: impl FnOnce(&Documents) -> Result<T, String>,
 ) -> Result<T, String> {
     let documents = app.state::<Documents>();
-    let key = documents.timing_repair_context(id, purpose)?;
-    let result = app
-        .state::<crate::media::Media>()
+    let (key, source) = documents.timing_repair_context(id, purpose)?;
+    app.state::<crate::media::Media>()
         .with_context(key.session, |path| {
             if path.is_some() != key.attached {
                 return Err("Media changed after timing preview".into());
             }
+            // Shift only depends on the media session. Timing review pages can
+            // show their immutable evidence until the media or stream changes.
+            if purpose == Purpose::Batch {
+                return operation(&documents);
+            }
             app.state::<crate::scenes::Scenes>()
-                .with_quality_current(key, || Ok(operation(&documents)))
-        });
-    match result {
-        Ok(result) => result,
-        Err(error) => {
-            let _ = documents.timing_repair_cancel(id, purpose);
-            Err(error)
+                .with_source_current(key, &source, || operation(&documents))
+        })
+}
+
+pub(crate) fn accept_current(
+    app: &tauri::AppHandle,
+    id: u64,
+    purpose: Purpose,
+) -> Result<Snapshot, String> {
+    let documents = app.state::<Documents>();
+    let (key, _) = documents.timing_repair_context(id, purpose)?;
+    let media = app.state::<crate::media::Media>();
+    let scenes = app.state::<crate::scenes::Scenes>();
+    let latest = media.with_context(key.session, |path| {
+        if path.is_some() != key.attached {
+            return Err("Media changed after timing preview".into());
         }
-    }
+        scenes.capture_quality(key.session, key.attached)
+    })?;
+    documents.revalidate_timing_scene(id, purpose, &latest)?;
+    media.with_context(latest.key.session, |path| {
+        if path.is_some() != latest.key.attached {
+            return Err("Media changed after timing preview".into());
+        }
+        scenes.with_quality_current(latest.key, || documents.timing_repair_accept(id, purpose))
+    })
 }
 #[tauri::command]
 #[specta::specta]
@@ -212,13 +234,9 @@ pub(crate) async fn timing_fix_accept(
     app: tauri::AppHandle,
     id: SafeU64,
 ) -> Result<Snapshot, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        with_current(&app, id.get(), Purpose::Fix, |documents| {
-            documents.timing_repair_accept(id.get(), Purpose::Fix)
-        })
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || accept_current(&app, id.get(), Purpose::Fix))
+        .await
+        .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 #[specta::specta]

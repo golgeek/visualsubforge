@@ -153,6 +153,8 @@ pub enum Phase {
 }
 #[derive(Debug)]
 pub struct Update {
+    /// Present exactly once, when Quick finishes and its final cuts are available.
+    pub quick_supported: Option<bool>,
     pub phase: Phase,
     pub progress: f64,
     /// A progress-only update keeps the last published cut snapshot.
@@ -257,11 +259,12 @@ fn scan_with_budget(
     };
     publish(Update {
         phase: Phase::Candidates,
+        quick_supported: None,
         progress: 0.,
         cuts: Some(vec![]),
         note: None,
     });
-    let (mut cuts, unverifiable) = quick::detect(
+    let quick = quick::detect(
         tools,
         &source,
         cancellation,
@@ -274,6 +277,8 @@ fn scan_with_budget(
     if cancellation.is_cancelled() {
         return Err(Error::Cancelled);
     }
+    let quick_supported = quick.is_some();
+    let (mut cuts, unverifiable) = quick.unwrap_or_default();
     let note = match unverifiable {
         0 => None,
         1 => Some("1 candidate could not be verified".into()),
@@ -281,6 +286,7 @@ fn scan_with_budget(
     };
     publish(Update {
         phase: Phase::Full,
+        quick_supported: Some(quick_supported),
         progress: 0.,
         cuts: Some(cuts.clone()),
         note: note.clone(),
@@ -330,6 +336,7 @@ fn scan_with_budget(
             if last.elapsed() >= budget.progress_interval {
                 publish(Update {
                     phase: Phase::Full,
+                    quick_supported: None,
                     progress: (through / source.duration).clamp(0., 0.999),
                     cuts: Some(cuts.clone()),
                     note: note.clone(),
@@ -347,6 +354,7 @@ fn scan_with_budget(
     }
     publish(Update {
         phase: Phase::Full,
+        quick_supported: None,
         progress: 1.,
         cuts: Some(cuts.clone()),
         note,

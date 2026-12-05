@@ -287,3 +287,98 @@ test('a delayed release wake from the previous proposal leaves the newer Fix pag
   await expect(dock.locator('.apply')).toBeEnabled();
   expect(await fixture.getAttribute('data-timing-reads')).toBe(reads);
 });
+
+for (const notified of [false, true]) {
+  test(`Apply revalidates the Quick subset ${notified ? 'after' : 'before'} the first Full status poll`, async ({
+    page,
+  }) => {
+    await page.goto('/tests/frontend/scene-quality/?promotion');
+    const dock = page.getByRole('region', { name: 'Live timing review' });
+    const fixture = page.locator('#test');
+    const rows = dock.locator('.change input');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).not.toBeChecked();
+    await rows.first().check();
+    const apply = dock.getByRole('button', {
+      name: 'Apply 1 change',
+      exact: true,
+    });
+    await expect(apply).toBeEnabled();
+    const starts = await fixture.getAttribute('data-starts');
+    await fixture.evaluate((el) => {
+      el.dataset.promoted = '1';
+      el.dataset.changed = '1';
+    });
+    if (notified) {
+      await page.getByRole('button', { name: 'Deliver Full status' }).click();
+      await expect(
+        dock.getByRole('button', { name: 'Refresh scene review' }),
+      ).toBeEnabled();
+      await expect(rows.first()).toBeChecked();
+      await expect(rows.last()).not.toBeChecked();
+      await expect(rows.last()).toBeDisabled();
+    }
+    await expect(fixture).toHaveAttribute('data-starts', starts!);
+    await apply.click();
+    await expect(dock.getByRole('alert')).toContainText('Scene data changed');
+    await expect(fixture).toHaveAttribute('data-selected', '1');
+    await expect(apply).toBeDisabled();
+    await expect(fixture).not.toHaveAttribute('data-accepts', '1');
+    if (!notified)
+      await page.getByRole('button', { name: 'Deliver Full status' }).click();
+    await dock.getByRole('button', { name: 'Refresh scene review' }).click();
+    await expect(
+      dock.getByRole('button', { name: 'Apply 2 changes' }),
+    ).toBeEnabled();
+  });
+}
+
+test('an unchanged promotion commits the checked unit once across two Apply clicks', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?promotion');
+  const dock = page.getByRole('region', { name: 'Live timing review' });
+  await dock.locator('.change input').first().check();
+  const apply = dock.getByRole('button', {
+    name: 'Apply 1 change',
+    exact: true,
+  });
+  await expect(apply).toBeEnabled();
+  const fixture = page.locator('#test');
+  await fixture.evaluate((el) => {
+    el.dataset.promoted = '1';
+  });
+  await page.getByRole('button', { name: 'Deliver Full status' }).click();
+  await apply.evaluate((el) => {
+    (el as HTMLButtonElement).click();
+    (el as HTMLButtonElement).click();
+  });
+  await expect(fixture).toHaveAttribute('data-selected', '1');
+  await expect(fixture).toHaveAttribute('data-requests', '1');
+  await expect(fixture).toHaveAttribute('data-accepts', '1');
+});
+
+test('a checkbox action cannot invert against new defaults before the Full status poll', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?promotion');
+  const dock = page.getByRole('region', { name: 'Live timing review' });
+  const first = dock.locator('.change input').first();
+  await expect(first).toBeEnabled();
+  await page.locator('#test').evaluate((el) => {
+    el.dataset.promoted = '1';
+  });
+  // The stale checkbox is removed on this click. check() waits for it to remain checked.
+  await first.click();
+  await expect(
+    dock
+      .getByRole('status')
+      .filter({ hasText: 'Scene data changed while updating your selection' }),
+  ).toBeVisible();
+  await expect(dock.locator('button.apply')).toBeDisabled();
+  await page.getByRole('button', { name: 'Deliver Full status' }).click();
+  await dock.getByRole('button', { name: 'Refresh scene review' }).click();
+  await expect(
+    dock.getByRole('button', { name: 'Apply 2 changes' }),
+  ).toBeEnabled();
+});

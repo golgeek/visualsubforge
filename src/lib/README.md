@@ -275,10 +275,7 @@ work is cancelled on invalidation and reaped before replacement. Shutdown joins
 outside the document lock. Read projections bound individual line-length arrays
 to 20 while preserving full line counts/maximum lengths. The full shared report
 stays in Rust and never travels through ordinary polling IPC.
-Media session and scene generation/readiness also guard results. App supplies a
-scene-context key independently of viewport changes; Rust captures the actual
-completed cuts. A rescan cancels obsolete checks even without a document edit.
-Missing, partial and completed heuristic coverage remain distinct in Problems.
+The frontend observes the published scene snapshot independently of scan progress and viewport changes. Rust checks the known cuts in that snapshot. A new publication refreshes Issues even without a document edit. Missing, provisional and completed evidence remain distinct in the checker UI.
 
 ## Generated IPC
 

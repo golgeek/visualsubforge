@@ -128,7 +128,7 @@ fn profile_history_document_and_scene_replacement_prevent_stale_acceptance() {
     let (_dir, docs, scenes) = fixture();
     let id = start(&docs, &scenes);
     ready(&docs, id);
-    let key = docs.timing_repair_context(id, Purpose::Fix).unwrap();
+    let (key, _) = docs.timing_repair_context(id, Purpose::Fix).unwrap();
     scenes.test_completed(7, vec![2.], true);
     assert!(
         scenes
@@ -205,10 +205,10 @@ async fn timing_start_reports_worker_busy_until_the_cancelled_worker_finishes() 
             .timing_repairs
             .launch(
                 key,
-                scenes.capture_quality(7, true).unwrap().key,
+                scenes.capture_quality(7, true).unwrap(),
                 Operation::Fix(Input::preset(false, false, true)),
                 profile,
-                move |cancel| {
+                move |cancel, _| {
                     entered.send(cancel).unwrap();
                     wait.recv_timeout(Duration::from_secs(5)).unwrap();
                     Err("Injected failure".into())
@@ -293,10 +293,10 @@ fn shutdown_joins_the_timing_worker_outside_the_lock() {
             .timing_repairs
             .launch(
                 key,
-                scenes.capture_quality(7, true).unwrap().key,
+                scenes.capture_quality(7, true).unwrap(),
                 Operation::Fix(Input::preset(false, false, true)),
                 profile,
-                move |cancel| {
+                move |cancel, _| {
                     entered.send(()).unwrap();
                     let end = Instant::now() + Duration::from_secs(5);
                     while !cancel.load(Ordering::Relaxed) && Instant::now() < end {
@@ -334,10 +334,10 @@ fn worker_failure_is_visible_and_a_new_preview_can_recover() {
             .timing_repairs
             .launch(
                 key,
-                scenes.capture_quality(7, true).unwrap().key,
+                scenes.capture_quality(7, true).unwrap(),
                 Operation::Fix(Input::preset(false, false, true)),
                 profile,
-                |_| Err("Injected failure".into()),
+                |_, _| Err("Injected failure".into()),
             )
             .unwrap()
     };
@@ -356,7 +356,7 @@ fn worker_failure_is_visible_and_a_new_preview_can_recover() {
     assert_eq!(ready(&docs, next).changed, 2);
 }
 
-fn ready_cue_fixes(docs: &Documents, id: u64) -> crate::cue_fixes::View {
+fn ready_cue_fixes(docs: &Documents, id: u64) -> crate::cue_fixes::CueFixesView {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         let view = docs.cue_fixes_view(id).unwrap();
@@ -788,4 +788,162 @@ async fn withdrawing_one_slot_wait_preserves_the_review_and_other_waiters() {
         .await
         .unwrap()
         .unwrap();
+}
+
+fn apply_capture(docs: &Documents, scenes: &Scenes, id: u64, purpose: Purpose) -> Result<Snapshot> {
+    let current = scenes.capture_quality(7, true)?;
+    docs.revalidate_timing_scene(id, purpose, &current)?;
+    scenes.with_quality_current(current.key, || docs.timing_repair_accept(id, purpose))
+}
+
+#[test]
+fn promotion_revalidates_exact_checked_units_and_the_document_commits_once() {
+    let (_dir, docs, _) = fixture();
+    let scenes = Scenes::default();
+    scenes.test_quick(7, vec![1., 4., 6.]);
+    let start = |toggled| {
+        docs.timing_fix_start(
+            1,
+            0,
+            scenes.capture_quality(7, true).unwrap(),
+            Input {
+                toggled,
+                ..Input::preset(false, false, true)
+            },
+        )
+        .unwrap()
+    };
+    let id = start(vec![]);
+    let empty = ready(&docs, id);
+    assert_eq!((empty.total, empty.changed), (2, 0));
+    assert!(apply_capture(&docs, &scenes, id, Purpose::Fix).is_err());
+    let id = start(vec![0]);
+    let view = ready(&docs, id);
+    assert_eq!(view.changed, 1);
+    assert_eq!(view.rows[0].unit.cut_timecodes, ["00:00:01,000"]);
+    let (quick, _) = docs.timing_repair_context(id, Purpose::Fix).unwrap();
+    scenes.test_progress(7, 0.6);
+    assert_eq!(quick, scenes.capture_quality(7, true).unwrap().key);
+    assert_eq!(ready(&docs, id).scene_snapshot, view.scene_snapshot);
+    scenes.test_completed(7, vec![1., 4., 6., 80.], false);
+    let accepted = apply_capture(&docs, &scenes, id, Purpose::Fix).unwrap();
+    assert_eq!(
+        (
+            accepted.revision,
+            accepted.cues[0].start_ms,
+            accepted.cues[1].start_ms
+        ),
+        (1, 1130, 4050)
+    );
+    assert!(apply_capture(&docs, &scenes, id, Purpose::Fix).is_err());
+    let undone = docs.apply(Action::Undo, 1, 1).unwrap();
+    assert!(!undone.can_undo);
+    assert_eq!(undone.cues[0].start_ms, 1000);
+}
+
+#[test]
+fn changed_scene_before_apply_requires_new_review_and_late_promotion_only_reports_a_finding() {
+    for purpose in [Purpose::Fix, Purpose::CueFixes] {
+        let (_dir, docs, _) = fixture();
+        let scenes = Scenes::default();
+        scenes.test_quick(7, vec![1.]);
+        let capture = scenes.capture_quality(7, true).unwrap();
+        let id = match purpose {
+            Purpose::Fix => {
+                let id = docs
+                    .timing_fix_start(
+                        1,
+                        0,
+                        capture,
+                        Input {
+                            toggled: vec![0],
+                            ..Input::preset(false, false, true)
+                        },
+                    )
+                    .unwrap();
+                ready(&docs, id);
+                id
+            }
+            Purpose::CueFixes => {
+                let id = docs
+                    .cue_fixes_start(1, 0, capture, CueId(1), Origin::User)
+                    .unwrap();
+                assert!(ready_cue_fixes(&docs, id).provisional);
+                id
+            }
+            _ => unreachable!(),
+        };
+        // A second publication in the gap between revalidation and commit must
+        // fail the final scene-key guard even if the first check succeeded.
+        let quick = scenes.capture_quality(7, true).unwrap();
+        docs.revalidate_timing_scene(id, purpose, &quick).unwrap();
+        scenes.test_completed(7, vec![1., 1.2], false);
+        assert!(
+            scenes
+                .with_quality_current(quick.key, || docs.timing_repair_accept(id, purpose))
+                .is_err()
+        );
+        assert!(apply_capture(&docs, &scenes, id, purpose).is_err());
+        assert_eq!(value(&docs)["revision"], 0);
+
+        // Restoring the reviewed evidence allows the same checked outcome.
+        scenes.test_completed(7, vec![1.], false);
+        let edited = apply_capture(&docs, &scenes, id, purpose).unwrap();
+        assert_eq!(edited.cues[0].start_ms, 1130);
+        scenes.test_completed(7, vec![1., 1.2], false);
+        let current = scenes.capture_quality(7, true).unwrap();
+        let store = docs.0.lock().unwrap();
+        let document = store.loaded.as_ref().unwrap().editor.document();
+        let profile = store.quality.context().profile;
+        let report =
+            engine::evaluate_with_scenes(document, &profile, &current.data, |_, _| Ok(())).unwrap();
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|f| f.cue_index == 0 && f.rule == engine::Rule::SceneStart)
+        );
+        drop(store);
+        let after = docs.apply(Action::Status, 0, 0).unwrap();
+        assert_eq!((after.revision, after.cues[0].start_ms), (1, 1130));
+        assert!(!docs.apply(Action::Undo, 1, 1).unwrap().can_undo);
+    }
+}
+
+#[test]
+fn applying_review_rechecks_manual_changes_against_the_whole_selected_plan() {
+    use crate::scenes::{MarkerDelta, markers::ManualMarker};
+    for (delta, unchanged) in [
+        (
+            MarkerDelta::Add(ManualMarker {
+                at_us: 82_000_000,
+                measured: false,
+                tolerance_us: 0,
+            }),
+            true,
+        ),
+        (MarkerDelta::Suppress(1_000_000), false),
+    ] {
+        let (_dir, docs, scenes) = fixture();
+        scenes
+            .restore_marker_sets(7, 0.into(), Default::default(), None, || Ok(()))
+            .unwrap();
+        let id = start(&docs, &scenes);
+        assert_eq!(ready(&docs, id).changed, 2);
+        scenes
+            .with_marker_replay(7, |apply| {
+                docs.record_marker(7, delta, 1, 0)?;
+                apply(delta, true)
+            })
+            .unwrap();
+        let applied = apply_capture(&docs, &scenes, id, Purpose::Fix);
+        if unchanged {
+            assert_eq!(applied.unwrap().revision, 2);
+            assert!(apply_capture(&docs, &scenes, id, Purpose::Fix).is_err());
+        } else {
+            assert!(applied.is_err());
+            assert_eq!(value(&docs)["revision"], 1);
+            assert_eq!(value(&docs)["cues"][0]["startMs"], 1000);
+        }
+    }
 }

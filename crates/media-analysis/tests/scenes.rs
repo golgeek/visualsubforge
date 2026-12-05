@@ -183,6 +183,7 @@ fn pipeline_verifies_intra_candidates_and_fills_fixed_gop_and_other_codec_gaps()
     ] {
         let mut quick = vec![];
         let mut progress = vec![];
+        let mut published = None;
         let result = scan(
             &tools(),
             &fixture(name),
@@ -195,11 +196,23 @@ fn pipeline_verifies_intra_candidates_and_fills_fixed_gop_and_other_codec_gaps()
                         quick = cuts;
                     }
                 }
-                Phase::Full => progress.push(update.progress),
+                Phase::Full => {
+                    if let Some(supported) = update.quick_supported {
+                        assert!(published.is_none(), "Quick published twice for {name}");
+                        assert_eq!(update.progress, 0.);
+                        published = Some((supported, update.cuts.unwrap()));
+                    }
+                    progress.push(update.progress);
+                }
                 _ => {}
             },
         )
         .unwrap();
+        assert_eq!(
+            published,
+            Some((name != "scene-cfr.mkv", quick.clone())),
+            "{name}"
+        );
         assert_eq!(progress.first(), Some(&0.));
         assert_eq!(progress.last(), Some(&1.));
         assert!(progress.windows(2).all(|w| w[0] <= w[1]));

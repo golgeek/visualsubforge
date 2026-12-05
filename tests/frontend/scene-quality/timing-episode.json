@@ -939,7 +939,7 @@
           "cueId": "1",
           "cueNumber": 1,
           "detail": {
-            "blockingCue": null,
+            "blockingCue": 2,
             "budget": {
               "at": {
                 "endMs": 2500,
@@ -952,9 +952,12 @@
               "shortenBy": 28
             },
             "budgetText": "Shorten by 28 counted characters (maximum 30).",
-            "facts": [],
+            "facts": [
+              "CPS 38.7 → 40.3 (limit 20), RS 58.0 → 61.7 (limit 35).",
+              "Cue 2 starts at 00:00:02,520. Delaying it needs 60 ms of start moves (now 0)."
+            ],
             "index": 0,
-            "lead": "Finish the scene scan to fix this cue.",
+            "lead": "Gap not fixed: this cue would become too fast.",
             "rules": [
               "cps_high",
               "rs_high",
@@ -971,7 +974,7 @@
             "budgetText": null,
             "facts": [],
             "index": 2,
-            "lead": "Finish the scene scan to fix this cue.",
+            "lead": "The change for this cue is unticked.",
             "rules": [
               "duration_short",
               "speed_unavailable"
@@ -982,12 +985,15 @@
           "cueId": "4",
           "cueNumber": 4,
           "detail": {
-            "blockingCue": null,
+            "blockingCue": 5,
             "budget": null,
             "budgetText": null,
-            "facts": [],
+            "facts": [
+              "CPS 17.7 → 20.3 (limit 20).",
+              "Cue 5 starts at 00:00:08,000. Delaying it needs 280 ms of start moves (now 0)."
+            ],
             "index": 3,
-            "lead": "Finish the scene scan to fix this cue.",
+            "lead": "Overlap not fixed: this cue would become too fast.",
             "rules": [
               "overlap"
             ]
@@ -997,7 +1003,7 @@
           "cueId": "8",
           "cueNumber": 8,
           "detail": {
-            "blockingCue": null,
+            "blockingCue": 9,
             "budget": {
               "at": {
                 "endMs": 15000,
@@ -1012,7 +1018,7 @@
             "budgetText": "Shorten by 67 counted characters (maximum 17).",
             "facts": [],
             "index": 7,
-            "lead": "Finish the scene scan to fix this cue.",
+            "lead": "Too fast: cue 9 starts at 00:00:15,080.",
             "rules": [
               "cps_high",
               "rs_high"
@@ -1038,7 +1044,7 @@
             "budgetText": "Shorten by 4 counted characters (maximum 17).",
             "facts": [],
             "index": 9,
-            "lead": "Finish the scene scan to fix this cue.",
+            "lead": "The change for this cue is unticked.",
             "rules": [
               "cps_high",
               "rs_high"
@@ -1046,7 +1052,144 @@
           }
         }
       ],
-      "rows": [],
+      "rows": [
+        {
+          "cueId": "3",
+          "cueIndex": 2,
+          "cueLabel": "3",
+          "delta": "end +300 ms",
+          "ghosts": [],
+          "needs": null,
+          "offReason": null,
+          "replaces": null,
+          "selected": false,
+          "startMoved": false,
+          "timecodes": [
+            "Start 00:00:04,100 → 00:00:04,100 · End 00:00:04,600 → 00:00:04,900"
+          ],
+          "unit": {
+            "conflictsWith": [],
+            "cutTimecodes": [],
+            "dependsOn": [],
+            "effects": [
+              {
+                "after": 3.75,
+                "before": 6.0,
+                "index": 2,
+                "limit": 20,
+                "rule": "cps_high"
+              },
+              {
+                "after": 10.0,
+                "before": null,
+                "index": 2,
+                "limit": 35,
+                "rule": "rs_high"
+              }
+            ],
+            "effectsText": [
+              {
+                "text": "duration 500 → 800 ms",
+                "warning": false
+              },
+              {
+                "text": "CPS 6.0 → 3.8",
+                "warning": false
+              },
+              {
+                "text": "RS — → 10.0",
+                "warning": false
+              }
+            ],
+            "endpoints": [
+              {
+                "after": {
+                  "endMs": 4900,
+                  "startMs": 4100
+                },
+                "before": {
+                  "endMs": 4600,
+                  "startMs": 4100
+                },
+                "index": 2
+              }
+            ],
+            "fixed": [
+              "duration_short",
+              "speed_unavailable"
+            ],
+            "index": 2,
+            "partial": false,
+            "tradeOff": false
+          }
+        },
+        {
+          "cueId": "10",
+          "cueIndex": 9,
+          "cueLabel": "10",
+          "delta": "end +101 ms",
+          "ghosts": [],
+          "needs": null,
+          "offReason": null,
+          "replaces": null,
+          "selected": false,
+          "startMoved": false,
+          "timecodes": [
+            "Start 00:00:20,000 → 00:00:20,000 · End 00:00:21,000 → 00:00:21,101"
+          ],
+          "unit": {
+            "conflictsWith": [],
+            "cutTimecodes": [],
+            "dependsOn": [],
+            "effects": [
+              {
+                "after": 19.07356948228883,
+                "before": 21.0,
+                "index": 9,
+                "limit": 20,
+                "rule": "cps_high"
+              },
+              {
+                "after": 34.94176372712146,
+                "before": 42.0,
+                "index": 9,
+                "limit": 35,
+                "rule": "rs_high"
+              }
+            ],
+            "effectsText": [
+              {
+                "text": "CPS 21.0 → 19.1",
+                "warning": false
+              },
+              {
+                "text": "RS 42.0 → 34.9",
+                "warning": false
+              }
+            ],
+            "endpoints": [
+              {
+                "after": {
+                  "endMs": 21101,
+                  "startMs": 20000
+                },
+                "before": {
+                  "endMs": 21000,
+                  "startMs": 20000
+                },
+                "index": 9
+              }
+            ],
+            "fixed": [
+              "cps_high",
+              "rs_high"
+            ],
+            "index": 9,
+            "partial": false,
+            "tradeOff": false
+          }
+        }
+      ],
       "selectionConflicts": [],
       "selectionError": null,
       "trades": 0,

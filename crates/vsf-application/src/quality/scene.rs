@@ -10,6 +10,8 @@ pub enum Scenes {
     NoMedia,
     Unavailable,
     Partial,
+    /// Stable, identified desktop evidence. Absence of a cut is inconclusive.
+    Provisional(Vec<Milliseconds>),
     Complete(Vec<Milliseconds>),
     Reduced(Vec<Milliseconds>),
 }
@@ -25,6 +27,11 @@ pub enum SceneCoverage {
     Partial,
 }
 impl SceneCoverage {
+    /// Attached media with active scene buffers and incomplete evidence.
+    pub fn provisional(self) -> bool {
+        matches!(self, Self::Partial | Self::Unavailable)
+    }
+
     /// Complete relative to the supplied input, not proof that every cut exists.
     pub fn available(self) -> bool {
         matches!(self, Self::NotRequired | Self::Checked | Self::Reduced)
@@ -62,7 +69,7 @@ impl Windows {
             match scenes {
                 Scenes::NoMedia => SceneCoverage::NoMedia,
                 Scenes::Unavailable => SceneCoverage::Unavailable,
-                Scenes::Partial => SceneCoverage::Partial,
+                Scenes::Partial | Scenes::Provisional(_) => SceneCoverage::Partial,
                 Scenes::Complete(_) => SceneCoverage::Checked,
                 Scenes::Reduced(_) => SceneCoverage::Reduced,
             }
@@ -71,7 +78,7 @@ impl Windows {
             coverage,
             intervals: Vec::new(),
         };
-        if let Scenes::Complete(cuts) | Scenes::Reduced(cuts) = scenes {
+        if let Scenes::Complete(cuts) | Scenes::Reduced(cuts) | Scenes::Provisional(cuts) = scenes {
             if cuts.len() > 100_000 {
                 return Err(Error::Limit(
                     "Scene checks support at most 100000 cuts".into(),
@@ -115,18 +122,28 @@ impl Windows {
             .filter(|&(left, _)| left < time)
     }
     pub(super) fn check(&self, row: &CueMetrics, out: &mut Vec<Finding>) {
+        let evidence = if self.coverage == SceneCoverage::Partial {
+            "Only known provisional cuts have been checked. Crossing a cut alone is allowed."
+        } else {
+            "Completed visual detection is heuristic; crossing a cut alone is allowed."
+        };
         for (time, rule, endpoint) in [
             (row.start_ms, Rule::SceneStart, "Start"),
             (row.end_ms, Rule::SceneEnd, "End"),
         ] {
             if let Some((left, right)) = self.containing(time as u64) {
                 out.push(Finding {
-                    rule, cue_id: row.cue_id.clone(), cue_index: row.cue_index,
-                    related_cue_id: None, severity: Severity::Violation,
+                    rule,
+                    cue_id: row.cue_id.clone(),
+                    cue_index: row.cue_index,
+                    related_cue_id: None,
+                    severity: Severity::Violation,
                     language: None,
                     measured: Some(time),
                     expected: format!("Endpoint outside ({left}, {right}) ms; outer edges allowed"),
-                    explanation: format!("{endpoint} is strictly inside a configured scene buffer. Completed visual detection is heuristic; crossing a cut alone is allowed."),
+                    explanation: format!(
+                        "{endpoint} is strictly inside a configured scene buffer. {evidence}"
+                    ),
                 });
             }
         }
