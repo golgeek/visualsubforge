@@ -127,8 +127,15 @@ the opened dialog to the rendered, actionable proposal.
 
 The dialog rendered 100 changes per page and the backend page cap was 200.
 These desktop runs measure generated WebView input and real Rust IPC.
-Physical input latency, native video composition, and Windows and Linux
-shortcut behavior require separate observation.
+Physical input latency and native video composition require separate observation.
+
+An Ubuntu 26.04 ARM64 Wayland development shell on this branch also exercised
+the shipped bindings with compositor-generated keyboard events. Ctrl+D opened
+Shift from a focused cue row and from Subtitle text, Escape closed both dialogs,
+plain d typed, and Ctrl+Shift+D deleted the selected fixture cue. The GTK Cue
+menu published both accelerators. Windows shortcuts and native IME composition
+remain unverified. The Ubuntu IBus session listed the installed Cangjie table
+but could not activate its engine.
 
 The independent release-library benchmark covers capture, proposal, acceptance,
 serialization and Undo. Its earlier `batch-timing/benchmark-v1.json` receipt
