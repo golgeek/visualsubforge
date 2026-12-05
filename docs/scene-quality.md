@@ -267,6 +267,8 @@ After a playback error, unsaved scene changes remain visible. Close, open and qu
 Use **Save Project** to keep additions and suppressions with the video. Undo
 and Redo follow cue edits and marker edits in order, including when no
 subtitles are open. Saving the subtitle file only writes subtitle content.
+Crash recovery does not restore unsaved manual scene changes. After a crash,
+only the additions and suppressions kept with **Save Project** survive.
 
 The Rust marker tests cover detector collisions, project identity, failed saves
 and Undo order. The browser tests cover menu admission and focus in Chromium

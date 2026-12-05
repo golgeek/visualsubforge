@@ -42,7 +42,8 @@ If video content changes in place, Save Project can save the other project chang
 the selected video track and retain their times across visual scans. Audio-only
 media keeps an explicit audio-only correction set. A project
 with manual changes uses format version 6. Projects with an empty correction set
-use the earliest format that can represent their other features.
+use the earliest format that can represent their other features. Unsaved manual
+scene changes are lost after a crash. Use **Save Project** to keep them.
 
 On reopen, VSF compares the entire video with the SHA-256 digest saved with
 the corrections. Touching the file preserves the corrections. When video
