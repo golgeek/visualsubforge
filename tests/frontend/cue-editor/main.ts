@@ -384,6 +384,20 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             );
           }
           if (systemMpvTrial) {
+            if (
+              action.kind === 'previewPoint' &&
+              host.dataset.hold === 'previewPoint'
+            ) {
+              host.dataset.heldPreview = String(action.seconds);
+              await new Promise<void>((resolve) =>
+                host.addEventListener('release-previewPoint', () => resolve(), {
+                  once: true,
+                }),
+              );
+              // An exact seek on the modeled 10 fps player lands on a frame boundary.
+              media.positionSeconds = Math.ceil(action.seconds * 10) / 10;
+              return { ...media };
+            }
             if (action.kind === 'step') stepPolls = 2;
             if (
               action.kind === 'status' &&

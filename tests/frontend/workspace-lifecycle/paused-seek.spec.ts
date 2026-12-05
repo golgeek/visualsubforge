@@ -320,3 +320,44 @@ test('system mpv delayed steps adopt the advanced clock and Play starts there', 
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(host).toHaveAttribute('data-start-run', '2.5');
 });
+
+test('system mpv steps from the drained preview clock and ignores the intermediate poll', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto('/tests/frontend/cue-editor/?groupMenu&systemMpv');
+  const host = page.locator('#test');
+  await expect(host).toHaveAttribute('data-midpoint-enabled', 'true');
+  const command = (detail: string) =>
+    host.evaluate(
+      (node, action) =>
+        node.dispatchEvent(
+          new CustomEvent('fixture-native-clipboard', { detail: action }),
+        ),
+      detail,
+    );
+  await command('diagnostics');
+  await host.evaluate((node) => (node.dataset.hold = 'previewPoint'));
+  const canvas = page.getByLabel(/^Audio waveform:/);
+  await canvas.evaluate((el) => {
+    el.style.width = '1000px';
+  });
+  await canvas.click({ position: { x: 133, y: 10 }, modifiers: ['Alt'] });
+  await expect(host).toHaveAttribute('data-held-preview', /.+/);
+  const point = Number(await host.getAttribute('data-held-preview'));
+  const previewClock = Math.ceil(point * 10) / 10;
+  expect(previewClock).not.toBe(point);
+  expect(previewClock).not.toBe(2);
+  await command('nextFrame');
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'true');
+  // Time spent waiting for the old preview must not consume the step's window.
+  await page.clock.fastForward(500);
+  await host.dispatchEvent('release-previewPoint');
+  await expect(host).toHaveAttribute(
+    'data-intermediate-cursor',
+    point.toFixed(3),
+  );
+  await expect(
+    page.getByRole('complementary', { name: 'Playback diagnostics' }),
+  ).toContainText('Edit cursor ' + (previewClock + 0.1).toFixed(3) + ' s');
+});

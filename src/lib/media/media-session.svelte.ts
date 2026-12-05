@@ -50,11 +50,8 @@ export class MediaSession {
   } | null = null;
   private previewFlight: Promise<number | null> | null = null;
   private previewing = $state(false);
-  private step: {
-    session: number;
-    previous: number | null;
-    deadline: number;
-  } | null = null;
+  private step:
+    'queued' | { previous: number | null; deadline: number } | null = null;
   private awaitingFramePoll = $state(false);
   private value = $state.raw<MediaStatus>({ ...emptyStatus });
   private waiting = $state(false);
@@ -178,9 +175,16 @@ export class MediaSession {
             { kind: 'previewPoint', seconds },
             session,
           );
-          if (this.current(request) && next.session === session) {
+          const current = this.current(request);
+          // A queued step starts from the native position reached by this flight.
+          // Only a current point may continue its own navigation after the drain.
+          const feedsStep =
+            this.alive &&
+            this.step === 'queued' &&
+            this.value.session === session;
+          if (next.session === session && (current || feedsStep)) {
             this.publish({ ...next, displayedFrameSeconds: null });
-            accepted = request;
+            if (current) accepted = request;
           }
         } catch (error) {
           if (this.current(request)) {
@@ -222,25 +226,7 @@ export class MediaSession {
     if (next.runState === 'idle') this.loop.deactivate();
     this.value = next;
     if (this.awaitingFramePoll) return;
-    if (this.step && performance.now() >= this.step.deadline) {
-      // Audio-only media, EOF or an unsettled decoder may never produce a frame.
-      this.step = null;
-    } else if (
-      this.step?.session === next.session &&
-      !next.seeking &&
-      next.paused
-    ) {
-      const time =
-        next.displayedFrameSeconds ??
-        ((!next.framePreviewAvailable || next.videoStream == null) &&
-        next.positionSeconds !== this.step.previous
-          ? next.positionSeconds
-          : null);
-      if (time != null) {
-        this.editCursorSeconds = time;
-        this.step = null;
-      }
-    }
+    this.adoptStep(next);
     const seek = this.seek;
     if (!seek) return;
     if (next.session !== seek.session || !next.loaded || !next.paused) {
@@ -296,6 +282,27 @@ export class MediaSession {
       );
     }
   }
+  private adoptStep(next: MediaStatus) {
+    const step = this.step;
+    if (!step || step === 'queued') return;
+    if (performance.now() >= step.deadline) {
+      // Audio-only media, EOF or an unsettled decoder may never produce a frame.
+      this.step = null;
+      return;
+    }
+    if (next.seeking || !next.paused) return;
+    const clockFallback =
+      !next.framePreviewAvailable || next.videoStream === null;
+    const time =
+      next.displayedFrameSeconds ??
+      (clockFallback && next.positionSeconds !== step.previous
+        ? next.positionSeconds
+        : null);
+    if (time !== null) {
+      this.editCursorSeconds = time;
+      this.step = null;
+    }
+  }
   private current(request: number) {
     return this.alive && request === this.revision;
   }
@@ -305,14 +312,7 @@ export class MediaSession {
     const request = ++this.revision;
     this.latestPreview = null;
     this.awaitingFramePoll = action.kind === 'step';
-    this.step =
-      action.kind === 'step'
-        ? {
-            session: this.value.session,
-            previous: this.value.positionSeconds,
-            deadline: performance.now() + pausedSeekFallbackMs,
-          }
-        : null;
+    this.step = action.kind === 'step' ? 'queued' : null;
     const rangeTarget =
       action.kind === 'clearPlaySelection' ? action.seek : null;
     const target = action.kind === 'seek' ? action.seconds : rangeTarget;
@@ -337,6 +337,12 @@ export class MediaSession {
         await this.loop.stop();
       else await this.loop.flush();
       if (!this.current(request)) return false;
+      if (this.step === 'queued') {
+        this.step = {
+          previous: this.value.positionSeconds,
+          deadline: performance.now() + pausedSeekFallbackMs,
+        };
+      }
       const next = await this.send(action, this.value.session);
       if (!this.current(request)) return false;
       if (next.openFailure === 'superseded') return false;
