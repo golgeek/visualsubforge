@@ -50,7 +50,7 @@ export class MediaSession {
   } | null = null;
   private previewFlight: Promise<number | null> | null = null;
   private previewing = $state(false);
-  private steppedSession: number | null = null;
+  private step: { session: number; previous: number | null; deadline: number } | null = null;
   private awaitingFramePoll = $state(false);
   private value = $state.raw<MediaStatus>({ ...emptyStatus });
   private waiting = $state(false);
@@ -133,7 +133,7 @@ export class MediaSession {
     if (!this.alive || !this.value.loaded || !Number.isFinite(seconds))
       return false;
     this.editCursorSeconds = seconds;
-    this.steppedSession = null;
+    this.step = null;
     if (this.waiting) return false;
     if (this.value.runState !== 'idle') return true;
     const previous = this.settledPosition;
@@ -203,18 +203,19 @@ export class MediaSession {
   private publish(next: MediaStatus) {
     if (next.session !== this.value.session) {
       this.editCursorSeconds = 0;
-      this.steppedSession = null;
+      this.step = null;
     }
     this.value = next;
     if (this.awaitingFramePoll) return;
-    if (
-      this.steppedSession === next.session &&
-      !next.seeking &&
-      next.paused &&
-      next.displayedFrameSeconds != null
-    ) {
-      this.editCursorSeconds = next.displayedFrameSeconds;
-      this.steppedSession = null;
+    if (this.step?.session === next.session && !next.seeking && next.paused) {
+      const time = next.displayedFrameSeconds ?? (!next.framePreviewAvailable && next.positionSeconds !== this.step.previous ? next.positionSeconds : null);
+      if (time != null) {
+        this.editCursorSeconds = time;
+        this.step = null;
+      } else if (!next.framePreviewAvailable && performance.now() >= this.step.deadline) {
+        // A step at EOF may never advance. Keep the edit cursor on timeout.
+        this.step = null;
+      }
     }
     const seek = this.seek;
     if (!seek) return;
@@ -280,7 +281,7 @@ export class MediaSession {
     const request = ++this.revision;
     this.latestPreview = null;
     this.awaitingFramePoll = action.kind === 'step';
-    this.steppedSession = action.kind === 'step' ? this.value.session : null;
+    this.step = action.kind === 'step' ? {session:this.value.session, previous:this.value.positionSeconds, deadline:performance.now()+pausedSeekFallbackMs} : null;
     const rangeTarget =
       action.kind === 'clearPlaySelection' ? action.seek : null;
     const target = action.kind === 'seek' ? action.seconds : rangeTarget;
@@ -331,7 +332,7 @@ export class MediaSession {
       return true;
     } catch (error) {
       if (this.current(request)) {
-        this.steppedSession = null;
+        this.step = null;
         this.awaitingFramePoll = false;
         if (target !== null) this.clearSeek();
         throw error;
@@ -349,7 +350,7 @@ export class MediaSession {
       const next = await this.send({ kind: 'status' }, this.value.session);
       if (
         this.current(request) &&
-        (this.awaitingFramePoll || !sameStatus(this.value, next))
+        (this.step !== null || this.awaitingFramePoll || !sameStatus(this.value, next))
       ) {
         this.awaitingFramePoll = false;
         this.publish(next);

@@ -244,3 +244,27 @@ test('a frame step adopts the observed VFR timestamp after ACK, and a later poin
     last: [2.361, 2.294],
   });
 });
+
+test('system mpv delayed steps adopt the advanced clock and Play starts there', async ({page})=>{
+  const url='/tests/frontend/workspace-lifecycle/paused-seek.ts';
+  await page.goto(url);
+  const result=await page.evaluate(async url=>{
+    const {pointPreview}:typeof import('./paused-seek')=await import(url);
+    const u=await pointPreview();
+    await u.poll({positionSeconds:2,displayedFrameSeconds:null,framePreviewAvailable:false});
+    const cursors=[];
+    for(const t of [2.1,2.2]){
+      await u.media.command({kind:'step',backwards:false});
+      await u.poll({displayedFrameSeconds:null});
+      cursors.push(u.media.editCursorSeconds);
+      await new Promise(r=>setTimeout(r,10));
+      await u.poll({positionSeconds:t});
+      cursors.push(u.media.editCursorSeconds);
+    }
+    await u.media.command({kind:'startRun',start:u.media.editCursorSeconds,end:null,looping:false,audition:'whole'});
+    u.media.dispose();
+    return {cursors,start:u.actions.at(-1)};
+  },url);
+  expect(result.cursors).toEqual([0,2.1,2.1,2.2]);
+  expect(result.start).toMatchObject({kind:'startRun',start:2.2});
+});

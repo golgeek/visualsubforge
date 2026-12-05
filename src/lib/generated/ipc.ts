@@ -3765,6 +3765,7 @@ export type visualsubforge_media_Status_Deserialize = {
   runState: visualsubforge_media_RunState;
   /**  Current libmpv video-output frame, unavailable until a paused seek settles. */
   displayedFrameSeconds: number | null;
+  framePreviewAvailable: boolean;
   seeking: boolean;
   queuedAudioClock: boolean;
   positionSeconds: number | null;
@@ -3798,6 +3799,7 @@ export type visualsubforge_media_Status_Serialize = {
   runState: visualsubforge_media_RunState;
   /**  Current libmpv video-output frame, unavailable until a paused seek settles. */
   displayedFrameSeconds: number | null;
+  framePreviewAvailable: boolean;
   seeking: boolean;
   queuedAudioClock: boolean;
   positionSeconds: number | null;

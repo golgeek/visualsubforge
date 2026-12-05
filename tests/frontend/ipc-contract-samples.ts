@@ -2987,6 +2987,7 @@ export const mediaStatus = {
   displayedFrameSeconds: null,
   durationSeconds: null,
   error: null,
+  framePreviewAvailable: false,
   hardwareDecoder: null,
   loaded: false,
   loopActive: false,
