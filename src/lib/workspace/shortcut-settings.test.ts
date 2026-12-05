@@ -19,8 +19,15 @@ test('presets preserve focus separation and current settings remain opt-in', () 
     'current',
     'vsfDefault',
     'visualSubSyncClassic',
-  ] as const)
-    assert.equal(shortcutError(shortcutPreset(preset)), null);
+  ] as const) {
+    const shortcuts = shortcutPreset(preset);
+    assert.equal(shortcutError(shortcuts), null);
+    assert.equal(
+      bindingAction(shortcuts, { ...key('d'), ctrlKey: true }, 'workspace'),
+      'shiftCues',
+    );
+    assert.equal(bindingAction(shortcuts, key('d'), 'text'), null);
+  }
   const current = shortcutPreset('current');
   const proposed = shortcutPreset('vsfDefault');
   assert.equal(bindingAction(current, key('n'), 'workspace'), null);

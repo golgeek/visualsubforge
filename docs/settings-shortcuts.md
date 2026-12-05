@@ -60,6 +60,12 @@ editing preset, Left and Right step frames with the cue list or waveform focused
 **Cue → Merge as Dialog** acts on two adjacent selected cues. It starts with no
 shortcut. Assign one under Settings → Shortcuts.
 
+**Cue → Shift / Align Cues…** uses Cmd/Ctrl+D in all three bundled presets.
+**Delete Cue** uses Cmd/Ctrl+Shift+D in Current VSF bindings. Older Current and
+Single-key editing presets gain Shift's chord when its saved slot still has
+the shipped empty value and the chord is free on both platforms. Settings marks
+a cleared or reassigned binding as Custom and preserves it across restarts.
+
 Existing settings migrate to **Current VSF bindings**. Replace uses
 Cmd/Ctrl+Shift+F, resolving its former macOS collision with Merge with Previous.
 

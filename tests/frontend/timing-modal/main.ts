@@ -268,7 +268,11 @@ async function fixture(variant: (typeof variants)[number], above = true) {
     );
   };
   const dialog = () =>
-    host.querySelector<HTMLDialogElement>('[aria-label="Review panel"]');
+    host.querySelector<HTMLElement>(
+      variant.name === 'batch'
+        ? 'dialog[open][aria-labelledby="shift-title"]'
+        : '[aria-label="Review panel"]',
+    );
   const action = (value: WorkspaceAction) =>
     callbacks.get(handler)!({ payload: value });
   return {
@@ -348,20 +352,28 @@ async function run() {
             !host.querySelector<HTMLButtonElement>('.timing-review .apply')!
               .disabled,
         );
-        assert(
-          !f.occluded() && !f.calls.some((call) => call.startsWith('occlude:')),
-          `${variant.name}: dock added an occlusion handshake`,
-        );
-        const dock = f.dialog()!.getBoundingClientRect();
-        const video = host
-          .querySelector('[aria-label="Native video surface"]')!
-          .getBoundingClientRect();
-        assert(
-          dock.top >= video.bottom ||
-            dock.right <= video.left ||
-            dock.left >= video.right,
-          'Dock overlaps native video',
-        );
+        if (variant.name === 'batch') {
+          assert(
+            f.occluded(),
+            'Shift opened above native video without hiding it',
+          );
+        } else {
+          assert(
+            !f.occluded() &&
+              !f.calls.some((call) => call.startsWith('occlude:')),
+            `${variant.name}: dock added an occlusion handshake`,
+          );
+          const dock = f.dialog()!.getBoundingClientRect();
+          const video = host
+            .querySelector('[aria-label="Native video surface"]')!
+            .getBoundingClientRect();
+          assert(
+            dock.top >= video.bottom ||
+              dock.right <= video.left ||
+              dock.left >= video.right,
+            'Dock overlaps native video',
+          );
+        }
         const reply = f.holdMutation();
         host.querySelector<HTMLButtonElement>('.timing-review .apply')!.click();
         await until(() => f.calls.includes('accept'));
@@ -392,8 +404,12 @@ async function run() {
             'Disposed acceptance sent follow-up or notice',
           );
         else {
-          await until(() => !button('Close').disabled);
-          await f.close();
+          if (variant.name === 'batch')
+            await until(() => !f.dialog() && !f.occluded());
+          else {
+            await until(() => !button('Close').disabled);
+            await f.close();
+          }
           assert(
             document.activeElement === f.launcher,
             `Dock close lost launcher focus: ${document.activeElement?.outerHTML.slice(0, 300)}`,
@@ -404,7 +420,7 @@ async function run() {
       }
     }
     passed(
-      `${variant.name}: dock never overlaps or hides video; acceptance blocks workspace actions and tab/close disposal, with late presentation suppressed after teardown`,
+      `${variant.name}: presentation respects native video; acceptance blocks actions and close until acknowledgment`,
     );
     const f = await fixture(variant);
     try {
@@ -471,7 +487,7 @@ async function run() {
     }
     passed('Closing a dock never focuses a detached launcher');
   }
-  heading.textContent = `PASS: all ${output.children.length} timing dock checks`;
+  heading.textContent = `PASS: all ${output.children.length} timing review checks`;
 }
 void run().catch((error) => {
   heading.textContent = `FAIL: ${String(error)}`;

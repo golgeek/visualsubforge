@@ -463,7 +463,7 @@
     "label": "Shift / Align Cues\u2026",
     "group": "Cue",
     "native": true,
-    "shortcut": "",
+    "shortcut": "CmdOrCtrl+D",
     "aliases": [],
     "alternateShortcuts": [],
     "macShortcut": null,

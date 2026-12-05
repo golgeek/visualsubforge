@@ -13,7 +13,11 @@ import {
   type ReviewSelection,
   type BatchTimingView,
 } from '../../../src/lib/client';
-import { batchTimingView as sample } from '../ipc-contract-samples';
+import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
+import {
+  timingFixView,
+  batchTimingView as sample,
+} from '../ipc-contract-samples';
 const tickets = new TimingTickets();
 const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
@@ -24,20 +28,27 @@ let doc = {
   generation: 1,
   revision: 0,
   path: '/fixture.srt',
-  cues: Array.from({ length: 6 }, (_, i) => ({
-    id: i + 1,
-    startMs: 1000 + i * 2000,
-    endMs: 2000 + i * 2000,
-    text: `Cue ${i + 1} {\\k20}é😀`,
-  })),
+  cues: Array.from(
+    { length: location.search.includes('paged') ? 104 : 6 },
+    (_, i) => ({
+      id: i + 1,
+      startMs: 1000 + i * 2000,
+      endMs: 2000 + i * 2000,
+      text: `Cue ${i + 1} {\\k20}é😀`,
+    }),
+  ),
 };
 let before = structuredClone(doc),
   after = structuredClone(doc);
 let view: BatchTimingView = structuredClone(sample);
+let fixId = 1000;
+let preparingFix = false;
+let fixRevision = 0;
 let request: BatchTimingRequest | null = null;
 let failEdit = false,
   failAccept = false;
 let positionSeconds = 5.015;
+let mediaSession = emptyStatus.session;
 let starts = 0,
   accepts = 0;
 let releaseStart: ((id: number) => void) | null = null;
@@ -108,7 +119,7 @@ async function open() {
     () => host.querySelector('main')?.getAttribute('aria-busy') === 'false',
   );
   await chooseCommand(host, 'shiftCues');
-  await until(() => !!host.querySelector('[aria-label="Live timing review"]'));
+  await until(() => !!host.querySelector('dialog.timing-review[open]'));
 }
 function applyButton() {
   return host.querySelector<HTMLButtonElement>('.timing-review .apply')!;
@@ -132,8 +143,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       args: {
         action?: DocumentAction;
         id?: number;
+        session?: number;
+        revision?: number;
+        signal?: 'finished' | 'released';
         offset?: number;
         limit?: number;
+        cueId?: number;
         request?: BatchTimingRequest;
         selection?: ReviewSelection;
         previewIds?: number[];
@@ -141,7 +156,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     ) => {
       switch (command) {
         case 'timing_proposal_watch':
-          return tickets.register(args.id!);
+          // Finished workers still own their review until a separate release.
+          return tickets.register(
+            args.signal === 'finished' ? -args.id! : args.id!,
+          );
         case 'timing_slot_wait':
           return tickets.wait(args.id!);
         case 'timing_slot_cancel_wait':
@@ -165,6 +183,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return {
             ...emptyStatus,
             loaded: true,
+            session: mediaSession,
             paused: true,
             positionSeconds,
           };
@@ -175,9 +194,44 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return null;
         case 'choose_file':
           return null;
+        case 'cue_group_actions':
+          return {
+            mergeRun: 'Nonadjacent cues',
+            mergeAsDialog: 'Nonadjacent cues',
+            deleteMany: null,
+          };
+        case 'cue_split_midpoint': {
+          const cue = doc.cues.find((c) => c.id === args.cueId)!;
+          return (cue.startMs + cue.endMs) / 2;
+        }
+        case 'timing_fix_start':
+          preparingFix = true;
+          assert(
+            args.revision === doc.revision,
+            'Fix requested a stale revision',
+          );
+          fixRevision = args.revision!;
+          host.dataset.fixRevision = String(fixRevision);
+          return ++fixId;
+        case 'timing_fix_view':
+          host.dataset.fixPhase = preparingFix ? 'preparing' : 'reviewing';
+          return {
+            ...structuredClone(timingFixView),
+            id: fixId,
+            phase: host.dataset.fixPhase,
+            key: { ...timingFixView.key, revision: fixRevision },
+          };
+        case 'timing_fix_cancel':
+          host.dataset.cancelledFix = String(args.id);
+          return;
         case 'batch_timing_start': {
+          if (preparingFix) {
+            host.dataset.shiftWaiting = 'true';
+            throw { kind: 'workerBusy', message: 'Fix worker is draining' };
+          }
           request = structuredClone(args.request!);
           host.dataset.starts = String(++starts);
+          host.dataset.startSession = String(args.session);
           host.dataset.lastRequest = JSON.stringify(request);
           const scope = request.scope;
           const cues = doc.cues.filter(
@@ -228,6 +282,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           host.dataset.timingReads = String(
             Number(host.dataset.timingReads ?? 0) + 1,
           );
+          if (!args.previewIds && host.dataset.holdPage === 'true')
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-page', () => resolve(), {
+                once: true,
+              }),
+            );
           return {
             ...structuredClone(view),
             offset: args.offset ?? 0,
@@ -244,6 +304,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           };
         case 'batch_timing_cancel':
           cancelled.push(args.id!);
+          host.dataset.cancelled = String(args.id);
           if (view.id === args.id) view = { ...view, phase: 'cancelled' };
           return;
         case 'batch_timing_accept': {
@@ -263,6 +324,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               return r ? { ...c, startMs: r.newStartMs, endMs: r.newEndMs } : c;
             }),
           };
+          host.dataset.acceptedStarts = JSON.stringify(
+            doc.cues.map((c) => c.startMs),
+          );
           after = structuredClone(doc);
           return structuredClone(doc);
         }
@@ -292,6 +356,18 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     },
   },
 });
+if (location.search.includes('first-open')) {
+  // Deliver an external owner's replacement through the normal status reconciliation.
+  const command = DocumentSession.prototype.command;
+  DocumentSession.prototype.command = function (action, options) {
+    DocumentSession.prototype.command = command;
+    host.addEventListener('replace-document', () => {
+      doc = { ...doc, generation: doc.generation + 1 };
+      void this.command({ kind: 'status' });
+    });
+    return command.call(this, action, options);
+  };
+}
 const app = mount(App, { target: host });
 async function run() {
   try {
@@ -363,14 +439,16 @@ async function run() {
       applyButton().disabled && starts === 0,
       'Draft did not protect preview',
     );
+    button('Close').click();
+    await until(() => !applyButton());
     const editor = field('Subtitle text');
     editor.focus();
     editor.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
     );
     await until(() => field('Subtitle text').value !== 'unapplied');
-    input('Review scope', 'selected');
     failEdit = false;
+    await open();
     await preview();
     assert(
       request?.scope.kind === 'selected' && request.scope.cueIds.length === 6,
@@ -401,8 +479,7 @@ async function run() {
     await preview();
     applyButton().click();
     await until(() => accepts === 1);
-    await until(() => !button('Close').disabled);
-    button('Close').click();
+    await until(() => !applyButton());
     assert(
       doc.cues[0]!.startMs === 1200 && accepts === 1 && selected().length === 6,
       'Batch not reconciled with selection',
@@ -421,6 +498,7 @@ async function run() {
     await clickCue(2);
     await clickCue(4, { ctrlKey: true });
     await open();
+    const capturedPosition = positionSeconds;
     input('Review scope', 'following');
     await preview();
     assert(
@@ -449,12 +527,19 @@ async function run() {
     );
     input('Review scope', 'selected');
     input('Batch operation', 'align');
-    positionSeconds = 5.015;
-    await until(
-      () =>
-        host.querySelector('.transport output')?.textContent?.trim() ===
-        '00:00:05,015',
+    await preview();
+    const expectedOffset =
+      Math.round(capturedPosition * 1000) - doc.cues[1]!.startMs;
+    const prefix = expectedOffset > 0 ? '+' : '';
+    assert(
+      request?.change.kind === 'align' &&
+        request.change.playheadMs === Math.round(capturedPosition * 1000) &&
+        host
+          .querySelector('dialog [role="status"]')
+          ?.textContent?.includes(`(${prefix}${expectedOffset} ms)`),
+      'Default alignment lost its launch-time target or signed offset',
     );
+
     button('Capture paused playhead').click();
     await tick();
     assert(applyButton().disabled, 'Changed operation retained acceptance');
@@ -467,7 +552,7 @@ async function run() {
       'Alignment lost captured playhead or disjoint selection',
     );
     button('Close').click();
-    await until(() => !host.querySelector('[aria-label="Review panel"]'));
+    await until(() => !applyButton());
     passed(
       'Following rows and playhead alignment capture explicit scope and displayed target',
     );
@@ -476,8 +561,9 @@ async function run() {
     await open();
     await until(() => releaseStart !== null);
     button('Close').click();
-    await until(() => !host.querySelector('[aria-label="Review panel"]'));
+    await until(() => !applyButton());
     releaseStart!(starts);
+    await until(() => cancelled.includes(starts));
     assert(accepts === 1, 'Closed dialog accepted a late start');
     passed('Closing during delayed admission cancels the late proposal');
     heading.textContent = `PASS: all ${output.children.length} batch timing checks`;
@@ -487,8 +573,17 @@ async function run() {
     await unmount(app);
   }
 }
-if (location.search.includes('first-open')) {
+if (
+  location.search.includes('first-open') ||
+  location.search.includes('paged')
+) {
   host.addEventListener('open-shift', () => void open());
+  host.addEventListener('open-fix', () => void chooseCommand(host, 'fixGaps'));
+  host.addEventListener('finish-fix', () => {
+    preparingFix = false;
+    tickets.release(-fixId);
+  });
+  host.addEventListener('replace-media', () => ++mediaSession);
 } else if (location.search.includes('idle')) {
   void open().then(() => input('Shift offset in milliseconds', '200'));
 } else void run();

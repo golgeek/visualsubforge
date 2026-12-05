@@ -96,7 +96,10 @@ test('Cue shortcuts are explicit modified commands, never ordinary text deletion
       windowsShortcut({ ...key, key: letter, shiftKey: true }, true),
       action,
     );
-    assert.equal(windowsShortcut({ ...key, key: letter }, true), null);
+    assert.equal(
+      windowsShortcut({ ...key, key: letter }, true),
+      letter === 'd' ? 'shiftCues' : null,
+    );
     assert.equal(
       windowsShortcut(
         { ...key, key: letter, shiftKey: true, altKey: true },

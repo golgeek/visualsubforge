@@ -162,6 +162,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shift_cues_and_delete_cue_publish_the_saved_primary_accelerators() {
+        let mut shortcuts = Shortcuts::default();
+        let descriptions = super::super::action_descriptions().unwrap();
+        for (id, label, key) in [
+            ("shiftCues", "Shift / Align Cues…", "CmdOrCtrl+D"),
+            ("deleteCue", "Delete Cue", "CmdOrCtrl+Shift+D"),
+        ] {
+            assert_eq!(descriptions[id].group, "Cue");
+            assert_eq!(descriptions[id].label, label);
+            for mac in [false, true] {
+                assert_eq!(
+                    native_binding(id, label, &shortcuts, mac),
+                    (label.into(), Some(key))
+                );
+            }
+        }
+        shortcuts
+            .bindings
+            .iter_mut()
+            .find(|b| b.action == "shiftCues")
+            .unwrap()
+            .key
+            .clear();
+        assert_eq!(
+            native_binding(
+                "shiftCues",
+                &descriptions["shiftCues"].label,
+                &shortcuts,
+                true
+            ),
+            ("Shift / Align Cues…".into(), None)
+        );
+    }
+
+    #[test]
     fn cue_jumps_have_platform_menu_shortcuts_and_scoped_keys_stay_in_the_webview() {
         let shortcuts = Shortcuts::default();
         for (id, label, arrow, key) in [

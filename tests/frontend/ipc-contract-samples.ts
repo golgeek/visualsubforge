@@ -3676,7 +3676,7 @@ export const preferences = {
       },
       {
         action: 'shiftCues',
-        key: '',
+        key: 'CmdOrCtrl+D',
         mode: 'global',
       },
       {

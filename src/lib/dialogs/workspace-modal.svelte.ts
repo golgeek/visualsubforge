@@ -7,6 +7,7 @@ export type WorkspaceModalIdentity =
   | AuthoringModal
   | 'recovery'
   | 'settings'
+  | 'shift'
   | 'resync'
   | 'extraction'
   | 'commands'

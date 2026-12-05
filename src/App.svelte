@@ -75,6 +75,7 @@
   import { Workspace } from './lib/workspace/workspace.svelte';
   import ArrangePanels from './lib/layout/ArrangePanels.svelte';
   import { WorkspaceLayout } from './lib/layout/workspace-layout.svelte';
+  import ReviewShift from './lib/timing/ReviewShift.svelte';
   import ReviewDock from './lib/workspace/ReviewDock.svelte';
   import type { TimingPreview } from './lib/timing/review-preview';
   import ProblemsPanel from './lib/quality/ProblemsPanel.svelte';
@@ -427,6 +428,7 @@
   const cueMenu = disposeWithComponent(
     new CueMenu(workspace, subtitles, media, timeline, gestures, navigation, {
       clipboard,
+      openShift: (ids) => dialogs.openShift(ids),
       retireTooltip: () => tooltips.hide(),
       occlude: (value) => media.occlude(value),
       remainingOcclusion: videoOccluded,
@@ -444,7 +446,7 @@
 
   // Feature workflows and projections.
 
-  const dialogs = disposeWithComponent(
+  const dialogs: WorkspaceDialogsState = disposeWithComponent(
     new WorkspaceDialogsState(
       workspace,
       workspaceModal,
@@ -455,6 +457,10 @@
       preferences,
       timeline,
       {
+        shiftMedia: () => ({
+          session: media.status.session,
+          playhead: media.pausedCursorMs,
+        }),
         requestProblem: navigation.requestProblem,
         selectCue: navigation.selectCue,
         suspendFollowing: navigation.suspendFollowing,
@@ -534,17 +540,24 @@
     scenes,
   );
 
-  let timingPreview = $state.raw<TimingPreview | null>(null);
+  let shiftPreview = $state.raw<TimingPreview | null>(null);
+  let dockPreview = $state.raw<TimingPreview | null>(null);
   const timingContext = () =>
     `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`;
+  const timingPreview = $derived(
+    workspaceModal.identity === 'shift'
+      ? shiftPreview
+      : view.repairOpen
+        ? dockPreview
+        : null,
+  );
   const reviewGhosts = $derived(
     timingPreview &&
       (timingPreview.retained
         ? timingPreview.document.generation === subtitles.snapshot.generation &&
           timingPreview.retained.session === media.status.session &&
           timingPreview.retained.context === timingContext()
-        : timingPreview.document === subtitles.snapshot && !subtitles.dirty) &&
-      view.repairOpen
+        : timingPreview.document === subtitles.snapshot && !subtitles.dirty)
       ? timingPreview.ghosts
       : [],
   );
@@ -1360,7 +1373,6 @@
               {view}
               {subtitles}
               {tableView}
-              playhead={() => media.pausedCursorMs}
               mediaSession={() => media.status.session}
               context={timingContext}
               previewIds={reviewPreviewIds}
@@ -1368,7 +1380,7 @@
                 (workspace.canAct || view.reviewBusy) &&
                 !workspaceModal.active &&
                 !timeline.interacting}
-              onpreview={(value) => (timingPreview = value)}
+              onpreview={(value) => (dockPreview = value)}
               onaccepted={() => {
                 workspace.notice =
                   'Timings accepted. Undo restores the whole change.';
@@ -1586,6 +1598,20 @@
     {projectReferenceDecision}
     bind:confirmation
   />
+  {#if workspaceModal.identity === 'shift' && dialogs.shiftTarget}
+    <ReviewShift
+      target={dialogs.shiftTarget}
+      {subtitles}
+      activity={workspace.activity}
+      filteredIds={() => tableView.filteredScopeIds}
+      playhead={() => media.pausedCursorMs}
+      mediaSession={() => media.status.session}
+      context={timingContext}
+      previewIds={reviewPreviewIds}
+      onpreview={(value) => (shiftPreview = value)}
+      onclose={(accepted) => void dialogs.closeShift(accepted)}
+    />
+  {/if}
   <WorkspaceDialogs
     {updates}
     {quality}

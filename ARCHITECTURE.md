@@ -313,7 +313,7 @@ from confirmed rejection. Error types add no worker, lock or document owner.
 | `CueMenu` | Captured cue/range context, menu replacement, command activity and menu focus lifetime. |
 | `Recovery` | Recovery listing, polling/response epochs, discard confirmation and recovery action activity. |
 | `WorkspaceDialogsState` | Dialog eligibility, inputs and post-close continuations over WorkspaceModal identity; accepted content remains with DocumentSession. |
-| `WorkspaceModal` | Modal identity/transitions, native-video hide/restore ordering and return focus for command discovery/keyboard help, styles/fonts/conversion/plugins, timing reviews, Settings, resync, statistics and text tools. |
+| `WorkspaceModal` | Modal identity/transitions, native-video hide/restore ordering and return focus for command discovery/keyboard help, styles/fonts/conversion/plugins, Shift / Align Cues, Settings, resync and text tools. |
 | `CueNavigation` | Selection/focus/reveal orchestration, dock cue links and cue-following effects; uses workspace tasks without assigning the gate. |
 | `TimingReviewSelection` | Review-scoped checkbox toggles, disclosures, proposal/manual page positions and the scroll anchor keyed by row identity. WorkspaceView holds the selection while tabs change. |
 | `WorkspaceView` / `WorkspaceLayout` | Panel visibility/rules and measured pane sizes/splitter constraints, respectively. |
@@ -382,8 +382,8 @@ native cleanup to media teardown. Workspace derives its overlapping authoring ga
 this owner and supplies DOM/media callbacks and feature eligibility. Dialogs/sessions
 still protect pending acceptance and own their drafts; project-save and unsaved-work
 continuations retain their separate owners. Overlapping feature visibility derives from the modal identity.
-The docked Review panel keeps Issues, timing repairs, Shift and Statistics beside
-the cue list; it does not use HideVideo. WorkspaceView owns its tab/purpose and
+The docked Review panel keeps Issues, timing repairs and Statistics beside
+the cue list; it does not use HideVideo. WorkspaceView owns its tab, repair families and
 transient acceptance busy state. Acceptance gates competing workspace actions;
 read-only previews do not. Statistics verifies its captured document/media/quality/scene
 version before protected navigation; text navigation rechecks document identity and drafts
@@ -428,6 +428,13 @@ before publishing replies. Closing during a pending start also cancels the job
 when its ID eventually arrives. Disposal suppresses late UI updates and follow-up
 commands; it cannot undo a mutation already accepted by Rust. Acceptance flows
 that reconcile a lost reply fetch authoritative state before continuing.
+
+Shift uses WorkspaceModal to hide native video and restore focus. WorkspaceDialogsState
+captures the primary row, ordered target IDs, document generation, media session
+and paused playhead before opening. A context invocation starts with its captured
+IDs. A command with one primary starts with that row and its file suffix.
+Opening the modal suspends dock previews. The two views publish their own bounded
+ghost projections, and the workspace displays the active review's projection.
 
 Fix and Shift share `TimingRepairSession` for
 start/read/page/cancel/accept ordering and disposal. Fix schedules changed live inputs immediately and silently retires
@@ -1195,7 +1202,7 @@ units, comparing grid-aligned candidates using the selected families and
 priority. A unit can include the following cue’s delayed start. Whole-document
 checking covers coupled reading starts, including cues outside the scope.
 The same capture validates a selection before returning one domain retime edit.
-ReviewDock presents the saved policy, family ticks, Rust counts, changes and manual work within Issues. The Shift command opens a separate batch review. The Fix operation replaces the dedicated gap worker and the scene and duration operations. Fix N composes text and language corrections with this engine using the selected cue as its entire scope. It captures the session’s timing policy on the same worker. A policy change retires the old Fix or Fix N proposal.
+ReviewDock presents the saved policy, family ticks, Rust counts, changes and manual work within Issues. The Shift command opens a dedicated WorkspaceModal dialog for batch review. The Fix operation replaces the dedicated gap worker and the scene and duration operations. Fix N composes text and language corrections with this engine using the selected cue as its entire scope. It captures the session’s timing policy on the same worker. A policy change retires the old Fix or Fix N proposal.
 
 The `vsf fix timing` adapter captures bounded subtitle, preset and scene inputs and calls the shared review projection. Its reviewed output uses the same file identity, path protection, lease and atomic new-file publication code as plugin review. The SHA-256 review ID covers the planned result bytes and canonical schema-1 review.
 

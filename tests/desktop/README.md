@@ -46,6 +46,12 @@ Rust commands. It covers:
 - Refresh-only stale-edit reconciliation that retains the draft without replaying
   the mutation or adding history.
 
+Run `npm run test:desktop -- --shift` with the default instrumented build to
+exercise list-context shifts and the native menu action event in the WebView.
+The lane generates six unsorted ASS rows, checks format precision, disjoint
+selection, filtered and following-file-row scopes, and compares every cue
+before and after Undo. File choices and pointer events are supplied by the driver.
+
 ## The test boundary
 
 The pinned embedded WebDriver serves a loopback port for the owned application;
