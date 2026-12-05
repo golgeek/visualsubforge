@@ -78,6 +78,49 @@ fn coupled_case_8914() {
     check_case(8914);
 }
 #[test]
+fn review_projects_prerequisites_and_replaced_alternatives() {
+    // In this captured planner case, cue 17 has a partial repair that
+    // requires cue 16's change and replaces the default change to cue 18.
+    let proposal = trial_for_case(8914).plan();
+    fn row(review: &review::Review, index: u32) -> &review::Row {
+        review
+            .changes
+            .iter()
+            .find(|row| row.cue_index == index)
+            .unwrap()
+    }
+
+    let default = proposal.review(&[], false, || Ok(())).unwrap();
+    let partial = row(&default, 16);
+    assert!(!partial.selected);
+    assert_eq!(partial.needs.as_deref(), Some("needs cue 16"));
+    assert_eq!(
+        partial.replaces.as_deref(),
+        Some("replaces the change to cue 18")
+    );
+    assert!(row(&default, 17).selected);
+
+    // Turn off the prerequisite, then select the partial. Rust restores
+    // the required unit and removes the mutually exclusive alternative.
+    let reviewed = proposal.review(&[15, 16], false, || Ok(())).unwrap();
+    assert!(reviewed.plan.error.is_none());
+    assert!(row(&reviewed, 15).selected && row(&reviewed, 16).selected);
+    assert!(!row(&reviewed, 17).selected);
+    assert_eq!(
+        row(&reviewed, 17).off_reason.as_deref(),
+        Some("off: cue 17 partial ticked")
+    );
+    assert_eq!(
+        reviewed.selected as usize,
+        reviewed.changes.iter().filter(|row| row.selected).count()
+    );
+
+    let unticked = proposal.review(&[15, 16, 15], false, || Ok(())).unwrap();
+    assert!(unticked.plan.error.is_none());
+    assert!(!row(&unticked, 15).selected && !row(&unticked, 16).selected);
+}
+
+#[test]
 fn coupled_case_13186() {
     check_case(13186);
 }

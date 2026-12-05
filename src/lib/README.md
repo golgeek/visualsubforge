@@ -337,7 +337,7 @@ not depend on Specta, Tauri or native playback.
 
 ## Timing review
 
-ReviewDock hosts Fix and Shift in its Timing tab. TimingFixSession supplies families, scope, selection and policy to the shared TimingRepairSession lifetime. Fix requests changed inputs immediately and retains the last display during refresh. Shift starts its first preview on open and debounces subsequent live input for 250 ms. Rust owns endpoints, findings, metrics, budgets, manual rows and acceptance. The dock projects bounded pages and at most 200 visible cue ghosts. DocumentSession reconciles one accepted revision. [Timing repair](../../docs/timing-repair-all.md)
+ReviewDock mounts ReviewTiming inside Issues while the editor reviews a correction. The finding list keeps its filter, active finding and scroll position. Leaving the review disposes its proposal worker. The Shift command opens the batch tool separately. TimingFixSession supplies families, scope, selection and policy to the shared TimingRepairSession lifetime. Fix requests changed inputs immediately and retains the last display during refresh. Shift starts its first preview on open and debounces subsequent live input for 250 ms. Rust owns endpoints, findings, metrics, budgets, manual rows and acceptance. The dock projects bounded pages and at most 200 visible cue ghosts. DocumentSession reconciles one accepted revision. [Timing repair](../../docs/timing-repair-all.md)
 
 ## Document statistics
 

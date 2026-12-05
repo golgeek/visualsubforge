@@ -1,9 +1,9 @@
 <script lang="ts">
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import type { CueFixes } from './cue-fixes.svelte';
   import { settled } from '../ui/settled.svelte';
   import { countLabel } from '../ui/count-label';
-  import { qualityText } from './quality-display';
   import type { QualitySession } from './quality-session.svelte';
   import type { QualityRequest } from '../client';
   import {
@@ -12,29 +12,40 @@
     type TextOperation,
     type QualityView,
   } from '../client';
-  import { qualityRules, sceneCoverage } from './quality-display';
+  import {
+    qualityRules,
+    qualityText,
+    timingFamily,
+    sceneCoverage,
+  } from './quality-display';
   let {
     session,
     selected = null,
+    fixes,
+    onfixcue,
+    onreviewcue,
+    blockFix = false,
     onfixtiming,
     documentLoaded = true,
     disabled,
     onnavigate,
-    onclose,
     onlanguage,
   }: {
     session: QualitySession;
     selected?: number | null;
+    fixes?: CueFixes;
+    onfixcue?: () => void;
+    onreviewcue?: (rule: Finding['rule'], cueId: number) => void;
+    blockFix?: boolean;
     onfixtiming?: () => void;
     documentLoaded?: boolean;
     disabled: boolean;
     onnavigate: (id: string, origin: HTMLButtonElement) => void;
-    onclose: () => void;
     onlanguage: (operation: TextOperation) => void;
   } = $props();
   const view = $derived(session.displayedList ?? session.view);
   const summary = $derived(
-    view?.profileHash ? countLabel(view.findingsCount, 'issue') : '',
+    view?.profileHash ? countLabel(view.findingsCount, 'finding') : '',
   );
   const updating = settled(() => session.listStale);
   let findings: HTMLDivElement;
@@ -58,7 +69,85 @@
       return { finding, key: identity + '/' + occurrence };
     });
   });
-  let followed: string | null = null;
+  let followed = $state<{
+    key: string;
+    cueIndex: number;
+    generation: number;
+  } | null>(null);
+  function inspect(finding: Finding, key: string, button: HTMLButtonElement) {
+    if (!view) return;
+    followed = {
+      key,
+      cueIndex: finding.cueIndex,
+      generation: view.key.generation,
+    };
+    onnavigate(finding.cueId, button);
+  }
+  onMount(() => {
+    const stop = () => {
+      session.followRequest = null;
+    };
+    document.addEventListener('pointerdown', stop, true);
+    document.addEventListener('keydown', stop, true);
+    return () => {
+      stop();
+      document.removeEventListener('pointerdown', stop, true);
+      document.removeEventListener('keydown', stop, true);
+    };
+  });
+  $effect(() => {
+    const request = session.followRequest;
+    if (!request) return;
+    if (
+      blockFix ||
+      session.rule !== request.rule ||
+      session.severity !== request.severity ||
+      !findings?.getClientRects().length ||
+      (view &&
+        (view.key.generation !== request.generation ||
+          view.key.revision > request.revision))
+    ) {
+      session.followRequest = null;
+      return;
+    }
+    if (
+      !usable ||
+      session.stale ||
+      !view ||
+      view.key.revision !== request.revision ||
+      (view.offset !== session.offset && session.offset < view.filteredCount)
+    )
+      return;
+    const anchor =
+      followed?.generation === request.generation ? followed : null;
+    const retained = findingRows.findIndex((row) => row.key === anchor?.key);
+    const next =
+      retained >= 0
+        ? findingRows[retained + 1]
+        : findingRows.find(
+            (row) => row.finding.cueIndex >= (anchor?.cueIndex ?? 0),
+          );
+    if (!next && view.offset + findingRows.length < view.filteredCount) {
+      followed = null;
+      session.offset = view.offset + findingRows.length;
+      return;
+    }
+    if (!next && view.offset > 0) {
+      followed = null;
+      session.offset = 0;
+      return;
+    }
+    session.followRequest = null;
+    const target = next ?? findingRows[0];
+    if (!target) return;
+    const button = findings.querySelector<HTMLButtonElement>(
+      `button[data-nav-key="${CSS.escape('issue-' + target.key)}"]`,
+    );
+    if (button) {
+      button.scrollIntoView({ block: 'nearest' });
+      inspect(target.finding, target.key, button);
+    }
+  });
   $effect.pre(() => {
     // Read old row geometry immediately before publishing the replacement page.
     const page = view;
@@ -73,7 +162,7 @@
       return box.top < bounds.bottom && box.bottom > bounds.top;
     });
     const anchor =
-      visible.find((row) => row.dataset.key === followed) ?? visible[0];
+      visible.find((row) => row.dataset.key === followed?.key) ?? visible[0];
     if (!anchor) return;
     const offset = anchor.getBoundingClientRect().top - bounds.top;
     const index = Number(anchor.dataset.index);
@@ -164,10 +253,10 @@
       {/if}
     </div>
     {#if onfixtiming && view?.timingFindingsCount}<button
-        {disabled}
-        aria-label="Fix timing issues…"
+        disabled={!usable}
+        aria-label="Review timing fixes…"
         onclick={onfixtiming}
-        >Fix timing<span class="suffix">&#32;issues</span>…</button
+        >Review timing<span class="suffix">&#32;fixes</span>…</button
       >{/if}
     <button
       onclick={() => session.restart()}
@@ -178,9 +267,6 @@
       disabled={session.paused || disabled || !documentLoaded}
       aria-label="Pause checking"
       >Pause <span class="suffix">checking</span></button
-    >
-    <button aria-label="Close issues" onclick={onclose}
-      >Close<span class="suffix">&#32;issues</span></button
     >
   </header>
   <div class="filters">
@@ -234,10 +320,11 @@
   {#if view?.profileHash}
     <div class="result-summary">
       <span
-        >{countLabel(view.filteredCount, 'matching issue')} · {countLabel(
-          view.filteredCues,
-          'cue',
-        )}</span
+        >{session.rule || session.severity
+          ? countLabel(view.filteredCount, 'matching finding') +
+            ' · ' +
+            countLabel(view.filteredCues, 'cue')
+          : countLabel(view.affectedCues, 'affected cue')}</span
       >
       {#if view.profile.limitations.length}
         <button
@@ -318,11 +405,13 @@
           <button
             {disabled}
             class="primary"
+            data-inspected={followed?.key === key &&
+            followed.generation === view.key.generation &&
+            String(selected) === finding.cueId
+              ? ''
+              : undefined}
             data-nav-key={'issue-' + key}
-            onclick={(event) => {
-              followed = key;
-              onnavigate(finding.cueId, event.currentTarget);
-            }}
+            onclick={(event) => inspect(finding, key, event.currentTarget)}
             >Cue {finding.cueIndex + 1} · {qualityRules.find(
               (r) => r.id === finding.rule,
             )?.label}</button
@@ -342,6 +431,29 @@
               >Related cue</button
             >{/if}
           <small>{qualityText(finding.explanation)}</small>
+          {#if followed?.key === key && followed.generation === view.key.generation && String(selected) === finding.cueId}
+            {#if onreviewcue && timingFamily(finding.rule)}
+              <button
+                disabled={!usable || session.stale || blockFix}
+                onclick={() =>
+                  onreviewcue?.(finding.rule, Number(finding.cueId))}
+                >Review cue timing…</button
+              >
+            {/if}
+            {#if fixes?.view?.cueId === finding.cueId && onfixcue && fixes.count}
+              <button
+                disabled={!usable ||
+                  session.stale ||
+                  fixes.accepting ||
+                  blockFix}
+                title="Apply the prepared safe fixes for this cue in one Undo step"
+                onclick={onfixcue}
+                >Fix cue · {countLabel(fixes.count, 'issue group')}</button
+              >
+            {:else if fixes?.view?.cueId === finding.cueId && fixes.view.phase === 'reviewing' && !finding.language}
+              <small>Requires manual editing or a joint repair.</small>
+            {/if}
+          {/if}
           {#if finding.language}
             <span>“{finding.language.word}”</span>
             {#if finding.language.manualReason}<small

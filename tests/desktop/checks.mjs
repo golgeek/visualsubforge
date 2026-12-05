@@ -166,7 +166,7 @@ export async function qualityChecking({
     panel.scrollTop = panel.scrollHeight;
   });
   await browser.saveScreenshot(join(evidence, 'quality-findings.png'));
-  await (await browser.$('[aria-label="Close issues"]')).click();
+  await (await browser.$('[aria-label="Close review panel"]')).click();
   if (!initiallyVisible) await metrics.click();
   await (await browser.$$('.cue-row'))[0].click();
   await until(

@@ -1,0 +1,67 @@
+import type { QualityView } from '../../../src/lib/client';
+
+// A bounded accepted report for the inspector. The Rust endpoint and planning
+// tests exercise real cut merging, edit validation and recomputation.
+export function inspectorProjection(
+  cueId: number,
+  repaired: boolean,
+): NonNullable<QualityView['selectedIssues']> {
+  const findings: QualityView['findings'] = [];
+  const row = {
+    cueId: String(cueId),
+    cueIndex: cueId - 1,
+    relatedCueId: null,
+    severity: 'violation' as const,
+    language: null,
+  };
+  if (cueId === 9 && !repaired)
+    findings.push({
+      ...row,
+      rule: 'scene_start',
+      measured: 138000,
+      expected: 'Endpoint outside (137995, 138255) ms; outer edges allowed',
+      explanation:
+        'Start is strictly inside the buffer around cut 138.125 s. Crossing a cut alone is allowed.',
+    });
+  if (cueId === 10) {
+    findings.push(
+      {
+        ...row,
+        rule: 'spelling',
+        measured: null,
+        expected: 'Review spelling',
+        explanation: 'Unknown word.',
+        language: {
+          start: 0,
+          end: 3,
+          word: 'Wrd',
+          replacement: null,
+          manualReason: null,
+        },
+      },
+      {
+        ...row,
+        rule: 'typography',
+        measured: null,
+        expected: 'Review text',
+        explanation: 'Protected markup.',
+        language: {
+          start: 4,
+          end: 9,
+          word: 'chars',
+          replacement: null,
+          manualReason: 'Edit the protected span manually.',
+        },
+      },
+    );
+  }
+  return {
+    cueId: String(cueId),
+    count: findings.length,
+    offset: 0,
+    issues: findings.map((finding) => ({
+      rule: finding.rule,
+      findings: [finding],
+    })),
+  };
+}

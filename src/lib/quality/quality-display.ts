@@ -20,6 +20,26 @@ export const qualityRules: { id: QualityRule; label: string }[] = [
   { id: 'dialogue_marker', label: 'Dialogue marker' },
   { id: 'language_coverage', label: 'Language coverage' },
 ];
+export function timingFamily(rule: QualityRule) {
+  switch (rule) {
+    case 'gap':
+    case 'overlap':
+      return 'gap';
+    case 'duration_short':
+    case 'duration_long':
+    case 'cps_high':
+    case 'cps_low':
+    case 'rs_high':
+    case 'rs_low':
+    case 'speed_unavailable':
+      return 'duration';
+    case 'scene_start':
+    case 'scene_end':
+      return 'scene';
+    default:
+      return null;
+  }
+}
 export function sceneCoverage(
   coverage: TimingFixView['coverage'] | undefined,
 ): string {

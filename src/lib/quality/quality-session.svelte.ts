@@ -78,6 +78,25 @@ export class QualitySession {
   severity = $state<QualityRequest['severity']>(null);
   offset = $state(0);
   selectedOffset = $state(0);
+  // Only the browser that is still showing this accepted revision may move
+  // focus. Ordinary report refreshes, polling and Undo never request a move.
+  followRequest = $state.raw<{
+    generation: number;
+    revision: number;
+    rule: QualityRequest['rule'];
+    severity: QualityRequest['severity'];
+  } | null>(null);
+  followAfterRepair({
+    generation,
+    revision,
+  }: Pick<QualityInput, 'generation' | 'revision'>) {
+    this.followRequest = {
+      generation,
+      revision,
+      rule: this.rule,
+      severity: this.severity,
+    };
+  }
   issues = $state.raw<ReadonlyMap<string, IssueSeverity>>(new Map());
   metrics = $state.raw<ReadonlyMap<string, QualityView['metrics'][number]>>(
     new Map(),
@@ -157,7 +176,9 @@ export class QualitySession {
       this.clearProjection();
       this.draftSignature = undefined;
       this.epoch = null;
-      this.offset = 0;
+      // Rust clamps an out-of-range page after edits or a new scan.
+      if (!this.input || this.input.generation !== input.generation)
+        this.offset = 0;
     }
     if (input.selected !== this.input?.selected) this.selectedOffset = 0;
     const listQuery = JSON.stringify([

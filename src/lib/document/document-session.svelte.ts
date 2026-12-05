@@ -164,6 +164,16 @@ export class DocumentSession {
     this.selection = this.multi.primary;
     this.revert();
   }
+  inspectCue(id: number) {
+    if (this.multi.ids.size <= 1) {
+      this.select(id);
+      return;
+    }
+    // An explicit review link moves the editor without changing a list batch.
+    this.draftTarget++;
+    this.selection = id;
+    this.revert();
+  }
   selectAll(order: readonly { id: number }[] = this.accepted.cues) {
     if (!this.alive) return;
     this.draftTarget++;
@@ -461,6 +471,10 @@ export class DocumentSession {
     const preferred = options.plan
       ? operationSelection(options.plan, before.cues, next.cues)
       : options.preferred;
+    const preserveList =
+      this.multi.ids.size > 1 &&
+      preferred === undefined &&
+      this.selection !== this.multi.primary;
     this.selection =
       next.generation !== before.generation
         ? (next.cues[0]?.id ?? null)
@@ -474,7 +488,11 @@ export class DocumentSession {
       : next.generation !== before.generation ||
           options.plan?.selection === 'created'
         ? selectCues(next.cues, this.multi, this.selection, 'replace')
-        : reconcileSelection(next.cues, this.multi, this.selection);
+        : reconcileSelection(
+            next.cues,
+            this.multi,
+            preserveList ? this.multi.primary : this.selection,
+          );
     if (!options.submittedDraft || next.generation !== before.generation)
       this.draftTarget++;
     this.accepted = next;

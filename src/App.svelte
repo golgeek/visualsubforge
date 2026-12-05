@@ -6,6 +6,7 @@
   import type { ActionGroup } from './lib/workspace/action-registry';
   let commandGroup = $state<ActionGroup | null>(null);
   import { Appearance } from './lib/ui/appearance';
+  import { timingFamily } from './lib/quality/quality-display';
   import { CueFixes } from './lib/quality/cue-fixes.svelte';
   import CueIssuesDialog from './lib/quality/CueIssuesDialog.svelte';
   import ColumnChooser from './lib/cues/ColumnChooser.svelte';
@@ -104,6 +105,7 @@
   import TooltipLayer from './lib/ui/TooltipLayer.svelte';
   import {
     type WorkspaceAction,
+    type QualityRule,
     type ProjectReferenceIssue,
   } from './lib/client';
   import CueContextMenu from './lib/cues/CueContextMenu.svelte';
@@ -542,8 +544,7 @@
           timingPreview.retained.session === media.status.session &&
           timingPreview.retained.context === timingContext()
         : timingPreview.document === subtitles.snapshot && !subtitles.dirty) &&
-      view.problemsOpen &&
-      ['timing', 'shift'].includes(view.reviewTab)
+      view.repairOpen
       ? timingPreview.ghosts
       : [],
   );
@@ -652,13 +653,39 @@
       : [],
   );
 
+  function fixCurrentCue() {
+    void workspace.task(async () => {
+      if (await cueFixes.accept()) {
+        workspace.notice = 'Safe cue fixes applied';
+        if (
+          view.problemsOpen &&
+          view.reviewTab === 'issues' &&
+          !view.reviewingFixes
+        )
+          quality.followAfterRepair(subtitles.snapshot);
+      }
+    });
+  }
+
+  function reviewCueIssue(rule: QualityRule) {
+    const family = timingFamily(rule);
+    if (family) void dialogs.openTimingReview(family, true);
+    else if (rule === 'line_count' || rule === 'line_length')
+      void dialogs.openText({ kind: 'reflow' });
+    else {
+      quality.rule = rule;
+      quality.offset = 0;
+      view.openReview('issues');
+    }
+  }
+
   const cueFixes = disposeWithComponent(
     new CueFixes(() => {
       const issues = quality.view?.selectedIssues;
       if (
         !workspace.ready ||
         workspaceModal.active ||
-        (view.problemsOpen && ['timing', 'shift'].includes(view.reviewTab)) ||
+        view.repairOpen ||
         workspace.confirming ||
         !subtitles.stateConfirmed ||
         quality.paused ||
@@ -1340,6 +1367,10 @@
                 workspace.notice =
                   'Timings accepted. Undo restores the whole change.';
                 quality.restart();
+                if (view.reviewingFixes) {
+                  view.openReview('issues');
+                  quality.followAfterRepair(subtitles.snapshot);
+                }
               }}
               onclose={() => view.closeProblems()}
               onnavigate={navigation.requestProblem}
@@ -1351,13 +1382,18 @@
               {#snippet issues(navigate)}
                 <ProblemsPanel
                   onfixtiming={() => void dialogs.openTimingReview('all')}
+                  fixes={cueFixes}
+                  blockFix={subtitles.dirty}
+                  onfixcue={fixCurrentCue}
+                  onreviewcue={(rule, id) => {
+                    if (id === subtitles.selected) reviewCueIssue(rule);
+                  }}
                   session={quality}
                   selected={subtitles.selected}
                   documentLoaded={doc.loaded}
                   disabled={workspace.busy || workspace.confirming}
                   onnavigate={navigate}
                   onlanguage={(operation) => void dialogs.openText(operation)}
-                  onclose={() => view.closeProblems()}
                 />
               {/snippet}
               {#snippet changes()}<ChangesPanel
@@ -1423,30 +1459,8 @@
         actions={{
           suspendCueFollowing: navigation.suspendFollowing,
           showCueIssues: () => void workspaceModal.open('cueIssues'),
-          reviewIssue: (rule) => {
-            if (
-              [
-                'rs_high',
-                'rs_low',
-                'cps_high',
-                'cps_low',
-                'duration_short',
-                'duration_long',
-                'speed_unavailable',
-              ].includes(rule)
-            )
-              void dialogs.openTimingReview('duration');
-            else if (rule === 'gap' || rule === 'overlap')
-              void dialogs.openTimingReview('gap');
-            else if (rule === 'scene_start' || rule === 'scene_end')
-              void dialogs.openTimingReview('scene');
-            else if (rule === 'line_count' || rule === 'line_length')
-              void dialogs.openText({ kind: 'reflow' });
-            else {
-              quality.rule = rule;
-              view.problemsOpen = true;
-            }
-          },
+          reviewIssue: reviewCueIssue,
+          fixCurrentCue,
           openAuthoring: (kind: AuthoringModal) => dialogs.openAuthoring(kind),
           formatText: (style) =>
             formatCueText(

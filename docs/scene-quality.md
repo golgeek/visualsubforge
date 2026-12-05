@@ -14,13 +14,19 @@ remain negative: a cut at zero with a positive before buffer can exclude time
 zero. Zero/zero disables these checks. A cue crossing a cut has no finding unless
 one of its endpoints lies inside an exclusion window.
 
+The Issues inspector identifies the cut behind each endpoint finding and gives
+the open bounds in milliseconds. When buffers merge, it lists the contributing
+cuts. The timing review uses the same cut timestamps and rounds the allowed
+edges to the subtitle format's precision. A chain of more than 16 cuts shows
+its exact count and the first and last cut timecodes.
+
 The media adapter converts actual scene timestamps from seconds to integer
 milliseconds once, rounding to nearest with positive ties upward, then removes
 duplicates. No nominal frame rate is inferred from profile names. For example,
 1001/24000 seconds becomes 42 ms. Source timestamps remain unchanged in caches.
 
-Problems offers **Start near scene cut** and **End near scene cut** filters and
-cue navigation that commits pending fields before selecting the target. Coverage
+Issues offers **Start near shot change** and **End near shot change** filters.
+Inspecting a finding validates pending cue edits before framing its cue. Coverage
 is separate from findings and profile limitations. Missing media, unavailable
 analysis and partial/running scans are not passing scene results. Completed
 Standard and Reduced scans can supply checks; both remain heuristic, and Reduced

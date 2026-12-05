@@ -166,7 +166,7 @@ limitations remain visible even when there are no findings.
 
 ## Previewing minimum-gap changes
 
-**Fix gaps and overlaps…** opens Timing → Fix with only gaps and overlaps ticked. The unified planner protects speed, duration and scene constraints while validating the selected subset. [Fix all timing](timing-repair-all.md)
+**Fix gaps and overlaps…** opens timing review inside Issues with only gaps and overlaps ticked. The unified planner protects speed, duration and scene constraints while validating the selected subset. [Fix all timing](timing-repair-all.md)
 
 ## Headless check
 

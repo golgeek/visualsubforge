@@ -310,7 +310,7 @@
         <div class="heading">
           <strong class="number"
             >{result.before.total} → {result.after.total}</strong
-          > findings
+          > timing findings
         </div>
         <button
           disabled={updating ||
@@ -321,7 +321,8 @@
           }}>Restore default selection</button
         >
         <div class="heading">
-          <strong>Changes</strong><span class="number">{result.total}</span
+          <strong>Proposed timing changes</strong><span class="number"
+            >{result.total}</span
           >{#if result.trades}<button
               data-variant="quiet"
               disabled={updating}
@@ -388,8 +389,14 @@
             >
             <!-- eslint-enable svelte/no-useless-mustaches -->
             <small id={timecodesId} hidden={!expanded} class="times number"
-              >{#each row.timecodes as line (line)}<span>{line}</span
-                >{/each}</small
+              >{#each row.timecodes as line, index (index)}
+                {@const endpoint = row.unit.endpoints[index]}
+                <span
+                  >{row.unit.endpoints.length > 1 && endpoint
+                    ? `Cue ${endpoint.index + 1} · ${line}`
+                    : line}</span
+                >
+              {/each}</small
             >
           </div>
         {/each}

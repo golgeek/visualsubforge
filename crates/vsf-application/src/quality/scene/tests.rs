@@ -133,6 +133,107 @@ fn overlapping_windows_merge_but_touching_windows_keep_the_safe_boundary() {
 }
 
 #[test]
+fn cut_evidence_tracks_the_whole_merged_window_even_when_the_unit_is_unticked() {
+    let p = profile();
+    let s = cuts(&[1000, 1200, 1400, 1650]);
+    let d = document(&[(950, 3500, "Only the first buffer contains the start")]);
+    let r = report(&d, &p, &s);
+    let finding = r
+        .findings
+        .iter()
+        .find(|f| f.rule == Rule::SceneStart)
+        .unwrap();
+    assert!(finding.expected.contains("(900, 1550) ms"));
+    let times = ["00:00:01,000", "00:00:01,200", "00:00:01,400"];
+    for time in times {
+        assert!(finding.explanation.contains(time));
+    }
+    assert!(!finding.explanation.contains("00:00:01,650"));
+    let proposal = plan(&d, &p, &s);
+    for toggled in [&[][..], &[0][..]] {
+        let review = proposal.review(toggled, false, || Ok(())).unwrap();
+        let row = &review.changes[0];
+        assert_eq!(row.unit.cut_timecodes, times);
+        assert_eq!(row.unit.endpoints[0].after.start_ms, 1550);
+    }
+}
+
+#[test]
+fn added_interior_cut_preserves_cue_nine_but_flags_an_endpoint_near_the_new_cut() {
+    let mut p = profile();
+    p.timing.scene_before_ms = 130;
+    p.timing.scene_after_ms = 130;
+    let mut rows = (0..8)
+        .map(|i| (i * 3000, i * 3000 + 2000, "Earlier cue"))
+        .collect::<Vec<_>>();
+    rows.push((138000, 142200, "Cue nine"));
+    let d = document(&rows);
+    let original = cuts(&[138125]);
+    let added = cuts(&[138125, 141000]);
+    for scenes in [&original, &added] {
+        let report = report(&d, &p, scenes);
+        assert_eq!(scene_rules(&report), [(8, Rule::SceneStart)]);
+        let finding = report
+            .findings
+            .iter()
+            .find(|f| f.rule == Rule::SceneStart)
+            .unwrap();
+        assert!(finding.explanation.contains("00:02:18,125"));
+        assert!(!finding.explanation.contains("00:02:21,000"));
+        let proposal = plan(&d, &p, scenes);
+        let unit = &proposal.units()[0];
+        assert_eq!(unit.cut_timecodes, ["00:02:18,125"]);
+        assert_eq!(unit.endpoints[0].after.start_ms, 138255);
+    }
+    let near_added = document(&[(140950, 143000, "Newly found cut")]);
+    assert!(scene_rules(&report(&near_added, &p, &original)).is_empty());
+    assert_eq!(
+        scene_rules(&report(&near_added, &p, &added)),
+        [(0, Rule::SceneStart)]
+    );
+}
+
+#[test]
+fn ass_merged_window_uses_format_edges_and_preserves_actual_cut_times() {
+    let p = profile();
+    let s = cuts(&[1003, 1254]); // The 1 ms gap has no representable ASS endpoint.
+    let d = document(&[(1000, 3500, "Grid")]);
+    let proposal = timing_fix::propose(
+        d,
+        crate::quality::Evaluation::from(&p).with_format(subtitle_formats::Format::Ass),
+        &s,
+        timing_fix::Request::default(),
+        || Ok(()),
+    )
+    .unwrap();
+    let unit = &proposal.units()[0];
+    assert_eq!(unit.endpoints[0].after.start_ms, 1410);
+    assert_eq!(unit.cut_timecodes, ["00:00:01,003", "00:00:01,254"]);
+}
+
+#[test]
+fn dense_windows_report_the_count_and_bounding_cuts() {
+    let p = profile();
+    let s = cuts(&(1000..1020).collect::<Vec<_>>());
+    let d = document(&[(950, 3500, "Dense")]);
+    let r = report(&d, &p, &s);
+    let finding = r
+        .findings
+        .iter()
+        .find(|f| f.rule == Rule::SceneStart)
+        .unwrap();
+    assert!(
+        finding
+            .explanation
+            .contains("20 consecutive cuts from 00:00:01,000 through 00:00:01,019")
+    );
+    let proposal = plan(&d, &p, &s);
+    let u = &proposal.units()[0];
+    assert_eq!(u.cut_timecodes, ["00:00:01,000", "00:00:01,019"]);
+    assert!(u.effects_text.iter().any(|e| e.text.contains("20 cuts")));
+}
+
+#[test]
 fn ordered_bounded_scene_inputs_and_cancellation_are_enforced() {
     let p = profile();
     let d = document(&[(950, 3000, "Text")]);

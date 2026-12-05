@@ -59,6 +59,7 @@
     onmeasure: (part: 'bar' | 'footer' | 'metrics', height: number) => void;
     actions: {
       showCueIssues: () => void;
+      fixCurrentCue: () => void;
       reviewIssue: (rule: QualityRule) => void;
       suspendCueFollowing: () => void;
       openAuthoring: (kind: AuthoringModal) => Promise<void>;
@@ -310,10 +311,7 @@
       {fixes}
       cueId={selected}
       disabled={!workspace.canAct}
-      onfix={() =>
-        void workspace.task(async () => {
-          if (await fixes.accept()) workspace.notice = 'Safe cue fixes applied';
-        })}
+      onfix={actions.fixCurrentCue}
       onexplanations={actions.showCueIssues}
       onreview={actions.reviewIssue}
     />

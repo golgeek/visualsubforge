@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { expectStableUnderPointer } from './stable-under-pointer';
 
 for (const delay of [70, 1000]) {
-  test(`whole-file cue navigation keeps the review through a ${delay} ms seek`, async ({
+  test(`whole-file issue review frames cues without seeking (fixture delay ${delay} ms)`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 950 });
@@ -27,20 +27,12 @@ for (const delay of [70, 1000]) {
       cue,
       () => cue.click(),
       async () => {
-        if (delay === 1000) {
-          await expect(page.locator('#test')).toHaveAttribute(
-            'data-seek',
-            'pending',
-          );
-          await expect(apply).toBeDisabled();
-          await expect(page.locator('.activity-slot')).toBeVisible();
-        }
-        await expect(page.locator('#test')).toHaveAttribute(
-          'data-seek',
-          'done',
+        await expect(page.locator('#test')).not.toHaveAttribute(
+          'data-seeks',
+          /.+/,
         );
         await expect(
-          dock.getByRole('button', { name: 'Timing', exact: true }),
+          dock.getByRole('button', { name: /^Issues/ }),
         ).toHaveAttribute('aria-pressed', 'true');
         await expect(cue).toBeFocused();
         await expect(apply).toBeEnabled();
@@ -56,12 +48,14 @@ for (const delay of [70, 1000]) {
           el.closest('.scroll')!.getBoundingClientRect().top,
       );
     const top = await offset();
-    await dock.getByRole('button', { name: /^Issues/ }).click();
-    await dock.getByRole('button', { name: 'Timing', exact: true }).click();
+    await dock.getByRole('button', { name: 'Back to Issues' }).click();
+    await expect(page.getByLabel('Subtitle text')).toHaveValue('Cue 1');
+    await dock.getByRole('button', { name: 'Review timing fixes…' }).click();
     await expect(apply).toHaveText('Apply 159 changes');
     await expect(tick).not.toBeChecked();
     await expect(detail).toHaveAttribute('aria-expanded', 'true');
     expect(Math.abs((await offset()) - top)).toBeLessThanOrEqual(1);
+    await cue.click();
     await dock.getByLabel('Review scope').selectOption('current');
     await expect(apply).toHaveText('Apply 1 change');
     await expect(
@@ -103,9 +97,11 @@ for (const tab of ['Issues', 'Timing', 'Statistics']) {
     await page.goto('/tests/frontend/scene-quality/?policy&navigation=180');
     const dock = page.getByRole('complementary', { name: 'Review panel' });
     const tabButton = dock
-      .getByRole('button', { name: new RegExp('^' + tab) })
+      .getByRole('button', {
+        name: new RegExp('^' + (tab === 'Timing' ? 'Issues' : tab)),
+      })
       .first();
-    await tabButton.click();
+    if (tab !== 'Timing') await tabButton.click();
     const target =
       tab === 'Timing'
         ? dock
@@ -124,7 +120,13 @@ for (const tab of ['Issues', 'Timing', 'Statistics']) {
       '1',
     );
     await expect(page.locator('#test')).toHaveAttribute('data-edits', '1');
-    await expect(page.locator('#test')).toHaveAttribute('data-seek', 'done');
+    if (tab === 'Statistics')
+      await expect(page.locator('#test')).toHaveAttribute('data-seek', 'done');
+    else
+      await expect(page.locator('#test')).not.toHaveAttribute(
+        'data-seeks',
+        /.+/,
+      );
     await expect(tabButton).toHaveAttribute('aria-pressed', 'true');
     await expect(target).toBeFocused();
   });
@@ -154,4 +156,67 @@ test('a rejected dock commit leaves the selected cue and its inline reason', asy
   );
   await expect(host).toHaveAttribute('data-edit-attempts', '1');
   await expect(host).not.toHaveAttribute('data-seeks', /.+/);
+});
+
+test('inspecting a cue outside a disjoint list selection preserves the exact group through Back', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?policy&scroll&navigation=70');
+  const dock = page.getByRole('complementary', { name: 'Review panel' });
+  const row = (id: number) => page.locator(`[data-cue-id="${id}"]`);
+  await row(2).click();
+  await row(4).click({ modifiers: ['ControlOrMeta'] });
+  const group = page.locator('.cue-row[aria-pressed="true"]');
+  await expect(group).toHaveCount(2);
+  await dock.getByRole('button', { name: 'Back to Issues' }).click();
+  // Back reveals the entry cue while retaining the list batch.
+  await expect(page.getByLabel('Subtitle text')).toHaveValue('Cue 1');
+  await expect(row(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(4)).toHaveAttribute('aria-pressed', 'true');
+  await dock.getByRole('button', { name: /^Next cue/ }).click();
+  await expect(page.getByLabel('Subtitle text')).toHaveValue('Cue 8');
+  await expect(group).toHaveCount(2);
+  await dock.getByRole('button', { name: 'Review timing fixes…' }).click();
+  await dock.getByLabel('Review scope').selectOption('selected');
+  await expect(dock.locator('.apply')).toHaveText('Apply 2 changes');
+  await expect(
+    dock.getByRole('checkbox', { name: 'Include cue 2', exact: true }),
+  ).toBeChecked();
+  await expect(
+    dock.getByRole('checkbox', { name: 'Include cue 4', exact: true }),
+  ).toBeChecked();
+  await dock.locator('.apply').click();
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-applied-cue-ids',
+    '[2,4]',
+  );
+  await expect(group).toHaveCount(2);
+  await expect(row(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(4)).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.locator('#test')).toHaveAttribute('data-restored', 'true');
+  await expect(group).toHaveCount(2);
+  await expect(row(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(4)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Back keeps the draft, keyboard focus and review when its return navigation is rejected', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?policy&scroll&navigation=70');
+  const dock = page.getByRole('complementary', { name: 'Review panel' });
+  await dock.getByRole('button', { name: 'Go to cue 8', exact: true }).click();
+  const host = page.locator('#test');
+  await host.evaluate((el) => {
+    el.dataset.rejectEdit = '1';
+  });
+  const editor = page.getByLabel('Subtitle text');
+  await editor.fill('Pending at cue 8');
+  const back = dock.getByRole('button', { name: 'Back to Issues' });
+  await back.click();
+  await expect(editor).toHaveValue('Pending at cue 8');
+  await expect(editor).toHaveAttribute('aria-invalid', 'true');
+  await expect(editor).toBeFocused();
+  await expect(back).toBeVisible();
+  await expect(host).toHaveAttribute('data-edit-attempts', '1');
 });

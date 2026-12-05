@@ -102,22 +102,20 @@ test('timing families, policy persistence, linked changes and protected navigati
     page.getByText(/Injected preference write failure/),
   ).toBeVisible();
   await expect(policy).toHaveText(/Keep reading speed/);
-  await dock.getByRole('radio', { name: 'Shift', exact: true }).check();
-  await expect(dock.getByLabel('Batch operation')).toBeVisible();
-  await dock.getByRole('radio', { name: 'Fix', exact: true }).check();
+  await dock.getByRole('button', { name: 'Back to Issues' }).click();
   await expect(
-    dock.getByRole('button', { name: 'Edit', exact: true }).first(),
-  ).toBeVisible();
+    dock.getByRole('region', { name: 'Live timing review' }),
+  ).toHaveCount(0);
+  await expect(page.locator('.ghost, .timing-delta')).toHaveCount(0);
   await expect
     .poll(() =>
       page.evaluate(() => sessionStorage.getItem('failed-policy-writes')),
     )
     .toBe('1');
-  await dock.getByRole('button', { name: /Issues \d/ }).click();
-  await dock.getByRole('button', { name: 'Fix timing issues…' }).click();
+  await dock.getByRole('button', { name: 'Review timing fixes…' }).click();
   await expect(
-    dock.getByRole('radio', { name: 'Fix', exact: true }),
-  ).toBeChecked();
+    dock.getByRole('region', { name: 'Live timing review' }),
+  ).toBeVisible();
   const change = dock.locator('.change .detail').first();
   await change.click();
   await expect(dock.locator('.times').first()).toContainText('Start');
@@ -132,6 +130,8 @@ test('timing families, policy persistence, linked changes and protected navigati
   );
   await expect(page.locator('#test')).toHaveAttribute('data-edits', '1');
   await expect(
-    dock.getByRole('button', { name: 'Timing', exact: true }),
+    dock
+      .getByRole('navigation', { name: 'Review tools' })
+      .getByRole('button', { name: /^Issues/ }),
   ).toHaveAttribute('aria-pressed', 'true');
 });
