@@ -85,6 +85,9 @@ if (new URLSearchParams(location.search).has('midpoint')) {
 const clipboardTrial = new URLSearchParams(location.search).has('clipboard');
 let clipboardCalls = 0;
 let statusReads = 0;
+const auditionTrial = new URLSearchParams(location.search).has('assAudition');
+if (auditionTrial)
+  original.format = { name: 'ass', timeStepMs: 10, styles: [], scriptInfo: [] };
 const groupTrial = new URLSearchParams(location.search).has('groupMenu');
 const sameFrameTrial = new URLSearchParams(location.search).has('sameFrame');
 const explanationsTrial = new URLSearchParams(location.search).has(
@@ -140,6 +143,14 @@ const media = {
   loaded: !new URLSearchParams(location.search).has('noMedia'),
   seeking: new URLSearchParams(location.search).has('seeking'),
   paused: !new URLSearchParams(location.search).has('playing'),
+  runState: new URLSearchParams(location.search).has('playing')
+    ? 'running'
+    : new URLSearchParams(location.search).has('pausedRun')
+      ? 'paused'
+      : 'idle',
+  displayedFrameSeconds: new URLSearchParams(location.search).has('markerFrame')
+    ? 2.017235
+    : null,
   durationSeconds: 20,
   positionSeconds: Number(
     new URLSearchParams(location.search).get('echo') ?? 2,
@@ -350,6 +361,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         }
         case 'scene_marker_target': {
           host.dataset.markerAnchor = String(args.anchorMs);
+          host.dataset.markerSource = args.source;
           const atUs = Math.round(args.anchorMs! * 1000);
           return {
             session: media.session,
@@ -357,7 +369,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             revision: markerRevision,
             anchorMs: args.anchorMs,
             atUs,
-            measured: args.source === 'pointer',
+            measured: args.source !== 'cursor',
             toleranceUs: 0,
             snapMs: args.snapMs,
             remove:
@@ -435,6 +447,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
             return structuredClone(media);
           }
+          if (auditionTrial && action.kind === 'startRun') {
+            host.dataset.audition = JSON.stringify(action);
+            media.paused = false;
+            media.runState = 'running';
+            // Keep the modeled play cursor inside both overlapping auditions.
+            media.positionSeconds = 3.8;
+          }
+          if (auditionTrial && action.kind === 'retargetRun')
+            host.dataset.retarget = JSON.stringify(action);
 
           if (
             action.kind === 'status' &&
@@ -454,7 +475,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             media.positionSeconds = Number(host.dataset.settled);
             host.dataset.observed = host.dataset.settled;
           }
-          if (action.kind === 'seek') {
+          if (action.kind === 'seek' || action.kind === 'previewPoint') {
             if (!new URLSearchParams(location.search).has('echo'))
               media.positionSeconds = sameFrameTrial
                 ? Math.round(action.seconds * media.nominalFrameRate) /
@@ -586,6 +607,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             if (groupTrial)
               await new Promise((resolve) => setTimeout(resolve, 120));
             editCount++;
+            if (auditionTrial) host.dataset.acceptedEdits = String(editCount);
             if (rejectEdit)
               throw { kind: 'rejected', message: 'Modeled invalid timing' };
             assert(
@@ -652,6 +674,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
           } else if (action.kind === 'undo') {
             const previous = history.pop()!;
+            if (auditionTrial)
+              host.dataset.remainingUndo = String(history.length);
             snapshot = {
               ...previous,
               revision: snapshot.revision + 1,
@@ -700,6 +724,12 @@ async function select(id: number) {
 async function run() {
   const app = mount(App, { target: host });
   if (groupTrial) {
+    if (auditionTrial)
+      host.addEventListener('fixture-audition-action', (e) =>
+        callbacks.get(handler)?.({
+          payload: (e as CustomEvent<string>).detail,
+        }),
+      );
     host.addEventListener('fixture-native-clipboard', (e) =>
       callbacks.get(handler)?.({ payload: (e as CustomEvent<string>).detail }),
     );

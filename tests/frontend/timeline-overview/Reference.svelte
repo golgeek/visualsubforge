@@ -68,7 +68,7 @@
           externalGuide={index === 1
             ? { milliseconds: 38110, label: '130 ms after scene change' }
             : null}
-          onseek={noop}
+          onpoint={noop}
           onrange={noop}
           onwidth={noop}
         />

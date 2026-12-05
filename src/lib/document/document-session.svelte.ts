@@ -135,6 +135,9 @@ export class DocumentSession {
   get selected() {
     return this.selection;
   }
+  get cueSelection() {
+    return this.multi;
+  }
   get selectedIds() {
     return this.multi.ids;
   }
@@ -157,10 +160,11 @@ export class DocumentSession {
     id: number | null,
     mode: SelectionMode = 'replace',
     order: readonly { id: number }[] = this.accepted.cues,
+    scope = this.multi,
   ) {
     if (!this.alive) return;
     this.draftTarget++;
-    this.multi = selectCues(order, this.multi, id, mode);
+    this.multi = selectCues(order, scope, id, mode);
     this.selection = this.multi.primary;
     this.revert();
   }

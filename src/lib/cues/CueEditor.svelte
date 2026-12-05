@@ -35,7 +35,7 @@
     metrics: showQualityMetrics,
     draftMetricError,
     textEditor = $bindable(),
-    editorFocused = $bindable(false),
+    oneditorfocus,
     onmeasure,
     editorAbove = false,
     onmove,
@@ -53,14 +53,13 @@
     metrics: boolean;
     draftMetricError: string;
     textEditor: HTMLTextAreaElement | undefined;
-    editorFocused: boolean;
+    oneditorfocus: (focused: boolean) => void;
     editorAbove?: boolean;
     onmove?: () => void;
     onmeasure: (part: 'bar' | 'footer' | 'metrics', height: number) => void;
     actions: {
       showCueIssues: () => void;
       reviewIssue: (rule: QualityRule) => void;
-      suspendCueFollowing: () => void;
       openAuthoring: (kind: AuthoringModal) => Promise<void>;
       formatText: (style: TextFormat) => Promise<void>;
     };
@@ -174,15 +173,15 @@
   class="editor panel"
   aria-label="Selected subtitle editor"
   onfocusin={(e) => {
-    editorFocused =
+    oneditorfocus(
       e.target instanceof HTMLInputElement ||
-      e.target instanceof HTMLSelectElement ||
-      e.target instanceof HTMLTextAreaElement;
-    if (editorFocused) actions.suspendCueFollowing();
+        e.target instanceof HTMLSelectElement ||
+        e.target instanceof HTMLTextAreaElement,
+    );
     if (e.target instanceof HTMLTextAreaElement) editing.focusText();
   }}
   onfocusout={(e) => {
-    editorFocused = false;
+    oneditorfocus(false);
     if (
       e.target instanceof HTMLInputElement ||
       e.target instanceof HTMLTextAreaElement ||

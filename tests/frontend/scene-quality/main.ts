@@ -215,7 +215,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'media_action':
           if (activityTrial || navDelay !== null) {
             const action = args.action as { kind: string };
-            if (action.kind === 'seek' || action.kind === 'seekToCue') {
+            if (action.kind === 'seek' || action.kind === 'previewPoint') {
               host.dataset.seeks = String(Number(host.dataset.seeks ?? 0) + 1);
               host.dataset.seek = 'pending';
               await new Promise((resolve) =>
@@ -229,7 +229,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               ...emptyStatus,
               available: true,
               loaded: true,
-              paused: host.dataset.paused === 'true' || !activityTrial,
+              paused: host.dataset.paused !== 'false',
+              runState: host.dataset.paused === 'false' ? 'running' : 'idle',
               session: 1,
               positionSeconds: Number(host.dataset.position ?? 0),
               durationSeconds: 340,

@@ -43,6 +43,84 @@ for (const [location, fraction] of [
     await expect(host).toHaveAttribute('data-manual-at', 'null');
   });
 
+test('adding and undoing a scene change inside a free range keeps a disjoint cue selection', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?groupMenu&markers');
+  const selected = page.locator('[data-cue-id][aria-pressed=true]');
+  await page.locator('[data-cue-id="1"]').click();
+  await page
+    .locator('[data-cue-id="3"]')
+    .click({ modifiers: ['ControlOrMeta'] });
+  await expect(selected).toHaveCount(2);
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  const wave = page.getByLabel(/^Audio waveform:/);
+  const box = (await wave.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.23, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.43, box.y + 10, { steps: 4 });
+  await page.mouse.up();
+  const interval = page.locator('footer').getByText(/^Range .*Free$/);
+  await expect(interval).toBeVisible();
+  const before = await interval.textContent();
+  await wave.click({
+    button: 'right',
+    position: { x: Math.round(box.width * 0.32), y: 35 },
+  });
+  await expect(
+    page.getByRole('menuitem', { name: 'Edit cue text' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('menuitem', { name: 'Create cue from selection' }),
+  ).toBeVisible();
+  await page.getByRole('menuitem', { name: /^Add scene change at/ }).click();
+  await expect(page.getByText('Unsaved scene changes')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByText('Unsaved scene changes')).toHaveCount(0);
+  await expect(interval).toHaveText(before!);
+  await expect(page.locator('[data-cue-id="1"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.locator('[data-cue-id="3"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
+for (const [run, source, label] of [
+  ['pausedRun', 'displayedFrame', '00:00:02.017'],
+  ['playing', 'cursor', '00:00:02.000 (frame unmeasured)'],
+] as const)
+  test(`keyboard marker uses the invocation-time ${source} while ${run}`, async ({
+    page,
+  }) => {
+    await page.goto(
+      '/tests/frontend/cue-editor/?groupMenu&markers&markerFrame&' + run,
+    );
+    const host = page.locator('#test');
+    await expect(host).toHaveAttribute('data-midpoint-enabled', 'true');
+    const wave = page.getByLabel(/^Audio waveform:/);
+    await wave.focus();
+    await wave.dispatchEvent('keydown', { key: 'F10', shiftKey: true });
+    await wave.dispatchEvent('contextmenu', { clientX: 0, clientY: 0 });
+    const add = page.getByRole('menuitem', {
+      name: 'Add scene change at ' + label,
+      exact: true,
+    });
+    await expect(add).toBeEnabled();
+    await expect(host).toHaveAttribute('data-marker-source', source);
+    await host.evaluate((element) => {
+      element.dataset.settled = '17';
+    });
+    await expect(host).toHaveAttribute('data-observed', '17');
+    await add.click();
+    await expect(host).toHaveAttribute(
+      'data-manual-at',
+      run === 'pausedRun' ? '2017235' : '2000000',
+    );
+  });
+
 test('media-only marker history and failed quit save retain changes', async ({
   page,
 }) => {

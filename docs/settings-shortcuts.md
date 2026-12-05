@@ -8,11 +8,12 @@ profiles remain editable after reopening Settings and retain their identity.
 Plugins are available from Review → Subtitle Plugins.
 
 Editing includes **Zoom waveform to the selected cue**, enabled by default.
-Selecting a cue centers its waveform range and, when enabled, gives it about 60%
-of a view clamped to 8–120 seconds and the media duration. Zoom keeps the explicit
-Follow Playhead preference; panning suspends it until playback starts or Jump is
-chosen. While following is off or suspended, wheel zoom stays anchored at the
-pointer in the current view. Temporary suspension is never saved as following off.
+Double-clicking a list row frames the cue. With zoom enabled the view spans
+1.2 times the greater of ten seconds and the cue duration, limited by the media
+duration. A waveform cue double-click preserves zoom. Follow Playhead pages
+when playback exits the current view. Panning suspends it until playback starts
+or Jump is chosen. Wheel pans, Ctrl+wheel or Cmd+wheel zooms about the pointer,
+and Shift+wheel adjusts amplitude. Temporary suspension is never saved.
 
 View → Zoom In, Zoom Out and Fit Waveform use Cmd/Ctrl+=, Cmd/Ctrl+− and
 Cmd/Ctrl+0. Cmd/Ctrl+Shift+= (the + key) also zooms in. These control the
@@ -38,15 +39,22 @@ be overwritten by a stale dialog. Quality-rule counts represent distinct cues in
 the accepted report, including related cues, and are unavailable while checking
 or stale. They do not count findings or unsaved cue text.
 
-Play/Pause plays a selected range once, from its start to its end. Play again
-replays it. If you pause during that playback while strictly inside the same
-range, Play resumes there. Click inside the selected cue while its exact range is
-active to clear the range and any loop. Playback continues from the click, or
-stays paused if already paused. The cue stays selected. With no range, Play
-starts from the cursor.
-Click empty waveform space to clear the range and seek, or press Escape on the
-focused waveform to clear it in place. Loop range repeats the selected interval.
-Play/Pause pauses and resumes an active loop. Press Loop range again to clear it. Previous Frame and
+**Play from Start** starts the selected range at its beginning, or plays from
+the edit cursor through the end of the media. **Loop** repeats that same interval.
+**Pause / Resume** holds or continues an existing run and starts playback when
+idle. **Stop** ends the run and retains the edit cursor for replay. The Playback
+menu also offers the first and last 500 ms of a range (the whole range if shorter).
+Starting playback resumes paging when the project's Follow Playhead option is on.
+
+A point click places the edit cursor. When stopped it requests a frame preview.
+During a running or paused run it preserves the playback position. A primary
+point click clears the editing range. A secondary click retains the range and
+captures the clicked millisecond for menu actions. A replacement range retargets
+selection-based playback. Inside the new interval playback continues; outside it
+a one-shot ends and a loop moves to its new start. A cursor-to-EOF run keeps
+its original bounds. **Clear Loop** remains available in Playback.
+
+Previous Frame and
 Next Frame are available in the Playback menu. With Current VSF bindings, comma
 steps back one frame and period steps forward when the list or waveform has
 focus. They follow the character your keyboard layout produces, including when
@@ -71,9 +79,8 @@ Other fields keep Tab navigation; other buttons keep Enter/Space activation.
 Modified variants remain available. Edge edits commit through Rust and reject
 nonpositive intervals; source-format precision controls rounding.
 
-**VisualSubSync classic** maps F1 to the same selection-aware Play/Pause. VSF
-intentionally resumes a user-paused selection where VisualSubSync restarts it.
-F2 loops the range. Other classic bindings include
+A newly selected **VisualSubSync classic** preset assigns F1 to Play from Start
+and F2 to Loop. Previously saved F1 assignments retain their action. Other classic bindings include
 Cmd/Ctrl+O open project, Cmd/Ctrl+D shift and Cmd/Ctrl+Y redo. Other VSF bindings
 remain. This is not complete legacy emulation; F4 remains issue navigation.
 

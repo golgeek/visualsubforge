@@ -64,7 +64,7 @@ test('row and window keydown dispatch once, Edit roles respect focus, selection 
   }
   await expect(host).toHaveAttribute('data-clipboard-calls', '4');
 });
-test('list and discovery run copy and paste and list cursor paste captures the playhead', async ({
+test('list and discovery run copy and paste and list cursor paste captures the edit cursor', async ({
   page,
 }) => {
   await setup(page);
@@ -82,14 +82,14 @@ test('list and discovery run copy and paste and list cursor paste captures the p
     );
   }
   const last = JSON.parse((await host.getAttribute('data-transfer'))!);
-  expect(last.placement).toEqual({ kind: 'atCursor', cursorMs: 2000 });
+  expect(last.placement).toEqual({ kind: 'atCursor', cursorMs: 0 });
   for (const [i, id] of ['copyCues', 'pasteCues'].entries()) {
     await row(page, 1).focus();
     await discovery(page, id);
     await expect(host).toHaveAttribute('data-clipboard-calls', String(4 + i));
   }
 });
-test('keyboard waveform menu pastes at the settled playhead without seeking', async ({
+test('keyboard waveform menu pastes at the edit cursor without seeking', async ({
   page,
 }) => {
   await setup(page);
@@ -101,25 +101,25 @@ test('keyboard waveform menu pastes at the settled playhead without seeking', as
   await expect(host).toHaveAttribute('data-clipboard-calls', '1');
   expect(
     JSON.parse((await host.getAttribute('data-transfer'))!).placement,
-  ).toEqual({ kind: 'atCursor', cursorMs: 2000 });
+  ).toEqual({ kind: 'atCursor', cursorMs: 0 });
   expect(await host.getAttribute('data-seek-count')).toBeNull();
 });
 
-for (const [state, reason] of [
-  ['playing', 'Pause playback first'],
-  ['seeking', 'Wait for the playhead to settle'],
-] as const) {
-  test(`keyboard waveform cursor paste explains ${state}`, async ({ page }) => {
+for (const state of ['playing', 'pausedRun', 'seeking']) {
+  test(`keyboard cursor paste retains its edit anchor while ${state}`, async ({
+    page,
+  }) => {
     await setup(page, '&' + state);
     const canvas = page.getByLabel(/^Audio waveform:/);
     await canvas.focus();
     await canvas.dispatchEvent('contextmenu');
-    const item = page.getByRole('menuitem', { name: 'Paste Cues at Cursor' });
-    await expect(item).toBeDisabled();
-    await expect(item).toHaveAccessibleDescription(reason);
+    await page.getByRole('menuitem', { name: 'Paste Cues at Cursor' }).click();
+    const host = page.locator('#test');
+    await expect(host).toHaveAttribute('data-clipboard-calls', '1');
     expect(
-      await page.locator('#test').getAttribute('data-seek-count'),
-    ).toBeNull();
+      JSON.parse((await host.getAttribute('data-transfer'))!).placement,
+    ).toEqual({ kind: 'atCursor', cursorMs: 0 });
+    expect(await host.getAttribute('data-seek-count')).toBeNull();
   });
 }
 test('without media the row offers paste and the waveform ignores its keyboard menu', async ({

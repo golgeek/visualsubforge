@@ -46,6 +46,16 @@ const pausedSeekFallbackMs = 400;
 export class MediaSession {
   path = $state('');
   hardware = $state(true);
+  editCursorSeconds = $state(0);
+  private latestPreview: {
+    seconds: number;
+    session: number;
+    request: number;
+  } | null = null;
+  private previewFlight: Promise<void> | null = null;
+  private previewing = $state(false);
+  private steppedSession: number | null = null;
+  private awaitingFramePoll = $state(false);
   private value = $state.raw<MediaStatus>({ ...emptyStatus });
   private waiting = $state(false);
   private seek = $state.raw<{
@@ -69,10 +79,19 @@ export class MediaSession {
     this.failed = failed;
     this.loop = new LiveLoop(
       async (session, [start, end]) => {
-        if (this.alive) await this.send({ kind: 'loop', start, end }, session);
+        if (!this.alive) return;
+        const request = this.revision;
+        const next = await this.send(
+          { kind: 'retargetRun', start, end },
+          session,
+        );
+        if (this.current(request) && !this.waiting) {
+          ++this.revision;
+          this.publish(next);
+        }
       },
       (error) => {
-        if (this.alive) failed(`Loop preview: ${String(error)}`);
+        if (this.alive) failed(`Playback range: ${String(error)}`);
       },
     );
   }
@@ -85,6 +104,8 @@ export class MediaSession {
   get settledPosition() {
     return this.value.loaded &&
       !this.pending &&
+      !this.previewing &&
+      !this.awaitingFramePoll &&
       !this.value.seeking &&
       this.seek === null
       ? this.value.positionSeconds
@@ -96,10 +117,74 @@ export class MediaSession {
       ? Math.round(seconds * 1000)
       : null;
   }
+  get displayedFrameSeconds() {
+    return this.value.loaded &&
+      this.value.paused &&
+      !this.value.seeking &&
+      !this.pending &&
+      !this.previewing &&
+      !this.awaitingFramePoll &&
+      !this.seek
+      ? this.value.displayedFrameSeconds
+      : null;
+  }
   get projectPosition() {
-    return (
-      this.settledPosition ?? this.seek?.target ?? this.value.positionSeconds
-    );
+    return this.editCursorSeconds;
+  }
+  // Only one preview is in IPC. Repeated clicks replace the waiting target.
+  // Transport/lifecycle commands drain the in-flight request before dispatch.
+  placePoint(seconds: number): Promise<void> {
+    if (!this.alive || !this.value.loaded || !Number.isFinite(seconds))
+      return Promise.resolve();
+    this.editCursorSeconds = seconds;
+    this.steppedSession = null;
+    if (this.value.runState !== 'idle' || this.waiting)
+      return Promise.resolve();
+    const previous = this.settledPosition;
+    this.clearSeek();
+    this.seek = {
+      target: seconds,
+      previous,
+      session: this.value.session,
+      followDisplayed: false,
+      rangeSeek: 'waiting',
+    };
+    this.awaitingFramePoll = true;
+    this.latestPreview = {
+      seconds,
+      session: this.value.session,
+      request: ++this.revision,
+    };
+    if (!this.previewFlight) {
+      this.previewing = true;
+      this.previewFlight = this.drainPreviews();
+    }
+    return this.previewFlight;
+  }
+  private async drainPreviews() {
+    try {
+      while (this.latestPreview) {
+        const { seconds, session, request } = this.latestPreview;
+        this.latestPreview = null;
+        try {
+          const next = await this.send(
+            { kind: 'previewPoint', seconds },
+            session,
+          );
+          if (this.current(request) && next.session === session)
+            this.publish({ ...next, displayedFrameSeconds: null });
+        } catch (error) {
+          if (this.current(request)) {
+            this.clearSeek();
+            this.awaitingFramePoll = false;
+            this.failed(error);
+          }
+        }
+      }
+    } finally {
+      this.previewing = false;
+      this.previewFlight = null;
+    }
   }
   get awaitingSeekPosition() {
     return this.seek !== null && !this.seek.followDisplayed;
@@ -118,10 +203,30 @@ export class MediaSession {
     this.seek = null;
   }
   private publish(next: MediaStatus) {
+    if (next.session !== this.value.session) {
+      this.editCursorSeconds = 0;
+      this.steppedSession = null;
+    }
     this.value = next;
+    if (this.awaitingFramePoll) return;
+    if (
+      this.steppedSession === next.session &&
+      !next.seeking &&
+      next.paused &&
+      next.displayedFrameSeconds != null
+    ) {
+      this.editCursorSeconds = next.displayedFrameSeconds;
+      this.steppedSession = null;
+    }
     const seek = this.seek;
     if (!seek) return;
     if (next.session !== seek.session || !next.loaded || !next.paused) {
+      this.clearSeek();
+      return;
+    }
+    // The bundled player withholds actual VO PTS throughout a deferred seek.
+    // When available this sample handles variable frame durations directly.
+    if (!next.seeking && next.displayedFrameSeconds != null) {
       this.clearSeek();
       return;
     }
@@ -178,10 +283,14 @@ export class MediaSession {
   ): Promise<boolean> {
     if (!this.alive) return false;
     const request = ++this.revision;
+    this.latestPreview = null;
+    this.awaitingFramePoll = action.kind === 'step';
+    this.steppedSession = action.kind === 'step' ? this.value.session : null;
     const rangeTarget =
       action.kind === 'clearPlaySelection' ? action.seek : null;
     const target = action.kind === 'seek' ? action.seconds : rangeTarget;
     if (target !== null) {
+      this.editCursorSeconds = target;
       this.stopSeekTimer();
       this.seek = {
         target,
@@ -195,7 +304,10 @@ export class MediaSession {
     }
     this.waiting = true;
     try {
-      if (['close', 'clearLoop'].includes(action.kind)) await this.loop.stop();
+      if (this.previewFlight) await this.previewFlight;
+      if (!this.current(request)) return false;
+      if (['close', 'stopRun', 'startRun', 'clearLoop'].includes(action.kind))
+        await this.loop.stop();
       else await this.loop.flush();
       if (!this.current(request)) return false;
       if (discard && this.value.session !== discard.session)
@@ -213,15 +325,25 @@ export class MediaSession {
         await this.loop.stop();
         if (!this.current(request)) return false;
       }
-      this.publish(next);
+      this.publish(
+        action.kind === 'step' || action.kind === 'seek'
+          ? { ...next, displayedFrameSeconds: null }
+          : next,
+      );
       if (next.openFailure === 'cleared') {
         this.path = '';
         throw new ClearedMediaError(next.error ?? 'Cannot load media');
       }
-      if (action.kind === 'loop') this.loop.activate(next.session);
+      if (
+        action.kind === 'loop' ||
+        (action.kind === 'startRun' && action.end !== null)
+      )
+        this.loop.activate(next.session);
       return true;
     } catch (error) {
       if (this.current(request)) {
+        this.steppedSession = null;
+        this.awaitingFramePoll = false;
         if (target !== null) this.clearSeek();
         throw error;
       }
@@ -231,13 +353,18 @@ export class MediaSession {
     }
   }
   async poll() {
-    if (!this.alive || this.polling || this.waiting) return;
+    if (!this.alive || this.polling || this.waiting || this.previewing) return;
     this.polling = true;
     const request = this.revision;
     try {
       const next = await this.send({ kind: 'status' }, this.value.session);
-      if (this.current(request) && !sameStatus(this.value, next))
+      if (
+        this.current(request) &&
+        (this.awaitingFramePoll || !sameStatus(this.value, next))
+      ) {
+        this.awaitingFramePoll = false;
         this.publish(next);
+      }
     } catch (error) {
       if (this.current(request)) this.failed(error);
     } finally {
@@ -276,6 +403,7 @@ export class MediaSession {
   }
   dispose() {
     this.alive = false;
+    this.latestPreview = null;
     this.clearSeek();
     ++this.revision;
     if (this.timer !== null) clearInterval(this.timer);

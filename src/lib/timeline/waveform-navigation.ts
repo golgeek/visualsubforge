@@ -5,11 +5,13 @@ interface WheelInput {
   deltaY: number;
   deltaMode: number;
   shiftKey: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
   offsetX: number;
 }
 
 // Pure viewport navigation. No transport position or document state is changed.
-// Dominant-axis selection avoids accidental zoom during diagonal trackpad pans.
+// Modifiers choose pan or zoom. The dominant axis supplies a trackpad delta.
 export function wheelViewport(
   start: number,
   span: number,
@@ -32,31 +34,54 @@ export function wheelViewport(
     ].every(Number.isFinite)
   )
     return null;
-  const unit = input.deltaMode === 1 ? 16 : input.deltaMode === 2 ? width : 1;
-  const dx = input.deltaX * unit;
-  const dy = input.deltaY * unit;
-  if (dx === 0 && dy === 0) return null;
-  // Shift+wheel also provides horizontal navigation on a single-axis mouse.
-  if (input.shiftKey || Math.abs(dx) > Math.abs(dy)) {
-    const delta = dx !== 0 ? dx : dy;
-    return viewport(start + (delta / width) * span, span, duration);
-  }
-  const anchor = clamp(input.offsetX / width, 0, 1);
-  const nextSpan = viewport(
-    0,
-    span * Math.exp(clamp(dy * 0.002, -2, 2)),
+  const steps = wheelSteps(input);
+  if (!steps || input.shiftKey) return null;
+  if (!input.ctrlKey && !input.metaKey)
+    return viewport(start + (steps * span) / 16, span, duration);
+  return anchoredZoom(
+    start,
+    span,
     duration,
-  ).span;
-  return viewport(start + anchor * (span - nextSpan), nextSpan, duration);
+    input.offsetX / width,
+    1.25 ** clamp(steps, -16, 16),
+  );
 }
 
-// Keep upcoming audio visible instead of paging at the right edge.
+export function anchoredZoom(
+  start: number,
+  span: number,
+  duration: number,
+  anchor: number,
+  factor: number,
+) {
+  const nextSpan = viewport(0, span * factor, duration).span;
+  return viewport(
+    start + clamp(anchor, 0, 1) * (span - nextSpan),
+    nextSpan,
+    duration,
+  );
+}
+
+// Browsers commonly deliver a wheel notch as 100 CSS pixels or three lines.
+// Keep fractional trackpad and pinch deltas proportional to their distance.
+export function wheelSteps(
+  input: Pick<WheelInput, 'deltaX' | 'deltaY' | 'deltaMode'>,
+) {
+  const delta =
+    Math.abs(input.deltaX) > Math.abs(input.deltaY)
+      ? input.deltaX
+      : input.deltaY;
+  return delta / (input.deltaMode === 0 ? 100 : input.deltaMode === 1 ? 3 : 1);
+}
+
 export function playbackViewportStart(
+  start: number,
   position: number,
   span: number,
   duration: number,
 ): number {
-  return viewport(position - span * 0.4, span, duration).start;
+  if (position >= start && position < start + span) return start;
+  return viewport(position - span / 8, span, duration).start;
 }
 
 // A stable, padded request window avoids discarding every asynchronous peak

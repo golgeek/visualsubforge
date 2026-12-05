@@ -394,7 +394,7 @@ test('edge shortcuts commit pending text, round once and reject a changed select
   assert.equal(calls.filter((call) => Array.isArray(call)).length, 0);
 });
 
-test('replay seeks before playing and never resumes after a rejected or stale seek', async () => {
+test('replay starts one explicit run two seconds back and follows only its current acknowledgement', async () => {
   const { editingKey } = await import('./workspace-keys.ts');
   type Owners = Parameters<typeof editingKey>[1];
   for (const outcome of ['accepted', 'rejected', 'replaced'] as const) {
@@ -420,18 +420,20 @@ test('replay seeks before playing and never resumes after a rejected or stale se
       },
       gestures: { cancelHeld() {} },
       media,
+      timeline: { resumeFollowing: () => calls.push('follow') },
       menu: false,
       waveformGesture: false,
     } as unknown as Owners);
-    assert.deepEqual(
-      calls,
-      outcome === 'accepted'
-        ? [
-            { kind: 'clearPlaySelection', seek: 0 },
-            { kind: 'pause', paused: false },
-          ]
-        : [{ kind: 'clearPlaySelection', seek: 0 }],
-    );
+    assert.deepEqual(calls, [
+      {
+        kind: 'startRun',
+        start: 0,
+        end: null,
+        looping: false,
+        audition: 'whole',
+      },
+      ...(outcome === 'accepted' ? ['follow'] : []),
+    ]);
   }
 });
 

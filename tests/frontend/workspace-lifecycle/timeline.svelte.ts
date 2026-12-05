@@ -9,6 +9,7 @@ export async function timelineCases(passed: (message: string) => void) {
   let status = $state({
     ...emptyStatus,
     loaded: true,
+    paused: false,
     durationSeconds: 100,
     positionSeconds: 10,
   });
@@ -47,7 +48,10 @@ export async function timelineCases(passed: (message: string) => void) {
       'Connecting a preview invalidates the cached cues',
     );
     owner.connectPreview(() => null);
-    assert(owner.start === 2, 'Playback keeps lookahead');
+    assert(
+      owner.start === 0,
+      'Inside the current page the viewport stays fixed',
+    );
     status.positionSeconds = 99;
     flushSync();
     assert(
@@ -92,16 +96,16 @@ export async function timelineCases(passed: (message: string) => void) {
     );
     owner.follow = true;
     owner.suspended = true;
-    status.paused = false;
+    owner.resumeFollowing();
     flushSync();
     assert(
       !owner.suspended && owner.follow,
-      'Starting playback resumes temporary suspension',
+      'Explicitly starting playback resumes temporary suspension',
     );
     owner.navigate({ start: 48, span: 10 });
     assert(
-      owner.start === 15 && owner.span === 10,
-      'Active following zooms around the playhead rather than the pointer',
+      owner.start === 48 && owner.span === 10,
+      'Pointer zoom preserves the anchor even while following',
     );
     flushSync();
     owner.suspended = true;
@@ -116,31 +120,31 @@ export async function timelineCases(passed: (message: string) => void) {
     owner.frameCue({ id: 1, startMs: 50000, endMs: 56000, text: '' });
     flushSync();
     assert(
-      owner.span === 10 && owner.start === 48,
-      'Cue occupies sixty percent of centered view',
+      owner.span === 12 && owner.start === 47,
+      'Short cue is centered in a twelve-second view',
     );
     owner.frameCue({ id: 2, startMs: 80000, endMs: 81000, text: '' }, false);
     flushSync();
     assert(
-      owner.span === 10 && owner.start === 75.5,
+      owner.span === 12 && owner.start === 74.5,
       'Disabling cue zoom still centers without changing scale',
     );
     owner.frameCue({ id: 3, startMs: 80000, endMs: 81000, text: '' });
     flushSync();
     assert(
-      owner.span === 8 && owner.start === 76.5,
-      'Short cues retain eight seconds of neighboring context',
+      owner.span === 12 && owner.start === 74.5,
+      'Short cues retain twelve seconds of context',
     );
     owner.frameCue({ id: 4, startMs: 0, endMs: 1000, text: '' });
     flushSync();
     assert(
-      owner.span === 8 && owner.start === 0,
+      owner.span === 12 && owner.start === 0,
       'Cue framing clamps at media start',
     );
     owner.frameCue({ id: 5, startMs: 99000, endMs: 100000, text: '' });
     flushSync();
     assert(
-      owner.span === 8 && owner.start === 92,
+      owner.span === 12 && owner.start === 88,
       'Cue framing clamps at media end',
     );
     owner.resumeFollowing();

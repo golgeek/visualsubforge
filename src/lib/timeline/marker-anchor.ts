@@ -1,22 +1,20 @@
-interface MarkerTransport {
-  status: { paused: boolean; positionSeconds: number | null };
-  editCursorSeconds?: number | null;
-  displayedFrameSeconds?: number | null;
-  settledPosition: number | null;
-}
+import type { MediaSession } from '../media/media-session.svelte';
+type MarkerTransport = Pick<
+  MediaSession,
+  'editCursorSeconds' | 'displayedFrameSeconds'
+> & {
+  status: Pick<MediaSession['status'], 'paused' | 'positionSeconds'>;
+};
 
-// Older transport adapters lack the cursor or the PTS observation. Keep that
-// absence explicit in the menu rather than inferring a frame from the clock.
 export function captureMarkerAnchor(
   clickedMs: number | null,
   media: MarkerTransport,
 ) {
-  const { displayedFrameSeconds, settledPosition, status } = media;
+  const { displayedFrameSeconds, status } = media;
   if (clickedMs !== null)
     return { anchorMs: clickedMs, source: 'pointer' as const };
   if (
     status.paused &&
-    settledPosition !== null &&
     displayedFrameSeconds != null &&
     Number.isFinite(displayedFrameSeconds) &&
     displayedFrameSeconds >= 0
@@ -29,7 +27,7 @@ export function captureMarkerAnchor(
   // Without measured PTS, the edit cursor (or the sampled playback position)
   // is explicitly unsnapped. Never reconstruct a frame from nominal FPS.
   const seconds = status.paused
-    ? (media.editCursorSeconds ?? settledPosition ?? status.positionSeconds)
+    ? media.editCursorSeconds
     : status.positionSeconds;
   return seconds != null && Number.isFinite(seconds) && seconds >= 0
     ? { anchorMs: Math.round(seconds * 1000), source: 'cursor' as const }

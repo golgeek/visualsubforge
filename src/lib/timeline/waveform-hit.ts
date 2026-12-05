@@ -1,5 +1,5 @@
 import type { Cue } from '../client';
-import { timeToX, xToTime } from './timeline.ts';
+import { timeToX } from './timeline.ts';
 
 type Point = { x: number; y: number };
 type View = { start: number; span: number; width: number };
@@ -13,19 +13,6 @@ export function cueAt(cues: Cue[], selected: number | null, seconds: number) {
     last = cue;
   }
   return last;
-}
-
-export function exactRange(
-  cue: Cue | undefined,
-  selected: number | null,
-  range: [number, number] | null,
-) {
-  return (
-    !!cue &&
-    cue.id === selected &&
-    range?.[0] === cue.startMs / 1000 &&
-    range[1] === cue.endMs / 1000
-  );
 }
 
 export function edgeAt(point: Point, view: View, cues: Cue[]) {
@@ -47,30 +34,67 @@ export function edgeAt(point: Point, view: View, cues: Cue[]) {
   return closest;
 }
 
+export function rangeBoundaryAt(
+  x: number,
+  view: View,
+  range: [number, number] | null,
+  nearest = false,
+) {
+  if (!range) return null;
+  const start = Math.abs(
+    x - timeToX(range[0], view.start, view.span, view.width),
+  );
+  const end = Math.abs(
+    x - timeToX(range[1], view.start, view.span, view.width),
+  );
+  if (!nearest && Math.min(start, end) > 6) return null;
+  return start <= end ? 'start' : 'end';
+}
+
+// Point magnets are actual cue boundaries and cuts. The endpoint editor's
+// gap and buffer offsets belong to timing edits.
+export function snapPointMs(
+  rawMs: number,
+  cues: readonly Cue[],
+  cuts: readonly number[],
+  toleranceMs: number,
+) {
+  let point = rawMs;
+  let closest = toleranceMs;
+  function consider(ms: number) {
+    const distance = Math.abs(rawMs - ms);
+    if (distance <= closest) {
+      point = ms;
+      closest = distance;
+    }
+  }
+  for (const cue of cues) {
+    consider(cue.startMs);
+    consider(cue.endMs);
+  }
+  for (const cut of cuts) consider(Math.round(cut * 1000));
+  return point;
+}
+
 export function waveformCursor(
   point: Point | null,
   view: View,
   cues: Cue[],
-  selected: number | null,
   range: [number, number] | null,
   {
     enabled,
     drag,
     canResize,
-    canSelect,
   }: {
     enabled: boolean;
     drag: 'edge' | 'range' | null;
     canResize: boolean;
-    canSelect: boolean;
   },
 ) {
   if (!enabled) return 'default';
   if (drag === 'edge') return 'ew-resize';
-  if (drag || !point || point.y < 20) return 'crosshair';
+  if (drag || !point) return 'crosshair';
+  if (rangeBoundaryAt(point.x, view, range)) return 'ew-resize';
   if (canResize && edgeAt(point, view, cues)) return 'ew-resize';
-  const cue =
-    canSelect &&
-    cueAt(cues, selected, xToTime(point.x, view.start, view.span, view.width));
-  return cue && !exactRange(cue, selected, range) ? 'pointer' : 'crosshair';
+  return 'crosshair';
 }

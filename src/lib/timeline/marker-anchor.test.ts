@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { captureMarkerAnchor } from './marker-anchor.ts';
 
 const paused = {
-  settledPosition: 140.96,
   status: { paused: true, positionSeconds: 140.96 },
   editCursorSeconds: 141.002,
   displayedFrameSeconds: 140.958333,
@@ -21,15 +20,22 @@ test('captured click survives playback and a different displayed frame', () => {
     },
   );
 });
-test('paused keyboard marker takes measured PTS and rejects stale frame during seek', () => {
+test('paused keyboard marker uses measured PTS independently of the playback clock', () => {
   deepEqual(captureMarkerAnchor(null, paused), {
     anchorMs: paused.displayedFrameSeconds * 1000,
     source: 'displayedFrame',
   });
-  deepEqual(captureMarkerAnchor(null, { ...paused, settledPosition: null }), {
-    anchorMs: 141002,
-    source: 'cursor',
-  });
+  // A measured displayed frame is valid even without a playback clock sample.
+  deepEqual(
+    captureMarkerAnchor(null, {
+      ...paused,
+      status: { paused: true, positionSeconds: null },
+    }),
+    {
+      anchorMs: paused.displayedFrameSeconds * 1000,
+      source: 'displayedFrame',
+    },
+  );
 });
 test('keyboard captures playback position during a run and exposes missing PTS', () => {
   deepEqual(

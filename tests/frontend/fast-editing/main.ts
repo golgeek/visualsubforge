@@ -1,3 +1,4 @@
+import { modelPlayback } from '../model-playback';
 import { emptyQuality } from '../empty-quality';
 import type { updateMenu } from '../../../src/lib/client';
 import { defaultPreferences } from '../../../src/lib/client';
@@ -10,6 +11,7 @@ import {
   type DocumentAction,
   type DocumentSnapshot,
   type MediaAction,
+  type MediaStatus,
 } from '../../../src/lib/client';
 
 // Browser-only integration fixture: real App/client, modeled IPC, no disk writes.
@@ -27,6 +29,7 @@ const media = {
   durationSeconds: 100,
   positionSeconds: 5,
   paused: false,
+  runState: 'running' as MediaStatus['runState'],
 };
 let occluded = false;
 let holdDelete = false;
@@ -76,6 +79,10 @@ async function until(condition: () => boolean) {
           host.querySelector('[role=status]')?.textContent +
           ' cues=' +
           snapshot.cues.length +
+          ' waiting=' +
+          String(condition) +
+          ' occluded=' +
+          occluded +
           ' menu=' +
           !!host.querySelector('[role=menu]'),
       );
@@ -124,13 +131,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'recovery_status':
           return { entries: [], error: null };
-        case 'media_action':
+        case 'media_action': {
           if (args.action?.kind === 'occlude') occluded = args.action.occluded;
-          if (args.action?.kind === 'loop') {
-            media.loopActive = true;
-            loops.push([args.action.start, args.action.end]);
+          const action = args.action as MediaAction;
+          modelPlayback(media, action);
+          if (action.kind === 'startRun' || action.kind === 'retargetRun') {
+            if (action.end !== null) loops.push([action.start, action.end]);
           }
-          if (args.action?.kind === 'clearLoop') media.loopActive = false;
           if (args.action?.kind !== 'status' && args.action?.kind !== 'layout')
             transport.push(args.action!.kind);
           if (args.action?.kind === 'pause') media.paused = args.action.paused;
@@ -148,6 +155,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (args.action?.kind === 'seek')
             media.positionSeconds = args.action.seconds;
           return structuredClone(media);
+        }
         case 'document_action': {
           const action = args.action as DocumentAction;
           if (action.kind === 'create') {
@@ -398,7 +406,11 @@ async function run() {
     assert(!!button('Edit cue text'), 'Existing cue menu missing');
     key(document.activeElement!, 'ArrowDown');
     key(document.activeElement!, 'Escape');
-    await until(() => !host.querySelector('[role=menu]'));
+    await until(
+      () =>
+        !host.querySelector('[role=menu]') &&
+        !!menuState?.enabled.includes('settings'),
+    );
     assert(
       snapshot.cues.length === 3 && document.activeElement === canvas,
       'Menu cancellation mutated / failed focus',
@@ -576,12 +588,20 @@ async function run() {
       .find((l) => l.textContent?.trim() === 'Follow playhead')!
       .querySelector('input')!;
     media.positionSeconds = 18;
-    await until(() => Number(pan.getAttribute('aria-valuenow')) === 10);
+    await settle();
+    assert(
+      Number(pan.getAttribute('aria-valuenow')) === 0,
+      'Follow must keep the current page',
+    );
     key(canvas, ' ');
     media.positionSeconds = 19;
-    await until(() => Number(pan.getAttribute('aria-valuenow')) === 11);
+    await settle();
+    assert(
+      Number(pan.getAttribute('aria-valuenow')) === 0,
+      'Follow moved before page exit',
+    );
     media.positionSeconds = 21;
-    await until(() => Number(pan.getAttribute('aria-valuenow')) === 13);
+    await until(() => Number(pan.getAttribute('aria-valuenow')) === 18.5);
     await new Promise((resolve) => setTimeout(resolve, 450));
     key(canvas, ' ', {}, 'keyup');
     await until(
@@ -594,7 +614,7 @@ async function run() {
       'Follow or timing focus lost',
     );
     passed(
-      'Follow scrolls before and across the old viewport edge during a held Space cue',
+      'Follow keeps the current page until exit and places the playhead one-eighth into the next page',
     );
     key(canvas, 'ArrowUp', { altKey: true });
     await until(() => document.activeElement === editor && !editor.readOnly);
@@ -626,105 +646,83 @@ async function run() {
       canvas.dispatchEvent(release);
       return start + ((release.clientX - rect.left) / rect.width) * 20;
     }
-    const seekCount = transport.filter(
-      (k) => k === 'seek' || k === 'seekToCue',
-    ).length;
+    const selectedBefore = host
+      .querySelector('.cue-row.selected')
+      ?.getAttribute('data-cue-id');
+    const beforePoint = transport.length;
     clickInsideCue();
-    await until(
-      () => !(!menuState || !menuState!.enabled.includes('settings')),
-    );
+    await settle();
     assert(
-      host
-        .querySelector('.cue-row.selected')
-        ?.textContent?.includes('00:00:18,000') === true &&
-        transport.filter((k) => k === 'seek' || k === 'seekToCue').length ===
-          seekCount + 1 &&
-        media.positionSeconds === 18 &&
-        !media.paused,
-      'Waveform click did not select and seek to cue start while playing',
+      transport.length === beforePoint &&
+        media.positionSeconds === 21 &&
+        !media.paused &&
+        host.querySelector('.cue-row.selected')?.getAttribute('data-cue-id') ===
+          selectedBefore,
+      'Running point placement must keep transport and the focused row',
     );
     passed(
-      'Waveform cue selection seeks to its start and preserves playing state',
+      'A running waveform point moves the edit cursor and keeps the playback clock and row',
     );
-    assert(
-      host.textContent?.includes('Range 18.000–21.000 s') === true,
-      'Cue selection retained the preceding range',
-    );
-    passed('Cue click replaces the previous waveform range with cue bounds');
+    const lastRow = host.querySelector<HTMLButtonElement>(
+      `[data-cue-id="${snapshot.cues.at(-1)!.id}"]`,
+    )!;
+    const activate = async () => {
+      lastRow.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await until(
+        () =>
+          host.textContent!.includes('Range 18.000–21.000 s') &&
+          !!menuState?.enabled.includes('settings'),
+      );
+    };
+    await activate();
     const loop = button('Loop range');
     const beforeLoop = transportGeometry();
-    assert(
-      loop.getAttribute('aria-pressed') === 'false',
-      'Loop must start unpressed',
-    );
     loop.click();
     await until(
-      () =>
-        loops.length > 0 &&
-        !(!menuState || !menuState!.enabled.includes('settings')),
+      () => media.loopActive && !!menuState?.enabled.includes('settings'),
     );
     assert(
-      loop.getAttribute('aria-pressed') === 'true' &&
+      loops.at(-1)?.[0] === 18 &&
+        loops.at(-1)?.[1] === 21 &&
         beforeLoop === transportGeometry(),
-      'Starting the loop moved controls or failed to show its state',
+      'Loop did not start at selection bounds',
     );
-    const beforeClick = transport.length;
-    const playingTarget = clickInsideCue();
-    key(canvas, ' ', { altKey: true });
+    media.positionSeconds = 19.25;
+    await settle();
+    button('Pause').click();
     await until(
       () =>
-        media.positionSeconds === playingTarget && !button('Pause').disabled,
+        media.runState === 'paused' &&
+        !!menuState?.enabled.includes('settings'),
     );
+    const beforePaused = transport.length;
+    clickInsideCue();
+    await settle();
     assert(
-      !media.paused &&
-        !media.loopActive &&
-        loop.disabled &&
+      media.positionSeconds === 19.25 &&
+        media.loopActive &&
+        media.paused &&
         !host.querySelector('footer')?.textContent?.includes('Range ') &&
-        host
-          .querySelector('.cue-row.selected')
-          ?.textContent?.includes('00:00:18,000') === true &&
-        transport
-          .slice(beforeClick)
-          .filter((kind) => kind !== 'occlude')
-          .join(',') === 'clearLoop,clearPlaySelection',
-      'Repeat click must release the loop before seeking and keep the playing cue selected',
+        transport.length === beforePaused,
+      'Paused loop point disturbed the resume clock',
+    );
+    button('Resume').click();
+    await until(
+      () => !media.paused && !!menuState?.enabled.includes('settings'),
+    );
+    assert(
+      media.positionSeconds === 19.25 && media.loopActive,
+      'Resume lost the paused loop',
     );
     passed(
-      'Second click while looping seeks to the pointer and keeps playing with no range',
+      'A point during a paused loop clears the editing range and preserves loop/resume position',
     );
-
-    // Reselect, play once and pause inside it, leaving a resumable end clip.
-    clickInsideCue();
-    await until(() => !loop.disabled && media.positionSeconds === 18);
-    await toggle(true);
-    await toggle(false);
-    media.positionSeconds = 18.5;
-    await toggle(true);
-    const beforePausedClick = transport.length;
-    const pausedTarget = clickInsideCue();
-    await until(() => loop.disabled && !button('Play').disabled);
-    assert(
-      media.paused && media.positionSeconds === pausedTarget,
-      'Paused click must only move the cursor',
-    );
-    await toggle(false);
-    assert(
-      transport
-        .slice(beforePausedClick)
-        .filter((kind) => kind !== 'occlude')
-        .join(',') === 'clearPlaySelection,pause' &&
-        media.positionSeconds === pausedTarget,
-      'Play after clearing a paused one-shot must resume at the click without a range',
-    );
-    passed(
-      'A later click restores the range; clearing a paused one-shot lets Play resume at the click',
-    );
-
-    clickInsideCue();
-    await until(() => !loop.disabled && media.positionSeconds === 18);
+    await activate();
     loop.click();
     await until(
-      () => loop.getAttribute('aria-pressed') === 'true' && !loop.disabled,
+      () =>
+        media.positionSeconds === 18 &&
+        !!menuState?.enabled.includes('settings'),
     );
     const edge = host.querySelector<HTMLButtonElement>(
       '[aria-label^="Cue end boundary"]',
@@ -765,15 +763,20 @@ async function run() {
     passed(
       'Boundary release commits one edit and keeps the live loop at accepted bounds',
     );
-    const beforeClear = transportGeometry();
-    loop.click();
+    button('Stop').click();
     await until(
-      () => !(!menuState || !menuState!.enabled.includes('settings')),
+      () =>
+        media.runState === 'idle' &&
+        !media.loopActive &&
+        !!menuState?.enabled.includes('settings'),
     );
     assert(
-      loop.getAttribute('aria-pressed') === 'false' &&
-        beforeClear === transportGeometry(),
-      'Clearing the loop moved controls or failed to show its state',
+      !menuState!.enabled.includes('stopPlayback') &&
+        !menuState!.enabled.includes('clearLoop') &&
+        menuState!.enabled.includes('play') &&
+        button('Stop').disabled &&
+        !button('Pause').disabled,
+      'Idle menu and toolbar must agree on Stop, Clear Loop and Pause / Resume',
     );
     const loopsBefore = loops.length;
     key(edge, 'ArrowRight');
@@ -781,128 +784,55 @@ async function run() {
     await until(
       () =>
         snapshot.revision === editRevision + 2 &&
-        !(!menuState || !menuState!.enabled.includes('settings')),
+        !!menuState?.enabled.includes('settings'),
     );
-    assert(
-      loops.length === loopsBefore,
-      'Boundary edit reenabled cleared loop',
-    );
-    passed(
-      'Clear loop prevents subsequent timing previews from reenabling playback loops',
-    );
-    key(canvas, ' ', { altKey: true });
-    await until(
-      () =>
-        media.paused &&
-        !(!menuState || !menuState!.enabled.includes('settings')),
-    );
+    assert(loops.length === loopsBefore, 'Idle boundary edit restarted a run');
+    passed('Stop ends the run; subsequent edge edits leave playback stopped');
     const firstRow = host.querySelector<HTMLButtonElement>('.cue-row')!;
-    const beforeRowSeek = transport.filter(
-      (k) => k === 'seek' || k === 'seekToCue',
-    ).length;
+    const prior = media.positionSeconds;
     firstRow.click();
     await until(
       () =>
-        transport.filter((k) => k === 'seek' || k === 'seekToCue').length ===
-          beforeRowSeek + 1 &&
-        !(!menuState || !menuState!.enabled.includes('settings')),
+        firstRow.classList.contains('selected') &&
+        !!menuState?.enabled.includes('settings'),
     );
+    assert(media.positionSeconds === prior, 'Focusing a list row sought media');
+    passed('Single list click focuses a row without a transport seek');
+    const target = clickInsideCue();
+    await until(() => transport.at(-1) === 'previewPoint');
+    const requested = media.positionSeconds;
     assert(
-      media.positionSeconds === (snapshot.cues[0]?.startMs ?? -1) / 1000 &&
-        media.paused &&
-        firstRow.classList.contains('selected'),
-      'Row click did not select and seek while paused',
+      Math.abs(requested - target) < 0.04 && media.paused,
+      'Stopped click did not request a nearby preview',
     );
-    passed('Cue-list click seeks to cue start and preserves paused state');
-    follow.click();
-    await tick();
-    const detachedStart = Number(pan.getAttribute('aria-valuenow'));
-    media.positionSeconds = 40;
-    await settle();
-    assert(
-      Number(pan.getAttribute('aria-valuenow')) === detachedStart,
-      'Disabled Follow moved viewport',
-    );
-    follow.click();
-    await until(() => Number(pan.getAttribute('aria-valuenow')) === 32);
-    passed(
-      'Follow can be disabled and resumed independently after held timing',
-    );
-    loop.click();
+    button('Play').click();
     await until(
-      () => loop.getAttribute('aria-pressed') === 'true' && !loop.disabled,
-    );
-    const sentLoops = loops.length;
-    // Drag outwards from the left viewport edge. Both ends clamp to its start.
-    const rect = canvas.getBoundingClientRect();
-    for (const [type, x] of [
-      ['pointerdown', rect.left],
-      ['pointerup', rect.left - 10],
-    ] as const) {
-      canvas.dispatchEvent(
-        new PointerEvent(type, {
-          pointerId: 1,
-          isPrimary: true,
-          button: 0,
-          bubbles: true,
-          clientX: x,
-          clientY: rect.top + 10,
-          altKey: true,
-        }),
-      );
-      await tick();
-    }
-    assert(
-      loops.length === sentLoops,
-      'The collapsed range was sent to the player',
+      () =>
+        media.runState === 'running' &&
+        !!menuState?.enabled.includes('settings'),
     );
     assert(
-      !loop.disabled && loop.getAttribute('aria-pressed') === 'true',
-      'An active loop must remain clearable',
+      media.positionSeconds === requested && !media.loopActive,
+      'Play missed the edit cursor',
     );
-    loop.click();
-    await until(() => loop.getAttribute('aria-pressed') === 'false');
-    assert(loop.disabled, 'A collapsed selection still enables Loop range');
-    passed('A zero-length selection cannot start a playback loop');
-    const selectPlays = () =>
-      transport.filter((kind) => kind === 'playSelection').length;
-    async function toggle(paused: boolean) {
-      await until(() => !button(paused ? 'Pause' : 'Play').disabled);
-      button(paused ? 'Pause' : 'Play').click();
-      await until(
-        () =>
-          media.paused === paused && !!menuState?.enabled.includes('settings'),
-      );
-    }
-    if (!media.paused) await toggle(true);
-    const initialPlays = selectPlays();
-    await toggle(false);
-    assert(selectPlays() === initialPlays, 'Ordinary Play must stay unbounded');
-    await toggle(true);
-    firstRow.click();
+    media.positionSeconds += 1;
+    button('Stop').click();
     await until(
-      () => !loop.disabled && !!menuState?.enabled.includes('settings'),
-    );
-    await toggle(false);
-    assert(
-      selectPlays() === initialPlays + 1 &&
-        media.positionSeconds === snapshot.cues[0]!.startMs / 1000,
-      'Play must send the selected cue bounds',
+      () =>
+        media.runState === 'idle' && !!menuState?.enabled.includes('settings'),
     );
     loop.click();
     await until(
       () => media.loopActive && !!menuState?.enabled.includes('settings'),
     );
-    await toggle(true);
-    await toggle(false);
     assert(
-      selectPlays() === initialPlays + 1 && media.loopActive,
-      'Play must preserve an active loop',
+      media.positionSeconds === requested,
+      'Stop moved the edit cursor or loop requires a range',
     );
     passed(
-      'Selection Play, ordinary Play and active-loop Play use distinct transport policies',
+      'Idle point previews; Play and cursor-to-EOF Loop restart from that point across Stop',
     );
-    heading.textContent = 'PASS: all 26 fast-editing checks';
+    heading.textContent = `PASS: all ${output.childElementCount} fast-editing checks`;
   } catch (error) {
     heading.textContent = `FAIL: ${String(error)}`;
   } finally {

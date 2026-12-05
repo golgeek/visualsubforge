@@ -141,6 +141,36 @@
       "key": "."
     },
     {
+      "action": "restartPlayback",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "stopPlayback",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "playSelectionStart",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "playSelectionEnd",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "playPreviousCue",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "playNextCue",
+      "mode": "global",
+      "key": ""
+    },
+    {
       "action": "playRange",
       "mode": "global",
       "key": ""
@@ -536,6 +566,36 @@
     },
     {
       "action": "nextFrame",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "restartPlayback",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "stopPlayback",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "playSelectionStart",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "playSelectionEnd",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "playPreviousCue",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "playNextCue",
       "mode": "global",
       "key": ""
     },
@@ -966,7 +1026,7 @@
     {
       "action": "play",
       "mode": "global",
-      "key": "F1"
+      "key": ""
     },
     {
       "action": "openProject",
@@ -1025,6 +1085,36 @@
     },
     {
       "action": "nextFrame",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "restartPlayback",
+      "mode": "global",
+      "key": "F1"
+    },
+    {
+      "action": "stopPlayback",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "playSelectionStart",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "playSelectionEnd",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "playPreviousCue",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "playNextCue",
       "mode": "global",
       "key": ""
     },

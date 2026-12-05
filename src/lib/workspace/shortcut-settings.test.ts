@@ -32,7 +32,7 @@ test('presets preserve focus separation and current settings remain opt-in', () 
   assert.equal(bindingAction(proposed, key('Tab', true), 'text'), 'replay');
   assert.equal(
     bindingAction(shortcutPreset('visualSubSyncClassic'), key('F1'), 'text'),
-    'play',
+    'restartPlayback',
   );
 });
 test('Current steps frames with punctuation only in workspace focus', () => {

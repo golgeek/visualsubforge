@@ -63,6 +63,7 @@ export class TimingGesture {
     distancePx: number;
     cueNumbers: ReadonlyMap<number, number>;
   } | null = null;
+  private boundCueBefore: number | null = null;
   private rangeBefore: [number, number] | null = null;
   constructor(
     private subtitles: DocumentSession,
@@ -135,7 +136,7 @@ export class TimingGesture {
       this.navigation.suspendFollowing();
       await this.effects.command(plan.action, plan);
       if (!this.alive) return;
-      this.timeline.range = marked;
+      this.timeline.selectRange(marked, this.subtitles.selected);
       await this.navigation.revealSelection();
       if (!this.alive) return;
       this.navigation.focusWaveform();
@@ -164,6 +165,7 @@ export class TimingGesture {
         this.subtitles.dirty,
       );
       this.rangeBefore = this.timeline.range;
+      this.boundCueBefore = this.timeline.boundCueId;
       const settings = this.effects.settings();
       this.magnets = {
         index: buildSnapIndex(
@@ -215,10 +217,13 @@ export class TimingGesture {
       this.snap = snapGuide(result, this.magnets.cueNumbers);
       this.snapHint = this.snap ? `Snapped to ${this.snap.label}` : '';
       this.edit = previewBoundary(this.edit, boundary, result.milliseconds);
-      this.timeline.selectRange([
-        this.edit.preview.startMs / 1000,
-        this.edit.preview.endMs / 1000,
-      ]);
+      // A one-shot can stop outside new bounds. Wait for acceptance before
+      // retargeting it. An explicit loop with known original bounds is reversible.
+      if (this.rangeBefore && this.media.status.loopActive)
+        this.timeline.selectRange(
+          [this.edit.preview.startMs / 1000, this.edit.preview.endMs / 1000],
+          this.edit.original.id,
+        );
     }
   }
   async finish(commit: boolean) {
@@ -236,10 +241,13 @@ export class TimingGesture {
         : null;
       if (action) {
         // Send the gesture's captured version, never substitute the latest one.
-        await this.subtitles.command(action, {
-          version: edit,
-          preferred: edit.original.id,
-        });
+        if (
+          !(await this.subtitles.command(action, {
+            version: edit,
+            preferred: edit.original.id,
+          }))
+        )
+          return;
       }
       if (!this.alive) return;
       accepted = commit;
@@ -249,16 +257,19 @@ export class TimingGesture {
     } finally {
       if (this.alive) {
         const finalCue = accepted ? edit.preview : edit.original;
-        this.timeline.range = accepted
-          ? [finalCue.startMs / 1000, finalCue.endMs / 1000]
-          : this.rangeBefore;
-        this.media.loop.update(
-          edit.mediaSession,
-          this.timeline.range ?? [
-            finalCue.startMs / 1000,
-            finalCue.endMs / 1000,
-          ],
-        );
+        if (
+          this.media.status.session === edit.mediaSession &&
+          this.subtitles.snapshot.generation === edit.generation
+        ) {
+          if (accepted)
+            this.timeline.selectRange(
+              [finalCue.startMs / 1000, finalCue.endMs / 1000],
+              finalCue.id,
+            );
+          else if (this.rangeBefore)
+            this.timeline.selectRange(this.rangeBefore, this.boundCueBefore);
+          else this.timeline.clearRange();
+        }
         await this.media.loop.flush();
         if (this.alive) {
           this.edit = null;

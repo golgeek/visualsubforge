@@ -901,15 +901,19 @@ async function run() {
             redraws > 0 &&
             host.querySelector('.transport output')?.textContent === position,
         );
+      media.paused = false;
+      media.runState = 'running';
       media.positionSeconds = 13.5;
       await waitForPlayhead('00:00:13,500');
       assert(
         redraws > 0,
         'A changed playback position repaints the waveform playhead',
       );
-      media.positionSeconds = 12.5;
+      media.positionSeconds = 14.5;
       redraws = 0;
-      await waitForPlayhead('00:00:12,500');
+      await waitForPlayhead('00:00:14,500');
+      media.paused = true;
+      media.runState = 'paused';
     } finally {
       sizes.disconnect();
       document.fonts.removeEventListener('loadingdone', fontLoaded);
@@ -929,9 +933,10 @@ async function run() {
     assert(
       saved.path === '/work.vsfproject' &&
         saved.token === 41 &&
+        media.positionSeconds === 14.5 &&
         saved.positionSeconds === 12.5 &&
         saved.subtitlePath === '/captions.srt',
-      'Save uses attached path, Rust token and current workspace',
+      'Save uses attached path and token with the edit cursor even after the playhead advances',
     );
     assert(
       Object.entries(project.options)
@@ -943,6 +948,8 @@ async function run() {
         ) && !('quality' in (saved.options as Record<string, unknown>)),
       'Waveform and follow options roundtrip',
     );
+    media.positionSeconds = 12.5;
+    media.runState = 'idle';
     projectSaveError =
       'Project changed on disk. Reopen it or use Save Project As to preserve both versions';
     menuAction('saveProject');
