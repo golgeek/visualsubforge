@@ -132,7 +132,7 @@ explanations, profile coverage and separate finding/affected-cue counts. Filter
 by rule or severity; results page 100 findings at a time. **Next cue / Previous
 cue** (F4 / Shift+F4) visit distinct affected cues in document order, including
 related cues in overlap/gap pairs, and wrap at the ends. Navigation selects the
-cue and seeks only when media is loaded. Pending cue fields commit before selection. A rejected edit keeps the draft,
+cue and frames its interval. With stopped video it previews the cue start. A running selection follows the usual range-update rule. Pending cue fields commit before selection. A rejected edit keeps the draft,
 selection and inline rejection reason. The selected cue’s findings are highlighted.
 Click the finding’s explanation, measurement or row background to follow its cue.
 Related cue and language actions have their own buttons.

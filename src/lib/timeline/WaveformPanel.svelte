@@ -138,9 +138,9 @@
     gestures.cancelHeld();
     timeline.clearRange();
   }
-  function placePoint(seconds: number) {
+  function placePoint(editSeconds: number, clickedSeconds: number) {
     gestures.cancelHeld();
-    void media.placePoint(seconds).catch((error) => {
+    void media.placePoint(editSeconds, clickedSeconds).catch((error) => {
       if (!workspace.disposed) workspace.error = String(error);
     });
   }
