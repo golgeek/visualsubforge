@@ -116,6 +116,9 @@ pub struct Project {
     /// Runtime-only input to the store's protection of previously offline edits.
     #[serde(skip)]
     marker_session: Option<u64>,
+    /// Preserve the attached project’s published corrections on a confirmed partial save.
+    #[serde(skip)]
+    retain_saved_markers: bool,
 }
 impl Project {
     // Layout is the only v3 feature. Ordinary view saves (including quit) must
@@ -832,6 +835,7 @@ fn with_workspace<T>(
         manual_markers,
         checkpoint,
         identity_changed,
+        retain_saved_markers,
     } = match markers::capture_for_save(
         &scene_owner,
         &app.state::<crate::media::Media>(),
@@ -863,6 +867,7 @@ fn with_workspace<T>(
         scenes,
         manual_markers,
         marker_session: media.as_ref().map(|_| request.session),
+        retain_saved_markers,
     };
 
     // Keep media selection -> document -> project locked through publication,
@@ -1039,6 +1044,7 @@ pub(crate) mod tests {
             scenes: None,
             manual_markers: None,
             marker_session: None,
+            retain_saved_markers: false,
         }
     }
     #[test]

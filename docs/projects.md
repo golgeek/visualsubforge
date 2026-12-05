@@ -36,7 +36,7 @@ workspace immediately. Save Project writes the new reference to disk.
 An attached project keeps its last saved video path, identity, playback position and scene cuts while the video is offline. This applies when you choose **Open Without Media** and when the decoder cannot reopen the project's video. You can save the project with the video offline. Its saved cuts become available again only when the matching media is restored. Saving with media loaded records the current video, position and cuts. While a seek is pending, the project stores the requested playhead position. Once the seek settles, it stores the displayed position. To use a different video, confirm a relink or open it outside the project. Quitting immediately after **Open Without Media** leaves the project file untouched.
 
 
-If video content changes in place, Save Project can save the other project changes after you confirm omitting the scene corrections. The corrections remain unsaved in the open workspace.
+If video content changes in place, **Save without scene changes** saves other project work and keeps the last saved additions and suppressions bound to the original video. New marker edits remain unsaved in the workspace. Reopen with the original video to restore the saved corrections. On Quit, **Quit without updating the project** leaves the file untouched.
 
 **Manual scene changes** are saved with the project. Additions and removals use
 the selected video track and retain their times across visual scans. Audio-only

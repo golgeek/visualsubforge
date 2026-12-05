@@ -324,7 +324,9 @@ impl Scenes {
         stream: MarkerTrack,
     ) -> Result<(MarkerSets, Option<String>)> {
         let job = self.job.lock().map_err(|_| "Scene state unavailable")?;
-        if job.markers.matches(session, stream) {
+        if job.markers.matches(session, stream)
+            && !(job.markers.sets.is_empty() && job.markers.saved.is_empty())
+        {
             Ok((job.markers.sets.clone(), job.markers.digest.clone()))
         } else {
             Ok((MarkerSets::default(), None))

@@ -81,6 +81,7 @@ pub(super) fn inspect(
             scenes: None,
             manual_markers: None,
             marker_session: None,
+            retain_saved_markers: false,
         }),
         _ => None,
     };

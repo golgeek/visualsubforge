@@ -645,7 +645,7 @@ export class ProjectWorkflow {
     this.check(operation, session);
     if (request.omitMarkersFor && markers?.dirty !== false) {
       this.workspace.notify(
-        'Project saved without scene changes. The current scene changes remain unsaved.',
+        'Other project changes saved. Your marker edits remain unsaved.',
       );
       return false; // Keep the workspace open after a partial save.
     }

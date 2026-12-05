@@ -51,8 +51,9 @@
   {#if prompt.omitMarkers}
     <h2>Video content changed</h2>
     <p>
-      Save the rest of {prompt.project} without its manual scene changes? These additions
-      and suppressions will remain unsaved in this workspace.
+      Save the other changes to {prompt.project}? Previously saved scene changes
+      stay in the project for the original video. New marker edits remain
+      unsaved in this workspace.
     </p>
     {#if prompt.action === 'quit'}
       <p>You can quit and leave the project file as it was last saved.</p>

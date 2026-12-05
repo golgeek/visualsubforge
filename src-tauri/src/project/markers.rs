@@ -79,6 +79,7 @@ pub(super) struct SaveCapture {
     pub(super) manual_markers: Option<ManualMarkers>,
     pub(super) checkpoint: Option<(MarkerTrack, MarkerSets)>,
     pub(super) identity_changed: bool,
+    pub(super) retain_saved_markers: bool,
 }
 
 pub(super) enum CaptureDecision {
@@ -117,25 +118,26 @@ fn capture_bound_sets(
     hash: impl FnOnce() -> Result<String>,
 ) -> Result<CaptureDecision> {
     let identity_changed = opened != current;
+    // A last-marker removal still changes the published record.
+    if identity_changed
+        && let Some(expected) = digest.as_deref()
+        && hash()? != expected
+    {
+        if confirmed != Some(current) {
+            return Ok(CaptureDecision::MediaChanged(current.clone()));
+        }
+        return Ok(CaptureDecision::Ready(SaveCapture {
+            retain_saved_markers: true,
+            identity_changed,
+            ..Default::default()
+        }));
+    }
     let manual_markers = if sets.is_empty() {
         None
     } else {
-        let sha256 = digest.ok_or("Missing identity for manual scene changes")?;
-        if identity_changed && hash()? != sha256 {
-            if confirmed != Some(current) {
-                return Ok(CaptureDecision::MediaChanged(current.clone()));
-            }
-            // Publication advances only the saved baseline. Live corrections
-            // remain available for the original source and dirty until discarded.
-            return Ok(CaptureDecision::Ready(SaveCapture {
-                manual_markers: None,
-                checkpoint: Some((stream, MarkerSets::default())),
-                identity_changed,
-            }));
-        }
         Some(ManualMarkers {
             video_stream: stream,
-            sha256,
+            sha256: digest.ok_or("Missing identity for manual scene changes")?,
             sets: sets.clone(),
         })
     };
@@ -143,6 +145,7 @@ fn capture_bound_sets(
         manual_markers,
         checkpoint: Some((stream, sets)),
         identity_changed,
+        retain_saved_markers: false,
     }))
 }
 
@@ -218,7 +221,99 @@ mod tests {
             panic!("confirmed omission")
         };
         assert!(capture.manual_markers.is_none());
-        assert!(capture.checkpoint.unwrap().1.is_empty());
+        assert!(capture.retain_saved_markers);
+        assert!(capture.checkpoint.is_none());
+    }
+
+    #[test]
+    fn marker_partial_save_retains_published_record_and_live_edit_baseline() {
+        use crate::scenes::{MarkerDelta, Scenes};
+        let dir = tempfile::tempdir().unwrap();
+        let mut project = super::super::tests::fixture(dir.path());
+        let source = dir.path().join("clip.mkv");
+        let path = dir.path().join("saved.vsfproject");
+        let original = fs::read(&source).unwrap();
+        let saved = correction(&project, &source);
+        let session = 3;
+        let scenes = Scenes::default();
+        scenes
+            .restore_marker_sets(
+                session,
+                saved.video_stream,
+                saved.sets.clone(),
+                Some(saved.sha256.clone()),
+                || Ok(()),
+            )
+            .unwrap();
+        project.manual_markers = Some(saved.clone());
+        project.marker_session = Some(session);
+        project.version = project.version_for_save();
+        let projects = Projects::default();
+        let token = projects.save(&path, None, &project).unwrap().token;
+        let record = || {
+            let json: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            serde_json::to_vec(&json["manualMarkers"]).unwrap()
+        };
+        let before = record();
+        let edit = MarkerDelta::Unbind(saved.sets.added[0]);
+        scenes
+            .with_marker_replay(session, |apply| apply(edit, true))
+            .unwrap();
+        fs::write(&source, b"replacement").unwrap();
+        let current = identify(&source).unwrap();
+        let (sets, digest) = scenes.marker_sets(session, saved.video_stream).unwrap();
+        let CaptureDecision::Ready(capture) = capture_bound_sets(
+            saved.video_stream,
+            sets,
+            digest,
+            project.media_identity.as_ref().unwrap(),
+            &current,
+            Some(&current),
+            || marker_media_digest(&source, &current),
+        )
+        .unwrap() else {
+            panic!("confirmed partial save")
+        };
+        project.retain_saved_markers = capture.retain_saved_markers;
+        project.manual_markers = capture.manual_markers;
+        project.media_identity = Some(current.clone());
+        project.position_seconds = 5.0;
+        project.version = project.version_for_save();
+        publish_with_checkpoint(
+            &scenes,
+            session,
+            capture.checkpoint,
+            || projects.save(&path, Some(token), &project),
+            |_| true,
+        )
+        .unwrap();
+        assert_eq!(record(), before);
+        assert!(scenes.check_marker_replacement(session, None).is_err());
+        scenes
+            .with_marker_replay(session, |apply| apply(edit, false))
+            .unwrap();
+        scenes.check_marker_replacement(session, None).unwrap();
+
+        assert_eq!(projects.open(&path).unwrap().token, 0);
+        let confirmed = projects
+            .open_review_with(
+                &path,
+                &Default::default(),
+                &Default::default(),
+                Some(&MediaChoice::Confirm {
+                    path: source.to_string_lossy().into_owned(),
+                    identity: current,
+                }),
+            )
+            .unwrap();
+        assert!(projects.staged_markers(confirmed.token).unwrap().is_none());
+        fs::write(&source, original).unwrap();
+        let restored = projects.open(&path).unwrap();
+        assert_eq!(super::super::read(&path).unwrap().position_seconds, 5.0);
+        let staged = projects.staged_markers(restored.token).unwrap().unwrap();
+        assert_eq!(staged.sha256, saved.sha256);
+        assert_eq!(staged.sets, saved.sets);
     }
 
     fn correction(project: &Project, path: &Path) -> ManualMarkers {

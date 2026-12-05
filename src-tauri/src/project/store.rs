@@ -372,6 +372,12 @@ impl Projects {
         if let Some((old_base, media)) = offline {
             let base = path.parent().ok_or("Project path has no parent")?;
             media.apply(persisted.to_mut(), old_base, base);
+        } else if project.retain_saved_markers
+            && let Some(saved) = active.and_then(|a| a.saved_media.as_ref())
+        {
+            let project = persisted.to_mut();
+            project.manual_markers = saved.manual_markers.clone();
+            project.version = project.version_for_save();
         }
         let bytes = serialize_for_save(&path, &persisted, offline.is_some())?;
         let _lease = crate::save_lease::acquire(&path)?;
