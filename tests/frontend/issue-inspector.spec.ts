@@ -40,6 +40,26 @@ test('Issues inspects cut evidence, applies a prepared cue fix, follows the next
   await expect(panel.getByRole('status')).toHaveText('3 findings');
 });
 
+test('editor Fix N keeps the current cue and text focus after the Issues recheck', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?inspector&noMedia');
+  const panel = page.getByLabel('Subtitle issues', { exact: true });
+  await expect(panel.getByRole('status')).toHaveText('3 findings');
+  await panel
+    .getByRole('button', { name: 'Cue 9 · Start near shot change' })
+    .click();
+  const editor = page.getByLabel('Subtitle text', { exact: true });
+  await editor.click();
+  await page
+    .locator('.issue-strip')
+    .getByRole('button', { name: /^Fix \d/ })
+    .click();
+  await expect(panel.getByRole('status')).toHaveText('2 findings');
+  await expect(editor).toHaveValue('Cue 9');
+  await expect(editor).toBeFocused();
+});
+
 test('Back restores the filtered page, exact finding, inspected cue and scroll position', async ({
   page,
 }) => {

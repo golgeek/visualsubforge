@@ -653,11 +653,13 @@
       : [],
   );
 
-  function fixCurrentCue() {
+  function fixCurrentCue(source: 'editor' | 'issues') {
+    if (source === 'editor') textEditor?.focus();
     void workspace.task(async () => {
       if (await cueFixes.accept()) {
         workspace.notice = 'Safe cue fixes applied';
         if (
+          source === 'issues' &&
           view.problemsOpen &&
           view.reviewTab === 'issues' &&
           !view.reviewingFixes
@@ -1389,7 +1391,7 @@
                   onfixtiming={() => void dialogs.openTimingReview('all')}
                   fixes={cueFixes}
                   blockFix={subtitles.dirty}
-                  onfixcue={fixCurrentCue}
+                  onfixcue={() => fixCurrentCue('issues')}
                   onreviewcue={(rule, id) => {
                     if (id === subtitles.selected) reviewCueIssue(rule);
                   }}
@@ -1465,7 +1467,7 @@
           suspendCueFollowing: navigation.suspendFollowing,
           showCueIssues: () => void workspaceModal.open('cueIssues'),
           reviewIssue: reviewCueIssue,
-          fixCurrentCue,
+          fixCurrentCue: () => fixCurrentCue('editor'),
           openAuthoring: (kind: AuthoringModal) => dialogs.openAuthoring(kind),
           formatText: (style) =>
             formatCueText(
