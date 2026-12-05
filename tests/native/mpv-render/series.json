@@ -5,6 +5,11 @@
       "file": "0002-guard-vulkan-metal-layer.patch",
       "sha256": "0506f20173d8cc1e594b53b18acb9bb8408fa574c48e480df9acc9b5c2627a44",
       "description": "Guard the Vulkan-only MetalLayer reference in the shared Cocoa view."
+    },
+    {
+      "file": "0003-containing-frame-preview.patch",
+      "sha256": "c3e6f6f74c4dd2d13574ece4f1abb1048bf3a039facf9b42102df406f55b61f3",
+      "description": "Select the decoded frame containing a paused editor click and expose a settled video-output frame timestamp."
     }
   ],
   "integrated_upstream": [

@@ -204,7 +204,7 @@ async function run() {
       browser()!.querySelector('input') === document.activeElement,
       'Palette focuses search',
     );
-    await search('Play / Pause');
+    await search('Pause / Resume');
     const play = browser()!.querySelector<HTMLButtonElement>(
       '[data-action="play"]',
     )!;

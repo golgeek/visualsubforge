@@ -39,3 +39,26 @@ test('Reconciliation preserves surviving identities without selecting new unrela
   assert.equal(next.anchor, 99);
   assert.deepEqual([...selectCues(order, next, null, 'replace').ids], []);
 });
+
+test('playback focus, gaps and revision refresh preserve a disjoint batch', () => {
+  const initial = selectCues(
+    order,
+    selectCues(order, empty, 8, 'replace'),
+    7,
+    'toggle',
+  );
+  const focused = selectCues(order, initial, 3, 'focus');
+  assert.equal(focused.primary, 3);
+  assert.deepEqual([...focused.ids], [8, 7]);
+  const refreshed = reconcileSelection(order, focused, 3);
+  assert.deepEqual([...refreshed.ids], [8, 7]);
+  const removed = reconcileSelection(
+    order.filter((c) => c.id !== 3),
+    refreshed,
+    12,
+  );
+  assert.deepEqual([...removed.ids], [8, 7]);
+  const gap = selectCues(order, refreshed, null, 'focus');
+  assert.equal(gap.primary, null);
+  assert.deepEqual([...gap.ids], [8, 7]);
+});

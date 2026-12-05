@@ -9,58 +9,50 @@ const input = {
   offsetX: 250,
 };
 
-test('Horizontal and shift-wheel pans preserve zoom and clamp to media bounds', () => {
+test('A notch pans 1/16 of the view, with proportional pixel deltas', () => {
+  for (const event of [
+    { deltaY: 100 },
+    { deltaY: 3, deltaMode: 1 },
+    { deltaX: 1, deltaMode: 2 },
+  ])
+    assert.deepEqual(wheelViewport(10, 16, 100, 1000, { ...input, ...event }), {
+      start: 11,
+      span: 16,
+    });
   assert.deepEqual(
-    wheelViewport(10, 20, 100, 1000, { ...input, deltaX: 100, deltaY: 5 }),
-    { start: 12, span: 20 },
+    wheelViewport(10, 16, 100, 1000, { ...input, deltaY: -12.5 }),
+    { start: 9.875, span: 16 },
   );
   assert.deepEqual(
-    wheelViewport(10, 20, 100, 1000, {
-      ...input,
-      deltaY: -100,
-      shiftKey: true,
-    }),
-    { start: 8, span: 20 },
-  );
-  assert.deepEqual(
-    wheelViewport(0, 20, 100, 1000, { ...input, deltaX: -100 }),
-    { start: 0, span: 20 },
-  );
-  assert.deepEqual(
-    wheelViewport(79, 20, 100, 1000, { ...input, deltaX: 100 }),
-    { start: 80, span: 20 },
-  );
-});
-
-test('Vertical wheel zooms around the pointer, and opposite deltas restore the view', () => {
-  const zoomed = wheelViewport(10, 20, 100, 1000, { ...input, deltaY: -100 })!;
-  assert.ok(zoomed.span < 20);
-  assert.ok(Math.abs(zoomed.start + zoomed.span * 0.25 - 15) < 1e-10);
-  const restored = wheelViewport(zoomed.start, zoomed.span, 100, 1000, {
-    ...input,
-    deltaY: 100,
-  })!;
-  assert.ok(Math.abs(restored.start - 10) < 1e-10);
-  assert.ok(Math.abs(restored.span - 20) < 1e-10);
-  assert.deepEqual(
-    wheelViewport(0, 100, 100, 1000, { ...input, deltaY: 1000 }),
-    { start: 0, span: 100 },
+    wheelViewport(0, 16, 100, 1000, { ...input, deltaX: -100 }),
+    { start: 0, span: 16 },
   );
   assert.equal(
-    wheelViewport(1, 0.1, 100, 1000, { ...input, deltaY: -1000 })!.span,
-    0.1,
+    wheelViewport(10, 16, 100, 1000, { ...input, deltaY: 100, shiftKey: true }),
+    null,
   );
 });
 
-test('Wheel units are normalized; absent media and invalid/empty events are ignored', () => {
-  assert.deepEqual(
-    wheelViewport(10, 20, 100, 1000, { ...input, deltaX: 1, deltaMode: 1 }),
-    { start: 10.32, span: 20 },
-  );
-  assert.deepEqual(
-    wheelViewport(10, 20, 100, 1000, { ...input, deltaX: 1, deltaMode: 2 }),
-    { start: 30, span: 20 },
-  );
+test('Ctrl and Cmd zooms keep the pointer anchor', () => {
+  for (const modifier of ['ctrlKey', 'metaKey']) {
+    const next = wheelViewport(10, 20, 100, 1000, {
+      ...input,
+      deltaY: -100,
+      [modifier]: true,
+    });
+    assert.deepEqual(next, { start: 11, span: 16 });
+    assert.deepEqual(
+      wheelViewport(next!.start, next!.span, 100, 1000, {
+        ...input,
+        deltaY: 100,
+        [modifier]: true,
+      }),
+      { start: 10, span: 20 },
+    );
+  }
+});
+
+test('Invalid and empty wheel events are ignored', () => {
   assert.equal(wheelViewport(0, 20, 0, 1000, { ...input, deltaY: 100 }), null);
   assert.equal(wheelViewport(0, 20, 100, 0, { ...input, deltaY: 100 }), null);
   assert.equal(
@@ -70,15 +62,15 @@ test('Wheel units are normalized; absent media and invalid/empty events are igno
   assert.equal(wheelViewport(0, 20, 100, 1000, input), null);
 });
 
-test('Playback follow advances before the old edge, keeps lookahead, and handles wraps/EOF', async () => {
-  const { playbackViewportStart } = await import('./waveform-navigation.ts');
-  assert.equal(playbackViewportStart(5, 20, 100), 0);
-  assert.equal(playbackViewportStart(10, 20, 100), 2);
-  assert.ok(Math.abs(playbackViewportStart(10.1, 20, 100) - 2.1) < 1e-10);
-  assert.equal(playbackViewportStart(20, 20, 100), 12);
-  assert.equal(playbackViewportStart(99, 20, 100), 80);
-  assert.equal(playbackViewportStart(2, 20, 100), 0);
-  assert.equal(playbackViewportStart(2, 5, 5), 0);
+test('Follow pages only at viewport exit and clamps at wrap and EOF', async () => {
+  const { playbackViewportStart: page } =
+    await import('./waveform-navigation.ts');
+  assert.equal(page(0, 19.999, 20, 100), 0);
+  assert.equal(page(0, 20, 20, 100), 17.5);
+  assert.equal(page(17.5, 17.5, 20, 100), 17.5);
+  assert.equal(page(17.5, 17, 20, 100), 14.5);
+  assert.equal(page(80, 100, 20, 100), 80);
+  assert.equal(page(80, 2, 20, 100), 0);
 });
 
 test('Peak requests remain stable during scroll and cover lookahead at viewport density', async () => {

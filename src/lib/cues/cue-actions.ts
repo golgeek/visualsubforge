@@ -28,7 +28,7 @@ interface Owners {
   workspace: Workspace;
   subtitles: DocumentSession;
   gestures: TimingGesture;
-  timeline: Pick<TimelineView, 'selectRange'>;
+  timeline: Pick<TimelineView, 'selectRange' | 'boundCueId' | 'clearRange'>;
   splitMidpoint: CueEditing['splitMidpoint'];
   operationContext: Parameters<typeof planCueOperation>[1];
   suspendFollowing: () => void;
@@ -136,9 +136,17 @@ export async function runCueAction(
           await subtitles.command({ kind: action });
           // History is authoritative in Rust. Rebuild the visible selection from
           // the returned snapshot, never from the gesture's former preview.
-          const cue = subtitles.cue;
-          if (cue)
-            owners.timeline.selectRange([cue.startMs / 1000, cue.endMs / 1000]);
+          if (owners.timeline.boundCueId !== null) {
+            const cue = subtitles.snapshot.cues.find(
+              (c) => c.id === owners.timeline.boundCueId,
+            );
+            if (cue)
+              owners.timeline.selectRange(
+                [cue.startMs / 1000, cue.endMs / 1000],
+                cue.id,
+              );
+            else owners.timeline.clearRange();
+          }
           await revealSelection();
         }
         break;

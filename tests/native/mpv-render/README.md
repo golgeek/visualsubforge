@@ -1,4 +1,4 @@
-# Upstream mpv rendering corrections
+# mpv rendering corrections and frame preview
 
 [series.json](series.json) pins upstream `master` commit
 `c1529642089bfebfc928a1c1664638a7a5d219ba`, which already contains the
@@ -17,10 +17,30 @@ The Vulkan branch is unchanged; OpenGL views retain the existing opaque fallback
 Mac preview packages select ANGLE/OpenGL, so this configuration must build.
 Recheck whether upstream contains the guard when updating the pinned revision.
 
+The local `0003-containing-frame-preview.patch` adds a paused absolute
+`seek ... absolute+containing`. It keeps the preceding decoded frame when the
+target lies between presentation timestamps. At a boundary it selects that
+frame. `video-frame-info/vsf-pts` reads the current video-output image and is
+unavailable during seek, step, or presentation handover. This is the player's
+VO timestamp. Physical display latency requires a separate measurement. A
+system libmpv without `vsf-frame-preview-version` can perform a normal exact
+seek; its displayed-frame timestamp is unavailable. The app retains the edit
+cursor in either case.
+
+With a newly built mpv executable and the generated VFR fixture, this POSIX
+check compares the null VO's PTS against FFmpeg's decoded frame timestamps:
+
+```sh
+python3 tests/native/mpv-frame-preview.py --mpv /path/to/mpv /path/to/vfr-offset.mkv
+```
+
+The desktop's existing GPU smoke also accepts `VSF_WAVEFORM_SMOKE=1` with the
+patched player and VFR fixture to exercise worker commands on its native surface.
+
 The preparation script verifies that this correction is in the pinned base. Its default
 also applies the nine experimental audio patches and the separate
 [CoreAudio cleanup series](../mpv-coreaudio-cleanup/README.md); `--render-only`
-omits both audio-related series and applies only the rendering/build correction:
+omits both audio-related series and applies the rendering and frame-preview corrections:
 
 ```sh
 python3 scripts/prepare-mpv-clock.py --source /tmp/mpv-upstream --output /tmp/vsf-mpv-render --render-only

@@ -47,15 +47,15 @@ test('waveform cursor split targets the clicked cue, selects the new half and un
   await expect(page.getByLabel('Subtitle text', { exact: true })).toHaveValue(
     'Three issues',
   );
-  // The old frame is not a cue target for a keyboard-opened menu.
+  // Undo and row focus preserve the edit cursor even with a stale native clock.
   await canvas.focus();
   await canvas.dispatchEvent('contextmenu');
   await page.clock.runFor(32);
   await expect(page.getByRole('menu')).toBeVisible();
-  await expect(split).toHaveCount(0);
+  await expect(split).toBeEnabled();
   await expect(
     page.getByRole('menuitem', { name: 'Paste Cues at Cursor' }),
-  ).toBeDisabled();
+  ).toBeEnabled();
 });
 
 test('table context menu keeps a selected run and retargets outside it', async ({

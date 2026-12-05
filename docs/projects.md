@@ -5,6 +5,8 @@ with workspace settings. The extension is case-insensitive. Saving an attached p
 project and its files together when moving a folder between machines. References
 inside the project folder use relative paths with forward slashes.
 
+Saving records the edit cursor in the existing position field, including during playback. Opening restores that position with the player paused. Waveform and list follow settings and the saved viewport are restored independently.
+
 When you open different subtitles, recover or extract a copy, start a review or
 choose a revised file for comparison, the dialog shows the project's saved
 subtitle reference. **Use in project** keeps the project attached. **Open without

@@ -124,6 +124,9 @@ export function unavailable(id: ActionId, state: ActionContext): string | null {
         ? null
         : 'Open subtitles or media';
     case 'closeMedia':
+    case 'playRange':
+    case 'restartPlayback':
+    case 'stopPlayback':
     case 'play':
     case 'replay':
     case 'previousFrame':
@@ -137,12 +140,15 @@ export function unavailable(id: ActionId, state: ActionContext): string | null {
     case 'seekBackFar':
     case 'seekForwardFar':
       return state.media ? null : 'Open media first';
-    case 'playRange':
+    case 'playSelectionStart':
+    case 'playSelectionEnd':
       return !state.media
         ? 'Open media first'
         : state.range
           ? null
           : 'Select a time range';
+    case 'playPreviousCue':
+    case 'playNextCue':
     case 'resync':
       return !state.media
         ? 'Open media first'

@@ -42,6 +42,14 @@
         ? 'queued timeline (experimental)'
         : 'legacy'}
     </p>
+    {#if status.loaded}
+      <p>
+        Edit cursor {media.editCursorSeconds.toFixed(3)} s · Transport {status.runState}
+        · Paused frame PTS {media.displayedFrameSeconds === null
+          ? 'unavailable'
+          : `${media.displayedFrameSeconds.toFixed(6)} s`}
+      </p>
+    {/if}
     <p>
       Waveform stream {timeline.wave?.audioStreamIndex ?? '—'} · container origin
       {timeline.wave?.containerOriginSeconds ?? '—'} s

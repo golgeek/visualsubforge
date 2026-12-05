@@ -43,6 +43,25 @@ pub enum Action {
         #[specta(type = crate::ipc_number::finite::FiniteF64)]
         seconds: f64,
     },
+    PreviewPoint {
+        #[specta(type = crate::ipc_number::finite::FiniteF64)]
+        seconds: f64,
+    },
+    StartRun {
+        #[specta(type = crate::ipc_number::finite::FiniteF64)]
+        start: f64,
+        #[specta(type = Option<crate::ipc_number::finite::FiniteF64>)]
+        end: Option<f64>,
+        looping: bool,
+        audition: Audition,
+    },
+    RetargetRun {
+        #[specta(type = crate::ipc_number::finite::FiniteF64)]
+        start: f64,
+        #[specta(type = crate::ipc_number::finite::FiniteF64)]
+        end: f64,
+    },
+    StopRun,
     Step {
         backwards: bool,
     },
@@ -84,6 +103,24 @@ pub enum OpenFailure {
     Superseded,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum Audition {
+    Whole,
+    Start,
+    End,
+}
+
+#[cfg_attr(not(feature = "media-prototype"), allow(dead_code))]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum RunState {
+    #[default]
+    Idle,
+    Running,
+    Paused,
+}
+
 #[derive(Clone, Default, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
@@ -94,6 +131,9 @@ pub struct Status {
     pub loaded: bool,
     pub paused: bool,
     pub loop_active: bool,
+    pub run_state: RunState,
+    /// Current libmpv video-output frame, unavailable until a paused seek settles.
+    pub displayed_frame_seconds: Option<f64>,
     pub seeking: bool,
     pub queued_audio_clock: bool,
     pub position_seconds: Option<f64>,
@@ -175,6 +215,7 @@ fn audio_tracks(player: &mut media_player::Player) -> Vec<AudioTrack> {
 fn validate(action: &Action) -> Result<(), String> {
     match action {
         Action::Seek { seconds }
+        | Action::PreviewPoint { seconds }
         | Action::ClearPlaySelection {
             seek: Some(seconds),
         } if !seconds.is_finite() || *seconds < 0.0 => {
@@ -189,6 +230,23 @@ fn validate(action: &Action) -> Result<(), String> {
             if !start.is_finite() || !end.is_finite() || *start < 0.0 || end <= start =>
         {
             Err("Playback selection requires 0 ≤ start < end".into())
+        }
+        Action::StartRun {
+            start,
+            end,
+            audition,
+            ..
+        } if !start.is_finite()
+            || *start < 0.0
+            || end.is_some_and(|e| !e.is_finite() || e <= *start)
+            || end.is_none() && *audition != Audition::Whole =>
+        {
+            Err("Playback requires a valid interval; endpoint auditions require a selection".into())
+        }
+        Action::RetargetRun { start, end }
+            if !start.is_finite() || !end.is_finite() || *start < 0.0 || end <= start =>
+        {
+            Err("Invalid playback range".into())
         }
         Action::Track { id: 0 } => Err("Audio track IDs start at 1".into()),
         _ => Ok(()),
@@ -613,6 +671,12 @@ impl Media {
                         {
                             return Err("Superseded media session".into());
                         }
+                        if active_session
+                            && !matches!(request.action, Action::Open { .. } | Action::Close)
+                            && let Some(active) = &mut player
+                        {
+                            selection.finish_if_drained(active)?;
+                        }
                         match &request.action {
                             Action::Occlude { occluded } => surface.occlude(*occluded)?,
                             Action::Open { path, hardware } => {
@@ -727,20 +791,32 @@ impl Media {
                                 match action {
                                     Action::Pause { paused } => selection.pause(active, *paused)?,
                                     Action::Seek { seconds } => selection.seek(active, *seconds)?,
+                                    Action::StartRun {
+                                        start,
+                                        end,
+                                        looping,
+                                        audition,
+                                    } => selection
+                                        .start(active, *start, *end, *looping, *audition)?,
+                                    Action::RetargetRun { start, end } => selection.retarget(
+                                        active,
+                                        *start,
+                                        *end,
+                                        status.queued_audio_clock,
+                                    )?,
+                                    Action::StopRun => selection.stop(active)?,
+                                    Action::PreviewPoint { seconds } => {
+                                        selection.preview(active, *seconds)?
+                                    }
                                     Action::PlaySelection { start, end } => selection.play(
                                         active,
-                                        request.session,
                                         *start,
                                         *end,
                                         status.queued_audio_clock,
                                     )?,
-                                    Action::SeekToCue { start, end } => selection.seek_to_cue(
-                                        active,
-                                        request.session,
-                                        *start,
-                                        *end,
-                                        status.queued_audio_clock,
-                                    )?,
+                                    Action::SeekToCue { start, end } => {
+                                        selection.seek_to_cue(active, *start, *end)?
+                                    }
                                     Action::ClearPlaySelection { seek } => {
                                         selection.clear_selection(active, *seek)?
                                     }
@@ -779,6 +855,7 @@ impl Media {
                                             active,
                                             status.queued_audio_clock,
                                         )?;
+                                        selection.cleared_loop();
                                     }
                                     _ => unreachable!(),
                                 }
@@ -820,6 +897,20 @@ impl Media {
                                 && active.number(c"ab-loop-b").is_some();
                             status.paused = active.paused();
                             status.seeking = active.seeking();
+                            status.run_state = selection.state(active);
+                            status.displayed_frame_seconds = if status.video_stream.is_some()
+                                && status.paused
+                                && !status.seeking
+                                && !matches!(
+                                    request.action,
+                                    Action::PreviewPoint { .. }
+                                        | Action::Step { .. }
+                                        | Action::Seek { .. }
+                                ) {
+                                active.number(c"video-frame-info/vsf-pts")
+                            } else {
+                                None
+                            };
                             status.rendered_frames = active.frames().saturating_sub(frame_origin);
                             status.video_output_configured = active.flag(c"vo-configured");
                             status.hardware_decoder = active.text(c"hwdec-current");
@@ -1095,6 +1186,33 @@ mod tests {
             );
             assert!(media.with_current(new.session, |_| Ok(())).is_ok());
         });
+    }
+
+    #[test]
+    fn run_commands_validate_selection_and_cursor_modes_before_worker_admission() {
+        let start = |end, audition| Action::StartRun {
+            start: 1.0,
+            end,
+            looping: false,
+            audition,
+        };
+        assert!(validate(&start(None, Audition::Whole)).is_ok());
+        assert!(validate(&start(None, Audition::End)).is_err());
+        assert!(validate(&start(Some(1.01), Audition::Start)).is_ok());
+        assert!(validate(&start(Some(1.0), Audition::Whole)).is_err());
+        assert!(
+            validate(&Action::RetargetRun {
+                start: 0.,
+                end: f64::NAN
+            })
+            .is_err()
+        );
+        assert!(
+            validate(&Action::PreviewPoint {
+                seconds: f64::INFINITY
+            })
+            .is_err()
+        );
     }
 
     #[test]

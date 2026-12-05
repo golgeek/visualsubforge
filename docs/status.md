@@ -21,8 +21,7 @@ boundary, or choose **Split at Cursor** where you right-clicked the waveform.
 See [cue editing](cue-editor.md).
 
 Manual list scrolling pauses following; row clicks retain it and Jump resumes.
-Waveform zoom retains following, panning suspends it temporarily, and cue selection
-centers the range with optional zoom. Unselected cue edges share timing gestures.
+Waveform follow pages on viewport exit and waits during pointer gestures. A single waveform click places the edit cursor. Double-clicking a waveform cue marks its interval, and double-clicking a row also frames it. List following preserves disjoint batches and focused drafts.
 During playback the waveform reuses its cue layer and redraws the playhead at
 most once per animation frame. The scene scan uses separate worker limits to
 publish provisional cuts and leave CPU time for playback during full decoding.
@@ -37,8 +36,7 @@ source-line counts, meters and combined safe fixes remain bounded projections.
 The interaction defaults still require owner trial. Nominal frame nudges do not
 establish variable-rate frame-boundary accuracy.
 
-The transport bar has Play/Pause and a Loop range toggle. Frame stepping is in
-the Playback menu. On macOS, ⌘⌥↑/↓ jumps to the previous or next cue from cue
+The transport bar provides Play, Pause/Resume, Stop and Loop. The Playback menu includes frame stepping and first/last 500 ms auditions. On macOS, ⌘⌥↑/↓ jumps to the previous or next cue from cue
 text. ⌥↑/↓ retains paragraph navigation in text fields and jumps cues from the
 list or waveform. **Single-key editing** is an opt-in preset. See
 [Settings and shortcuts](settings-shortcuts.md#shortcut-presets).
@@ -60,7 +58,7 @@ complete plans remain in Rust.
 
 | Area | Implemented scope | Remaining limits |
 | --- | --- | --- |
-| Desktop cue clipboard | [Whole-cue copy and paste](cue-editor.md#copy-and-paste-whole-cues) supports copying selected SRT or ASS/SSA dialogue as SRT, chronological paste from SRT or ASS/SSA text into SRT, and group placement at a cursor. | Cursor placement requires paused media. macOS, Windows and Linux. Linux requires Wayland data-control or an accessible X11/XWayland clipboard. |
+| Desktop cue clipboard | [Whole-cue copy and paste](cue-editor.md#copy-and-paste-whole-cues) supports copying selected SRT or ASS/SSA dialogue as SRT, chronological paste from SRT or ASS/SSA text into SRT, and group placement at a cursor. | Keyboard placement uses the edit cursor and pointer menus retain the clicked millisecond. macOS, Windows and Linux. Linux requires Wayland data-control or an accessible X11/XWayland clipboard. |
 | SRT combine | [Headless combine](cue-editor.md#combine-srt-files-in-the-cli) merges named SRT files or a blank-line-separated stdin stream into a new chronological SRT. | Keeps absolute times and exact ties in input order. |
 | Subtitle formats | UTF-8 SRT, [ASS/SSA](ass-ssa-documents.md) and [WebVTT](webvtt.md), cue/history operations and same-format source preservation. [Tag policy](subtitle-tags.md) covers fansub SRT. | ASS/SSA uses 10 ms ticks; SRT/WebVTT use milliseconds. WebVTT CSS/region/ruby/font preview limits remain; no WebVTT conversion or settings-authoring UI. Native preview has a separate 4 MiB cap. |
 | Styles, fonts and conversion | Reviewed [ASS/SSA style/font authoring](style-authoring.md), [font diagnostics](preview-fonts.md) and all six [SRT/ASS/SSA conversion directions](format-conversion.md). | Unsupported attachments stay read-only; unsafe references/effects are refused. Conversion publishes a separate file after loss review. Font rendering depends on the runtime. |

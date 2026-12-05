@@ -110,7 +110,7 @@ before editing the document. After exit, clipboard contents survive only if
 another owner, such as a clipboard manager, takes over. Exit closes the request channel
 and joins the worker outside both the clipboard and document locks.
 
-The frontend routes list and waveform shortcuts, native Edit role events, context menus and registry actions to CueClipboard. It captures the selected IDs, then flushes the editor through DocumentSession.apply. Only a successful settlement can authorize clipboard IPC. It captures the document revision, generation, media session and cursor, then rechecks them before dispatch. A pointer-opened waveform menu retains its click-time anchor even during an unsettled seek. A keyboard-opened menu passes a null anchor and uses the paused, settled playhead at invocation. DocumentSession adopts the accepted paste snapshot and inserted IDs together through its existing pending-operation guard. An unknown outcome triggers a status read. The frontend never replays the paste.
+The frontend routes list and waveform shortcuts, native Edit role events, context menus and registry actions to CueClipboard. It captures the selected IDs, then flushes the editor through DocumentSession.apply. Only a successful settlement can authorize clipboard IPC. It captures the document revision, generation, media session and cursor, then rechecks them before dispatch. A pointer-opened waveform menu retains its click-time anchor even during an unsettled seek. A keyboard-opened menu captures the independent edit cursor at invocation. DocumentSession adopts the accepted paste snapshot and inserted IDs together through its existing pending-operation guard. An unknown outcome triggers a status read. The frontend never replays the paste.
 
 Linux Edit menu Cut, Copy, Paste and Select All invoke WebKitGTK’s native editing commands through Tauri’s main-thread webview handle. This delivers ordinary editing events on Wayland. These items have no accelerators, so physical shortcuts reach the focused webview directly. macOS and Windows use predefined Edit roles. The focused field owns text editing on all three platforms. A cue-list or waveform copy/paste event triggers the Rust operation.
 
@@ -305,7 +305,7 @@ from confirmed rejection. Error types add no worker, lock or document owner.
 | `TimingGesture` | Held-Space timing, boundary preview/captured version, magnetic targets and range/loop restoration. It exposes activity; Workspace derives the gate and owns messages. |
 | `CueTableView` | Filtered file-indexed rows, fixed-density virtualization, column projection and active cue IDs. App supplies accepted cues/playback reads; CueTable owns its DOM observer and cleanup. |
 | `TimelineView` | Waveform viewport, selection range and live-loop preview updates, visible cues, duration, analysis start/polling and stale-reply rejection. App supplies playback and gesture state. |
-| `MediaSession` | Playback projection, polling and response ordering, plus serialized/coalesced live-loop requests. It tracks paused seek targets and publishes the settled playhead used by cue following and cursor edits. |
+| `MediaSession` | Playback projection, polling and response ordering, plus serialized range updates and idle previews. It owns the edit cursor, samples the settled native playhead and separately exposes a nullable video-frame PTS. |
 | `ProjectWorkflow` | Project attachment projection and ordered open/save/quit continuations. Rust owns the persisted identity. |
 | Feature sessions | Dialog inputs, bounded review projections, request identities and cancellation/disposal. Rust owns proposals and acceptance. |
 | `WorkspaceDecision` | Unsaved-work, project-save-failure, project-reference and legacy-import hide/wait/answer lifetimes. Decisions own typed display payloads; LegacyImportDecision also owns return focus. App supplies media callbacks; Workspace derives confirming; save/exit policy stays in UnsavedChanges and ProjectWorkflow. |
@@ -352,7 +352,7 @@ WorkspaceModal, WorkspaceDecision and CueMenu delegate native-video transitions
 to HideVideo. Modal admission failures are reported and modal close restores focus;
 decision admission failures propagate and decisions settle their answer after close.
 A table context menu commits the pending draft, retargets an outside click, and
-captures cue IDs, document generation, revision and media session. A waveform secondary press (including macOS Control-click) captures the clicked millisecond, cue and range. It seeks through the primary-click viewport mapping and preserves the range. A keyboard menu uses the current playhead for cue and range targeting and carries a null click time. For a group, CueMenu requests availability
+captures cue IDs, document generation, revision and media session. A waveform secondary press (including macOS Control-click) captures the clicked millisecond, cue and range. It places the edit cursor and requests a preview only while idle. A keyboard menu targets the edit cursor. Both capture their anchor before the menu waits for overlays or drafts. For a group, CueMenu requests availability
 after committing the draft and checks that the captured revision still holds
 before presenting the menu. Rust captures one history-free editor and tries all three edits outside the
 store lock, using full document order and the same format and serialization
@@ -392,9 +392,7 @@ epochs and picker guards remain in the dialog. Legacy import and project decisio
 share WorkspaceDecision presentation; publication and save/exit continuations
 remain separate. CueMenu retains its captured context and focus lifetime over the shared HideVideo lifecycle.
 
-CueNavigation applies drafts before explicit selection. Its boolean outcome confirms
-that selection, framing, range, reveal and transport completed for the target.
-Edit Next/Previous Cue shares that path before focusing the text. Comparison
+CueNavigation applies drafts before explicit selection. A list click loads the row. Waveform activation also binds the interval and places the edit cursor. List activation frames that interval using the saved zoom preference. Selection for following can move the clean editor independently of a disjoint batch, with no transport command or DOM focus change. Edit Next/Previous Cue loads the adjacent row and focuses its text. Comparison
 navigation extends the range only on success, and ReviewSession.select then
 records the row for the same review key. Automatic following runs separately. DOM
 access is limited to viewport reads, scrolling and focus callbacks. Its operations use Workspace.task; accepted state and undo remain in Rust. Effect-bearing
@@ -713,8 +711,7 @@ Relative project references use forward slashes.
 A recovery worker captures accepted state, prepares temporary output off-lock,
 and validates the complete record once before writing. Under the document lock it can publish an older accepted revision while edits continue if the document is still dirty and the generation, path, saved-state identity, resync flag and context epochs still match. It retries after 250 ms to capture the newer revision. Clearing a checkpoint requires an exact match. Recovery restores
 accepted content and relevant context, not frontend drafts or undo history.
-Projects separately persist references, effective settings, completed scene data
-and paused position. Project preflight/restoration precedes attachment; failed
+Projects separately persist references, effective settings, completed scene data and the edit cursor in the existing position field. Project preflight/restoration precedes attachment; failed
 restoration cannot adopt the old project's save identity for the new workspace.
 See the [recovery owner](src-tauri/src/document/autosave.rs) and
 [project store](src-tauri/src/project/store.rs).
@@ -726,27 +723,11 @@ ticks; ASS/SSA output uses 10 ms ticks. Format-aware operations validate or roun
 at their documented conversion boundary. Native playback exposes seconds as
 floating-point values; missing clock values remain unavailable rather than
 becoming zero. The media worker reports whether both native loop endpoints are set.
-The transport toggle reads that status independently of the current waveform selection.
-Svelte sends the selected bounds when Play starts. The Rust control worker owns
-the one-shot target, its media session and whether the user paused it. It sets
-mpv’s playback `end` before seeking and unpausing. mpv clips decoded output and
-`keep-open` pauses after drain, independently of status reads and worker wakeups.
-A seek outside the interval releases the target. Unloading a reused player
-resets `end` alongside its loop endpoints. A second click inside the exact selected
-cue range holds a workspace task while an active loop clears. The subsequent
-`clearPlaySelection` command removes the one-shot end and seeks to the clicked
-time. On success, the task drops the range if the original media session,
-document generation and range are still current.
+The native control worker owns the run target, audition bounds and loop mode. Play starts a new run from an interval or the edit cursor. Pause retains the target and Stop releases it. The worker sets mpv’s playback end or A/B loop bounds before unpausing. Natural completion drains through mpv and releases the one-shot target. A range update applies to a selection run, including its 500 ms endpoint auditions. When its current position is outside new bounds it stops a one-shot or seeks a loop to the replacement start. A cleared edit range leaves the run alone.
 
-The worker acknowledges the seek command and samples mpv’s position and `seeking`
-flag. For a paused range-clear seek to a different time, the command reply can
-still report the previous frame. `MediaSession` checks the frame against the
-target. An observed transition from seeking to idle can confirm a repeated frame
-near the target. If polling misses that transition, the shared 400 ms idle
-timeout settles the displayed position. A seeking or positionless status cancels
-the timer, and a new seek replaces the target.
+MediaSession keeps the edit cursor separate from the native clock and coalesces idle previews to the latest pending point. A pointer gesture during a run, including while paused, changes the edit cursor without a transport seek. The worker also checks idle state. The pinned mpv can decode the video frame containing a point and expose its VO timestamp after restart. The native projection withholds unsettled or unavailable frame timestamps. Fallback players support exact seeking and may report no frame PTS. The video scrubber explicitly seeks transport. The minimap moves the viewport. Project save captures the edit cursor and reopening restores it through a paused seek.
 
-The waveform keeps the latest local pointer position in Svelte. Hover feedback and click selection share cue hit testing, exact-range checks and the edge tolerance. A stationary pointer follows changes to the time mapping and selection.
+TimelineView owns viewport, range and optional bound cue ID. Range ownership survives timestamp coincidences. Accepted edits reconcile the bound ID against the current document. An active gesture retains a local preview and its original range for cancellation. No frame pixels cross the command boundary.
 
 Timeline helpers convert explicitly before committing edits.
 
@@ -1100,11 +1081,7 @@ release through the existing media owner. It is a DOM sibling below the native
 surface; the existing bounds observer tracks that smaller surface rectangle.
 
 Waveform following stores the explicit preference separately from transient pan
-suspension. Playback restart and Jump clear suspension; selecting a cue centers
-its range using the saved zoom preference. Edge hit-testing delegates to the same
-TimingGesture owner only after movement exceeds the click threshold, followed by
-draft commit and generation/session/pointer checks. Wheel zoom uses the pointer
-anchor while following is disabled or suspended; otherwise it uses the playhead.
+suspension. Play/restart and Jump resume paging if the project enables it. Leaving the viewport places the play position one eighth into the next page. A held waveform gesture freezes paging. Wheel zoom uses the pointer anchor and plain wheel or middle-drag pans.
 WorkspaceView remembers the Review dock displaced by Translation and restores it
 on close; accepted subtitle state remains entirely in Rust.
 

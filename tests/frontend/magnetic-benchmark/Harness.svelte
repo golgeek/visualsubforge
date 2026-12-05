@@ -108,7 +108,7 @@
       externalGuide={gestures.snap}
       editingCueId={gestures.edit?.original.id ?? null}
       range={timeline.range}
-      onseek={() => {}}
+      onpoint={() => {}}
       onrange={(range) => timeline.selectRange(range)}
       onwidth={(w) => (timeline.width = w)}
     />

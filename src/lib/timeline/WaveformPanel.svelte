@@ -132,30 +132,14 @@
   function zoom(factor: number) {
     if (!busy) timeline.zoom(factor);
   }
-  function clearRange(seconds?: number, clearLoop = false) {
+  function clearRange() {
     gestures.cancelHeld();
-    const session = media.status.session;
-    const generation = subtitles.snapshot.generation;
-    const previous = timeline.range;
-    const current = () =>
-      !workspace.disposed &&
-      media.status.session === session &&
-      subtitles.snapshot.generation === generation &&
-      timeline.range === previous;
-    // Hold transport admission through both replies. Clearing a queued-audio
-    // loop may seek to its continuation point, so the click seek must come last.
-    void workspace.task(async () => {
-      if (clearLoop && media.status.loopActive) {
-        if (!(await media.command({ kind: 'clearLoop' })) || !current()) return;
-      }
-      if (
-        (await media.command({
-          kind: 'clearPlaySelection',
-          seek: seconds ?? null,
-        })) &&
-        current()
-      )
-        timeline.range = null;
+    timeline.clearRange();
+  }
+  function placePoint(seconds: number) {
+    gestures.cancelHeld();
+    void media.placePoint(seconds).catch((error) => {
+      if (!workspace.disposed) workspace.error = String(error);
     });
   }
 </script>
@@ -262,7 +246,9 @@
       enabled={!busy && !confirming && !mediaPending && status.loaded}
       {start}
       {span}
-      position={media.settledPosition}
+      position={status.runState === 'idle' ? null : media.settledPosition}
+      editCursor={media.editCursorSeconds}
+      boundCueId={timeline.boundCueId}
       {duration}
       cues={waveCues}
       documentCues={subtitles.snapshot.cues}
@@ -275,7 +261,7 @@
           : null}
       oncontext={(x, y, cueId, inRange, clickedMs) =>
         void actions.openCueMenu(x, y, cueId, inRange, clickedMs)}
-      onseek={(t) => void actions.seek(t)}
+      onpoint={placePoint}
       onclearrange={clearRange}
       onselect={(id) => void actions.selectCue(id)}
       {ongesture}
@@ -295,7 +281,7 @@
             !workspace.canAct
           )
             return false;
-          subtitles.select(id);
+          if (id !== subtitles.selected) subtitles.select(id, 'focus');
           timeline.suspended = true;
           return gestures.beginBoundary();
         },
@@ -320,6 +306,7 @@
     <TimingGhosts {ghosts} {start} {span} />
     {#if timingCue && status.loaded}
       <CueTiming
+        keyboardOnly
         cue={timingCue}
         {start}
         {span}
