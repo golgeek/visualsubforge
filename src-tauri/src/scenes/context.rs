@@ -205,7 +205,7 @@ impl Scenes {
         let job = self.job.lock().map_err(|_| "Scene state unavailable")?;
         let current = job.snapshot(job.quality_key(key.session, key.attached));
         if !source.same_source(&current) {
-            return Err("Scene source changed. Review the timing changes again.".into());
+            return Err(crate::timing_review::SOURCE_CHANGED.into());
         }
         operation()
     }
@@ -216,9 +216,18 @@ impl Scenes {
         changed_message: &'static str,
         operation: impl FnOnce() -> Result<T>,
     ) -> Result<T> {
+        self.with_evidence_current(key, |_| changed_message.into(), operation)
+    }
+    pub(crate) fn with_evidence_current<T, E: From<&'static str>>(
+        &self,
+        key: SceneKey,
+        changed: impl FnOnce(SceneSnapshot) -> E,
+        operation: impl FnOnce() -> std::result::Result<T, E>,
+    ) -> std::result::Result<T, E> {
         let job = self.job.lock().map_err(|_| "Scene state unavailable")?;
-        if job.quality_key(key.session, key.attached) != key {
-            return Err(changed_message.into());
+        let current = job.quality_key(key.session, key.attached);
+        if current != key {
+            return Err(changed(job.snapshot(current)));
         }
         operation()
     }

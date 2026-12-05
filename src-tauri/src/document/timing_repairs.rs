@@ -4,7 +4,7 @@ use super::*;
 use crate::batch_timing::{BatchRow, BatchView};
 use crate::cue_fixes::Origin;
 use crate::ipc_number::SafeU64;
-use crate::timing_review::TimingSignal;
+use crate::timing_review::{TimingApplyError, TimingSignal};
 use crate::{
     quality_check::Key,
     scenes::{SceneCapture, SceneKey, SceneSnapshot},
@@ -132,13 +132,13 @@ struct Job {
     profile: Profile,
     hash: String,
     cancel: Arc<AtomicBool>,
-    worker: Option<JoinHandle<Result<Prepared>>>,
+    worker: Option<JoinHandle<engine::Result<Prepared>>>,
     finished: CancellationToken,
     released: DropGuard,
     waits: HashMap<u64, DropGuard>,
     proposal: Option<Arc<Proposal>>,
     selection: Option<timing_selection::Plan>,
-    error: Option<String>,
+    error: Option<engine::Error>,
     stale: bool,
     accepted: bool,
 }
@@ -153,9 +153,11 @@ impl Job {
         // The worker drops its completion guard as it returns. A released busy
         // waiter can reap immediately, even before is_finished would turn true.
         if let Some(worker) = self.worker.take_if(|_| self.finished.is_cancelled()) {
-            let result = worker
-                .join()
-                .unwrap_or_else(|_| Err("Timing proposal worker stopped unexpectedly".into()));
+            let result = worker.join().unwrap_or_else(|_| {
+                Err(engine::Error::Invalid(
+                    "Timing proposal worker stopped unexpectedly".into(),
+                ))
+            });
             if !self.cancel.load(Ordering::Relaxed) {
                 match result {
                     Ok(prepared) => {
@@ -258,7 +260,9 @@ impl State {
         scenes: SceneCapture,
         operation: Operation,
         profile: Profile,
-        run: impl FnOnce(Arc<AtomicBool>, engine::scene::Scenes) -> Result<Prepared> + Send + 'static,
+        run: impl FnOnce(Arc<AtomicBool>, engine::scene::Scenes) -> engine::Result<Prepared>
+        + Send
+        + 'static,
     ) -> StartResult<u64> {
         self.ensure_idle()?;
         let id = self
@@ -460,7 +464,7 @@ impl Documents {
             id: id.try_into()?,
             key: job.key,
             phase: phase(job, closed),
-            error: job.error.clone(),
+            error: job.error.as_ref().map(ToString::to_string),
             scene_snapshot: job.scene_snapshot.clone(),
             provisional: false,
             cue_id: None,
@@ -578,21 +582,16 @@ impl Documents {
                             .map(Proposal::Batch)
                     }
                     Operation::Fix(input) => {
-                        let request = input.domain()?;
+                        let request = input.domain().map_err(engine::Error::Invalid)?;
                         timing_fix::propose(document, context, &data, request, &mut checkpoint)
                             .and_then(|p| {
                                 p.review(&input.toggled, input.omit_trades, &mut checkpoint)
                                     .map(|r| Proposal::Fix(Box::new(r), p.before().scene_coverage))
                             })
                     }
-                }
-                .map_err(|e| e.to_string())?;
+                }?;
                 let selection = if let (Some(selection), Some(original)) = (selection, original) {
-                    Some(
-                        proposal
-                            .select(&original, selection, checkpoint)
-                            .map_err(|e| e.to_string())?,
-                    )
+                    Some(proposal.select(&original, selection, checkpoint)?)
                 } else {
                     None
                 };
@@ -619,7 +618,7 @@ impl Documents {
         id: u64,
         purpose: Purpose,
         scenes: &SceneCapture,
-    ) -> Result<()> {
+    ) -> std::result::Result<(), TimingApplyError> {
         let gate;
         let _admission;
         let (proposal, operation, profile, cancel, document, format, lexicon, options) = {
@@ -631,7 +630,7 @@ impl Documents {
                 return Ok(());
             }
             if !job.scene_snapshot.same_source(&scenes.snapshot) {
-                return Err("Scene source changed. Review the timing changes again.".into());
+                return Err(TimingApplyError::source_changed());
             }
             job.refresh();
             if phase(job, false) != Phase::Reviewing {
@@ -694,16 +693,16 @@ impl Documents {
                 (coverage.provisional() || !replacement.before().scene_coverage.provisional())
                     && replacement
                         .same_selected_outcome(original, checkpoint)
-                        .map_err(|e| {
-                            format!("Scene data changed. Review the timing changes again. {e}")
-                        })?
+                        .map_err(|e| e.to_string())?
             }
             _ => return Err("Unexpected timing review kind".into()),
         };
         if same {
             Ok(())
         } else {
-            Err("Scene data changed the reviewed outcome. Review the timing changes again.".into())
+            Err(TimingApplyError::SceneChanged(
+                "Scene data changed the reviewed outcome. Review the timing changes again.".into(),
+            ))
         }
     }
     pub(crate) fn timing_fix_view_for_cues(
@@ -729,7 +728,9 @@ impl Documents {
             profile: job.profile.clone(),
             profile_hash: job.hash.clone(),
             phase: phase(job, closed),
-            error: job.error.clone(),
+            error: job.error.as_ref().map(ToString::to_string),
+            failure: matches!(job.error, Some(engine::Error::UnknownTimingUnit))
+                .then_some(crate::timing_review::FixFailure::UnknownTimingUnit),
             selection_error: None,
             selection_conflicts: Vec::new(),
             scene_snapshot: job.scene_snapshot.clone(),
@@ -836,7 +837,7 @@ impl Documents {
             key: job.key,
             session: job.scenes.session.try_into()?,
             phase: phase(job, closed),
-            error: job.error.clone(),
+            error: job.error.as_ref().map(ToString::to_string),
             selection_error: job.selection.as_ref().and_then(|s| s.error.clone()),
             total: 0,
             changed: 0,

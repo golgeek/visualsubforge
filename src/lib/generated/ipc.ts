@@ -2026,6 +2026,8 @@ export type vsf_application_quality_check_Finding = {
   language: vsf_application_language_analysis_Detail | null;
 };
 
+export type visualsubforge_timing_review_FixFailure = 'unknownTimingUnit';
+
 export type visualsubforge_timing_review_FixView =
   | visualsubforge_timing_review_FixView_Serialize
   | visualsubforge_timing_review_FixView_Deserialize;
@@ -2037,6 +2039,7 @@ export type visualsubforge_timing_review_FixView_Deserialize = {
   id: number;
   phase: visualsubforge_timing_review_Phase;
   error: string | null;
+  failure: visualsubforge_timing_review_FixFailure | null;
   selectionError: string | null;
   selectionConflicts: number[];
   sceneSnapshot: visualsubforge_scenes_context_SceneSnapshot_Deserialize;
@@ -2061,6 +2064,7 @@ export type visualsubforge_timing_review_FixView_Serialize = {
   id: number;
   phase: visualsubforge_timing_review_Phase;
   error: string | null;
+  failure?: visualsubforge_timing_review_FixFailure | null;
   selectionError: string | null;
   selectionConflicts: number[];
   sceneSnapshot: visualsubforge_scenes_context_SceneSnapshot_Serialize;
@@ -3853,6 +3857,10 @@ export type visualsubforge_statistics_StatisticsView =
   | visualsubforge_statistics_StatisticsView_Serialize
   | visualsubforge_statistics_StatisticsView_Deserialize;
 
+export type visualsubforge_statistics_StatisticsViewError =
+  | { kind: 'sceneSuperseded'; message: string }
+  | { kind: 'other'; message: string };
+
 export type visualsubforge_statistics_StatisticsView_Deserialize = {
   id: number;
   key: visualsubforge_quality_check_Key;
@@ -4171,6 +4179,11 @@ export type vsf_application_quality_profile_Timing = {
   sceneBeforeMs: number;
   sceneAfterMs: number;
 };
+
+export type visualsubforge_timing_review_TimingApplyError =
+  | { kind: 'publicationRace'; message: string }
+  | { kind: 'sceneChanged'; message: string }
+  | { kind: 'other'; message: string };
 
 export type visualsubforge_timing_review_TimingSignal = 'released' | 'finished';
 

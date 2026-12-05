@@ -8,7 +8,7 @@ use vsf_application::{
 
 pub fn error_code(error: &Error) -> u8 {
     match error {
-        Error::Invalid(_) | Error::Limit(_) => 2,
+        Error::UnknownTimingUnit | Error::Invalid(_) | Error::Limit(_) => 2,
         Error::Io(_) => 5,
         Error::Cancelled => 130,
     }

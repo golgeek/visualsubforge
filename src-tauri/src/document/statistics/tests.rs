@@ -136,13 +136,25 @@ fn scoped_statistics_keep_the_known_findings_and_their_quick_capture() {
                 .statistics_view(id, 0, 100))
             .is_ok()
     );
+    let read = |limit| {
+        scenes.with_evidence_current(
+            capture.key,
+            crate::statistics::StatisticsViewError::superseded,
+            || {
+                docs.statistics_view(id, 0, limit)
+                    .map_err(crate::statistics::StatisticsViewError::from)
+            },
+        )
+    };
+    assert!(matches!(
+        read(201),
+        Err(crate::statistics::StatisticsViewError::Other(_))
+    ));
     scenes.test_completed(7, vec![], false);
-    assert!(
-        scenes
-            .with_quality_current(capture.key, crate::statistics::SCENE_CHANGED, || docs
-                .statistics_view(id, 0, 100))
-            .is_err()
-    );
+    assert!(matches!(
+        read(100),
+        Err(crate::statistics::StatisticsViewError::SceneSuperseded(_))
+    ));
 }
 
 #[test]

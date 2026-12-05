@@ -506,9 +506,10 @@ fn partial_scope_validates_the_linked_neighbours_full_buffer_before_apply() {
         Scenes::Provisional(vec![ms(10_050)]),
         Scenes::Complete(vec![ms(10_050)]),
     ] {
-        assert!(
-            matches!(plan(&evidence, both()).review(&[0], false, || Ok(())), Err(Error::Invalid(message)) if message == "Unknown timing unit")
-        );
+        assert!(matches!(
+            plan(&evidence, both()).review(&[0], false, || Ok(())),
+            Err(Error::UnknownTimingUnit)
+        ));
     }
     let completed = plan(&Scenes::Complete(vec![]), both());
     assert_eq!(completed.review(&[], false, || Ok(())).unwrap().selected, 1);

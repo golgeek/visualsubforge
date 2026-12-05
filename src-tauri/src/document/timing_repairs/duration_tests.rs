@@ -246,7 +246,7 @@ fn shared_worker_has_no_cross_tool_queue_and_late_cancel_cannot_affect_retry() {
                 move |cancel, _| {
                     send.send(cancel).unwrap();
                     wait.recv_timeout(Duration::from_secs(5)).unwrap();
-                    Err("injected".into())
+                    Err(engine::Error::Invalid("injected".into()))
                 },
             )
             .unwrap()
