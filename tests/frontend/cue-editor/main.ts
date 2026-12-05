@@ -91,6 +91,8 @@ const snapPreviewTrial = new URLSearchParams(location.search).has(
   'snapPreview',
 );
 if (snapPreviewTrial) original.cues[0]!.endMs = 2100;
+const systemMpvTrial = new URLSearchParams(location.search).has('systemMpv');
+let stepPolls = 0;
 const auditionTrial = new URLSearchParams(location.search).has('assAudition');
 if (auditionTrial)
   original.format = { name: 'ass', timeStepMs: 10, styles: [], scriptInfo: [] };
@@ -375,30 +377,73 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           // VFR sample with a boundary at 2.100 s. Distinguish an exact
           // seek to that new shot from the preceding 2.000 s frame.
           if (snapPreviewTrial && action.kind === 'previewPoint') {
-            modelPlayback(media as typeof emptyStatus, action, [0, 1, 2, 2.1, 3, 5]);
+            modelPlayback(
+              media as typeof emptyStatus,
+              action,
+              [0, 1, 2, 2.1, 3, 5],
+            );
+          }
+          if (systemMpvTrial) {
+            if (action.kind === 'step') stepPolls = 2;
+            if (
+              action.kind === 'status' &&
+              stepPolls > 0 &&
+              --stepPolls === 0
+            ) {
+              // The UI has rendered a poll at the pre-step position. Capture
+              // that cursor before the next poll reports the completed step.
+              host.dataset.intermediateCursor =
+                host
+                  .querySelector('[aria-label="Playback diagnostics"]')
+                  ?.textContent?.match(/Edit cursor ([\d.]+) s/)?.[1] ?? '';
+              media.positionSeconds =
+                Math.round(media.positionSeconds * 10 + 1) / 10;
+            }
+            if (action.kind === 'startRun') {
+              host.dataset.startRun = String(action.start);
+              modelPlayback(media as typeof emptyStatus, action);
+            }
           }
           if (auditionTrial) {
-            modelPlayback(media as typeof emptyStatus, action);
+            if (action.kind === 'retargetRun')
+              host.dataset.retargets = String(
+                Number(host.dataset.retargets ?? 0) + 1,
+              );
+            modelPlayback(
+              media as typeof emptyStatus,
+              action,
+              [0, 1, 2, 3, 4, 5, 8, 9, 12],
+            );
             if (action.kind === 'status' && host.dataset.finishedRun) {
-              media.runState='idle';media.paused=true;
-              host.dataset.observedIdle='true';
+              media.runState = 'idle';
+              media.paused = true;
+              host.dataset.observedIdle = 'true';
             }
             host.dataset.run = media.runState;
-            if ((action.kind==='retargetRun' || action.kind==='previewPoint') && host.dataset.hold===action.kind) {
-              const reply=structuredClone(media);
-              host.dataset.waitingFor=action.kind;
-              await new Promise<void>(resolve=>host.addEventListener('release-'+action.kind,()=>resolve(),{once:true}));
+            if (
+              (action.kind === 'retargetRun' ||
+                action.kind === 'previewPoint') &&
+              host.dataset.hold === action.kind
+            ) {
+              const reply = structuredClone(media);
+              host.dataset.waitingFor = action.kind;
+              await new Promise<void>((resolve) =>
+                host.addEventListener(
+                  'release-' + action.kind,
+                  () => resolve(),
+                  { once: true },
+                ),
+              );
               return reply;
             }
-            if (action.kind==='retargetRun') host.dataset.retargets=String(Number(host.dataset.retargets??0)+1);
-            if (action.kind==='clearLoop') host.dataset.clearedLoop='true';
+            if (action.kind === 'clearLoop') host.dataset.clearedLoop = 'true';
           }
           if (auditionTrial && action.kind === 'startRun') {
             host.dataset.audition = JSON.stringify(action);
             media.paused = false;
             media.runState = 'running';
             // Keep the modeled play cursor inside both overlapping auditions.
-            if(action.audition==='end') media.positionSeconds = 3.8;
+            if (action.audition === 'end') media.positionSeconds = 3.8;
           }
           if (auditionTrial && action.kind === 'retargetRun')
             host.dataset.retarget = JSON.stringify(action);
@@ -422,7 +467,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             host.dataset.observed = host.dataset.settled;
           }
           if (action.kind === 'seek' || action.kind === 'previewPoint') {
-            if (!(snapPreviewTrial && action.kind === 'previewPoint') && !new URLSearchParams(location.search).has('echo'))
+            if (
+              !(snapPreviewTrial && action.kind === 'previewPoint') &&
+              !new URLSearchParams(location.search).has('echo')
+            )
               media.positionSeconds = sameFrameTrial
                 ? Math.round(action.seconds * media.nominalFrameRate) /
                   media.nominalFrameRate
@@ -581,7 +629,19 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
           } else if (snapPreviewTrial && action.kind === 'create') {
             host.dataset.createdStart = String(action.startMs);
-            snapshot = {...snapshot, revision:snapshot.revision+1,cues:[...snapshot.cues,{id:99,startMs:action.startMs,endMs:action.endMs,text:action.text}]};
+            snapshot = {
+              ...snapshot,
+              revision: snapshot.revision + 1,
+              cues: [
+                ...snapshot.cues,
+                {
+                  id: 99,
+                  startMs: action.startMs,
+                  endMs: action.endMs,
+                  text: action.text,
+                },
+              ],
+            };
           } else if (groupTrial && action.kind === 'mergeRun') {
             // The Rust parity test verifies serialization. This records the two UI routes' IPC.
             host.dataset.groupRequest = JSON.stringify({

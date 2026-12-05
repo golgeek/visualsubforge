@@ -188,7 +188,14 @@ export class CueNavigation {
         );
         if (this.media.loop.active(session)) {
           await this.media.loop.flush();
-          if (!this.alive || this.media.status.session !== session || this.subtitles.snapshot !== captured || this.subtitles.cue !== cue || this.timeline.boundCueId !== cue.id) return;
+          if (
+            !this.alive ||
+            this.media.status.session !== session ||
+            this.subtitles.snapshot !== captured ||
+            this.subtitles.cue !== cue ||
+            this.timeline.boundCueId !== cue.id
+          )
+            return;
         }
         if (presentation === 'frame')
           this.timeline.frameCue(cue, this.effects.zoomToCue?.() ?? true);

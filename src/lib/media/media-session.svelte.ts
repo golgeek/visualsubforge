@@ -50,7 +50,11 @@ export class MediaSession {
   } | null = null;
   private previewFlight: Promise<number | null> | null = null;
   private previewing = $state(false);
-  private step: { session: number; previous: number | null; deadline: number } | null = null;
+  private step: {
+    session: number;
+    previous: number | null;
+    deadline: number;
+  } | null = null;
   private awaitingFramePoll = $state(false);
   private value = $state.raw<MediaStatus>({ ...emptyStatus });
   private waiting = $state(false);
@@ -83,7 +87,13 @@ export class MediaSession {
           { kind: 'retargetRun', start, end },
           session,
         );
-        if (this.current(request) && next.session === session && this.loop.active(session) && !this.waiting && !this.previewing) {
+        if (
+          this.current(request) &&
+          next.session === session &&
+          this.loop.active(session) &&
+          !this.waiting &&
+          !this.previewing
+        ) {
           ++this.rangeRevision;
           this.publish(next);
         }
@@ -207,15 +217,25 @@ export class MediaSession {
       this.editCursorSeconds = 0;
       this.step = null;
     }
+    // Natural completion can arrive on a poll before a retarget reply. Retire
+    // the interval synchronously so the old reply cannot republish the run.
     if (next.runState === 'idle') this.loop.deactivate();
     this.value = next;
     if (this.awaitingFramePoll) return;
     if (this.step?.session === next.session && !next.seeking && next.paused) {
-      const time = next.displayedFrameSeconds ?? (!next.framePreviewAvailable && next.positionSeconds !== this.step.previous ? next.positionSeconds : null);
+      const time =
+        next.displayedFrameSeconds ??
+        (!next.framePreviewAvailable &&
+        next.positionSeconds !== this.step.previous
+          ? next.positionSeconds
+          : null);
       if (time != null) {
         this.editCursorSeconds = time;
         this.step = null;
-      } else if (!next.framePreviewAvailable && performance.now() >= this.step.deadline) {
+      } else if (
+        !next.framePreviewAvailable &&
+        performance.now() >= this.step.deadline
+      ) {
         // A step at EOF may never advance. Keep the edit cursor on timeout.
         this.step = null;
       }
@@ -284,7 +304,14 @@ export class MediaSession {
     const request = ++this.revision;
     this.latestPreview = null;
     this.awaitingFramePoll = action.kind === 'step';
-    this.step = action.kind === 'step' ? {session:this.value.session, previous:this.value.positionSeconds, deadline:performance.now()+pausedSeekFallbackMs} : null;
+    this.step =
+      action.kind === 'step'
+        ? {
+            session: this.value.session,
+            previous: this.value.positionSeconds,
+            deadline: performance.now() + pausedSeekFallbackMs,
+          }
+        : null;
     const rangeTarget =
       action.kind === 'clearPlaySelection' ? action.seek : null;
     const target = action.kind === 'seek' ? action.seconds : rangeTarget;
@@ -327,8 +354,11 @@ export class MediaSession {
         this.path = '';
         throw new ClearedMediaError(next.error ?? 'Cannot load media');
       }
-      if (next.runState !== 'idle' && (action.kind === 'loop' ||
-        (action.kind === 'startRun' && action.end !== null)))
+      if (
+        next.runState !== 'idle' &&
+        (action.kind === 'loop' ||
+          (action.kind === 'startRun' && action.end !== null))
+      )
         this.loop.activate(next.session);
       return true;
     } catch (error) {
@@ -351,8 +381,11 @@ export class MediaSession {
     try {
       const next = await this.send({ kind: 'status' }, this.value.session);
       if (
-        this.current(request) && rangeRevision === this.rangeRevision &&
-        (this.step !== null || this.awaitingFramePoll || !sameStatus(this.value, next))
+        this.current(request) &&
+        rangeRevision === this.rangeRevision &&
+        (this.step !== null ||
+          this.awaitingFramePoll ||
+          !sameStatus(this.value, next))
       ) {
         this.awaitingFramePoll = false;
         this.publish(next);

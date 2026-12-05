@@ -59,53 +59,116 @@ test('Shift-drag retargets an ASS end audition by 10 ms and one Undo restores th
   await expect(page.locator('footer')).toContainText('Range 1.000–4.000 s');
 });
 
-for(const loop of [false,true]){
-  test('activating outside a paused '+(loop?'loop keeps its run':'one-shot previews the cue'), async({page})=>{
-    await page.goto('/tests/frontend/cue-editor/?groupMenu&assAudition');
-    const host=page.locator('#test');
-    const dispatch=(detail:string)=>host.evaluate((el,d)=>el.dispatchEvent(new CustomEvent('fixture-audition-action',{detail:d})),detail);
-    await page.locator('[data-cue-id="1"]').dblclick();await dispatch(loop?'playRange':'restartPlayback');
-    await expect(host).toHaveAttribute('data-run','running');await dispatch('play');
-    await expect(host).toHaveAttribute('data-run','paused');
-    await page.locator('[data-cue-id="2"]').dblclick();
-    await expect(host).toHaveAttribute('data-run',loop?'paused':'idle');
-    await expect(host).toHaveAttribute('data-last-seek',loop?'1':'5');
-    await expect(page.locator('.transport output')).toHaveText('00:00:05,000');
-    await expect(page.getByLabel('Subtitle text',{exact:true})).toBeFocused();
-  });
+for (const loop of [false, true]) {
+  test(
+    'activating outside a paused ' +
+      (loop ? 'loop keeps its run' : 'one-shot previews the cue'),
+    async ({ page }) => {
+      await page.goto('/tests/frontend/cue-editor/?groupMenu&assAudition');
+      const host = page.locator('#test');
+      const dispatch = (detail: string) =>
+        host.evaluate(
+          (el, d) =>
+            el.dispatchEvent(
+              new CustomEvent('fixture-audition-action', { detail: d }),
+            ),
+          detail,
+        );
+      await page.locator('[data-cue-id="1"]').dblclick();
+      await dispatch(loop ? 'playRange' : 'restartPlayback');
+      await expect(host).toHaveAttribute('data-run', 'running');
+      await dispatch('play');
+      await expect(host).toHaveAttribute('data-run', 'paused');
+      await page.locator('[data-cue-id="2"]').dblclick();
+      await expect(host).toHaveAttribute('data-run', loop ? 'paused' : 'idle');
+      await expect(host).toHaveAttribute('data-last-seek', loop ? '1' : '5');
+      await expect(page.locator('.transport output')).toHaveText(
+        '00:00:05,000',
+      );
+      await expect(
+        page.getByLabel('Subtitle text', { exact: true }),
+      ).toBeFocused();
+      if (!loop) {
+        await dispatch('diagnostics');
+        await expect(
+          page.getByRole('complementary', { name: 'Playback diagnostics' }),
+        ).toContainText('Paused frame PTS 5.000000 s');
+      }
+    },
+  );
 }
-test('late retarget after one-shot completion preserves cue preview and editor focus',async({page})=>{
+test('late retarget after one-shot completion preserves cue preview and editor focus', async ({
+  page,
+}) => {
   await page.goto('/tests/frontend/cue-editor/?groupMenu&assAudition');
-  const host=page.locator('#test');
+  const host = page.locator('#test');
   await page.locator('[data-cue-id="1"]').dblclick();
-  await host.evaluate(el=>el.dispatchEvent(new CustomEvent('fixture-audition-action',{detail:'restartPlayback'})));
-  await expect(host).toHaveAttribute('data-run','running');
-  await host.evaluate(el=>el.dataset.hold='retargetRun');
-  const canvas=page.getByLabel(/^Audio waveform:/), box=(await canvas.boundingBox())!;
-  await page.mouse.move(box.x+box.width*.06,box.y+10);await page.mouse.down();
-  await page.mouse.move(box.x+box.width*.48,box.y+10);await page.mouse.up();
-  await expect(host).toHaveAttribute('data-waiting-for','retargetRun');
-  await host.evaluate(el=>{el.dataset.finishedRun='true';el.dataset.hold='previewPoint'});
-  await expect(host).toHaveAttribute('data-observed-idle','true');
+  await host.evaluate((el) =>
+    el.dispatchEvent(
+      new CustomEvent('fixture-audition-action', { detail: 'restartPlayback' }),
+    ),
+  );
+  await expect(host).toHaveAttribute('data-run', 'running');
+  await host.evaluate((el) => (el.dataset.hold = 'retargetRun'));
+  const canvas = page.getByLabel(/^Audio waveform:/),
+    box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.06, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.48, box.y + 10);
+  await page.mouse.up();
+  await expect(host).toHaveAttribute('data-waiting-for', 'retargetRun');
+  await host.evaluate((el) => {
+    el.dataset.finishedRun = 'true';
+    el.dataset.hold = 'previewPoint';
+  });
+  await expect(host).toHaveAttribute('data-observed-idle', 'true');
   await page.locator('[data-cue-id="2"]').dblclick();
-  await expect(host).toHaveAttribute('data-waiting-for','previewPoint');
-  await host.dispatchEvent('release-retargetRun');await host.dispatchEvent('release-previewPoint');
-  await expect(page.getByLabel('Subtitle text',{exact:true})).toBeFocused();
-  await expect(host).toHaveAttribute('data-retargets','1');
+  await expect(host).toHaveAttribute('data-waiting-for', 'previewPoint');
+  await host.dispatchEvent('release-retargetRun');
+  await host.dispatchEvent('release-previewPoint');
+  await expect(page.getByLabel('Subtitle text', { exact: true })).toBeFocused();
+  await expect(host).toHaveAttribute('data-retargets', '1');
 });
 
-for(const looping of [false,true]){
-test('point during '+(looping?'range loop keeps bounds and button clears loop':'one-shot clears range and keeps playing'),async({page})=>{
- await page.goto('/tests/frontend/cue-editor/?groupMenu&assAudition');
- const host=page.locator('#test');await page.locator('[data-cue-id="1"]').dblclick();
- await host.evaluate((el,detail)=>el.dispatchEvent(new CustomEvent('fixture-audition-action',{detail})),looping?'playRange':'restartPlayback');
- await expect(host).toHaveAttribute('data-run','running');
- await page.getByLabel(/^Audio waveform:/).click({position:{x:12,y:9}});
- if(looping){
-  await expect(page.locator('footer')).toContainText('Range 1.000–4.000 s');
-  const toggle=page.getByRole('button',{name:'Clear loop',exact:true});await expect(toggle).toHaveAttribute('aria-pressed','true');await toggle.click();
-  await expect(host).toHaveAttribute('data-cleared-loop','true');await expect(page.getByRole('button',{name:'Loop range',exact:true})).toHaveAttribute('aria-pressed','false');
- }else await expect(page.locator('footer')).not.toContainText('Range 1.000');
- await expect(host).not.toHaveAttribute('data-retargets',/.+/);await expect(host).toHaveAttribute('data-run','running');
-});
+for (const looping of [false, true]) {
+  test(
+    'point during ' +
+      (looping
+        ? 'range loop keeps bounds and button clears loop'
+        : 'one-shot clears range and keeps playing'),
+    async ({ page }) => {
+      await page.goto('/tests/frontend/cue-editor/?groupMenu&assAudition');
+      const host = page.locator('#test');
+      await page.locator('[data-cue-id="1"]').dblclick();
+      await host.evaluate(
+        (el, detail) =>
+          el.dispatchEvent(
+            new CustomEvent('fixture-audition-action', { detail }),
+          ),
+        looping ? 'playRange' : 'restartPlayback',
+      );
+      await expect(host).toHaveAttribute('data-run', 'running');
+      await page
+        .getByLabel(/^Audio waveform:/)
+        .click({ position: { x: 12, y: 9 } });
+      if (looping) {
+        await expect(page.locator('footer')).toContainText(
+          'Range 1.000–4.000 s',
+        );
+        const toggle = page.getByRole('button', {
+          name: 'Clear loop',
+          exact: true,
+        });
+        await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+        await toggle.click();
+        await expect(host).toHaveAttribute('data-cleared-loop', 'true');
+        await expect(
+          page.getByRole('button', { name: 'Loop range', exact: true }),
+        ).toHaveAttribute('aria-pressed', 'false');
+      } else
+        await expect(page.locator('footer')).not.toContainText('Range 1.000');
+      await expect(host).not.toHaveAttribute('data-retargets', /.+/);
+      await expect(host).toHaveAttribute('data-run', 'running');
+    },
+  );
 }

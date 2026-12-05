@@ -29,10 +29,23 @@ for (const run of ['idle', 'playing', 'pausedRun']) {
       await expect(fixture).toHaveAttribute('data-last-seek', '2.1');
       await expect(diagnostics).toContainText('Paused frame PTS 2.100000 s');
       await fixture.dispatchEvent('fixture-show-diagnostics');
-      await page.getByRole('button',{name:'Start here',exact:true}).click();
-      await expect(page.getByLabel('Cue start',{exact:true})).toHaveValue('00:00:02,100');
-      await fixture.evaluate(el=>el.dispatchEvent(new CustomEvent('fixture-native-clipboard',{detail:'createCue'})));
-      await expect(fixture).toHaveAttribute('data-created-start','2100');
+      await fixture.evaluate((el) =>
+        el.dispatchEvent(
+          new CustomEvent('fixture-native-clipboard', { detail: 'setStart' }),
+        ),
+      );
+      await expect(page.locator('[data-cue-id="2"]')).toContainText(
+        '00:00:02,100',
+      );
+      await expect(page.getByLabel('Cue start', { exact: true })).toHaveValue(
+        '00:00:02,100',
+      );
+      await fixture.evaluate((el) =>
+        el.dispatchEvent(
+          new CustomEvent('fixture-native-clipboard', { detail: 'createCue' }),
+        ),
+      );
+      await expect(fixture).toHaveAttribute('data-created-start', '2100');
     } else {
       expect(await fixture.getAttribute('data-last-seek')).toBeNull();
       await expect(page.locator('.transport output')).toHaveText(

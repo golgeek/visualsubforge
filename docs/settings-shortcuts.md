@@ -46,7 +46,7 @@ idle. **Stop** ends the run and retains the edit cursor for replay. The Playback
 menu also offers the first and last 500 ms of a range (the whole range if shorter).
 Starting playback resumes paging when the project's Follow Playhead option is on.
 
-A point click places the edit cursor. When stopped it requests a frame preview.
+A point click places the edit cursor. When stopped it previews the frame containing the final edit position after snapping.
 During a running or paused run it preserves the playback position. A primary
 point click keeps an active interval loop’s range and clears the editing range otherwise. A secondary click retains the range and
 captures the clicked millisecond for menu actions. A replacement range retargets

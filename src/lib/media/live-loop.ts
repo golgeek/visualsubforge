@@ -1,5 +1,5 @@
-// Only the newest pending preview is useful. Serialize commands so an older
-// response cannot overwrite a later boundary or race a clear/open operation.
+// Serialize range edits for the active interval, coalescing pending updates.
+// An idle publication retires the interval even if a native reply is in flight.
 export class LiveLoop {
   private session: number | null = null;
   private pending: { session: number; range: [number, number] } | null = null;

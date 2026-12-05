@@ -1,4 +1,5 @@
 import { backToFindings } from './back-to-findings';
+import { shortcutPreset } from '../../../src/lib/workspace/shortcut-settings';
 import { checkRefreshInputs } from './refresh-inputs.svelte';
 import { batchTimingStart } from '../../../src/lib/client';
 import { formatTime } from '../../../src/lib/timeline/timeline';
@@ -187,6 +188,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'preferences_get':
           return {
             ...structuredClone(defaultPreferences),
+            shortcuts: new URLSearchParams(location.search).has('singleKey')
+              ? shortcutPreset('vsfDefault')
+              : defaultPreferences.shortcuts,
             timingRepair:
               JSON.parse(
                 localStorage.getItem('test-timing-options') ?? 'null',
@@ -517,7 +521,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               ),
             };
           } else if (action.kind === 'delete' && activityTrial) {
-            doc={...doc, revision:doc.revision+1, dirty:true,cues:doc.cues.filter(c=>c.id!==action.cueId)};
+            doc = {
+              ...doc,
+              revision: doc.revision + 1,
+              dirty: true,
+              cues: doc.cues.filter((c) => c.id !== action.cueId),
+            };
           } else if (action.kind === 'undo') {
             doc = { ...before, revision: doc.revision + 1, canRedo: true };
             host.dataset.restored = String(

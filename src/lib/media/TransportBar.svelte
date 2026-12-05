@@ -95,7 +95,8 @@
       aria-pressed={status.loopActive}
       aria-describedby="workspace-tooltip"
       disabled={!status.loaded || workspace.busy}
-      onclick={() => void workspace.run(status.loopActive ? 'clearLoop' : 'playRange')}
+      onclick={() =>
+        void workspace.run(status.loopActive ? 'clearLoop' : 'playRange')}
     >
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
         <path
