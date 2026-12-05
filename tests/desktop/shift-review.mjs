@@ -195,9 +195,58 @@ export async function shiftReview({
   await closeShift();
   await until('Fix ready again after closing Shift', dockReady);
   assert.deepEqual((await status()).cues, baseline.cues);
+  const editedCue = baseline.cues[1];
+  const editedText = editedCue.text + ' (edited)';
+  const beforeDraft = await status();
+  await browser.execute(async (text) => {
+    const editor = document.querySelector('[aria-label="Subtitle text"]');
+    editor.value = text;
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    await window.__TAURI__.event.emit('workspace-action', 'shiftCues');
+  }, editedText);
+  const draftReview = await browser.$(panel);
+  const draftButton = await draftReview.$('button=Apply cue draft');
+  await until(
+    'unapplied cue edit blocks Shift',
+    async () =>
+      (await draftButton.isExisting()) &&
+      (await draftButton.isEnabled()) &&
+      !(await (await browser.$(panel + ' .apply')).isEnabled()),
+  );
+  assert.equal((await status()).revision, beforeDraft.revision);
+  await draftButton.click();
+  await checkRows('following', [2, 3, 4, 5, 6]);
+  const edited = await status();
+  assert.equal(edited.revision, beforeDraft.revision + 1);
+  assert.deepEqual(
+    edited.cues,
+    baseline.cues.map((cue) =>
+      cue.id === editedCue.id ? { ...cue, text: editedText } : cue,
+    ),
+  );
+  await acceptReview(browser, status, until);
+  const shiftedIds = new Set(baseline.cues.slice(1).map((cue) => cue.id));
+  assert.deepEqual(
+    (await status()).cues,
+    edited.cues.map((cue) =>
+      shiftedIds.has(cue.id)
+        ? { ...cue, startMs: cue.startMs + 100, endMs: cue.endMs + 100 }
+        : cue,
+    ),
+  );
+  async function undoTo(revision, cues) {
+    await (await browser.$('button=Undo')).click();
+    await until(
+      'Undo revision ' + revision,
+      async () => (await status()).revision === revision,
+    );
+    assert.deepEqual((await status()).cues, cues);
+  }
+  await undoTo(edited.revision + 2, edited.cues);
+  await undoTo(edited.revision + 3, baseline.cues);
   assert.equal(await readFile(path, 'utf8'), original);
   await record({
-    step: 'Disjoint list-context shift, ASS precision rejection, exact endpoints by ID and one Undo. Outside-row context, native menu event, filtered rows and unsorted file suffix. Fix resumes after closing Shift.',
+    step: 'Disjoint list-context shift, ASS precision rejection, exact endpoints by ID and one Undo. Outside-row context, native menu event, filtered rows and unsorted file suffix. Fix resumes after closing Shift. Menu event with unapplied edit, Apply cue draft, shift exact IDs and Undo back to edited cues.',
     cues: baseline.cues.map((c) => c.id),
     shiftedIds: [2, 4],
     offsetMs: -120,

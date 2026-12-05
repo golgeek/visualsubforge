@@ -288,7 +288,15 @@ test('a delayed release wake from the previous proposal leaves the newer Fix pag
   expect(await fixture.getAttribute('data-timing-reads')).toBe(reads);
 });
 
-test('Shift keeps the exact checked subset across pages', async ({ page }) => {
+test('Shift keeps the exact checked subset across pages', async ({
+  page,
+  browserName,
+}) => {
+  const tab =
+    browserName === 'webkit' && process.platform === 'darwin'
+      ? 'Alt+Tab'
+      : 'Tab';
+  await page.setViewportSize({ width: 1000, height: 440 });
   await page.goto('/tests/frontend/batch-timing/?paged');
   const host = page.locator('#test');
   await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
@@ -297,24 +305,51 @@ test('Shift keeps the exact checked subset across pages', async ({ page }) => {
   await expect(dialog.getByLabel('Review scope')).toHaveValue('following');
   await dialog.getByLabel('Review scope').selectOption('all');
   await expect(dialog.getByText('104 cues in scope')).toBeVisible();
-  await dialog
-    .getByRole('checkbox', { name: 'Include cue 2', exact: true })
-    .uncheck();
-  await expect(
-    dialog.getByRole('button', { name: 'Apply 103 changes' }),
-  ).toBeEnabled();
+  const cue = (n: number) =>
+    dialog.getByRole('checkbox', { name: 'Include cue ' + n, exact: true });
+  const scrollTop = () =>
+    dialog.locator('.review-content').evaluate((node) => node.scrollTop);
+  const apply = dialog.locator('.apply');
+  async function keyboardToggle(n: number, count: number) {
+    await cue(n - 1).focus();
+    await page.keyboard.press(tab);
+    await expect(cue(n)).toBeFocused();
+    const top = await scrollTop();
+    expect(top).toBeGreaterThan(0);
+    await page.keyboard.press('Space');
+    await expect(apply).toBeDisabled();
+    await expect(apply).toHaveText('Apply');
+    await expect(dialog.locator('.changes')).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+    await expect(cue(n)).not.toBeChecked();
+    await expect(cue(n)).toBeFocused();
+    expect(Math.abs((await scrollTop()) - top)).toBeLessThanOrEqual(2);
+    await expect(apply).toHaveText('Apply ' + count + ' changes');
+    await expect(apply).toBeEnabled();
+    await expect(cue(n)).toBeFocused();
+    expect(Math.abs((await scrollTop()) - top)).toBeLessThanOrEqual(2);
+  }
+  await keyboardToggle(80, 103);
   await dialog.getByRole('button', { name: 'Next', exact: true }).click();
-  await dialog
-    .getByRole('checkbox', { name: 'Include cue 104', exact: true })
-    .uncheck();
-  await dialog.getByRole('button', { name: 'Apply 102 changes' }).click();
+  await keyboardToggle(104, 102);
+  await cue(101).focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press(tab);
+  await page.keyboard.press('Space');
+  await expect(cue(102)).toBeFocused();
+  await expect(
+    dialog.getByRole('button', { name: 'Apply 100 changes' }),
+  ).toBeEnabled();
+  await apply.click();
   await expect(dialog).toHaveCount(0);
   expect(
     JSON.parse((await host.getAttribute('data-accepted-starts'))!),
   ).toEqual(
     Array.from(
       { length: 104 },
-      (_, i) => 1000 + i * 2000 + (i === 1 || i === 103 ? 0 : 100),
+      (_, i) => 1000 + i * 2000 + ([79, 100, 101, 103].includes(i) ? 0 : 100),
     ),
   );
 });
@@ -362,30 +397,68 @@ test('Shift palette and context entry use the invocation scope', async ({
   ).toBeVisible();
 });
 
-test('replacing media invalidates the open Shift review until it is reopened', async ({
+for (const replacement of ['media', 'document'])
+  test(
+    'replacing ' +
+      replacement +
+      ' invalidates the open Shift review until it is reopened',
+    async ({ page }) => {
+      await page.goto('/tests/frontend/batch-timing/?first-open');
+      const host = page.locator('#test');
+      const dialog = page.getByRole('dialog', { name: 'Shift / Align Cues' });
+      await host.dispatchEvent('open-shift');
+      await dialog.getByLabel('Review scope').selectOption('all');
+      const apply = dialog.locator('.apply');
+      await expect(apply).toBeEnabled();
+      const proposal = (await host.getAttribute('data-starts'))!;
+      await expect(host).toHaveAttribute('data-start-session', '0');
+
+      await host.dispatchEvent('replace-' + replacement);
+      await expect(dialog.getByRole('alert')).toContainText('Close and reopen');
+      await expect(apply).toBeDisabled();
+      await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+      await expect(host).toHaveAttribute('data-cancelled', proposal);
+      await expect(host).toHaveAttribute('data-starts', proposal);
+      expect(await host.getAttribute('data-accepted-starts')).toBeNull();
+
+      await dialog.getByRole('button', { name: 'Close' }).click();
+      await expect(dialog).toHaveCount(0);
+      await host.dispatchEvent('open-shift');
+      await expect(apply).toBeEnabled();
+      await expect(host).toHaveAttribute(
+        'data-start-session',
+        replacement === 'media' ? '1' : '0',
+      );
+    },
+  );
+
+test('Shift can replace a preparing Fix and Fix resumes on the accepted revision', async ({
   page,
 }) => {
   await page.goto('/tests/frontend/batch-timing/?first-open');
   const host = page.locator('#test');
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await page.locator('[data-cue-id="1"]').click();
+  await host.dispatchEvent('open-fix');
+  await expect(host).toHaveAttribute('data-fix-phase', 'preparing');
+  await expect(host).toHaveAttribute('data-fix-revision', '0');
+  await host.dispatchEvent('open-shift');
   const dialog = page.getByRole('dialog', { name: 'Shift / Align Cues' });
-  await host.dispatchEvent('open-shift');
-  await dialog.getByLabel('Review scope').selectOption('all');
-  const apply = dialog.getByRole('button', { name: /^Apply / });
-  await expect(apply).toBeEnabled();
-  const proposal = (await host.getAttribute('data-starts'))!;
-  await expect(host).toHaveAttribute('data-start-session', '0');
-
-  await host.dispatchEvent('replace-media');
-  await expect(dialog.getByRole('alert')).toContainText('Close and reopen');
-  await expect(apply).toBeDisabled();
-  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
-  await expect(host).toHaveAttribute('data-cancelled', proposal);
-  await expect(host).toHaveAttribute('data-starts', proposal);
-  expect(await host.getAttribute('data-accepted-starts')).toBeNull();
-
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(host).toHaveAttribute('data-shift-waiting', 'true');
+  await expect(dialog.locator('.apply')).toBeDisabled();
+  await expect(host).toHaveAttribute('data-cancelled-fix', '1001');
+  await host.dispatchEvent('finish-fix');
+  await expect(
+    dialog.getByRole('button', { name: /^Apply [1-6] changes?$/ }),
+  ).toBeEnabled();
+  await dialog.locator('.apply').click();
   await expect(dialog).toHaveCount(0);
-  await host.dispatchEvent('open-shift');
-  await expect(apply).toBeEnabled();
-  await expect(host).toHaveAttribute('data-start-session', '1');
+  const fix = page
+    .getByRole('complementary', { name: 'Review panel' })
+    .locator('.apply');
+  await expect(host).toHaveAttribute('data-fix-revision', '1');
+  await expect(host).toHaveAttribute('data-fix-phase', 'preparing');
+  await expect(fix).toBeDisabled();
+  await host.dispatchEvent('finish-fix');
+  await expect(fix).toBeEnabled();
 });

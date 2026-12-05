@@ -13,7 +13,11 @@ import {
   type ReviewSelection,
   type BatchTimingView,
 } from '../../../src/lib/client';
-import { batchTimingView as sample } from '../ipc-contract-samples';
+import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
+import {
+  timingFixView,
+  batchTimingView as sample,
+} from '../ipc-contract-samples';
 const tickets = new TimingTickets();
 const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
@@ -37,6 +41,9 @@ let doc = {
 let before = structuredClone(doc),
   after = structuredClone(doc);
 let view: BatchTimingView = structuredClone(sample);
+let fixId = 1000;
+let preparingFix = false;
+let fixRevision = 0;
 let request: BatchTimingRequest | null = null;
 let failEdit = false,
   failAccept = false;
@@ -137,6 +144,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         action?: DocumentAction;
         id?: number;
         session?: number;
+        revision?: number;
+        signal?: 'finished' | 'released';
         offset?: number;
         limit?: number;
         cueId?: number;
@@ -147,7 +156,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     ) => {
       switch (command) {
         case 'timing_proposal_watch':
-          return tickets.register(args.id!);
+          // Finished workers still own their review until a separate release.
+          return tickets.register(
+            args.signal === 'finished' ? -args.id! : args.id!,
+          );
         case 'timing_slot_wait':
           return tickets.wait(args.id!);
         case 'timing_slot_cancel_wait':
@@ -192,7 +204,31 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           const cue = doc.cues.find((c) => c.id === args.cueId)!;
           return (cue.startMs + cue.endMs) / 2;
         }
+        case 'timing_fix_start':
+          preparingFix = true;
+          assert(
+            args.revision === doc.revision,
+            'Fix requested a stale revision',
+          );
+          fixRevision = args.revision!;
+          host.dataset.fixRevision = String(fixRevision);
+          return ++fixId;
+        case 'timing_fix_view':
+          host.dataset.fixPhase = preparingFix ? 'preparing' : 'reviewing';
+          return {
+            ...structuredClone(timingFixView),
+            id: fixId,
+            phase: host.dataset.fixPhase,
+            key: { ...timingFixView.key, revision: fixRevision },
+          };
+        case 'timing_fix_cancel':
+          host.dataset.cancelledFix = String(args.id);
+          return;
         case 'batch_timing_start': {
+          if (preparingFix) {
+            host.dataset.shiftWaiting = 'true';
+            throw { kind: 'workerBusy', message: 'Fix worker is draining' };
+          }
           request = structuredClone(args.request!);
           host.dataset.starts = String(++starts);
           host.dataset.startSession = String(args.session);
@@ -314,6 +350,18 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     },
   },
 });
+if (location.search.includes('first-open')) {
+  // Deliver an external owner's replacement through the normal status reconciliation.
+  const command = DocumentSession.prototype.command;
+  DocumentSession.prototype.command = function (action, options) {
+    DocumentSession.prototype.command = command;
+    host.addEventListener('replace-document', () => {
+      doc = { ...doc, generation: doc.generation + 1 };
+      void this.command({ kind: 'status' });
+    });
+    return command.call(this, action, options);
+  };
+}
 const app = mount(App, { target: host });
 async function run() {
   try {
@@ -524,6 +572,11 @@ if (
   location.search.includes('paged')
 ) {
   host.addEventListener('open-shift', () => void open());
+  host.addEventListener('open-fix', () => void chooseCommand(host, 'fixGaps'));
+  host.addEventListener('finish-fix', () => {
+    preparingFix = false;
+    tickets.release(-fixId);
+  });
   host.addEventListener('replace-media', () => ++mediaSession);
 } else if (location.search.includes('idle')) {
   void open().then(() => input('Shift offset in milliseconds', '200'));

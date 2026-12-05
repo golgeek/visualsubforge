@@ -113,6 +113,9 @@
     JSON.stringify([
       subtitles.snapshot.generation,
       subtitles.snapshot.revision,
+      mediaSession(),
+      scope,
+      scopePlayhead,
       scopeIds,
       offset,
       operation,
@@ -126,6 +129,7 @@
     excluded: exclusionKey === baseKey ? excluded : [],
   });
   function toggle(id: number, checked: boolean) {
+    if (currentPage) held = { page: currentPage, inputs };
     const previous = exclusionKey === baseKey ? excluded : [];
     exclusionKey = baseKey;
     excluded = checked
@@ -137,7 +141,7 @@
     pageKey: () => baseKey,
     activity: untrack(() => activity),
     selection,
-    context: () => context(),
+    context: () => baseKey,
     previewIds: () => previewIds(),
   };
   const session = untrack(
@@ -162,6 +166,41 @@
       ),
   );
   const view = $derived(session.view);
+  // A checkbox edit may keep its keyed DOM page while Rust prepares the subset.
+  // Only the current session proposal can authorize Apply.
+  const inputs = $derived({
+    key: baseKey,
+    document: subtitles.snapshot,
+    dirty: subtitles.dirty,
+  });
+  let held = $state.raw<{
+    page: BatchTimingView;
+    inputs: typeof inputs;
+  } | null>(null);
+  let changingPage = $state(false);
+  const currentPage = $derived(
+    !changingPage && session.current && view?.phase === 'reviewing'
+      ? view
+      : null,
+  );
+  const page = $derived(
+    currentPage ??
+      (held?.inputs === inputs &&
+      currentTarget &&
+      !session.error &&
+      (!view || view.phase === 'reviewing' || view.phase === 'preparing')
+        ? held.page
+        : null),
+  );
+  async function changePage(offset: number) {
+    held = null;
+    changingPage = true;
+    try {
+      await session.page(offset);
+    } finally {
+      changingPage = false;
+    }
+  }
   $effect(() => {
     const preview =
       session.current && session.preview && session.previewDocument
@@ -311,14 +350,16 @@
         onclick={() => session.retry()}>Retry preview</button
       >{/if}
     {#if view?.selectionError}<p role="alert">{view.selectionError}</p>{/if}
-    {#if session.current && view?.phase === 'reviewing'}
-      <div class="changes">
-        {#each view.rows as row (row.cueId)}
+    {#if page}
+      <div class="changes" aria-busy={!currentPage}>
+        {#each page.rows as row (row.cueId)}
           <label class="change">
             <input
               type="checkbox"
               aria-label={`Include cue ${row.cueIndex + 1}`}
-              checked={row.selected}
+              checked={currentPage
+                ? row.selected
+                : !excluded.includes(Number(row.cueId))}
               disabled={session.accepting}
               onchange={(event) =>
                 toggle(Number(row.cueId), event.currentTarget.checked)}
@@ -333,17 +374,18 @@
           </label>
         {/each}
       </div>
-      {#if view.total > 100}<nav aria-label="Timing proposal pages">
+      {#if page.total > 100}<nav aria-label="Timing proposal pages">
           <button
-            disabled={!view.offset || session.pending}
-            onclick={() => void session.page(Math.max(0, view.offset - 100))}
+            disabled={!currentPage || !page.offset || session.pending}
+            onclick={() => changePage(Math.max(0, page.offset - 100))}
             >Previous</button
           ><span
-            >{view.offset + 1}–{view.offset + view.rows.length} / {view.total}</span
+            >{page.offset + 1}–{page.offset + page.rows.length} / {page.total}</span
           ><button
-            disabled={view.offset + view.rows.length >= view.total ||
+            disabled={!currentPage ||
+              page.offset + page.rows.length >= page.total ||
               session.pending}
-            onclick={() => void session.page(view.offset + 100)}>Next</button
+            onclick={() => changePage(page.offset + 100)}>Next</button
           >
         </nav>{/if}
     {/if}
@@ -361,10 +403,9 @@
       data-variant="primary"
       disabled={!session.canAccept}
       onclick={() => void accept()}
-      >Apply {countLabel(
-        session.current ? (view?.changed ?? 0) : 0,
-        'change',
-      )}</button
+      >{currentPage
+        ? `Apply ${countLabel(currentPage.changed, 'change')}`
+        : 'Apply'}</button
     >
   </footer>
 </dialog>
@@ -422,6 +463,9 @@
   }
   input:not([type='checkbox']) {
     width: 100px;
+  }
+  .changes[aria-busy='true'] small {
+    opacity: 0.65;
   }
   .change {
     display: flex;

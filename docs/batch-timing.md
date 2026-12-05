@@ -79,78 +79,67 @@ projection. Cancellation and shutdown join outside the document mutex.
 
 ## Validation evidence
 
-Core and owner tests cover scope/precision/invalid arithmetic, relative effects,
-one-step history, cancellation/stale/kind guards, exact SRT/ASS/SSA/embedded-font
-save/reopen, failed Save As and accepted-state recovery. Browser selection and
-review workflows pass in Chromium and WebKit. The actual Mac workflow and full regression suite pass; no Windows/Linux feature
-execution is claimed yet.
-
-Predeclared 10k budgets remain 500 ms release CPU, 96 MiB additional sampled RSS
-and one second per desktop interaction. Run:
+The Shift dialog's macOS desktop checks use the real WebView, document owner
+and history. The media-free lane opens a temporary six-row, unsorted ASS file
+through the normal workspace. The media-enabled lane uses a generated 24 fps
+video, tagged SRT and hash-checked 10,000-cue ASS and SSA copies.
 
 ```sh
-cargo test --locked --workspace
-cargo clippy --locked --workspace --all-targets -- -D warnings
+npm run build:desktop-test
+node tests/desktop/run.mjs --shift --binary target/debug/visualsubforge
+
+# Point runtime at the build directory of the private audio-integration-master-v1 libmpv.
+runtime="$PWD/tests/fixtures/generated/audio-integration-master-v1/build"
+PKG_CONFIG=/opt/homebrew/bin/pkg-config PKG_CONFIG_PATH="$runtime/meson-uninstalled" npm run tauri -- build --debug --bundles app --features desktop-e2e,media-prototype --config tests/desktop/tauri.test.json -- --locked
+DYLD_LIBRARY_PATH="$runtime" node tests/desktop/run.mjs --batch --binary target/debug/bundle/macos/VisualSubForge.app/Contents/MacOS/visualsubforge
+```
+
+The media-free receipt is `test-results/desktop-BqcVip/receipt.json`.
+The binary SHA-256 is `270cf656411f5d3d8a531a10dbd2d755d816644a0da7068bd0c32d7bc5f32d1c`.
+The dialog rejected a −13 ms ASS offset and moved only cues 2 and 4 by
+−120 ms. One Undo restored all six rows. With an unapplied text edit, the
+menu event opened the draft guard. Applying the draft and then shifting the
+file suffix produced two revisions. One Undo restored every edited cue by ID,
+including the new text. The original ASS bytes survived the run.
+
+The media-enabled receipt is `test-results/desktop-o1TprF/receipt.json`.
+The binary SHA-256 is `1e0ec78dd76873a1d6dc5fb9bc0f4cc4a315a818ef0fc9fe6667fd1d1989e3ba`.
+The requested 5.015 s seek settled at 5.042 s. The dialog aligned cue 1
+from 1.001 s to 5.042 s and moved cue 3 by the same 4,041 ms. The run
+verified native subtitle-preview revision acknowledgment, exact Undo/Redo,
+failed Save As preserving accepted state, byte-exact saved tagged SRT, and
+normal shutdown. The WebView screenshot `batch-native-review.png` shows the
+captured target, signed offset and both endpoint pairs.
+
+The same receipt's `ass-performance.json` records these times in milliseconds
+against the existing **1,000 ms per interaction** budget. Preview measures from
+the opened dialog to the rendered, actionable proposal.
+
+| Operation | 10k ASS | 10k SSA |
+| --- | ---: | ---: |
+| Select all | 19 | 14 |
+| Preview | 42 | 32 |
+| Apply | 201 | 127 |
+| Undo | 132 | 123 |
+| Type during work | 3 | 3 |
+| Cancel | 4 | 3 |
+| Invalidate stale proposal | 80 | 78 |
+
+The dialog rendered 100 changes per page and the backend page cap was 200.
+These desktop runs measure generated WebView input and real Rust IPC.
+Physical input latency, native video composition, and Windows and Linux
+shortcut behavior require separate observation.
+
+The independent release-library benchmark covers capture, proposal, acceptance,
+serialization and Undo. Its earlier `batch-timing/benchmark-v1.json` receipt
+measured all/half-selection p95 of 46.586/34.881 ms (ASS) and 41.238/30.107 ms
+(SSA), and 54,018,048 bytes of additional sampled RSS. Its budgets remain
+500 ms and 96 MiB. The following commands reproduce the benchmark.
+
+```sh
 cargo build --locked --release -p vsf-application --example batch-benchmark
 python3 scripts/batch-benchmark.py
-npm test
-npm run test:browser
-npm run lint
-npm run format:check
-npm run build
-npm run ipc:check
-node tests/desktop/run.mjs --shift --binary /absolute/path/to/instrumented/visualsubforge
-node tests/desktop/run.mjs --batch --binary /absolute/path/to/media-enabled/instrumented/visualsubforge
 ```
-
-The release example includes document capture, proposal, acceptance validation,
-serialization and Undo on Task 016's unchanged 10k ASS/SSA fixtures. Initial
-receipt `tests/fixtures/generated/batch-timing/benchmark-v1.json` passes: all/half
-selection p95 46.586/34.881 ms for ASS and 41.238/30.107 ms for SSA; sampled RSS
-increase 54,018,048 bytes. These measurements are application-library evidence.
-Native compilation or IPC acknowledgment alone cannot establish visible video,
-physical-input latency or platform acceptance.
-
-
-Final checks pass 308 ordinary Rust tests, 44 frontend tests and all 50 Chromium/
-WebKit cases. Strict workspace and native-feature Clippy, lint, formatting,
-Svelte/type/build and generated IPC checks pass. This counts ordinary tests,
-not zero-test harnesses or ignored diagnostics.
-
-Actual Mac receipt: `test-results/desktop-jZBnT6`. The OpenGL instrumented binary
-SHA256 is `4c3808ef8442465a3a1d347d32311a790080f867e1ddcb46e4b2deee607bee42`.
-Build and launch used the same private `audio-integration-master-v1` runtime as
-the font milestone, selected with process-local pkg-config and DYLD paths:
-
-```sh
-PKG_CONFIG_PATH="$PWD/tests/fixtures/generated/audio-integration-master-v1/build/meson-uninstalled" npm run tauri -- build --debug --bundles app --features desktop-e2e,media-prototype --config "$PWD/tests/fixtures/generated/fonts/tauri.native.json" -- --locked
-DYLD_LIBRARY_PATH="$PWD/tests/fixtures/generated/audio-integration-master-v1/build" "$HOME/.nvm/versions/node/v24.21.0/bin/node" tests/desktop/run.mjs --batch --binary target/debug/bundle/macos/VisualSubForge.app/Contents/MacOS/visualsubforge
-PKG_CONFIG_PATH="$PWD/tests/fixtures/generated/audio-integration-master-v1/build/meson-uninstalled" cargo clippy --locked -p media-player -p visualsubforge --all-targets --features desktop-e2e,media-prototype -- -D warnings
-```
-
-The native paused playhead settles at 5.042s after a requested 5.015s seek on the
-24fps synthetic video. Review visibly aligns the earliest selected SRT cue from
-1.001s to that captured 5.042s, moving two disjoint cues by exactly 4041ms. Native
-preview revision acknowledgment, Undo/Redo, failed Save As and exact tagged-SRT
-output pass; the original file remains unchanged. `batch-native-review.png` was
-inspected for readable controls, target/offset and before/after rows. That WebKit
-image and preview acknowledgment do not prove native video composition.
-
-The 10k ASS/SSA desktop gate passes with unchanged source hashes and one-second
-budget: Select All 21/16 ms, preview 317/316 ms, accept 161/156 ms, Undo 57/106 ms,
-typing 1/1 ms, cancellation 6/5 ms and stale invalidation 73/61 ms. Review renders 100
-rows, backend pages cap at 200, and the cue list retains 6 virtualized rows. The
-existing text/style/time/navigation gates also pass. Normal shutdown exits 0.
-These are generated DOM events through the real WebView and Rust IPC, not physical
-input measurements, ANGLE acceptance or physical Windows/Linux GPU/audio checks.
-
-Retained failures: browser-v1–v8 exposed harness waits and matching of the hidden
-save-confirmation dialog; browser-v9 and the full suite pass after targeting the
-open dialog and waiting for enabled controls. Native desktop-jQsJ0W required an
-unrepresentable exact video seek; desktop-QYgX7B retained that requested time in
-its expected output. Corrected tests use the actual settled/captured playhead;
-no product rounding policy or budget was relaxed. Lint/Clippy failures were fixed
-with immutable selection helpers and the idiomatic integer multiple check.
 
 ## Historical status receipt: Selection and batch timing complete (2026-10-17)
 
