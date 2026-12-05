@@ -64,6 +64,8 @@ export class MediaSession {
   private seekTimer: ReturnType<typeof setTimeout> | null = null;
   private alive = true;
   private revision = 0;
+  // Range replies can supersede a poll, but only point/command intents own revision.
+  private rangeRevision = 0;
   private polling = false;
   private timer: ReturnType<typeof setInterval> | null = null;
   private send: typeof mediaAction;
@@ -81,8 +83,8 @@ export class MediaSession {
           { kind: 'retargetRun', start, end },
           session,
         );
-        if (this.current(request) && !this.waiting) {
-          ++this.revision;
+        if (this.current(request) && next.session === session && this.loop.active(session) && !this.waiting && !this.previewing) {
+          ++this.rangeRevision;
           this.publish(next);
         }
       },
@@ -205,6 +207,7 @@ export class MediaSession {
       this.editCursorSeconds = 0;
       this.step = null;
     }
+    if (next.runState === 'idle') this.loop.deactivate();
     this.value = next;
     if (this.awaitingFramePoll) return;
     if (this.step?.session === next.session && !next.seeking && next.paused) {
@@ -324,10 +327,8 @@ export class MediaSession {
         this.path = '';
         throw new ClearedMediaError(next.error ?? 'Cannot load media');
       }
-      if (
-        action.kind === 'loop' ||
-        (action.kind === 'startRun' && action.end !== null)
-      )
+      if (next.runState !== 'idle' && (action.kind === 'loop' ||
+        (action.kind === 'startRun' && action.end !== null)))
         this.loop.activate(next.session);
       return true;
     } catch (error) {
@@ -345,11 +346,12 @@ export class MediaSession {
   async poll() {
     if (!this.alive || this.polling || this.waiting || this.previewing) return;
     this.polling = true;
+    const rangeRevision = this.rangeRevision;
     const request = this.revision;
     try {
       const next = await this.send({ kind: 'status' }, this.value.session);
       if (
-        this.current(request) &&
+        this.current(request) && rangeRevision === this.rangeRevision &&
         (this.step !== null || this.awaitingFramePoll || !sameStatus(this.value, next))
       ) {
         this.awaitingFramePoll = false;

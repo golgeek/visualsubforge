@@ -16,6 +16,15 @@ export class LiveLoop {
   activate(session: number) {
     this.session = session;
   }
+  active(session: number) {
+    return this.session === session;
+  }
+  // Idle status immediately retires queued work. A command that also needs
+  // to wait for an outstanding native reply can use stop().
+  deactivate() {
+    this.session = null;
+    this.pending = null;
+  }
   update(session: number, range: [number, number]) {
     if (session !== this.session) return;
     this.pending = { session, range: [...range] };
@@ -42,8 +51,7 @@ export class LiveLoop {
     while (this.running) await this.running;
   }
   async stop() {
-    this.session = null;
-    this.pending = null;
+    this.deactivate();
     await this.flush();
   }
 }

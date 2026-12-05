@@ -377,12 +377,28 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (snapPreviewTrial && action.kind === 'previewPoint') {
             modelPlayback(media as typeof emptyStatus, action, [0, 1, 2, 2.1, 3, 5]);
           }
+          if (auditionTrial) {
+            modelPlayback(media as typeof emptyStatus, action);
+            if (action.kind === 'status' && host.dataset.finishedRun) {
+              media.runState='idle';media.paused=true;
+              host.dataset.observedIdle='true';
+            }
+            host.dataset.run = media.runState;
+            if ((action.kind==='retargetRun' || action.kind==='previewPoint') && host.dataset.hold===action.kind) {
+              const reply=structuredClone(media);
+              host.dataset.waitingFor=action.kind;
+              await new Promise<void>(resolve=>host.addEventListener('release-'+action.kind,()=>resolve(),{once:true}));
+              return reply;
+            }
+            if (action.kind==='retargetRun') host.dataset.retargets=String(Number(host.dataset.retargets??0)+1);
+            if (action.kind==='clearLoop') host.dataset.clearedLoop='true';
+          }
           if (auditionTrial && action.kind === 'startRun') {
             host.dataset.audition = JSON.stringify(action);
             media.paused = false;
             media.runState = 'running';
             // Keep the modeled play cursor inside both overlapping auditions.
-            media.positionSeconds = 3.8;
+            if(action.audition==='end') media.positionSeconds = 3.8;
           }
           if (auditionTrial && action.kind === 'retargetRun')
             host.dataset.retarget = JSON.stringify(action);
