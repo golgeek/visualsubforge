@@ -516,6 +516,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 c.id === action.cueId ? { ...c, text: action.text } : c,
               ),
             };
+          } else if (action.kind === 'delete' && activityTrial) {
+            doc={...doc, revision:doc.revision+1, dirty:true,cues:doc.cues.filter(c=>c.id!==action.cueId)};
           } else if (action.kind === 'undo') {
             doc = { ...before, revision: doc.revision + 1, canRedo: true };
             host.dataset.restored = String(

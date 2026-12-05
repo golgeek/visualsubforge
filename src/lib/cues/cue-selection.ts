@@ -14,7 +14,7 @@ export function selectCues(
 ): CueSelection {
   // Playback and activation can focus an editor outside an explicit group.
   // A clean editor in a playback gap has no target, but the group still exists.
-  if (mode === 'focus' && (before.ids.size > 1 || id === null))
+  if (mode === 'focus' && before.ids.size > 1)
     return { ...before, primary: id };
   if (mode === 'focus') mode = 'replace';
   const index = order.findIndex((cue) => cue.id === id);

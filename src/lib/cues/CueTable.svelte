@@ -468,6 +468,8 @@
                 data-kind={kind}
                 class:removed-before={removed.length > 0}
                 class:selected={subtitles.selectedIds.has(item.id)}
+                class:editing={subtitles.selected === item.id && !subtitles.selectedIds.has(item.id)}
+                aria-description={subtitles.selected === item.id ? 'Editing cue' : undefined}
                 class:active={activeIds.includes(item.id)}
                 aria-current={activeIds.includes(item.id) ? 'time' : undefined}
                 aria-pressed={subtitles.selectedIds.has(item.id)}
@@ -937,6 +939,10 @@
   .cue-row.selected {
     background: var(--selection);
     box-shadow: inset 3px 0 var(--accent);
+  }
+  .cue-row.editing {
+    outline: 2px dashed var(--accent);
+    outline-offset: -3px;
   }
   .cue-row.active {
     border-inline-end: 3px solid var(--accent);
