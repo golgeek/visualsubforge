@@ -178,11 +178,10 @@
     inputs: typeof inputs;
   } | null>(null);
   let changingPage = $state(false);
-  const currentPage = $derived(
-    !changingPage && session.current && view?.phase === 'reviewing'
-      ? view
-      : null,
+  const reviewedPage = $derived(
+    session.current && view?.phase === 'reviewing' ? view : null,
   );
+  const currentPage = $derived(changingPage ? null : reviewedPage);
   const page = $derived(
     currentPage ??
       (held?.inputs === inputs &&
@@ -192,11 +191,28 @@
         ? held.page
         : null),
   );
+  const navPage = $derived(reviewedPage ?? page);
+  const pagingBusy = $derived(!currentPage || session.pending);
+  let previousButton = $state<HTMLButtonElement>();
+  let nextButton = $state<HTMLButtonElement>();
   async function changePage(offset: number) {
+    if (pagingBusy) return;
     held = null;
     changingPage = true;
     try {
       await session.page(offset);
+      // Move focus before restoring native disabled at either end of the list.
+      if (
+        reviewedPage &&
+        document.activeElement === nextButton &&
+        reviewedPage.offset + reviewedPage.rows.length >= reviewedPage.total
+      )
+        previousButton?.focus();
+      else if (
+        reviewedPage?.offset === 0 &&
+        document.activeElement === previousButton
+      )
+        nextButton?.focus();
     } finally {
       changingPage = false;
     }
@@ -374,20 +390,28 @@
           </label>
         {/each}
       </div>
-      {#if page.total > 100}<nav aria-label="Timing proposal pages">
-          <button
-            disabled={!currentPage || !page.offset || session.pending}
-            onclick={() => changePage(Math.max(0, page.offset - 100))}
-            >Previous</button
-          ><span
-            >{page.offset + 1}–{page.offset + page.rows.length} / {page.total}</span
-          ><button
-            disabled={!currentPage ||
-              page.offset + page.rows.length >= page.total ||
-              session.pending}
-            onclick={() => changePage(page.offset + 100)}>Next</button
-          >
-        </nav>{/if}
+    {/if}
+    {#if navPage && navPage.total > 100}
+      <nav aria-label="Timing proposal pages" aria-busy={changingPage}>
+        <button
+          bind:this={previousButton}
+          disabled={!pagingBusy && !navPage.offset}
+          aria-disabled={pagingBusy || !navPage.offset}
+          onclick={() => changePage(Math.max(0, navPage.offset - 100))}
+          >Previous</button
+        >
+        <span
+          >{navPage.offset + 1}–{navPage.offset + navPage.rows.length} / {navPage.total}</span
+        >
+        <button
+          bind:this={nextButton}
+          disabled={!pagingBusy &&
+            navPage.offset + navPage.rows.length >= navPage.total}
+          aria-disabled={pagingBusy ||
+            navPage.offset + navPage.rows.length >= navPage.total}
+          onclick={() => changePage(navPage.offset + 100)}>Next</button
+        >
+      </nav>
     {/if}
     {#if previewIds().length > 200}<p class="hint">
         Preview shows the first 200 visible cues. Apply includes all selected

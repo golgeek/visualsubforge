@@ -288,6 +288,50 @@ test('a delayed release wake from the previous proposal leaves the newer Fix pag
   expect(await fixture.getAttribute('data-timing-reads')).toBe(reads);
 });
 
+test('Shift keyboard paging keeps focus and ignores repeated Enter', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/batch-timing/?paged');
+  const host = page.locator('#test');
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await host.dispatchEvent('open-shift');
+  const dialog = page.getByRole('dialog', { name: 'Shift / Align Cues' });
+  const scope = dialog.getByLabel('Review scope');
+  await scope.focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('w');
+  await expect(scope).toHaveValue('all');
+  await expect(dialog.locator('.apply')).toHaveText('Apply 104 changes');
+  const nav = dialog.getByRole('navigation', { name: 'Timing proposal pages' });
+  const next = nav.getByRole('button', { name: 'Next' });
+  const previous = nav.getByRole('button', { name: 'Previous' });
+  await next.focus();
+  await host.evaluate((el) => {
+    el.dataset.holdPage = 'true';
+  });
+  for (const [from, to, label] of [
+    [next, previous, '101–104 / 104'],
+    [previous, next, '1–100 / 104'],
+  ] as const) {
+    await expect(from).toBeFocused();
+    const reads = Number(await host.getAttribute('data-timing-reads'));
+    await page.keyboard.press('Enter');
+    // Sample the active element during the held IPC reply, before resolving it.
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe(
+      'BUTTON',
+    );
+    await expect(from).toBeFocused();
+    await expect(from).toHaveAttribute('aria-disabled', 'true');
+    await expect(dialog.locator('.change')).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(host).toHaveAttribute('data-timing-reads', String(reads + 1));
+    await host.dispatchEvent('release-page');
+    await expect(nav.getByText(label)).toBeVisible();
+    await expect(to).toBeFocused();
+    await expect(from).toBeDisabled();
+  }
+});
+
 test('Shift keeps the exact checked subset across pages', async ({
   page,
   browserName,

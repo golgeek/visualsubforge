@@ -230,8 +230,7 @@
           ><option value="all">Whole file</option><option value="selected"
             >List selection</option
           ><option value="filtered">Filtered list</option
-          >{#if view.reviewingFixes}<option value="current"
-              >Current cue</option
+          >{#if view.reviewingFixes}<option value="current">Current cue</option
             >{/if}</select
         ></label
       >{/if}

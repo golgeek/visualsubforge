@@ -282,6 +282,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           host.dataset.timingReads = String(
             Number(host.dataset.timingReads ?? 0) + 1,
           );
+          if (!args.previewIds && host.dataset.holdPage === 'true')
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-page', () => resolve(), {
+                once: true,
+              }),
+            );
           return {
             ...structuredClone(view),
             offset: args.offset ?? 0,
