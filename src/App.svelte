@@ -664,7 +664,11 @@
           view.reviewTab === 'issues' &&
           !view.reviewingFixes
         )
-          quality.followAfterRepair(subtitles.snapshot, subtitles.selected);
+          quality.followAfterRepair(
+            subtitles.snapshot,
+            subtitles.selected,
+            subtitles.selected,
+          );
       }
     });
   }
@@ -1376,7 +1380,11 @@
                       ? view.returnCue.id
                       : subtitles.selected;
                   view.openReview('issues');
-                  quality.followAfterRepair(subtitles.snapshot, origin);
+                  quality.followAfterRepair(
+                    subtitles.snapshot,
+                    origin,
+                    subtitles.selected,
+                  );
                 }
               }}
               onclose={() => view.closeProblems()}

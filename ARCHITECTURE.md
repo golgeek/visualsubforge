@@ -442,7 +442,9 @@ are never retried. The capture is reactive and accepted snapshots remain immutab
 The finding browser stays mounted during timing review. Back restores its filter,
 finding anchor and entry cue. Leaving the timing review disposes its worker
 and removes waveform and table previews. Browsing permits the independent
-single-cue repair owner to prepare a fix. On return, the semantic key
+single-cue repair owner to prepare a fix. A repair started in Issues captures the
+editor selection separately from the finding to follow. A selection change cancels
+the pending follow even when navigation occurs outside the WebView. On return, the semantic key
 (document generation/revision, media session, scope IDs, quality/scene context,
 families and options) determines which review choices the new session receives.
 Closing the dock clears those choices. Read-only Timing and Statistics captures

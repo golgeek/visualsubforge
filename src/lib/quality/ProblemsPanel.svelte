@@ -100,6 +100,7 @@
     if (!request) return;
     if (
       blockFix ||
+      selected !== request.selectedCue ||
       session.rule !== request.rule ||
       session.severity !== request.severity ||
       !findings?.getClientRects().length ||

@@ -127,6 +127,65 @@ test('an editor draft and its focus survive a late post-fix diagnostic reply', a
   await expect(editor).toHaveValue('Continue editing cue nine');
 });
 
+test('native cue navigation cancels a pending post-repair follow', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?inspector&noMedia');
+  const panel = page.getByLabel('Subtitle issues', { exact: true });
+  await panel
+    .getByRole('button', { name: 'Cue 9 · Start near shot change' })
+    .click();
+  const host = page.locator('#test');
+  await host.evaluate((el) => {
+    el.dataset.holdRecheck = 'true';
+  });
+  await panel.getByRole('button', { name: 'Fix cue · 1 issue group' }).click();
+  await expect(host).toHaveAttribute('data-rechecking', 'true');
+  await host.evaluate((el) =>
+    el.dispatchEvent(
+      new CustomEvent('fixture-native-action', { detail: 'previousCue' }),
+    ),
+  );
+  const editor = page.getByLabel('Subtitle text', { exact: true });
+  await expect(editor).toHaveValue('Cue 8');
+  const focus = await page.evaluateHandle(() => document.activeElement);
+  await host.dispatchEvent('release-recheck');
+  await expect(panel.getByRole('status')).toHaveText('2 findings');
+  await expect(editor).toHaveValue('Cue 8');
+  expect(await focus.evaluate((el) => el === document.activeElement)).toBe(
+    true,
+  );
+});
+
+test('playback cue following takes precedence over a delayed repair recheck', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?inspector&playing');
+  const panel = page.getByLabel('Subtitle issues', { exact: true });
+  await panel
+    .getByRole('button', { name: 'Cue 9 · Start near shot change' })
+    .click();
+  // Inspection suspends automatic follow. Resume in the gap before cue 2.
+  await page.getByRole('button', { name: 'Jump to playhead' }).click();
+  const host = page.locator('#test');
+  await host.evaluate((el) => {
+    el.dataset.holdRecheck = 'true';
+  });
+  await panel.getByRole('button', { name: 'Fix cue · 1 issue group' }).click();
+  await expect(host).toHaveAttribute('data-rechecking', 'true');
+  await host.evaluate((el) => {
+    el.dataset.settled = '15.5';
+  });
+  const editor = page.getByLabel('Subtitle text', { exact: true });
+  await expect(editor).toHaveValue('Cue 2');
+  await host.dispatchEvent('release-recheck');
+  await expect(panel.getByRole('status')).toHaveText('2 findings');
+  await expect(editor).toHaveValue('Cue 2');
+  await expect(
+    panel.getByRole('button', { name: 'Cue 10 · Spelling' }),
+  ).not.toBeFocused();
+});
+
 for (const [origin, next, pageRange] of [
   [135, 136, '101–159 of 159'],
   [160, 1, '1–100 of 160'],

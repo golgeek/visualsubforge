@@ -85,19 +85,25 @@ export class QualitySession {
     generation: number;
     revision: number;
     cueIndex: number;
+    selectedCue: number | null;
     firstPage: number;
     lastPage: number | null;
     takeFirst: boolean;
     rule: QualityRequest['rule'];
     severity: QualityRequest['severity'];
   } | null>(null);
-  followAfterRepair(document: DocumentSnapshot, cueId: number | null) {
+  followAfterRepair(
+    document: DocumentSnapshot,
+    origin: number | null,
+    selectedCue: number | null,
+  ) {
     this.followRequest = {
       generation: document.generation,
       revision: document.revision,
+      selectedCue,
       cueIndex: Math.max(
         0,
-        document.cues.findIndex((cue) => cue.id === cueId),
+        document.cues.findIndex((cue) => cue.id === origin),
       ),
       firstPage: 0,
       lastPage: null,

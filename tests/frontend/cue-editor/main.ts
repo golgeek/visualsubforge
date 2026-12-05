@@ -623,6 +623,9 @@ async function run() {
     return;
   }
   if (inspectorTrial) {
+    host.addEventListener('fixture-native-action', (e) =>
+      callbacks.get(handler)?.({ payload: (e as CustomEvent<string>).detail }),
+    );
     await until(() => !!menuState?.enabled.includes('problems'));
     await chooseCommand(host, 'problems');
     return;
