@@ -526,6 +526,8 @@
   </div>
   <footer>
     <div class="preview-status">
+      {#if session.applyNotice}<span role="status">{session.applyNotice}</span
+        >{/if}
       {#if session.error || manualError || session.view?.phase === 'failed' || session.view?.phase === 'stale'}
         <span
           role="alert"

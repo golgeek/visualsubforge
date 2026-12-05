@@ -213,11 +213,12 @@ impl Scenes {
     pub(crate) fn with_quality_current<T>(
         &self,
         key: SceneKey,
+        changed_message: &'static str,
         operation: impl FnOnce() -> Result<T>,
     ) -> Result<T> {
         let job = self.job.lock().map_err(|_| "Scene state unavailable")?;
         if job.quality_key(key.session, key.attached) != key {
-            return Err("Scene data changed after timing preview; create a new proposal".into());
+            return Err(changed_message.into());
         }
         operation()
     }
@@ -226,6 +227,41 @@ impl Scenes {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn publication_race_reports_the_operation_that_needs_retrying() {
+        let scenes = Scenes::default();
+        scenes.test_quick(7, vec![]);
+        let key = scenes.capture_quality(7, true).unwrap().key;
+        scenes.test_completed(7, vec![], false);
+        for (consumer, expected) in [
+            (
+                crate::timing_review::SCENE_CHANGED,
+                "New scene data arrived while applying. Apply again to recheck.",
+            ),
+            (
+                crate::statistics::SCENE_CHANGED,
+                "Scene evidence changed. Recalculate statistics.",
+            ),
+            (
+                crate::recent::SCENE_CHANGED,
+                "Scene evidence changed. Capture recent work again.",
+            ),
+            (
+                crate::quality_check::SCENE_CHANGED,
+                "Scene evidence changed. Run the quality check again.",
+            ),
+            (
+                crate::plugin_review::SCENE_CHANGED,
+                "Scene evidence changed. Review the plugin result again.",
+            ),
+        ] {
+            let error = scenes
+                .with_quality_current(key, consumer, || Ok(()))
+                .unwrap_err();
+            assert_eq!(error, expected);
+        }
+    }
+
     #[test]
     fn review_pages_survive_promotion_but_reject_source_replacement() {
         let scenes = Scenes::default();
@@ -262,7 +298,11 @@ mod tests {
             [0, 42, 67, 1235]
         );
         scenes.test_completed(7, vec![], false);
-        assert!(scenes.with_quality_current(capture.key, || Ok(())).is_err());
+        assert!(
+            scenes
+                .with_quality_current(capture.key, crate::quality_check::SCENE_CHANGED, || Ok(()))
+                .is_err()
+        );
         assert!(
             matches!(scenes.capture_quality(7,true).unwrap().data,QualityScenes::Complete(c) if c.is_empty())
         );
@@ -287,8 +327,16 @@ mod tests {
         assert!(matches!(audio.data, QualityScenes::NoMedia));
         assert_eq!(audio.snapshot.coverage, SnapshotCoverage::NoMedia);
         assert_eq!(audio.snapshot.identity.as_ref(), Some(&identity));
-        assert!(scenes.with_quality_current(unknown.key, || Ok(())).is_err());
-        assert!(scenes.with_quality_current(audio.key, || Ok(())).is_ok());
+        assert!(
+            scenes
+                .with_quality_current(unknown.key, crate::quality_check::SCENE_CHANGED, || Ok(()))
+                .is_err()
+        );
+        assert!(
+            scenes
+                .with_quality_current(audio.key, crate::quality_check::SCENE_CHANGED, || Ok(()))
+                .is_ok()
+        );
         let generation = scenes.job.lock().unwrap().generation;
         assert_eq!(
             scenes.view(generation, 0., 1., 0.).unwrap().snapshot,
@@ -375,7 +423,13 @@ mod tests {
             let full = vec![10.05, 20.];
             assert!(scenes.job.lock().unwrap().finish(g, 9, 9, Ok(full.clone())));
             assert_eq!(scenes.saved(9, &identity).unwrap().unwrap().cuts, full);
-            assert!(scenes.with_quality_current(capture.key, || Ok(())).is_err());
+            assert!(
+                scenes
+                    .with_quality_current(capture.key, crate::quality_check::SCENE_CHANGED, || Ok(
+                        ()
+                    ))
+                    .is_err()
+            );
             assert_eq!(
                 scenes.capture_quality(9, true).unwrap().snapshot.coverage,
                 SnapshotCoverage::Reduced
@@ -510,9 +564,17 @@ mod tests {
             cuts.iter().map(|t| t.get()).collect::<Vec<_>>(),
             [1000, 1235]
         );
-        assert!(scenes.with_quality_current(capture.key, || Ok(())).is_ok());
+        assert!(
+            scenes
+                .with_quality_current(capture.key, crate::quality_check::SCENE_CHANGED, || Ok(()))
+                .is_ok()
+        );
         scenes.job.lock().unwrap().running = true;
-        assert!(scenes.with_quality_current(capture.key, || Ok(())).is_err());
+        assert!(
+            scenes
+                .with_quality_current(capture.key, crate::quality_check::SCENE_CHANGED, || Ok(()))
+                .is_err()
+        );
         assert!(matches!(
             scenes.capture_quality(7, true).unwrap().data,
             QualityScenes::Provisional(_)
@@ -524,6 +586,10 @@ mod tests {
             QualityScenes::Unavailable
         ));
         scenes.invalidate();
-        assert!(scenes.with_quality_current(capture.key, || Ok(())).is_err());
+        assert!(
+            scenes
+                .with_quality_current(capture.key, crate::quality_check::SCENE_CHANGED, || Ok(()))
+                .is_err()
+        );
     }
 }

@@ -174,7 +174,11 @@ fn accepted(f: &Fixture, id: u64, request: &Input) -> Snapshot {
         .verify()
         .unwrap();
     f.scenes
-        .with_quality_current(verified.scene_key(), || f.docs.plugin_commit(&verified))
+        .with_quality_current(
+            verified.scene_key(),
+            crate::plugin_review::SCENE_CHANGED,
+            || f.docs.plugin_commit(&verified),
+        )
         .unwrap()
 }
 
@@ -467,7 +471,11 @@ fn stale_document_profile_scene_or_transient_context_cannot_accept() {
                 .unwrap();
             assert!(
                 f.scenes
-                    .with_quality_current(pending.scene_key(), || f.docs.plugin_commit(&pending))
+                    .with_quality_current(
+                        pending.scene_key(),
+                        crate::plugin_review::SCENE_CHANGED,
+                        || f.docs.plugin_commit(&pending)
+                    )
                     .is_err()
             );
             f.docs.plugin_invalidate(id).unwrap();

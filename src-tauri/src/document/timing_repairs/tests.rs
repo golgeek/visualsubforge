@@ -132,7 +132,8 @@ fn profile_history_document_and_scene_replacement_prevent_stale_acceptance() {
     scenes.test_completed(7, vec![2.], true);
     assert!(
         scenes
-            .with_quality_current(key, || docs.timing_repair_accept(id, Purpose::Fix))
+            .with_quality_current(key, crate::timing_review::SCENE_CHANGED, || docs
+                .timing_repair_accept(id, Purpose::Fix))
             .is_err()
     );
     assert_eq!(value(&docs)["revision"], 0);
@@ -793,7 +794,9 @@ async fn withdrawing_one_slot_wait_preserves_the_review_and_other_waiters() {
 fn apply_capture(docs: &Documents, scenes: &Scenes, id: u64, purpose: Purpose) -> Result<Snapshot> {
     let current = scenes.capture_quality(7, true)?;
     docs.revalidate_timing_scene(id, purpose, &current)?;
-    scenes.with_quality_current(current.key, || docs.timing_repair_accept(id, purpose))
+    scenes.with_quality_current(current.key, crate::timing_review::SCENE_CHANGED, || {
+        docs.timing_repair_accept(id, purpose)
+    })
 }
 
 #[test]
@@ -884,7 +887,8 @@ fn changed_scene_before_apply_requires_new_review_and_late_promotion_only_report
         scenes.test_completed(7, vec![1., 1.2], false);
         assert!(
             scenes
-                .with_quality_current(quick.key, || docs.timing_repair_accept(id, purpose))
+                .with_quality_current(quick.key, crate::timing_review::SCENE_CHANGED, || docs
+                    .timing_repair_accept(id, purpose))
                 .is_err()
         );
         assert!(apply_capture(&docs, &scenes, id, purpose).is_err());

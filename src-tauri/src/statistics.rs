@@ -6,6 +6,8 @@ use vsf_application::quality::{
     Finding,
     statistics::{Selection, Summary},
 };
+pub(crate) const SCENE_CHANGED: &str = "Scene evidence changed. Recalculate statistics.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Phase {
@@ -71,8 +73,11 @@ pub(crate) async fn statistics_view(
                 if path.is_some() != key.attached {
                     return Err("Media changed after statistics; calculate again".into());
                 }
-                app.state::<crate::scenes::Scenes>()
-                    .with_quality_current(key, || Ok(docs.statistics_view(id.get(), offset, limit)))
+                app.state::<crate::scenes::Scenes>().with_quality_current(
+                    key,
+                    SCENE_CHANGED,
+                    || Ok(docs.statistics_view(id.get(), offset, limit)),
+                )
             });
         match result {
             Ok(view) => view,

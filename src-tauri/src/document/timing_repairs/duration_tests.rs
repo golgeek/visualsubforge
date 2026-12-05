@@ -194,7 +194,8 @@ fn document_profile_scene_and_history_guards_reject_duration_previews() {
     scenes.test_completed(7, vec![4.], true);
     assert!(
         scenes
-            .with_quality_current(key, || docs.timing_repair_accept(id, Purpose::Fix))
+            .with_quality_current(key, crate::timing_review::SCENE_CHANGED, || docs
+                .timing_repair_accept(id, Purpose::Fix))
             .is_err()
     );
     assert_eq!(value(&docs)["revision"], 0);

@@ -55,6 +55,7 @@ export class TimingRepairSession<V extends Review, S = string | null> {
   error = $state('');
   selectionEvidenceChanged = $state(false);
   applyFailed = $state(false);
+  applyNotice = $state('');
   pending = $state(false);
   accepting = $state(false);
   applyingDraft = $state(false);
@@ -436,6 +437,7 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     this.withdrawWatch();
     this.selectionEvidenceChanged = false;
     this.applyFailed = false;
+    this.applyNotice = '';
     this.released = false;
     const epoch = ++this.epoch;
     this.pending = true;
@@ -596,14 +598,23 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     if (!this.canAccept || this.id === null || !this.capture) return false;
     ++this.epoch;
     this.accepting = true;
+    this.applyNotice = '';
     this.error = '';
     try {
       const accepted = await this.api.accept(this.id, this.capture.document);
       return this.alive && accepted;
     } catch (e) {
       if (this.alive) {
-        this.error = String(e);
-        this.applyFailed = true;
+        const message = e instanceof Error ? e.message : String(e);
+        if (
+          message ===
+          'New scene data arrived while applying. Apply again to recheck.'
+        ) {
+          this.applyNotice = message;
+        } else {
+          this.error = message;
+          this.applyFailed = true;
+        }
       }
       return false;
     } finally {

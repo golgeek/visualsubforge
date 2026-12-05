@@ -14,6 +14,9 @@ use vsf_application::quality::{
     },
 };
 
+pub(crate) const SCENE_CHANGED: &str =
+    "New scene data arrived while applying. Apply again to recheck.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Phase {
@@ -202,7 +205,9 @@ pub(crate) fn accept_current(
         if path.is_some() != latest.key.attached {
             return Err("Media changed after timing preview".into());
         }
-        scenes.with_quality_current(latest.key, || documents.timing_repair_accept(id, purpose))
+        scenes.with_quality_current(latest.key, SCENE_CHANGED, || {
+            documents.timing_repair_accept(id, purpose)
+        })
     })
 }
 #[tauri::command]
