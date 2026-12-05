@@ -40,26 +40,22 @@ export async function batchPerformance({
     await b.wait(() =>
       document.querySelector('[data-action="shiftCues"]:not(:disabled)'),
     );
-    document.querySelector('[data-action="shiftCues"]').click();
+    const shift = document.querySelector('[data-action="shiftCues"]');
+    started = performance.now();
+    shift.click();
     await b.wait(
       () =>
         !document.querySelector(
           'dialog[aria-labelledby="action-browser-title"]',
         ),
     );
-    await b.wait(() =>
+    const dialog = await b.wait(() =>
       document.querySelector('dialog[open][aria-labelledby="shift-title"]'),
     );
-    await b.frame();
-    started = performance.now();
-    await b.wait(
-      () =>
-        !!document.querySelector('.timing-review .apply') &&
-        !document.querySelector('.timing-review .apply').disabled,
-    );
+    await b.wait(() => dialog.querySelector('.apply:enabled'));
     await b.frame();
     times.previewMs = performance.now() - started;
-    const rows = document.querySelectorAll('.timing-review .change').length;
+    const rows = dialog.querySelectorAll('.change').length;
     b.button('Next').click();
     await b.wait(
       () =>
@@ -148,6 +144,16 @@ export async function batchPerformance({
       });
     const view = (id) =>
       b.invoke('batch_timing_view', { id, offset: 0, limit: 200 });
+    // Background cue fixes may claim the shared slot as soon as it is released.
+    const replaced = 'Timing proposal was replaced or has a different kind';
+    const released = async (id, phase) => {
+      try {
+        return (await view(id)).phase === phase;
+      } catch (reason) {
+        if (String(reason) === replaced) return true;
+        throw reason;
+      }
+    };
     const id = await start();
     const editor = document.querySelector('[aria-label="Subtitle text"]');
     const original = editor.value;
@@ -157,7 +163,7 @@ export async function batchPerformance({
     const typingMs = performance.now() - began;
     began = performance.now();
     await b.invoke('batch_timing_cancel', { id });
-    await b.wait(async () => (await view(id)).phase === 'cancelled');
+    await b.wait(() => released(id, 'cancelled'));
     const cancellationMs = performance.now() - began;
     window.__vsfEditorInput.discard();
     await b.frame();
@@ -171,12 +177,17 @@ export async function batchPerformance({
     await b.frame();
     began = performance.now();
     window.__vsfEditorInput.commit();
-    await b.wait(async () => (await view(next)).phase === 'stale' && b.ready());
+    await b.wait(async () => (await released(next, 'stale')) && b.ready());
     const invalidationMs = performance.now() - began;
+    if ((await b.state()).revision !== doc.revision + 1)
+      throw new Error('Invalidating edit was not accepted');
     let rejected = false;
     try {
       await b.invoke('batch_timing_accept', { id: next });
-    } catch {
+    } catch (reason) {
+      const message = String(reason);
+      if (message !== replaced && !message.includes('no longer current'))
+        throw reason;
       rejected = true;
     }
     if (!rejected) throw new Error('Stale batch accepted');

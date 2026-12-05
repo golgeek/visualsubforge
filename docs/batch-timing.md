@@ -88,22 +88,25 @@ video, tagged SRT and hash-checked 10,000-cue ASS and SSA copies.
 npm run build:desktop-test
 node tests/desktop/run.mjs --shift --binary target/debug/visualsubforge
 
+# Use a pkg-config on PATH that can read the runtime’s meson-uninstalled metadata.
 # Point runtime at the build directory of the private audio-integration-master-v1 libmpv.
 runtime="$PWD/tests/fixtures/generated/audio-integration-master-v1/build"
-PKG_CONFIG=/opt/homebrew/bin/pkg-config PKG_CONFIG_PATH="$runtime/meson-uninstalled" npm run tauri -- build --debug --bundles app --features desktop-e2e,media-prototype --config tests/desktop/tauri.test.json -- --locked
+PKG_CONFIG_PATH="$runtime/meson-uninstalled" npm run tauri -- build --debug --bundles app --features desktop-e2e,media-prototype --config tests/desktop/tauri.test.json -- --locked
 DYLD_LIBRARY_PATH="$runtime" node tests/desktop/run.mjs --batch --binary target/debug/bundle/macos/VisualSubForge.app/Contents/MacOS/visualsubforge
 ```
 
-The media-free receipt is `test-results/desktop-BqcVip/receipt.json`.
-The binary SHA-256 is `270cf656411f5d3d8a531a10dbd2d755d816644a0da7068bd0c32d7bc5f32d1c`.
+The media-free receipt is `test-results/desktop-EgLkqj/receipt.json`.
+The binary SHA-256 is `a93540b5c479752b3b08df22e6e5adca8e88dc39140c2975ab229d2ad86def13`.
 The dialog rejected a −13 ms ASS offset and moved only cues 2 and 4 by
 −120 ms. One Undo restored all six rows. With an unapplied text edit, the
 menu event opened the draft guard. Applying the draft and then shifting the
-file suffix produced two revisions. One Undo restored every edited cue by ID,
-including the new text. The original ASS bytes survived the run.
+file suffix produced two revisions. The first Undo restored every cue’s
+pre-shift timings by ID and retained the edited text. The second Undo removed
+the text edit and restored the six original cues. The original ASS bytes survived
+the run.
 
-The media-enabled receipt is `test-results/desktop-o1TprF/receipt.json`.
-The binary SHA-256 is `1e0ec78dd76873a1d6dc5fb9bc0f4cc4a315a818ef0fc9fe6667fd1d1989e3ba`.
+The media-enabled receipt is `test-results/desktop-KGwwIX/receipt.json`.
+The binary SHA-256 is `0519a8f391bee0446376c66fa1b05e4bbbc9e4d9b054c33fa5f1695beac5229c`.
 The requested 5.015 s seek settled at 5.042 s. The dialog aligned cue 1
 from 1.001 s to 5.042 s and moved cue 3 by the same 4,041 ms. The run
 verified native subtitle-preview revision acknowledgment, exact Undo/Redo,
@@ -112,18 +115,21 @@ normal shutdown. The WebView screenshot `batch-native-review.png` shows the
 captured target, signed offset and both endpoint pairs.
 
 The same receipt's `ass-performance.json` records these times in milliseconds
-against the existing **1,000 ms per interaction** budget. Preview measures from
-the opened dialog to the rendered, actionable proposal.
+against the existing **1,000 ms per interaction** budget. Preview measures from the Shift action click to enabled Apply plus one rendered frame.
+The earlier 42/32 ms figures started after the dialog opened and cannot be compared directly.
+A cancelled or stale proposal releases its slot. The benchmark also recognizes
+a released ID when automatic cue fixes have already claimed the slot. It checks
+that the invalidating edit advanced the revision and stale acceptance failed.
 
 | Operation | 10k ASS | 10k SSA |
 | --- | ---: | ---: |
-| Select all | 19 | 14 |
-| Preview | 42 | 32 |
-| Apply | 201 | 127 |
-| Undo | 132 | 123 |
-| Type during work | 3 | 3 |
-| Cancel | 4 | 3 |
-| Invalidate stale proposal | 80 | 78 |
+| Select all | 21 | 19 |
+| Preview | 64 | 64 |
+| Apply | 129 | 127 |
+| Undo | 124 | 121 |
+| Type during work | 4 | 4 |
+| Cancel | 3 | 2 |
+| Invalidate stale proposal | 78 | 82 |
 
 The dialog rendered 100 changes per page and the backend page cap was 200.
 These desktop runs measure generated WebView input and real Rust IPC.
