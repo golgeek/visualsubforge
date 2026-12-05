@@ -1,6 +1,6 @@
 //! Accepted project corrections. The detector can replace its cuts at any time.
 //! A history entry addresses one stored contribution, never a detector snapshot.
-use super::{Job, Mode, Result, Scenes};
+use super::{Job, Result, Scenes};
 use crate::{
     document::Documents,
     ipc_number::{SafeU64, finite::FiniteF64},

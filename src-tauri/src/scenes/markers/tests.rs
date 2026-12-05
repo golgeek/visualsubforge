@@ -1,4 +1,5 @@
 use super::*;
+use crate::scenes::Mode;
 use subtitle_core::{Cue, CueId, Document, Milliseconds};
 use vsf_application::quality::{Profile, Rule, evaluate_with_scenes};
 
