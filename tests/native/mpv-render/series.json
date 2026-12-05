@@ -8,7 +8,7 @@
     },
     {
       "file": "0003-containing-frame-preview.patch",
-      "sha256": "c3e6f6f74c4dd2d13574ece4f1abb1048bf3a039facf9b42102df406f55b61f3",
+      "sha256": "eb05fe1e3cc788149dccb1072d67a6fbcb22b0479eb813e393f84927a5607bfa",
       "description": "Select the decoded frame containing a paused editor click and expose a settled video-output frame timestamp."
     }
   ],

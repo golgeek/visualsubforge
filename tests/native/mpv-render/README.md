@@ -20,7 +20,11 @@ Recheck whether upstream contains the guard when updating the pinned revision.
 The local `0003-containing-frame-preview.patch` adds a paused absolute
 `seek ... absolute+containing`. It keeps the preceding decoded frame when the
 target lies between presentation timestamps. At a boundary it selects that
-frame. `video-frame-info/vsf-pts` reads the current video-output image and is
+frame. A later preview replaces any queued seek immediately. The first attempt
+seeks from the preceding random access point. If decoding starts after the
+click with no preceding frame, it retries once with the configured demuxer
+preroll. An already queued newer request takes priority. Ordinary playback
+and frame stepping retain their original seek policies. `video-frame-info/vsf-pts` reads the current video-output image and is
 unavailable during seek, step, or presentation handover. This is the player's
 VO timestamp. Physical display latency requires a separate measurement. A
 system libmpv without `vsf-frame-preview-version` can perform a normal exact
@@ -31,7 +35,8 @@ With a newly built mpv executable and the generated VFR fixture, this POSIX
 check compares the null VO's PTS against FFmpeg's decoded frame timestamps:
 
 ```sh
-python3 tests/native/mpv-frame-preview.py --mpv /path/to/mpv /path/to/vfr-offset.mkv
+python3 tests/native/mpv-frame-preview.py --mpv /path/to/mpv /path/to/vfr-offset.mkv \
+  --gop-fixture /path/to/h264-1080p.mp4 --gop-fixture /path/to/hevc-4k.mp4
 ```
 
 The desktop's existing GPU smoke also accepts `VSF_WAVEFORM_SMOKE=1` with the
