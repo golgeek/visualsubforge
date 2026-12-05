@@ -57,6 +57,7 @@
     documentCues,
     range,
     enabled = true,
+    keepRangeOnPoint = false,
     onpoint,
     onclearrange,
     onrange,
@@ -98,6 +99,7 @@
     documentCues?: Cue[];
     range: [number, number] | null;
     enabled?: boolean;
+    keepRangeOnPoint?: boolean;
     onpoint: (time: number) => void;
     onclearrange?: () => void;
     onselect?: (cueId: number) => void;
@@ -1263,7 +1265,7 @@
       else onclearrange?.();
       return;
     }
-    onclearrange?.();
+    if (!keepRangeOnPoint) onclearrange?.();
     const rawMs = Math.round(pointerTime(e.clientX, previous) * 1000);
     const pointMs =
       !timing.enabled || e.altKey

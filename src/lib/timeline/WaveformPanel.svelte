@@ -261,6 +261,7 @@
           : null}
       oncontext={(x, y, cueId, inRange, clickedMs) =>
         void actions.openCueMenu(x, y, cueId, inRange, clickedMs)}
+      keepRangeOnPoint={media.status.loopActive && media.loop.active(media.status.session)}
       onpoint={placePoint}
       onclearrange={clearRange}
       onselect={(id) => void actions.selectCue(id)}

@@ -48,11 +48,11 @@ Starting playback resumes paging when the project's Follow Playhead option is on
 
 A point click places the edit cursor. When stopped it requests a frame preview.
 During a running or paused run it preserves the playback position. A primary
-point click clears the editing range. A secondary click retains the range and
+point click keeps an active interval loop’s range and clears the editing range otherwise. A secondary click retains the range and
 captures the clicked millisecond for menu actions. A replacement range retargets
 selection-based playback. Inside the new interval playback continues; outside it
 a one-shot ends and a loop moves to its new start. A cursor-to-EOF run keeps
-its original bounds. **Clear Loop** remains available in Playback.
+its original bounds. Click the pressed **Clear loop** button to release looping. The Playback menu and the Loop shortcut restart the loop. Frame stepping uses the displayed timestamp when available and the advanced, settled play position on a system player.
 
 Previous Frame and
 Next Frame are available in the Playback menu. With Current VSF bindings, comma
