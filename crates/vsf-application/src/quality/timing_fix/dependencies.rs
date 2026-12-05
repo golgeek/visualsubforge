@@ -307,7 +307,7 @@ impl Proposal {
             for &id in &unit.depends_on {
                 children.entry(id).or_default().push(unit.index);
             }
-            if !unit.partial {
+            if !unit.partial && !self.before.scene_coverage.provisional() {
                 selected.insert(unit.index);
             }
         }

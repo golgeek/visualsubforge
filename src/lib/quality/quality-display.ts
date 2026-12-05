@@ -1,4 +1,9 @@
-import type { QualityMetric, QualityRule, TimingFixView } from '../client';
+import type {
+  QualityMetric,
+  QualityRule,
+  SceneSnapshot,
+  TimingFixView,
+} from '../client';
 export const qualityRules: { id: QualityRule; label: string }[] = [
   { id: 'empty', label: 'Empty cue' },
   { id: 'duration_short', label: 'Too short' },
@@ -20,8 +25,50 @@ export const qualityRules: { id: QualityRule; label: string }[] = [
   { id: 'dialogue_marker', label: 'Dialogue marker' },
   { id: 'language_coverage', label: 'Language coverage' },
 ];
+export function sceneSnapshotKey(
+  snapshot: SceneSnapshot | null | undefined,
+): string {
+  return snapshot
+    ? JSON.stringify([
+        snapshot.session,
+        snapshot.identity,
+        snapshot.videoStream,
+        snapshot.analysisVersion,
+        snapshot.revision,
+        snapshot.coverage,
+      ])
+    : '';
+}
+
+export function sceneEvidence(snapshot: SceneSnapshot): string {
+  switch (snapshot.coverage) {
+    case 'noMedia':
+      return 'No video attached';
+    case 'unavailable':
+      return 'No scene scan available';
+    case 'pending':
+      return 'Awaiting Quick results';
+    case 'quickUnsupported':
+      return 'Quick analysis unsupported';
+    case 'quickEmpty':
+      return 'Quick found no cuts';
+    case 'quick':
+      return 'Quick results';
+    case 'complete':
+      return 'Completed Standard scan';
+    case 'reduced':
+      return 'Completed Reduced scan';
+  }
+}
+
+export function provisionalScenes(
+  coverage: TimingFixView['coverage'] | undefined,
+): boolean {
+  return coverage === 'partial' || coverage === 'unavailable';
+}
 export function sceneCoverage(
   coverage: TimingFixView['coverage'] | undefined,
+  snapshot?: SceneSnapshot | null,
 ): string {
   switch (coverage) {
     case 'checked':
@@ -29,11 +76,11 @@ export function sceneCoverage(
     case 'reduced':
       return 'Scene buffers checked against the completed Reduced scan. Reduced detection can miss cuts; review proposed timings against the video.';
     case 'partial':
-      return 'Scene coverage is partial or still scanning. Scene checks and repairs require a completed scan.';
+      return `${snapshot ? sceneEvidence(snapshot) : 'Incomplete scene scan'} · provisional. Only known cuts are checked.`;
     case 'unavailable':
-      return 'Current completed scene data is unavailable. Run a scene scan to check or repair scene timing.';
+      return 'No scene scan available · provisional. Scene buffers have no known cuts to check.';
     case 'noMedia':
-      return 'No media is attached. Scene timing has not been checked; scene repair is unavailable.';
+      return 'No video is attached. Shot-change checks are unavailable.';
     case 'notRequired':
       return 'Scene checks are disabled because both scene buffers are zero.';
     default:

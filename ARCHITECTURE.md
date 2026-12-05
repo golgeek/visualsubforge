@@ -583,13 +583,11 @@ through exit, cancellation and reaping.
 A visual scan owns one header index and one verification cursor for the probed
 stream. The index orders the bounded frame metadata by presentation time.
 Workers take seven-picture windows from that cursor and return scores through
-a bounded channel. The coordinator stages accepted times and may publish Quick
-previews. Once the preview limit is reached, progress-only updates leave the
-last displayed cuts in place while workers finish under the whole-job deadline. The job
-accepts the union with the detail pass only after the identity, session and
-generation checks succeed. [Visual scan completion](docs/scene-quality.md#visual-scan-completion)
+a bounded channel. The coordinator stages accepted times and emits a typed completion of Quick when the header and verification passes finish. Intermediate detector callbacks report progress. The desktop publishes the verified Quick set once, then accepts the union with the detail pass after the identity, session and generation checks succeed. [Visual scan completion](docs/scene-quality.md#visual-scan-completion)
 
 The media owner samples the project file identity before native Open and confirms it after decoder readiness. It records the identity with the successful session under the selection lock. Both reads occur outside that lock. Before decoding any scenes and before accepting the result, the scene worker verifies the path against this open-time identity. Replacement requires reopening the video. The mpv worker supplies the absolute FFmpeg index of its selected video track. The scene worker uses this index for probing, verification and full decoding. Completed project caches record the index alongside file identity. A legacy cache verifies against the first non-artwork video stream. During a rescan the scene job retains the completed cuts for the same stream and session. Stop cancels the job, advances its generation, and checks file identity outside the job mutex on a blocking worker. Only the matching generation and session can restore coverage. An unreadable or changed media identity clears the timeline and makes scene coverage unavailable. Only project save can still read the completed cache, after verifying the media identity. Late worker updates still require the current generation and session.
+
+The scene job publishes editing evidence independently of its worker generation. Its snapshot carries the media session, identified file, selected video stream, analysis version, evidence revision and coverage. A first scan publishes its stable Quick cuts on transition to Full. A matching completed capture remains the editing baseline while its replacement runs. Quality and statistics workers retain the snapshot they evaluated. A ready checker report supplies historical evidence to Recent Work. Project persistence and plugin input require completed cuts.
 
 Scene capture and guarded document work have different lock lifetimes. During
 timing, statistics and plugin start, `Media::with_context` holds media selection
@@ -603,8 +601,7 @@ For protected reads and acceptance where supported, callers nest
 [statistics](src-tauri/src/statistics.rs), [plugin review](src-tauri/src/plugin_review.rs)
 and [quality checks](src-tauri/src/quality_check.rs). Quality reads first capture
 scene data, then reacquire and validate the scene guard before document access.
-Holding the outer guards prevents a rescan or media replacement between validation
-and the protected read/commit. See the [scene guards](src-tauri/src/scenes/context.rs).
+Timing proposal pages describe the original immutable capture. At Apply, Rust can replan a reviewed selection against a newer same-source capture on the blocking worker, outside the owner locks. It compares the resulting edit and selected evidence, then checks the current scene key and document version under the nested guards before committing. Holding the outer guards prevents a rescan or media replacement between the final check and commit. See the [scene guards](src-tauri/src/scenes/context.rs).
 
 Project attachment/publication orders document before project. Blocking worker
 waits and shutdown joins happen outside these transaction locks. Subtitle Open

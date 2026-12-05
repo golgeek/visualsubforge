@@ -12,10 +12,18 @@ pub struct Proposal {
     before: Document,
     after: Document,
     pub cue_id: CueId,
+    pub provisional: bool,
     pub fixed: u32,
     pub remaining: u32,
 }
 impl Proposal {
+    pub fn same_outcome(&self, other: &Self) -> bool {
+        self.cue_id == other.cue_id
+            && self.after == other.after
+            && self.fixed == other.fixed
+            && self.remaining == other.remaining
+    }
+
     pub fn edit(&self, current: &Document) -> Result<Edit> {
         if current != &self.before {
             return Err(Error::Invalid(
@@ -157,7 +165,7 @@ fn scoped_timing(
     };
     let proposal =
         timing_fix::propose(document.clone(), context, scenes, request, &mut *checkpoint)?;
-    let selection = proposal.select(&proposal.default_units(), checkpoint)?;
+    let selection = proposal.select(&proposal.full_repairs(), checkpoint)?;
     if let Some(error) = selection.error {
         return Err(Error::Invalid(error));
     }
@@ -253,7 +261,14 @@ pub fn propose(
         .iter()
         .map(|(rule, count)| count.saturating_sub(*left.get(rule).unwrap_or(&0)))
         .sum();
+    let provisional = report.scene_coverage.provisional()
+        && document
+            .cues()
+            .iter()
+            .zip(candidate.cues())
+            .any(|(old, new)| old.start() != new.start() || old.end() != new.end());
     Ok(Proposal {
+        provisional,
         before: document,
         after: candidate,
         cue_id: id,

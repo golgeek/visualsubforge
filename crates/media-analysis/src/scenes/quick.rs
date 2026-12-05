@@ -175,9 +175,9 @@ pub(super) fn detect(
     timeout: Duration,
     budget: ScanBudget,
     publish: &mut (impl FnMut(Update) + Send),
-) -> Result<(Vec<f64>, usize)> {
+) -> Result<Option<(Vec<f64>, usize)>> {
     if source.codec.as_deref() != Some("h264") {
-        return Ok((Vec::new(), 0));
+        return Ok(None);
     }
     let started = Instant::now();
     let remaining = || timeout.checked_sub(started.elapsed()).ok_or(Error::Timeout);
@@ -188,7 +188,7 @@ pub(super) fn detect(
         .and_then(|(n, d)| Some(n.parse::<f64>().ok()? / d.parse::<f64>().ok()?))
         .filter(|t| t.is_finite() && *t > 0.)
     else {
-        return Ok((Vec::new(), 0));
+        return Ok(None);
     };
     let mut command = ToolLaunch::SceneScan.command(&tools.ffmpeg);
     command
@@ -211,14 +211,15 @@ pub(super) fn detect(
         packets(BufReader::new(r), tb)
     })?
     else {
-        return Ok((Vec::new(), 0));
+        return Ok(None);
     };
     let total = candidates(&frames, source.origin).count();
     if total == 0 {
-        return Ok((Vec::new(), 0));
+        return Ok(Some((Vec::new(), 0)));
     }
     publish(Update {
         phase: Phase::Verifying,
+        quick_supported: None,
         progress: 0.,
         cuts: Some(vec![]),
         note: None,
@@ -269,6 +270,7 @@ pub(super) fn detect(
             if preview || last.elapsed() >= budget.progress_interval {
                 publish(Update {
                     phase: Phase::Verifying,
+                    quick_supported: None,
                     progress: count as f64 / total as f64,
                     cuts: preview.then(|| cuts.clone()),
                     note: None,
@@ -285,7 +287,7 @@ pub(super) fn detect(
         }
         Ok(())
     })?;
-    Ok((cuts, unverifiable))
+    Ok(Some((cuts, unverifiable)))
 }
 #[cfg(test)]
 mod tests {

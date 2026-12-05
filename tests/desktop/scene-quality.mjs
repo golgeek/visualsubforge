@@ -344,30 +344,30 @@ export async function sceneQuality({
   assert.deepEqual((await status()).cues, accepted.cues);
   const old = await proposal();
   await menu('scanScenes');
-  await until('scene scan invalidates completed preview', async () => {
-    try {
-      await invoke('timing_fix_view', {
-        section: 'changes',
-        id: old.id,
-        offset: 0,
-        limit: 100,
-      });
-      return false;
-    } catch {
-      return true;
-    }
+  const reviewed = await invoke('timing_fix_view', {
+    section: 'changes',
+    id: old.id,
+    offset: 0,
+    limit: 100,
   });
-  await assert.rejects(() => invoke('timing_fix_accept', { id: old.id }));
+  assert.deepEqual(reviewed.sceneSnapshot, old.sceneSnapshot);
+  assert.deepEqual(reviewed.rows, old.rows);
   checked = await until(
-    'actual completed FFmpeg scene scan',
+    'quality report from the promoted FFmpeg scan',
     async () => {
       const v = await quality();
-      return v.phase === 'ready' && v.sceneCoverage === 'checked' && v;
+      return (
+        v.phase === 'ready' &&
+        v.sceneCoverage === 'checked' &&
+        v.sceneSnapshot.revision > old.sceneSnapshot.revision &&
+        v
+      );
     },
     60000,
   );
+  assert.deepEqual((await status()).cues, accepted.cues);
   await record({
-    step: 'real scene Problems navigation, preview, preserved tags, failed save, atomic Undo/Redo, exact save/reopen and rescan rejection',
+    step: 'real scene Problems navigation, preview, preserved tags, failed save, atomic Undo/Redo, exact save/reopen, retained review and promoted scan',
     beforeFindings: 4,
     changed: 2,
     skipped: 1,

@@ -156,3 +156,17 @@ fn ordered_bounded_scene_inputs_and_cancellation_are_enforced() {
     });
     assert!(matches!(result, Err(Error::Cancelled)));
 }
+
+#[test]
+fn known_cut_after_endpoint_produces_a_finding_under_partial_coverage() {
+    let mut p = profile();
+    p.timing.scene_before_ms = 130;
+    let d = document(&[(9_950, 12_000, "The next cut is within the before buffer")]);
+    let partial = report(&d, &p, &Scenes::Provisional(vec![ms(10_050)]));
+    assert_eq!(partial.scene_coverage, SceneCoverage::Partial);
+    assert!(!partial.complete);
+    assert_eq!(scene_rules(&partial), [(0, Rule::SceneStart)]);
+    let absent = report(&d, &p, &Scenes::Provisional(vec![]));
+    assert!(!absent.complete);
+    assert!(scene_rules(&absent).is_empty());
+}

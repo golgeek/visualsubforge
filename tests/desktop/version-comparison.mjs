@@ -643,8 +643,37 @@ async function comparisonWorkflows() {
     'reviewed extracted copy',
     async () => (await status()).path === reviewed,
   );
-  const initial = (await status()).cues;
+  const timingDocument = await status();
+  const initial = timingDocument.cues;
   await menu('scanScenes');
+  const { session } = await invoke('media_action', {
+    action: { kind: 'status' },
+    session: 0,
+  });
+  // This comparison exercises the default checked rows of a completed scan.
+  await until(
+    'completed evidence for the extracted timing review',
+    async () => {
+      const quality = await invoke('quality_read', {
+        request: {
+          session,
+          generation: timingDocument.generation,
+          revision: timingDocument.revision,
+          run: true,
+          restart: false,
+          offset: 0,
+          limit: 0,
+          metricsOffset: 0,
+          metricsLimit: 0,
+          selected: null,
+          rule: null,
+          severity: null,
+          draft: null,
+        },
+      });
+      return quality.sceneSnapshot?.coverage === 'complete';
+    },
+  );
   await menu('fixGaps');
   await acceptReview(browser, status, until);
   const afterGaps = (await status()).cues;

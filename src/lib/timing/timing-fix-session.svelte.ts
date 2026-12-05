@@ -35,7 +35,14 @@ export class TimingFixSession extends TimingRepairSession<
         accept: (id, doc) => subtitles.acceptTimingFix(id, doc),
       },
       input,
-      ['checked', 'reduced', 'notRequired', 'noMedia'],
+      [
+        'checked',
+        'reduced',
+        'notRequired',
+        'noMedia',
+        'partial',
+        'unavailable',
+      ],
       (a, b) => JSON.stringify(a) === JSON.stringify(b),
       live,
     );

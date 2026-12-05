@@ -320,6 +320,12 @@
         'cue',
       )} with issues</Chip
     >
+    {#if quality.displayedList && quality.displayedList.scenePendingCues > 0}
+      <span class="cue-count"
+        >{countLabel(quality.displayedList.scenePendingCues, 'cue')} pending a full
+        scene check</span
+      >
+    {/if}
     <span class="cue-count"
       >{tableView.rows.length} / {doc.cues.length} · {subtitles.selectedIds
         .size} selected</span
@@ -528,7 +534,9 @@
                             ? 'Warning'
                             : quality.issueIndexComplete ||
                                 quality.retainingIndex
-                              ? 'No reported issue'
+                              ? quality.displayedList?.scenePendingCues
+                                ? 'Scene check pending'
+                                : 'No reported issue'
                               : 'Issues not yet available'}
                       >{tableView.resolvedCue === item.id
                         ? '✓'

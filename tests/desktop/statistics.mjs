@@ -316,18 +316,29 @@ export async function statisticsWorkflow({
   );
   const scene = await report();
   assert.equal(scene.summary.sceneCoverage, 'checked');
-  await menu('scanScenes');
+  const generation = await invoke('scenes_start', {
+    session: scene.session,
+    path: join(root, 'statistics-small.mkv'),
+    mode: 'visual',
+    detail: 'standard',
+  });
+  await until('completed statistics live rescan', async () => {
+    const v = await invoke('scenes_view', {
+      generation,
+      start: 0,
+      end: 10,
+      position: 0,
+    });
+    assert.equal(v.error, null);
+    if (v.running) {
+      assert.deepEqual(v.snapshot, scene.sceneSnapshot);
+      return false;
+    }
+    return v.snapshot.revision > scene.sceneSnapshot.revision;
+  });
   await assert.rejects(() =>
     invoke('statistics_view', { id: scene.id, offset: 0, limit: 100 }),
   );
-  await until('completed statistics live rescan', async () => {
-    try {
-      return (await report()).summary.sceneCoverage === 'checked';
-    } catch (e) {
-      if (String(e).includes('finish cancelling')) return false;
-      throw e;
-    }
-  });
   const small = await report();
   await menu('openProject');
   await until(

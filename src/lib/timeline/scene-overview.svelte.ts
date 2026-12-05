@@ -3,6 +3,7 @@ import { scenesView } from '../client';
 interface Input {
   session: number;
   generation: number;
+  revision: number;
   duration: number;
   total: number;
   partial: boolean;
@@ -19,13 +20,27 @@ export class SceneOverview {
   private alive = true;
   constructor(private read = scenesView) {}
   configure(input: Input | null) {
-    const key = JSON.stringify(input);
-    if (!this.alive || key === this.key) return;
-    this.key = key;
+    if (!this.alive) return;
+    const key = input
+      ? JSON.stringify([
+          input.session,
+          input.revision,
+          input.duration,
+          input.total,
+          input.partial,
+        ])
+      : '';
+    const generationChanged = input?.generation !== this.desired?.generation;
     this.desired = input;
+    if (key === this.key) {
+      // Reuse the baseline across rescans. An unfinished read needs the new job ID.
+      if (!generationChanged || (!this.pending && !this.error)) return;
+    } else {
+      this.key = key;
+      this.cuts = [];
+      this.incomplete = true;
+    }
     ++this.epoch;
-    this.cuts = [];
-    this.incomplete = true;
     this.error = '';
     void this.load();
   }
@@ -48,9 +63,9 @@ export class SceneOverview {
         if (!this.alive || epoch !== this.epoch) return;
         if (
           view.generation !== input.generation ||
-          view.running ||
-          view.mode !== 'visual' ||
-          (view.error && view.partial)
+          view.snapshot.session !== input.session ||
+          view.snapshot.revision !== input.revision ||
+          view.mode !== 'visual'
         )
           throw new Error(
             view.error ||

@@ -24,6 +24,7 @@ pub(crate) struct StatisticsView {
     pub key: Key,
     pub session: SafeU64,
     pub phase: Phase,
+    pub scene_snapshot: crate::scenes::SceneSnapshot,
     pub error: Option<String>,
     pub summary: Option<Summary>,
     pub offset: u32,

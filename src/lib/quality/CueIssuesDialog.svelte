@@ -2,7 +2,7 @@
   import { countLabel } from '../ui/count-label';
   import { onMount } from 'svelte';
   import type { QualitySession } from './quality-session.svelte';
-  import { qualityRules, qualityText } from './quality-display';
+  import { qualityRules, qualityText, sceneCoverage } from './quality-display';
   let {
     quality,
     cueId,
@@ -32,6 +32,11 @@
   <h2>Cue issues</h2>
   {#if projection}
     <p>{countLabel(projection.count, 'issue group')} · accepted subtitle</p>
+    {#if quality.view && quality.view.scenePendingCues > 0}
+      <p>
+        {sceneCoverage(quality.view.sceneCoverage, quality.view.sceneSnapshot)}
+      </p>
+    {/if}
     <ol start={projection.offset + 1}>
       {#each projection.issues as issue, index (index)}
         <li>

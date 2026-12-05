@@ -787,3 +787,28 @@ fn plugin_runner_uses_only_the_installation_sibling_and_rejects_missing_or_alias
         assert!(runner_path(&desktop).is_err());
     }
 }
+
+#[test]
+fn legacy_plugin_reads_only_completed_cuts_including_during_a_rescan() {
+    let f = Fixture::new("srt", true);
+    let store = f.docs.0.lock().unwrap();
+    let key = store.quality_key().unwrap();
+    let cuts = |owner: &SceneOwner| {
+        request(
+            &store,
+            key,
+            &input(),
+            &owner.capture_quality(7, true).unwrap().data,
+        )
+        .unwrap()
+        .context
+        .scenes
+        .map(|scenes| scenes.cuts_ms)
+    };
+    let first = SceneOwner::default();
+    first.test_quick(7, vec![1.]);
+    assert!(cuts(&first).is_none());
+    assert_eq!(cuts(&f.scenes), Some(vec![1500, 3500]));
+    f.scenes.test_quick(7, vec![2.]);
+    assert_eq!(cuts(&f.scenes), Some(vec![1500, 3500]));
+}

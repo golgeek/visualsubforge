@@ -7,7 +7,7 @@ use crate::ipc_number::SafeU64;
 use crate::timing_review::TimingSignal;
 use crate::{
     quality_check::Key,
-    scenes::{SceneCapture, SceneKey},
+    scenes::{SceneCapture, SceneKey, SceneSnapshot},
     timing_review::{FixView, Input, Phase, Purpose, Section},
 };
 use std::collections::{HashMap, HashSet};
@@ -126,6 +126,8 @@ struct Job {
     key: Key,
     operation: Operation,
     scenes: SceneKey,
+    scene_snapshot: SceneSnapshot,
+    revalidating: Arc<Mutex<()>>,
     profile: Profile,
     hash: String,
     cancel: Arc<AtomicBool>,
@@ -133,7 +135,7 @@ struct Job {
     finished: CancellationToken,
     released: DropGuard,
     waits: HashMap<u64, DropGuard>,
-    proposal: Option<Proposal>,
+    proposal: Option<Arc<Proposal>>,
     selection: Option<timing_selection::Plan>,
     error: Option<String>,
     stale: bool,
@@ -156,7 +158,7 @@ impl Job {
             if !self.cancel.load(Ordering::Relaxed) {
                 match result {
                     Ok(prepared) => {
-                        self.proposal = Some(prepared.proposal);
+                        self.proposal = Some(Arc::new(prepared.proposal));
                         self.selection = prepared.selection;
                     }
                     Err(e) => self.error = Some(e),
@@ -252,10 +254,10 @@ impl State {
     fn launch(
         &mut self,
         key: Key,
-        scenes: SceneKey,
+        scenes: SceneCapture,
         operation: Operation,
         profile: Profile,
-        run: impl FnOnce(Arc<AtomicBool>) -> Result<Prepared> + Send + 'static,
+        run: impl FnOnce(Arc<AtomicBool>, engine::scene::Scenes) -> Result<Prepared> + Send + 'static,
     ) -> StartResult<u64> {
         self.ensure_idle()?;
         let id = self
@@ -272,14 +274,16 @@ impl State {
             .name("timing-proposal".into())
             .spawn(move || {
                 let _completion = completion;
-                run(token)
+                run(token, scenes.data)
             })
             .map_err(|e| format!("Cannot start timing proposal: {e}"))?;
         self.job = Some(Job {
             id,
             key,
             operation,
-            scenes,
+            scenes: scenes.key,
+            scene_snapshot: scenes.snapshot,
+            revalidating: Default::default(),
             profile,
             hash,
             cancel,
@@ -295,6 +299,20 @@ impl State {
         });
         self.next_id = id;
         Ok(id)
+    }
+}
+fn planning_checkpoint(cancel: &AtomicBool) -> impl FnMut() -> engine::Result<()> {
+    let start = Instant::now();
+    move || {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(engine::Error::Cancelled);
+        }
+        if start.elapsed() > Duration::from_secs(10) {
+            return Err(engine::Error::Limit(
+                "Timing preview exceeded its 10 second deadline".into(),
+            ));
+        }
+        Ok(())
     }
 }
 impl Documents {
@@ -425,7 +443,7 @@ impl Documents {
             None,
         )
     }
-    pub(crate) fn cue_fixes_view(&self, id: u64) -> Result<crate::cue_fixes::View> {
+    pub(crate) fn cue_fixes_view(&self, id: u64) -> Result<crate::cue_fixes::CueFixesView> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
         let key = store.quality_key()?;
         store.timing_repairs.invalidate(key);
@@ -437,22 +455,26 @@ impl Documents {
             .filter(|job| job.id == id && job.operation.purpose() == Purpose::CueFixes)
             .ok_or("Cue fixes were replaced")?;
         job.refresh();
-        let mut view = crate::cue_fixes::View {
+        let mut view = crate::cue_fixes::CueFixesView {
             id: id.try_into()?,
             key: job.key,
             phase: phase(job, closed),
             error: job.error.clone(),
+            scene_snapshot: job.scene_snapshot.clone(),
+            provisional: false,
             cue_id: None,
             fixed: 0,
             remaining: 0,
         };
-        if let Some(Proposal::CueFixes(plan)) = &job.proposal {
+        if let Some(Proposal::CueFixes(plan)) = job.proposal.as_deref() {
             view.cue_id = Some(plan.cue_id.0.to_string());
+            view.provisional = plan.provisional;
             view.fixed = plan.fixed;
             view.remaining = plan.remaining;
         }
         Ok(view)
     }
+    #[cfg(test)]
     pub(crate) fn cue_fixes_accept(&self, id: u64) -> Result<Snapshot> {
         self.timing_repair_accept(id, Purpose::CueFixes)
     }
@@ -494,7 +516,9 @@ impl Documents {
             && store.timing_repairs.job.as_ref().is_some_and(|job| {
                 !matches!(job.operation, Operation::CueFixes(_, Origin::Automatic))
                     && job.key == key
-                    && job.scenes == scenes.key
+                    && (job.scene_snapshot.same_source(&scenes.snapshot)
+                        || matches!(job.operation, Operation::Batch(_))
+                            && job.scenes.session == scenes.key.session)
                     && phase(job, false) == Phase::Reviewing
             })
         {
@@ -513,21 +537,13 @@ impl Documents {
         let captured = profile.clone();
         let lexicon = store.quality.lexicon();
         let options = store.timing_options.unwrap_or_default();
-        store
-            .timing_repairs
-            .launch(key, scenes.key, operation.clone(), profile, move |cancel| {
-                let start = Instant::now();
-                let mut checkpoint = || {
-                    if cancel.load(Ordering::Relaxed) {
-                        return Err(engine::Error::Cancelled);
-                    }
-                    if start.elapsed() > Duration::from_secs(10) {
-                        return Err(engine::Error::Limit(
-                            "Timing preview exceeded its 10 second deadline".into(),
-                        ));
-                    }
-                    Ok(())
-                };
+        store.timing_repairs.launch(
+            key,
+            scenes,
+            operation.clone(),
+            profile,
+            move |cancel, data| {
+                let mut checkpoint = planning_checkpoint(&cancel);
                 let context = engine::Evaluation {
                     profile: &captured,
                     format,
@@ -538,7 +554,7 @@ impl Documents {
                     Operation::CueFixes(cue, _) => engine::cue_fixes::propose(
                         document,
                         context,
-                        &scenes.data,
+                        &data,
                         cue,
                         options,
                         &mut checkpoint,
@@ -550,17 +566,11 @@ impl Documents {
                     }
                     Operation::Fix(input) => {
                         let request = input.domain()?;
-                        timing_fix::propose(
-                            document,
-                            context,
-                            &scenes.data,
-                            request,
-                            &mut checkpoint,
-                        )
-                        .and_then(|p| {
-                            p.review(&input.toggled, input.omit_trades, &mut checkpoint)
-                                .map(|r| Proposal::Fix(Box::new(r), p.before().scene_coverage))
-                        })
+                        timing_fix::propose(document, context, &data, request, &mut checkpoint)
+                            .and_then(|p| {
+                                p.review(&input.toggled, input.omit_trades, &mut checkpoint)
+                                    .map(|r| Proposal::Fix(Box::new(r), p.before().scene_coverage))
+                            })
                     }
                 }
                 .map_err(|e| e.to_string())?;
@@ -577,11 +587,111 @@ impl Documents {
                     proposal,
                     selection,
                 })
-            })
+            },
+        )
     }
-    pub(crate) fn timing_repair_context(&self, id: u64, purpose: Purpose) -> Result<SceneKey> {
+    pub(crate) fn timing_repair_context(
+        &self,
+        id: u64,
+        purpose: Purpose,
+    ) -> Result<(SceneKey, SceneSnapshot)> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
-        Ok(store.timing_repairs.job_for(id, purpose)?.scenes)
+        let job = store.timing_repairs.job_for(id, purpose)?;
+        Ok((job.scenes, job.scene_snapshot.clone()))
+    }
+    /// Rebuild from immutable inputs outside the media, scene and document locks.
+    /// The caller must recheck the scene key under both owners at commit.
+    pub(crate) fn revalidate_timing_scene(
+        &self,
+        id: u64,
+        purpose: Purpose,
+        scenes: &SceneCapture,
+    ) -> Result<()> {
+        let gate;
+        let _admission;
+        let (proposal, operation, profile, cancel, document, format, lexicon, options) = {
+            let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
+            let key = store.quality_key()?;
+            store.timing_repairs.invalidate(key);
+            let job = store.timing_repairs.job_for(id, purpose)?;
+            if job.scenes == scenes.key {
+                return Ok(());
+            }
+            if !job.scene_snapshot.same_source(&scenes.snapshot) {
+                return Err("Scene source changed. Review the timing changes again.".into());
+            }
+            job.refresh();
+            if phase(job, false) != Phase::Reviewing {
+                return Err(
+                    "Timing proposal is no longer available. Review the timing changes again."
+                        .into(),
+                );
+            }
+            // Refuse duplicate recalculations before copying another document.
+            gate = job.revalidating.clone();
+            _admission = gate
+                .try_lock()
+                .map_err(|_| "The checked timing changes are already being validated")?;
+            let proposal = job.proposal.clone().ok_or("Wait for the timing review")?;
+            let operation = job.operation.clone();
+            let profile = job.profile.clone();
+            let cancel = job.cancel.clone();
+            let loaded = store.loaded.as_ref().ok_or("Open subtitles first")?;
+            (
+                proposal,
+                operation,
+                profile,
+                cancel,
+                loaded.editor.document().clone(),
+                loaded.source().format(),
+                store.quality.lexicon(),
+                store.timing_options.unwrap_or_default(),
+            )
+        };
+        let context = engine::Evaluation {
+            profile: &profile,
+            format,
+            lexicon: Some(&lexicon),
+        };
+        let mut checkpoint = planning_checkpoint(&cancel);
+        let same = match (&*proposal, operation) {
+            (Proposal::CueFixes(original), Operation::CueFixes(cue, _)) => {
+                let replacement = engine::cue_fixes::propose(
+                    document,
+                    context,
+                    &scenes.data,
+                    cue,
+                    options,
+                    checkpoint,
+                )
+                .map_err(|e| e.to_string())?;
+                original.same_outcome(&replacement)
+                    && (original.provisional || !replacement.provisional)
+            }
+            (Proposal::Fix(original, coverage), Operation::Fix(input)) => {
+                let replacement = timing_fix::propose(
+                    document,
+                    context,
+                    &scenes.data,
+                    input.domain()?,
+                    &mut checkpoint,
+                )
+                .map_err(|e| e.to_string())?;
+                // A formerly complete review cannot consent to a downgrade.
+                (coverage.provisional() || !replacement.before().scene_coverage.provisional())
+                    && replacement
+                        .same_selected_outcome(original, checkpoint)
+                        .map_err(|e| {
+                            format!("Scene data changed. Review the timing changes again. {e}")
+                        })?
+            }
+            _ => return Err("Unexpected timing review kind".into()),
+        };
+        if same {
+            Ok(())
+        } else {
+            Err("Scene data changed the reviewed outcome. Review the timing changes again.".into())
+        }
     }
     pub(crate) fn timing_fix_view_for_cues(
         &self,
@@ -609,6 +719,7 @@ impl Documents {
             error: job.error.clone(),
             selection_error: None,
             selection_conflicts: Vec::new(),
+            scene_snapshot: job.scene_snapshot.clone(),
             coverage: None,
             before: Default::default(),
             after: Default::default(),
@@ -622,7 +733,7 @@ impl Documents {
             rows: vec![],
             manual: vec![],
         };
-        if let Some(Proposal::Fix(review, coverage)) = &job.proposal {
+        if let Some(Proposal::Fix(review, coverage)) = job.proposal.as_deref() {
             view.withheld_all = review.withheld_all;
             view.coverage = Some(*coverage);
             view.before = review.before;
@@ -721,7 +832,7 @@ impl Documents {
             aligned_ms: None,
             rows: vec![],
         };
-        if let Some(Proposal::Batch(p)) = &job.proposal {
+        if let Some(Proposal::Batch(p)) = job.proposal.as_deref() {
             let rows: Vec<_> = p
                 .rows
                 .iter()

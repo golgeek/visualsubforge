@@ -69,7 +69,7 @@ pub(super) fn shot(
     profile: &super::super::Profile,
 ) -> Option<(EffectSegment, String)> {
     let cuts = match scenes {
-        Scenes::Complete(cuts) | Scenes::Reduced(cuts) => cuts,
+        Scenes::Complete(cuts) | Scenes::Reduced(cuts) | Scenes::Provisional(cuts) => cuts,
         _ => return None,
     };
     let split = cuts.partition_point(|cut| cut.get() < before);
