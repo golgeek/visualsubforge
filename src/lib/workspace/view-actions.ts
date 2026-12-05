@@ -89,6 +89,7 @@ export async function runViewAction(action: ViewAction, owners: Owners) {
       case 'arrangePanels':
         if (
           media.status.loaded &&
+          !media.status.paused &&
           !(await media.command({ kind: 'pause', paused: true }))
         )
           break;
