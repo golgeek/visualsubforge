@@ -285,3 +285,24 @@ fn current_cue_obeys_saved_spacing_priority_even_when_a_speed_finding_remains() 
         assert_eq!(plan.after.cues()[1], document.cues()[1]);
     }
 }
+
+#[test]
+fn equal_totals_with_different_rules_are_different_outcomes() {
+    let proposal = |fixed_rule, remaining_rule| {
+        let before = document("Test");
+        Proposal {
+            after: before.clone(),
+            before,
+            cue_id: CueId(1),
+            provisional: true,
+            original_issues: HashMap::from([(fixed_rule, 1), (remaining_rule, 1)]),
+            remaining_issues: HashMap::from([(remaining_rule, 1)]),
+            fixed: 1,
+            remaining: 1,
+        }
+    };
+    let reviewed = proposal(Rule::SceneStart, Rule::SceneEnd);
+    assert!(reviewed.same_outcome(&proposal(Rule::SceneStart, Rule::SceneEnd)));
+    assert!(!reviewed.same_outcome(&proposal(Rule::CpsHigh, Rule::SceneEnd)));
+    assert!(!reviewed.same_outcome(&proposal(Rule::SceneEnd, Rule::SceneStart)));
+}
