@@ -3,6 +3,7 @@ import type {
   DocumentSnapshot,
   DocumentAction,
   MediaAction,
+  MediaStatus,
   ReviewAction,
 } from '../../../src/lib/client';
 
@@ -11,7 +12,7 @@ import type {
 export class DraftSafetyModel {
   private calls: string[] = [];
   private failStatus = false;
-  private holdSeek = false;
+  private holdPreview = false;
   private readonly mode = new URLSearchParams(location.search).get('mode');
   digest = 'fixture';
   inspectionCase: 'same' | undefined;
@@ -19,8 +20,12 @@ export class DraftSafetyModel {
   constructor(
     private host: HTMLElement,
     private snapshot: () => DocumentSnapshot,
+    private media: () => MediaStatus,
   ) {
-    host.addEventListener('fixture-hold-seek', () => (this.holdSeek = true));
+    host.addEventListener(
+      'fixture-hold-preview',
+      () => (this.holdPreview = true),
+    );
     host.addEventListener('fixture-read-version', () => {
       const doc = this.snapshot();
       host.dataset.revision = String(doc.revision);
@@ -30,9 +35,9 @@ export class DraftSafetyModel {
     });
     const record = (method: string) => this.record(method);
     const selectRange = TimelineView.prototype.selectRange;
-    TimelineView.prototype.selectRange = function (range) {
+    TimelineView.prototype.selectRange = function (range, boundCueId) {
       record('range ' + range.join(','));
-      selectRange.call(this, range);
+      selectRange.call(this, range, boundCueId);
     };
   }
 
@@ -86,19 +91,32 @@ export class DraftSafetyModel {
     if (command === 'media_action') {
       const a = args.action as MediaAction;
       if (
+        a.kind === 'previewPoint' ||
+        a.kind === 'startRun' ||
+        a.kind === 'stopRun' ||
+        a.kind === 'pause' ||
         a.kind === 'seek' ||
         a.kind === 'seekToCue' ||
         a.kind === 'playSelection'
       )
         this.record(JSON.stringify(a));
-      if (this.holdSeek && a.kind === 'seek') {
-        this.holdSeek = false;
-        this.host.dataset.waitingSeek = 'true';
+      if (this.holdPreview && a.kind === 'previewPoint') {
+        this.holdPreview = false;
+        this.host.dataset.waitingPreview = 'true';
         await new Promise<void>((resolve) =>
-          this.host.addEventListener('fixture-release-seek', () => resolve(), {
-            once: true,
-          }),
+          this.host.addEventListener(
+            'fixture-release-preview',
+            () => resolve(),
+            {
+              once: true,
+            },
+          ),
         );
+      }
+      if (a.kind === 'previewPoint' && args.session !== this.media().session) {
+        if (this.mode === 'wrong-session-reply')
+          return structuredClone(this.media());
+        throw new Error('Superseded media session');
       }
     }
     if (command === 'project_save' || command === 'create_project') {

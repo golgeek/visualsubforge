@@ -188,8 +188,11 @@ export class CueNavigation {
         );
         if (presentation === 'frame')
           this.timeline.frameCue(cue, this.effects.zoomToCue?.() ?? true);
-        if (this.media.status.loaded)
-          await this.media.placePoint(cue.startMs / 1000);
+        if (
+          this.media.status.loaded &&
+          !(await this.media.placePoint(cue.startMs / 1000))
+        )
+          return;
       }
       await this.revealSelection();
       selected =

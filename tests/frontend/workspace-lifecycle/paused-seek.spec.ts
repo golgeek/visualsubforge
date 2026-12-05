@@ -117,8 +117,8 @@ test('rapid stopped clicks keep only the latest pending preview and use actual P
     const { pointPreview }: typeof import('./paused-seek') = await import(url);
     const fixture = await pointPreview();
     const { media } = fixture;
-    void media.placePoint(1.11);
-    void media.placePoint(2.22);
+    const first = media.placePoint(1.11);
+    const replaced = media.placePoint(2.22);
     const latest = media.placePoint(3.33);
     const pending = [
       media.editCursorSeconds,
@@ -126,10 +126,11 @@ test('rapid stopped clicks keep only the latest pending preview and use actual P
       media.pending,
     ];
     fixture.release();
-    await latest;
+    const accepted = await Promise.all([first, replaced, latest]);
     const ack = media.displayedFrameSeconds;
     await fixture.poll({ displayedFrameSeconds: 3.211, positionSeconds: 3.33 });
     const result = {
+      accepted,
       pending,
       ack,
       cursor: media.projectPosition,
@@ -142,6 +143,7 @@ test('rapid stopped clicks keep only the latest pending preview and use actual P
     return result;
   }, url);
   expect(values).toEqual({
+    accepted: [false, false, true],
     pending: [3.33, null, false],
     ack: null,
     cursor: 3.33,
