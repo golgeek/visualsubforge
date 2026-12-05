@@ -439,7 +439,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return null;
         case 'media_action': {
           const action = args.action as MediaAction;
-          if (action.kind === 'close' && markerTrial) {
+          if (action.kind === 'status' && media.error)
+            host.dataset.errorPolled = 'true';
+          if (
+            (action.kind === 'close' ||
+              (action.kind === 'open' && media.error)) &&
+            markerTrial
+          ) {
             host.dataset.closeDiscard = String(args.discardMarkerRevision);
             if (args.discardMarkerRevision !== markerRevision)
               throw new Error('Stale marker discard');
@@ -737,6 +743,10 @@ async function select(id: number) {
 async function run() {
   const app = mount(App, { target: host });
   if (groupTrial) {
+    host.addEventListener('fixture-playback-error', () => {
+      media.loaded = false;
+      media.error = 'Fixture playback failed';
+    });
     if (snapPreviewTrial)
       host.addEventListener('fixture-show-diagnostics', () =>
         callbacks.get(handler)?.({ payload: 'diagnostics' }),

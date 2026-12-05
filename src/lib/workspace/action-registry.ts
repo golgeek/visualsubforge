@@ -86,6 +86,7 @@ export interface ActionContext {
   document: boolean;
   projectAttached?: boolean;
   media: boolean;
+  failedMedia?: boolean;
   available: boolean;
   cue: boolean;
   cues: boolean;
@@ -124,6 +125,7 @@ export function unavailable(id: ActionId, state: ActionContext): string | null {
         ? null
         : 'Open subtitles or media';
     case 'closeMedia':
+      return state.media || state.failedMedia ? null : 'Open media first';
     case 'playRange':
     case 'restartPlayback':
     case 'stopPlayback':

@@ -1587,6 +1587,7 @@
     />
   {/if}
   <WorkspaceDecisions
+    mediaLoaded={media.status.loaded}
     {subtitles}
     {subtitleDecision}
     {projectExitDecision}

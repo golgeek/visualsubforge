@@ -199,3 +199,33 @@ test('close media uses the marker revision explicitly discarded at the prompt', 
   await expect(host).toHaveAttribute('data-close-discard', '1');
   await expect(dirty).toHaveCount(0);
 });
+
+for (const action of ['quit', 'closeMedia', 'openMedia'] as const)
+  test(`dirty markers survive a playback error before ${action}`, async ({
+    page,
+  }) => {
+    await page.goto('/tests/frontend/cue-editor/?groupMenu&markers&mediaOnly');
+    const host = page.locator('#test');
+    await page.getByRole('button', { name: 'Fit', exact: true }).click();
+    await page.getByLabel(/^Audio waveform:/).press('Shift+F10');
+    await page.getByRole('menuitem', { name: /^Add scene change at/ }).click();
+    await expect(page.getByText('Unsaved scene changes')).toBeVisible();
+    await host.dispatchEvent('fixture-playback-error');
+    await expect(page.getByLabel(/^Audio waveform:/)).toHaveCount(1);
+    await expect
+      .poll(() => host.getAttribute('data-error-polled'))
+      .toBe('true');
+    await expect(page.getByText('Unsaved scene changes')).toBeVisible();
+    await host.dispatchEvent('fixture-native-clipboard', { detail: action });
+    const prompt = page.getByRole('dialog', {
+      name: 'Unsaved project changes',
+    });
+    await expect(
+      prompt.getByRole('button', { name: 'Save project' }),
+    ).toBeDisabled();
+    await prompt.getByRole('button', { name: 'Discard changes' }).click();
+    await expect(host).toHaveAttribute(
+      action === 'quit' ? 'data-quit-discard' : 'data-close-discard',
+      action === 'quit' ? 'true' : '1',
+    );
+  });

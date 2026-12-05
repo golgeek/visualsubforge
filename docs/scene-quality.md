@@ -260,6 +260,8 @@ still have an independent finding at its start near another cut.
 Manual cuts are usable before a scan. Timing review treats those cuts as
 provisional evidence and rechecks the selected repairs if the evidence changes.
 
+After a playback error, unsaved scene changes remain visible. Close, open and quit offer Cancel or Discard while saving is unavailable.
+
 Use **Save Project** to keep additions and suppressions with the video. Undo
 and Redo follow cue edits and marker edits in order, including when no
 subtitles are open. Saving the subtitle file only writes subtitle content.

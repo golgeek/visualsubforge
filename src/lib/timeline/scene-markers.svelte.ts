@@ -18,14 +18,13 @@ export class SceneMarkers {
     private document: DocumentSession,
   ) {}
   get status() {
-    return this.media.status.loaded &&
-      this.value?.session === this.media.status.session
+    return this.value?.session === this.media.status.session
       ? this.value
       : null;
   }
   async refresh(attaching = false) {
     const session = this.media.status.session;
-    if (!this.media.status.loaded || (!attaching && this.session !== session))
+    if (this.session !== session && (!attaching || !this.media.status.loaded))
       return null;
     this.session = session;
     const epoch = ++this.epoch;

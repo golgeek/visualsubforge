@@ -3,12 +3,14 @@
   import type { WorkspaceDecision } from './workspace-decision.svelte';
   import type { ProjectReferenceIssue } from '../client';
   let {
+    mediaLoaded,
     subtitles,
     subtitleDecision,
     projectExitDecision,
     projectReferenceDecision,
     confirmation = $bindable(),
   }: {
+    mediaLoaded: boolean;
     subtitles: DocumentSession;
     subtitleDecision: WorkspaceDecision<
       'save' | 'discard' | 'cancel',
@@ -63,11 +65,19 @@
               ? 'Save your subtitle changes and the translation reference and offset in a project.'
               : 'Your current document or cue draft has changes.'}
   </p>
+  {#if subtitleDecision.payload === 'markers' && !mediaLoaded}
+    <p>
+      Playback failed. Scene changes cannot be saved while the media is
+      unavailable.
+    </p>
+  {/if}
   <div class="dialog-actions">
     <button onclick={() => subtitleDecision.answer('cancel')}>Cancel</button
     ><button onclick={() => subtitleDecision.answer('discard')}
       >Discard changes</button
-    ><button onclick={() => subtitleDecision.answer('save')}
+    ><button
+      disabled={subtitleDecision.payload === 'markers' && !mediaLoaded}
+      onclick={() => subtitleDecision.answer('save')}
       >{projectDirty ? 'Save project' : 'Save changes'}</button
     >
   </div>
