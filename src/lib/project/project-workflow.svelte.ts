@@ -13,6 +13,7 @@ import {
   finishExit,
   type ProjectAttachment,
   type MarkerStatus,
+  type DocumentSnapshot,
   type ProjectOptions,
   type ProjectReferenceIssue,
   type ProjectMediaChoice,
@@ -644,16 +645,13 @@ export class ProjectWorkflow {
       this.document.snapshot.translation?.dirty === true ||
       this.document.snapshot.review?.dirty === true;
     const promptedDocument = this.document.snapshot;
-    let discardVersion = promptedDocument;
-    let discarded = false;
+    let discardVersion: DocumentSnapshot | null = null;
     const confirmDiscard = () => {
-      discarded = true;
       discardVersion = this.document.snapshot;
     };
     const proceed = await this.workspace.protect(
       () => this.saveAt(operation, false, true, 'quit', confirmDiscard),
       () => {
-        discarded = true;
         discardVersion = promptedDocument;
       },
       markers?.dirty,
@@ -677,7 +675,7 @@ export class ProjectWorkflow {
               operation,
               saveAs,
               false,
-              discarded ? 'discard' : 'quit',
+              discardVersion ? 'discard' : 'quit',
               confirmDiscard,
             ))
           )
@@ -698,8 +696,8 @@ export class ProjectWorkflow {
     }
     this.check(operation);
     await this.client.finishExit(
-      discarded ? discardVersion : this.document.snapshot,
-      discarded,
+      discardVersion ?? this.document.snapshot,
+      discardVersion !== null,
     );
   }
   dispose() {

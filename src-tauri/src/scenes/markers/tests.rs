@@ -215,3 +215,15 @@ fn audio_only_accepts_an_unmeasured_anchor_and_never_adopts_it_for_a_video_strea
     assert!(scenes.view(0, 0., 2., 0.).unwrap().cuts.is_empty());
     assert_eq!(scenes.marker_sets(8, track).unwrap().0, sets);
 }
+
+#[test]
+fn remove_refuses_a_new_nearest_detector_cut_after_the_menu_opened() {
+    let scenes = Scenes::default();
+    scenes.test_completed(7, vec![4.050], false);
+    let captured = target(&scenes.job.lock().unwrap(), 4000);
+    assert_eq!(captured.remove.unwrap().at_us, 4_050_000);
+    scenes.test_completed(7, vec![4.010, 4.050], false);
+    let job = scenes.job.lock().unwrap();
+    assert!(job.delta(&captured, MarkerAction::Remove).is_err());
+    assert!(job.markers.sets.removed.is_empty());
+}
