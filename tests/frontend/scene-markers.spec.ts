@@ -238,6 +238,38 @@ for (const action of ['quit', 'closeMedia', 'openMedia'] as const)
     );
   });
 
+test('Quit after playback failure can save subtitles and keep dirty scene changes open', async ({
+  page,
+}) => {
+  await page.goto(
+    '/tests/frontend/cue-editor/?groupMenu&markers&dirtySubtitle',
+  );
+  const host = page.locator('#test');
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  await page.getByLabel(/^Audio waveform:/).press('Shift+F10');
+  await page.getByRole('menuitem', { name: /^Add scene change at/ }).click();
+  await expect(page.getByText('Unsaved scene changes')).toBeVisible();
+  await host.dispatchEvent('fixture-playback-error');
+  await expect(host).toHaveAttribute('data-error-polled', 'true');
+  await invokeWorkspaceAction(host, 'quit');
+  const dialog = page.getByRole('dialog', { name: 'Unsaved project changes' });
+  await expect(dialog).toContainText(
+    'Discard will lose your added and removed scene changes',
+  );
+  await dialog.getByRole('button', { name: 'Save subtitles' }).click();
+  await expect(host).toHaveAttribute(
+    'data-saved-subtitle',
+    '/temp/captions.srt',
+  );
+  await expect(page.getByText('Unsaved scene changes')).toBeVisible();
+  await expect(host).not.toHaveAttribute('data-quit-discard', /.+/);
+  await invokeWorkspaceAction(host, 'quit');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText('subtitle or cue-draft');
+  await dialog.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(host).toHaveAttribute('data-quit-discard', 'true');
+});
+
 for (const action of ['quit', 'closeMedia'] as const)
   test(`combined dirty prompt describes losses for ${action}`, async ({
     page,

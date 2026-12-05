@@ -262,7 +262,7 @@ provisional evidence and rechecks the selected repairs if the evidence changes.
 
 The quit prompt lists unsaved subtitle and project changes. Replacing only media keeps the current subtitles and cue draft.
 
-After a playback error, unsaved scene changes remain visible. Close, open and quit offer Cancel or Discard while saving is unavailable.
+After a playback error, unsaved scene changes remain visible. Close, open and quit offer Cancel or Discard while the video is unavailable. If quitting or opening a project would also discard subtitle edits, **Save subtitles** writes them and leaves the workspace open with the scene changes still unsaved.
 
 Use **Save Project** to keep additions and suppressions with the video. Undo
 and Redo follow cue edits and marker edits in order, including when no

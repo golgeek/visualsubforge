@@ -2,6 +2,7 @@ import { getQualitySettings, type TimingSettings } from '../client';
 import type { Workspace } from '../workspace/workspace.svelte';
 import type { DocumentSession } from './document-session.svelte';
 import type { WorkspaceDecision } from '../dialogs/workspace-decision.svelte';
+export type UnsavedChoice = 'save' | 'saveSubtitles' | 'discard' | 'cancel';
 export type UnsavedScope = {
   review: boolean;
   markers: boolean;
@@ -16,10 +17,7 @@ export class UnsavedChanges {
   constructor(
     private workspace: Workspace,
     private subtitles: DocumentSession,
-    private decision: WorkspaceDecision<
-      'save' | 'discard' | 'cancel',
-      UnsavedScope
-    >,
+    private decision: WorkspaceDecision<UnsavedChoice, UnsavedScope>,
     private show: () => void,
     private restoreTiming: (timing: TimingSettings) => void,
   ) {}
@@ -56,6 +54,10 @@ export class UnsavedChanges {
       this.show();
     });
     if (!this.alive) return 'cancel';
+    if (choice === 'saveSubtitles') {
+      await this.save(false);
+      return 'cancel'; // Saving subtitles alone never authorizes replacement or quit.
+    }
     if (choice === 'discard' && rules?.savedProjectRules) {
       const { profile, timing } = rules.savedProjectRules;
       if (

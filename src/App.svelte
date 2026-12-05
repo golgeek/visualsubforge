@@ -31,6 +31,7 @@
   import { LegacyImportDecision } from './lib/project/legacy-import-decision.svelte';
   import {
     UnsavedChanges,
+    type UnsavedChoice,
     type UnsavedScope,
   } from './lib/document/unsaved-changes';
   import { TranslationReference } from './lib/translation/translation-reference';
@@ -253,7 +254,7 @@
   );
 
   const subtitleDecision = disposeWithComponent(
-    new WorkspaceDecision<'save' | 'discard' | 'cancel', UnsavedScope>(
+    new WorkspaceDecision<UnsavedChoice, UnsavedScope>(
       'cancel',
       workspace,
       decisionEffects(media, videoOccluded, () => confirmation!.close()),

@@ -1,5 +1,8 @@
 <script lang="ts">
-  import type { UnsavedScope } from '../document/unsaved-changes';
+  import type {
+    UnsavedChoice,
+    UnsavedScope,
+  } from '../document/unsaved-changes';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { WorkspaceDecision } from './workspace-decision.svelte';
   import type { ProjectReferenceIssue } from '../client';
@@ -13,10 +16,7 @@
   }: {
     mediaLoaded: boolean;
     subtitles: DocumentSession;
-    subtitleDecision: WorkspaceDecision<
-      'save' | 'discard' | 'cancel',
-      UnsavedScope
-    >;
+    subtitleDecision: WorkspaceDecision<UnsavedChoice, UnsavedScope>;
     projectExitDecision: WorkspaceDecision<ProjectExitChoice, string>;
     projectReferenceDecision: WorkspaceDecision<
       'cancel' | 'choose' | 'reload' | 'skip',
@@ -36,6 +36,13 @@
       subtitles.snapshot.review?.dirty,
   );
   const doc = $derived(subtitles.snapshot);
+  const saveSubtitlesOnly = $derived(
+    subtitleDecision.payload?.markers &&
+      !mediaLoaded &&
+      !subtitleDecision.payload.mediaOnly &&
+      doc.loaded &&
+      (doc.dirty || subtitles.dirty),
+  );
 </script>
 
 <dialog
@@ -78,16 +85,27 @@
       Playback failed. Scene changes cannot be saved while the media is
       unavailable.
     </p>
+    {#if saveSubtitlesOnly}
+      <p>
+        Save subtitles to keep your subtitle edits and leave the workspace open.
+        Scene changes will still need a decision.
+      </p>
+    {/if}
   {/if}
   <div class="dialog-actions">
     <button onclick={() => subtitleDecision.answer('cancel')}>Cancel</button
     ><button onclick={() => subtitleDecision.answer('discard')}
       >Discard changes</button
-    ><button
-      disabled={subtitleDecision.payload?.markers && !mediaLoaded}
-      onclick={() => subtitleDecision.answer('save')}
-      >{projectDirty ? 'Save project' : 'Save changes'}</button
     >
+    {#if saveSubtitlesOnly}
+      <button onclick={() => subtitleDecision.answer('saveSubtitles')}
+        >Save subtitles</button
+      >
+    {:else}<button
+        disabled={subtitleDecision.payload?.markers && !mediaLoaded}
+        onclick={() => subtitleDecision.answer('save')}
+        >{projectDirty ? 'Save project' : 'Save changes'}</button
+      >{/if}
   </div>
 </dialog>
 {#if projectExitDecision.payload !== null}

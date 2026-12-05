@@ -123,8 +123,10 @@ let snapshot = structuredClone(
     ? emptyDocument
     : original,
 );
-if (new URLSearchParams(location.search).has('dirtySubtitle'))
+if (new URLSearchParams(location.search).has('dirtySubtitle')) {
   snapshot.dirty = true;
+  snapshot.path = '/temp/captions.srt';
+}
 let stage = 'start';
 const history: DocumentSnapshot[] = [];
 const commands: string[] = [];
@@ -624,7 +626,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return structuredClone(snapshot);
           }
           commands.push(action.kind);
-          if (action.kind === 'edit') {
+          if (markerTrial && action.kind === 'save') {
+            snapshot = { ...snapshot, dirty: false };
+            host.dataset.savedSubtitle = snapshot.path ?? '';
+          } else if (action.kind === 'edit') {
             if (groupTrial)
               await new Promise((resolve) => setTimeout(resolve, 120));
             editCount++;
