@@ -252,9 +252,57 @@ test('a frame step adopts the observed VFR timestamp after ACK, and a later poin
   });
 });
 
+for (const runtime of ['patched video', 'system player'] as const) {
+  test(`a slow frame step adopts the settled result on the ${runtime}`, async ({
+    page,
+  }) => {
+    const u = await owner(page);
+    await u.evaluate(async (u, patched) => {
+      await u.poll({ framePreviewAvailable: patched, videoStream: 0 });
+      await u.media.command({ kind: 'step', backwards: true });
+      await u.poll({ seeking: true });
+    }, runtime === 'patched video');
+    await page.clock.runFor(900);
+    await u.evaluate((u) => u.poll({ seeking: true }));
+    expect(await u.evaluate((u) => u.media.editCursorSeconds)).toBe(0);
+    await u.evaluate(
+      (u, patched) =>
+        u.poll({
+          seeking: false,
+          displayedFrameSeconds: patched ? 8.913 : null,
+          positionSeconds: 8.94,
+        }),
+      runtime === 'patched video',
+    );
+    expect(await u.evaluate((u) => u.media.editCursorSeconds)).toBe(
+      runtime === 'patched video' ? 8.913 : 8.94,
+    );
+  });
+}
+
+test('seeking or resuming playback restarts the frame-step quiet window', async ({
+  page,
+}) => {
+  const u = await owner(page);
+  await u.evaluate(async (u) => {
+    await u.poll({ framePreviewAvailable: true, videoStream: 0 });
+    await u.media.command({ kind: 'step', backwards: true });
+    await u.poll({});
+  });
+  for (const busy of [{ seeking: true }, { paused: false }]) {
+    await page.clock.runFor(300);
+    await u.evaluate((u, busy) => u.poll(busy), busy);
+    await page.clock.runFor(150);
+    await u.evaluate((u) => u.poll({ seeking: false, paused: true }));
+  }
+  await u.evaluate((u) => u.poll({ displayedFrameSeconds: 8.913 }));
+  expect(await u.evaluate((u) => u.media.editCursorSeconds)).toBe(8.913);
+});
+
 for (const scenario of [
   'advanced audio',
   'stationary audio',
+  'video at EOF',
   'seeking video',
 ] as const) {
   test(`patched frame step stops publishing unchanged status for ${scenario}`, async ({
@@ -264,7 +312,10 @@ for (const scenario of [
     await u.evaluate(async (u, scenario) => {
       await u.poll({
         framePreviewAvailable: true,
-        videoStream: scenario === 'seeking video' ? 0 : null,
+        videoStream: scenario.includes('video') ? 0 : null,
+        ...(scenario === 'video at EOF' && {
+          positionSeconds: u.media.status.durationSeconds,
+        }),
       });
       await u.media.command({ kind: 'step', backwards: false });
       if (scenario === 'advanced audio') await u.poll({ positionSeconds: 9.1 });
@@ -272,7 +323,20 @@ for (const scenario of [
         await u.poll({ positionSeconds: 9.1, seeking: true });
     }, scenario);
     if (scenario !== 'advanced audio') {
-      await page.clock.runFor(401);
+      const busy = scenario === 'seeking video';
+      // A late first settled poll starts its own quiet window.
+      if (!busy) await page.clock.runFor(450);
+      await u.evaluate((u) => u.poll({}));
+      await page.clock.runFor(busy ? 4999 : 399);
+      expect(
+        await u.evaluate(async (u) => {
+          await u.poll({});
+          const before = u.media.status;
+          await u.poll({});
+          return u.media.status !== before;
+        }),
+      ).toBe(true);
+      await page.clock.runFor(1);
       await u.evaluate((u) => u.poll({}));
     }
     const result = await u.evaluate(async (u) => {

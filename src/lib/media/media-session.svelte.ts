@@ -38,6 +38,9 @@ export class ClearedMediaError extends Error {}
 // The regular status poll is 100 ms. Allow four polls while the transport
 // continuously reports not seeking; a seeking reply restarts this window.
 const pausedSeekFallbackMs = 400;
+// Long-GOP steps took about a second including WebView status delivery on macOS.
+// Allow slower decoders and polling, but bound publication if mpv never settles.
+const frameStepHardCapMs = 5_000;
 
 export class MediaSession {
   path = $state('');
@@ -51,7 +54,9 @@ export class MediaSession {
   private previewFlight: Promise<number | null> | null = null;
   private previewing = $state(false);
   private step:
-    'queued' | { previous: number | null; deadline: number } | null = null;
+    | 'queued'
+    | { previous: number | null; quietSince: number | null; deadline: number }
+    | null = null;
   private awaitingFramePoll = $state(false);
   private value = $state.raw<MediaStatus>({ ...emptyStatus });
   private waiting = $state(false);
@@ -285,21 +290,29 @@ export class MediaSession {
   private adoptStep(next: MediaStatus) {
     const step = this.step;
     if (!step || step === 'queued') return;
-    if (performance.now() >= step.deadline) {
-      // Audio-only media, EOF or an unsettled decoder may never produce a frame.
-      this.step = null;
-      return;
+    const now = performance.now();
+    if (next.seeking || !next.paused) {
+      step.quietSince = null;
+    } else {
+      const clockFallback =
+        !next.framePreviewAvailable || next.videoStream === null;
+      const time =
+        next.displayedFrameSeconds ??
+        (clockFallback && next.positionSeconds !== step.previous
+          ? next.positionSeconds
+          : null);
+      if (time !== null) {
+        this.editCursorSeconds = time;
+        this.step = null;
+        return;
+      }
+      step.quietSince ??= now;
     }
-    if (next.seeking || !next.paused) return;
-    const clockFallback =
-      !next.framePreviewAvailable || next.videoStream === null;
-    const time =
-      next.displayedFrameSeconds ??
-      (clockFallback && next.positionSeconds !== step.previous
-        ? next.positionSeconds
-        : null);
-    if (time !== null) {
-      this.editCursorSeconds = time;
+    if (
+      now >= step.deadline ||
+      (step.quietSince !== null &&
+        now - step.quietSince >= pausedSeekFallbackMs)
+    ) {
       this.step = null;
     }
   }
@@ -340,7 +353,8 @@ export class MediaSession {
       if (this.step === 'queued') {
         this.step = {
           previous: this.value.positionSeconds,
-          deadline: performance.now() + pausedSeekFallbackMs,
+          quietSince: null,
+          deadline: performance.now() + frameStepHardCapMs,
         };
       }
       const next = await this.send(action, this.value.session);
