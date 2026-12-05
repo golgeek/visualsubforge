@@ -49,6 +49,8 @@ pub(crate) struct Input {
     #[serde(default)]
     pub toggled: Vec<u32>,
     #[serde(default)]
+    pub toggled_against: Option<crate::scenes::SceneSnapshot>,
+    #[serde(default)]
     pub omit_trades: bool,
 }
 #[cfg(test)]

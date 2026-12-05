@@ -491,6 +491,7 @@ export function timingStartError(value: unknown): TimingStartError | null {
     typeof error.message === 'string' &&
     (error.kind === 'workerBusy' ||
       error.kind === 'policyChanged' ||
+      error.kind === 'selectionEvidenceChanged' ||
       error.kind === 'reviewOpen' ||
       error.kind === 'rejected')
   )

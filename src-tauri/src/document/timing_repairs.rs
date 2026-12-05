@@ -25,6 +25,7 @@ use vsf_application::quality::{self as engine, Profile, timing_fix, timing_selec
 pub(crate) enum TimingStartKind {
     WorkerBusy,
     PolicyChanged,
+    SelectionEvidenceChanged,
     ReviewOpen,
     Rejected,
 }
@@ -500,6 +501,18 @@ impl Documents {
                 kind: TimingStartKind::PolicyChanged,
                 wait_id: None,
                 message: "Timing policy changed before preview; try again".into(),
+            });
+        }
+        if let Operation::Fix(input) = &operation
+            && !input.toggled.is_empty()
+            && input.toggled_against.as_ref() != Some(&scenes.snapshot)
+        {
+            return Err(TimingStartError {
+                kind: TimingStartKind::SelectionEvidenceChanged,
+                wait_id: None,
+                message:
+                    "The scene evidence for your checked changes has changed. Refresh the review."
+                        .into(),
             });
         }
         // Reject busy admission before cloning another document snapshot.

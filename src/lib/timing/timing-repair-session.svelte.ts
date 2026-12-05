@@ -53,6 +53,8 @@ export class TimingRepairSession<V extends Review, S = string | null> {
   view = $state.raw<V | null>(null);
   preview = $state.raw<V | null>(null);
   error = $state('');
+  selectionEvidenceChanged = $state(false);
+  applyFailed = $state(false);
   pending = $state(false);
   accepting = $state(false);
   applyingDraft = $state(false);
@@ -432,6 +434,8 @@ export class TimingRepairSession<V extends Review, S = string | null> {
       selectedCueId: this.scope(),
     };
     this.withdrawWatch();
+    this.selectionEvidenceChanged = false;
+    this.applyFailed = false;
     this.released = false;
     const epoch = ++this.epoch;
     this.pending = true;
@@ -464,6 +468,8 @@ export class TimingRepairSession<V extends Review, S = string | null> {
       if (this.active(epoch)) {
         if (this.id !== null) void this.api.cancel(this.id).catch(() => {});
         const refusal = timingStartError(e);
+        this.selectionEvidenceChanged =
+          refusal?.kind === 'selectionEvidenceChanged';
         this.admissionRetryable =
           refusal?.kind === 'workerBusy' || refusal?.kind === 'policyChanged';
         if (
@@ -595,7 +601,10 @@ export class TimingRepairSession<V extends Review, S = string | null> {
       const accepted = await this.api.accept(this.id, this.capture.document);
       return this.alive && accepted;
     } catch (e) {
-      if (this.alive) this.error = String(e);
+      if (this.alive) {
+        this.error = String(e);
+        this.applyFailed = true;
+      }
       return false;
     } finally {
       if (this.alive) this.accepting = false;

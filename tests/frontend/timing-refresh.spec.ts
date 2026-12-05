@@ -601,3 +601,34 @@ test('a checkbox action cannot invert against new defaults before the Full statu
     dock.getByRole('button', { name: 'Apply 2 changes' }),
   ).toBeEnabled();
 });
+
+for (const failure of ['admission', 'view']) {
+  for (const recovery of ['Refresh scene review', 'Retry preview']) {
+    test(`before the Full status poll, ${recovery} clears clicks after ${failure} fails`, async ({
+      page,
+    }) => {
+      await page.goto('/tests/frontend/scene-quality/?promotion');
+      const dock = page.getByRole('region', { name: 'Live timing review' });
+      const checkbox = dock.locator('.change input').first();
+      await expect(checkbox).toBeEnabled();
+      const fixture = page.locator('#test');
+      await fixture.evaluate((el, mode) => {
+        el.dataset.promoted = '1';
+        el.dataset.rejectClicks = mode;
+      }, failure);
+      await checkbox.click();
+      await expect(fixture).toHaveAttribute('data-click-coverage', 'quick');
+      await expect(
+        dock.getByText('Scene data changed while updating your selection.', {
+          exact: false,
+        }),
+      ).toBeVisible();
+      await expect(dock.locator('button.apply')).toBeDisabled();
+      await dock.getByRole('button', { name: recovery }).click();
+      await expect(fixture).toHaveAttribute('data-clicks', '[]');
+      await expect(
+        dock.getByRole('button', { name: 'Apply 2 changes' }),
+      ).toBeEnabled();
+    });
+  }
+}

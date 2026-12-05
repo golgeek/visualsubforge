@@ -285,6 +285,28 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             host.dataset.starts = String(starts);
           }
           const input = args.input!;
+          if (promotionTrial) {
+            host.dataset.clicks = JSON.stringify(input.toggled ?? []);
+            if (input.toggled?.length) {
+              host.dataset.clickCoverage = input.toggledAgainst?.coverage;
+              if (host.dataset.rejectClicks === 'admission')
+                throw {
+                  kind: 'selectionEvidenceChanged',
+                  message: 'Scene evidence changed.',
+                  waitId: null,
+                };
+              if (host.dataset.rejectClicks === 'view') {
+                view = {
+                  ...view,
+                  id: starts,
+                  phase: 'failed',
+                  error: 'Unknown timing unit',
+                };
+                return starts;
+              }
+            }
+            view.error = null;
+          }
           activeScope = input.scope ?? null;
           if (episodeTrial) {
             const { options } = input;

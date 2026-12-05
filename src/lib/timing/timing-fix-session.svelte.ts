@@ -11,15 +11,33 @@ import {
   type LiveTimingReview,
 } from './timing-repair-session.svelte';
 
+import { sceneSnapshotKey } from '../quality/quality-display';
+
 const backend = { timingFixStart, timingFixView, timingFixCancel };
 export class TimingFixSession extends TimingRepairSession<
   TimingFixView,
   TimingFixInput
 > {
+  get changedDefaults() {
+    const input = this.input();
+    if (this.selectionEvidenceChanged || this.applyFailed) return true;
+    if (!input.toggled?.length || !this.view) return false;
+    return (
+      (this.view.phase === 'reviewing' || this.view.phase === 'failed') &&
+      (sceneSnapshotKey(input.toggledAgainst) !==
+        sceneSnapshotKey(this.view.sceneSnapshot) ||
+        this.view.error?.includes('Unknown timing unit') === true)
+    );
+  }
+
+  override get canAccept() {
+    return !this.changedDefaults && super.canAccept;
+  }
+
   constructor(
     subtitles: DocumentSession,
     mediaSession: () => number,
-    input: () => TimingFixInput,
+    private input: () => TimingFixInput,
     live?: LiveTimingReview,
     api = backend,
   ) {

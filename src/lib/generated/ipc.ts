@@ -291,7 +291,7 @@ export const commands = {
     session: number,
     generation: number,
     revision: number,
-    input: visualsubforge_timing_review_Input,
+    input: visualsubforge_timing_review_Input_Deserialize,
   ) =>
     __TAURI_INVOKE<number>('timing_fix_start', {
       session,
@@ -2189,13 +2189,9 @@ export type visualsubforge_plugin_review_Input = {
   sceneFilterOffsetMs: number;
 };
 
-export type visualsubforge_timing_review_Input = {
-  families: vsf_application_quality_timing_fix_Families;
-  options: vsf_application_quality_timing_fix_Options;
-  scope: number[] | null;
-  toggled?: number[];
-  omitTrades?: boolean;
-};
+export type visualsubforge_timing_review_Input =
+  | visualsubforge_timing_review_Input_Serialize
+  | visualsubforge_timing_review_Input_Deserialize;
 
 export type visualsubforge_workflow_trace_InputEvent =
   | visualsubforge_workflow_trace_InputEvent_Serialize
@@ -2226,6 +2222,24 @@ export type visualsubforge_workflow_trace_InputEvent_Serialize = {
 };
 
 export type visualsubforge_workflow_trace_InputType = 'click' | 'keydown';
+
+export type visualsubforge_timing_review_Input_Deserialize = {
+  families: vsf_application_quality_timing_fix_Families;
+  options: vsf_application_quality_timing_fix_Options;
+  scope: number[] | null;
+  toggled?: number[];
+  toggledAgainst?: visualsubforge_scenes_context_SceneSnapshot_Deserialize | null;
+  omitTrades?: boolean;
+};
+
+export type visualsubforge_timing_review_Input_Serialize = {
+  families: vsf_application_quality_timing_fix_Families;
+  options: vsf_application_quality_timing_fix_Options;
+  scope: number[] | null;
+  toggled: number[];
+  toggledAgainst: visualsubforge_scenes_context_SceneSnapshot_Serialize | null;
+  omitTrades: boolean;
+};
 
 export type visualsubforge_document_review_exchange_Inspection =
   | visualsubforge_document_review_exchange_Inspection_Serialize
@@ -4167,7 +4181,11 @@ export type visualsubforge_document_timing_repairs_TimingStartError = {
 };
 
 export type visualsubforge_document_timing_repairs_TimingStartKind =
-  'workerBusy' | 'policyChanged' | 'reviewOpen' | 'rejected';
+  | 'workerBusy'
+  | 'policyChanged'
+  | 'selectionEvidenceChanged'
+  | 'reviewOpen'
+  | 'rejected';
 
 export type vsf_application_comparison_words_TokenChange = {
   kind: vsf_application_comparison_words_TokenKind;

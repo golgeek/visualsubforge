@@ -613,7 +613,7 @@ For protected reads and acceptance where supported, callers nest
 [statistics](src-tauri/src/statistics.rs), [plugin review](src-tauri/src/plugin_review.rs)
 and [quality checks](src-tauri/src/quality_check.rs). Quality reads first capture
 scene data, then reacquire and validate the scene guard before document access.
-Timing proposal pages describe the original immutable capture. At Apply, Rust can replan a reviewed selection against a newer same-source capture on the blocking worker, outside the owner locks. It compares the resulting edit and selected evidence, then checks the current scene key and document version under the nested guards before committing. Holding the outer guards prevents a rescan or media replacement between the final check and commit. See the [scene guards](src-tauri/src/scenes/context.rs).
+The timing owner compares the full scene snapshot at admission before replaying checkbox clicks against its defaults. A mismatch retires the click history in the frontend and requires a fresh selection. Timing proposal pages describe the original immutable capture. At Apply, Rust can replan a reviewed selection against a newer same-source capture on the blocking worker, outside the owner locks. It compares the resulting edit and selected evidence, then checks the current scene key and document version under the nested guards before committing. Holding the outer guards prevents a rescan or media replacement between the final check and commit. See the [scene guards](src-tauri/src/scenes/context.rs).
 
 Project attachment/publication orders document before project. Blocking worker
 waits and shutdown joins happen outside these transaction locks. Subtitle Open

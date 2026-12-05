@@ -807,6 +807,7 @@ fn promotion_revalidates_exact_checked_units_and_the_document_commits_once() {
             0,
             scenes.capture_quality(7, true).unwrap(),
             Input {
+                toggled_against: Some(scenes.capture_quality(7, true).unwrap().snapshot),
                 toggled,
                 ..Input::preset(false, false, true)
             },
@@ -856,6 +857,9 @@ fn changed_scene_before_apply_requires_new_review_and_late_promotion_only_report
                         0,
                         capture,
                         Input {
+                            toggled_against: Some(
+                                scenes.capture_quality(7, true).unwrap().snapshot,
+                            ),
                             toggled: vec![0],
                             ..Input::preset(false, false, true)
                         },
@@ -908,4 +912,36 @@ fn changed_scene_before_apply_requires_new_review_and_late_promotion_only_report
         assert_eq!((after.revision, after.cues[0].start_ms), (1, 1130));
         assert!(!docs.apply(Action::Undo, 1, 1).unwrap().can_undo);
     }
+}
+
+#[test]
+fn checkbox_admission_requires_the_exact_reviewed_snapshot() {
+    let (_dir, docs, scenes) = fixture();
+    scenes.test_quick(7, vec![1., 4., 6.]);
+    let capture = || scenes.capture_quality(7, true).unwrap();
+    let start = |toggled, toggled_against| {
+        docs.timing_fix_start(
+            1,
+            0,
+            capture(),
+            Input {
+                toggled,
+                toggled_against,
+                ..Input::preset(false, false, true)
+            },
+        )
+    };
+    let quick = capture().snapshot;
+    let id = start(vec![0], Some(quick.clone())).unwrap();
+    assert_eq!(ready(&docs, id).changed, 1);
+    scenes.test_completed(7, vec![1., 4., 6.], false);
+    for base in [Some(quick), None] {
+        assert_eq!(
+            start(vec![0], base).unwrap_err().kind,
+            TimingStartKind::SelectionEvidenceChanged
+        );
+        assert_eq!(ready(&docs, id).changed, 1);
+    }
+    ready(&docs, start(vec![0], Some(capture().snapshot)).unwrap());
+    ready(&docs, start(vec![], None).unwrap());
 }

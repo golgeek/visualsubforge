@@ -69,6 +69,7 @@
     families: { ...view.families },
     scope: scopeIds(),
     toggled: choices.toggled,
+    toggledAgainst: choices.toggled.length ? choices.sceneSnapshot : null,
     omitTrades: false,
   });
   const session = untrack(
@@ -87,11 +88,7 @@
   );
   // Checkbox actions replay against the defaults in one Rust publication.
   // Full can finish between a click and the next preview, ahead of scene polling.
-  const changedDefaults = $derived(
-    choices.toggled.length > 0 &&
-      session.view?.phase === 'reviewing' &&
-      choices.sceneKey !== sceneSnapshotKey(session.view.sceneSnapshot),
-  );
+  const changedDefaults = $derived(session.changedDefaults);
   const current = $derived(
     !changedDefaults && session.current && session.view?.phase === 'reviewing'
       ? session.view
@@ -160,7 +157,7 @@
   const updating = $derived(!current || session.accepting);
   function refreshSceneReview() {
     choices.toggled = [];
-    choices.sceneKey = null;
+    choices.sceneSnapshot = null;
     session.retry();
   }
   const visual = settled(() => updating || !session.preview);
@@ -196,13 +193,13 @@
   function toggle(index: number) {
     keepScroll();
     if (!current) return;
-    choices.sceneKey = sceneSnapshotKey(current.sceneSnapshot);
+    choices.sceneSnapshot = current.sceneSnapshot;
     choices.toggled = [...choices.toggled, index];
   }
   function untickTrades() {
     keepScroll();
     if (!current) return;
-    choices.sceneKey = sceneSnapshotKey(current.sceneSnapshot);
+    choices.sceneSnapshot = current.sceneSnapshot;
     choices.toggled = [
       ...choices.toggled,
       ...(result?.withoutTradesToggles ?? []),
@@ -541,7 +538,11 @@
             session.view?.error ||
             'Preview is stale. Check the preview again.'}</span
         >
-        <button onclick={() => session.retry()}>Retry preview</button>
+        <button
+          onclick={() =>
+            changedDefaults ? refreshSceneReview() : session.retry()}
+          >Retry preview</button
+        >
       {:else if current?.selectionError}<span
           role="alert"
           title={current.selectionError}>{current.selectionError}</span
@@ -561,8 +562,7 @@
     <button
       data-variant="primary"
       class="apply"
-      disabled={!current ||
-        !session.canAccept ||
+      disabled={!session.canAccept ||
         (coverage === 'noMedia' &&
           !view.families.gaps &&
           !view.families.speed) ||
