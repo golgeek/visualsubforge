@@ -220,3 +220,41 @@ test('Back keeps the draft, keyboard focus and review when its return navigation
   await expect(back).toBeVisible();
   await expect(host).toHaveAttribute('data-edit-attempts', '1');
 });
+
+test('Back from the same cue preserves a focused draft', async ({ page }) => {
+  await page.goto('/tests/frontend/scene-quality/?policy&scroll&navigation=70');
+  const dock = page.getByRole('complementary', { name: 'Review panel' });
+  const back = dock.getByRole('button', { name: 'Back to Issues' });
+  await expect(back).toBeVisible();
+  const editor = page.getByLabel('Subtitle text');
+  await editor.fill('Still editing the entry cue');
+  await back.click();
+  await expect(
+    dock.getByRole('region', { name: 'Subtitle issues' }),
+  ).toBeVisible();
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue('Still editing the entry cue');
+});
+
+test('reopening the same cue review preserves its unchecked proposal', async ({
+  page,
+}) => {
+  await page.goto(
+    '/tests/frontend/scene-quality/?policy&scroll&navigation=70&issueBack',
+  );
+  const dock = page.getByRole('complementary', { name: 'Review panel' });
+  const back = dock.getByRole('button', { name: 'Back to Issues' });
+  await back.click();
+  const finding = dock.locator('.finding .primary').first();
+  await finding.click();
+  const review = dock.getByRole('button', { name: 'Review cue timing…' });
+  await review.click();
+  const unit = dock.getByRole('checkbox', { name: /^Include cue / });
+  await expect(unit).toHaveCount(1);
+  await unit.uncheck();
+  await expect(dock.locator('.apply')).toHaveText('Apply 0 changes');
+  await back.click();
+  await review.click();
+  await expect(unit).not.toBeChecked();
+  await expect(dock.locator('.apply')).toHaveText('Apply 0 changes');
+});

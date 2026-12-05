@@ -65,7 +65,7 @@
     )
       event.preventDefault();
   }
-  const navigate: Navigate = async (id, button) => {
+  function beginFocusRequest() {
     focusRequest?.abort();
     const request = new AbortController();
     focusRequest = request;
@@ -73,20 +73,25 @@
     const options = { capture: true, signal: request.signal };
     document.addEventListener('pointerdown', stop, options);
     document.addEventListener('keydown', stop, options);
+    return request;
+  }
+  const navigate: Navigate = async (id, button) => {
+    const request = beginFocusRequest();
     const selected = await onnavigate(id, view.reviewTab !== 'statistics');
     await tick();
     if (request.signal.aborted) return;
     if (!selected || subtitles.dirty) {
-      stop();
+      request.abort();
       return;
     }
     const key = button.dataset.navKey!;
     const selector = `button[data-nav-key="${CSS.escape(key)}"]:enabled`;
     const restore = () => {
       const replacement = panel.querySelector<HTMLButtonElement>(selector);
-      if (!replacement || replacement.closest('[inert]')) return false;
+      if (!replacement || replacement.closest('[inert], [hidden]'))
+        return false;
       replacement.focus({ preventScroll: true });
-      stop();
+      request.abort();
       return true;
     };
     if (restore()) return;
@@ -126,29 +131,35 @@
   >('all');
   async function backToIssues() {
     if (busy) return;
-    const cue = view.returnCue;
-    if (
-      cue?.id != null &&
-      cue.generation === subtitles.snapshot.generation &&
-      cue.id !== subtitles.selected &&
-      subtitles.snapshot.cues.some((row) => row.id === cue.id) &&
-      !(await onnavigate(String(cue.id)))
-    )
-      return;
-    if (!view.reviewingFixes || !panel.isConnected) return;
-    view.openReview('issues');
-    await tick();
-    const anchor =
-      panel.querySelector<HTMLButtonElement>(
-        '.finding .primary[data-inspected]',
-      ) ??
-      panel.querySelector<HTMLButtonElement>(
-        '.finding[aria-current=true] .primary',
-      ) ??
-      panel.querySelector<HTMLButtonElement>(
-        '[aria-label="Review timing fixes…"]',
-      );
-    anchor?.focus({ preventScroll: true });
+    const request = beginFocusRequest();
+    try {
+      const cue = view.returnCue;
+      if (
+        cue?.id != null &&
+        cue.generation === subtitles.snapshot.generation &&
+        cue.id !== subtitles.selected &&
+        subtitles.snapshot.cues.some((row) => row.id === cue.id) &&
+        !(await onnavigate(String(cue.id)))
+      )
+        return;
+      if (!view.reviewingFixes || !panel.isConnected) return;
+      view.openReview('issues');
+      await tick();
+      if (request.signal.aborted || subtitles.dirty) return;
+      const anchor =
+        panel.querySelector<HTMLButtonElement>(
+          '.finding .primary[data-inspected]',
+        ) ??
+        panel.querySelector<HTMLButtonElement>(
+          '.finding[aria-current=true] .primary',
+        ) ??
+        panel.querySelector<HTMLButtonElement>(
+          '[aria-label="Review timing fixes…"]',
+        );
+      anchor?.focus({ preventScroll: true });
+    } finally {
+      request.abort();
+    }
   }
   $effect(() => {
     if (
@@ -182,6 +193,8 @@
     return tableView.filteredScopeIds;
   };
   $effect.pre(() => {
+    // A statistics scope or the finding browser cannot invalidate repair choices.
+    if (!view.reviewingFixes) return;
     const key = JSON.stringify([
       subtitles.snapshot.generation,
       subtitles.snapshot.revision,
@@ -207,6 +220,9 @@
     <nav aria-label="Review tools">
       {#each tabs as tab (tab.id)}<button
           disabled={busy}
+          data-nav-key={tab.id === 'issues' && view.reviewingFixes
+            ? 'issues-tab-back'
+            : undefined}
           aria-pressed={view.reviewTab === tab.id}
           onclick={() =>
             tab.id === 'issues' && view.reviewingFixes
