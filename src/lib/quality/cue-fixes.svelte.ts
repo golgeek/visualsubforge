@@ -3,6 +3,7 @@ import {
   cueFixesStart,
   cueFixesView,
   cueFixesCancel,
+  SceneReviewFailure,
   timingStartError,
   timingSlotWait,
   timingSlotCancelWait,
@@ -210,7 +211,14 @@ export class CueFixes {
       );
       return this.alive && accepted;
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (
+        this.alive &&
+        !(
+          error instanceof SceneReviewFailure &&
+          error.kind === 'publicationRace'
+        )
+      )
+        this.error = error instanceof Error ? error.message : String(error);
       throw error;
     } finally {
       if (this.alive) this.accepting = false;

@@ -179,7 +179,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'statistics_view':
           if (publicationRace) {
             publicationRace = false;
-            throw 'Scene evidence changed. Recalculate statistics.';
+            throw {
+              kind: 'sceneSuperseded',
+              message: 'Recalculate statistics. Fixture superseded.',
+            };
           }
           return {
             ...structuredClone(view),

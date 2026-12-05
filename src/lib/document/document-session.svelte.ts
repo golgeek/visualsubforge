@@ -1,6 +1,7 @@
 import { keepDraftOnAdoption } from './draft-adoption';
 import {
   DocumentFailure,
+  SceneReviewFailure,
   applyProjectRules,
   type QualityProfile,
   type TimingSettings,
@@ -407,6 +408,11 @@ export class DocumentSession {
         return (this.client.cueFixesAccept ?? cueFixesAccept)(id);
       });
     } catch (failure) {
+      if (
+        failure instanceof SceneReviewFailure &&
+        failure.kind === 'publicationRace'
+      )
+        throw failure;
       if (dispatched && this.alive && this.accepted === expected) {
         this.stateConfirmed = false;
         await this.refreshExclusively(expected, selected, false).catch(

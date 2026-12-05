@@ -300,11 +300,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   ...view,
                   id: starts,
                   phase: 'failed',
-                  error: 'Unknown timing unit',
+                  error: 'The fixture row is gone',
+                  failure: 'unknownTimingUnit',
                 };
                 return starts;
               }
             }
+            delete view.failure;
             view.error = null;
           }
           activeScope = input.scope ?? null;
@@ -483,14 +485,24 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               .filter((row) => row.selected)
               .map((row) => row.cueId)
               .join(',');
+            if (host.dataset.retired)
+              throw {
+                kind: 'other',
+                message:
+                  'Timing proposal is no longer available. Review the timing changes again.',
+              };
             if (host.dataset.finalRace) {
               delete host.dataset.finalRace;
-              throw 'New scene data arrived while applying. Apply again to recheck.';
+              throw {
+                kind: 'publicationRace',
+                message: 'Recheck against the latest publication.',
+              };
             }
             if (host.dataset.changed && view.coverage === 'partial')
-              throw new Error(
-                'Scene data changed the reviewed outcome. Review the timing changes again.',
-              );
+              throw {
+                kind: 'sceneChanged',
+                message: 'Scene data changed the fixture outcome.',
+              };
           }
           if (failAccept) throw new Error('Injected stale scene proposal');
           accepts++;

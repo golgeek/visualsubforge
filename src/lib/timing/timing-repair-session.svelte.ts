@@ -1,5 +1,6 @@
 import { untrack } from 'svelte';
 import {
+  SceneReviewFailure,
   timingStartError,
   timingProposalWatch,
   timingSlotWait,
@@ -606,16 +607,12 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     } catch (e) {
       if (this.alive) {
         const message = e instanceof Error ? e.message : String(e);
-        if (
-          message ===
-          'New scene data arrived while applying. Apply again to recheck.'
-        ) {
+        if (e instanceof SceneReviewFailure && e.kind === 'publicationRace') {
           this.applyNotice = message;
         } else {
           this.error = message;
-          this.sceneApplyRejected = message.includes(
-            'Review the timing changes again.',
-          );
+          this.sceneApplyRejected =
+            e instanceof SceneReviewFailure && e.kind === 'sceneChanged';
         }
       }
       return false;

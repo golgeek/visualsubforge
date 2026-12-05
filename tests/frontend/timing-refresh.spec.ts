@@ -635,6 +635,24 @@ for (const failure of ['admission', 'view']) {
   }
 }
 
+test('a missing unit under the same capture can recover without a status poll', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?promotion');
+  const dock = page.getByRole('region', { name: 'Live timing review' });
+  const fixture = page.locator('#test');
+  await fixture.evaluate((el) => {
+    el.dataset.rejectClicks = 'view';
+  });
+  await dock.locator('.change input').first().click();
+  await expect(
+    dock.getByRole('button', { name: 'Refresh scene review' }),
+  ).toBeVisible();
+  await dock.getByRole('button', { name: 'Retry preview' }).click();
+  await expect(fixture).toHaveAttribute('data-clicks', '[]');
+  await expect(dock.locator('.change input').first()).not.toBeChecked();
+});
+
 test('a publication during the final guard allows another Apply before the Full status poll', async ({
   page,
 }) => {
@@ -651,12 +669,34 @@ test('a publication during the final guard allows another Apply before the Full 
   });
   await apply.click();
   await expect(
-    dock.getByText(
-      'New scene data arrived while applying. Apply again to recheck.',
-    ),
+    dock.getByText('Recheck against the latest publication.'),
   ).toBeVisible();
   await expect(apply).toBeEnabled();
   await apply.click();
   await expect(fixture).toHaveAttribute('data-requests', '2');
   await expect(fixture).toHaveAttribute('data-accepts', '1');
+});
+
+test('Retry preserves the Quick subset when Apply reports an unavailable proposal', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?promotion');
+  const dock = page.getByRole('region', { name: 'Live timing review' });
+  await dock.locator('.change input').first().check();
+  const fixture = page.locator('#test');
+  await fixture.evaluate((el) => {
+    el.dataset.retired = '1';
+  });
+  const apply = dock.getByRole('button', {
+    name: 'Apply 1 change',
+    exact: true,
+  });
+  await apply.click();
+  await expect(dock.getByRole('alert')).toContainText('no longer available');
+  await expect(
+    dock.getByRole('button', { name: 'Refresh scene review' }),
+  ).toHaveCount(0);
+  await dock.getByRole('button', { name: 'Retry preview' }).click();
+  await expect(apply).toBeEnabled();
+  await expect(fixture).toHaveAttribute('data-clicks', '[0]');
 });

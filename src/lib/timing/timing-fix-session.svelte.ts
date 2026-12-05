@@ -26,7 +26,7 @@ export class TimingFixSession extends TimingRepairSession<
       (this.view.phase === 'reviewing' || this.view.phase === 'failed') &&
       (sceneSnapshotKey(input.toggledAgainst) !==
         sceneSnapshotKey(this.view.sceneSnapshot) ||
-        this.view.error?.includes('Unknown timing unit') === true)
+        this.view.failure === 'unknownTimingUnit')
     );
   }
 

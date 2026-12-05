@@ -1,5 +1,6 @@
 import { untrack } from 'svelte';
 import {
+  SceneReviewFailure,
   statisticsStart,
   statisticsView,
   statisticsCancel,
@@ -183,10 +184,10 @@ export class StatisticsSession {
       view = await this.api.statisticsView(this.id, this.offset, 100);
     } catch (error) {
       if (!this.active(epoch)) return;
-      const message = error instanceof Error ? error.message : String(error);
       if (
         !this.live?.() ||
-        message !== 'Scene evidence changed. Recalculate statistics.'
+        !(error instanceof SceneReviewFailure) ||
+        error.kind !== 'sceneSuperseded'
       )
         throw error;
       // The backend has retired this report. Restart even if the next scene poll is late.
