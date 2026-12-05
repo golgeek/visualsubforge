@@ -48,7 +48,7 @@ export class MediaSession {
     session: number;
     request: number;
   } | null = null;
-  private previewFlight: Promise<void> | null = null;
+  private previewFlight: Promise<number | null> | null = null;
   private previewing = $state(false);
   private steppedSession: number | null = null;
   private awaitingFramePoll = $state(false);
@@ -129,13 +129,13 @@ export class MediaSession {
   }
   // Only one preview is in IPC. Repeated clicks replace the waiting target.
   // Transport/lifecycle commands drain the in-flight request before dispatch.
-  placePoint(seconds: number): Promise<void> {
+  async placePoint(seconds: number): Promise<boolean> {
     if (!this.alive || !this.value.loaded || !Number.isFinite(seconds))
-      return Promise.resolve();
+      return false;
     this.editCursorSeconds = seconds;
     this.steppedSession = null;
-    if (this.value.runState !== 'idle' || this.waiting)
-      return Promise.resolve();
+    if (this.waiting) return false;
+    if (this.value.runState !== 'idle') return true;
     const previous = this.settledPosition;
     this.clearSeek();
     this.seek = {
@@ -146,18 +146,17 @@ export class MediaSession {
       rangeSeek: 'waiting',
     };
     this.awaitingFramePoll = true;
-    this.latestPreview = {
-      seconds,
-      session: this.value.session,
-      request: ++this.revision,
-    };
+    const request = ++this.revision;
+    this.latestPreview = { seconds, session: this.value.session, request };
     if (!this.previewFlight) {
       this.previewing = true;
       this.previewFlight = this.drainPreviews();
     }
-    return this.previewFlight;
+    // Callers may continue a cue/group operation only for their own point.
+    return (await this.previewFlight) === request && this.current(request);
   }
   private async drainPreviews() {
+    let accepted: number | null = null;
     try {
       while (this.latestPreview) {
         const { seconds, session, request } = this.latestPreview;
@@ -167,8 +166,10 @@ export class MediaSession {
             { kind: 'previewPoint', seconds },
             session,
           );
-          if (this.current(request) && next.session === session)
+          if (this.current(request) && next.session === session) {
             this.publish({ ...next, displayedFrameSeconds: null });
+            accepted = request;
+          }
         } catch (error) {
           if (this.current(request)) {
             this.clearSeek();
@@ -181,6 +182,7 @@ export class MediaSession {
       this.previewing = false;
       this.previewFlight = null;
     }
+    return accepted;
   }
   get awaitingSeekPosition() {
     return this.seek !== null && !this.seek.followDisplayed;

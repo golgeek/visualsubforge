@@ -243,29 +243,46 @@ test('a still-typing draft survives Save project layout', async ({ page }) => {
   await expect(start(page)).toHaveValue('00:00:29.000');
   await expect(row(page, 2)).toHaveAttribute('aria-pressed', 'true');
 });
-test('Edit Next and Previous focus text and Play the newly edited range', async ({
+test('Edit Next and Previous settle the draft and focus text while Play keeps the edit cursor', async ({
   page,
 }) => {
   await setup(page, 'valid');
+  await page
+    .getByLabel(/^Audio waveform: click/)
+    .click({ position: { x: 17, y: 8 } });
+  await expect
+    .poll(async () => (await calls(page)).at(-1))
+    .toContain('previewPoint');
+  const point = JSON.parse((await calls(page)).at(-1)!) as { seconds: number };
+  expect(point.seconds).toBeGreaterThan(0);
+  expect(point.seconds).toBeLessThan(4);
   await draft(page);
-  for (const [action, id, from, to] of [
-    ['Edit Next Cue', 3, 7, 9],
-    ['Edit Previous Cue', 2, 4, 6],
+  for (const [action, id] of [
+    ['Edit Next Cue', 3],
+    ['Edit Previous Cue', 2],
   ] as const) {
     const before = (await calls(page)).length;
     await act(page, action);
     await expect(row(page, id)).toHaveAttribute('aria-pressed', 'true');
     await expect(editor(page)).toBeFocused();
-    await command(page, 'play');
+    const navigation = id === 3 ? ['edit'] : [];
+    expect((await calls(page)).slice(before)).toEqual(navigation);
+    await command(page, 'restartPlayback');
+    await expect
+      .poll(async () => (await calls(page)).slice(before))
+      .toEqual([
+        ...navigation,
+        JSON.stringify({
+          kind: 'startRun',
+          start: point.seconds,
+          end: null,
+          looping: false,
+          audition: 'whole',
+        }),
+      ]);
     await idle(page);
-    const issued = (await calls(page)).slice(before);
-    expect(issued).toContain(
-      JSON.stringify({ kind: 'playSelection', start: from, end: to }),
-    );
-    if (id === 3) {
-      expect(issued).toContain('edit');
-      expect(issued.indexOf('edit')).toBeLessThan(issued.indexOf('range 7,9'));
-    }
+    await command(page, 'stopPlayback');
+    await idle(page);
   }
   await expect(editor(page)).toHaveValue('Local draft');
 });
@@ -332,24 +349,31 @@ test('selecting a visible cue stops when its accepted edit removes it from the c
   expect((await calls(page)).slice(before)).toEqual(['edit']);
 });
 
-test('a media change during the first seek stops a split selection from extending', async ({
-  page,
-}) => {
-  await setup(page, 'valid');
-  await host(page).dispatchEvent('fixture-hold-seek');
-  const before = (await calls(page)).length;
-  await act(page, 'Select Split change');
-  await expect(host(page)).toHaveAttribute('data-waiting-seek', 'true');
-  await host(page).dispatchEvent('fixture-change-media');
-  await host(page).dispatchEvent('fixture-release-seek');
-  await idle(page);
-  await expect(row(page, 6)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-cue-id][aria-pressed=true]')).toHaveCount(1);
-  expect((await calls(page)).slice(before)).toEqual([
-    'range 16,18',
-    JSON.stringify({ kind: 'seek', seconds: 16 }),
-  ]);
-});
+for (const mode of ['superseded', 'wrong-session-reply']) {
+  test(`a media change during the first preview stops a split selection from extending (${mode})`, async ({
+    page,
+  }) => {
+    await setup(page, mode);
+    await host(page).dispatchEvent('fixture-hold-preview');
+    const before = (await calls(page)).length;
+    await act(page, 'Select Split change');
+    await expect(host(page)).toHaveAttribute('data-waiting-preview', 'true');
+    await host(page).dispatchEvent('fixture-change-media');
+    await host(page).dispatchEvent('fixture-release-preview');
+    await idle(page);
+    await expect(
+      page.locator('output').filter({ hasText: '00:00:24,000' }),
+    ).toBeVisible();
+    await expect(row(page, 6)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-cue-id][aria-pressed=true]')).toHaveCount(
+      1,
+    );
+    expect((await calls(page)).slice(before)).toEqual([
+      'range 16,18',
+      JSON.stringify({ kind: 'previewPoint', seconds: 16 }),
+    ]);
+  });
+}
 
 test('a successful edit invalidates a comparison row captured at the previous revision', async ({
   page,

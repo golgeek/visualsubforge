@@ -96,6 +96,9 @@ async function until(check: () => boolean) {
   }
   await tick();
 }
+const toggleModifier: MouseEventInit = navigator.platform.startsWith('Mac')
+  ? { metaKey: true }
+  : { ctrlKey: true };
 async function clickCue(id: number, modifiers: MouseEventInit = {}) {
   await until(() => row(id).getAttribute('aria-disabled') === 'false');
   row(id).dispatchEvent(
@@ -302,18 +305,21 @@ async function run() {
       JSON.stringify(selected()) === '[2,3,4]',
       'Shift click did not select contiguous range',
     );
-    await clickCue(6, { ctrlKey: true });
+    await clickCue(6, toggleModifier);
     assert(
       JSON.stringify(selected()) === '[2,3,4,6]',
       'Toggle did not add disjoint cue',
     );
-    await clickCue(3, { metaKey: true });
+    await clickCue(3, toggleModifier);
     assert(
       JSON.stringify(selected()) === '[2,4,6]',
-      'Meta toggle did not remove cue',
+      'Selection toggle did not remove cue',
     );
     passed('Mouse ranges and Ctrl/Cmd disjoint selection share stable cue IDs');
 
+    // Focus within the disjoint group keeps its membership and range anchor.
+    // Start this independent keyboard range from a fresh single selection.
+    await clickCue(1);
     await clickCue(2);
     row(2).dispatchEvent(
       new KeyboardEvent('keydown', {
@@ -418,8 +424,17 @@ async function run() {
       'Draft/error guards, immutable review, one-step history and selection reconciliation',
     );
 
+    // All six are still members after Undo/Redo. Deselect cue 2 so its
+    // next unmodified click explicitly starts a new group.
+    await clickCue(2, toggleModifier);
     await clickCue(2);
-    await clickCue(4, { ctrlKey: true });
+    await clickCue(4, toggleModifier);
+    positionSeconds = 6.5;
+    await until(
+      () =>
+        host.querySelector('.transport output')?.textContent?.trim() ===
+        '00:00:06,500',
+    );
     await open();
     input('Review scope', 'following');
     await preview();
