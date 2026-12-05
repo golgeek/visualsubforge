@@ -304,7 +304,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           currentAttachment = null;
           return true;
         case 'project_save':
-          if (referenceTrial === 'changedMarkerMedia') {
+          if (
+            referenceTrial === 'changedMarkerMedia' ||
+            referenceTrial === 'quitChangedMarkerMedia'
+          ) {
             if (!args.request!.omitMarkersFor)
               return {
                 kind: 'markerMediaChanged',
@@ -744,6 +747,7 @@ async function run() {
           menuAction('saveProject');
           await until(() => calls.includes('project_save'));
           break;
+        case 'quitChangedMarkerMedia':
         case 'skipQuit':
           menuAction('quit');
           await until(() => calls.includes('finish_exit'));

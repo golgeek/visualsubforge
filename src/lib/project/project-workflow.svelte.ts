@@ -618,35 +618,24 @@ export class ProjectWorkflow {
     let outcome = await this.client.saveProject(request);
     this.check(operation, session);
     while (outcome.kind !== 'saved') {
-      if (outcome.kind === 'markerMediaChanged') {
-        const answer = await this.workspace.confirmReference({
-          project: path,
-          action: 'save',
-          from: null,
-          to: null,
-          canKeep: true,
-          omitMarkers: true,
-        });
-        this.check(operation, session);
-        if (answer !== 'keep') return false;
-        request.omitMarkersFor = outcome.identity;
-      } else {
-        if (purpose === 'discard') return true;
-        const answer = await this.workspace.confirmReference({
-          project: path,
-          from: outcome.from,
-          to: outcome.to,
-          action: purpose,
-          canKeep: true,
-        });
-        this.check(operation, session);
-        if (purpose === 'quit' && answer === 'quit') {
-          onQuitWithoutSaving?.();
-          return true;
-        }
-        if (answer !== 'keep') return false;
-        request.updateSubtitleReference = true;
+      if (purpose === 'discard') return true;
+      const answer = await this.workspace.confirmReference({
+        project: path,
+        action: purpose,
+        canKeep: true,
+        ...(outcome.kind === 'markerMediaChanged'
+          ? { from: null, to: null, omitMarkers: true }
+          : { from: outcome.from, to: outcome.to }),
+      });
+      this.check(operation, session);
+      if (purpose === 'quit' && answer === 'quit') {
+        onQuitWithoutSaving?.();
+        return true;
       }
+      if (answer !== 'keep') return false;
+      if (outcome.kind === 'markerMediaChanged')
+        request.omitMarkersFor = outcome.identity;
+      else request.updateSubtitleReference = true;
       outcome = await this.client.saveProject(request);
       this.check(operation, session);
     }

@@ -54,6 +54,9 @@
       Save the rest of {prompt.project} without its manual scene changes? These additions
       and suppressions will remain unsaved in this workspace.
     </p>
+    {#if prompt.action === 'quit'}
+      <p>You can quit and leave the project file as it was last saved.</p>
+    {/if}
   {:else}
     <h2>
       {saving ? 'Update project subtitles?' : 'Change working subtitles?'}
