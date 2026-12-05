@@ -52,7 +52,7 @@ point click keeps an active interval loop’s range and clears the editing range
 captures the clicked millisecond for menu actions. A replacement range retargets
 selection-based playback. Inside the new interval playback continues; outside it
 a one-shot ends and a loop moves to its new start. A cursor-to-EOF run keeps
-its original bounds. Click the pressed **Clear loop** button to release looping. The Playback menu and the Loop shortcut restart the loop. Frame stepping uses the displayed timestamp when available and the advanced, settled play position on a system player.
+its original bounds. Click the pressed **Clear loop** button to release looping. The Playback menu and the Loop shortcut restart the loop. Frame stepping uses the displayed timestamp on a player with frame-preview support and a video stream. Audio-only media and other players use the advanced, settled play position. If the step has not settled within 400 ms, the edit cursor stays in place.
 
 Previous Frame and
 Next Frame are available in the Playback menu. With Current VSF bindings, comma

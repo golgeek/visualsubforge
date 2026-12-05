@@ -3772,6 +3772,8 @@ export type visualsubforge_media_Status_Deserialize = {
   durationSeconds: number | null;
   /**  Container-declared cadence for approximate editor nudges, not frame PTS. */
   nominalFrameRate?: number | null;
+  /**  Selected motion-video stream index. Audio-only media and cover art have none. */
+  videoStream: number | null;
   audioTrack: number | null;
   audioTracks: visualsubforge_media_AudioTrack[];
   avSyncSeconds: number | null;
@@ -3806,6 +3808,8 @@ export type visualsubforge_media_Status_Serialize = {
   durationSeconds: number | null;
   /**  Container-declared cadence for approximate editor nudges, not frame PTS. */
   nominalFrameRate: number | null;
+  /**  Selected motion-video stream index. Audio-only media and cover art have none. */
+  videoStream: number | null;
   audioTrack: number | null;
   audioTracks: visualsubforge_media_AudioTrack[];
   avSyncSeconds: number | null;

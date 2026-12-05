@@ -142,8 +142,7 @@ pub struct Status {
     /// Container-declared cadence for approximate editor nudges, not frame PTS.
     #[serde(default)]
     pub nominal_frame_rate: Option<f64>,
-    #[serde(skip)]
-    #[specta(skip)]
+    /// Selected motion-video stream index. Audio-only media and cover art have none.
     video_stream: Option<u32>,
     pub audio_track: Option<f64>,
     pub audio_tracks: Vec<AudioTrack>,

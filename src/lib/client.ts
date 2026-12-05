@@ -324,6 +324,7 @@ export const emptyStatus: MediaStatus = {
   runState: 'idle',
   displayedFrameSeconds: null,
   framePreviewAvailable: false,
+  videoStream: null,
   seeking: false,
   queuedAudioClock: false,
   positionSeconds: null,

@@ -3007,6 +3007,7 @@ export const mediaStatus = {
   surfaceAboveWebview: false,
   swapCounterAvailable: false,
   videoOutputConfigured: false,
+  videoStream: null,
 } satisfies MediaStatus;
 export const preferences = {
   appearance: {
