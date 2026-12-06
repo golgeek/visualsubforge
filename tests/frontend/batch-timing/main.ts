@@ -22,6 +22,8 @@ const tickets = new TimingTickets();
 const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
 const output = document.querySelector('#checks')!;
+const pagedCueCount =
+  new URLSearchParams(location.search).get('cues') === '250' ? 250 : 104;
 let doc = {
   ...emptyDocument,
   loaded: true,
@@ -29,7 +31,7 @@ let doc = {
   revision: 0,
   path: '/fixture.srt',
   cues: Array.from(
-    { length: location.search.includes('paged') ? 104 : 6 },
+    { length: location.search.includes('paged') ? pagedCueCount : 6 },
     (_, i) => ({
       id: i + 1,
       startMs: 1000 + i * 2000,

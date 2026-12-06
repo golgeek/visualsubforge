@@ -332,6 +332,64 @@ test('Shift keyboard paging keeps focus and ignores repeated Enter', async ({
   }
 });
 
+test('Shift keyboard paging retains the pressed button on middle pages', async ({
+  page,
+  browserName,
+}) => {
+  await page.goto('/tests/frontend/batch-timing/?paged&cues=250');
+  const host = page.locator('#test');
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByLabel('Search actions or cues')).toBeFocused();
+  await page.keyboard.type('Shift / Align Cues');
+  await page.keyboard.press('Enter');
+  const nav = page.getByRole('navigation', { name: 'Timing proposal pages' });
+  await expect(nav.getByText('1–100 / 250')).toBeVisible();
+  const next = nav.getByRole('button', { name: 'Next' });
+  const previous = nav.getByRole('button', { name: 'Previous' });
+  const tab =
+    browserName === 'webkit' && process.platform === 'darwin'
+      ? 'Alt+Tab'
+      : 'Tab';
+  // From the offset field, tab past the 100 selectable changes to Next.
+  for (
+    let i = 0;
+    i < 105 && !(await next.evaluate((el) => el.matches(':focus')));
+    i++
+  )
+    await page.keyboard.press(tab);
+  await expect(next).toBeFocused();
+  await host.evaluate((el) => {
+    el.dataset.holdPage = 'true';
+  });
+  const activeTag = () => page.evaluate(() => document.activeElement?.tagName);
+  for (const [pressed, focused, label] of [
+    [next, next, '101–200 / 250'],
+    [next, previous, '201–250 / 250'],
+    [previous, previous, '101–200 / 250'],
+    [previous, next, '1–100 / 250'],
+  ] as const) {
+    const reads = Number(await host.getAttribute('data-timing-reads'));
+    await page.keyboard.press('Enter');
+    expect(await activeTag()).toBe('BUTTON');
+    await expect(pressed).toBeFocused();
+    await expect(pressed).toHaveAttribute('aria-disabled', 'true');
+    await expect(host).toHaveAttribute('data-timing-reads', String(reads + 1));
+    await page.keyboard.press('Enter');
+    expect(await activeTag()).toBe('BUTTON');
+    await expect(pressed).toBeFocused();
+    expect(await host.getAttribute('data-timing-reads')).toBe(
+      String(reads + 1),
+    );
+    await host.dispatchEvent('release-page');
+    expect(await activeTag()).toBe('BUTTON');
+    await expect(nav.getByText(label)).toBeVisible();
+    await expect(focused).toBeFocused();
+    await expect(focused).toBeEnabled();
+    if (pressed !== focused) await expect(pressed).toBeDisabled();
+  }
+});
+
 test('Shift keeps the exact checked subset across pages', async ({
   page,
   browserName,
