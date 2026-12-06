@@ -86,6 +86,30 @@ export type FileChoice = IPC.visualsubforge_desktop_FileChoice;
 export type MenuState = IPC.visualsubforge_desktop_MenuState;
 export type WaveformView = IPC.visualsubforge_waveform_WaveformView_Serialize;
 export type SceneMode = IPC.visualsubforge_scenes_Mode;
+export const projectRestoreMediaMarkers = (token: number, session: number) =>
+  commands.projectRestoreMediaMarkers(token, session);
+export const sceneMarkerStatus = (session: number) =>
+  commands.sceneMarkerStatus(session);
+export type MarkerStatus = Awaited<ReturnType<typeof sceneMarkerStatus>>;
+export type MarkerSource = Parameters<typeof commands.sceneMarkerTarget>[2];
+export const sceneMarkerTarget = (
+  session: number,
+  anchorMs: number,
+  source: MarkerSource,
+  snapMs: number,
+) => commands.sceneMarkerTarget(session, anchorMs, source, snapMs);
+export type MarkerTarget = Awaited<ReturnType<typeof sceneMarkerTarget>>;
+export const sceneMarkerEdit = (
+  target: MarkerTarget,
+  action: 'add' | 'remove',
+  document: Pick<DocumentSnapshot, 'generation' | 'revision'>,
+) =>
+  commands.sceneMarkerEdit(
+    target,
+    action,
+    document.generation,
+    document.revision,
+  );
 export type SceneView = IPC.visualsubforge_scenes_SceneView_Serialize;
 export type SceneSnapshot = SceneView['snapshot'];
 export type ResyncView = Awaited<ReturnType<typeof commands.resyncView>>;
@@ -378,9 +402,10 @@ export const emptyStatus: MediaStatus = {
 export async function mediaAction(
   action: MediaAction,
   session: number,
+  discardMarkerRevision: number | null = null,
 ): Promise<MediaStatus> {
   if (!isTauri()) return emptyStatus;
-  return commands.mediaAction(action, session);
+  return commands.mediaAction(action, session, discardMarkerRevision);
 }
 
 export const emptyDocument: DocumentSnapshot = {

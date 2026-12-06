@@ -2,6 +2,7 @@
 //! Blocks on supervised FFmpeg children; callers must use an analysis worker.
 #[cfg(test)]
 mod completion_tests;
+pub mod frame_target;
 mod quick;
 pub mod visual;
 

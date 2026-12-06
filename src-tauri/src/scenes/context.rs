@@ -9,6 +9,7 @@ use vsf_application::quality::scene::Scenes as QualityScenes;
 pub enum SnapshotCoverage {
     NoMedia,
     Unavailable,
+    Manual,
     Pending,
     QuickUnsupported,
     QuickEmpty,
@@ -36,8 +37,11 @@ impl SceneSnapshot {
         self.session == other.session
             && self.identity == other.identity
             && self.video_stream == other.video_stream
-            && (self.coverage == SnapshotCoverage::NoMedia)
-                == (other.coverage == SnapshotCoverage::NoMedia)
+            // A known audio-only source can gain or lose a manual anchor.
+            // Anonymous captures still distinguish closed and unresolved media.
+            && (self.identity.is_some()
+                || (self.coverage == SnapshotCoverage::NoMedia)
+                    == (other.coverage == SnapshotCoverage::NoMedia))
     }
 }
 
@@ -61,32 +65,35 @@ impl Job {
     pub(super) fn quality_key(&self, session: u64, attached: bool) -> SceneKey {
         use SnapshotCoverage::*;
         let current = attached && self.session == session;
-        let coverage = if !attached || (current && self.confirmed_no_video) {
-            NoMedia
-        } else if !current {
-            Unavailable
-        } else if self.mode == Some(Mode::Visual)
-            && self.identity.is_some()
-            && (self.completed.is_some() || (!self.partial && !self.running))
-        {
-            if matches!(self.analysis_version, 2 | 4 | 6) {
-                Reduced
+        let coverage =
+            if !attached || (current && self.confirmed_no_video && !self.has_manual_additions()) {
+                NoMedia
+            } else if !current {
+                Unavailable
+            } else if self.mode == Some(Mode::Visual)
+                && self.identity.is_some()
+                && (self.completed.is_some() || (!self.partial && !self.running))
+            {
+                if matches!(self.analysis_version, 2 | 4 | 6) {
+                    Reduced
+                } else {
+                    Complete
+                }
+            } else if let Some(supported) = self.quick_supported {
+                if !supported {
+                    QuickUnsupported
+                } else if self.cuts.is_empty() {
+                    QuickEmpty
+                } else {
+                    Quick
+                }
+            } else if self.running {
+                Pending
+            } else if self.has_manual_additions() {
+                Manual
             } else {
-                Complete
-            }
-        } else if let Some(supported) = self.quick_supported {
-            if !supported {
-                QuickUnsupported
-            } else if self.cuts.is_empty() {
-                QuickEmpty
-            } else {
-                Quick
-            }
-        } else if self.running {
-            Pending
-        } else {
-            Unavailable
-        };
+                Unavailable
+            };
         SceneKey {
             session,
             attached,
@@ -168,9 +175,8 @@ impl Scenes {
         let data = match key.coverage {
             NoMedia => QualityScenes::NoMedia,
             Unavailable => QualityScenes::Unavailable,
-            Pending | QuickEmpty | QuickUnsupported => QualityScenes::Provisional(vec![]),
-            Quick | Reduced | Complete => {
-                let seconds = job.working_cuts();
+            Manual | Pending | QuickEmpty | QuickUnsupported | Quick | Reduced | Complete => {
+                let seconds = job.effective_cuts();
                 if seconds.len() > 100_000 || seconds.windows(2).any(|p| p[0] >= p[1]) {
                     return Err("Timing preview requires bounded ordered scene timestamps".into());
                 }
@@ -184,9 +190,9 @@ impl Scenes {
                 }
                 cuts.dedup();
                 match key.coverage {
-                    Quick => QualityScenes::Provisional(cuts),
+                    Complete => QualityScenes::Complete(cuts),
                     Reduced => QualityScenes::Reduced(cuts),
-                    _ => QualityScenes::Complete(cuts),
+                    _ => QualityScenes::Provisional(cuts),
                 }
             }
         };

@@ -72,6 +72,8 @@ export function sceneEvidence(snapshot: SceneSnapshot): string {
       return 'Quick analysis unsupported';
     case 'quickEmpty':
       return 'Quick found no cuts';
+    case 'manual':
+      return 'Manual scene changes';
     case 'quick':
       return 'Quick results';
     case 'complete':

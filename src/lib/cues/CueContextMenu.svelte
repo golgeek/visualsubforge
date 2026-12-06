@@ -18,10 +18,16 @@
   let left = $state(0),
     top = $state(0);
   onMount(() => {
-    const bounds = menu.getBoundingClientRect();
-    left = Math.max(8, Math.min(x, innerWidth - bounds.width - 8));
-    top = Math.max(8, Math.min(y, innerHeight - bounds.height - 8));
-    menu.querySelector<HTMLButtonElement>('button:enabled')?.focus();
+    function place() {
+      const bounds = menu.getBoundingClientRect();
+      left = Math.max(8, Math.min(x, innerWidth - bounds.width - 8));
+      top = Math.max(8, Math.min(y, innerHeight - bounds.height - 8));
+    }
+    place();
+    const geometry = new ResizeObserver(place);
+    geometry.observe(menu);
+    (menu.querySelector<HTMLButtonElement>('button:enabled') ?? menu).focus();
+    return () => geometry.disconnect();
   });
   function key(event: KeyboardEvent) {
     const buttons = [
@@ -31,10 +37,11 @@
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       event.stopPropagation();
-      buttons[
-        (index + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) %
-          buttons.length
-      ]?.focus();
+      if (buttons.length) {
+        const next =
+          event.key === 'ArrowDown' ? index + 1 : (index < 0 ? 0 : index) - 1;
+        buttons[(next + buttons.length) % buttons.length]?.focus();
+      }
     } else if (['Escape', 'Tab'].includes(event.key)) {
       event.preventDefault();
       event.stopPropagation();

@@ -1047,3 +1047,55 @@ fn unknown_unit_is_a_typed_fix_view_failure() {
         std::thread::yield_now();
     }
 }
+
+#[test]
+fn applying_review_rechecks_manual_changes_against_the_whole_selected_plan() {
+    use crate::scenes::{MarkerDelta, markers::ManualMarker};
+    for (delta, unchanged) in [
+        (
+            MarkerDelta::Add(ManualMarker {
+                at_us: 82_000_000,
+                measured: false,
+                tolerance_us: 0,
+            }),
+            true,
+        ),
+        (MarkerDelta::Suppress(1_000_000), false),
+    ] {
+        let (_dir, docs, scenes) = fixture();
+        scenes
+            .restore_marker_sets(7, 0.into(), Default::default(), None, || Ok(()))
+            .unwrap();
+        let id = start(&docs, &scenes);
+        let reviewed = ready(&docs, id);
+        assert_eq!(reviewed.changed, 2);
+        scenes
+            .with_marker_replay(7, |apply| {
+                docs.record_marker(7, delta, 1, 0)?;
+                apply(delta, true)
+            })
+            .unwrap();
+        let current = scenes.capture_quality(7, true).unwrap();
+        assert!(current.snapshot.revision > reviewed.scene_snapshot.revision);
+        let stale = Input {
+            toggled: vec![0],
+            toggled_against: Some(reviewed.scene_snapshot.clone()),
+            ..Input::preset(false, false, true)
+        };
+        assert_eq!(
+            docs.timing_fix_start(1, 1, current, stale)
+                .unwrap_err()
+                .kind,
+            TimingStartKind::SelectionEvidenceChanged
+        );
+        let applied = apply_capture(&docs, &scenes, id, Purpose::Fix);
+        if unchanged {
+            assert_eq!(applied.unwrap().revision, 2);
+            assert!(apply_capture(&docs, &scenes, id, Purpose::Fix).is_err());
+        } else {
+            assert!(applied.is_err());
+            assert_eq!(value(&docs)["revision"], 1);
+            assert_eq!(value(&docs)["cues"][0]["startMs"], 1000);
+        }
+    }
+}

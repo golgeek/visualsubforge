@@ -20,6 +20,7 @@ struct Store {
     pending: Option<Baseline>,
 }
 struct Baseline {
+    marker_session: Option<u64>,
     saved_media: Option<SavedMedia>,
     token: u64,
     path: PathBuf,
@@ -179,6 +180,7 @@ impl Projects {
             }
         };
         store.pending = Some(Baseline {
+            marker_session: None,
             saved_media,
             token,
             path,
@@ -196,6 +198,43 @@ impl Projects {
             reference_issue: None,
             review_issue: None,
         })
+    }
+    /// Return only the verified, staged corrections for the media actually
+    /// being opened. Offline metadata stays in the baseline for the next save.
+    pub(super) fn staged_markers(&self, token: u64) -> Result<Option<ManualMarkers>> {
+        let store = self.state.lock().map_err(|_| "Project state unavailable")?;
+        let pending = store
+            .pending
+            .as_ref()
+            .filter(|p| p.token == token)
+            .ok_or("Project open was replaced; open the project again")?;
+        Ok(pending
+            .media_path
+            .as_ref()
+            .and(pending.saved_media.as_ref())
+            .and_then(|media| media.manual_markers.clone()))
+    }
+    pub(super) fn attached_markers(&self, token: u64) -> Result<Option<ManualMarkers>> {
+        let store = self.state.lock().map_err(|_| "Project state unavailable")?;
+        let active = store
+            .active
+            .as_ref()
+            .filter(|p| p.token == token)
+            .ok_or("Project attachment changed while reopening its video")?;
+        Ok(active
+            .saved_media
+            .as_ref()
+            .and_then(|media| media.manual_markers.clone()))
+    }
+    pub(super) fn accept_marker_session(&self, token: u64, session: u64) -> Result<()> {
+        let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
+        let active = store
+            .active
+            .as_mut()
+            .filter(|p| p.token == token)
+            .ok_or("Project attachment changed while reopening its video")?;
+        active.marker_session = Some(session);
+        Ok(())
     }
     #[cfg(test)]
     pub fn attach(&self, token: u64) -> Result<Attachment> {
@@ -319,10 +358,26 @@ impl Projects {
         let offline = active
             .filter(|_| project.media_path.is_none())
             .and_then(|saved| Some((saved.path.parent()?, saved.saved_media.as_ref()?)));
+        if offline.is_none()
+            && let Some(active) = active
+            && active
+                .saved_media
+                .as_ref()
+                .is_some_and(|media| media.manual_markers.is_some())
+            && active.marker_session != project.marker_session
+        {
+            return Err("Restore the saved scene changes by reopening the project with its video before saving".into());
+        }
         let mut persisted = std::borrow::Cow::Borrowed(project);
         if let Some((old_base, media)) = offline {
             let base = path.parent().ok_or("Project path has no parent")?;
             media.apply(persisted.to_mut(), old_base, base);
+        } else if project.retain_saved_markers
+            && let Some(saved) = active.and_then(|a| a.saved_media.as_ref())
+        {
+            let project = persisted.to_mut();
+            project.manual_markers = saved.manual_markers.clone();
+            project.version = project.version_for_save();
         }
         let bytes = serialize_for_save(&path, &persisted, offline.is_some())?;
         let _lease = crate::save_lease::acquire(&path)?;
@@ -350,6 +405,7 @@ impl Projects {
             prepared.commit()?;
         }
         let saved = Baseline {
+            marker_session: project.marker_session,
             saved_media: SavedMedia::from_project(&persisted),
             token,
             path: path.clone(),

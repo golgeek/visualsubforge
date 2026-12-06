@@ -30,7 +30,7 @@ The start tolerance defaults to zero and allows up to 1000 ms on either side.
 An inward start correction to the far edge of a shot window is the exception.
 Shot repair defaults to moving inward. Nearest allowed edge also considers the
 other direction. Endpoints on the outside edge of a window are permitted.
-Scanning is heuristic. With attached video and active scene buffers, an incomplete or unavailable scan makes timing changes provisional. Each proposed unit starts unchecked. Tick a unit to review and apply it with the known cuts, including any required changes in scope. A matching completed scan stays available throughout a rescan. With no video, only Shot changes is disabled.
+Scanning is heuristic. With attached video and active scene buffers, an incomplete or unavailable scan makes timing changes provisional. Each proposed unit starts unchecked. Tick a unit to review and apply it with the known cuts, including any required changes in scope. A matching completed scan stays available throughout a rescan. Without video or manual scene evidence, only Shot changes is disabled.
 
 ## Choosing endpoints
 

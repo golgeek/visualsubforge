@@ -2,6 +2,12 @@ import { getQualitySettings, type TimingSettings } from '../client';
 import type { Workspace } from '../workspace/workspace.svelte';
 import type { DocumentSession } from './document-session.svelte';
 import type { WorkspaceDecision } from '../dialogs/workspace-decision.svelte';
+export type UnsavedChoice = 'save' | 'saveSubtitles' | 'discard' | 'cancel';
+export type UnsavedScope = {
+  review: boolean;
+  markers: boolean;
+  mediaOnly: boolean;
+};
 export type UnsavedDecision =
   'continue' | 'discard' | 'cancel' | { save: () => Promise<boolean> };
 
@@ -11,10 +17,7 @@ export class UnsavedChanges {
   constructor(
     private workspace: Workspace,
     private subtitles: DocumentSession,
-    private decision: WorkspaceDecision<
-      'save' | 'discard' | 'cancel',
-      'review'
-    >,
+    private decision: WorkspaceDecision<UnsavedChoice, UnsavedScope>,
     private show: () => void,
     private restoreTiming: (timing: TimingSettings) => void,
   ) {}
@@ -26,10 +29,13 @@ export class UnsavedChanges {
   decide = async (
     saveContext: () => Promise<boolean>,
     review = false,
+    markers = false,
+    mediaOnly = false,
   ): Promise<UnsavedDecision> => {
     if (!this.alive) return 'cancel';
     if (
       !review &&
+      !markers &&
       !this.subtitles.snapshot.dirty &&
       !this.subtitles.dirty &&
       !this.subtitles.snapshot.projectRulesDirty &&
@@ -44,10 +50,14 @@ export class UnsavedChanges {
       : null;
     if (!this.alive) return 'cancel';
     const choice = await this.decision.ask(() => {
-      if (review) this.decision.payload = 'review';
+      this.decision.payload = { review, markers, mediaOnly };
       this.show();
     });
     if (!this.alive) return 'cancel';
+    if (choice === 'saveSubtitles') {
+      await this.save(false);
+      return 'cancel'; // Saving subtitles alone never authorizes replacement or quit.
+    }
     if (choice === 'discard' && rules?.savedProjectRules) {
       const { profile, timing } = rules.savedProjectRules;
       if (
@@ -63,6 +73,7 @@ export class UnsavedChanges {
     if (choice !== 'save') return choice;
     const project =
       review ||
+      markers ||
       this.subtitles.snapshot.projectRulesDirty ||
       this.subtitles.snapshot.translation?.dirty ||
       this.subtitles.snapshot.review?.dirty;
@@ -71,8 +82,10 @@ export class UnsavedChanges {
   protect = async (
     saveContext: () => Promise<boolean>,
     onDiscard?: () => void,
+    markers = false,
+    mediaOnly = false,
   ): Promise<boolean> => {
-    const decision = await this.decide(saveContext);
+    const decision = await this.decide(saveContext, false, markers, mediaOnly);
     if (decision === 'discard') onDiscard?.();
     return typeof decision === 'object'
       ? decision.save()

@@ -344,13 +344,22 @@ impl Media {
     /// The native worker reads the FFmpeg index from the selected mpv track.
     /// Call before locking the media selection; a later with_current guards admission.
     pub(crate) fn selected_video_stream(&self, session: u64) -> Result<u32, String> {
+        self.selected_marker_track(session)?
+            .0
+            .ok_or_else(|| "The selected media has no video track to analyze".into())
+    }
+    pub(crate) fn selected_marker_track(
+        &self,
+        session: u64,
+    ) -> Result<crate::scenes::MarkerTrack, String> {
         let status = self.request(Action::Status, session)?;
         if status.session != session || !status.loaded {
-            return Err("Media changed or is not ready for scene detection".into());
+            return Err("Media changed or is not ready for scene editing".into());
         }
-        status
-            .video_stream
-            .ok_or_else(|| "The selected media has no video track to analyze".into())
+        if status.video_stream.is_none() && !status.confirmed_no_video {
+            return Err("The selected video stream could not be identified; reopen the media before editing scene changes".into());
+        }
+        Ok(crate::scenes::MarkerTrack(status.video_stream))
     }
     pub fn available(&self) -> bool {
         self.sender.is_some()
@@ -977,6 +986,7 @@ pub async fn media_action(
     app: tauri::AppHandle,
     action: Action,
     session: crate::ipc_number::SafeU64,
+    discard_marker_revision: Option<crate::ipc_number::SafeU64>,
 ) -> Result<Status, String> {
     use tauri::Manager;
     let session = session.get();
@@ -984,10 +994,23 @@ pub async fn media_action(
         if matches!(action, Action::Track { .. }) {
             app.state::<crate::waveform::Waveforms>().cancel();
         }
-        app.state::<Media>().request_with_replacement(
+        let media = app.state::<Media>();
+        media.request_with_replacement(
             action,
             session,
             || {
+                // reserve holds the selection lock while every correction edit,
+                // project attachment and marker history replay enters through it.
+                if media.current_session() != session {
+                    return Err("Media changed before replacement; reopen the operation".into());
+                }
+                app.state::<crate::scenes::Scenes>()
+                    .check_marker_replacement(
+                        session,
+                        discard_marker_revision.map(|revision| revision.get()),
+                    )?;
+                app.state::<crate::document::Documents>()
+                    .reset_marker_history()?;
                 app.state::<crate::document::Documents>().reset_quality()?;
                 app.state::<crate::resync::Resync>().cancel_current();
                 app.state::<crate::waveform::Waveforms>().cancel();

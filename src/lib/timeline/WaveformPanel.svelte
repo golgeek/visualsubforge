@@ -15,7 +15,7 @@
   import type { TimelineView } from './timeline-view.svelte';
   import type { TimingGesture } from '../timing/timing-gesture.svelte';
   import type { TimingSettings } from '../timing/magnetic-timing';
-  import type { Preferences } from '../client';
+  import type { MarkerStatus, Preferences } from '../client';
   let {
     ghosts = [],
     issues = new Map(),
@@ -27,6 +27,7 @@
     workspace,
     preferences,
     timingSettings,
+    markerStatus = null,
     restoredScenes,
     mediaPath,
     showScenes = $bindable(),
@@ -51,6 +52,7 @@
     workspace: Workspace;
     preferences: Preferences;
     timingSettings: TimingSettings;
+    markerStatus?: (MarkerStatus & { session: number }) | null;
     restoredScenes: { session: number; generation: number } | null;
     mediaPath: string;
     showScenes: boolean;
@@ -170,6 +172,7 @@
       ) /
         1000 +
         (span * timingSettings.snapDistancePx) / Math.max(1, waveWidth)}
+      {markerStatus}
       restored={restoredScenes}
       bind:shown={showScenes}
       path={mediaPath}

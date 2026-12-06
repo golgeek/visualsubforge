@@ -96,6 +96,7 @@ export class WorkspaceCommands {
       busy: workspace.busy || timeline.interacting || !!cueMenu.context,
       document: doc.loaded,
       media: status.loaded,
+      failedMedia: status.session > 0 && !!status.error,
       available: status.available,
       projectAttached: this.owners.projectAttached(),
       cue: !!subtitles.cue,

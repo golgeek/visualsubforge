@@ -308,3 +308,33 @@ fn full_scan_accepts_shorter_video_and_rejects_early_demux_eof() {
         }
     }
 }
+
+#[test]
+#[ignore = "requires scene-vfr.mkv from scripts/scene-fixtures.py and ffprobe"]
+fn marker_frame_lookup_uses_vfr_pts_relative_to_the_container_origin() {
+    use media_analysis::scenes::frame_target::nearest_frame;
+    let frame = nearest_frame(
+        &tools(),
+        &fixture("scene-vfr.mkv"),
+        0,
+        1_031_000,
+        &Cancellation::default(),
+        Duration::from_secs(3),
+    )
+    .unwrap()
+    .unwrap();
+    // The source with a five-second origin has frames at 0.96, 1.00 and 1.08 s.
+    assert_eq!(frame.at_us, 1_000_000);
+    assert_eq!(frame.tolerance_us, 20_000);
+    assert!(
+        nearest_frame(
+            &tools(),
+            &fixture("scene-vfr.mkv"),
+            1,
+            1_031_000,
+            &Cancellation::default(),
+            Duration::from_secs(3)
+        )
+        .is_err()
+    );
+}

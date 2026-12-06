@@ -196,6 +196,18 @@ impl State {
         }
     }
 
+    /// A marker edit advances the optimistic workspace version without editing
+    /// the subtitle. Keep the reviewed subtitle inputs. Apply still compares
+    /// the captured scene revision and revalidates the whole checked selection.
+    pub(super) fn advance_marker_revision(&mut self, before: Key, after: Key) {
+        if let Some(job) = &mut self.job
+            && job.key == before
+            && !job.stale
+        {
+            job.key = after;
+        }
+    }
+
     pub(super) fn invalidate(&mut self, key: Key) {
         if let Some(job) = &mut self.job
             && job.key != key

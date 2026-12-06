@@ -1,5 +1,9 @@
 import type { Workspace } from '../workspace/workspace.svelte';
-import { ClearedMediaError, type MediaSession } from './media-session.svelte';
+import {
+  ClearedMediaError,
+  type MarkerDiscard,
+  type MediaSession,
+} from './media-session.svelte';
 import type { ProjectWorkflow } from '../project/project-workflow.svelte';
 import type { TimingGesture } from '../timing/timing-gesture.svelte';
 import type { TimelineView } from '../timeline/timeline-view.svelte';
@@ -54,15 +58,18 @@ export async function runMediaAction(
         if (path) await openMediaPath(owners, path);
         break;
       }
-      case 'closeMedia':
-        if (!(await projects.protectRuleChanges())) return;
-        await commandMedia(owners, { kind: 'close' });
+      case 'closeMedia': {
+        const approval = await projects.protectMediaChanges();
+        if (!approval) return;
+        if (!(await commandMedia(owners, { kind: 'close' }, approval.discard)))
+          return;
         media.path = '';
         await projects.detach();
         preferences.resetTiming();
         scenes.clearRestored();
         timeline.reset();
         break;
+      }
       case 'play':
       case 'restartPlayback':
       case 'playRange':
@@ -123,9 +130,10 @@ export async function runMediaAction(
 export function commandMedia(
   owners: Pick<Owners, 'media' | 'gestures'>,
   action: MediaAction,
+  discard: MarkerDiscard | null = null,
 ) {
   owners.gestures.cancelHeld();
-  return owners.media.command(action);
+  return owners.media.command(action, discard);
 }
 
 export async function seekMedia(
@@ -167,14 +175,19 @@ export async function openMediaPath(
     throw new Error(
       'Opening media requires a build with native playback enabled.',
     );
-  if (!(await projects.protectRuleChanges())) return false;
+  const approval = await projects.protectMediaChanges();
+  if (!approval) return false;
   try {
     if (
-      !(await commandMedia(owners, {
-        kind: 'open',
-        path,
-        hardware: media.hardware,
-      })) ||
+      !(await commandMedia(
+        owners,
+        {
+          kind: 'open',
+          path,
+          hardware: media.hardware,
+        },
+        approval.discard,
+      )) ||
       workspace.disposed
     )
       return false;
@@ -183,13 +196,17 @@ export async function openMediaPath(
       timeline.reset();
       scenes.clearRestored();
       preferences.resetTiming();
-      if (!keepProject) await projects.detach();
+      if (keepProject) await projects.refreshMediaHistory();
+      else await projects.detach();
     }
     throw error;
   }
   timeline.reset(true);
   media.path = path;
-  if (keepProject) return true;
+  if (keepProject) {
+    await projects.restoreMediaMarkers();
+    return true;
+  }
   await projects.detach();
   if (workspace.disposed) return false;
   scenes.clearRestored();

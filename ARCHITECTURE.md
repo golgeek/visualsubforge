@@ -263,6 +263,19 @@ an earlier document. A coalesced text group that returns to its starting content
 drops its empty step, restores the prior identity and ends the group. Revisions
 continue advancing on every accepted edit and successful Undo/Redo.
 
+The document store orders manual scene edits with every subtitle tool by recording
+each marker delta at its subtitle content identity. A marker transaction ends
+the active text group and advances the command revision, including in a
+media-only workspace. Subtitle dirtiness still compares subtitle content to its
+own saved baseline. The native preview watches subtitle revisions so a marker
+operation leaves the current preview track attached. Undo and Redo hold the media selection, scene and document
+locks in that order. Replaying a marker moves only its manual contribution, so a
+cut the detector later confirms survives Undo. A new edit in either owner
+retires Redo in both. Replacing subtitles retains applied marker steps before
+the new subtitle history. Replacing media retires its marker steps and preserves
+subtitle history. The store retains up to 100,000 marker steps and stops Undo at
+the oldest retained boundary.
+
 A document generation identifies replacement/open/recovery; a revision identifies
 accepted edits within that generation. Document-edit requests carry both. Rust checks
 them before committing and validates candidate output against format and size
@@ -599,7 +612,9 @@ a bounded channel. The coordinator stages accepted times and emits a typed compl
 
 The media owner samples the project file identity before native Open and confirms it after decoder readiness. It records the identity with the successful session under the selection lock. Both reads occur outside that lock. Before decoding any scenes and before accepting the result, the scene worker verifies the path against this open-time identity. Replacement requires reopening the video. The mpv worker supplies the absolute FFmpeg index of its selected video track. The scene worker uses this index for probing, verification and full decoding. Completed project caches record the index alongside file identity. A legacy cache verifies against the first non-artwork video stream. During a rescan the scene job retains the completed cuts for the same stream and session. Stop cancels the job, advances its generation, and checks file identity outside the job mutex on a blocking worker. Only the matching generation and session can restore coverage. An unreadable or changed media identity clears the timeline and makes scene coverage unavailable. Only project save can still read the completed cache, after verifying the media identity. Late worker updates still require the current generation and session.
 
-The scene job publishes editing evidence independently of its worker generation. Its snapshot carries the media session, identified file, selected video stream, analysis version, evidence revision and coverage. A first scan publishes its stable Quick cuts on transition to Full. A matching completed capture remains the editing baseline while its replacement runs. Quality and statistics workers retain the snapshot they evaluated. A ready checker report supplies historical evidence to Recent Work. Project persistence and plugin input require completed cuts.
+The scene job publishes editing evidence independently of its worker generation. Its snapshot carries the media session, identified file, selected video stream, analysis version, evidence revision and coverage. A first scan publishes its stable Quick cuts on transition to Full. A matching completed capture remains the editing baseline while its replacement runs. Quality and statistics workers retain the snapshot they evaluated. A ready checker report supplies historical evidence to Recent Work. Project detector-cache persistence and plugin input require completed scans.
+
+Unsaved-work prompts carry the scope of the operation so a media-only replacement reports only the project state it drops. Marker dirty state follows the media session even after a player error clears playback readiness. The scene job keeps manual additions and detector suppressions separate from its replaceable detector cache. Project persistence binds those corrections to the file’s SHA-256 and selected video stream, or a confirmed audio-only timeline. The first edit obtains the digest on a blocking worker. Save reuses the session digest when size, mtime and sampled bytes match. A same-mtime change outside those samples is detected on reopen rather than at save. A changed identity triggers a full hash. Explicit consent to a partial save is bound to the replacement identity. Under its publication lock, the project store copies the attached baseline’s marker record with its original SHA-256. The scene owner keeps its saved checkpoint, so outstanding edits stay dirty and Undo can return to the published set. Reopen checks the saved digest before staging corrections for a video. Save snapshots the corrections and advances the saved baseline after atomic publication. Comparing against the published snapshot preserves dirtiness when another edit intervenes. Marker changes advance the same evidence revision as detector publications. A marker edit also advances command freshness. A timing review with the same accepted subtitle inputs carries forward its command version and retains its original scene snapshot. Apply revalidates its checked selection against the current effective cuts before committing. Waveform reads and quality capture share the effective cuts cached for that revision. Pointer targets use a bounded ffprobe read of decoded presentation timestamps, converted from container time to microseconds. The fallback retains an explicit unmeasured flag.
 
 Scene capture and guarded document work have different lock lifetimes. During
 timing, statistics and plugin start, `Media::with_context` holds media selection

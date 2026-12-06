@@ -34,6 +34,7 @@ const referenceTrial = new URLSearchParams(location.search).get(
   'referenceTrial',
 );
 let dropHandler = 0;
+let detachedMarkers = false;
 let savedSubtitle: string | null = '/captions.srt';
 let media = { ...emptyStatus, available: true, surfaceAboveWebview: true };
 let doc = structuredClone(emptyDocument);
@@ -281,6 +282,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'project_abort_restore':
           if (args.originalGeneration != null) currentAttachment = null;
           return { session: media.session, attachment: currentAttachment };
+        case 'scene_marker_status':
+          return {
+            generation: referenceTrial === 'detachMarkers' ? 4 : 0,
+            revision: referenceTrial === 'detachMarkers' ? 1 : 0,
+            dirty: detachedMarkers,
+          };
+        case 'project_restore_media_markers':
+          return null;
         case 'project_attach':
           savedSubtitle = project.subtitlePath;
           if (attachReference)
@@ -295,10 +304,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             differentMedia: !!args.media && args.media !== project.mediaPath,
           };
         case 'project_detach':
+          detachedMarkers = referenceTrial === 'detachMarkers';
           document.body.dataset.detached = 'yes';
           currentAttachment = null;
           return true;
         case 'project_save':
+          if (
+            referenceTrial === 'changedMarkerMedia' ||
+            referenceTrial === 'quitChangedMarkerMedia'
+          ) {
+            if (!args.request!.omitMarkersFor)
+              return {
+                kind: 'markerMediaChanged',
+                identity: project.mediaIdentity,
+              };
+            detachedMarkers = true;
+            document.body.dataset.omittedMarkers = 'true';
+          }
           if (projectSaveError) throw new Error(projectSaveError);
           if (
             referenceTrial &&
@@ -735,10 +757,12 @@ async function run() {
         case 'compareFiles':
           menuAction('compareFiles');
           break;
+        case 'changedMarkerMedia':
         case 'skipSaveOnly':
           menuAction('saveProject');
           await until(() => calls.includes('project_save'));
           break;
+        case 'quitChangedMarkerMedia':
         case 'skipQuit':
           menuAction('quit');
           await until(() => calls.includes('finish_exit'));

@@ -10,6 +10,7 @@ import {
   emptyDocument,
   emptyStatus,
   type ClipboardPlacement,
+  type MarkerTarget,
   type DocumentAction,
   type DocumentSnapshot,
   type MediaAction,
@@ -127,7 +128,20 @@ if (inspectorTrial) {
   Object.assign(original.cues[8]!, { startMs: 138000, endMs: 142200 });
 }
 if (explanationsTrial) original.cues[2]!.id = 35;
-let snapshot = structuredClone(original);
+const markerTrial = new URLSearchParams(location.search).has('markers');
+let markerRevision = 0;
+let markerLookups = 0;
+let manualAt: number | null = null;
+let previousMarker: number | null = null;
+let snapshot = structuredClone(
+  new URLSearchParams(location.search).has('mediaOnly')
+    ? emptyDocument
+    : original,
+);
+if (new URLSearchParams(location.search).has('dirtySubtitle')) {
+  snapshot.dirty = true;
+  snapshot.path = '/temp/captions.srt';
+}
 let stage = 'start';
 const history: DocumentSnapshot[] = [];
 const commands: string[] = [];
@@ -159,6 +173,9 @@ const media = {
       ? 'paused'
       : 'idle',
   durationSeconds: inspectorTrial ? 150 : 20,
+  displayedFrameSeconds: new URLSearchParams(location.search).has('markerFrame')
+    ? 2.017235
+    : null,
   positionSeconds: Number(
     new URLSearchParams(location.search).get('echo') ?? 2,
   ),
@@ -225,6 +242,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         generation?: number;
         ids?: number[];
         placement?: ClipboardPlacement;
+        anchorMs?: number;
+        snapMs?: number;
+        source?: string;
+        session?: number;
+        target?: MarkerTarget;
+        discard?: boolean;
+        discardMarkerRevision?: number | null;
       },
     ) {
       switch (command) {
@@ -391,8 +415,101 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           };
           return structuredClone(snapshot);
         }
+        case 'scene_marker_target': {
+          host.dataset.markerLookups = String(++markerLookups);
+          host.dataset.markerAnchor = String(args.anchorMs);
+          host.dataset.markerSource = args.source;
+          const atUs = Math.round(args.anchorMs! * 1000);
+          return {
+            session: media.session,
+            stream: 0,
+            revision: markerRevision,
+            anchorMs: args.anchorMs,
+            atUs,
+            measured: args.source !== 'cursor',
+            toleranceUs: 0,
+            snapMs: args.snapMs,
+            remove:
+              manualAt !== null
+                ? { atUs: manualAt, source: 'manual', measured: true }
+                : null,
+          };
+        }
+        case 'scene_marker_edit':
+          assert(
+            args.revision === snapshot.revision,
+            'Marker edit used an obsolete document revision',
+          );
+          assert(
+            args.target!.revision === markerRevision,
+            'Marker edit used an obsolete scene target',
+          );
+          previousMarker = manualAt;
+          manualAt = String(args.action) === 'add' ? args.target!.atUs : null;
+          host.dataset.manualAt = String(manualAt);
+          markerRevision++;
+          snapshot = {
+            ...snapshot,
+            canUndo: true,
+            canRedo: false,
+            revision: snapshot.revision + 1,
+          };
+          return {
+            generation: 1,
+            revision: markerRevision,
+            dirty: manualAt !== null,
+          };
+        case 'scene_marker_status':
+          return {
+            generation: 1,
+            revision: markerRevision,
+            dirty: manualAt !== null,
+          };
+        case 'scenes_view':
+          return {
+            snapshot: {
+              ...sceneSnapshot(manualAt === null ? 'unavailable' : 'manual'),
+              session: media.session,
+              revision: markerRevision,
+            },
+            generation: 1,
+            mode: 'visual',
+            running: false,
+            partial: true,
+            cuts: manualAt === null ? [] : [manualAt / 1e6],
+            total: manualAt === null ? 0 : 1,
+          };
+        case 'choose_file':
+          return '/temp/markers.vsfproject';
+        case 'project_detach':
+          return false;
+        case 'project_save':
+          throw new Error('Modeled project save failure');
+        case 'finish_exit':
+          host.dataset.quitDiscard = String(args.discard);
+          return null;
         case 'media_action': {
           const action = args.action as MediaAction;
+          if (action.kind === 'status' && media.error)
+            host.dataset.errorPolled = 'true';
+          if (
+            (action.kind === 'close' ||
+              (action.kind === 'open' && media.error)) &&
+            markerTrial
+          ) {
+            host.dataset.closeDiscard = String(args.discardMarkerRevision);
+            if (args.discardMarkerRevision !== markerRevision)
+              throw new Error('Stale marker discard');
+            media.loaded = false;
+            media.session++;
+            snapshot = {
+              ...snapshot,
+              canUndo: false,
+              canRedo: false,
+              revision: snapshot.revision + 1,
+            };
+            return structuredClone(media);
+          }
           // VFR sample with a boundary at 2.100 s. Distinguish an exact
           // seek to that new shot from the preceding 2.000 s frame.
           if (snapPreviewTrial && action.kind === 'previewPoint') {
@@ -633,7 +750,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return structuredClone(snapshot);
           }
           commands.push(action.kind);
-          if (action.kind === 'edit') {
+          if (markerTrial && action.kind === 'save') {
+            snapshot = { ...snapshot, dirty: false };
+            host.dataset.savedSubtitle = snapshot.path ?? '';
+          } else if (action.kind === 'edit') {
             if (groupTrial)
               await new Promise((resolve) => setTimeout(resolve, 120));
             editCount++;
@@ -704,6 +824,19 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               canUndo: true,
               cues: snapshot.cues.filter((cue) => cue.id !== action.cueId),
             };
+          } else if (
+            markerTrial &&
+            (action.kind === 'undo' || action.kind === 'redo')
+          ) {
+            [previousMarker, manualAt] = [manualAt, previousMarker];
+            host.dataset.manualAt = String(manualAt);
+            markerRevision++;
+            snapshot = {
+              ...snapshot,
+              canUndo: action.kind === 'redo',
+              canRedo: action.kind === 'undo',
+              revision: snapshot.revision + 1,
+            };
           } else if (action.kind === 'undo') {
             const previous = history.pop()!;
             if (auditionTrial)
@@ -756,6 +889,10 @@ async function select(id: number) {
 async function run() {
   const app = mount(App, { target: host });
   if (groupTrial) {
+    host.addEventListener('fixture-playback-error', () => {
+      media.loaded = false;
+      media.error = 'Fixture playback failed';
+    });
     if (snapPreviewTrial)
       host.addEventListener('fixture-show-diagnostics', () =>
         callbacks.get(handler)?.({ payload: 'diagnostics' }),

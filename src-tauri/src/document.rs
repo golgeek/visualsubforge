@@ -17,6 +17,7 @@ mod create_project;
 pub(crate) mod cue_clipboard;
 pub(crate) mod extraction;
 pub(crate) mod group_actions;
+mod marker_history;
 mod plugins;
 #[cfg(test)]
 pub(crate) use plugins::ipc_samples as plugin_ipc_samples;
@@ -99,6 +100,8 @@ pub struct Documents(Arc<Mutex<Store>>, Arc<RecoveryControl>);
 #[derive(Default)]
 struct Store {
     save_warning: Option<(u64, String)>,
+    markers: marker_history::History,
+    media_only_revision: u64,
     generation: u64,
     loaded: Option<Loaded>,
     recovery_root: Option<PathBuf>,
@@ -432,15 +435,15 @@ impl Store {
                 })
             }),
             generation: self.generation,
-            revision: loaded.map_or(0, |d| d.editor.revision()),
+            revision: self.revision(),
             loaded: loaded.is_some(),
             path: loaded
                 .and_then(|d| d.path.as_ref())
                 .map(|p| p.to_string_lossy().into_owned()),
             dirty: loaded.is_some_and(Loaded::subtitle_dirty),
             requires_save_as: loaded.is_some_and(|d| d.recovered || d.resynced || d.path.is_none()),
-            can_undo: loaded.is_some_and(|d| d.editor.can_undo()),
-            can_redo: loaded.is_some_and(|d| d.editor.can_redo()),
+            can_undo: self.can_step_history(false),
+            can_redo: self.can_step_history(true),
             cues: loaded.map_or_else(Vec::new, |d| {
                 d.editor
                     .document()
@@ -468,7 +471,7 @@ impl Store {
         if generation != self.generation {
             return Err(CommandError::DocumentReplaced { message });
         }
-        if revision != self.loaded.as_ref().map_or(0, |d| d.editor.revision()) {
+        if revision != self.revision() {
             return Err(CommandError::StaleRevision { message });
         }
         Ok(())
@@ -612,7 +615,7 @@ impl Store {
                 )?;
             }
             Action::Undo => {
-                self.loaded_mut()?.editor.undo(revision)?;
+                self.step_subtitles(false, revision)?;
             }
             Action::Create {
                 after_id,
@@ -637,6 +640,7 @@ impl Store {
                 } else {
                     None
                 };
+                let revision = if untitled.is_some() { 0 } else { revision };
                 let loaded = match untitled.as_mut() {
                     Some(loaded) => loaded,
                     None => self.loaded_mut()?,
@@ -709,7 +713,7 @@ impl Store {
                 loaded.apply_edit(revision, edit)?;
             }
             Action::Redo => {
-                self.loaded_mut()?.editor.redo(revision)?;
+                self.step_subtitles(true, revision)?;
             }
             Action::Save { path } => {
                 let loaded = self.loaded_mut()?;
@@ -780,7 +784,10 @@ impl Documents {
         };
         let revision = Revision(
             store.generation,
-            store.loaded.as_ref().map_or(0, |d| d.editor.revision()),
+            store
+                .loaded
+                .as_ref()
+                .map_or(0, |d| d.editor.subtitle_revision()),
         );
         if previous == Some(revision) {
             return Ok(None);
@@ -931,7 +938,7 @@ impl Store {
         CheckpointKey {
             saved_state: self.loaded.as_ref().map_or(0, |d| d.editor.saved_state()),
             generation: self.generation,
-            revision: self.loaded.as_ref().map_or(0, |d| d.editor.revision()),
+            revision: self.revision(),
             dirty: self.loaded.as_ref().is_some_and(|d| {
                 d.subtitle_dirty() || (d.translation.dirty || d.review.reference.dirty)
             }),
@@ -1000,13 +1007,36 @@ pub async fn recovery_discard(documents: tauri::State<'_, Documents>, id: String
 #[specta::specta]
 pub async fn document_action(
     documents: tauri::State<'_, Documents>,
+    app: tauri::AppHandle,
     action: Action,
     generation: crate::ipc_number::SafeU64,
     revision: crate::ipc_number::SafeU64,
     text_session: Option<String>,
 ) -> std::result::Result<Snapshot, CommandError> {
     let documents = documents.inner().clone();
+    use tauri::Manager;
+    let session = app.state::<crate::media::Media>().current_session();
     tauri::async_runtime::spawn_blocking(move || {
+        if matches!(action, Action::Undo | Action::Redo) && text_session.is_none() {
+            let redo = matches!(action, Action::Redo);
+            // Media selection -> scene job -> document. Keep the media-free
+            // path available to ordinary subtitle edits in the same history.
+            return app
+                .state::<crate::media::Media>()
+                .with_context(session, |_| {
+                    app.state::<crate::scenes::Scenes>()
+                        .with_marker_replay(session, |apply| {
+                            Ok(documents.workspace_history(
+                                session,
+                                redo,
+                                generation.get(),
+                                revision.get(),
+                                |delta| apply(delta, redo),
+                            ))
+                        })
+                })
+                .map_err(|message| CommandError::Rejected { message })?;
+        }
         documents.apply_command_with_session(action, generation.get(), revision.get(), text_session)
     })
     .await

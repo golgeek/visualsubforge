@@ -238,3 +238,53 @@ schema 2 adds scene coverage: the CLI returns incomplete coverage for nonzero
 scene buffers because it supplies no scene data. See [scene quality](scene-quality.md)
 for exact commands, retained evidence and the Mac OpenGL runtime scope. New
 Windows/Linux feature execution and physical GPU/audio acceptance are unverified.
+
+## Manual scene changes
+
+Open the waveform context menu in a cue or a gap to add a scene change. With
+the waveform focused, press Shift+F10 or the Context Menu key. The menu shows
+the time it captured, even if playback continues. For a pointer
+invocation, the editor checks the nearest decoded frame boundary in the
+selected video track. A timestamp marked **frame unmeasured** uses the
+captured millisecond. Audio-only media also uses that fallback. A paused
+keyboard invocation takes the displayed frame when the seek has settled.
+Otherwise the menu names the edit cursor or the playback position captured
+during a run. The editor records whether the timestamp was measured.
+
+**Remove manual scene change** removes an addition. If a later scan also
+found that cut, its automatic mark becomes visible again. **Suppress detected
+scene change** hides the automatic PTS, including after another scan. Remove
+chooses the nearest effective cut within the waveform's snap distance. Exact
+duplicate additions leave history unchanged.
+
+Navigation, waveform snapping and timing checks use the effective cuts.
+A manual mark takes precedence over an automatic timestamp within half the
+observed adjacent frame spacing. An unmeasured mark coalesces only with its
+exact timestamp. With a 130 ms before-cut buffer, a cut at 141.000 s can
+produce a finding for a start at 140.950 s. A cue that crosses 141.000 s can
+still have an independent finding at its start near another cut.
+
+Manual cuts are usable before a scan. Timing review treats those cuts as
+provisional evidence and rechecks the selected repairs if the evidence changes.
+
+The quit prompt lists unsaved subtitle and project changes. Replacing only media keeps the current subtitles and cue draft.
+
+After a playback error, unsaved scene changes remain visible. Close, open and quit offer Cancel or Discard while the video is unavailable. If quitting or opening a project would also discard subtitle edits, **Save subtitles** writes them and leaves the workspace open with the scene changes still unsaved.
+
+Use **Save Project** to keep additions and suppressions with the video. Undo
+and Redo follow cue edits and marker edits in order, including when no
+subtitles are open. Saving the subtitle file only writes subtitle content.
+Crash recovery does not restore unsaved manual scene changes. After a crash,
+only the additions and suppressions kept with **Save Project** survive.
+
+The Rust marker tests cover detector collisions, project identity, failed saves
+and Undo order. The browser tests cover menu admission and focus in Chromium
+and WebKit using modeled IPC. The frame lookup test uses a generated VFR video
+with a nonzero presentation origin.
+
+```sh
+cargo test --locked -p visualsubforge marker
+npm run test:browser -- scene-markers.spec.ts waveform-context.spec.ts
+python3 scripts/scene-fixtures.py
+cargo test --locked -p media-analysis --test scenes marker_frame_lookup -- --ignored
+```

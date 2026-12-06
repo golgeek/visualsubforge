@@ -14,6 +14,9 @@ use tauri::Manager;
 use vsf_application::regular_file::{OpenError, open_regular_file};
 pub(crate) mod create;
 pub(crate) mod import;
+mod markers;
+use markers::ManualMarkers;
+pub(crate) use markers::marker_media_digest;
 mod store;
 #[cfg(test)]
 mod translation_tests;
@@ -108,12 +111,22 @@ pub struct Project {
     pub position_seconds: f64,
     pub options: Options,
     pub scenes: Option<crate::scenes::Saved>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    manual_markers: Option<ManualMarkers>,
+    /// Runtime-only input to the store's protection of previously offline edits.
+    #[serde(skip)]
+    marker_session: Option<u64>,
+    /// Preserve the attached project’s published corrections on a confirmed partial save.
+    #[serde(skip)]
+    retain_saved_markers: bool,
 }
 impl Project {
     // Layout is the only v3 feature. Ordinary view saves (including quit) must
     // retain the oldest format that represents the actual project contents.
     fn version_for_save(&self) -> u32 {
-        if self.review.as_ref().is_some_and(|r| r.has_discussion()) {
+        if self.manual_markers.is_some() {
+            6
+        } else if self.review.as_ref().is_some_and(|r| r.has_discussion()) {
             5
         } else if self.review.is_some() {
             4
@@ -131,7 +144,7 @@ impl Project {
         if let Some(profile) = &self.options.quality {
             crate::quality_profile::Policy::new(profile.clone(), self.options.timing.clone())?;
         }
-        if !matches!(self.version, 1..=5) {
+        if !matches!(self.version, 1..=6) {
             return Err("Unsupported VSF project version".into());
         }
         if let Some(layout) = &self.options.layout {
@@ -194,6 +207,12 @@ impl Project {
             || self.options.waveform_span <= 0.
         {
             return Err("Invalid project playback or waveform position".into());
+        }
+        if let Some(markers) = &self.manual_markers {
+            if self.version < 6 || self.media_identity.is_none() {
+                return Err("Manual scene changes require project version 6 and media".into());
+            }
+            markers.validate()?;
         }
         if let Some(scenes) = &self.scenes {
             scenes.validate()?;
@@ -262,6 +281,7 @@ struct SavedMedia {
     identity: MediaIdentity,
     position: f64,
     scenes: Option<crate::scenes::Saved>,
+    manual_markers: Option<ManualMarkers>,
 }
 impl SavedMedia {
     fn from_project(project: &Project) -> Option<Self> {
@@ -270,6 +290,7 @@ impl SavedMedia {
             identity: project.media_identity.clone()?,
             position: project.position_seconds,
             scenes: project.scenes.clone(),
+            manual_markers: project.manual_markers.clone(),
         })
     }
     fn apply(&self, project: &mut Project, old_base: &Path, base: &Path) {
@@ -281,6 +302,7 @@ impl SavedMedia {
         project.media_identity = Some(self.identity.clone());
         project.position_seconds = self.position;
         project.scenes = self.scenes.clone();
+        project.manual_markers = self.manual_markers.clone();
         project.version = project.version_for_save();
     }
 }
@@ -312,10 +334,17 @@ fn resolve(
     let base = path.parent().ok_or("Project has no parent directory")?;
     let mut saved_media = SavedMedia::from_project(&project);
     let media_issue = resolve_media(&mut project, base, media_choice);
-    if media_issue.is_none() && matches!(media_choice, Some(MediaChoice::Confirm { .. })) {
-        saved_media = SavedMedia::from_project(&project);
-        if let Some(media) = &mut saved_media {
-            media.path = portable(base, Path::new(&media.path));
+    if media_issue.is_none() && project.media_path.is_some() {
+        let confirmed = matches!(media_choice, Some(MediaChoice::Confirm { .. }));
+        if let Some(mut media) = SavedMedia::from_project(&project) {
+            media.path = if let Some(original) = &saved_media
+                && !confirmed
+            {
+                original.path.clone()
+            } else {
+                portable(base, Path::new(&media.path))
+            };
+            saved_media = Some(media);
         }
     }
     if let Some(subtitle) = &project.subtitle_path {
@@ -396,6 +425,7 @@ fn resolve_media(
         project.media_identity = None;
         project.position_seconds = 0.;
         project.scenes = None;
+        project.manual_markers = None;
         return None;
     }
     let path = absolute(
@@ -413,9 +443,25 @@ fn resolve_media(
         Ok((identity, path)) => {
             let exact = project.media_identity.as_ref() == Some(&identity);
             let confirmed = matches!(choice, Some(MediaChoice::Confirm { identity: expected, .. }) if expected == &identity);
-            if (choice.is_none() && exact) || confirmed {
-                if !exact {
+            let marker_content = match &project.manual_markers {
+                Some(markers) => match markers.matches(&path, &identity) {
+                    Ok(matches) => Some(matches),
+                    Err(message) => {
+                        return Some(MediaIssue {
+                            path: path.to_string_lossy().into_owned(),
+                            identity: None,
+                            message,
+                        });
+                    }
+                },
+                None => None,
+            };
+            if (choice.is_none() && marker_content.unwrap_or(exact)) || confirmed {
+                if !exact || marker_content == Some(false) {
                     project.scenes = None;
+                }
+                if marker_content == Some(false) {
+                    project.manual_markers = None;
                 }
                 project.media_identity = Some(identity);
                 project.media_path = Some(path.to_string_lossy().into_owned());
@@ -427,7 +473,9 @@ fn resolve_media(
             Some(MediaIssue {
                 path: path.to_string_lossy().into_owned(),
                 identity: Some(identity),
-                message: if sampled {
+                message: if marker_content == Some(false) {
+                    "This file differs from the video with the saved scene changes. Confirm to use it without the saved corrections, or choose the original video."
+                } else if sampled {
                     "Size and sampled bytes match. Confirm this file to relink the video."
                 } else {
                     "Project media has changed. Confirm this replacement or continue without media."
@@ -491,22 +539,99 @@ pub async fn project_attach(
     review_epoch: crate::ipc_number::SafeU64,
 ) -> Result<Attachment> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<crate::media::Media>()
-            .with_context(session.get(), |path| {
-                let path = path
-                    .map(Path::canonicalize)
-                    .transpose()
-                    .map_err(|e| e.to_string())?;
+        let media = app.state::<crate::media::Media>();
+        let projects = app.state::<Projects>();
+        let session = session.get();
+        let markers = projects.staged_markers(token.get())?;
+        if let Some(markers) = &markers {
+            markers.verify_selected(&media, session)?;
+        }
+        media.with_context(session, |path| {
+            let path = path
+                .map(Path::canonicalize)
+                .transpose()
+                .map_err(|e| e.to_string())?;
+            let attach = || {
                 app.state::<crate::document::Documents>()
                     .attach_quality_project_context(
-                        &app.state::<Projects>(),
+                        &projects,
                         token.get(),
                         generation.get(),
                         revision.get(),
                         path.as_deref(),
                         (reference_epoch.get(), review_epoch.get()),
                     )
-            })
+            };
+            match markers {
+                Some(markers) => app.state::<crate::scenes::Scenes>().restore_marker_sets(
+                    session,
+                    markers.video_stream,
+                    markers.sets,
+                    Some(markers.sha256),
+                    || {
+                        let attachment = attach()?;
+                        projects.accept_marker_session(attachment.token, session)?;
+                        app.state::<crate::document::Documents>()
+                            .reset_marker_history()?;
+                        Ok(attachment)
+                    },
+                ),
+                None => {
+                    let scenes = app.state::<crate::scenes::Scenes>();
+                    if let Some(stream) = scenes.marker_source(session)? {
+                        scenes.restore_marker_sets(
+                            session,
+                            stream,
+                            Default::default(),
+                            None,
+                            || {
+                                let attachment = attach()?;
+                                app.state::<crate::document::Documents>()
+                                    .reset_marker_history()?;
+                                Ok(attachment)
+                            },
+                        )
+                    } else {
+                        attach()
+                    }
+                }
+            }
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+/// Reopening an attached offline project's own video from a subtitle/video
+/// pair bypasses staged project attachment. Restore the same verified edits.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_restore_media_markers(
+    app: tauri::AppHandle,
+    token: crate::ipc_number::SafeU64,
+    session: crate::ipc_number::SafeU64,
+) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let projects = app.state::<Projects>();
+        let session = session.get();
+        let token = token.get();
+        let Some(markers) = projects.attached_markers(token)? else {
+            return Ok(());
+        };
+        let media = app.state::<crate::media::Media>();
+        markers.verify_selected(&media, session)?;
+        media.with_current(session, |_| {
+            app.state::<crate::scenes::Scenes>().restore_marker_sets(
+                session,
+                markers.video_stream,
+                markers.sets,
+                Some(markers.sha256),
+                || {
+                    projects.accept_marker_session(token, session)?;
+                    app.state::<crate::document::Documents>()
+                        .reset_marker_history()
+                },
+            )
+        })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -551,8 +676,18 @@ pub async fn project_abort_restore(
 #[specta::specta]
 pub async fn project_detach(app: tauri::AppHandle) -> Result<bool> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<crate::document::Documents>()
-            .detach_quality_project(&app.state::<Projects>())
+        let media = app.state::<crate::media::Media>();
+        let session = media.current_session();
+        media.with_context(session, |_| {
+            let detached = app
+                .state::<crate::document::Documents>()
+                .detach_quality_project(&app.state::<Projects>())?;
+            if detached {
+                app.state::<crate::scenes::Scenes>()
+                    .detach_marker_baseline(session)?;
+            }
+            Ok(detached)
+        })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -599,6 +734,9 @@ pub async fn project_subtitle_reference(
 #[derive(Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SaveOutcome {
+    MarkerMediaChanged {
+        identity: MediaIdentity,
+    },
     Saved {
         attachment: Attachment,
     },
@@ -622,6 +760,8 @@ pub struct SaveRequest {
 #[derive(Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceInput {
+    #[serde(default)]
+    omit_markers_for: Option<MediaIdentity>,
     media_path: Option<String>,
     subtitle_path: Option<String>,
     #[serde(with = "crate::ipc_number")]
@@ -658,6 +798,8 @@ fn save(app: &tauri::AppHandle, request: SaveRequest) -> Result<SaveOutcome> {
         request.workspace,
         &destination,
         subtitle.as_deref(),
+        |identity| Ok(SaveOutcome::MarkerMediaChanged { identity }),
+        |outcome| matches!(outcome, SaveOutcome::Saved { .. }),
         |project| {
             app.state::<Projects>().save_document(
                 &app.state::<crate::document::Documents>(),
@@ -675,6 +817,8 @@ fn with_workspace<T>(
     request: WorkspaceInput,
     destination: &Path,
     subtitle: Option<&Path>,
+    media_changed: impl FnOnce(MediaIdentity) -> Result<T>,
+    was_published: impl FnOnce(&T) -> bool,
     publish: impl FnOnce(Project) -> Result<T>,
 ) -> Result<T> {
     let media = request
@@ -686,12 +830,28 @@ fn with_workspace<T>(
         .map_err(|e| e.to_string())?;
     let base = destination.parent().ok_or("Project path has no parent")?;
     let identity = media.as_deref().map(identify).transpose()?;
+    let scene_owner = app.state::<crate::scenes::Scenes>();
+    let markers::SaveCapture {
+        manual_markers,
+        checkpoint,
+        identity_changed,
+        retain_saved_markers,
+    } = match markers::capture_for_save(
+        &scene_owner,
+        &app.state::<crate::media::Media>(),
+        request.session,
+        identity.as_ref(),
+        request.omit_markers_for.as_ref(),
+    )? {
+        markers::CaptureDecision::Ready(capture) => capture,
+        markers::CaptureDecision::MediaChanged(identity) => return media_changed(identity),
+    };
+    // A verified touch preserves manual contributions even during an open
+    // session. The independent automatic cache still follows its strict policy.
     let scenes = identity
         .as_ref()
-        .map(|identity| {
-            app.state::<crate::scenes::Scenes>()
-                .saved(request.session, identity)
-        })
+        .filter(|_| !identity_changed)
+        .map(|identity| scene_owner.saved(request.session, identity))
         .transpose()?
         .flatten();
     let project = Project {
@@ -705,6 +865,9 @@ fn with_workspace<T>(
         position_seconds: request.position_seconds,
         options: request.options,
         scenes,
+        manual_markers,
+        marker_session: media.as_ref().map(|_| request.session),
+        retain_saved_markers,
     };
 
     // Keep media selection -> document -> project locked through publication,
@@ -720,7 +883,13 @@ fn with_workspace<T>(
             {
                 return Err("Project references differ from the selected media".into());
             }
-            publish(project)
+            markers::publish_with_checkpoint(
+                &scene_owner,
+                request.session,
+                checkpoint,
+                || publish(project),
+                was_published,
+            )
         })
 }
 impl Projects {
@@ -873,6 +1042,9 @@ pub(crate) mod tests {
                 quality: None,
             },
             scenes: None,
+            manual_markers: None,
+            marker_session: None,
+            retain_saved_markers: false,
         }
     }
     #[test]
@@ -1040,7 +1212,7 @@ pub(crate) mod tests {
         let mut project = fixture(dir.path());
         let path = dir.path().join("test.vsfproject");
         let write = |p: &Project| fs::write(&path, serde_json::to_vec(p).unwrap()).unwrap();
-        project.version = 6;
+        project.version = 7;
         write(&project);
         assert!(read(&path).err().unwrap().contains("version"));
         project.version = 1;

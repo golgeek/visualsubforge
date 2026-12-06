@@ -1312,6 +1312,9 @@
       );
       return;
     }
+    openCursorMenu();
+  }
+  function openCursorMenu() {
     if (!enabled || duration <= 0) return;
     cancel();
     const rect = canvas.getBoundingClientRect();
@@ -1348,6 +1351,13 @@
   bind:this={canvas}
   onkeydown={(e) => {
     secondaryTarget = null;
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+      releaseSecondary();
+      if (!e.repeat) openCursorMenu();
+      return;
+    }
     if (
       e.key === 'Escape' &&
       enabled &&

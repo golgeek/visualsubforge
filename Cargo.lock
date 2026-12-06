@@ -5023,6 +5023,7 @@ dependencies = [
  "open",
  "raw-window-handle",
  "reqwest",
+ "ring",
  "rustls",
  "same-file",
  "semver",

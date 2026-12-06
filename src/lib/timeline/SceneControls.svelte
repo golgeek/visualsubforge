@@ -9,6 +9,7 @@
     scenesView,
     type SceneView,
     type SceneDetail,
+    type MarkerStatus,
   } from '../client';
   let {
     path,
@@ -23,6 +24,7 @@
     padding = 0,
     duration = 0,
     onoverview = () => {},
+    markerStatus = null,
     restored = null,
     shown = $bindable(true),
     autoScan = true,
@@ -45,6 +47,7 @@
       next: boolean;
     }) => void;
     padding?: number;
+    markerStatus?: (MarkerStatus & { session: number }) | null;
     restored?: { session: number; generation: number } | null;
     shown?: boolean;
     path: string;
@@ -160,6 +163,16 @@
       generation = restored.generation;
       untrack(() => void poll());
     }
+  });
+  $effect(() => {
+    if (!markerStatus || markerStatus.session !== session || !loaded) return;
+    const { generation: markerGeneration, revision } = markerStatus;
+    // A manual edit can be the first source of cuts. A subsequent detector
+    // replacement owns its own generation; refreshing markers never rewinds it.
+    untrack(() => {
+      if (generation === null && revision > 0) generation = markerGeneration;
+      void poll();
+    });
   });
   $effect(() => {
     // Wait for the parent's open/restore transaction to finish. A completed

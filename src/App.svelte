@@ -27,9 +27,14 @@
   import VideoPreview from './lib/media/VideoPreview.svelte';
   import { SettingsSession } from './lib/settings/settings-session.svelte';
   import { WorkspacePreferences } from './lib/settings/workspace-preferences.svelte';
+  import { SceneMarkers } from './lib/timeline/scene-markers.svelte';
   import { WorkspaceScenes } from './lib/timeline/workspace-scenes.svelte';
   import { LegacyImportDecision } from './lib/project/legacy-import-decision.svelte';
-  import { UnsavedChanges } from './lib/document/unsaved-changes';
+  import {
+    UnsavedChanges,
+    type UnsavedChoice,
+    type UnsavedScope,
+  } from './lib/document/unsaved-changes';
   import { TranslationReference } from './lib/translation/translation-reference';
   import {
     readProjectView,
@@ -174,6 +179,8 @@
     }),
   );
 
+  const markers = new SceneMarkers(media, subtitles);
+
   const translation = disposeWithComponent(
     new TranslationSession(subtitles, undefined, () => view.translationOpen),
   );
@@ -250,7 +257,7 @@
   );
 
   const subtitleDecision = disposeWithComponent(
-    new WorkspaceDecision<'save' | 'discard' | 'cancel', 'review'>(
+    new WorkspaceDecision<UnsavedChoice, UnsavedScope>(
       'cancel',
       workspace,
       decisionEffects(media, videoOccluded, () => confirmation!.close()),
@@ -429,6 +436,8 @@
     new CueMenu(workspace, subtitles, media, timeline, gestures, navigation, {
       clipboard,
       openShift: (ids) => dialogs.openShift(ids),
+      markers,
+      snapDistancePx: () => preferences.timingSettings.snapDistancePx,
       retireTooltip: () => tooltips.hide(),
       occlude: (value) => media.occlude(value),
       remainingOcclusion: videoOccluded,
@@ -517,6 +526,7 @@
       },
       restoreScenes: (session, generation) =>
         scenes.restore(session, generation),
+      refreshMarkers: (attaching) => markers.refresh(attaching),
       protect: unsaved.protect,
       saveSubtitles: () => unsaved.save(false),
       createProject: (prompt) => createDecision.request(prompt),
@@ -928,6 +938,8 @@
   });
 
   const cueActions = {
+    markerRevision: () => markers.status?.revision,
+    refreshMarkers: () => markers.refresh(),
     splitMidpoint: cueEditing.splitMidpoint,
     timeline,
     workspace,
@@ -1266,6 +1278,7 @@
           {workspace}
           preferences={preferences.preferences}
           timingSettings={preferences.timingSettings}
+          markerStatus={markers.status}
           restoredScenes={scenes.restoredScenes}
           mediaPath={media.path}
           bind:showScenes={scenes.showScenes}
@@ -1585,6 +1598,7 @@
     />
   {/if}
   <WorkspaceFooter
+    markersDirty={!!markers.status?.dirty}
     checkError={quality.error ||
       quality.projectionError ||
       quality.view?.error ||
@@ -1623,6 +1637,7 @@
     />
   {/if}
   <WorkspaceDecisions
+    mediaLoaded={media.status.loaded}
     {subtitles}
     {subtitleDecision}
     {projectExitDecision}

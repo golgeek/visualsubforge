@@ -40,32 +40,54 @@
 
 <dialog
   bind:this={dialog}
-  aria-label="Project subtitles"
+  aria-label={prompt.omitMarkers
+    ? 'Video content changed'
+    : 'Project subtitles'}
   oncancel={(e) => {
     e.preventDefault();
     onchoose('cancel');
   }}
 >
-  <h2>{saving ? 'Update project subtitles?' : 'Change working subtitles?'}</h2>
-  <p>
-    {prompt.project}
-    {prompt.from ? `uses ${prompt.from}.` : 'has no saved subtitle reference.'}
-    {question}
-  </p>
-  {#if prompt.differentMedia}<p>
-      Opening {prompt.differentMedia} will detach this project.
+  {#if prompt.omitMarkers}
+    <h2>Video content changed</h2>
+    <p>
+      Save the other changes to {prompt.project}? Previously saved scene changes
+      stay in the project for the original video. New marker edits remain
+      unsaved in this workspace.
     </p>
-  {:else if !prompt.canKeep}<p>
-      Closing the only subtitle will detach this subtitle-only project.
+    {#if prompt.action === 'quit'}
+      <p>You can quit and leave the project file as it was last saved.</p>
+    {/if}
+  {:else}
+    <h2>
+      {saving ? 'Update project subtitles?' : 'Change working subtitles?'}
+    </h2>
+    <p>
+      {prompt.project}
+      {prompt.from
+        ? `uses ${prompt.from}.`
+        : 'has no saved subtitle reference.'}
+      {question}
     </p>
-  {:else if !saving}<p>
-      You can confirm the new reference the next time you save the project.
-    </p>{/if}
+    {#if prompt.differentMedia}<p>
+        Opening {prompt.differentMedia} will detach this project.
+      </p>
+    {:else if !prompt.canKeep}<p>
+        Closing the only subtitle will detach this subtitle-only project.
+      </p>
+    {:else if !saving}<p>
+        You can confirm the new reference the next time you save the project.
+      </p>{/if}
+  {/if}
   <div>
     <button bind:this={cancel} onclick={() => onchoose('cancel')}>Cancel</button
     >
     {#if prompt.canKeep}<button onclick={() => onchoose('keep')}
-        >{saving ? 'Update project' : 'Use in project'}</button
+        >{prompt.omitMarkers
+          ? 'Save without scene changes'
+          : saving
+            ? 'Update project'
+            : 'Use in project'}</button
       >{/if}
     {#if !saving}<button onclick={() => onchoose('detach')}
         >{prompt.action === 'close'

@@ -13,10 +13,12 @@ use std::{
 };
 use tauri::Manager;
 mod context;
+pub(crate) mod markers;
 pub use context::SceneSnapshot;
 #[cfg(test)]
 pub(crate) use context::SnapshotCoverage;
 pub(crate) use context::{SceneCapture, SceneKey};
+pub(crate) use markers::{MarkerDelta, MarkerSets, MarkerTrack};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -31,11 +33,13 @@ type Result<T> = std::result::Result<T, String>;
 pub struct Scenes {
     job: Arc<Mutex<Job>>,
     worker: Arc<Mutex<Worker>>,
+    marker_lookup: Arc<Mutex<Cancellation>>,
 }
 impl Default for Scenes {
     fn default() -> Self {
         Self {
             job: Arc::default(),
+            marker_lookup: Arc::default(),
             worker: Arc::new(Mutex::new(Worker::new("scene-analysis"))),
         }
     }
@@ -44,6 +48,8 @@ impl Default for Scenes {
 struct Job {
     // Separate from the worker generation: progress and matching rescans retain the evidence.
     revision: u64,
+    markers: markers::MarkerOverlay,
+    effective_cache: std::cell::OnceCell<Vec<f64>>,
     quick_supported: Option<bool>,
     source_invalid: bool,
     confirmed_no_video: bool,
@@ -93,6 +99,12 @@ fn verify_source(
 }
 
 impl Job {
+    /// All consumers of current evidence share a revision. Pure progress and
+    /// geometry changes keep both the revision and cached projection.
+    fn evidence_changed(&mut self) {
+        self.revision += 1;
+        self.effective_cache.take();
+    }
     fn working_cuts(&self) -> &[f64] {
         if self.mode != Some(Mode::Visual) {
             return &[];
@@ -122,6 +134,7 @@ impl Job {
         *self = Job {
             generation: self.generation + 1,
             revision: self.revision + u64::from(!baseline),
+            markers: std::mem::take(&mut self.markers),
             session,
             video_stream: Some(video_stream),
             identity: Some(identity),
@@ -142,7 +155,7 @@ impl Job {
     }
     fn clear_changed_media(&mut self, error: String) {
         // A retained cache can only be saved after matching its original identity.
-        self.revision += 1;
+        self.evidence_changed();
         self.quick_supported = None;
         self.source_invalid = true;
         self.cuts.clear();
@@ -187,14 +200,14 @@ impl Job {
             self.mode = Some(Mode::Visual);
             self.partial = true;
             self.quick_supported = Some(supported);
-            self.revision += 1;
+            self.evidence_changed();
         }
     }
     fn stop_progress(&mut self) {
         // An interrupted first scan with no published Quick no longer promises
         // forthcoming evidence. A retained baseline or finalized Quick is unchanged.
         if self.running && self.completed.is_none() && self.quick_supported.is_none() {
-            self.revision += 1;
+            self.evidence_changed();
         }
         self.running = false;
     }
@@ -214,7 +227,7 @@ impl Job {
         }
         match result {
             Ok(cuts) => {
-                self.revision += 1;
+                self.evidence_changed();
                 self.quick_supported = None;
                 self.cuts = cuts;
                 self.mode = self.scanning;
@@ -308,6 +321,15 @@ impl Saved {
     }
 }
 impl Scenes {
+    fn begin_marker_lookup(&self) -> Result<Cancellation> {
+        let mut active = self
+            .marker_lookup
+            .lock()
+            .map_err(|_| "Marker lookup unavailable")?;
+        active.cancel();
+        *active = Cancellation::default();
+        Ok(active.clone())
+    }
     pub fn saved(
         &self,
         session: u64,
@@ -382,6 +404,7 @@ impl Scenes {
         *job = Job {
             generation: job.generation + 1,
             revision: job.revision + 1,
+            markers: std::mem::take(&mut job.markers),
             session,
             ..state
         };
@@ -413,6 +436,9 @@ impl Scenes {
         }
     }
     fn invalidate(&self) {
+        if let Ok(lookup) = self.marker_lookup.lock() {
+            lookup.cancel();
+        }
         if let Ok(mut job) = self.job.lock() {
             job.cancellation.cancel();
             *job = Job {
@@ -601,7 +627,8 @@ impl Scenes {
         if generation != job.generation {
             return Err("Scene analysis was replaced".into());
         }
-        let cuts = job.working_cuts();
+        let cuts = job.effective_cuts();
+        let manual = job.has_manual_additions();
         let first = cuts.partition_point(|t| *t < start);
         let last = cuts.partition_point(|t| *t <= end);
         let before = cuts.partition_point(|t| *t < position - 0.001);
@@ -611,7 +638,7 @@ impl Scenes {
                 job.session,
                 job.identity.is_some() || job.running || job.session != 0,
             )),
-            mode: job.mode.filter(|mode| *mode == Mode::Visual),
+            mode: (manual || job.mode == Some(Mode::Visual)).then_some(Mode::Visual),
             scanning: job.scanning,
             generation,
             running: job.running,
@@ -623,7 +650,8 @@ impl Scenes {
             next: cuts.get(after).copied(),
             phase: job.phase,
             progress: job.progress,
-            partial: job.partial && job.completed.is_none(),
+            partial: (job.partial && job.completed.is_none())
+                || (manual && job.mode != Some(Mode::Visual)),
             older_scan: job.mode == Some(Mode::Visual)
                 && (!job.partial || job.completed.is_some())
                 && matches!(job.analysis_version, 1..=4),

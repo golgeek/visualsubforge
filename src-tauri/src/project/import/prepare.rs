@@ -79,6 +79,9 @@ pub(super) fn inspect(
                 quality: Some(policy.profile.clone()),
             },
             scenes: None,
+            manual_markers: None,
+            marker_session: None,
+            retain_saved_markers: false,
         }),
         _ => None,
     };
