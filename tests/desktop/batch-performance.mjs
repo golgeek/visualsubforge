@@ -148,9 +148,9 @@ export async function batchPerformance({
     const replaced = 'Timing proposal was replaced or has a different kind';
     const released = async (id, phase) => {
       try {
-        return (await view(id)).phase === phase;
+        return (await view(id)).phase === phase ? phase : false;
       } catch (reason) {
-        if (String(reason) === replaced) return true;
+        if (String(reason) === replaced) return 'replaced';
         throw reason;
       }
     };
@@ -163,7 +163,7 @@ export async function batchPerformance({
     const typingMs = performance.now() - began;
     began = performance.now();
     await b.invoke('batch_timing_cancel', { id });
-    await b.wait(() => released(id, 'cancelled'));
+    const cancellation = await b.wait(() => released(id, 'cancelled'));
     const cancellationMs = performance.now() - began;
     window.__vsfEditorInput.discard();
     await b.frame();
@@ -177,25 +177,29 @@ export async function batchPerformance({
     await b.frame();
     began = performance.now();
     window.__vsfEditorInput.commit();
-    await b.wait(async () => (await released(next, 'stale')) && b.ready());
+    const invalidation = await b.wait(async () => {
+      const path = await released(next, 'stale');
+      return b.ready() ? path : false;
+    });
     const invalidationMs = performance.now() - began;
     if ((await b.state()).revision !== doc.revision + 1)
       throw new Error('Invalidating edit was not accepted');
-    let rejected = false;
+    let staleAccept;
     try {
       await b.invoke('batch_timing_accept', { id: next });
     } catch (reason) {
       const message = String(reason);
       if (message !== replaced && !message.includes('no longer current'))
         throw reason;
-      rejected = true;
+      staleAccept = message === replaced ? 'replaced' : 'noLongerCurrent';
     }
-    if (!rejected) throw new Error('Stale batch accepted');
+    if (!staleAccept) throw new Error('Stale batch accepted');
     b.button('Undo').click();
     await b.wait(
       async () => (await b.state()).revision === doc.revision + 2 && b.ready(),
     );
     return {
+      paths: { cancellation, invalidation, staleAccept },
       typingMs,
       cancellationMs,
       invalidationMs,
@@ -214,5 +218,5 @@ export async function batchPerformance({
       `${extension} batch ${name}: ${value} ms exceeds 1000 ms`,
     );
   assert.deepEqual((await status()).cues, baseline.cues);
-  return result;
+  return { ...result, paths: asyncResult.paths };
 }
