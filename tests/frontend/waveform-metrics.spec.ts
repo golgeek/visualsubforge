@@ -76,6 +76,22 @@ test('pointer preview measures the newest snapped edge only and Escape drops the
   await host.evaluate((element) => (element.dataset.holdMetric = 'true'));
   await page.mouse.move(x(4.4), y);
   await expect(host).toHaveAttribute('data-metric-requests', '3');
+  await expect(preview).toContainText('3.400 s');
+  await expect(preview).toContainText('700 ms gap after');
+  await expect(preview).toContainText('RS 3.2');
+  await expect(preview).toContainText('Updating…');
+  await expect(preview.locator('.timing-readings')).toHaveClass(/updating/);
+  expect((await preview.boundingBox())!.width).toBe(pendingWidth);
+  await host.evaluate((element) => {
+    delete element.dataset.holdMetric;
+    element.dispatchEvent(new Event('release-timing-metric'));
+  });
+  await expect(preview).toContainText('600 ms gap after');
+  await expect(preview).toContainText('RS 3.1');
+  await expect(preview).not.toContainText('Updating…');
+  await host.evaluate((element) => (element.dataset.holdMetric = 'true'));
+  await page.mouse.move(x(4.5), y);
+  await expect(host).toHaveAttribute('data-metric-requests', '4');
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await page.keyboard.up('Shift');
@@ -83,4 +99,33 @@ test('pointer preview measures the newest snapped edge only and Escape drops the
   await expect(preview).toHaveCount(0);
   await expect(host).not.toHaveAttribute('data-accepted-edits', /.+/);
   await expect(row).toContainText('00:00:04,000');
+});
+
+test('moving a start across another cue exposes the overlap after it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 3000, height: 900 });
+  await page.goto('/tests/frontend/cue-editor/?groupMenu&assAudition');
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-midpoint-enabled',
+    'true',
+  );
+  const row = page.locator('[data-cue-id="3"]');
+  await row.dblclick();
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  const bounds = (await page.getByLabel(/^Audio waveform:/).boundingBox())!;
+  const x = (time: number) => bounds.x + (time / 20) * bounds.width;
+  const y = bounds.y + 12;
+  await page.keyboard.down('Shift');
+  await page.mouse.move(x(9.2), y);
+  await page.mouse.down();
+  await page.mouse.move(x(4.5), y);
+  const preview = page.getByLabel('Timing preview', { exact: true });
+  await expect(preview).toContainText('7000 ms overlap after');
+  await expect(preview).not.toContainText('gap before');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect(preview).toHaveCount(0);
+  await expect(row).toContainText('00:00:09,000');
 });

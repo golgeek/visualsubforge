@@ -296,8 +296,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             typeof readTimingMetric
           >[0];
           const { cueId, startMs, endMs } = request;
-          const index = snapshot.cues.findIndex((cue) => cue.id === cueId);
-          const cue = snapshot.cues[index]!;
+          const cues = snapshot.cues
+            .map((cue) => (cue.id === cueId ? { ...cue, startMs, endMs } : cue))
+            .sort((a, b) => a.startMs - b.startMs);
+          const index = cues.findIndex((cue) => cue.id === cueId);
+          const cue = cues[index]!;
+          const previous = cues[index - 1];
+          const next = cues[index + 1];
+          const latestEnd = Math.max(
+            0,
+            ...cues.slice(0, index).map((cue) => cue.endMs),
+          );
           const milliseconds = endMs - startMs;
           const count = cue.text.length;
           host.dataset.metricRequests = String(++metricCount);
@@ -315,12 +324,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               value: (count * 1000) / (milliseconds - 500),
             },
             rating: 'too_slow',
-            previousGapMs:
-              index > 0 ? startMs - snapshot.cues[index - 1]!.endMs : null,
-            nextGapMs:
-              index + 1 < snapshot.cues.length
-                ? snapshot.cues[index + 1]!.startMs - endMs
-                : null,
+            previousGapMs: previous
+              ? startMs - (latestEnd > startMs ? latestEnd : previous.endMs)
+              : null,
+            nextGapMs: next ? next.startMs - endMs : null,
           } satisfies TimingMetric;
         }
         case 'quality_read': {

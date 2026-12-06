@@ -1084,11 +1084,15 @@ The existing gesture owner alone commits cue timing, with its stale-version guar
 TimingGesture projects timing metrics for the current snapped endpoints. It
 calculates elapsed duration locally and allows one typed metrics read at a time,
 coalesced to animation frames. A replaced endpoint, selection, document, profile
-or media session retires the reply. Release and cancellation clear the readout.
+or media session retires the reply. During the same gesture the latest displayed
+reading remains dim until the current endpoint has a measurement. Release and
+cancellation clear the readout.
 The document owner retains one prepared reading context per current cue and
 accepted revision/profile. A blocking task prepares the chronological index and
 format-aware counts from an immutable capture outside the document lock. Each
 preview looks up its new neighbors in that index and uses the checker's rates.
+The latest preceding end supplies the preceding overlap. Nonnegative spacing
+uses the chronological neighbors.
 The read supplies no findings, changes no accepted state and schedules no quality
 check.
 

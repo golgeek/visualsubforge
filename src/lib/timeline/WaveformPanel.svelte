@@ -122,11 +122,8 @@
   const draftDirty = $derived(subtitles.dirty);
   const timingEdit = $derived(gestures.edit);
   const liveMetrics = $derived(gestures.liveMetrics);
-  const liveGap = $derived(
-    liveMetrics?.boundary === 'start'
-      ? liveMetrics.value?.previousGapMs
-      : liveMetrics?.value?.nextGapMs,
-  );
+  const gapBefore = $derived(liveMetrics?.value?.previousGapMs ?? null);
+  const gapAfter = $derived(liveMetrics?.value?.nextGapMs ?? null);
   const heldTiming = $derived(gestures.held);
   const timingCue = $derived(gestures.edit?.preview ?? subtitles.cue);
   const start = $derived(timeline.start);
@@ -138,6 +135,9 @@
   const waveGeneration = $derived(timeline.generation);
   const waveWidth = $derived(timeline.width);
   const waveCues = $derived(timeline.waveCues);
+  function gapLabel(ms: number, side: 'before' | 'after') {
+    return `${Math.abs(ms)} ms ${ms < 0 ? 'overlap' : 'gap'} ${side}`;
+  }
   function zoom(factor: number) {
     if (!busy) timeline.zoom(factor);
   }
@@ -324,20 +324,27 @@
       >
         <span>{(liveMetrics.durationMs / 1000).toFixed(3)} s</span>
         {#if liveMetrics.value}
-          <span title={rateReason(liveMetrics.value.rs)}
-            >RS {rate(liveMetrics.value.rs)}{liveMetrics.value.rating
-              ? ' · ' + rating(liveMetrics.value.rating)
-              : ''}</span
-          >
-          <span title={rateReason(liveMetrics.value.cps)}
-            >{rate(liveMetrics.value.cps)} CPS</span
-          >
-          {#if liveGap !== undefined && liveGap !== null}
-            <span
-              >{Math.abs(liveGap)} ms {liveGap < 0 ? 'overlap' : 'gap'}
-              {liveMetrics.boundary === 'start' ? 'before' : 'after'}</span
+          <span class="timing-readings" class:updating={liveMetrics.updating}>
+            <span title={rateReason(liveMetrics.value.rs)}
+              >RS {rate(liveMetrics.value.rs)}{liveMetrics.value.rating
+                ? ' · ' + rating(liveMetrics.value.rating)
+                : ''}</span
             >
+            <span title={rateReason(liveMetrics.value.cps)}
+              >{rate(liveMetrics.value.cps)} CPS</span
+            >
+            {#if gapAfter !== null && (liveMetrics.boundary === 'end' || gapAfter < 0)}
+              <span>{gapLabel(gapAfter, 'after')}</span>
+            {/if}
+            {#if liveMetrics.boundary === 'start' && gapBefore !== null && (gapBefore < 0 || gapAfter === null || gapAfter >= 0)}
+              <span>{gapLabel(gapBefore, 'before')}</span>
+            {/if}
+          </span>
+          {#if liveMetrics.updating}
+            <span class="timing-metric-status">Updating…</span>
           {/if}
+        {:else}
+          <span class="timing-metric-status">Measuring…</span>
         {/if}
       </output>
     {/if}
@@ -430,7 +437,7 @@
     position: absolute;
     top: 1px;
     right: 6px;
-    width: min(45ch, calc(100% - 12px));
+    width: min(62ch, calc(100% - 12px));
     box-sizing: border-box;
     display: flex;
     gap: 10px;
@@ -444,6 +451,19 @@
     line-height: 16px;
     font-variant-numeric: tabular-nums;
     pointer-events: none;
+  }
+
+  .timing-readings {
+    display: flex;
+    gap: inherit;
+  }
+
+  .timing-readings.updating {
+    opacity: 0.55;
+  }
+
+  .timing-metric-status {
+    color: var(--text-muted);
   }
 
   .follow {

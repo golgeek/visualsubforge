@@ -21,6 +21,7 @@ struct Neighbor {
     index: usize,
     start: u64,
     end: u64,
+    latest_end: u64,
     reading_prior: Option<ReadingPrior>,
 }
 
@@ -68,13 +69,17 @@ impl Context {
                 index,
                 start: cue.start().get(),
                 end: cue.end().get(),
+                latest_end: 0,
                 reading_prior: None,
             })
             .collect();
         neighbors.sort_unstable_by_key(|cue| (cue.start, cue.index));
-        if overlap_aware {
-            let mut prior = None;
-            for neighbor in &mut neighbors {
+        let mut latest_end = 0;
+        let mut prior = None;
+        for neighbor in &mut neighbors {
+            latest_end = latest_end.max(neighbor.end);
+            neighbor.latest_end = latest_end;
+            if overlap_aware {
                 let reading_start =
                     metrics::reading_floor(basis, neighbor.start, prior).min(neighbor.end);
                 let count =
@@ -118,11 +123,21 @@ impl Context {
         )
         .min(end);
         let (cps, rs, rating) = metrics::rates(self.count, end - reading_start, self.empty);
+        let previous_gap_ms = previous.map(|cue| {
+            // The checker uses the latest preceding end for an overlap and
+            // the immediate chronological neighbor for a nonnegative gap.
+            let preceding_end = if cue.latest_end > start {
+                cue.latest_end
+            } else {
+                cue.end
+            };
+            start as i64 - preceding_end as i64
+        });
         Ok(Measurement {
             cps,
             rs,
             rating,
-            previous_gap_ms: previous.map(|cue| start as i64 - cue.end as i64),
+            previous_gap_ms,
             next_gap_ms: next.map(|cue| cue.start as i64 - end as i64),
         })
     }
@@ -131,7 +146,7 @@ impl Context {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::quality::{Evaluation, Profile, evaluate};
+    use crate::quality::{Evaluation, Profile, Rule, evaluate};
     use subtitle_core::{Cue, Editor};
 
     fn time(ms: u64) -> Milliseconds {
@@ -222,5 +237,75 @@ mod tests {
         assert_eq!(live.rating, None);
         assert_eq!(live.previous_gap_ms, None);
         assert_eq!(live.next_gap_ms, None);
+    }
+
+    #[test]
+    fn spacing_matches_nested_overlap_and_crossed_neighbor_findings() {
+        let id = CueId(3);
+        for (intervals, start, end, previous, next, overlap) in [
+            (
+                [(0, 5000), (1000, 2000), (5500, 6000)],
+                2500,
+                3000,
+                -2500,
+                None,
+                Some(("1", "3", -2500.0)),
+            ),
+            (
+                [(0, 1000), (2000, 3000), (3200, 4000)],
+                1500,
+                4000,
+                500,
+                Some(-2000),
+                Some(("3", "2", -2000.0)),
+            ),
+            (
+                [(0, 5000), (1000, 2000), (5600, 6100)],
+                5500,
+                6000,
+                3500,
+                None,
+                None,
+            ),
+        ] {
+            let document = Document::new(
+                intervals
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, (start, end))| {
+                        Cue::new(
+                            CueId(index as u64 + 1),
+                            time(start),
+                            time(end),
+                            "Hello".into(),
+                        )
+                        .unwrap()
+                    })
+                    .collect(),
+            )
+            .unwrap();
+            let preview =
+                Context::prepare(&document, id, Format::Srt, SpeedBasis::OrdinaryV1).unwrap();
+            let live = preview.measure(time(start), time(end)).unwrap();
+            let mut moved = Editor::new(document);
+            moved
+                .edit(0, id, time(start), time(end), "Hello".into())
+                .unwrap();
+            let report = evaluate(moved.document(), &Profile::default(), |_, _| Ok(())).unwrap();
+            assert_eq!(live.previous_gap_ms, Some(previous));
+            assert_eq!(live.next_gap_ms, next);
+            let involving_moving_cue = report.findings.iter().find(|f| {
+                f.rule == Rule::Overlap
+                    && (f.cue_id == "3" || f.related_cue_id.as_deref() == Some("3"))
+            });
+            assert_eq!(
+                involving_moving_cue.map(|f| (
+                    f.cue_id.as_str(),
+                    f.related_cue_id.as_deref().unwrap(),
+                    f.measured.unwrap(),
+                )),
+                overlap
+            );
+        }
     }
 }

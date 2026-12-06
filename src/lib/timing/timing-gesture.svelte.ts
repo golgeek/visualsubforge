@@ -264,7 +264,8 @@ export class TimingGesture {
     return {
       durationMs: edit.preview.endMs - edit.preview.startMs,
       boundary: metricBoundary,
-      value: metricResult?.edit === edit ? metricResult.value : null,
+      value: metricResult?.value ?? null,
+      updating: metricResult?.edit !== edit,
     };
   }
   private scheduleMetric() {
