@@ -4,6 +4,7 @@
 mod completion_tests;
 pub mod frame_target;
 mod quick;
+mod spatial;
 pub mod visual;
 
 use crate::tool_command::ToolLaunch;
@@ -28,8 +29,16 @@ pub enum Detail {
 impl Detail {
     pub fn analysis_version(self) -> u32 {
         match self {
-            Self::Standard => 5,
-            Self::Reduced => 6,
+            Self::Standard => 9,
+            Self::Reduced => 10,
+        }
+    }
+    /// Historical visual caches keep the scoring detail used to create them.
+    pub fn from_analysis_version(version: u32) -> Option<Self> {
+        match version {
+            1 | 3 | 5 | 7 | 9 => Some(Self::Standard),
+            2 | 4 | 6 | 8 | 10 => Some(Self::Reduced),
+            _ => None,
         }
     }
     fn scale(self) -> &'static str {
@@ -301,8 +310,10 @@ fn scan_with_budget(
             "-i",
         ])
         .arg(&source.path);
+    // Forward only metadata generated here to the bounded reader.
     let filter = format!(
-        "{},settb=expr=1/1000000,scdet=threshold=10,metadata=mode=print:key=lavfi.scd.score:file=-:direct=1",
+        "{},settb=expr=1/1000000,metadata=mode=delete,scdet=threshold=10,\
+         scale=8:6:flags=area,format=yuv444p,signalstats,metadata=mode=print:file=-:direct=1",
         detail.scale()
     );
     command.args([
@@ -327,11 +338,17 @@ fn scan_with_budget(
     process::run_demux(command, cancellation, remaining, |reader| {
         let mut last = Instant::now();
         let mut through: f64 = 0.;
-        scores(BufReader::new(reader), |pts, score| {
-            let seconds = pts - source.origin;
-            through = through.max(seconds);
-            if seconds > 0. && seconds <= 14_400. && score >= 10. {
-                insert(&mut cuts, seconds)?;
+        let project_time = |pts_us: i64| pts_us as f64 / 1_000_000. - source.origin;
+        spatial::read(BufReader::new(reader), |pts_us, detail_cut, grid_cut_us| {
+            through = through.max(project_time(pts_us));
+            for timestamp in [detail_cut.then_some(pts_us), grid_cut_us]
+                .into_iter()
+                .flatten()
+            {
+                let time = project_time(timestamp);
+                if time > 0. && time <= 14_400. {
+                    insert(&mut cuts, time)?;
+                }
             }
             if last.elapsed() >= budget.progress_interval {
                 publish(Update {
@@ -396,6 +413,14 @@ fn lines(mut reader: impl BufRead, mut visit: impl FnMut(&str) -> Result<()>) ->
         visit(line.trim())?;
     }
 }
+fn frame_pts_us(header: &str) -> Result<i64> {
+    header
+        .split_once("pts:")
+        .and_then(|(_, tail)| tail.split_whitespace().next())
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| Error::Message("Invalid scene PTS".into()))
+}
+
 fn scores(reader: impl BufRead, mut visit: impl FnMut(f64, f64) -> Result<()>) -> Result<()> {
     let mut pending = None;
     let mut count = 0;
@@ -404,11 +429,7 @@ fn scores(reader: impl BufRead, mut visit: impl FnMut(f64, f64) -> Result<()>) -
             if pending.is_some() {
                 return Err(Error::Message("Missing scene frame score".into()));
             }
-            let pts = line
-                .split_once("pts:")
-                .and_then(|(_, tail)| tail.split_whitespace().next())
-                .and_then(|s| s.parse::<i64>().ok())
-                .ok_or_else(|| Error::Message("Invalid scene PTS".into()))?;
+            let pts = frame_pts_us(line)?;
             pending = Some(pts as f64 / 1_000_000.);
         } else if let Some(score) = line.strip_prefix("lavfi.scd.score=") {
             let pts = pending

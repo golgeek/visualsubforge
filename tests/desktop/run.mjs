@@ -483,7 +483,7 @@ async function runWorkflows() {
     const cuts = await rescanBeforeQuit({ browser, menu, invoke, until, path });
     await quitNormally();
     const saved = JSON.parse(await readFile(path, 'utf8'));
-    assert.equal(saved.scenes.version, 5);
+    assert.equal(saved.scenes.version, 9);
     assert.deepEqual(saved.scenes.cuts, cuts);
     await record({
       step: 'quit saved the completed Standard rescan over version 3',

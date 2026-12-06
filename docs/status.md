@@ -25,8 +25,9 @@ Waveform follow pages on viewport exit and waits during pointer gestures. A sing
 During playback the waveform reuses its cue layer and redraws the playhead at
 most once per animation frame. The scene scan uses separate worker limits to
 publish provisional cuts and leave CPU time for playback during full decoding.
-Completed cuts include every verified H.264 candidate at either detail level,
-independently of the Quick preview deadline.
+Full combines whole-picture and local color-layout changes with the verified
+H.264 cuts. Previously saved visual scans stay usable until an explicit rescan.
+The waveform menu can suppress false detections.
 See [waveform drawing](../ARCHITECTURE.md#timeline-visual-projections) and
 [scene detection](scene-quality.md).
 
