@@ -141,9 +141,17 @@ pub fn fit_end(
         (end.get(), FitEndLimit::MediaEnd)
     });
     let gap_ms = profile.timing.cue_gap_ms;
+    let mut partial_gap_end = None;
     if let Some(&next) = order.get(position + 1) {
-        let end = cues[next].start().get().saturating_sub(gap_ms.into());
+        let next_start = cues[next].start().get();
+        let end = next_start.saturating_sub(gap_ms.into());
         if end <= latest.0 {
+            // A shortening may improve a small gap without fully repairing it.
+            // Its endpoint still cannot overlap the next cue or exceed the media.
+            let partial_end = next_start.min(latest.0);
+            if !extension && original > end && partial_end > end {
+                partial_gap_end = Some(partial_end);
+            }
             latest = (
                 end,
                 FitEndLimit::NextCue {
@@ -162,14 +170,13 @@ pub fn fit_end(
         }
     }
     let (latest_end, latest_limit) = latest;
-    let latest = latest_end.min(direction[1]);
 
     let (profile_min, profile_max) =
         Bounds::from_count(text.count, false, profile).end_interval(start, reading_start);
 
-    let choose = |minimum, maximum| {
+    let choose = |minimum, maximum, end_limit: u64| {
         let lower = earliest.max(minimum).div_ceil(step) * step;
-        let upper = latest.min(maximum) / step * step;
+        let upper = end_limit.min(direction[1]).min(maximum) / step * step;
         nearest_end(
             [lower, upper],
             &windows,
@@ -179,11 +186,17 @@ pub fn fit_end(
             reading_start + 500,
         )
     };
-    let candidate = choose(profile_min, profile_max).or_else(|| {
-        // When the fully compliant interval is unreachable, allow a partial
-        // fit that cannot make a pre-existing duration/speed violation worse.
-        choose(profile_min.min(original), profile_max.max(original))
-    });
+    // A partial fit cannot make a pre-existing duration/speed violation worse.
+    let choose_partial = |end_limit| {
+        choose(
+            profile_min.min(original),
+            profile_max.max(original),
+            end_limit,
+        )
+    };
+    let candidate = choose(profile_min, profile_max, latest_end)
+        .or_else(|| choose_partial(latest_end))
+        .or_else(|| partial_gap_end.and_then(choose_partial));
 
     let limit = if target > latest_end && latest_end <= profile_max {
         latest_limit
@@ -219,7 +232,11 @@ pub fn fit_end(
     }
     result.end_ms = Milliseconds::new(end).map_err(|error| Error::Invalid(error.into()))?;
     result.after_rs = reading_speed(end);
-    result.limit = (end != target).then_some(shot.map_or(limit, FitEndLimit::ShotChange));
+    result.limit = if end > latest_end {
+        Some(latest_limit)
+    } else {
+        (end != target).then_some(shot.map_or(limit, FitEndLimit::ShotChange))
+    };
     Ok(result)
 }
 

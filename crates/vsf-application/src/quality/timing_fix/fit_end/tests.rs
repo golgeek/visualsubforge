@@ -80,6 +80,44 @@ fn shortening_chooses_a_legal_endpoint_outside_the_shot_buffer() {
 }
 
 #[test]
+fn shortening_improves_an_existing_gap_even_if_the_full_gap_would_worsen_rs() {
+    let profile = Profile::default();
+    let limit = Some(FitEndLimit::NextCue {
+        number: 2,
+        gap_ms: 80,
+    });
+    for (original, next, expected) in [
+        (3320, 3340, 3300), // Partial gap at RS 20.
+        (3340, 3370, 3290), // Prefer repairing the gap when RS improves.
+        (3350, 3290, 3290), // Clear the overlap before permitting a partial gap.
+    ] {
+        let doc = document(&[(1000, original, TEXT), (next, 4400, "Next")]);
+        let fit = fit_end(&doc, (&profile).into(), &Scenes::NoMedia, CueId(1), None).unwrap();
+        assert_eq!(fit.end_ms, ms(expected));
+        assert_eq!(fit.limit, limit);
+        assert!((fit.after_rs.unwrap() - 20.0).abs() < (fit.before_rs.unwrap() - 20.0).abs());
+        assert!(fit.end_ms.get() < original);
+        assert!(fit.end_ms.get() <= next);
+    }
+}
+
+#[test]
+fn extension_reserves_the_full_gap_even_if_the_original_gap_is_too_small() {
+    let profile = Profile::default();
+    let doc = document(&[(1000, 2700, TEXT), (2750, 4400, "Next")]);
+    let fit = fit_end(&doc, (&profile).into(), &Scenes::NoMedia, CueId(1), None).unwrap();
+    assert_eq!(fit.end_ms, ms(2700));
+    assert_eq!(fit.after_rs, fit.before_rs);
+    assert_eq!(
+        fit.limit,
+        Some(FitEndLimit::NextCue {
+            number: 2,
+            gap_ms: 80,
+        })
+    );
+}
+
+#[test]
 fn does_not_overshoot_to_a_worse_reading_speed() {
     let mut profile = custom_profile();
     profile.rules.speed.maximum_cps = None;
