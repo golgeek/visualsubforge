@@ -200,6 +200,15 @@ const media = {
   ),
   nominalFrameRate: sameFrameTrial ? 24 : 25,
 };
+function fitSceneSnapshot(revision: number) {
+  return {
+    ...sceneSnapshot('quick'),
+    session: media.session,
+    videoStream: 0,
+    analysisVersion: 1,
+    revision,
+  };
+}
 function issueProjection(
   cueId: number,
 ): NonNullable<QualityView['selectedIssues']> {
@@ -376,6 +385,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               setTimeout(resolve, Number(readDelay ?? 90)),
             );
           const view = emptyQuality(args);
+          if (fitTrial === 'provisional') {
+            view.key.epoch = Number(host.dataset.fitProfileEpoch ?? 0);
+            view.sceneSnapshot = fitSceneSnapshot(
+              Number(host.dataset.fitSceneRevision ?? 7),
+            );
+            host.dataset.fitObserved = `${view.key.epoch}/${view.sceneSnapshot.revision}`;
+          }
           const request = args.request!;
           if (request.draft?.kind === 'update')
             host.dataset.checkedText = request.draft.value.text;
@@ -827,14 +843,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           const confirmation = {
             cueId: cue.id,
             profileEpoch: 0,
-            sceneSnapshot: {
-              session: args.session,
-              identity: null,
-              videoStream: 0,
-              analysisVersion: 1,
-              revision: 7,
-              coverage: 'quick',
-            },
+            sceneSnapshot: fitSceneSnapshot(7),
             endMs,
           };
           host.dataset.fitCalls = String(++fitCalls);

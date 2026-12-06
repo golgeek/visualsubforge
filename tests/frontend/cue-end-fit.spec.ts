@@ -93,3 +93,40 @@ test('Commands fits the selected cue end without a double-click', async ({
   await expect(host).toHaveAttribute('data-fit-calls', '1');
   await expect(cue).toContainText('00:00:08,400');
 });
+
+for (const evidence of ['scene', 'profile'] as const) {
+  test(`a provisional fit retires when newer ${evidence} evidence is observed`, async ({
+    page,
+  }) => {
+    const { host, waveform, position } = await openFitFixture(
+      page,
+      'provisional',
+    );
+    const apply = page.getByRole('button', { name: 'Apply cue end' });
+    const preview = page.locator('[data-preview-cue="1"]');
+    const first = page.locator('[data-cue-id="1"]');
+    const second = page.locator('[data-cue-id="2"]');
+
+    await host.evaluate((element) => (element.dataset.fitSceneRevision = '6'));
+    await second.click();
+    await expect(host).toHaveAttribute('data-fit-observed', '0/6');
+    await waveform.dblclick({ position: position(4) });
+    await expect(apply).toBeVisible();
+    await expect(preview).toBeVisible();
+
+    await host.evaluate((element, evidence) => {
+      if (evidence === 'scene') element.dataset.fitSceneRevision = '8';
+      else element.dataset.fitProfileEpoch = '1';
+    }, evidence);
+    await first.click();
+    await expect(host).toHaveAttribute(
+      'data-fit-observed',
+      evidence === 'scene' ? '0/8' : '1/6',
+    );
+    await expect(page.locator('footer')).toContainText('Fit the cue end again');
+    await expect(apply).toHaveCount(0);
+    await expect(preview).toHaveCount(0);
+    await expect(host).toHaveAttribute('data-fit-calls', '1');
+    await expect(first).toContainText('00:00:04,000');
+  });
+}

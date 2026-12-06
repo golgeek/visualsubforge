@@ -8,6 +8,7 @@
     scenesCancel,
     scenesView,
     type SceneView,
+    type SceneSnapshot,
     type SceneDetail,
     type MarkerStatus,
   } from '../client';
@@ -41,6 +42,7 @@
       olderScan: boolean;
       canRescan: boolean;
       qualityKey: string;
+      snapshot: SceneSnapshot | null;
       running: boolean;
       pending: boolean;
       previous: boolean;
@@ -191,6 +193,7 @@
       olderScan: !!view?.olderScan,
       canRescan: loaded && !disabled && !pending && !view?.running,
       qualityKey: sceneSnapshotKey(view?.snapshot),
+      snapshot: view?.snapshot ?? null,
       running: !!view?.running,
       pending,
       previous: view?.previous != null,

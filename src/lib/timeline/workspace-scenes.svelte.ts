@@ -1,3 +1,5 @@
+import type { SceneSnapshot } from '../client';
+
 /** Scene controls and the current analysis projection; Rust owns accepted cuts. */
 export class WorkspaceScenes {
   showScenes = $state(true);
@@ -11,6 +13,7 @@ export class WorkspaceScenes {
     olderScan: false,
     canRescan: false,
     qualityKey: '',
+    snapshot: null as SceneSnapshot | null,
     running: false,
     pending: false,
     previous: false,

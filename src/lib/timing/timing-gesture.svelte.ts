@@ -26,11 +26,13 @@ import {
   planCueOperation,
   type CueOperationPlan,
 } from '../cues/cue-operations';
+import { sceneSnapshotKey } from '../quality/quality-display';
 import type {
   CueEndFitConfirmation,
   DocumentAction,
   DocumentSnapshot,
   readTimingMetric,
+  SceneSnapshot,
   TimingMetric,
 } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -47,12 +49,18 @@ interface GestureEffects {
     enabled: () => boolean;
     context: () => number;
   };
+  fitEvidence?: () => {
+    profileContext: number;
+    profileEpoch: number | undefined;
+    scene: SceneSnapshot | null;
+  };
 }
 
 interface CueEndFitPreview {
   cueId: number;
   document: DocumentSnapshot;
   session: number;
+  profileContext: number | undefined;
   confirmation: CueEndFitConfirmation;
   message: string;
 }
@@ -111,6 +119,8 @@ export class TimingGesture {
           this.workspace.confirming)
       )
         this.fitPreview = null;
+      else if (preview && this.fitEvidenceChanged(preview))
+        this.retireFitPreview();
     });
     $effect(() => {
       if (!this.alive || !this.held) return;
@@ -268,6 +278,7 @@ export class TimingGesture {
   async fitSettledEnd(cueId: number, preview: CueEndFitPreview | null = null) {
     const document = preview?.document ?? this.subtitles.snapshot;
     const session = preview?.session ?? this.media.status.session;
+    const profileContext = this.effects.fitEvidence?.().profileContext;
     this.fitPreview = null;
     if (
       !this.alive ||
@@ -286,20 +297,55 @@ export class TimingGesture {
       reply.confirmation &&
       document === this.subtitles.snapshot &&
       !this.subtitles.dirty
-    )
-      this.fitPreview = {
+    ) {
+      const pending = {
         cueId,
         document,
         session,
+        profileContext,
         confirmation: reply.confirmation,
         message: reply.message,
       };
-    else this.workspace.notice = reply.message;
+      if (this.fitEvidenceChanged(pending)) this.retireFitPreview();
+      else this.fitPreview = pending;
+    } else if (!reply.confirmation) this.workspace.notice = reply.message;
+  }
+
+  private fitEvidenceChanged(preview: CueEndFitPreview) {
+    const evidence = this.effects.fitEvidence?.();
+    if (!evidence) return false;
+    if (
+      evidence.profileContext !== preview.profileContext ||
+      (evidence.profileEpoch !== undefined &&
+        evidence.profileEpoch > preview.confirmation.profileEpoch)
+    )
+      return true;
+    const captured = preview.confirmation.sceneSnapshot;
+    const scene = evidence.scene;
+    // The waveform or checker can still be displaying an older capture when
+    // the planner replies. Progress-only updates retain the same evidence key.
+    return (
+      scene !== null &&
+      scene.session === captured.session &&
+      scene.revision >= captured.revision &&
+      sceneSnapshotKey(scene) !== sceneSnapshotKey(captured)
+    );
+  }
+
+  private retireFitPreview() {
+    this.fitPreview = null;
+    this.workspace.notice =
+      'Scene evidence or quality profile changed. Fit the cue end again.';
   }
 
   async confirmFitEnd() {
     const preview = this.fitPreview;
     if (!preview || !this.workspace.canAct || this.menu.context) return;
+    if (this.fitEvidenceChanged(preview)) {
+      this.retireFitPreview();
+      this.navigation.focusWaveform();
+      return;
+    }
     await this.workspace.task(() => this.fitSettledEnd(preview.cueId, preview));
     if (this.alive && !this.fitPreview) this.navigation.focusWaveform();
   }
