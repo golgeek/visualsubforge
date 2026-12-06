@@ -120,6 +120,10 @@ The earlier 42/32 ms figures started after the dialog opened and cannot be compa
 A cancelled or stale proposal releases its slot. The benchmark also recognizes
 a released ID when automatic cue fixes have already claimed the slot. It checks
 that the invalidating edit advanced the revision and stale acceptance failed.
+Each format’s `batch.paths` records `cancellation`, `invalidation` and `staleAccept`.
+A `replaced` value means another job took the slot. If `staleAccept` is `replaced`,
+that run did not exercise the stale-acceptance guard covered by
+`batch_cancel_revision_replacement_and_shutdown_reject_late_acceptance`.
 
 | Operation | 10k ASS | 10k SSA |
 | --- | ---: | ---: |
