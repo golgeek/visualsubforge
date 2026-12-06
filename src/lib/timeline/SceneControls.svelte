@@ -88,6 +88,7 @@
   let mediaKey = '';
   let restoredKey = '';
   let polling = false;
+  let finishGeneration: number | null = null;
   let autoStarted = false;
   let publishedCuts: number[] | null = null;
   const phaseLabel = $derived(
@@ -124,6 +125,7 @@
     if (mediaKey === key) return;
     mediaKey = key;
     restoredKey = '';
+    finishGeneration = null;
     autoStarted = false;
     ++epoch;
     generation = null;
@@ -151,6 +153,7 @@
       const key = `${restored.session}:${restored.generation}`;
       if (restoredKey === key) return;
       restoredKey = key;
+      finishGeneration = null;
       autoStarted = true;
       ++epoch;
       pending = false;
@@ -181,13 +184,6 @@
       next: view?.next != null,
     });
   });
-  let wasRunning = false;
-  $effect(() => {
-    const running = !!view?.running;
-    if (wasRunning && !running && view?.mode === 'visual')
-      onfinish(view.olderScan ? `${message} · Older scan` : message);
-    wasRunning = running;
-  });
   export async function rescan() {
     if (!view?.running) await detect();
   }
@@ -204,18 +200,15 @@
     pending = true;
     error = '';
     try {
-      if (view?.running) {
-        const next = await scenesCancel(session);
-        if (alive && request === epoch) {
-          generation = next;
-          // The next poll supplies the authoritative cuts and completion note.
-        }
-      } else {
-        const next = await scenesStart(path, session, 'visual', detail);
-        if (alive && request === epoch) {
-          generation = next;
-          if (!automatic) shown = true;
-        }
+      const cancelling = !!view?.running;
+      const next = cancelling
+        ? await scenesCancel(session)
+        : await scenesStart(path, session, 'visual', detail);
+      if (alive && request === epoch) {
+        generation = next;
+        // Even a scan finished before the first poll gets one completion notice.
+        finishGeneration = next;
+        if (!cancelling && !automatic) shown = true;
       }
     } catch (e) {
       if (alive && request === epoch) error = String(e);
@@ -237,7 +230,16 @@
         start + span + padding,
         position ?? 0,
       );
-      if (alive && request === epoch) view = next;
+      if (alive && request === epoch) {
+        view = next;
+        if (next.running) {
+          finishGeneration = next.generation;
+        } else if (finishGeneration === next.generation) {
+          finishGeneration = null;
+          if (next.mode === 'visual')
+            onfinish(next.olderScan ? `${message} · Older scan` : message);
+        }
+      }
     } catch (e) {
       if (alive && request === epoch) {
         error = String(e);
