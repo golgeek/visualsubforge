@@ -13,6 +13,7 @@ import type {
   Preferences,
   ResyncView,
   QualityView,
+  TimingFixInput,
   TimingFixView,
   BatchTimingView,
   StatisticsView,
@@ -516,6 +517,14 @@ export const fixGapsSample = {
       },
     },
   ],
+  sceneSnapshot: {
+    analysisVersion: null,
+    coverage: 'noMedia',
+    identity: null,
+    revision: 0,
+    session: 0,
+    videoStream: null,
+  },
   selectionConflicts: [],
   selectionError: null,
   total: 2,
@@ -778,6 +787,18 @@ export const fixSpeedSample = {
       },
     },
   ],
+  sceneSnapshot: {
+    analysisVersion: 3,
+    coverage: 'complete',
+    identity: {
+      modified: 'fixture',
+      sampleHash: 'fixture',
+      size: 1,
+    },
+    revision: 1,
+    session: 7,
+    videoStream: 0,
+  },
   selectionConflicts: [],
   selectionError: null,
   total: 2,
@@ -1728,6 +1749,33 @@ export const pluginTextChunk = {
   text: '{\\i1}Été 😀{\\i0}!',
   totalBytes: 21,
 } satisfies PluginTextChunk;
+export const timingFixInput = {
+  families: {
+    gaps: false,
+    shots: true,
+    speed: false,
+  },
+  omitTrades: false,
+  options: {
+    priority: 'readingSpeed',
+    sceneEdges: 'inward',
+    startToleranceMs: 0,
+  },
+  scope: null,
+  toggled: [0],
+  toggledAgainst: {
+    analysisVersion: 3,
+    coverage: 'complete',
+    identity: {
+      modified: 'fixture',
+      sampleHash: 'fixture',
+      size: 1,
+    },
+    revision: 1,
+    session: 7,
+    videoStream: 0,
+  },
+} satisfies TimingFixInput;
 export const statisticsView = {
   error: null,
   findings: [
@@ -1783,7 +1831,7 @@ export const statisticsView = {
       cueIndex: 2,
       expected: 'Endpoint outside (3870, 4130) ms; outer edges allowed',
       explanation:
-        'Start is strictly inside the buffer around cut 00:00:04,000. Crossing a cut alone is allowed.',
+        'Start is strictly inside the buffer around cut 00:00:04,000. Completed visual detection is heuristic; crossing a cut alone is allowed.',
       language: null,
       measured: 4000.0,
       relatedCueId: null,
@@ -1800,6 +1848,18 @@ export const statisticsView = {
   },
   offset: 0,
   phase: 'ready',
+  sceneSnapshot: {
+    analysisVersion: 3,
+    coverage: 'complete',
+    identity: {
+      modified: 'fixture',
+      sampleHash: 'fixture',
+      size: 1,
+    },
+    revision: 1,
+    session: 7,
+    videoStream: 0,
+  },
   session: 7,
   summary: {
     advisories: 0,
@@ -2347,6 +2407,15 @@ export const qualityView = {
     },
   ],
   sceneCoverage: 'noMedia',
+  scenePendingCues: 0,
+  sceneSnapshot: {
+    analysisVersion: null,
+    coverage: 'noMedia',
+    identity: null,
+    revision: 0,
+    session: 0,
+    videoStream: null,
+  },
   selected: {
     data: {
       characters: 41,
@@ -2652,6 +2721,18 @@ export const timingFixView = {
       },
     },
   ],
+  sceneSnapshot: {
+    analysisVersion: 3,
+    coverage: 'complete',
+    identity: {
+      modified: 'fixture',
+      sampleHash: 'fixture',
+      size: 1,
+    },
+    revision: 1,
+    session: 7,
+    videoStream: 0,
+  },
   selectionConflicts: [],
   selectionError: null,
   total: 2,
@@ -2803,17 +2884,29 @@ export const openedProject = {
 export const sceneView = {
   cuts: [1.25, 3.5],
   error: null,
-  generation: 0,
+  generation: 1,
   mode: 'visual',
   next: 3.5,
   note: null,
   olderScan: false,
-  partial: false,
+  partial: true,
   phase: 'full',
   previous: 1.25,
   progress: 0.5,
-  running: false,
-  scanning: null,
+  running: true,
+  scanning: 'visual',
+  snapshot: {
+    analysisVersion: 5,
+    coverage: 'quick',
+    identity: {
+      modified: 'fixture',
+      sampleHash: 'fixture',
+      size: 1,
+    },
+    revision: 2,
+    session: 7,
+    videoStream: 0,
+  },
   total: 2,
   truncated: false,
 } satisfies SceneView;

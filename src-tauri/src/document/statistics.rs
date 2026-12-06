@@ -11,6 +11,7 @@ use std::{
     thread::JoinHandle,
     time::{Duration, Instant},
 };
+use vsf_application::quality::scene::Scenes as QualityScenes;
 use vsf_application::quality::statistics::{self as engine, Report, Selection};
 #[derive(Default)]
 pub(super) struct State {
@@ -22,6 +23,7 @@ struct Job {
     id: u64,
     key: Key,
     scenes: SceneKey,
+    scene_snapshot: crate::scenes::SceneSnapshot,
     cancel: Arc<AtomicBool>,
     worker: Option<JoinHandle<Result<Report>>>,
     report: Option<Report>,
@@ -79,8 +81,8 @@ impl State {
     fn launch(
         &mut self,
         key: Key,
-        scenes: SceneKey,
-        run: impl FnOnce(Arc<AtomicBool>) -> Result<Report> + Send + 'static,
+        scenes: SceneCapture,
+        run: impl FnOnce(Arc<AtomicBool>, QualityScenes) -> Result<Report> + Send + 'static,
     ) -> Result<u64> {
         self.ensure_idle()?;
         let id = self
@@ -92,12 +94,13 @@ impl State {
         let token = cancel.clone();
         let worker = std::thread::Builder::new()
             .name("subtitle-statistics".into())
-            .spawn(move || run(token))
+            .spawn(move || run(token, scenes.data))
             .map_err(|e| format!("Cannot start statistics: {e}"))?;
         self.job = Some(Job {
             id,
             key,
-            scenes,
+            scenes: scenes.key,
+            scene_snapshot: scenes.snapshot,
             cancel,
             worker: Some(worker),
             report: None,
@@ -130,7 +133,7 @@ impl Documents {
         let format = loaded.source().format();
         let lexicon = store.quality.lexicon();
         let profile = store.quality.context().profile;
-        store.statistics.launch(key, scenes.key, move |cancel| {
+        store.statistics.launch(key, scenes, move |cancel, cuts| {
             let began = Instant::now();
             engine::evaluate(
                 &document,
@@ -139,7 +142,7 @@ impl Documents {
                     format,
                     lexicon: Some(&lexicon),
                 },
-                &scenes.data,
+                &cuts,
                 selection,
                 || {
                     if cancel.load(Ordering::Relaxed) {
@@ -213,6 +216,7 @@ impl Documents {
             key: job.key,
             session: job.scenes.session.try_into()?,
             phase,
+            scene_snapshot: job.scene_snapshot.clone(),
             error: job.error.clone(),
             summary: job.report.as_ref().map(|r| r.summary.clone()),
             offset: page,

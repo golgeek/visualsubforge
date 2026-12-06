@@ -460,3 +460,67 @@ fn inward_shot_keeps_searching_when_the_nearest_snap_would_shorten_a_protected_c
         assert!(plan.manual().is_empty());
     }
 }
+
+#[test]
+fn partial_scope_validates_the_linked_neighbours_full_buffer_before_apply() {
+    // The only way to make the gap without shortening either cue below its
+    // minimum is to delay cue 2. A cut beyond the proposed start still matters.
+    let d = doc(&[(0, 9_870, "First"), (9_900, 20_000, "Next")]);
+    let mut p = profile();
+    p.rules.duration.minimum_ms = 9_870;
+    p.rules.duration.maximum_ms = 20_000;
+    p.rules.speed.enabled = false;
+    p.timing.cue_gap_ms = 80;
+    p.timing.scene_before_ms = 130;
+    p.timing.scene_after_ms = 130;
+    let plan = |scenes: &Scenes, scope| {
+        propose(
+            d.clone(),
+            (&p).into(),
+            scenes,
+            Request {
+                scope,
+                options: Options {
+                    start_tolerance_ms: 50,
+                    ..Options::default()
+                },
+                families: Families {
+                    gaps: true,
+                    shots: false,
+                    speed: false,
+                },
+            },
+            || Ok(()),
+        )
+        .unwrap()
+    };
+    let quick = Scenes::Provisional(vec![]);
+    let scoped = plan(&quick, Some(vec![CueId(1)]));
+    assert!(scoped.units().is_empty());
+    let scoped = plan(&quick, Some(vec![CueId(1), CueId(2)]));
+    let reviewed = scoped.review(&[0], false, || Ok(())).unwrap();
+    assert_eq!(reviewed.selected, 1);
+    assert_eq!(reviewed.plan.candidate.cues()[1].start(), ms(9_950));
+    let both = || Some(vec![CueId(1), CueId(2)]);
+    for evidence in [
+        Scenes::Provisional(vec![ms(10_050)]),
+        Scenes::Complete(vec![ms(10_050)]),
+    ] {
+        assert!(matches!(
+            plan(&evidence, both()).review(&[0], false, || Ok(())),
+            Err(Error::UnknownTimingUnit)
+        ));
+    }
+    let completed = plan(&Scenes::Complete(vec![]), both());
+    assert_eq!(completed.review(&[], false, || Ok(())).unwrap().selected, 1);
+    assert_eq!(
+        completed.review(&[0], false, || Ok(())).unwrap().selected,
+        0
+    );
+    let late_cut = plan(&Scenes::Complete(vec![ms(10_050)]), None);
+    assert!(
+        !late_cut
+            .same_selected_outcome(&reviewed, || Ok(()))
+            .unwrap()
+    );
+}

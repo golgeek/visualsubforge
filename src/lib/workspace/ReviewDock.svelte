@@ -20,6 +20,7 @@
     tableView,
     mediaSession,
     context,
+    sceneKey,
     previewIds,
     enabled,
     navigating,
@@ -39,6 +40,7 @@
     tableView: CueTableView;
     mediaSession: () => number;
     context: () => string;
+    sceneKey: () => string;
     previewIds: () => readonly number[];
     enabled: () => boolean;
     navigating: () => boolean;
@@ -262,7 +264,7 @@
     {:else if view.reviewTab === 'statistics'}<StatisticsPanel
         {subtitles}
         {mediaSession}
-        {context}
+        context={() => `${context()}/${sceneKey()}`}
         {scopeIds}
         enabled={() => enabled() || navigating()}
         {onclose}
@@ -270,6 +272,7 @@
       />
     {:else if view.reviewingFixes}<ReviewTiming
         {activity}
+        {sceneKey}
         previewEnabled={() => enabled() || navigating()}
         {view}
         {subtitles}

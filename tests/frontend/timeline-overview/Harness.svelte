@@ -57,6 +57,14 @@
     truncated = false,
   ): SceneView => ({
     generation,
+    snapshot: {
+      session: generation,
+      revision: generation,
+      analysisVersion: 2,
+      coverage: 'complete',
+      videoStream: 0,
+      identity: null,
+    },
     mode: 'visual',
     scanning: null,
     running: false,
@@ -91,6 +99,7 @@
       overview.configure({
         session: 1,
         generation: 1,
+        revision: 1,
         duration: 10,
         total: 4,
         partial: false,
@@ -103,6 +112,7 @@
       overview.configure({
         session: 1,
         generation: 1,
+        revision: 1,
         duration: 10,
         total: 4,
         partial: false,
@@ -112,6 +122,38 @@
         calls === 3,
         'Unchanged scene context must not re-read on viewport polling',
       );
+      overview.configure({
+        session: 1,
+        generation: 2,
+        revision: 1,
+        duration: 10,
+        total: 4,
+        partial: false,
+      });
+      assert(
+        !overview.incomplete && calls === 3,
+        'A new worker generation reuses the matching completed overview',
+      );
+      let subdivisions = 0;
+      const promoted = new SceneOverview(async (generation) => {
+        const part = view(generation, [1], ++subdivisions === 1);
+        if (subdivisions > 1) part.snapshot.revision++;
+        return part;
+      });
+      promoted.configure({
+        session: 1,
+        generation: 1,
+        revision: 1,
+        duration: 10,
+        total: 1,
+        partial: true,
+      });
+      await settle(() => !!promoted.error);
+      assert(
+        !promoted.cuts.length,
+        'Overview must not combine Quick and completed cut pages',
+      );
+      promoted.dispose();
       overview.dispose();
       results.push(
         'PASS: full-file cut reads subdivide bounded windows independently of viewport',
@@ -131,6 +173,7 @@
       late.configure({
         session: 1,
         generation: 1,
+        revision: 1,
         duration: 10,
         total: 1,
         partial: false,
@@ -138,6 +181,7 @@
       late.configure({
         session: 2,
         generation: 2,
+        revision: 2,
         duration: 10,
         total: 1,
         partial: false,
@@ -163,6 +207,7 @@
       bounded.configure({
         session: 1,
         generation: 1,
+        revision: 1,
         duration: 1e6,
         total: 100000,
         partial: false,
@@ -180,6 +225,7 @@
       disposed.configure({
         session: 1,
         generation: 1,
+        revision: 1,
         duration: 10,
         total: 1,
         partial: false,

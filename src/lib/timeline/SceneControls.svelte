@@ -1,5 +1,6 @@
 <script lang="ts">
   import { countLabel } from '../ui/count-label';
+  import { sceneEvidence, sceneSnapshotKey } from '../quality/quality-display';
   import { SceneOverview } from './scene-overview.svelte';
   import { onMount, untrack } from 'svelte';
   import {
@@ -62,16 +63,13 @@
       shown &&
         loaded &&
         duration > 0 &&
-        generation !== null &&
         view?.mode === 'visual' &&
-        !view.running &&
-        !pending &&
-        !error &&
-        !(view.error && view.partial)
+        view.snapshot?.session === session
         ? {
             session,
-            generation,
+            generation: view.generation,
             duration,
+            revision: view.snapshot.revision,
             total: view.total,
             partial: view.partial,
           }
@@ -90,6 +88,7 @@
   let mediaKey = '';
   let restoredKey = '';
   let polling = false;
+  let finishGeneration: number | null = null;
   let autoStarted = false;
   let publishedCuts: number[] | null = null;
   const phaseLabel = $derived(
@@ -104,19 +103,29 @@
   );
   const message = $derived(
     error ||
-      (view?.error && [view.error, view.note].filter(Boolean).join(' · ')) ||
-      (view?.running
-        ? `${phaseLabel}${view.phase === 'candidates' ? '…' : ` ${percent}%`} · ${countLabel(view.total, 'scene change')}`
-        : view?.note ||
-          (view?.mode === 'visual'
-            ? `${countLabel(view.total, 'scene change')}${view.partial ? ' · partial' : ''}${view.truncated ? ' · zoom for all' : ''}`
-            : '')),
+      (view
+        ? [
+            view.snapshot && sceneEvidence(view.snapshot),
+            view.running
+              ? `${phaseLabel}${view.phase === 'candidates' ? '…' : ` ${percent}%`}`
+              : '',
+            view.mode === 'visual'
+              ? countLabel(view.total, 'scene change')
+              : '',
+            view.error,
+            view.note,
+            view.truncated ? 'Zoom for all' : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : ''),
   );
   $effect(() => {
     const key = `${session}:${loaded}:${path}`;
     if (mediaKey === key) return;
     mediaKey = key;
     restoredKey = '';
+    finishGeneration = null;
     autoStarted = false;
     ++epoch;
     generation = null;
@@ -144,6 +153,7 @@
       const key = `${restored.session}:${restored.generation}`;
       if (restoredKey === key) return;
       restoredKey = key;
+      finishGeneration = null;
       autoStarted = true;
       ++epoch;
       pending = false;
@@ -167,19 +177,12 @@
     onstate({
       olderScan: !!view?.olderScan,
       canRescan: loaded && !disabled && !pending && !view?.running,
-      qualityKey: `${generation}/${view?.running}/${view?.partial}/${view?.mode}/${view?.error}`,
+      qualityKey: sceneSnapshotKey(view?.snapshot),
       running: !!view?.running,
       pending,
       previous: view?.previous != null,
       next: view?.next != null,
     });
-  });
-  let wasRunning = false;
-  $effect(() => {
-    const running = !!view?.running;
-    if (wasRunning && !running && view?.mode === 'visual')
-      onfinish(view.olderScan ? `${message} · Older scan` : message);
-    wasRunning = running;
   });
   export async function rescan() {
     if (!view?.running) await detect();
@@ -197,40 +200,23 @@
     pending = true;
     error = '';
     try {
-      if (view?.running) {
-        const next = await scenesCancel(session);
-        if (alive && request === epoch) {
-          generation = next;
-          // The next poll supplies the authoritative cuts and completion note.
-        }
-      } else {
-        const next = await scenesStart(path, session, 'visual', detail);
-        if (alive && request === epoch) {
-          generation = next;
-          if (!automatic) shown = true;
-          view = {
-            mode: view?.mode ?? null,
-            scanning: 'visual',
-            phase: 'candidates',
-            progress: 0,
-            partial: true,
-            note: null,
-            olderScan: false,
-            generation: next,
-            running: true,
-            error: null,
-            total: view?.total ?? 0,
-            truncated: false,
-            cuts: view?.cuts ?? [],
-            previous: view?.previous ?? null,
-            next: view?.next ?? null,
-          };
-        }
+      const cancelling = !!view?.running;
+      const next = cancelling
+        ? await scenesCancel(session)
+        : await scenesStart(path, session, 'visual', detail);
+      if (alive && request === epoch) {
+        generation = next;
+        // Even a scan finished before the first poll gets one completion notice.
+        finishGeneration = next;
+        if (!cancelling && !automatic) shown = true;
       }
     } catch (e) {
       if (alive && request === epoch) error = String(e);
     } finally {
-      if (alive && request === epoch) pending = false;
+      if (alive && request === epoch) {
+        pending = false;
+        void poll();
+      }
     }
   }
   async function poll() {
@@ -244,7 +230,16 @@
         start + span + padding,
         position ?? 0,
       );
-      if (alive && request === epoch) view = next;
+      if (alive && request === epoch) {
+        view = next;
+        if (next.running) {
+          finishGeneration = next.generation;
+        } else if (finishGeneration === next.generation) {
+          finishGeneration = null;
+          if (next.mode === 'visual')
+            onfinish(next.olderScan ? `${message} · Older scan` : message);
+        }
+      }
     } catch (e) {
       if (alive && request === epoch) {
         error = String(e);
@@ -266,7 +261,7 @@
   });
 </script>
 
-{#if view?.running || error || view?.error || view?.truncated || view?.partial || view?.note || view?.olderScan}
+{#if view?.running || error || view?.error || view?.truncated || view?.partial || view?.note || view?.olderScan || (view?.mode === 'visual' && view.total === 0)}
   <div class="scenes" aria-label="Scene detection">
     {#if view?.running}
       <progress

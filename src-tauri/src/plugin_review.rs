@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 use tauri::Manager;
 use vsf_application::quality::scene::SceneCoverage;
 
+pub(crate) const SCENE_CHANGED: &str = "Scene evidence changed. Review the plugin result again.";
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(untagged)]
 pub(crate) enum Scalar {
@@ -180,7 +182,7 @@ pub(crate) fn with_current_owners<T>(
         if path.is_some() != key.attached {
             return Err("Media changed after plugin capture; run again".into());
         }
-        scenes.with_quality_current(key, || Ok(operation(docs)))
+        scenes.with_quality_current(key, SCENE_CHANGED, || Ok(operation(docs)))
     });
     match result {
         Ok(value) => value,

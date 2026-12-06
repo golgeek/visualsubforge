@@ -1,3 +1,4 @@
+import { snapshot } from '../provisional-scenes';
 import { mount, tick, unmount } from 'svelte';
 import { RecentWork } from '../../../src/lib/start/recent-work.svelte';
 import RecentList from '../../../src/lib/start/RecentList.svelte';
@@ -42,6 +43,7 @@ const entry: RecentEntry = {
     cues: 37,
     issues: 4,
     complete: false,
+    sceneSnapshot: snapshot('quickEmpty'),
     profileName: 'Recorded profile',
     profileHash: 'a'.repeat(64),
     sourceSha256: 'b'.repeat(64),
@@ -104,6 +106,7 @@ async function run() {
       host.textContent?.includes('37 cues · 4 issues') &&
         host.textContent.includes('Last checked') &&
         host.textContent.includes('partial coverage') &&
+        host.textContent.includes('Quick found no cuts') &&
         host.textContent.includes('Issue count unavailable'),
       'Historical/unknown counts are explicit',
     );

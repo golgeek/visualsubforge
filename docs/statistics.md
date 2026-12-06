@@ -1,5 +1,7 @@
 # Document statistics
 
+An open Statistics panel automatically recalculates when new scene evidence supersedes its report.
+
 Implemented and validated on the development Mac (2026-10-17). The report is
 read-only; full ASS/SSA documents/styles and platform release gates stay separate.
 
@@ -89,7 +91,7 @@ The interval sweep is O(n log n), without enumerating quadratic overlap pairs.
 `document::statistics` owns one explicit worker with no queue and a ten-second
 deadline. Admission captures an immutable document/profile/scene context; evaluation
 runs outside locks. Only summary and findings remain afterward. Reads revalidate
-document revision, profile epoch, media session and scene generation/readiness.
+document revision, profile epoch, media session and the published scene capture. A report can include known Quick findings, and its evidence label identifies the capture used. Percentage updates leave the report usable. A promoted scan starts a fresh calculation when the panel is open.
 Lock order remains media -> scenes -> document; shutdown joins outside the document
 mutex. This is a fifth independently bounded CPU worker alongside checker, gap,
 text and shared timing review; it does not interrupt their existing jobs.

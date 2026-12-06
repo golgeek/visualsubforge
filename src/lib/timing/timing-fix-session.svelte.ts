@@ -11,15 +11,33 @@ import {
   type LiveTimingReview,
 } from './timing-repair-session.svelte';
 
+import { sceneSnapshotKey } from '../quality/quality-display';
+
 const backend = { timingFixStart, timingFixView, timingFixCancel };
 export class TimingFixSession extends TimingRepairSession<
   TimingFixView,
   TimingFixInput
 > {
+  get changedDefaults() {
+    const input = this.input();
+    if (this.selectionEvidenceChanged) return true;
+    if (!input.toggled?.length || !this.view) return false;
+    return (
+      (this.view.phase === 'reviewing' || this.view.phase === 'failed') &&
+      (sceneSnapshotKey(input.toggledAgainst) !==
+        sceneSnapshotKey(this.view.sceneSnapshot) ||
+        this.view.failure === 'unknownTimingUnit')
+    );
+  }
+
+  override get canAccept() {
+    return !this.changedDefaults && super.canAccept;
+  }
+
   constructor(
     subtitles: DocumentSession,
     mediaSession: () => number,
-    input: () => TimingFixInput,
+    private input: () => TimingFixInput,
     live?: LiveTimingReview,
     api = backend,
   ) {
@@ -35,7 +53,14 @@ export class TimingFixSession extends TimingRepairSession<
         accept: (id, doc) => subtitles.acceptTimingFix(id, doc),
       },
       input,
-      ['checked', 'reduced', 'notRequired', 'noMedia'],
+      [
+        'checked',
+        'reduced',
+        'notRequired',
+        'noMedia',
+        'partial',
+        'unavailable',
+      ],
       (a, b) => JSON.stringify(a) === JSON.stringify(b),
       live,
     );

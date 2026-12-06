@@ -190,11 +190,12 @@ fn document_profile_scene_and_history_guards_reject_duration_previews() {
     let (_dir, docs, scenes) = fixture();
     let id = start(&docs, &scenes, None);
     ready(&docs, id);
-    let key = docs.timing_repair_context(id, Purpose::Fix).unwrap();
+    let (key, _) = docs.timing_repair_context(id, Purpose::Fix).unwrap();
     scenes.test_completed(7, vec![4.], true);
     assert!(
         scenes
-            .with_quality_current(key, || docs.timing_repair_accept(id, Purpose::Fix))
+            .with_quality_current(key, crate::timing_review::SCENE_CHANGED, || docs
+                .timing_repair_accept(id, Purpose::Fix))
             .is_err()
     );
     assert_eq!(value(&docs)["revision"], 0);
@@ -239,13 +240,13 @@ fn shared_worker_has_no_cross_tool_queue_and_late_cancel_cannot_affect_retry() {
         s.timing_repairs
             .launch(
                 key,
-                scenes.capture_quality(7, true).unwrap().key,
+                scenes.capture_quality(7, true).unwrap(),
                 Operation::Fix(Input::preset(false, true, false)),
                 p,
-                move |cancel| {
+                move |cancel, _| {
                     send.send(cancel).unwrap();
                     wait.recv_timeout(Duration::from_secs(5)).unwrap();
-                    Err("injected".into())
+                    Err(engine::Error::Invalid("injected".into()))
                 },
             )
             .unwrap()

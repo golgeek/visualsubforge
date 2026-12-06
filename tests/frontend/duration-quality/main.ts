@@ -1,3 +1,4 @@
+import { checkOptIn, timingSnapshot } from '../provisional-scenes';
 import { TimingTickets } from '../timing-tickets';
 import { chooseCommand } from '../command-discovery';
 import { mount, unmount, tick } from 'svelte';
@@ -78,7 +79,11 @@ function type(text: string) {
 async function showCoverage(coverage: TimingFixView['coverage']) {
   button('Close').click();
   await until(() => !host.querySelector('[aria-label="Live timing review"]'));
-  view = { ...view, coverage };
+  view = {
+    ...view,
+    coverage,
+    sceneSnapshot: timingSnapshot(coverage),
+  };
   await open();
   await until(() => !!host.querySelector('.change'));
 }
@@ -146,7 +151,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             rows: view.rows.map((r) => ({
               ...r,
               selected:
-                !(r.unit.partial || (input.omitTrades && r.unit.tradeOff)) !==
+                !(
+                  view.coverage === 'partial' ||
+                  view.coverage === 'unavailable' ||
+                  r.unit.partial ||
+                  (input.omitTrades && r.unit.tradeOff)
+                ) !==
                 ((input.toggled ?? []).filter((index) => index === r.cueIndex)
                   .length %
                   2 ===
@@ -309,18 +319,8 @@ async function run() {
     passed(
       'List selection scopes the captured proposal; changing scope disables acceptance until the whole-document preview is current',
     );
-    for (const coverage of ['unavailable', 'partial'] as const) {
-      await showCoverage(coverage);
-      await until(() => button('Apply 2 changes').disabled);
-      assert(
-        ![...host.querySelectorAll('label')].some((label) =>
-          label.textContent?.includes('without checking shot'),
-        ),
-        'Missing scenes could be acknowledged away',
-      );
-      await showCoverage('checked');
-      await until(() => !button('Apply 2 changes').disabled);
-    }
+    await checkOptIn(host, button, until, showCoverage);
+    assert(accepts === 0, 'Provisional preview committed changes');
     await showCoverage('reduced');
     await until(() =>
       host.textContent!.includes('Reduced detection can miss cuts'),
@@ -330,7 +330,7 @@ async function run() {
       'Completed Reduced scan unnecessarily disabled',
     );
     passed(
-      'Missing and partial scenes prevent acceptance; Reduced detection carries an explicit heuristic limitation',
+      'Provisional units require explicit selection and preview that subset. Reduced detection carries its heuristic limitation',
     );
     await showCoverage('notRequired');
     await until(() => host.textContent!.includes('Scene checks are disabled'));

@@ -103,6 +103,61 @@ fn read_only_report_matches_shared_scope_and_preserves_document_history_source_a
     assert_eq!(redo.cues[1].text, "Draft accepted previously");
 }
 #[test]
+fn scoped_statistics_keep_the_known_findings_and_their_quick_capture() {
+    let (_dir, docs, _) = fixture();
+    let scenes = Scenes::default();
+    scenes.test_quick(7, vec![4.0]);
+    let capture = scenes.capture_quality(7, true).unwrap();
+    let id = start(
+        &docs,
+        &scenes,
+        Selection {
+            range: Some(engine::Range { first: 3, last: 3 }),
+            excluded: vec![],
+        },
+    );
+    let view = ready(&docs, id);
+    assert_eq!(view.scene_snapshot, capture.snapshot);
+    let summary = view.summary.unwrap();
+    assert_eq!(
+        summary.scene_coverage,
+        vsf_application::quality::scene::SceneCoverage::Partial
+    );
+    assert!(!summary.complete);
+    assert!(
+        view.findings
+            .iter()
+            .any(|f| f.cue_id == "3" && f.rule == vsf_application::quality::Rule::SceneStart)
+    );
+    scenes.test_progress(7, 0.9);
+    assert!(
+        scenes
+            .with_quality_current(capture.key, crate::statistics::SCENE_CHANGED, || docs
+                .statistics_view(id, 0, 100))
+            .is_ok()
+    );
+    let read = |limit| {
+        scenes.with_evidence_current(
+            capture.key,
+            crate::statistics::StatisticsViewError::superseded,
+            || {
+                docs.statistics_view(id, 0, limit)
+                    .map_err(crate::statistics::StatisticsViewError::from)
+            },
+        )
+    };
+    assert!(matches!(
+        read(201),
+        Err(crate::statistics::StatisticsViewError::Other(_))
+    ));
+    scenes.test_completed(7, vec![], false);
+    assert!(matches!(
+        read(100),
+        Err(crate::statistics::StatisticsViewError::SceneSuperseded(_))
+    ));
+}
+
+#[test]
 fn invalid_scope_empty_document_and_document_profile_scene_changes_are_guarded() {
     let (_dir, docs, scenes) = fixture();
     let before = value(&docs);
@@ -166,7 +221,8 @@ fn invalid_scope_empty_document_and_document_profile_scene_changes_are_guarded()
     scenes.test_completed(7, vec![2.], false);
     assert!(
         scenes
-            .with_quality_current(key, || docs.statistics_view(id, 0, 100))
+            .with_quality_current(key, crate::statistics::SCENE_CHANGED, || docs
+                .statistics_view(id, 0, 100))
             .is_err()
     );
     let empty = Documents::default();
@@ -198,8 +254,8 @@ fn cancellation_rejects_queued_snapshots_and_late_ids_do_not_cancel_retry() {
             .statistics
             .launch(
                 key,
-                scenes.capture_quality(7, true).unwrap().key,
-                move |cancel| {
+                scenes.capture_quality(7, true).unwrap(),
+                move |cancel, _| {
                     entered.send(()).unwrap();
                     wait.recv().unwrap();
                     assert!(cancel.load(Ordering::Relaxed));
@@ -249,8 +305,8 @@ fn worker_failure_and_panic_allow_retry_shutdown_joins_outside_document_mutex() 
                 .statistics
                 .launch(
                     key,
-                    scenes.capture_quality(7, true).unwrap().key,
-                    move |_| {
+                    scenes.capture_quality(7, true).unwrap(),
+                    move |_, _| {
                         assert!(!panic, "injected statistics panic");
                         Err("injected calculation failure".into())
                     },
@@ -279,8 +335,8 @@ fn worker_failure_and_panic_allow_retry_shutdown_joins_outside_document_mutex() 
             .statistics
             .launch(
                 key,
-                scenes.capture_quality(7, true).unwrap().key,
-                move |cancel| {
+                scenes.capture_quality(7, true).unwrap(),
+                move |cancel, _| {
                     entered.send(()).unwrap();
                     while !cancel.load(Ordering::Relaxed) {
                         std::thread::yield_now();

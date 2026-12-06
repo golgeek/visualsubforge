@@ -21,7 +21,7 @@ export function inspectorProjection(
       measured: 138000,
       expected: 'Endpoint outside (137995, 138255) ms; outer edges allowed',
       explanation:
-        'Start is strictly inside the buffer around cut 00:02:18,125. Crossing a cut alone is allowed.',
+        'Start is strictly inside the buffer around cut 00:02:18,125. Completed visual detection is heuristic; crossing a cut alone is allowed.',
     });
   if (cueId === 10) {
     findings.push(

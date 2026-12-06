@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatDateTime } from '../ui/date-format';
+  import { sceneEvidence } from '../quality/quality-display';
   import { countLabel } from '../ui/count-label';
   import type { RecentWork } from './recent-work.svelte';
   import type { RecentEntry } from '../client';
@@ -58,7 +59,9 @@
               Last checked {formatDateTime(entry.summary.checkedAtMs)} · {entry
                 .summary.profileName}{entry.summary.complete
                 ? ''
-                : ' · partial coverage'}
+                : ' · partial coverage'}{entry.summary.sceneSnapshot
+                ? ' · ' + sceneEvidence(entry.summary.sceneSnapshot)
+                : ''}
             </small>
           {:else}<small>Issue count unavailable</small>{/if}
         </button>

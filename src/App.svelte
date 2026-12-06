@@ -562,8 +562,9 @@
 
   let shiftPreview = $state.raw<TimingPreview | null>(null);
   let dockPreview = $state.raw<TimingPreview | null>(null);
-  const timingContext = () =>
-    `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`;
+  const timingContext = () => String(preferences.qualityContext);
+  const shiftContext = () =>
+    `${timingContext()}/${scenes.sceneState.qualityKey}`;
   const timingPreview = $derived(
     workspaceModal.identity === 'shift'
       ? shiftPreview
@@ -576,7 +577,10 @@
       (timingPreview.retained
         ? timingPreview.document.generation === subtitles.snapshot.generation &&
           timingPreview.retained.session === media.status.session &&
-          timingPreview.retained.context === timingContext()
+          timingPreview.retained.context ===
+            (workspaceModal.identity === 'shift'
+              ? shiftContext()
+              : timingContext())
         : timingPreview.document === subtitles.snapshot && !subtitles.dirty)
       ? timingPreview.ghosts
       : [],
@@ -1402,6 +1406,7 @@
               {tableView}
               mediaSession={() => media.status.session}
               context={timingContext}
+              sceneKey={() => scenes.sceneState.qualityKey}
               previewIds={reviewPreviewIds}
               enabled={() =>
                 (workspace.canAct || view.reviewBusy) &&
@@ -1632,7 +1637,7 @@
       filteredIds={() => tableView.filteredScopeIds}
       playhead={() => media.pausedCursorMs}
       mediaSession={() => media.status.session}
-      context={timingContext}
+      context={shiftContext}
       previewIds={reviewPreviewIds}
       onpreview={(value) => (shiftPreview = value)}
       onclose={(accepted) => void dialogs.closeShift(accepted)}

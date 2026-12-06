@@ -1,5 +1,6 @@
 import { backToFindings } from './back-to-findings';
 import { shortcutPreset } from '../../../src/lib/workspace/shortcut-settings';
+import { checkOptIn, timingSnapshot } from '../provisional-scenes';
 import { checkRefreshInputs } from './refresh-inputs.svelte';
 import { batchTimingStart } from '../../../src/lib/client';
 import { formatTime } from '../../../src/lib/timeline/timeline';
@@ -26,6 +27,7 @@ import {
 } from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
 const issueBackTrial = new URLSearchParams(location.search).has('issueBack');
+const promotionTrial = new URLSearchParams(location.search).has('promotion');
 const activityTrial = new URLSearchParams(location.search).has('activity');
 const episodeTrial = new URLSearchParams(location.search).has('episode');
 const incompleteTrial = new URLSearchParams(location.search).has('incomplete');
@@ -132,7 +134,11 @@ function type(text: string) {
 async function showCoverage(coverage: TimingFixView['coverage']) {
   button('Close').click();
   await until(() => !host.querySelector('[aria-label="Live timing review"]'));
-  view = { ...view, coverage };
+  view = {
+    ...view,
+    coverage,
+    sceneSnapshot: timingSnapshot(coverage),
+  };
   await open();
   await until(() => !!host.querySelector('.change'));
 }
@@ -273,7 +279,36 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             await new Promise((resolve) =>
               setTimeout(resolve, Number(host.dataset.startDelay)),
             );
+          if (promotionTrial) {
+            view.coverage = host.dataset.promoted ? 'checked' : 'partial';
+            view.sceneSnapshot = timingSnapshot(view.coverage);
+            host.dataset.starts = String(starts);
+          }
           const input = args.input!;
+          if (promotionTrial) {
+            host.dataset.clicks = JSON.stringify(input.toggled ?? []);
+            if (input.toggled?.length) {
+              host.dataset.clickCoverage = input.toggledAgainst?.coverage;
+              if (host.dataset.rejectClicks === 'admission')
+                throw {
+                  kind: 'selectionEvidenceChanged',
+                  message: 'Scene evidence changed.',
+                  waitId: null,
+                };
+              if (host.dataset.rejectClicks === 'view') {
+                view = {
+                  ...view,
+                  id: starts,
+                  phase: 'failed',
+                  error: 'The fixture row is gone',
+                  failure: 'unknownTimingUnit',
+                };
+                return starts;
+              }
+            }
+            delete view.failure;
+            view.error = null;
+          }
           activeScope = input.scope ?? null;
           if (episodeTrial) {
             const { options } = input;
@@ -315,6 +350,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             view = {
               ...structuredClone(sample),
               ...snapshot,
+              sceneSnapshot: timingSnapshot(snapshot.coverage),
               id: starts,
               phase: 'reviewing',
               total: snapshot.rows.length,
@@ -369,7 +405,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             rows: view.rows.map((r) => ({
               ...r,
               selected:
-                !(r.unit.partial || (input.omitTrades && r.unit.tradeOff)) !==
+                !(
+                  view.coverage === 'partial' ||
+                  view.coverage === 'unavailable' ||
+                  r.unit.partial ||
+                  (input.omitTrades && r.unit.tradeOff)
+                ) !==
                 ((input.toggled ?? []).filter((index) => index === r.cueIndex)
                   .length %
                   2 ===
@@ -436,8 +477,36 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (view.id === args.id) view = { ...view, phase: 'cancelled' };
           return;
         case 'timing_fix_accept': {
+          if (promotionTrial) {
+            host.dataset.requests = String(
+              Number(host.dataset.requests ?? 0) + 1,
+            );
+            host.dataset.selected = view.rows
+              .filter((row) => row.selected)
+              .map((row) => row.cueId)
+              .join(',');
+            if (host.dataset.retired)
+              throw {
+                kind: 'other',
+                message:
+                  'Timing proposal is no longer available. Review the timing changes again.',
+              };
+            if (host.dataset.finalRace) {
+              delete host.dataset.finalRace;
+              throw {
+                kind: 'publicationRace',
+                message: 'Recheck against the latest publication.',
+              };
+            }
+            if (host.dataset.changed && view.coverage === 'partial')
+              throw {
+                kind: 'sceneChanged',
+                message: 'Scene data changed the fixture outcome.',
+              };
+          }
           if (failAccept) throw new Error('Injected stale scene proposal');
           accepts++;
+          if (promotionTrial) host.dataset.accepts = String(accepts);
           before = structuredClone(doc);
           const ghosts = new Map(
             view.rows
@@ -542,7 +611,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     },
   },
 });
-const app = mount(App, { target: host });
+const app = promotionTrial
+  ? await (await import('./promotion.svelte')).mountPromotion(host)
+  : mount(App, { target: host });
 async function run() {
   try {
     await until(() => host.querySelectorAll('.cue-row').length === 3);
@@ -592,18 +663,10 @@ async function run() {
     passed(
       'Completed scene preview projects both changed endpoints without changing accepted subtitles',
     );
-    for (const coverage of ['noMedia', 'unavailable', 'partial'] as const) {
-      await showCoverage(coverage);
-      await until(() => button('Apply 2 changes').disabled);
-      assert(
-        ![...host.querySelectorAll('label')].some((label) =>
-          label.textContent?.includes('without checking shot'),
-        ),
-        'Missing scenes could be acknowledged away',
-      );
-      await showCoverage('checked');
-      await until(() => !button('Apply 2 changes').disabled);
-    }
+    await showCoverage('noMedia');
+    await until(() => button('Apply 2 changes').disabled);
+    await checkOptIn(host, button, until, showCoverage);
+    assert(accepts === 0, 'Provisional preview committed changes');
     await showCoverage('reduced');
     await until(() =>
       host.textContent!.includes('Reduced detection can miss cuts'),
@@ -613,7 +676,7 @@ async function run() {
       'Completed Reduced scan unnecessarily disabled',
     );
     passed(
-      'Missing and partial scenes prevent acceptance; Reduced detection carries an explicit heuristic limitation',
+      'Provisional units require explicit selection and preview that subset. Reduced detection carries its heuristic limitation',
     );
     failAccept = true;
     button('Apply 2 changes').click();
@@ -738,4 +801,4 @@ if (location.search.includes('refreshInputs')) {
       ? !!host.querySelector('.cue-row')
       : host.querySelectorAll('.cue-row').length === doc.cues.length,
   ).then(() => chooseCommand(host, 'fixAllTiming'));
-} else if (!activityTrial) void run();
+} else if (!activityTrial && !promotionTrial) void run();

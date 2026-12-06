@@ -128,9 +128,12 @@ fn safe_fix_after_typing_retains_one_cue_and_separate_undo() {
 fn safe_fix_rejects_missing_selection_and_neighbor_changes() {
     let before = document("original");
     let mut plan = Proposal {
+        provisional: false,
         before: before.clone(),
         after: Document::new(vec![before.cues()[1].clone()]).unwrap(),
         cue_id: CueId(1),
+        original_issues: HashMap::from([(Rule::SceneStart, 1)]),
+        remaining_issues: HashMap::new(),
         fixed: 1,
         remaining: 0,
     };
@@ -140,7 +143,7 @@ fn safe_fix_rejects_missing_selection_and_neighbor_changes() {
     assert!(matches!(plan.edit(&before), Err(Error::Invalid(_))));
 }
 #[test]
-fn no_media_fixes_match_current_cue_and_incomplete_video_blocks() {
+fn no_media_and_provisional_fixes_match_the_selected_cue() {
     let document = document("Short");
     let mut profile = profile();
     profile.timing.scene_before_ms = 100;
@@ -174,7 +177,7 @@ fn no_media_fixes_match_current_cue_and_incomplete_video_blocks() {
             .candidate
     );
     assert!(plan.fixed > 0);
-    let blocked = propose(
+    let provisional = propose(
         document.clone(),
         context,
         &scene::Scenes::Partial,
@@ -183,7 +186,8 @@ fn no_media_fixes_match_current_cue_and_incomplete_video_blocks() {
         || Ok(()),
     )
     .unwrap();
-    assert!(blocked.edit(&document).is_err());
+    assert!(provisional.edit(&document).is_ok());
+    assert_eq!(provisional.after, plan.after);
 }
 #[test]
 fn cancellation_and_format_validation_publish_no_partial_changes() {
@@ -282,4 +286,25 @@ fn current_cue_obeys_saved_spacing_priority_even_when_a_speed_finding_remains() 
         );
         assert_eq!(plan.after.cues()[1], document.cues()[1]);
     }
+}
+
+#[test]
+fn equal_totals_with_different_rules_are_different_outcomes() {
+    let proposal = |fixed_rule, remaining_rule| {
+        let before = document("Test");
+        Proposal {
+            after: before.clone(),
+            before,
+            cue_id: CueId(1),
+            provisional: true,
+            original_issues: HashMap::from([(fixed_rule, 1), (remaining_rule, 1)]),
+            remaining_issues: HashMap::from([(remaining_rule, 1)]),
+            fixed: 1,
+            remaining: 1,
+        }
+    };
+    let reviewed = proposal(Rule::SceneStart, Rule::SceneEnd);
+    assert!(reviewed.same_outcome(&proposal(Rule::SceneStart, Rule::SceneEnd)));
+    assert!(!reviewed.same_outcome(&proposal(Rule::CpsHigh, Rule::SceneEnd)));
+    assert!(!reviewed.same_outcome(&proposal(Rule::SceneEnd, Rule::SceneStart)));
 }

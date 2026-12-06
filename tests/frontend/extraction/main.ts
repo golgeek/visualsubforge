@@ -1,3 +1,4 @@
+import { sceneView } from '../ipc-contract-samples';
 import { ExtractionSession } from '../../../src/lib/extraction/extraction-session.svelte';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
 import { Workspace } from '../../../src/lib/workspace/workspace.svelte';
@@ -16,6 +17,7 @@ import {
   type ExtractionReply,
   type DocumentSnapshot,
   type MediaAction,
+  type SceneView,
 } from '../../../src/lib/client';
 
 // Browser-only integration fixture: real App/client, modeled IPC, no disk writes.
@@ -109,13 +111,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return 1;
         case 'scenes_view':
           return {
+            ...sceneView,
+            snapshot: {
+              ...sceneView.snapshot,
+              session: media.session,
+              coverage: 'complete',
+            },
             generation: 1,
-            mode: 'visual',
             running: false,
+            scanning: null,
+            phase: null,
+            progress: 1,
             total: 0,
             cuts: [],
+            previous: null,
+            next: null,
             partial: false,
-          };
+          } satisfies SceneView;
         case 'project_detach':
           return;
         case 'quality_cancel':

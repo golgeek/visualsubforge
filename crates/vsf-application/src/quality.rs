@@ -48,6 +48,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
+    UnknownTimingUnit,
     Invalid(String),
     Io(String),
     Limit(String),
@@ -57,6 +58,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Invalid(s) | Self::Io(s) | Self::Limit(s) => f.write_str(s),
+            Self::UnknownTimingUnit => f.write_str("Unknown timing unit"),
             Self::Cancelled => f.write_str("Quality check cancelled"),
         }
     }

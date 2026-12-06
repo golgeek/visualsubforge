@@ -18,12 +18,14 @@ pub(crate) enum Origin {
 
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct View {
+pub(crate) struct CueFixesView {
     pub id: SafeU64,
     pub key: Key,
     pub phase: Phase,
     pub error: Option<String>,
     pub cue_id: Option<String>,
+    pub scene_snapshot: crate::scenes::SceneSnapshot,
+    pub provisional: bool,
     pub fixed: u32,
     pub remaining: u32,
 }
@@ -53,7 +55,10 @@ pub(crate) async fn cue_fixes_start(
 }
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn cue_fixes_view(app: tauri::AppHandle, id: SafeU64) -> Result<View, String> {
+pub(crate) async fn cue_fixes_view(
+    app: tauri::AppHandle,
+    id: SafeU64,
+) -> Result<CueFixesView, String> {
     tauri::async_runtime::spawn_blocking(move || {
         timing_review::with_current(&app, id.get(), Purpose::CueFixes, |documents| {
             documents.cue_fixes_view(id.get())
@@ -67,11 +72,9 @@ pub(crate) async fn cue_fixes_view(app: tauri::AppHandle, id: SafeU64) -> Result
 pub(crate) async fn cue_fixes_accept(
     app: tauri::AppHandle,
     id: SafeU64,
-) -> Result<Snapshot, String> {
+) -> Result<Snapshot, timing_review::TimingApplyError> {
     tauri::async_runtime::spawn_blocking(move || {
-        timing_review::with_current(&app, id.get(), Purpose::CueFixes, |documents| {
-            documents.cue_fixes_accept(id.get())
-        })
+        timing_review::accept_current(&app, id.get(), Purpose::CueFixes)
     })
     .await
     .map_err(|error| error.to_string())?

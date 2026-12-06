@@ -52,6 +52,12 @@ fn selected_gap_rows_keep_bounded_ghosts_and_one_atomic_history_entry() {
             original.revision,
             Scenes::default().capture_quality(0, false).unwrap(),
             Input {
+                toggled_against: Some(
+                    Scenes::default()
+                        .capture_quality(0, false)
+                        .unwrap()
+                        .snapshot,
+                ),
                 toggled: vec![1],
                 ..Input::preset(true, false, false)
             },

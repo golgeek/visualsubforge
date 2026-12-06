@@ -506,3 +506,197 @@ test('Shift can replace a preparing Fix and Fix resumes on the accepted revision
   await host.dispatchEvent('finish-fix');
   await expect(fix).toBeEnabled();
 });
+
+for (const notified of [false, true]) {
+  test(`Apply revalidates the Quick subset ${notified ? 'after' : 'before'} the first Full status poll`, async ({
+    page,
+  }) => {
+    await page.goto('/tests/frontend/scene-quality/?promotion');
+    const dock = page.getByRole('region', { name: 'Live timing review' });
+    const fixture = page.locator('#test');
+    const rows = dock.locator('.change input');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).not.toBeChecked();
+    await rows.first().check();
+    const apply = dock.getByRole('button', {
+      name: 'Apply 1 change',
+      exact: true,
+    });
+    await expect(apply).toBeEnabled();
+    const starts = await fixture.getAttribute('data-starts');
+    await fixture.evaluate((el) => {
+      el.dataset.promoted = '1';
+      el.dataset.changed = '1';
+    });
+    if (notified) {
+      await page.getByRole('button', { name: 'Deliver Full status' }).click();
+      await expect(
+        dock.getByRole('button', { name: 'Refresh scene review' }),
+      ).toBeEnabled();
+      await expect(rows.first()).toBeChecked();
+      await expect(rows.last()).not.toBeChecked();
+      await expect(rows.last()).toBeDisabled();
+    }
+    await expect(fixture).toHaveAttribute('data-starts', starts!);
+    await apply.click();
+    await expect(dock.getByRole('alert')).toContainText('Scene data changed');
+    await expect(fixture).toHaveAttribute('data-selected', '1');
+    await expect(apply).toBeDisabled();
+    await expect(fixture).not.toHaveAttribute('data-accepts', '1');
+    await dock
+      .getByRole('button', {
+        name: notified ? 'Refresh scene review' : 'Retry preview',
+      })
+      .click();
+    await expect(
+      dock.getByRole('button', { name: 'Apply 2 changes' }),
+    ).toBeEnabled();
+  });
+}
+
+test('an unchanged promotion commits the checked unit once across two Apply clicks', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?promotion');
+  const dock = page.getByRole('region', { name: 'Live timing review' });
+  await dock.locator('.change input').first().check();
+  const apply = dock.getByRole('button', {
+    name: 'Apply 1 change',
+    exact: true,
+  });
+  await expect(apply).toBeEnabled();
+  const fixture = page.locator('#test');
+  await fixture.evaluate((el) => {
+    el.dataset.promoted = '1';
+  });
+  await page.getByRole('button', { name: 'Deliver Full status' }).click();
+  await apply.evaluate((el) => {
+    (el as HTMLButtonElement).click();
+    (el as HTMLButtonElement).click();
+  });
+  await expect(fixture).toHaveAttribute('data-selected', '1');
+  await expect(fixture).toHaveAttribute('data-requests', '1');
+  await expect(fixture).toHaveAttribute('data-accepts', '1');
+});
+
+test('a checkbox action cannot invert against new defaults before the Full status poll', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?promotion');
+  const dock = page.getByRole('region', { name: 'Live timing review' });
+  const first = dock.locator('.change input').first();
+  await expect(first).toBeEnabled();
+  await page.locator('#test').evaluate((el) => {
+    el.dataset.promoted = '1';
+  });
+  // The stale checkbox is removed on this click. check() waits for it to remain checked.
+  await first.click();
+  await expect(
+    dock
+      .getByRole('status')
+      .filter({ hasText: 'Scene data changed while updating your selection' }),
+  ).toBeVisible();
+  await expect(dock.locator('button.apply')).toBeDisabled();
+  await page.getByRole('button', { name: 'Deliver Full status' }).click();
+  await dock.getByRole('button', { name: 'Refresh scene review' }).click();
+  await expect(
+    dock.getByRole('button', { name: 'Apply 2 changes' }),
+  ).toBeEnabled();
+});
+
+for (const failure of ['admission', 'view']) {
+  for (const recovery of ['Refresh scene review', 'Retry preview']) {
+    test(`before the Full status poll, ${recovery} clears clicks after ${failure} fails`, async ({
+      page,
+    }) => {
+      await page.goto('/tests/frontend/scene-quality/?promotion');
+      const dock = page.getByRole('region', { name: 'Live timing review' });
+      const checkbox = dock.locator('.change input').first();
+      await expect(checkbox).toBeEnabled();
+      const fixture = page.locator('#test');
+      await fixture.evaluate((el, mode) => {
+        el.dataset.promoted = '1';
+        el.dataset.rejectClicks = mode;
+      }, failure);
+      await checkbox.click();
+      await expect(fixture).toHaveAttribute('data-click-coverage', 'quick');
+      await expect(
+        dock.getByText('Scene data changed while updating your selection.', {
+          exact: false,
+        }),
+      ).toBeVisible();
+      await expect(dock.locator('button.apply')).toBeDisabled();
+      await dock.getByRole('button', { name: recovery }).click();
+      await expect(fixture).toHaveAttribute('data-clicks', '[]');
+      await expect(
+        dock.getByRole('button', { name: 'Apply 2 changes' }),
+      ).toBeEnabled();
+    });
+  }
+}
+
+test('a missing unit under the same capture can recover without a status poll', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?promotion');
+  const dock = page.getByRole('region', { name: 'Live timing review' });
+  const fixture = page.locator('#test');
+  await fixture.evaluate((el) => {
+    el.dataset.rejectClicks = 'view';
+  });
+  await dock.locator('.change input').first().click();
+  await expect(
+    dock.getByRole('button', { name: 'Refresh scene review' }),
+  ).toBeVisible();
+  await dock.getByRole('button', { name: 'Retry preview' }).click();
+  await expect(fixture).toHaveAttribute('data-clicks', '[]');
+  await expect(dock.locator('.change input').first()).not.toBeChecked();
+});
+
+test('a publication during the final guard allows another Apply before the Full status poll', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?promotion');
+  const dock = page.getByRole('region', { name: 'Live timing review' });
+  await dock.locator('.change input').first().check();
+  const apply = dock.getByRole('button', {
+    name: 'Apply 1 change',
+    exact: true,
+  });
+  const fixture = page.locator('#test');
+  await fixture.evaluate((el) => {
+    el.dataset.finalRace = '1';
+  });
+  await apply.click();
+  await expect(
+    dock.getByText('Recheck against the latest publication.'),
+  ).toBeVisible();
+  await expect(apply).toBeEnabled();
+  await apply.click();
+  await expect(fixture).toHaveAttribute('data-requests', '2');
+  await expect(fixture).toHaveAttribute('data-accepts', '1');
+});
+
+test('Retry preserves the Quick subset when Apply reports an unavailable proposal', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?promotion');
+  const dock = page.getByRole('region', { name: 'Live timing review' });
+  await dock.locator('.change input').first().check();
+  const fixture = page.locator('#test');
+  await fixture.evaluate((el) => {
+    el.dataset.retired = '1';
+  });
+  const apply = dock.getByRole('button', {
+    name: 'Apply 1 change',
+    exact: true,
+  });
+  await apply.click();
+  await expect(dock.getByRole('alert')).toContainText('no longer available');
+  await expect(
+    dock.getByRole('button', { name: 'Refresh scene review' }),
+  ).toHaveCount(0);
+  await dock.getByRole('button', { name: 'Retry preview' }).click();
+  await expect(apply).toBeEnabled();
+  await expect(fixture).toHaveAttribute('data-clicks', '[0]');
+});

@@ -71,7 +71,7 @@ Current cue scope and the saved priority, start tolerance and shot-edge policy.
 A text correction that changes counted length can be validated together with
 its timing adjustment. The planner checks neighbours when validating the result.
 A spacing trade-off follows the selected priority. With no video, shot checks
-are unavailable. An incomplete attached-video scan blocks timing changes.
+are unavailable. With partial scene evidence, Fix N can still correct the selected cue and labels a proposed timing change as provisional.
 Ambiguous markup and spelling choices remain manual. Preparation considers up
 to 200 deterministic language replacements. [Timing policy](timing-repair-all.md)
 

@@ -30,8 +30,7 @@ The start tolerance defaults to zero and allows up to 1000 ms on either side.
 An inward start correction to the far edge of a shot window is the exception.
 Shot repair defaults to moving inward. Nearest allowed edge also considers the
 other direction. Endpoints on the outside edge of a window are permitted.
-Scanning is heuristic. With attached video, an incomplete or unavailable scan
-blocks every timing change. With no video, only Shot changes is disabled.
+Scanning is heuristic. With attached video and active scene buffers, an incomplete or unavailable scan makes timing changes provisional. Each proposed unit starts unchecked. Tick a unit to review and apply it with the known cuts, including any required changes in scope. A matching completed scan stays available throughout a rescan. With no video, only Shot changes is disabled.
 
 ## Choosing endpoints
 
@@ -85,10 +84,10 @@ refresh removes the anchor. Changing the document revision, media session,
 scope IDs, policy, families or review context starts a fresh selection. Closing
 the dock also ends the selection.
 Rust validates the subset and each claimed fix against the captured document, profile and scene data,
-then applies one undoable retime. Saving remains a separate action. Recovery and
+then applies one undoable retime. If the same video and stream have published new cuts before Apply, Rust checks the reviewed selection against the new evidence. A changed outcome requires a fresh review. Checkbox clicks belong to the scene evidence visible when they were made. If that evidence changes before Rust receives a click, Refresh scene review or Retry preview clears those clicks and loads the new defaults. Use **Refresh scene review** to see the new capture and its default selection. If a newer publication arrives during the final commit check, Apply rechecks the same subset on the next click. An unavailable proposal keeps its clicks for Retry. A progress update leaves the original checkboxes and proposal usable. Saving remains a separate action. Recovery and
 resync documents keep their Save As protection.
 
-The cue editor’s **Fix N** uses the same default timing selection for Current cue and all families, with the saved policy. It can combine the timing result with a separate safe text correction in one Undo step.
+The cue editor’s **Fix N** uses all families and the saved policy for the current cue. With incomplete scene data, the button labels a timing move as provisional. Clicking it accepts the proposed full repairs for that cue. A safe text correction can share the same Undo step.
 
 ## Differences from the previous tools
 

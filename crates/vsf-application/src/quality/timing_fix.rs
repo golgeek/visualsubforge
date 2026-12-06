@@ -10,7 +10,7 @@ mod search;
 use super::{
     Error, Evaluation, Report, Result, Rule, evaluate_with_scenes, metrics,
     profile::SpeedBasis,
-    scene::{SceneCoverage, Scenes, Windows},
+    scene::{Scenes, Windows},
     timing_selection::{self, Selection},
     timing_validation,
 };
@@ -247,6 +247,13 @@ impl Proposal {
         self.scope.contains(&id)
     }
     pub fn default_units(&self) -> Vec<u32> {
+        if self.before.scene_coverage.provisional() {
+            return Vec::new();
+        }
+        self.full_repairs()
+    }
+    /// Single-cue Fix is itself an explicit, labeled opt-in to these repairs.
+    pub(super) fn full_repairs(&self) -> Vec<u32> {
         self.units
             .iter()
             .filter(|u| !u.partial)
@@ -498,7 +505,12 @@ impl Proposal {
             } else {
                 format!("Cues {} depend on each other.", labels.join(" and "))
             };
-            plan.error = Some(format!("{message} Restore the default selection to apply."));
+            let guidance = if self.before.scene_coverage.provisional() {
+                "Change the checked units to apply."
+            } else {
+                "Restore the default selection to apply."
+            };
+            plan.error = Some(format!("{message} {guidance}"));
         }
         plan.after = Some(after);
         Ok(plan)
@@ -643,11 +655,6 @@ impl PlanningInputs<'_> {
         let blocked = |index: usize| {
             if !scope.contains(&document.cues()[index].id()) {
                 Some("Outside the selected scope.")
-            } else if matches!(
-                windows.coverage(),
-                SceneCoverage::Unavailable | SceneCoverage::Partial
-            ) {
-                Some("Finish the scene scan to fix this cue.")
             } else if ambiguous[groups[index]] {
                 Some("Equal starts or nested cues need manual timing.")
             } else if crate::subtitle_markup::retiming_is_ambiguous(

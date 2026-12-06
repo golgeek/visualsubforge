@@ -128,11 +128,12 @@ fn profile_history_document_and_scene_replacement_prevent_stale_acceptance() {
     let (_dir, docs, scenes) = fixture();
     let id = start(&docs, &scenes);
     ready(&docs, id);
-    let key = docs.timing_repair_context(id, Purpose::Fix).unwrap();
+    let (key, _) = docs.timing_repair_context(id, Purpose::Fix).unwrap();
     scenes.test_completed(7, vec![2.], true);
     assert!(
         scenes
-            .with_quality_current(key, || docs.timing_repair_accept(id, Purpose::Fix))
+            .with_quality_current(key, crate::timing_review::SCENE_CHANGED, || docs
+                .timing_repair_accept(id, Purpose::Fix))
             .is_err()
     );
     assert_eq!(value(&docs)["revision"], 0);
@@ -205,13 +206,13 @@ async fn timing_start_reports_worker_busy_until_the_cancelled_worker_finishes() 
             .timing_repairs
             .launch(
                 key,
-                scenes.capture_quality(7, true).unwrap().key,
+                scenes.capture_quality(7, true).unwrap(),
                 Operation::Fix(Input::preset(false, false, true)),
                 profile,
-                move |cancel| {
+                move |cancel, _| {
                     entered.send(cancel).unwrap();
                     wait.recv_timeout(Duration::from_secs(5)).unwrap();
-                    Err("Injected failure".into())
+                    Err(engine::Error::Invalid("Injected failure".into()))
                 },
             )
             .unwrap()
@@ -293,10 +294,10 @@ fn shutdown_joins_the_timing_worker_outside_the_lock() {
             .timing_repairs
             .launch(
                 key,
-                scenes.capture_quality(7, true).unwrap().key,
+                scenes.capture_quality(7, true).unwrap(),
                 Operation::Fix(Input::preset(false, false, true)),
                 profile,
-                move |cancel| {
+                move |cancel, _| {
                     entered.send(()).unwrap();
                     let end = Instant::now() + Duration::from_secs(5);
                     while !cancel.load(Ordering::Relaxed) && Instant::now() < end {
@@ -304,7 +305,7 @@ fn shutdown_joins_the_timing_worker_outside_the_lock() {
                     }
                     assert!(cancel.load(Ordering::Relaxed));
                     clone.0.lock().unwrap().snapshot(); // shutdown cannot hold the document mutex while joining
-                    Err("Shutdown".into())
+                    Err(engine::Error::Invalid("Shutdown".into()))
                 },
             )
             .unwrap();
@@ -334,10 +335,10 @@ fn worker_failure_is_visible_and_a_new_preview_can_recover() {
             .timing_repairs
             .launch(
                 key,
-                scenes.capture_quality(7, true).unwrap().key,
+                scenes.capture_quality(7, true).unwrap(),
                 Operation::Fix(Input::preset(false, false, true)),
                 profile,
-                |_| Err("Injected failure".into()),
+                |_, _| Err(engine::Error::Invalid("Injected failure".into())),
             )
             .unwrap()
     };
@@ -356,7 +357,7 @@ fn worker_failure_is_visible_and_a_new_preview_can_recover() {
     assert_eq!(ready(&docs, next).changed, 2);
 }
 
-fn ready_cue_fixes(docs: &Documents, id: u64) -> crate::cue_fixes::View {
+fn ready_cue_fixes(docs: &Documents, id: u64) -> crate::cue_fixes::CueFixesView {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         let view = docs.cue_fixes_view(id).unwrap();
@@ -788,4 +789,261 @@ async fn withdrawing_one_slot_wait_preserves_the_review_and_other_waiters() {
         .await
         .unwrap()
         .unwrap();
+}
+
+fn apply_capture(
+    docs: &Documents,
+    scenes: &Scenes,
+    id: u64,
+    purpose: Purpose,
+) -> std::result::Result<Snapshot, TimingApplyError> {
+    let current = scenes.capture_quality(7, true)?;
+    docs.revalidate_timing_scene(id, purpose, &current)?;
+    crate::timing_review::commit_review(docs, scenes, &current, id, purpose)
+}
+
+#[test]
+fn promotion_revalidates_exact_checked_units_and_the_document_commits_once() {
+    let (_dir, docs, _) = fixture();
+    let scenes = Scenes::default();
+    scenes.test_quick(7, vec![1., 4., 6.]);
+    let start = |toggled| {
+        docs.timing_fix_start(
+            1,
+            0,
+            scenes.capture_quality(7, true).unwrap(),
+            Input {
+                toggled_against: Some(scenes.capture_quality(7, true).unwrap().snapshot),
+                toggled,
+                ..Input::preset(false, false, true)
+            },
+        )
+        .unwrap()
+    };
+    let id = start(vec![]);
+    let empty = ready(&docs, id);
+    assert_eq!((empty.total, empty.changed), (2, 0));
+    assert!(matches!(
+        apply_capture(&docs, &scenes, id, Purpose::Fix),
+        Err(TimingApplyError::Other(_))
+    ));
+    let id = start(vec![0]);
+    let view = ready(&docs, id);
+    assert_eq!(view.changed, 1);
+    assert_eq!(view.rows[0].unit.cut_timecodes, ["00:00:01,000"]);
+    let (quick, _) = docs.timing_repair_context(id, Purpose::Fix).unwrap();
+    scenes.test_progress(7, 0.6);
+    assert_eq!(quick, scenes.capture_quality(7, true).unwrap().key);
+    assert_eq!(ready(&docs, id).scene_snapshot, view.scene_snapshot);
+    scenes.test_completed(7, vec![1., 4., 6., 80.], false);
+    let accepted = apply_capture(&docs, &scenes, id, Purpose::Fix).unwrap();
+    assert_eq!(
+        (
+            accepted.revision,
+            accepted.cues[0].start_ms,
+            accepted.cues[1].start_ms
+        ),
+        (1, 1130, 4050)
+    );
+    assert!(matches!(
+        apply_capture(&docs, &scenes, id, Purpose::Fix),
+        Err(TimingApplyError::Other(_))
+    ));
+    let undone = docs.apply(Action::Undo, 1, 1).unwrap();
+    assert!(!undone.can_undo);
+    assert_eq!(undone.cues[0].start_ms, 1000);
+}
+
+#[test]
+fn changed_scene_before_apply_requires_new_review_and_late_promotion_only_reports_a_finding() {
+    for purpose in [Purpose::Fix, Purpose::CueFixes] {
+        let (_dir, docs, _) = fixture();
+        let scenes = Scenes::default();
+        scenes.test_quick(7, vec![1.]);
+        let capture = scenes.capture_quality(7, true).unwrap();
+        let id = match purpose {
+            Purpose::Fix => {
+                let id = docs
+                    .timing_fix_start(
+                        1,
+                        0,
+                        capture,
+                        Input {
+                            toggled_against: Some(
+                                scenes.capture_quality(7, true).unwrap().snapshot,
+                            ),
+                            toggled: vec![0],
+                            ..Input::preset(false, false, true)
+                        },
+                    )
+                    .unwrap();
+                ready(&docs, id);
+                id
+            }
+            Purpose::CueFixes => {
+                let id = docs
+                    .cue_fixes_start(1, 0, capture, CueId(1), Origin::User)
+                    .unwrap();
+                assert!(ready_cue_fixes(&docs, id).provisional);
+                id
+            }
+            _ => unreachable!(),
+        };
+        // A second publication in the gap between revalidation and commit must
+        // fail the final scene-key guard even if the first check succeeded.
+        let quick = scenes.capture_quality(7, true).unwrap();
+        docs.revalidate_timing_scene(id, purpose, &quick).unwrap();
+        scenes.test_completed(7, vec![1., 1.2], false);
+        assert!(matches!(
+            crate::timing_review::commit_review(&docs, &scenes, &quick, id, purpose),
+            Err(TimingApplyError::PublicationRace(_))
+        ));
+        assert!(matches!(
+            apply_capture(&docs, &scenes, id, purpose),
+            Err(TimingApplyError::SceneChanged(_))
+        ));
+        assert_eq!(value(&docs)["revision"], 0);
+
+        // A stream switch during the same final guard needs a fresh review.
+        scenes
+            .bind_source(7, quick.snapshot.identity.as_ref().unwrap(), Some(1), false)
+            .unwrap();
+        assert!(matches!(
+            crate::timing_review::commit_review(&docs, &scenes, &quick, id, purpose),
+            Err(TimingApplyError::SceneChanged(_))
+        ));
+        assert!(matches!(
+            apply_capture(&docs, &scenes, id, purpose),
+            Err(TimingApplyError::SceneChanged(_))
+        ));
+
+        // Restoring the reviewed evidence allows the same checked outcome.
+        scenes.test_completed(7, vec![1.], false);
+        let edited = apply_capture(&docs, &scenes, id, purpose).unwrap();
+        assert_eq!(edited.cues[0].start_ms, 1130);
+        scenes.test_completed(7, vec![1., 1.2], false);
+        let current = scenes.capture_quality(7, true).unwrap();
+        let store = docs.0.lock().unwrap();
+        let document = store.loaded.as_ref().unwrap().editor.document();
+        let profile = store.quality.context().profile;
+        let report =
+            engine::evaluate_with_scenes(document, &profile, &current.data, |_, _| Ok(())).unwrap();
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|f| f.cue_index == 0 && f.rule == engine::Rule::SceneStart)
+        );
+        drop(store);
+        let after = docs.apply(Action::Status, 0, 0).unwrap();
+        assert_eq!((after.revision, after.cues[0].start_ms), (1, 1130));
+        assert!(!docs.apply(Action::Undo, 1, 1).unwrap().can_undo);
+    }
+}
+
+#[test]
+fn checkbox_admission_requires_the_exact_reviewed_snapshot() {
+    let (_dir, docs, scenes) = fixture();
+    scenes.test_quick(7, vec![1., 4., 6.]);
+    let capture = || scenes.capture_quality(7, true).unwrap();
+    let start = |toggled, toggled_against| {
+        docs.timing_fix_start(
+            1,
+            0,
+            capture(),
+            Input {
+                toggled,
+                toggled_against,
+                ..Input::preset(false, false, true)
+            },
+        )
+    };
+    let quick = capture().snapshot;
+    let id = start(vec![0], Some(quick.clone())).unwrap();
+    assert_eq!(ready(&docs, id).changed, 1);
+    scenes.test_completed(7, vec![1., 4., 6.], false);
+    for base in [Some(quick), None] {
+        assert_eq!(
+            start(vec![0], base).unwrap_err().kind,
+            TimingStartKind::SelectionEvidenceChanged
+        );
+        assert_eq!(ready(&docs, id).changed, 1);
+    }
+    ready(&docs, start(vec![0], Some(capture().snapshot)).unwrap());
+    ready(&docs, start(vec![], None).unwrap());
+}
+
+#[test]
+fn serialized_review_snapshot_round_trips_through_checkbox_admission() {
+    for attached in [true, false] {
+        let (_dir, docs) = if attached {
+            let (dir, docs, _) = fixture();
+            (dir, docs)
+        } else {
+            super::gap_tests::fixture()
+        };
+        let scenes = Scenes::default();
+        if attached {
+            scenes.test_quick(7, vec![1., 4., 6.]);
+        }
+        let capture = || {
+            scenes
+                .capture_quality(if attached { 7 } else { 0 }, attached)
+                .unwrap()
+        };
+        let input = Input::preset(!attached, false, attached);
+        let start = |input| docs.timing_fix_start(1, 0, capture(), input);
+        let first = ready(&docs, start(input.clone()).unwrap());
+        let view = serde_json::to_value(&first).unwrap();
+        let snapshot = &view["sceneSnapshot"];
+        assert_eq!(snapshot["identity"].is_object(), attached);
+        if !attached {
+            assert!(snapshot.get("identity").unwrap().is_null());
+        }
+        assert_eq!(
+            snapshot["coverage"],
+            if attached { "quick" } else { "noMedia" }
+        );
+        let mut request = serde_json::json!({
+            "families": input.families, "options": input.options, "scope": null,
+            "toggled": [first.rows[0].cue_index], "omitTrades": false, "toggledAgainst": snapshot
+        });
+        let admitted = ready(
+            &docs,
+            start(serde_json::from_value::<Input>(request.clone()).unwrap()).unwrap(),
+        );
+        assert_ne!(first.rows[0].selected, admitted.rows[0].selected);
+        request["toggledAgainst"]["revision"] = (snapshot["revision"].as_u64().unwrap() + 1).into();
+        assert_eq!(
+            start(serde_json::from_value::<Input>(request).unwrap())
+                .unwrap_err()
+                .kind,
+            TimingStartKind::SelectionEvidenceChanged
+        );
+    }
+}
+
+#[test]
+fn unknown_unit_is_a_typed_fix_view_failure() {
+    let (_dir, docs, scenes) = fixture();
+    let capture = scenes.capture_quality(7, true).unwrap();
+    let input = Input {
+        toggled: vec![999],
+        toggled_against: Some(capture.snapshot.clone()),
+        ..Input::preset(false, false, true)
+    };
+    let id = docs.timing_fix_start(1, 0, capture, input).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let view = docs.timing_fix_view(id, 0, 100).unwrap();
+        if view.phase == Phase::Failed {
+            assert_eq!(
+                view.failure,
+                Some(crate::timing_review::FixFailure::UnknownTimingUnit)
+            );
+            break;
+        }
+        assert!(view.phase == Phase::Preparing && Instant::now() < deadline);
+        std::thread::yield_now();
+    }
 }

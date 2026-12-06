@@ -1,5 +1,6 @@
 import { untrack } from 'svelte';
 import {
+  SceneReviewFailure,
   timingStartError,
   timingProposalWatch,
   timingSlotWait,
@@ -53,6 +54,9 @@ export class TimingRepairSession<V extends Review, S = string | null> {
   view = $state.raw<V | null>(null);
   preview = $state.raw<V | null>(null);
   error = $state('');
+  selectionEvidenceChanged = $state(false);
+  sceneApplyRejected = $state(false);
+  applyNotice = $state('');
   pending = $state(false);
   accepting = $state(false);
   applyingDraft = $state(false);
@@ -346,6 +350,7 @@ export class TimingRepairSession<V extends Review, S = string | null> {
   }
   retry() {
     if (!this.alive || this.accepting) return;
+    this.released = true; // Refresh retires Apply before asynchronous admission.
     this.error = '';
     this.liveDirty = true;
     this.attempts = 0;
@@ -431,6 +436,9 @@ export class TimingRepairSession<V extends Review, S = string | null> {
       selectedCueId: this.scope(),
     };
     this.withdrawWatch();
+    this.selectionEvidenceChanged = false;
+    this.sceneApplyRejected = false;
+    this.applyNotice = '';
     this.released = false;
     const epoch = ++this.epoch;
     this.pending = true;
@@ -463,6 +471,8 @@ export class TimingRepairSession<V extends Review, S = string | null> {
       if (this.active(epoch)) {
         if (this.id !== null) void this.api.cancel(this.id).catch(() => {});
         const refusal = timingStartError(e);
+        this.selectionEvidenceChanged =
+          refusal?.kind === 'selectionEvidenceChanged';
         this.admissionRetryable =
           refusal?.kind === 'workerBusy' || refusal?.kind === 'policyChanged';
         if (
@@ -589,12 +599,22 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     if (!this.canAccept || this.id === null || !this.capture) return false;
     ++this.epoch;
     this.accepting = true;
+    this.applyNotice = '';
     this.error = '';
     try {
       const accepted = await this.api.accept(this.id, this.capture.document);
       return this.alive && accepted;
     } catch (e) {
-      if (this.alive) this.error = String(e);
+      if (this.alive) {
+        const message = e instanceof Error ? e.message : String(e);
+        if (e instanceof SceneReviewFailure && e.kind === 'publicationRace') {
+          this.applyNotice = message;
+        } else {
+          this.error = message;
+          this.sceneApplyRejected =
+            e instanceof SceneReviewFailure && e.kind === 'sceneChanged';
+        }
+      }
       return false;
     } finally {
       if (this.alive) this.accepting = false;

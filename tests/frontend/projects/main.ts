@@ -11,7 +11,11 @@ import type {
   TranslationAction,
   TranslationReply,
 } from '../../../src/lib/client';
-import { legacyImportReview, recovery } from '../ipc-contract-samples';
+import {
+  legacyImportReview,
+  recovery,
+  sceneView,
+} from '../ipc-contract-samples';
 import { mount, unmount, tick } from 'svelte';
 import { isTauri } from '@tauri-apps/api/core';
 import App from '../../../src/App.svelte';
@@ -22,6 +26,7 @@ import {
   type MediaAction,
   type DocumentAction,
   type ProjectData,
+  type SceneView,
 } from '../../../src/lib/client';
 if (isTauri()) throw new Error('Browser fixture only');
 const host = document.querySelector('#test')!;
@@ -444,7 +449,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return 4;
         case 'scenes_view':
           return {
-            generation: args.generation,
+            ...sceneView,
+            generation: args.generation!,
+            snapshot: {
+              ...sceneView.snapshot,
+              session: media.session,
+              identity: project.mediaIdentity,
+              coverage: holdSceneCompletion ? 'pending' : 'complete',
+            },
+            partial: holdSceneCompletion,
+            phase: holdSceneCompletion ? 'candidates' : null,
+            progress: holdSceneCompletion ? 0 : 1,
             mode: holdSceneCompletion ? null : 'visual',
             scanning: holdSceneCompletion ? 'visual' : null,
             running: holdSceneCompletion,
@@ -454,7 +469,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             cuts: holdSceneCompletion ? [] : [1, 20],
             previous: holdSceneCompletion ? null : 1,
             next: holdSceneCompletion ? null : 20,
-          };
+          } satisfies SceneView;
         case 'scenes_start':
           return 99;
         case 'media_action': {
@@ -610,7 +625,7 @@ async function run() {
       await until(
         () =>
           host.querySelector('footer [role="status"]')?.textContent ===
-          '2 scene changes',
+          'Completed Standard scan · 2 scene changes',
       );
     }
     // Status notices can be replaced by background analysis. Attachment plus

@@ -15,6 +15,8 @@ const MAX_ENTRIES: usize = 12;
 const MAX_BYTES: u64 = 128 * 1024;
 const WRITER_WAIT: Duration = Duration::from_secs(2);
 
+pub(crate) const SCENE_CHANGED: &str = "Scene evidence changed. Capture recent work again.";
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
@@ -24,10 +26,12 @@ pub enum Kind {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Summary {
+pub struct RecentSummary {
     pub cues: u32,
     pub issues: u32,
     pub complete: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scene_snapshot: Option<crate::scenes::SceneSnapshot>,
     pub profile_name: String,
     pub profile_hash: String,
     pub source_sha256: String,
@@ -35,19 +39,19 @@ pub struct Summary {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Entry {
+pub struct RecentEntry {
     pub kind: Kind,
     pub path: String,
     pub media_path: Option<String>,
     pub subtitle_path: Option<String>,
     pub used_at_ms: SafeU64,
-    pub summary: Option<Summary>,
+    pub summary: Option<RecentSummary>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
     version: u32,
-    entries: Vec<Entry>,
+    entries: Vec<RecentEntry>,
 }
 pub(crate) struct ProjectCapture {
     pub path: PathBuf,
@@ -57,7 +61,7 @@ pub(crate) struct ProjectCapture {
 pub(crate) struct SubtitleCapture {
     pub path: PathBuf,
     pub bytes: Option<Vec<u8>>,
-    pub summary: Option<Summary>,
+    pub summary: Option<RecentSummary>,
 }
 #[derive(Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -77,7 +81,7 @@ pub(crate) fn now() -> Result<SafeU64> {
         .as_millis();
     SafeU64::try_from(u64::try_from(value).map_err(|e| e.to_string())?).map_err(str::to_owned)
 }
-fn validate(entries: &[Entry]) -> Result<()> {
+fn validate(entries: &[RecentEntry]) -> Result<()> {
     if entries.len() > MAX_ENTRIES {
         return Err("Recent-work list exceeds its limit".into());
     }
@@ -109,7 +113,7 @@ fn validate(entries: &[Entry]) -> Result<()> {
     }
     Ok(())
 }
-fn read(path: &Path) -> Result<Vec<Entry>> {
+fn read(path: &Path) -> Result<Vec<RecentEntry>> {
     let file = match fs::File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
@@ -130,7 +134,7 @@ fn read(path: &Path) -> Result<Vec<Entry>> {
     validate(&file.entries)?;
     Ok(file.entries)
 }
-fn update(path: &Path, change: impl FnOnce(&mut Vec<Entry>)) -> Result<Vec<Entry>> {
+fn update(path: &Path, change: impl FnOnce(&mut Vec<RecentEntry>)) -> Result<Vec<RecentEntry>> {
     fs::create_dir_all(path.parent().ok_or("Recent-work path has no parent")?)
         .map_err(|e| e.to_string())?;
     let path = vsf_application::document_save::resolve_path(path)?;
@@ -149,7 +153,11 @@ fn update(path: &Path, change: impl FnOnce(&mut Vec<Entry>)) -> Result<Vec<Entry
     crate::atomic_file::write_private(&path, &bytes)?;
     Ok(entries)
 }
-fn remember(path: &Path, mut entry: Entry) -> Result<Vec<Entry>> {
+fn remember(
+    path: &Path,
+    mut entry: RecentEntry,
+    loaded_scene: Option<&crate::scenes::SceneSnapshot>,
+) -> Result<Vec<RecentEntry>> {
     update(path, |entries| {
         // Reopening a video alone revisits its most recent subtitle pairing.
         // Preserve that historical pair rather than inventing another session.
@@ -161,14 +169,23 @@ fn remember(path: &Path, mut entry: Entry) -> Result<Vec<Entry>> {
             let used_at_ms = entry.used_at_ms;
             entry = pair.clone();
             entry.used_at_ms = used_at_ms;
+            entry.summary = None; // Check the saved pair against this open below.
         }
         if entry.summary.is_none()
             && let Some(old) = entries.iter().find(|old| {
                 old.kind == entry.kind
                     && old.path == entry.path
                     && old.subtitle_path == entry.subtitle_path
+                    && old.media_path == entry.media_path
             })
             && let (Some(summary), Some(source)) = (&old.summary, &entry.subtitle_path)
+            && loaded_scene.is_none_or(|current| {
+                current.identity.is_some()
+                    && summary.scene_snapshot.as_ref().is_some_and(|recorded| {
+                        current.identity == recorded.identity
+                            && current.video_stream == recorded.video_stream
+                    })
+            })
         {
             // Historical counts remain valid only for exactly these saved bytes.
             // Bound the read just like accepted subtitle input.
@@ -200,7 +217,7 @@ fn remember(path: &Path, mut entry: Entry) -> Result<Vec<Entry>> {
 }
 #[tauri::command]
 #[specta::specta]
-pub async fn recent_list(app: tauri::AppHandle) -> Result<Vec<Entry>> {
+pub async fn recent_list(app: tauri::AppHandle) -> Result<Vec<RecentEntry>> {
     tauri::async_runtime::spawn_blocking(move || read(&path(&app)?))
         .await
         .map_err(|e| e.to_string())?
@@ -211,7 +228,7 @@ pub async fn recent_forget(
     app: tauri::AppHandle,
     kind: Kind,
     entry_path: String,
-) -> Result<Vec<Entry>> {
+) -> Result<Vec<RecentEntry>> {
     tauri::async_runtime::spawn_blocking(move || {
         update(&path(&app)?, |entries| {
             entries.retain(|entry| entry.kind != kind || entry.path != entry_path)
@@ -222,25 +239,30 @@ pub async fn recent_forget(
 }
 #[tauri::command]
 #[specta::specta]
-pub async fn recent_capture(app: tauri::AppHandle, request: Request) -> Result<Vec<Entry>> {
+pub async fn recent_capture(app: tauri::AppHandle, request: Request) -> Result<Vec<RecentEntry>> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (media, mut subtitle, project) =
-            app.state::<crate::media::Media>()
-                .with_context(request.session.get(), |media| {
-                    let scenes = app.state::<crate::scenes::Scenes>();
-                    let capture = scenes.capture_quality(request.session.get(), media.is_some())?;
-                    scenes.with_quality_current(capture.key, || {
-                        let subtitle = app.state::<crate::document::Documents>().recent_subtitles(
-                            request.generation.get(),
-                            request.revision.get(),
-                            capture.key,
-                        )?;
-                        let project = app
-                            .state::<crate::project::Projects>()
-                            .recent_paths(request.project_token.map(SafeU64::get))?;
-                        Ok((media.map(Path::to_path_buf), subtitle, project))
-                    })
-                })?;
+        let (media, mut subtitle, project, loaded_scene) = app
+            .state::<crate::media::Media>()
+            .with_context(request.session.get(), |media| {
+                let scenes = app.state::<crate::scenes::Scenes>();
+                let capture = scenes.capture_quality(request.session.get(), media.is_some())?;
+                scenes.with_quality_current(capture.key, SCENE_CHANGED, || {
+                    let subtitle = app.state::<crate::document::Documents>().recent_subtitles(
+                        request.generation.get(),
+                        request.revision.get(),
+                        capture.key,
+                    )?;
+                    let project = app
+                        .state::<crate::project::Projects>()
+                        .recent_paths(request.project_token.map(SafeU64::get))?;
+                    Ok((
+                        media.map(Path::to_path_buf),
+                        subtitle,
+                        project,
+                        media.map(|_| capture.snapshot),
+                    ))
+                })
+            })?;
         let timestamp = now()?;
         if let Some(subtitle) = &mut subtitle
             && let (Some(summary), Some(bytes)) = (&mut subtitle.summary, &subtitle.bytes)
@@ -253,7 +275,7 @@ pub async fn recent_capture(app: tauri::AppHandle, request: Request) -> Result<V
                 .as_ref()
                 .filter(|value| Some(&value.path) == project.subtitle_path.as_ref())
                 .and_then(|value| value.summary.clone());
-            Some(Entry {
+            Some(RecentEntry {
                 kind: Kind::Project,
                 path: text(project.path),
                 media_path: project.media_path.map(text),
@@ -262,7 +284,7 @@ pub async fn recent_capture(app: tauri::AppHandle, request: Request) -> Result<V
                 summary,
             })
         } else if let Some(subtitle) = subtitle {
-            Some(Entry {
+            Some(RecentEntry {
                 kind: Kind::Subtitles,
                 path: text(subtitle.path.clone()),
                 media_path: media.map(text),
@@ -271,7 +293,7 @@ pub async fn recent_capture(app: tauri::AppHandle, request: Request) -> Result<V
                 summary: subtitle.summary,
             })
         } else {
-            media.map(|media| Entry {
+            media.map(|media| RecentEntry {
                 kind: Kind::Media,
                 path: text(media),
                 media_path: None,
@@ -281,7 +303,7 @@ pub async fn recent_capture(app: tauri::AppHandle, request: Request) -> Result<V
             })
         };
         match entry {
-            Some(entry) => remember(&path(&app)?, entry),
+            Some(entry) => remember(&path(&app)?, entry, loaded_scene.as_ref()),
             None => read(&path(&app)?),
         }
     })
@@ -292,8 +314,12 @@ pub async fn recent_capture(app: tauri::AppHandle, request: Request) -> Result<V
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn entry(dir: &Path, index: u32) -> Entry {
-        Entry {
+    // Most history tests have no loaded video.
+    fn remember(path: &Path, entry: RecentEntry) -> Result<Vec<RecentEntry>> {
+        super::remember(path, entry, None)
+    }
+    fn entry(dir: &Path, index: u32) -> RecentEntry {
+        RecentEntry {
             kind: Kind::Subtitles,
             path: dir
                 .join(format!("{index}.srt"))
@@ -317,10 +343,11 @@ mod tests {
         assert!(list[0].path.ends_with("14.srt"));
         let mut checked = entry(dir.path(), 8);
         fs::write(&checked.path, b"original subtitle bytes").unwrap();
-        checked.summary = Some(Summary {
+        checked.summary = Some(RecentSummary {
             cues: 3,
             issues: 2,
             complete: false,
+            scene_snapshot: None,
             profile_name: "Authoring".into(),
             profile_hash: "a".repeat(64),
             source_sha256: format!("{:x}", Sha256::digest(b"original subtitle bytes")),
@@ -344,10 +371,11 @@ mod tests {
         let mut checked = entry(dir.path(), 1);
         checked.subtitle_path = Some(checked.path.clone());
         fs::write(&checked.path, b"saved").unwrap();
-        checked.summary = Some(Summary {
+        checked.summary = Some(RecentSummary {
             cues: 2,
             issues: 1,
             complete: true,
+            scene_snapshot: None,
             profile_name: "Test".into(),
             profile_hash: "a".repeat(64),
             source_sha256: format!("{:x}", Sha256::digest(b"saved")),
@@ -360,10 +388,64 @@ mod tests {
             remember(&path, dirty.clone()).unwrap()[0].summary,
             checked.summary
         );
+        let mut relinked = dirty.clone();
+        relinked.media_path = Some(dir.path().join("other.mkv").to_string_lossy().into_owned());
+        assert!(remember(&path, relinked).unwrap()[0].summary.is_none());
+        remember(&path, checked.clone()).unwrap();
         fs::write(&checked.path, b"different").unwrap();
         assert!(remember(&path, dirty.clone()).unwrap()[0].summary.is_none());
         fs::remove_file(&checked.path).unwrap();
         assert!(remember(&path, dirty).unwrap()[0].summary.is_none());
+    }
+    #[test]
+    fn historical_scene_counts_follow_the_identified_video_and_stream_across_sessions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("recent.json");
+        let video = dir.path().join("video.mkv").to_string_lossy().into_owned();
+        let scenes = crate::scenes::Scenes::default();
+        scenes.test_quick(7, vec![]);
+        let snapshot = scenes.capture_quality(7, true).unwrap().snapshot;
+        let mut checked = entry(dir.path(), 1);
+        fs::write(&checked.path, b"saved").unwrap();
+        checked.subtitle_path = Some(checked.path.clone());
+        checked.media_path = Some(video.clone());
+        checked.summary = Some(RecentSummary {
+            cues: 2,
+            issues: 1,
+            complete: false,
+            scene_snapshot: Some(snapshot.clone()),
+            profile_name: "Example".into(),
+            profile_hash: "a".repeat(64),
+            source_sha256: format!("{:x}", Sha256::digest(b"saved")),
+            checked_at_ms: 1.try_into().unwrap(),
+        });
+        let mut reopened = entry(dir.path(), 2);
+        reopened.kind = Kind::Media;
+        reopened.path = video;
+        let mut current = snapshot.clone();
+        current.session += 1;
+        for change in ["same", "stream", "identity"] {
+            super::remember(&path, checked.clone(), Some(&snapshot)).unwrap();
+            current.video_stream = snapshot.video_stream;
+            if change == "stream" {
+                current.video_stream = Some(3);
+            }
+            if change == "identity" {
+                current.identity = Some(crate::project::identify(&path).unwrap());
+            }
+            let list = super::remember(&path, reopened.clone(), Some(&current)).unwrap();
+            assert_eq!(list[0].summary.is_some(), change == "same");
+        }
+        // An older history file can show its own counts. A newly opened video
+        // at the saved path needs recorded scene identity before reusing them.
+        checked.summary.as_mut().unwrap().scene_snapshot = None;
+        remember(&path, checked.clone()).unwrap();
+        assert_eq!(read(&path).unwrap(), vec![checked]);
+        assert!(
+            super::remember(&path, reopened, Some(&snapshot)).unwrap()[0]
+                .summary
+                .is_none()
+        );
     }
     #[test]
     fn opening_media_and_subtitles_coalesces_in_either_order() {
@@ -373,7 +455,7 @@ mod tests {
             let video = dir.path().join("demo.mp4").to_string_lossy().into_owned();
             let mut subtitles = entry(dir.path(), 1);
             subtitles.subtitle_path = Some(subtitles.path.clone());
-            let media = Entry {
+            let media = RecentEntry {
                 kind: Kind::Media,
                 path: video.clone(),
                 media_path: None,
@@ -393,7 +475,7 @@ mod tests {
             subtitles.media_path = Some(video);
             let list = remember(&path, subtitles.clone()).unwrap();
             assert_eq!(list, vec![subtitles.clone()]);
-            let reopened = Entry {
+            let reopened = RecentEntry {
                 used_at_ms: 9.try_into().unwrap(),
                 ..media
             };
