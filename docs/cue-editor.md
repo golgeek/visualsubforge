@@ -85,6 +85,13 @@ platform input require separate desktop validation; browser fixtures model IPC.
 Waveform cue edges within six pixels can start a timing drag even when the cue
 is not selected, after more than three pixels of pointer movement. Pending fields commit before the drag changes editor target. Escape and pointer capture loss cancel the preview. The accepted retime uses the document’s format grid and one Undo step. When a keyboard boundary edit moves outside the visible window, its handle stays at the edge until release.
 
+The waveform ruler shows the preview duration, reading speed, CPS, rating and
+adjacent gap or overlap while a cue edge moves. It measures the snapped time on
+the format grid, using the same reading policy as the checker. Changing the start
+can change which cue precedes it. The readout disappears when you release the
+edge or cancel. Turn off **Cue metrics** to hide it. Cue-list metrics and Issues
+still describe the accepted revision.
+
 Play and Loop start at the marked interval or at the edit cursor through EOF. Pause/Resume keeps the run. Stop ends it and preserves the edit cursor for replay. **Play Selection Start** and **Play Selection End** audition the first or last 500 ms, clipped to the selection. A replacement range retargets a selection-based run. An in-range position continues. Outside the replacement interval a one-shot stops and a loop jumps to its new start, preserving pause. Clearing a range leaves the existing run intact. Cursor-to-EOF playback ignores later selections.
 
 ## Cue list context menu

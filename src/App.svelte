@@ -110,6 +110,7 @@
   import { Tooltips, tooltipContext } from './lib/ui/tooltips.svelte';
   import TooltipLayer from './lib/ui/TooltipLayer.svelte';
   import {
+    readTimingMetric,
     type WorkspaceAction,
     type QualityRule,
     type ProjectReferenceIssue,
@@ -389,6 +390,11 @@
     new TimingGesture(subtitles, media, timeline, workspace, {
       cuts: () => scenes.sceneCuts,
       settings: () => preferences.timingSettings,
+      metrics: {
+        read: readTimingMetric,
+        enabled: () => preferences.showQualityMetrics,
+        context: () => preferences.qualityContext,
+      },
       operationContext: () => cueEditing.context,
       command: (action, plan) =>
         subtitles.command(action, plan ? { plan } : {}),

@@ -53,7 +53,10 @@ export function previewBoundary(
       preview.startMs + step,
       Math.min(rounded, Math.floor(maximumCueTimeMs / step) * step),
     );
-  return { ...edit, preview };
+  return preview.startMs === edit.preview.startMs &&
+    preview.endMs === edit.preview.endMs
+    ? edit
+    : { ...edit, preview };
 }
 
 export function timingAction(

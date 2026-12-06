@@ -23,7 +23,8 @@ See [cue editing](cue-editor.md).
 Manual list scrolling pauses following; row clicks retain it and Jump resumes.
 Waveform follow pages on viewport exit and waits during pointer gestures. A single waveform click places the edit cursor and preserves an active interval loop’s bounds. The pressed Loop button releases the loop. Double-clicking a waveform cue marks its interval, and double-clicking a row also frames it. List following preserves disjoint batches and focused drafts.
 During playback the waveform reuses its cue layer and redraws the playhead at
-most once per animation frame. The scene scan uses separate worker limits to
+most once per animation frame. Cue-edge drags and keyboard adjustments display
+preview duration, reading rates and spacing. The scene scan uses separate worker limits to
 publish provisional cuts and leave CPU time for playback during full decoding.
 Full combines whole-picture and local color-layout changes with the verified
 H.264 cuts. Previously saved visual scans stay usable until an explicit rescan.

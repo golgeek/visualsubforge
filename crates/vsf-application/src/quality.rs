@@ -7,6 +7,7 @@ pub mod profile;
 pub mod scene;
 pub mod statistics;
 pub mod timing_fix;
+pub mod timing_metrics;
 pub mod timing_selection;
 mod timing_validation;
 use crate::regular_file::{OpenError, open_regular_file};

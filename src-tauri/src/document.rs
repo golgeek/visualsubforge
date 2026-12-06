@@ -33,6 +33,7 @@ pub(crate) use texts::conversion_ipc_samples;
 pub(crate) use texts::font_ipc_samples;
 #[cfg(test)]
 pub(crate) use texts::style_ipc_samples;
+mod timing_metrics;
 mod timing_repairs;
 #[cfg(test)]
 pub(crate) use checks::ipc_sample as quality_ipc_sample;
@@ -108,6 +109,7 @@ struct Store {
     recovery_error: Option<String>,
     quality: quality::State,
     checks: checks::Checks,
+    timing_metrics: Option<timing_metrics::Prepared>,
     statistics: statistics::State,
     timing_repairs: timing_repairs::State,
     timing_options: Option<vsf_application::quality::timing_fix::Options>,

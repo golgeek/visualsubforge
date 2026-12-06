@@ -2,6 +2,7 @@
   import TimelineStrip from './TimelineStrip.svelte';
   import { gapMarks } from './timeline-marks';
   import type { IssueSeverity } from '../quality/cue-issues';
+  import { rate, rateReason, rating } from '../quality/quality-display';
   import TimingGhosts from '../timing/TimingGhosts.svelte';
   import type { TimingGhost } from '../timing/review-preview';
   import Tooltip from '../ui/Tooltip.svelte';
@@ -120,6 +121,12 @@
   const selected = $derived(subtitles.selected);
   const draftDirty = $derived(subtitles.dirty);
   const timingEdit = $derived(gestures.edit);
+  const liveMetrics = $derived(gestures.liveMetrics);
+  const liveGap = $derived(
+    liveMetrics?.boundary === 'start'
+      ? liveMetrics.value?.previousGapMs
+      : liveMetrics?.value?.nextGapMs,
+  );
   const heldTiming = $derived(gestures.held);
   const timingCue = $derived(gestures.edit?.preview ?? subtitles.cue);
   const start = $derived(timeline.start);
@@ -309,6 +316,31 @@
       }}
     />
     <TimingGhosts {ghosts} {start} {span} />
+    {#if liveMetrics}
+      <output
+        class="timing-metrics"
+        aria-label="Timing preview"
+        aria-live="off"
+      >
+        <span>{(liveMetrics.durationMs / 1000).toFixed(3)} s</span>
+        {#if liveMetrics.value}
+          <span title={rateReason(liveMetrics.value.rs)}
+            >RS {rate(liveMetrics.value.rs)}{liveMetrics.value.rating
+              ? ' · ' + rating(liveMetrics.value.rating)
+              : ''}</span
+          >
+          <span title={rateReason(liveMetrics.value.cps)}
+            >{rate(liveMetrics.value.cps)} CPS</span
+          >
+          {#if liveGap !== undefined && liveGap !== null}
+            <span
+              >{Math.abs(liveGap)} ms {liveGap < 0 ? 'overlap' : 'gap'}
+              {liveMetrics.boundary === 'start' ? 'before' : 'after'}</span
+            >
+          {/if}
+        {/if}
+      </output>
+    {/if}
     {#if timingCue && status.loaded}
       <CueTiming
         keyboardOnly
@@ -392,6 +424,26 @@
     pointer-events: none;
     color: var(--text-muted);
     text-align: center;
+  }
+
+  .timing-metrics {
+    position: absolute;
+    top: 1px;
+    right: 6px;
+    width: min(45ch, calc(100% - 12px));
+    box-sizing: border-box;
+    display: flex;
+    gap: 10px;
+    padding: 1px 6px;
+    overflow: hidden;
+    white-space: nowrap;
+    border-radius: var(--radius-sm);
+    background: var(--surface-panel);
+    color: var(--text);
+    font-size: 11px;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
   }
 
   .follow {

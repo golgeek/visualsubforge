@@ -1081,6 +1081,17 @@ theme and font changes invalidate their pixels. Unmount cancels the queued frame
 and releases the canvas backing stores.
 The existing gesture owner alone commits cue timing, with its stale-version guards.
 
+TimingGesture projects timing metrics for the current snapped endpoints. It
+calculates elapsed duration locally and allows one typed metrics read at a time,
+coalesced to animation frames. A replaced endpoint, selection, document, profile
+or media session retires the reply. Release and cancellation clear the readout.
+The document owner retains one prepared reading context per current cue and
+accepted revision/profile. A blocking task prepares the chronological index and
+format-aware counts from an immutable capture outside the document lock. Each
+preview looks up its new neighbors in that index and uses the checker's rates.
+The read supplies no findings, changes no accepted state and schedules no quality
+check.
+
 `SceneOverview` reads completed visual cuts through existing `scenes_view` calls.
 One read is in flight; truncated windows subdivide, bounded to 128 reads and
 100,000 retained cuts. Generation, media identity, epoch and disposal retire late

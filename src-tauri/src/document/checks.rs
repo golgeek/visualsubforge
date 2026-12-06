@@ -280,12 +280,20 @@ impl Store {
             self.translation.invalidate(key);
         }
         if let Ok(key) = self.quality_key() {
+            if self
+                .timing_metrics
+                .as_ref()
+                .is_some_and(|prepared| prepared.key != key)
+            {
+                self.timing_metrics = None;
+            }
             self.checks.synchronize(key);
             self.statistics.invalidate(key);
             self.timing_repairs.invalidate(key);
             self.texts.invalidate(key);
             self.plugins.invalidate(key);
         } else {
+            self.timing_metrics = None;
             self.checks.cancel_worker();
             self.checks.report = None;
         }

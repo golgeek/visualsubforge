@@ -16,6 +16,8 @@ import {
   type MediaAction,
   type QualityRequest,
   type QualityView,
+  type TimingMetric,
+  type readTimingMetric,
   type updateMenu,
 } from '../../../src/lib/client';
 import { emptyQuality, fixtureIssueIndex } from '../empty-quality';
@@ -146,6 +148,7 @@ let stage = 'start';
 const history: DocumentSnapshot[] = [];
 const commands: string[] = [];
 let editCount = 0;
+let metricCount = 0;
 let fixCount = 0;
 let rejectEdit = false;
 let fixId = 0;
@@ -288,6 +291,38 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return null;
         case 'quality_cancel':
           return null;
+        case 'timing_metric': {
+          const request = args.request as unknown as Parameters<
+            typeof readTimingMetric
+          >[0];
+          const { cueId, startMs, endMs } = request;
+          const index = snapshot.cues.findIndex((cue) => cue.id === cueId);
+          const cue = snapshot.cues[index]!;
+          const milliseconds = endMs - startMs;
+          const count = cue.text.length;
+          host.dataset.metricRequests = String(++metricCount);
+          host.dataset.lastMetric = JSON.stringify(request);
+          if (host.dataset.holdMetric)
+            await new Promise<void>((resolve) => {
+              host.addEventListener('release-timing-metric', () => resolve(), {
+                once: true,
+              });
+            });
+          return {
+            cps: { status: 'finite', value: (count * 1000) / milliseconds },
+            rs: {
+              status: 'finite',
+              value: (count * 1000) / (milliseconds - 500),
+            },
+            rating: 'too_slow',
+            previousGapMs:
+              index > 0 ? startMs - snapshot.cues[index - 1]!.endMs : null,
+            nextGapMs:
+              index + 1 < snapshot.cues.length
+                ? snapshot.cues[index + 1]!.startMs - endMs
+                : null,
+          } satisfies TimingMetric;
+        }
         case 'quality_read': {
           if (
             inspectorTrial &&
