@@ -220,6 +220,17 @@ export function workspaceClipboardEvent(
 export function workspaceKeydown(e: KeyboardEvent, owners: KeyOwners) {
   if (e.defaultPrevented) return;
   const { workspace, gestures, media, quality } = owners;
+  if (
+    e.key === 'Escape' &&
+    !e.isComposing &&
+    !owners.menu &&
+    workspace.canAct &&
+    gestures.fitPreview
+  ) {
+    e.preventDefault();
+    gestures.cancelFitEnd();
+    return;
+  }
   const route = routeWorkspaceKey(
     e,
     {

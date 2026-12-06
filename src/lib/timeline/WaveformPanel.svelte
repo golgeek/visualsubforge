@@ -175,20 +175,6 @@
   }
 </script>
 
-<svelte:window
-  onkeydown={(event) => {
-    if (
-      event.key === 'Escape' &&
-      !event.defaultPrevented &&
-      fitPreview &&
-      !busy
-    ) {
-      event.preventDefault();
-      gestures.cancelFitEnd();
-    }
-  }}
-/>
-
 <section class="wave panel" aria-label="Waveform">
   <div class="panelbar">
     <strong>Audio waveform</strong><span class="spacer"></span>

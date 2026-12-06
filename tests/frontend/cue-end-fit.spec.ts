@@ -57,7 +57,7 @@ test('incomplete scene evidence previews, cancels, rejects stale consent, and ap
   await expect(apply).toBeVisible();
   await expect(preview).toBeVisible();
   await expect(cue).toContainText('00:00:04,000');
-  await waveform.press('Escape');
+  await apply.press('Escape');
   await expect(preview).toHaveCount(0);
   await expect(host).toHaveAttribute('data-fit-calls', '1');
 
