@@ -1831,7 +1831,7 @@ export const statisticsView = {
       cueIndex: 2,
       expected: 'Endpoint outside (3870, 4130) ms; outer edges allowed',
       explanation:
-        'Start is strictly inside the buffer around cut 00:00:04,000. Crossing a cut alone is allowed.',
+        'Start is strictly inside the buffer around cut 00:00:04,000. Completed visual detection is heuristic; crossing a cut alone is allowed.',
       language: null,
       measured: 4000.0,
       relatedCueId: null,

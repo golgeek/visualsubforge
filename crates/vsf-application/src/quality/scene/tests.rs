@@ -288,6 +288,13 @@ fn known_cut_after_endpoint_produces_a_finding_under_partial_coverage() {
     assert_eq!(partial.scene_coverage, SceneCoverage::Partial);
     assert!(!partial.complete);
     assert_eq!(scene_rules(&partial), [(0, Rule::SceneStart)]);
+    let finding = partial
+        .findings
+        .iter()
+        .find(|f| f.rule == Rule::SceneStart)
+        .unwrap();
+    assert!(finding.explanation.contains("00:00:10,050"));
+    assert!(finding.explanation.contains("Only known provisional cuts"));
     let absent = report(&d, &p, &Scenes::Provisional(vec![]));
     assert!(!absent.complete);
     assert!(scene_rules(&absent).is_empty());

@@ -563,7 +563,8 @@
   let shiftPreview = $state.raw<TimingPreview | null>(null);
   let dockPreview = $state.raw<TimingPreview | null>(null);
   const timingContext = () => String(preferences.qualityContext);
-  const shiftContext = () => `${timingContext()}/${scenes.sceneState.qualityKey}`;
+  const shiftContext = () =>
+    `${timingContext()}/${scenes.sceneState.qualityKey}`;
   const timingPreview = $derived(
     workspaceModal.identity === 'shift'
       ? shiftPreview
@@ -576,7 +577,10 @@
       (timingPreview.retained
         ? timingPreview.document.generation === subtitles.snapshot.generation &&
           timingPreview.retained.session === media.status.session &&
-          timingPreview.retained.context === (workspaceModal.identity === 'shift' ? shiftContext() : timingContext())
+          timingPreview.retained.context ===
+            (workspaceModal.identity === 'shift'
+              ? shiftContext()
+              : timingContext())
         : timingPreview.document === subtitles.snapshot && !subtitles.dirty)
       ? timingPreview.ghosts
       : [],
