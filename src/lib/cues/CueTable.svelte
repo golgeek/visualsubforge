@@ -62,9 +62,24 @@
       ) => Promise<void>;
       selectCue: (id: number, mode?: SelectionMode) => Promise<boolean>;
       cueSelectionKey: (event: KeyboardEvent, id: number) => void;
-      focusText: () => Promise<void>;
+      activateCue: (id: number) => Promise<boolean>;
     };
   } = $props();
+  // Keep the actual focused button mounted if playback reveals a distant virtual row.
+  let focusedRow = $state<number | null>(null);
+  const focusedIndex = $derived(tableView.indexOf(focusedRow));
+  const retainedRow = $derived(
+    focusedIndex >= 0 &&
+      (focusedIndex < tableView.firstRow ||
+        focusedIndex >= tableView.firstRow + tableView.visibleRows.length)
+      ? tableView.rows[focusedIndex]
+      : null,
+  );
+  const renderedRows = $derived(
+    retainedRow
+      ? [...tableView.visibleRows, retainedRow]
+      : tableView.visibleRows,
+  );
   const changes = $derived(
     new Map(
       review.projection.flatMap((c) =>
@@ -296,6 +311,7 @@
   style:--columns-min={`${minimumWidth}px`}
   style:--row-height={`${tableView.rowHeight}px`}
 >
+  <span hidden id="editing-cue-description">Editing cue</span>
   <div class="list-controls">
     <button disabled={!workspace.canAct} onclick={actions.columns}
       >Columns ▾</button
@@ -430,7 +446,7 @@
         <div
           style:transform={`translateY(${tableView.firstRow * tableView.rowHeight}px)`}
         >
-          {#each tableView.visibleRows as row (row.cue.id)}
+          {#each renderedRows as row (row.cue.id)}
             {@const item = row.cue}
             {@const metric = quality.displayedMetrics.get(String(item.id))}
             {@const issue = quality.displayedIssues.get(String(item.id))}
@@ -440,17 +456,32 @@
             {@const removed = review.index.removals.get(item.id) ?? []}
             {@const part =
               change?.revised.findIndex((q) => q.cue_id === item.id) ?? 0}
-            <div class="row-wrap">
+            <div
+              class="row-wrap"
+              class:retained={row === retainedRow}
+              style:top={row === retainedRow
+                ? `${(focusedIndex - tableView.firstRow) * tableView.rowHeight}px`
+                : undefined}
+            >
               <button
                 class="cue-row"
                 class:resolved={tableView.resolvedCue === item.id}
                 data-kind={kind}
                 class:removed-before={removed.length > 0}
                 class:selected={subtitles.selectedIds.has(item.id)}
+                class:editing={subtitles.selected === item.id &&
+                  !subtitles.selectedIds.has(item.id)}
+                aria-describedby={subtitles.selected === item.id
+                  ? 'editing-cue-description'
+                  : undefined}
                 class:active={activeIds.includes(item.id)}
                 aria-current={activeIds.includes(item.id) ? 'time' : undefined}
                 aria-pressed={subtitles.selectedIds.has(item.id)}
                 data-cue-id={item.id}
+                onfocus={() => (focusedRow = item.id)}
+                onblur={() => {
+                  if (focusedRow === item.id) focusedRow = null;
+                }}
                 aria-disabled={workspace.busy}
                 oncontextmenu={(e) => {
                   e.preventDefault();
@@ -462,6 +493,8 @@
                   );
                 }}
                 onclick={(e) =>
+                  e.detail < 2 &&
+                  !(e.ctrlKey && navigator.platform.startsWith('Mac')) &&
                   void actions.selectCue(
                     item.id,
                     e.shiftKey
@@ -489,7 +522,10 @@
                     );
                   } else actions.cueSelectionKey(e, item.id);
                 }}
-                ondblclick={() => void actions.focusText()}
+                ondblclick={(e) => {
+                  if (!e.shiftKey && !e.ctrlKey && !e.metaKey)
+                    void actions.activateCue(item.id);
+                }}
               >
                 {#if doc.review?.path}<span
                     class="change-marker"
@@ -690,6 +726,10 @@
   }
   .row-wrap {
     position: relative;
+  }
+  .row-wrap.retained {
+    position: absolute;
+    width: 100%;
   }
   .checks {
     display: flex;
@@ -903,6 +943,10 @@
   .cue-row.selected {
     background: var(--selection);
     box-shadow: inset 3px 0 var(--accent);
+  }
+  .cue-row.editing {
+    outline: 2px dashed var(--accent);
+    outline-offset: -3px;
   }
   .cue-row.active {
     border-inline-end: 3px solid var(--accent);

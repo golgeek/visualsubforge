@@ -31,8 +31,18 @@
     watchCanvasPalette,
     type CanvasPalette,
   } from '../ui/canvas-palette';
-  import { cueAt, exactRange, edgeAt, waveformCursor } from './waveform-hit';
-  import { wheelViewport } from './waveform-navigation';
+  import {
+    cueAt,
+    edgeAt,
+    rangeBoundaryAt,
+    snapPointMs,
+    waveformCursor,
+  } from './waveform-hit';
+  import {
+    anchoredZoom,
+    wheelSteps,
+    wheelViewport,
+  } from './waveform-navigation';
   import { windowPlatform, type Cue, type WaveformView } from '../client';
   import { clamp, orderedRange, timeToX, pointerTime } from './timeline';
   let {
@@ -40,12 +50,15 @@
     start,
     span,
     position,
+    editCursor = null,
+    boundCueId = null,
     duration,
     cues,
     documentCues,
     range,
     enabled = true,
-    onseek,
+    keepRangeOnPoint = false,
+    onpoint,
     onclearrange,
     onrange,
     onwidth,
@@ -79,13 +92,16 @@
     start: number;
     span: number;
     position: number | null;
+    editCursor?: number | null;
+    boundCueId?: number | null;
     duration: number;
     cues: Cue[];
     documentCues?: Cue[];
     range: [number, number] | null;
     enabled?: boolean;
-    onseek: (time: number) => void;
-    onclearrange?: (seek?: number, clearLoop?: boolean) => void;
+    keepRangeOnPoint?: boolean;
+    onpoint: (time: number) => void;
+    onclearrange?: () => void;
     onselect?: (cueId: number) => void;
     onedge?:
       | {
@@ -122,7 +138,8 @@
     rangeIndex: () => SnapIndex | null;
     distancePx: number;
     anchorX: number;
-    cueId: number | null;
+    adjust: boolean;
+    shifted: boolean;
     edge: { cue: Cue; boundary: 'start' | 'end' } | null;
     anchor: number;
     left: number;
@@ -142,18 +159,21 @@
     span: number;
     ready: boolean;
     latest: PointerEvent;
+    released: boolean;
   } | null>(null);
+  let pan: { pointer: number; x: number; start: number; width: number } | null =
+    null;
+  let gain = $state(1);
   let hover = $state.raw<{ x: number; y: number } | null>(null);
   function locate(e: PointerEvent) {
     const rect = canvas.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
   const cursor = $derived(
-    waveformCursor(hover, { start, span, width }, cues, selected, range, {
+    waveformCursor(hover, { start, span, width }, cues, range, {
       enabled,
       drag: edge ? 'edge' : gesture?.preview ? 'range' : null,
       canResize: !!onedge,
-      canSelect: !!onselect,
     }),
   );
   function finishEdge(commit: boolean) {
@@ -162,6 +182,7 @@
     if (!previous) return;
     if (canvas.hasPointerCapture(previous.pointer))
       canvas.releasePointerCapture(previous.pointer);
+    ongesture?.(false);
     if (previous.ready) onedge?.finish(commit);
   }
   const displayedGaps = $derived(gaps ?? gapMarks(cues, timing.cueGapMs));
@@ -348,7 +369,11 @@
       context.fillText(`${t.toFixed(span < 5 ? 2 : 1)} s`, px + 3, 13);
     }
     const center = (plotHeight + 8) / 2;
-    const amplitude = Math.max(10, (plotHeight - 58) / 2);
+    const amplitude = Math.max(10, (plotHeight - 58) / 2) * gain;
+    context.save();
+    context.beginPath();
+    context.rect(0, 20, width, plotHeight - 20);
+    context.clip();
     context.strokeStyle = colors.wave;
     context.lineWidth = 1;
     context.beginPath();
@@ -364,6 +389,7 @@
         }
       }
     context.stroke();
+    context.restore();
   }
 
   function drawRange(context: CanvasRenderingContext2D) {
@@ -636,6 +662,17 @@
   function drawOverlay(context: CanvasRenderingContext2D) {
     const colors = palette;
     drawGuides(context, colors, guides, start, span, width, plotHeight);
+    if (editCursor !== null) {
+      context.save();
+      context.strokeStyle = colors.accent;
+      context.lineWidth = 2;
+      context.setLineDash([4, 3]);
+      context.beginPath();
+      context.moveTo(x(editCursor), 0);
+      context.lineTo(x(editCursor), height);
+      context.stroke();
+      context.restore();
+    }
     if (playhead === null) return;
     context.strokeStyle = colors.playhead;
     context.lineWidth = 2;
@@ -783,6 +820,7 @@
     scheduleDraw();
   });
   $effect(() => {
+    void gain;
     void view;
     cuesDirty = true;
     scheduleDraw();
@@ -815,6 +853,7 @@
     scheduleDraw();
   });
   $effect(() => {
+    void editCursor;
     void playhead;
     void guides;
     scheduleDraw();
@@ -829,6 +868,9 @@
     });
     observer.observe(canvas);
     canvas.addEventListener('wheel', navigate, { passive: false });
+    // WKWebView sends cumulative magnification, Chromium sends Ctrl+wheel.
+    for (const name of ['gesturestart', 'gesturechange', 'gestureend'])
+      canvas.addEventListener(name, magnify, { passive: false });
     const unwatch = watchCanvasPalette(document.documentElement, () => {
       palette = readPalette();
     });
@@ -837,6 +879,8 @@
       paintRows = null;
       unwatch();
       canvas.removeEventListener('wheel', navigate);
+      for (const name of ['gesturestart', 'gesturechange', 'gestureend'])
+        canvas.removeEventListener(name, magnify);
       observer.disconnect();
       cancel();
       for (const surface of [
@@ -853,23 +897,69 @@
     };
   });
   $effect(() => {
+    if (!enabled && !edge) {
+      cancel();
+      return;
+    }
     if (
       gesture &&
-      (!enabled ||
-        gesture.start !== start ||
+      (gesture.start !== start ||
         gesture.span !== span ||
         gesture.duration !== duration)
     )
       cancel();
   });
+  let pinch: { start: number; span: number; anchor: number } | null = null;
+  function magnify(event: Event) {
+    if (!enabled || !onnavigate || duration <= 0) return;
+    const { clientX, scale } = event as Event & {
+      clientX?: number;
+      scale?: number;
+    };
+    if (event.type === 'gesturestart') {
+      cancel();
+      const rect = canvas.getBoundingClientRect();
+      pinch = {
+        start,
+        span,
+        anchor:
+          clientX === undefined ? 0.5 : (clientX - rect.left) / rect.width,
+      };
+      ongesture?.(true);
+    }
+    if (!pinch) return;
+    event.preventDefault();
+    if (scale !== undefined && Number.isFinite(scale) && scale > 0)
+      onnavigate(
+        anchoredZoom(
+          pinch.start,
+          pinch.span,
+          duration,
+          pinch.anchor,
+          1 / scale,
+        ),
+      );
+    if (event.type === 'gestureend') cancel();
+  }
   function navigate(event: WheelEvent) {
+    if (pinch) {
+      event.preventDefault();
+      return;
+    }
     if (!enabled || !onnavigate) return;
     const rect = canvas.getBoundingClientRect();
+    if (event.shiftKey) {
+      event.preventDefault();
+      gain = clamp(gain * 1.25 ** -wheelSteps(event), 0.125, 8);
+      return;
+    }
     const next = wheelViewport(start, span, duration, rect.width, {
       deltaX: event.deltaX,
       deltaY: event.deltaY,
       deltaMode: event.deltaMode,
       shiftKey: event.shiftKey,
+      metaKey: event.metaKey,
+      ctrlKey: event.ctrlKey,
       offsetX: event.clientX - rect.left,
     });
     if (!next) return;
@@ -877,8 +967,27 @@
     cancel();
     onnavigate(next);
   }
+  let secondaryPointer: number | null = null;
+  function releaseSecondary() {
+    if (secondaryPointer !== null) {
+      secondaryPointer = null;
+      ongesture?.(false);
+    }
+  }
   function cancel() {
+    if (pinch) {
+      pinch = null;
+      ongesture?.(false);
+    }
+    releaseSecondary();
     finishEdge(false);
+    if (pan) {
+      const { pointer } = pan;
+      pan = null;
+      if (canvas.hasPointerCapture(pointer))
+        canvas.releasePointerCapture(pointer);
+      ongesture?.(false);
+    }
     const previous = gesture;
     gesture = null;
     if (previous) ongesture?.(false);
@@ -886,7 +995,7 @@
       canvas.releasePointerCapture(previous.pointer);
   }
   // null means no press; a guarded-out press yields undefined and has no menu.
-  let secondaryTarget: ReturnType<typeof seekAtPointer> | null = null;
+  let secondaryTarget: ReturnType<typeof captureMenuPoint> | null = null;
   function menuTarget(seconds: number | null, candidates: Cue[] | null) {
     return {
       cueId:
@@ -900,12 +1009,13 @@
         seconds <= range[1],
     };
   }
-  function seekAtPointer(e: MouseEvent) {
+  function captureMenuPoint(e: MouseEvent) {
     cancel();
     if (!enabled || duration <= 0) return;
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0) return;
-    canvas.focus({ preventScroll: true });
+    if (!document.activeElement?.closest('.editor'))
+      canvas.focus({ preventScroll: true });
     const seconds = pointerTime(e.clientX, {
       left: rect.left,
       width: rect.width,
@@ -917,7 +1027,7 @@
       seconds,
       e.clientY - rect.top >= 20 ? cues : null,
     );
-    onseek(seconds);
+    onpoint(Math.round(seconds * 1000) / 1000);
     return { ...target, clickedMs: Math.round(seconds * 1000) };
   }
   function begin(e: PointerEvent) {
@@ -928,10 +1038,22 @@
       (e.button === 0 && e.ctrlKey && windowPlatform() === 'macos')
     ) {
       e.preventDefault();
-      secondaryTarget = seekAtPointer(e);
+      secondaryTarget = captureMenuPoint(e);
+      if (secondaryTarget) {
+        secondaryPointer = e.pointerId;
+        ongesture?.(true);
+      }
       return;
     }
-    if (gesture || edge || !enabled || e.button !== 0 || duration <= 0) return;
+    if (
+      gesture ||
+      edge ||
+      pan ||
+      !enabled ||
+      (e.button !== 0 && e.button !== 1) ||
+      duration <= 0
+    )
+      return;
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0) return;
     e.preventDefault();
@@ -942,11 +1064,33 @@
       span,
       duration,
     };
-    canvas.focus({ preventScroll: true });
+    if (!document.activeElement?.closest('.editor'))
+      canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(e.pointerId);
-    const hit = onedge ? edgeAt(locate(e), mapping, cues) : null;
+    if (e.button === 1) {
+      pan = { pointer: e.pointerId, x: e.clientX, start, width: rect.width };
+      ongesture?.(true);
+      return;
+    }
+    const seconds = pointerTime(e.clientX, mapping);
+    const boundary = rangeBoundaryAt(
+      e.clientX - rect.left,
+      mapping,
+      range,
+      e.shiftKey,
+    );
+    const adjust = e.shiftKey || boundary !== null;
+    const boundCue =
+      boundCueId === null
+        ? null
+        : (documentCues ?? cues).find((cue) => cue.id === boundCueId);
+    let hit: { cue: Cue; boundary: 'start' | 'end' } | null = null;
+    if (onedge) {
+      if (!adjust) hit = edgeAt(locate(e), mapping, cues);
+      else if (boundCue && boundary) hit = { cue: boundCue, boundary };
+    }
     // An edge drag transfers to TimingGesture, which excludes the selected cue.
-    // Only a release without an intervening move can turn that hit into a range.
+    // Keep the gesture snapshot stable until its drag exceeds the click tolerance.
     const captureRange = buildSnapIndex.bind(
       null,
       cues,
@@ -955,19 +1099,22 @@
       null,
       timeStepMs,
     );
-    const index = hit ? null : captureRange();
+    let index: SnapIndex | null | undefined;
     gesture = {
       ...mapping,
       pointer: e.pointerId,
       cues,
-      rangeIndex: hit ? captureRange : () => index,
+      rangeIndex: () =>
+        index === undefined ? (index = captureRange()) : index,
       distancePx: timing.snapDistancePx,
-      anchor: pointerTime(e.clientX, mapping),
+      anchor: adjust
+        ? range
+          ? range[boundary === 'start' ? 1 : 0]
+          : (editCursor ?? seconds)
+        : seconds,
       anchorX: e.clientX,
-      cueId:
-        e.clientY - rect.top >= 20
-          ? (cueAt(cues, selected, pointerTime(e.clientX, mapping))?.id ?? null)
-          : null,
+      adjust,
+      shifted: e.shiftKey,
       edge: hit,
       preview: null,
       guides: [],
@@ -993,7 +1140,7 @@
       Math.round(raw[1] * 1000),
       tolerance,
       Math.floor(mapping.duration * 1000),
-      e.altKey,
+      e.altKey || (mapping.adjust && raw[0] === mapping.anchor),
     );
     const last = snapBoundary(
       index,
@@ -1002,20 +1149,27 @@
       first.milliseconds,
       tolerance,
       Math.floor(mapping.duration * 1000),
-      e.altKey,
+      e.altKey || (mapping.adjust && raw[1] === mapping.anchor),
     );
     mapping.guides = [
       snapGuide(first, cueNumbers),
       snapGuide(last, cueNumbers),
     ].filter((guide): guide is SnapGuide => guide !== null);
-    // Preserve the original fractional pointer mapping when no target is selected.
-    return [
-      first.target ? first.milliseconds / 1000 : raw[0],
-      last.target ? last.milliseconds / 1000 : raw[1],
-    ];
+    return [first.milliseconds / 1000, last.milliseconds / 1000];
   }
   function move(e: PointerEvent) {
     hover = locate(e);
+    if (pan?.pointer === e.pointerId) {
+      onnavigate?.({
+        start: clamp(
+          pan.start - ((e.clientX - pan.x) * span) / pan.width,
+          0,
+          Math.max(0, duration - span),
+        ),
+        span,
+      });
+      return;
+    }
     if (edge?.pointer === e.pointerId) {
       edge.latest = e;
       if (edge.ready) {
@@ -1040,67 +1194,111 @@
       return;
     }
     if (!gesture || gesture.pointer !== e.pointerId) return;
-    if (gesture.edge && onedge && Math.abs(e.clientX - gesture.anchorX) > 3) {
+    if (
+      gesture.edge &&
+      onedge &&
+      (gesture.shifted || Math.abs(e.clientX - gesture.anchorX) > 3)
+    ) {
       const captured = {
         pointer: gesture.pointer,
         cue: gesture.edge.cue,
         boundary: gesture.edge.boundary,
-        x: gesture.anchorX,
+        x: gesture.shifted
+          ? gesture.left +
+            timeToX(
+              gesture.edge.cue[
+                gesture.edge.boundary === 'start' ? 'startMs' : 'endMs'
+              ] / 1000,
+              gesture.start,
+              gesture.span,
+              gesture.width,
+            )
+          : gesture.anchorX,
         width: gesture.width,
         span: gesture.span,
         ready: false,
         latest: e,
+        released: false,
       };
       // Keep capture while transferring the pending click to the timing owner.
-      // Below the threshold, release retains ordinary cue selection and seeking.
+      // Below the threshold a release places the edit cursor.
       gesture = null;
-      ongesture?.(false);
       edge = captured;
       void onedge
         .begin(captured.cue.id, () => edge === captured)
         .then((ready) => {
           if (edge === captured) {
             captured.ready = ready;
-            if (ready) move(captured.latest);
-            else finishEdge(false);
+            if (ready) {
+              move(captured.latest);
+              if (captured.released) finishEdge(true);
+            } else finishEdge(false);
           } else if (ready) onedge?.finish(false);
         });
       return;
     }
     const preview =
-      Math.abs(e.clientX - gesture.anchorX) > 3
+      gesture.adjust || Math.abs(e.clientX - gesture.anchorX) > 3
         ? snappedRange(e, gesture)
         : null;
     gesture = { ...gesture, preview, guides: preview ? gesture.guides : [] };
   }
   function end(e: PointerEvent) {
+    if (pan?.pointer === e.pointerId) {
+      move(e);
+      cancel();
+      return;
+    }
+    if (gesture?.pointer === e.pointerId && gesture.edge) move(e);
     if (edge?.pointer === e.pointerId) {
       move(e);
-      finishEdge(true);
+      if (edge.ready) finishEdge(true);
+      else edge.released = true;
       return;
     }
     const previous = gesture;
     if (!previous || previous.pointer !== e.pointerId) return;
-    // Clear capture ownership before publishing so capture loss cannot cancel
-    // another gesture. Until release, the selected playback range is unchanged.
     cancel();
-    if (Math.abs(e.clientX - previous.anchorX) <= 3) {
-      const clickedCue = cues.find((cue) => cue.id === previous.cueId);
-      const alreadyRanged = exactRange(clickedCue, selected, range);
-      if (previous.cueId !== null && onselect && !alreadyRanged)
-        onselect(previous.cueId);
-      else {
-        const seconds = pointerTime(e.clientX, previous);
-        const releasedCue = cueAt(previous.cues, selected, seconds);
-        if (alreadyRanged && releasedCue?.id === previous.cueId && onclearrange)
-          onclearrange(seconds, true);
-        else if (range && onclearrange && !releasedCue) onclearrange(seconds);
-        else onseek(seconds);
-      }
-    } else onrange(snappedRange(e, previous));
+    if (previous.shifted || Math.abs(e.clientX - previous.anchorX) > 3) {
+      const next = snappedRange(e, previous);
+      if (Math.round((next[1] - next[0]) * 1000) >= 40) onrange(next);
+      else onclearrange?.();
+      return;
+    }
+    if (!keepRangeOnPoint) onclearrange?.();
+    const rawMs = Math.round(pointerTime(e.clientX, previous) * 1000);
+    const pointMs =
+      !timing.enabled || e.altKey
+        ? rawMs
+        : snapPointMs(
+            rawMs,
+            timing.snapCues ? previous.cues : [],
+            timing.snapScenes ? sceneCuts : [],
+            (previous.distancePx * previous.span * 1000) / previous.width,
+          );
+    onpoint(clamp(pointMs / 1000, 0, previous.duration));
+  }
+  function activate(e: MouseEvent) {
+    if (!enabled || e.button !== 0 || e.shiftKey || duration <= 0) return;
+    if (e.ctrlKey && windowPlatform() === 'macos') return;
+    const rect = canvas.getBoundingClientRect();
+    const point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    if (point.y < 20 || edgeAt(point, { start, span, width: rect.width }, cues))
+      return;
+    const seconds = pointerTime(e.clientX, {
+      left: rect.left,
+      width: rect.width,
+      start,
+      span,
+      duration,
+    });
+    const cue = cueAt(cues, selected, seconds);
+    if (cue) onselect?.(cue.id);
   }
   function contextMenu(e: MouseEvent) {
     e.preventDefault();
+    // Menu admission can occur before pointerup on a secondary click.
+    releaseSecondary();
     const press = secondaryTarget;
     secondaryTarget = null;
     if (press === undefined) return;
@@ -1117,20 +1315,30 @@
     if (!enabled || duration <= 0) return;
     cancel();
     const rect = canvas.getBoundingClientRect();
-    const target = menuTarget(playhead, documentCues ?? cues);
+    const target = menuTarget(editCursor, documentCues ?? cues);
     oncontext?.(rect.left, rect.top, target.cueId, target.inRange, null);
   }
   function cancelPointer(e: PointerEvent) {
-    secondaryTarget = null;
-    if (edge?.pointer === e.pointerId) finishEdge(false);
+    if (secondaryPointer === e.pointerId && e.type === 'pointercancel') {
+      releaseSecondary();
+      secondaryTarget = null;
+    }
+    if (edge?.pointer === e.pointerId && !edge.released) finishEdge(false);
+    if (pan?.pointer === e.pointerId) cancel();
     if (gesture?.pointer === e.pointerId) cancel();
   }
 </script>
 
 <svelte:window
-  onblur={cancel}
+  onpointerup={(e) => {
+    if (e.pointerId === secondaryPointer) releaseSecondary();
+  }}
+  onblur={() => {
+    secondaryTarget = null;
+    cancel();
+  }}
   onkeydown={(e) => {
-    if (e.key === 'Escape' && (gesture || edge)) {
+    if (e.key === 'Escape' && (gesture || edge || pan || pinch)) {
       e.preventDefault();
       cancel();
     }
@@ -1155,10 +1363,11 @@
       onclearrange();
     }
   }}
-  aria-label="Audio waveform: click a cue to select its range. Click inside that cue again to seek there and clear the range and any loop. Click empty space to clear the range and seek. Drag to select a range."
+  aria-label="Audio waveform: click to place the edit cursor, double-click a cue to edit, or drag to mark a range."
   aria-describedby={guides.length ? snapId : undefined}
-  title="Click a cue to select its range. Click inside that cue again to seek there and clear the range and any loop. Scroll horizontally to pan or vertically to zoom. Shift+wheel also pans."
+  title="Click to place the edit cursor. Double-click a cue to edit. Drag to mark a range, Shift to adjust its nearer edge. Scroll or middle-drag to pan, Ctrl/Cmd+wheel to zoom, Shift+wheel to scale amplitude."
   tabindex="0"
+  ondblclick={activate}
   oncontextmenu={contextMenu}
   onpointerdown={begin}
   style:cursor

@@ -338,17 +338,18 @@ export async function editingKey(action: EditingShortcut, owners: KeyOwners) {
     if (seconds === null) return;
     const replayStart = Math.max(0, seconds - 2);
     await workspace.task(async () => {
+      if (media.status.session !== status.session) return;
       if (
-        !(await media.command({
-          kind: 'clearPlaySelection',
-          seek: replayStart,
-        })) ||
-        workspace.disposed ||
-        media.status.session !== status.session
+        (await media.command({
+          kind: 'startRun',
+          start: replayStart,
+          end: null,
+          looping: false,
+          audition: 'whole',
+        })) &&
+        media.status.session === status.session
       )
-        return;
-      if (media.status.paused)
-        await media.command({ kind: 'pause', paused: false });
+        timeline.resumeFollowing();
     });
     return;
   }

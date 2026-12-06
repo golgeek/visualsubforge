@@ -180,6 +180,44 @@ fn edit(style: &str, start_ms: u64, text: &str) -> Action {
 }
 
 #[test]
+fn waveform_end_edit_preserves_ass_source_and_undo_restores_exact_times() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("waveform.ass");
+    fs::write(&path, ASS).unwrap();
+    let mut store = Store::default();
+    let opened = open(&mut store, &path);
+    assert_eq!(opened.format.as_ref().unwrap().time_step_ms, 10);
+    // A released waveform gesture sends Edit, including for styled cues.
+    let cue = &opened.cues[0];
+    let end_edit = |end_ms| Action::Edit {
+        cue_id: cue.id,
+        start_ms: cue.start_ms,
+        end_ms,
+        text: cue.text.clone(),
+    };
+    assert!(apply(&mut store, end_edit(cue.end_ms + 1)).is_err());
+    assert_eq!(store.snapshot().revision, opened.revision);
+    let edited = apply(&mut store, end_edit(cue.end_ms + 10)).unwrap();
+    assert_eq!(edited.revision, opened.revision + 1);
+    assert_eq!(
+        (edited.cues[0].start_ms, edited.cues[0].end_ms),
+        (1000, 3010)
+    );
+    assert_eq!(
+        bytes(&store),
+        ASS.replace("Dialogue: Title,0:00:03.00,", "Dialogue: Title,0:00:03.01,")
+    );
+
+    let restored = apply(&mut store, Action::Undo).unwrap();
+    assert_eq!(
+        (restored.cues[0].start_ms, restored.cues[0].end_ms),
+        (1000, 3000)
+    );
+    assert!(!restored.dirty && !restored.can_undo && restored.can_redo);
+    assert_eq!(bytes(&store), ASS);
+}
+
+#[test]
 fn ass_ssa_edit_style_save_reopen_and_history_preserve_opaque_content() {
     for (extension, source) in [("ass", ASS), ("ssa", SSA)] {
         let root = tempfile::tempdir().unwrap();

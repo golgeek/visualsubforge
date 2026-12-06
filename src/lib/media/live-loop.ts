@@ -1,5 +1,5 @@
-// Only the newest pending preview is useful. Serialize commands so an older
-// response cannot overwrite a later boundary or race a clear/open operation.
+// Serialize range edits for the active interval, coalescing pending updates.
+// An idle publication retires the interval even if a native reply is in flight.
 export class LiveLoop {
   private session: number | null = null;
   private pending: { session: number; range: [number, number] } | null = null;
@@ -15,6 +15,15 @@ export class LiveLoop {
   }
   activate(session: number) {
     this.session = session;
+  }
+  active(session: number) {
+    return this.session === session;
+  }
+  // Idle status immediately retires queued work. A command that also needs
+  // to wait for an outstanding native reply can use stop().
+  deactivate() {
+    this.session = null;
+    this.pending = null;
   }
   update(session: number, range: [number, number]) {
     if (session !== this.session) return;
@@ -42,8 +51,7 @@ export class LiveLoop {
     while (this.running) await this.running;
   }
   async stop() {
-    this.session = null;
-    this.pending = null;
+    this.deactivate();
     await this.flush();
   }
 }

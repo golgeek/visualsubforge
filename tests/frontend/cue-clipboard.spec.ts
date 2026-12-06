@@ -64,7 +64,7 @@ test('row and window keydown dispatch once, Edit roles respect focus, selection 
   }
   await expect(host).toHaveAttribute('data-clipboard-calls', '4');
 });
-test('list and discovery run copy and paste and list cursor paste captures the playhead', async ({
+test('list and discovery run copy and paste and list cursor paste captures the edit cursor', async ({
   page,
 }) => {
   await setup(page);
@@ -82,14 +82,14 @@ test('list and discovery run copy and paste and list cursor paste captures the p
     );
   }
   const last = JSON.parse((await host.getAttribute('data-transfer'))!);
-  expect(last.placement).toEqual({ kind: 'atCursor', cursorMs: 2000 });
+  expect(last.placement).toEqual({ kind: 'atCursor', cursorMs: 0 });
   for (const [i, id] of ['copyCues', 'pasteCues'].entries()) {
     await row(page, 1).focus();
     await discovery(page, id);
     await expect(host).toHaveAttribute('data-clipboard-calls', String(4 + i));
   }
 });
-test('keyboard waveform menu pastes at the settled playhead without seeking', async ({
+test('keyboard waveform menu pastes at the edit cursor without seeking', async ({
   page,
 }) => {
   await setup(page);
@@ -101,25 +101,25 @@ test('keyboard waveform menu pastes at the settled playhead without seeking', as
   await expect(host).toHaveAttribute('data-clipboard-calls', '1');
   expect(
     JSON.parse((await host.getAttribute('data-transfer'))!).placement,
-  ).toEqual({ kind: 'atCursor', cursorMs: 2000 });
+  ).toEqual({ kind: 'atCursor', cursorMs: 0 });
   expect(await host.getAttribute('data-seek-count')).toBeNull();
 });
 
-for (const [state, reason] of [
-  ['playing', 'Pause playback first'],
-  ['seeking', 'Wait for the playhead to settle'],
-] as const) {
-  test(`keyboard waveform cursor paste explains ${state}`, async ({ page }) => {
+for (const state of ['playing', 'pausedRun', 'seeking']) {
+  test(`keyboard cursor paste retains its edit anchor while ${state}`, async ({
+    page,
+  }) => {
     await setup(page, '&' + state);
     const canvas = page.getByLabel(/^Audio waveform:/);
     await canvas.focus();
     await canvas.dispatchEvent('contextmenu');
-    const item = page.getByRole('menuitem', { name: 'Paste Cues at Cursor' });
-    await expect(item).toBeDisabled();
-    await expect(item).toHaveAccessibleDescription(reason);
+    await page.getByRole('menuitem', { name: 'Paste Cues at Cursor' }).click();
+    const host = page.locator('#test');
+    await expect(host).toHaveAttribute('data-clipboard-calls', '1');
     expect(
-      await page.locator('#test').getAttribute('data-seek-count'),
-    ).toBeNull();
+      JSON.parse((await host.getAttribute('data-transfer'))!).placement,
+    ).toEqual({ kind: 'atCursor', cursorMs: 0 });
+    expect(await host.getAttribute('data-seek-count')).toBeNull();
   });
 }
 test('without media the row offers paste and the waveform ignores its keyboard menu', async ({
@@ -242,47 +242,67 @@ for (const change of [
   );
 }
 
-for (const action of ['pasteCuesAtCursor', 'setEnd', 'setStart'] as const) {
+test('Paste at Cursor waits for cue activation and keeps the edit cursor when the player settles elsewhere', async ({
+  page,
+}) => {
+  await setup(page, '&echo=9&systemMpv&seeking');
+  const host = page.locator('#test');
+  await host.evaluate((el) => (el.dataset.hold = 'previewPoint'));
+  await row(page, 1).dblclick();
+  await expect(host).toHaveAttribute('data-held-preview', '1');
+  await expect(host).toHaveAttribute('data-cursor-paste-enabled', 'false');
+  expect(await host.getAttribute('data-transfer')).toBeNull();
+
+  await host.dispatchEvent('release-previewPoint');
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await row(page, 1).focus();
+  await shortcut(page, 'k');
+  const palette = page.locator('dialog[open]');
+  // Acknowledged point placement has an edit cursor even while the native
+  // player is seeking. Only playhead commands need the new player sample.
+  await expect(palette.locator('[data-action="setStart"]')).toBeDisabled();
+  const paste = palette.locator('[data-action="pasteCuesAtCursor"]');
+  await expect(paste).toBeEnabled();
+  await host.evaluate((el) => (el.dataset.settled = '1.02'));
+  await expect(palette.locator('[data-action="setStart"]')).toBeEnabled();
+  await paste.click();
+  await expect(host).toHaveAttribute('data-transfer', /"cursorMs":1000/);
+  await expect(row(page, 4)).toBeVisible();
+  await expect(row(page, 5)).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(row(page, 4)).toHaveCount(0);
+  await expect(row(page, 5)).toHaveCount(0);
+});
+
+for (const action of ['setEnd', 'setStart'] as const) {
   test(
-    action + ' waits for a fresh paused position after a seek',
+    action + ' waits for a settled playhead after cue activation',
     async ({ page }) => {
-      // Both the old and the settled position are legal start times in the Set Start case.
-      await setup(page, '&echo=' + (action === 'setStart' ? '2' : '9'));
+      // The old and new clock values are both legal for the edit.
+      await setup(page, '&seeking&echo=' + (action === 'setStart' ? '2' : '9'));
       const host = page.locator('#test');
-      await row(page, 1).click();
+      await row(page, 1).dblclick();
       await expect(host).toHaveAttribute('data-last-seek', '1');
       await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+      await row(page, 1).focus();
       await shortcut(page, 'k');
       const item = page.locator('dialog[open] [data-action="' + action + '"]');
       await expect(item).toBeDisabled();
-      await page.keyboard.press('Escape');
-      expect(await host.getAttribute('data-transfer')).toBeNull();
       await expect(page.getByLabel('Cue end', { exact: true })).toHaveValue(
         '00:00:04,000',
       );
       await expect(page.getByLabel('Cue start', { exact: true })).toHaveValue(
         '00:00:01,000',
       );
-      const landed = action === 'pasteCuesAtCursor' ? '1' : '1.5';
-      await host.evaluate((el, time) => {
-        el.dataset.settled = time;
-      }, landed);
-      await expect(host).toHaveAttribute('data-observed', landed);
-      await discovery(page, action);
-      if (action === 'pasteCuesAtCursor') {
-        await expect(host).toHaveAttribute('data-transfer', /"cursorMs":1000/);
-        await expect(row(page, 4)).toBeVisible();
-        await expect(row(page, 5)).toBeVisible();
-        await page.getByRole('button', { name: 'Undo', exact: true }).click();
-        await expect(row(page, 4)).toHaveCount(0);
-        await expect(row(page, 5)).toHaveCount(0);
-      } else {
-        await expect(
-          page.getByLabel(action === 'setEnd' ? 'Cue end' : 'Cue start', {
-            exact: true,
-          }),
-        ).toHaveValue('00:00:01,500');
-      }
+      await host.evaluate((el) => (el.dataset.settled = '1.02'));
+      await expect(host).toHaveAttribute('data-observed', '1.02');
+      await expect(item).toBeEnabled();
+      await item.click();
+      await expect(
+        page.getByLabel(action === 'setEnd' ? 'Cue end' : 'Cue start', {
+          exact: true,
+        }),
+      ).toHaveValue('00:00:01,020');
     },
   );
 }
@@ -292,16 +312,17 @@ test('same-frame paused seek allows Set Start, Paste at Cursor and the relative 
 }) => {
   await setup(page, '&echo=0.98');
   const host = page.locator('#test');
-  await row(page, 1).click();
+  await row(page, 1).dblclick();
   await expect(host).toHaveAttribute('data-last-seek', '1');
   await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await row(page, 1).focus();
   await shortcut(page, 'k');
   const palette = page.locator('dialog[open]');
   await expect(palette.locator('[data-action="setStart"]')).toBeEnabled();
   const paste = palette.locator('[data-action="pasteCuesAtCursor"]');
   await expect(paste).toBeEnabled();
   await paste.click();
-  await expect(host).toHaveAttribute('data-transfer', /"cursorMs":980/);
+  await expect(host).toHaveAttribute('data-transfer', /"cursorMs":1000/);
   await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
   await page.getByLabel(/^Audio waveform:/).focus();
   await page.keyboard.press('Alt+ArrowRight');

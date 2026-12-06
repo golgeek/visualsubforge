@@ -1,12 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-for (const playing of [false, true]) {
-  test(`secondary press seeks and opens the cued menu while ${playing ? 'playing' : 'paused'}`, async ({
+for (const run of ['idle', 'playing', 'pausedRun']) {
+  test(`secondary press captures the cue and previews only when idle (${run})`, async ({
     page,
   }) => {
-    await page.goto(
-      '/tests/frontend/cue-editor/?groupMenu' + (playing ? '&playing' : ''),
-    );
+    await page.goto('/tests/frontend/cue-editor/?groupMenu&' + run);
     await expect(page.locator('#test')).toHaveAttribute(
       'data-midpoint-enabled',
       'true',
@@ -21,9 +19,9 @@ for (const playing of [false, true]) {
     await expect(
       page.getByRole('menuitem', { name: 'Edit cue text' }),
     ).toBeVisible();
-    expect(
-      Number(await page.locator('#test').getAttribute('data-last-seek')),
-    ).toBeCloseTo(2.3, 1);
+    const preview = await page.locator('#test').getAttribute('data-last-seek');
+    if (run === 'idle') expect(Number(preview)).toBeCloseTo(2.3, 1);
+    else expect(preview).toBeNull();
   });
 }
 
@@ -68,7 +66,7 @@ test('secondary press preserves a selected range and cancels an unfinished drag'
 });
 
 for (const stalePress of [false, true]) {
-  test(`keyboard waveform menu targets the playhead without seeking (stale press: ${stalePress})`, async ({
+  test(`keyboard waveform menu targets the edit cursor without seeking (stale press: ${stalePress})`, async ({
     page,
   }) => {
     await page.goto('/tests/frontend/cue-editor/?groupMenu');
@@ -77,6 +75,10 @@ for (const stalePress of [false, true]) {
     await page.getByRole('button', { name: 'Fit', exact: true }).click();
     const canvas = page.getByLabel(/^Audio waveform:/);
     const box = (await canvas.boundingBox())!;
+    await canvas.click({
+      position: { x: Math.round(box.width * 0.115), y: 34 },
+    });
+    await expect(host).toHaveAttribute('data-seek-count', '1');
     await canvas.focus();
     if (stalePress) {
       // A press in the ruler seeks into a cue but has no cue as its pointer target.
@@ -87,7 +89,7 @@ for (const stalePress of [false, true]) {
         clientX: box.x + box.width * 0.115,
         clientY: box.y + 5,
       });
-      await expect(host).toHaveAttribute('data-seek-count', '1');
+      await expect(host).toHaveAttribute('data-seek-count', '2');
     }
     await canvas.dispatchEvent('keydown', { key: 'F10', shiftKey: true });
     await canvas.dispatchEvent('contextmenu', { clientX: 0, clientY: 0 });
@@ -98,7 +100,7 @@ for (const stalePress of [false, true]) {
     expect(menu.x).toBeCloseTo(box.x, 0);
     expect(menu.y).toBeCloseTo(box.y, 0);
     expect(await host.getAttribute('data-seek-count')).toBe(
-      stalePress ? '1' : null,
+      stalePress ? '2' : '1',
     );
   });
 }
@@ -179,6 +181,11 @@ test('panning keeps the keyboard waveform menu on the paused cue', async ({
     );
     return actions;
   }
+  const bounds = (await canvas.boundingBox())!;
+  await canvas.click({
+    position: { x: Math.round(bounds.width * 0.115), y: 34 },
+  });
+  await expect(host).toHaveAttribute('data-seek-count', '1');
   const before = await editAtPlayhead();
   const zoom = page.getByRole('button', { name: 'Zoom in waveform' });
   await zoom.click();
@@ -186,5 +193,40 @@ test('panning keeps the keyboard waveform menu on the paused cue', async ({
   await minimap.press('End');
   await expect(minimap).toHaveAttribute('aria-valuenow', '15');
   expect(await editAtPlayhead()).toEqual(before);
+  expect(await host.getAttribute('data-seek-count')).toBe('1');
+});
+
+test('waveform double-click binds a cue without reframing or replacing a disjoint list selection', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?groupMenu&pausedRun');
+  const host = page.locator('#test');
+  await expect(host).toHaveAttribute('data-midpoint-enabled', 'true');
+  const row = (id: number) => page.locator(`[data-cue-id="${id}"]`);
+  await row(1).click();
+  await row(3).click({ modifiers: ['ControlOrMeta'] });
+  const canvas = page.getByLabel(/^Audio waveform:/);
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  const minimap = page.getByRole('slider', { name: 'Timeline minimap' });
+  const max = await minimap.getAttribute('aria-valuemax');
+  const box = (await canvas.boundingBox())!;
+  await canvas.dblclick({
+    position: { x: Math.round(box.width * 0.32), y: 34 },
+  });
+  await expect(page.locator('footer')).toContainText(
+    'Range 5.000–8.000 s · Cue-bound',
+  );
+  await expect(row(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(3)).toHaveAttribute('aria-pressed', 'true');
+  const editor = page.getByLabel('Subtitle text', { exact: true });
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue('Three issues');
+  await expect(minimap).toHaveAttribute('aria-valuemax', max!);
+  expect(await host.getAttribute('data-seek-count')).toBeNull();
+  await editor.fill('Pending text');
+  await canvas.click({ position: { x: Math.round(box.width * 0.89), y: 34 } });
+  await expect(page.locator('footer')).not.toContainText('Range ');
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue('Pending text');
   expect(await host.getAttribute('data-seek-count')).toBeNull();
 });

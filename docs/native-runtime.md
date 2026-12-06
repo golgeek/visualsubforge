@@ -35,6 +35,11 @@ CoreAudio cleanup prerequisites are already upstream; ancestry is checked.
 The render series also guards mpv's Swift `MetalLayer` reference with
 `HAVE_VULKAN`, matching its source-selection condition. This fixes compilation
 with the Mac preview's OpenGL-only libplacebo while retaining the Vulkan path.
+The [frame-preview patch](../tests/native/mpv-render/README.md) adds a paused
+seek to the frame containing a point and reports its video-output timestamp.
+System libmpv builds without the patch use regular exact seeks and report
+the displayed timestamp as unavailable. Pointer and edit-cursor times retain
+their millisecond precision on either runtime.
 GGML unload, subtitle-renderer reuse, legacy VLC and WASAPI instrumentation are
 separate experiments, not additions to the selected audio recipe.
 
@@ -270,7 +275,7 @@ that result excludes hardware coverage and counts render submissions rather
 than compositor swaps. Select the corrected private render library using
 [development runtime selection](#development-runtime-selection-notes), and use the desktop build command so frontend assets are embedded.
 
-Run from a graphical user session. `VSF_MEDIA_SMOKE` and `VSF_DIAGNOSTIC_EXIT=1` exercise the common playback sequence and ordered exit. `GDK_BACKEND=wayland` or `GDK_BACKEND=x11` selects the available GTK backend; XWayland evidence is not a native Xorg session test. Linux readiness requires both output configuration and a successful render submission. These submissions are not compositor swaps or proof of device presentation. The tested system libmpv does not provide the experimental queued audio-clock capability; its known legacy transport limitations remain visible. Packaging and interactive editing acceptance are separate gates.
+Run from a graphical user session. `VSF_MEDIA_SMOKE` and `VSF_DIAGNOSTIC_EXIT=1` exercise the common playback sequence and ordered exit. `GDK_BACKEND=wayland` or `GDK_BACKEND=x11` selects the available GTK backend; XWayland evidence is not a native Xorg session test. Linux readiness requires both output configuration and a successful render submission. These submissions are not compositor swaps or proof of device presentation. When the runtime lacks the containing-frame capability, diagnostics report an unavailable frame timestamp. Frame steps adopt the changed, settled player position. The tested system libmpv does not provide the experimental queued audio-clock capability; its known legacy transport limitations remain visible. Packaging and interactive editing acceptance are separate gates.
 
 For the Linux numeric-locale startup regression (requires a graphical session),
 run the separate-process example with the same native feature:

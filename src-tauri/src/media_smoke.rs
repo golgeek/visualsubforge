@@ -1,5 +1,5 @@
 //! Opt-in desktop checks. Needs a real window/GPU; never a headless CI claim.
-use crate::media::{Action, Media, OpenFailure, Status};
+use crate::media::{Action, Audition, Media, OpenFailure, RunState, Status};
 use std::time::{Duration, Instant};
 use tauri::Manager;
 
@@ -110,6 +110,109 @@ fn video_ready(status: &Status) -> bool {
                 && (!cfg!(target_os = "linux") || status.rendered_frames > 0)
         }
 }
+// This opt-in lane uses the same worker and VFR fixture as the ordinary GPU
+// smoke. Position and VO PTS are separate observations; neither measures sound.
+fn waveform_transport(media: &Media, session: u64) -> Result<(), String> {
+    let send = |action| media.request(action, session);
+    let patched = send(Action::Status)?.frame_preview_available;
+    let at_frame = |expected: f64| {
+        wait(media, |s| {
+            s.paused
+                && !s.seeking
+                && s.position_seconds
+                    .is_some_and(|t| (t - expected).abs() < 1e-6)
+                && (!patched
+                    || s.displayed_frame_seconds
+                        .is_some_and(|pts| (pts - expected).abs() < 1e-6))
+        })
+    };
+    if patched {
+        send(Action::PreviewPoint { seconds: 2.05 })?;
+        at_frame(2.0)?;
+        send(Action::PreviewPoint { seconds: 2.1 })?;
+        at_frame(2.1)?;
+        eprintln!("VSF WAVEFORM SMOKE: preview clock and VO PTS agree at 2.000 and 2.100");
+    }
+    send(Action::Seek { seconds: 2.0 })?;
+    at_frame(2.0)?;
+    send(Action::Step { backwards: false })?;
+    at_frame(2.1)?;
+    eprintln!(
+        "VSF WAVEFORM SMOKE: stepped from 2.000 to 2.100 (frame preview capability: {patched})"
+    );
+    send(Action::StartRun {
+        start: 0.5,
+        end: Some(1.5),
+        looping: true,
+        audition: Audition::Whole,
+    })?;
+    wait(media, |s| {
+        s.run_state == RunState::Running
+            && s.position_seconds.is_some_and(|t| (0.65..1.4).contains(&t))
+    })?;
+    send(Action::Pause { paused: true })?;
+    let paused = wait(media, |s| {
+        s.run_state == RunState::Paused
+            && !s.seeking
+            && (!patched || s.displayed_frame_seconds.is_some())
+    })?;
+    send(Action::PreviewPoint { seconds: 3.05 })?;
+    let retained = wait(media, |s| {
+        !s.seeking && (!patched || s.displayed_frame_seconds.is_some())
+    })?;
+    require(
+        retained.run_state == RunState::Paused
+            && retained.loop_active
+            && retained.displayed_frame_seconds == paused.displayed_frame_seconds
+            && retained.position_seconds == paused.position_seconds,
+        "A point moved a paused loop",
+    )?;
+    send(Action::RetargetRun { start: 2., end: 3. })?;
+    let retargeted = at_frame(2.)?;
+    require(
+        retargeted.run_state == RunState::Paused && retargeted.loop_active,
+        "Retarget resumed a paused loop",
+    )?;
+    send(Action::Pause { paused: false })?;
+    send(Action::PreviewPoint { seconds: 0.3 })?;
+    wait(media, |s| {
+        s.run_state == RunState::Running
+            && s.position_seconds.is_some_and(|t| (2.1..3.).contains(&t))
+    })?;
+    send(Action::StopRun)?;
+    send(Action::StartRun {
+        start: 1.,
+        end: Some(3.),
+        looping: false,
+        audition: Audition::End,
+    })?;
+    wait(media, |s| {
+        s.run_state == RunState::Running
+            && s.position_seconds.is_some_and(|t| (2.5..3.).contains(&t))
+    })?;
+    send(Action::RetargetRun {
+        start: 0.5,
+        end: 1.,
+    })?;
+    wait(media, |s| {
+        s.run_state == RunState::Idle && s.paused && !s.loop_active
+    })?;
+    send(Action::StartRun {
+        start: 0.5,
+        end: Some(1.5),
+        looping: false,
+        audition: Audition::Start,
+    })?;
+    wait(media, |s| {
+        s.run_state == RunState::Idle
+            && s.paused
+            && s.position_seconds.is_some_and(|t| (0.9..1.1).contains(&t))
+    })?;
+    eprintln!(
+        "VSF WAVEFORM SMOKE: PASS (frame step, loop pause/resume, retarget, stop and auditions)"
+    );
+    Ok(())
+}
 fn run(media: &Media, path: &str) -> Result<(), String> {
     #[cfg(all(target_os = "macos", feature = "macos-angle"))]
     if std::env::var_os("VSF_RENDER_FAILURE_SMOKE").is_some() {
@@ -167,6 +270,9 @@ fn run(media: &Media, path: &str) -> Result<(), String> {
         start.elapsed().as_secs_f64()
     );
     let session = first.session;
+    if std::env::var("VSF_WAVEFORM_SMOKE").as_deref() == Ok("1") {
+        waveform_transport(media, session)?;
+    }
     media.request(Action::Seek { seconds: 2.0 }, session)?;
     wait(media, |s| {
         s.position_seconds.is_some_and(|t| (t - 2.0).abs() < 0.025)

@@ -24,7 +24,7 @@ export class CueClipboard {
       DocumentSession,
       'snapshot' | 'selectedIds' | 'dirty' | 'pasteCues' | 'command'
     >,
-    private media: Pick<MediaSession, 'status' | 'settledPosition'>,
+    private media: Pick<MediaSession, 'status' | 'editCursorSeconds'>,
     private editing: Pick<CueEditing, 'composing' | 'flush'>,
     private navigation: Pick<
       CueNavigation,
@@ -37,7 +37,7 @@ export class CueClipboard {
       this.subtitles.snapshot,
       this.subtitles.selectedIds.size,
       this.media.status,
-      this.media.settledPosition,
+      this.media.editCursorSeconds,
       clickedMs,
     );
   }
@@ -58,6 +58,10 @@ export class CueClipboard {
     const generation = this.subtitles.snapshot.generation;
     const ids = [...this.subtitles.selectedIds];
     const initialSession = this.media.status.session;
+    const anchor =
+      action === 'pasteCuesAtCursor'
+        ? cursorAnchor(clickedMs, this.media.editCursorSeconds)
+        : null;
     try {
       await this.workspace.task(async () => {
         try {
@@ -92,11 +96,8 @@ export class CueClipboard {
         const unavailable = this.reason(action, clickedMs);
         if (unavailable) throw new Error(unavailable);
         const placement =
-          action === 'pasteCuesAtCursor'
-            ? {
-                kind: 'atCursor' as const,
-                cursorMs: cursorAnchor(clickedMs, this.media.settledPosition),
-              }
+          anchor !== null
+            ? { kind: 'atCursor' as const, cursorMs: anchor }
             : { kind: 'original' as const };
         try {
           const reply =

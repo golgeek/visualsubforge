@@ -1,3 +1,4 @@
+import { modelPlayback } from '../model-playback';
 import { DraftSafetyModel } from './draft-safety-model';
 import { qualitySettingsData } from '../quality-settings-data';
 import { mount, tick, unmount } from 'svelte';
@@ -206,7 +207,11 @@ function loaded(path: string) {
   };
 }
 const safety = new URLSearchParams(location.search).has('draftSafety')
-  ? new DraftSafetyModel(host, () => doc)
+  ? new DraftSafetyModel(
+      host,
+      () => doc,
+      () => media,
+    )
   : null;
 let menuListener = 0;
 const callbacks = new Map<number, (value: unknown) => void>();
@@ -287,6 +292,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   : '/media.mp4';
         case 'media_action': {
           const a = args.action as MediaAction;
+          modelPlayback(media, a);
           if (safety && a.kind === 'seek')
             media = { ...media, positionSeconds: a.seconds };
           if (a.kind === 'open')

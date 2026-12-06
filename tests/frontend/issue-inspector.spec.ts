@@ -42,6 +42,61 @@ test('Issues inspects cut evidence, applies a prepared cue fix, follows the next
   await expect(panel.getByRole('status')).toHaveText('3 findings');
 });
 
+test('inspecting a finding reveals its cue and preserves a paused range loop and edit cursor', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.goto('/tests/frontend/cue-editor/?inspector&assAudition');
+  const host = page.locator('#test');
+  const panel = page.getByLabel('Subtitle issues', { exact: true });
+  const finding = panel.getByRole('button', {
+    name: 'Cue 9 · Start near shot change',
+  });
+  await expect(finding).toBeVisible();
+  await page.locator('[data-cue-id="2"]').dblclick();
+  const range = 'Range 15.000–16.600 s · Cue-bound';
+  await expect(page.locator('footer')).toContainText(range);
+  await page.getByRole('button', { name: 'Loop range' }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(host).toHaveAttribute('data-run', 'paused');
+
+  const diagnostics = page.getByLabel('Playback diagnostics');
+  const openDiagnostics = () =>
+    host.evaluate((el) =>
+      el.dispatchEvent(
+        new CustomEvent('fixture-native-action', { detail: 'diagnostics' }),
+      ),
+    );
+  await openDiagnostics();
+  const cursor = 'Edit cursor 15.000 s · Transport paused';
+  await expect(diagnostics).toContainText(cursor);
+  await diagnostics.getByRole('button', { name: 'Close diagnostics' }).click();
+
+  const row = page.locator('[data-cue-id="9"]');
+  await page.locator('.cue-list').evaluate((list) => {
+    list.style.maxHeight = '80px';
+    list.scrollTop = 0;
+  });
+  await expect(row).not.toBeInViewport();
+  const seeks = await host.getAttribute('data-seek-count');
+  expect(seeks).toBeTruthy();
+  const retargets = await host.getAttribute('data-retargets');
+  await finding.click();
+  await expect(page.getByLabel('Subtitle text', { exact: true })).toHaveValue(
+    'Cue 9',
+  );
+  await expect(row).toBeInViewport();
+  await expect(finding).toBeFocused();
+  await expect(page.locator('footer')).toContainText(range);
+  await expect(
+    page.getByRole('button', { name: 'Clear loop' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await openDiagnostics();
+  await expect(diagnostics).toContainText(cursor);
+  expect(await host.getAttribute('data-seek-count')).toBe(seeks);
+  expect(await host.getAttribute('data-retargets')).toBe(retargets);
+});
+
 test('editor Fix N keeps the current cue and text focus after the Issues recheck', async ({
   page,
 }) => {
@@ -167,9 +222,12 @@ test('playback cue following takes precedence over a delayed repair recheck', as
   await panel
     .getByRole('button', { name: 'Cue 9 · Start near shot change' })
     .click();
-  // Inspection suspends automatic follow. Resume in the gap before cue 2.
-  await page.getByRole('button', { name: 'Jump to playhead' }).click();
+  // Resume follow inside the repairable cue, then move playback during the recheck.
   const host = page.locator('#test');
+  await host.evaluate((el) => (el.dataset.settled = '138.5'));
+  await expect(host).toHaveAttribute('data-observed', '138.5');
+  await page.getByRole('button', { name: 'Jump to playhead' }).click();
+  await expect(page.getByLabel('Subtitle text')).toHaveValue('Cue 9');
   await host.evaluate((el) => {
     el.dataset.holdRecheck = 'true';
   });

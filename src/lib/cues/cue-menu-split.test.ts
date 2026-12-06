@@ -5,7 +5,7 @@ import type { OperationContext } from './cue-operations.ts';
 
 const menu = {
   cueId: 2,
-  clickedMs: 2006,
+  cursorMs: 2006,
   tableIds: null,
   midpointReason: null,
 };
@@ -23,7 +23,7 @@ const context: OperationContext = {
 };
 
 test('only a waveform cue gets Split at Cursor, using its captured point during playback', () => {
-  assert.deepEqual(cursorSplitItem(menu, context, false), {
+  assert.deepEqual(cursorSplitItem(menu, context), {
     id: 'splitAtCursor',
     label: 'Split at Cursor',
     reason: null,
@@ -32,40 +32,31 @@ test('only a waveform cue gets Split at Cursor, using its captured point during 
       selection: 'created',
     },
   });
-  assert.equal(cursorSplitItem({ ...menu, cueId: null }, context, true), null);
+  assert.equal(cursorSplitItem({ ...menu, cueId: null }, context), null);
   for (const tableIds of [[2], [1, 2]])
-    assert.equal(cursorSplitItem({ ...menu, tableIds }, context, true), null);
+    assert.equal(cursorSplitItem({ ...menu, tableIds }, context), null);
 });
 
 test('boundary, outside and format refusals disable the cursor split with their reason', () => {
-  for (const clickedMs of [900, 1000, 1004, 2996, 3000, 3100]) {
-    const item = cursorSplitItem({ ...menu, clickedMs }, context, true);
+  for (const cursorMs of [900, 1000, 1004, 2996, 3000, 3100]) {
+    const item = cursorSplitItem({ ...menu, cursorMs }, context);
     assert.equal(item?.plan, null);
     assert.match(item.reason, /strictly inside/);
   }
   const refusal = 'Named WebVTT cues cannot be split';
-  const item = cursorSplitItem(
-    { ...menu, midpointReason: refusal },
-    context,
-    true,
-  );
+  const item = cursorSplitItem({ ...menu, midpointReason: refusal }, context);
   assert.equal(item?.plan, null);
   assert.equal(item.reason, refusal);
 });
 
-test('keyboard cursor split requires a paused, settled playhead and rounds only once', () => {
-  const keyboard = { ...menu, clickedMs: null };
-  const settled = { ...context, positionSeconds: 2.0049 };
-  assert.deepEqual(cursorSplitItem(keyboard, settled, true)?.plan, {
+test('keyboard split uses the captured edit cursor even when the playhead moved', () => {
+  const moving = { ...context, positionSeconds: 2.75 };
+  assert.deepEqual(cursorSplitItem({ ...menu, cursorMs: 2004 }, moving)?.plan, {
     action: { kind: 'split', cueId: 2, atMs: 2000 },
     selection: 'created',
   });
   assert.match(
-    cursorSplitItem(keyboard, context, true)?.reason ?? '',
-    /settled/,
-  );
-  assert.match(
-    cursorSplitItem(keyboard, settled, false)?.reason ?? '',
-    /Pause/,
+    cursorSplitItem({ ...menu, cursorMs: null }, moving)?.reason ?? '',
+    /edit cursor/,
   );
 });

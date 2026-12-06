@@ -115,6 +115,12 @@ export class WorkspaceCommands {
       nextProblem: !!quality.view?.nextCue,
       operations: {
         ...(status.loaded &&
+          status.runState === 'idle' && {
+            stopPlayback: 'Playback is stopped',
+          }),
+        ...(status.loaded &&
+          !status.loopActive && { clearLoop: 'No active loop' }),
+        ...(status.loaded &&
           media.settledPosition === null && {
             setStart: 'Wait for the playhead to settle',
             setEnd: 'Wait for the playhead to settle',

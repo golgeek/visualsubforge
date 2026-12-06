@@ -106,7 +106,7 @@ for the selected cue</textarea
         range={[7, 8.5]}
         selected={1}
         sceneCuts={[6.9]}
-        onseek={noop}
+        onpoint={noop}
         onrange={noop}
         onwidth={noop}
       />

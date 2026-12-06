@@ -38,38 +38,65 @@
   import { formatTime } from '../timeline/timeline';
   import { measurePaneControl } from '../layout/measure-pane-control';
   const status = $derived(media.status);
-  const showPlay = $derived(!status.loaded || status.paused);
-  const loopAction = $derived(status.loopActive ? 'clearLoop' : 'playRange');
 </script>
 
 <div
   class="transport"
   use:measurePaneControl={(height) => (layout.transportHeight = height)}
 >
-  <button
-    class="transport-icon"
-    aria-label={showPlay ? 'Play' : 'Pause'}
-    title={showPlay ? 'Play' : 'Pause'}
-    disabled={!status.loaded || workspace.busy}
-    onclick={() => void workspace.run('play')}
-  >
-    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
-      <path
-        fill="currentColor"
-        d={showPlay ? 'M4 2l9 6-9 6z' : 'M3 2h4v12H3z M9 2h4v12H9z'}
-      />
-    </svg>
-  </button>
-  <Tooltip action={loopAction}>
-    <button
+  <Tooltip action="restartPlayback"
+    ><button
       class="transport-icon"
-      aria-label="Loop range"
+      aria-label="Play"
+      aria-describedby="workspace-tooltip"
+      disabled={!status.loaded || workspace.busy}
+      onclick={() => void workspace.run('restartPlayback')}
+    >
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"
+        ><path fill="currentColor" d="M4 2l9 6-9 6z" /></svg
+      >
+    </button></Tooltip
+  >
+  <Tooltip action="play"
+    ><button
+      class="transport-icon"
+      aria-label={status.runState === 'paused' ? 'Resume' : 'Pause'}
+      aria-describedby="workspace-tooltip"
+      disabled={!status.loaded || workspace.busy}
+      onclick={() => void workspace.run('play')}
+    >
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"
+        ><path
+          fill="currentColor"
+          d={status.runState === 'paused'
+            ? 'M3 2h2v12H3z M6 2l8 6-8 6z'
+            : 'M3 2h4v12H3z M9 2h4v12H9z'}
+        /></svg
+      >
+    </button></Tooltip
+  >
+  <Tooltip action="stopPlayback"
+    ><button
+      class="transport-icon"
+      aria-label="Stop"
+      aria-describedby="workspace-tooltip"
+      disabled={!status.loaded || workspace.busy || status.runState === 'idle'}
+      onclick={() => void workspace.run('stopPlayback')}
+    >
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"
+        ><path fill="currentColor" d="M3 3h10v10H3z" /></svg
+      >
+    </button></Tooltip
+  >
+  <Tooltip action={status.loopActive ? 'clearLoop' : 'playRange'}
+    ><button
+      class="transport-icon"
+      aria-label={status.loopActive ? 'Clear loop' : 'Loop range'}
       aria-pressed={status.loopActive}
       aria-describedby="workspace-tooltip"
-      disabled={!status.loaded ||
-        workspace.busy ||
-        (!status.loopActive && !timeline.hasRange)}
-      onclick={() => void workspace.run(loopAction)}
+      disabled={!status.loaded || workspace.busy}
+      onclick={() =>
+        void workspace.run(status.loopActive ? 'clearLoop' : 'playRange')}
     >
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
         <path
@@ -79,8 +106,8 @@
           stroke-width="1.5"
         />
       </svg>
-    </button>
-  </Tooltip>
+    </button></Tooltip
+  >
   <output
     >{status.positionSeconds === null
       ? '—'

@@ -1,5 +1,6 @@
 // Stable IDs, file-order ranges, and one primary cue for the editor draft.
-export type SelectionMode = 'replace' | 'toggle' | 'range' | 'addRange';
+export type SelectionMode =
+  'replace' | 'toggle' | 'range' | 'addRange' | 'focus';
 export interface CueSelection {
   ids: ReadonlySet<number>;
   primary: number | null;
@@ -11,6 +12,11 @@ export function selectCues(
   id: number | null,
   mode: SelectionMode,
 ): CueSelection {
+  // Playback and activation can focus an editor outside an explicit group.
+  // A clean editor in a playback gap has no target, but the group still exists.
+  if (mode === 'focus' && before.ids.size > 1)
+    return { ...before, primary: id };
+  if (mode === 'focus') mode = 'replace';
   const index = order.findIndex((cue) => cue.id === id);
   const targetCue = order[index];
   if (!targetCue) return { ids: new Set(), primary: null, anchor: null };
@@ -45,7 +51,14 @@ export function reconcileSelection(
 ): CueSelection {
   const available = new Set(order.map((c) => c.id));
   const ids = new Set([...before.ids].filter((id) => available.has(id)));
-  if (primary !== null && available.has(primary)) ids.add(primary);
+  const preserveGroup =
+    before.ids.size > 1 &&
+    ids.size > 0 &&
+    (before.primary === null ||
+      !before.ids.has(before.primary) ||
+      !available.has(before.primary));
+  if (!preserveGroup && primary !== null && available.has(primary))
+    ids.add(primary);
   return {
     ids,
     primary,

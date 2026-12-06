@@ -149,8 +149,68 @@
     "macShortcut": null,
     "order": 22
   },
+  "restartPlayback": {
+    "label": "Play from Start",
+    "group": "Playback",
+    "native": true,
+    "shortcut": "",
+    "aliases": [],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 27
+  },
+  "stopPlayback": {
+    "label": "Stop",
+    "group": "Playback",
+    "native": true,
+    "shortcut": "",
+    "aliases": [],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 29
+  },
+  "playSelectionStart": {
+    "label": "Play Selection Start (500 ms)",
+    "group": "Playback",
+    "native": true,
+    "shortcut": "",
+    "aliases": [],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 34
+  },
+  "playSelectionEnd": {
+    "label": "Play Selection End (500 ms)",
+    "group": "Playback",
+    "native": true,
+    "shortcut": "",
+    "aliases": [],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 35
+  },
+  "playPreviousCue": {
+    "label": "Play Previous Cue",
+    "group": "Playback",
+    "native": true,
+    "shortcut": "",
+    "aliases": [],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 36
+  },
+  "playNextCue": {
+    "label": "Play Next Cue",
+    "group": "Playback",
+    "native": true,
+    "shortcut": "",
+    "aliases": [],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 37
+  },
   "play": {
-    "label": "Play / Pause",
+    "label": "Pause / Resume",
     "group": "Playback",
     "native": true,
     "shortcut": "CmdOrCtrl+Alt+Return",
@@ -300,7 +360,7 @@
     "order": 33
   },
   "playRange": {
-    "label": "Loop Selected Range",
+    "label": "Loop",
     "group": "Playback",
     "native": true,
     "shortcut": "",

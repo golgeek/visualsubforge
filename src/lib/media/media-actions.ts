@@ -10,6 +10,10 @@ import type { WorkspaceScenes } from '../timeline/workspace-scenes.svelte';
 export type MediaWorkspaceAction =
   | 'openMedia'
   | 'closeMedia'
+  | 'restartPlayback'
+  | 'stopPlayback'
+  | 'playSelectionStart'
+  | 'playSelectionEnd'
   | 'play'
   | 'previousFrame'
   | 'nextFrame'
@@ -22,7 +26,7 @@ interface Owners {
   gestures: Pick<TimingGesture, 'cancelHeld'>;
   timeline: Pick<
     TimelineView,
-    'reset' | 'invalidateTrack' | 'range' | 'hasRange'
+    'reset' | 'invalidateTrack' | 'range' | 'hasRange' | 'resumeFollowing'
   >;
   preferences: WorkspacePreferences;
   scenes: WorkspaceScenes;
@@ -60,20 +64,44 @@ export async function runMediaAction(
         timeline.reset();
         break;
       case 'play':
+      case 'restartPlayback':
+      case 'playRange':
+      case 'playSelectionStart':
+      case 'playSelectionEnd': {
+        if (!media.status.loaded) return;
+        if (action === 'play' && media.status.runState !== 'idle') {
+          await commandMedia(owners, {
+            kind: 'pause',
+            paused: !media.status.paused,
+          });
+          return;
+        }
+        const range = timeline.hasRange ? timeline.range : null;
+        if (
+          !range &&
+          (action === 'playSelectionStart' || action === 'playSelectionEnd')
+        )
+          return;
+        if (
+          await commandMedia(owners, {
+            kind: 'startRun',
+            start: range?.[0] ?? media.editCursorSeconds,
+            end: range?.[1] ?? null,
+            looping: action === 'playRange',
+            audition:
+              action === 'playSelectionStart'
+                ? 'start'
+                : action === 'playSelectionEnd'
+                  ? 'end'
+                  : 'whole',
+          })
+        )
+          timeline.resumeFollowing();
+        break;
+      }
+      case 'stopPlayback':
         if (media.status.loaded)
-          await commandMedia(
-            owners,
-            media.status.paused &&
-              !media.status.loopActive &&
-              timeline.range &&
-              timeline.hasRange
-              ? {
-                  kind: 'playSelection',
-                  start: timeline.range[0],
-                  end: timeline.range[1],
-                }
-              : { kind: 'pause', paused: !media.status.paused },
-          );
+          await commandMedia(owners, { kind: 'stopRun' });
         break;
       case 'previousFrame':
       case 'nextFrame':
@@ -83,26 +111,8 @@ export async function runMediaAction(
             backwards: action === 'previousFrame',
           });
         break;
-      case 'playRange':
-        if (
-          media.status.loaded &&
-          timeline.range &&
-          timeline.range[1] > timeline.range[0]
-        ) {
-          await commandMedia(owners, {
-            kind: 'loop',
-            start: timeline.range[0],
-            end: timeline.range[1],
-          });
-          await commandMedia(owners, {
-            kind: 'seek',
-            seconds: timeline.range[0],
-          });
-          await commandMedia(owners, { kind: 'pause', paused: false });
-        }
-        break;
       case 'clearLoop':
-        if (media.status.loaded)
+        if (media.status.loaded && media.status.loopActive)
           await commandMedia(owners, { kind: 'clearLoop' });
         break;
     }
@@ -147,7 +157,7 @@ export async function selectAudioTrack(
 
 /** Reuse the media owner and detach policy for picker/drop/recent entry points. */
 export async function openMediaPath(
-  owners: Owners,
+  owners: Omit<Owners, 'timeline'> & { timeline: Pick<TimelineView, 'reset'> },
   path: string,
   keepProject = false,
 ) {

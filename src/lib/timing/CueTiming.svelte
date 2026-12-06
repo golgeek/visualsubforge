@@ -9,6 +9,7 @@
     span,
     duration,
     enabled,
+    keyboardOnly = false,
     onbegin,
     onpreview,
     onfinish,
@@ -18,6 +19,7 @@
     span: number;
     duration: number;
     enabled: boolean;
+    keyboardOnly?: boolean;
     onbegin: () => boolean;
     onpreview: (
       boundary: CueBoundary,
@@ -167,6 +169,7 @@
     {#if activeBoundary === boundary || (time / 1000 >= start && time / 1000 <= start + span)}
       <button
         class="boundary"
+        class:keyboard-only={keyboardOnly}
         class:end={boundary === 'end'}
         style:left={`clamp(2px, ${clamp(((time / 1000 - start) / span) * 100, 0, 100)}%, calc(100% - 2px))`}
         aria-label={`Cue ${boundary} boundary ${formatTime(time)}`}
@@ -221,6 +224,11 @@
     touch-action: none;
     user-select: none;
     border-radius: 3px;
+  }
+  /* The production waveform handles pointing, including clicks through a
+     free-range edge, macOS secondary clicks and middle-button panning. */
+  .boundary.keyboard-only {
+    pointer-events: none;
   }
   .grip {
     display: block;

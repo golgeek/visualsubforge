@@ -1,0 +1,150 @@
+--- a/player/core.h
++++ b/player/core.h
+@@ -79,10 +79,12 @@
+     MPSEEK_KEYFRAME,
+     MPSEEK_EXACT,
+     MPSEEK_VERY_EXACT,
++    MPSEEK_CONTAINING, // paused VSF point preview
+ };
+
+ enum seek_flags {
+     MPSEEK_FLAG_DELAY = 1 << 0, // give player chance to coalesce multiple seeks
++    MPSEEK_FLAG_PREVIEW_PREROLL = 1 << 2, // retry an overshooting containing-frame seek
+     MPSEEK_FLAG_NOFLUSH = 1 << 1, // keeping remaining data for seamless loops
+ };
+
+--- a/player/playloop.c
++++ b/player/playloop.c
+@@ -316,7 +316,7 @@
+         seek.type = MPSEEK_ABSOLUTE;
+     }
+
+-    bool hr_seek_very_exact = seek.exact == MPSEEK_VERY_EXACT;
++    bool hr_seek_very_exact = seek.exact >= MPSEEK_VERY_EXACT;
+     double current_time = get_playback_time(mpctx);
+     if (current_time == MP_NOPTS_VALUE && seek.type == MPSEEK_RELATIVE)
+         return;
+@@ -366,12 +366,14 @@
+         demux_flags |= SEEK_SATAN;
+
+     if (hr_seek) {
+-        double hr_seek_offset = opts->hr_seek_demuxer_offset;
++        bool first_preview = seek.exact == MPSEEK_CONTAINING &&
++                             !(seek.flags & MPSEEK_FLAG_PREVIEW_PREROLL);
++        double hr_seek_offset = first_preview ? 0 : opts->hr_seek_demuxer_offset;
+         // Always try to compensate for possibly bad demuxers in "special"
+         // situations where we need more robustness from the hr-seek code, even
+         // if the user doesn't use --hr-seek-demuxer-offset.
+         // The value is arbitrary, but should be "good enough" in most situations.
+-        if (hr_seek_very_exact)
++        if (hr_seek_very_exact && !first_preview)
+             hr_seek_offset = MPMAX(hr_seek_offset, 0.5); // arbitrary
+         for (int n = 0; n < mpctx->num_tracks; n++) {
+             double offset = 0;
+--- a/player/video.c
++++ b/player/video.c
+@@ -478,7 +478,9 @@
+     struct vo_chain *vo_c = mpctx->vo_chain;
+     bool hrseek = false;
+     double hrseek_pts = mpctx->hrseek_pts;
+-    double tolerance = mpctx->hrseek_backstep ? 0 : .005;
++    bool containing = mpctx->current_seek.exact == MPSEEK_CONTAINING;
++    // Allow only numerical noise at an exact boundary (e.g. 2.1 s).
++    double tolerance = containing ? 1e-9 : (mpctx->hrseek_backstep ? 0 : .005);
+     if (mpctx->video_status == STATUS_SYNCING) {
+         hrseek = mpctx->hrseek_active;
+         // playback_pts is normally only set when audio and video have started
+@@ -539,6 +541,22 @@
+                 /* just skip - but save in case it was the last frame */
+                 mp_image_setrefp(&mpctx->saved_frame, img);
+             } else {
++                if (hrseek && containing && img->pts > hrseek_pts + tolerance) {
++                    if (mpctx->saved_frame) {
++                        add_new_frame(mpctx, mpctx->saved_frame);
++                        mpctx->saved_frame = NULL;
++                    } else if (!(mpctx->current_seek.flags & MPSEEK_FLAG_PREVIEW_PREROLL)) {
++                        // An open-GOP seek by DTS may start after the requested PTS.
++                        // Discard the overshoot and retry once using the configured
++                        // demuxer preroll, unless a newer seek is already queued.
++                        talloc_free(img);
++                        if (!mpctx->seek.type) {
++                            queue_seek(mpctx, MPSEEK_ABSOLUTE, hrseek_pts,
++                                       MPSEEK_CONTAINING, MPSEEK_FLAG_PREVIEW_PREROLL);
++                        }
++                        return VD_PROGRESS;
++                    }
++                }
+                 if (hrseek && mpctx->hrseek_backstep) {
+                     if (mpctx->saved_frame) {
+                         add_new_frame(mpctx, mpctx->saved_frame);
+--- a/player/command.c
++++ b/player/command.c
+@@ -2740,6 +2740,12 @@
+     return M_PROPERTY_UNAVAILABLE;
+ }
+
++static int mp_property_frame_preview_version(void *ctx, struct m_property *prop,
++                                             int action, void *arg)
++{
++    return m_property_int_ro(action, arg, 1);
++}
++
+ static int mp_property_video_frame_info(void *ctx, struct m_property *prop,
+                                         int action, void *arg)
+ {
+@@ -2791,6 +2797,12 @@
+     }
+
+     struct m_sub_property props[] = {
++        // VO owns this image. Withhold its previous image across a queued seek,
++        // preroll, an outstanding step, or a core/VO frame handover.
++        {"vsf-pts", SUB_PROP_DOUBLE(f->pts),
++         .unavailable = !mpctx->paused || mpctx->seek.type || mpctx->step_frames ||
++                        !mpctx->restart_complete || f->pts == MP_NOPTS_VALUE ||
++                        f->pts != mpctx->video_pts},
+         {"picture-type",    SUB_PROP_STR(pict_type), .unavailable = !pict_type},
+         {"interlaced",      SUB_PROP_BOOL(!!(f->fields & MP_IMGFIELD_INTERLACED))},
+         {"tff",             SUB_PROP_BOOL(!!(f->fields & MP_IMGFIELD_TOP_FIRST))},
+@@ -4748,6 +4760,7 @@
+     {"video-out-params", mp_property_vo_imgparams},
+     {"video-dec-params", mp_property_dec_imgparams},
+     {"video-params", mp_property_vd_imgparams},
++    {"vsf-frame-preview-version", mp_property_frame_preview_version},
+     {"video-frame-info", mp_property_video_frame_info},
+     M_PROPERTY_ALIAS("video-format", "current-tracks/video/codec"),
+     M_PROPERTY_ALIAS("video-codec", "current-tracks/video/codec-desc"),
+@@ -5994,6 +6007,13 @@
+         return;
+     }
+
++    if (cmd->args[1].v.i & 64) {
++        if (abs != 2 || !mpctx->paused || mpctx->play_dir < 0) {
++            cmd->success = false;
++            return;
++        }
++        precision = MPSEEK_CONTAINING;
++    }
+     mark_seek(mpctx);
+     switch (abs) {
+     case 0: { // Relative seek
+@@ -6018,7 +6038,9 @@
+             }
+             v = MPMAX(0, len + v);
+         }
+-        queue_seek(mpctx, MPSEEK_ABSOLUTE, v, precision, MPSEEK_FLAG_DELAY);
++        // A new stopped preview supersedes a partially decoded one immediately.
++        unsigned flags = precision == MPSEEK_CONTAINING ? 0 : MPSEEK_FLAG_DELAY;
++        queue_seek(mpctx, MPSEEK_ABSOLUTE, v, precision, flags);
+         set_osd_function(mpctx,
+                          v > get_current_time(mpctx) ? OSD_FFW : OSD_REW);
+         break;
+@@ -7569,7 +7591,8 @@
+                 {"absolute", 4|2},
+                 {"relative-percent", 4|3},
+                 {"keyframes", 32|8},
+-                {"exact", 32|16}),
++                {"exact", 32|16},
++                {"containing", 64}),
+                 OPTDEF_INT(4|0)},
+             // backwards compatibility only
+             {"legacy", OPT_CHOICE(v.i,

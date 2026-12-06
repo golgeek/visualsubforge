@@ -1,28 +1,9 @@
-# Waveform playback-range interaction regression
+# Waveform input regression
 
-With pinned Node, run `npm run dev` and open
-`http://localhost:1420/tests/frontend/waveform-selection/`.
-Expect **PASS: all 31 interaction checks**, with no FAIL row.
+With pinned Node, run `npm run test:browser -- --grep "workflow: waveform-selection"`. The same receipt is visible at `/tests/frontend/waveform-selection/` on the Vite dev server.
 
-The production Waveform component receives synthetic pointer/keyboard events;
-the harness uses actual Svelte and ResizeObserver lifecycle delivery. Pointer
-capture ownership is modeled because synthetic pointers cannot acquire native
-capture. Checks cover right-click seeking and range retention, local preview, one final release,
-Escape/blur/capture loss/resize/viewport/media-duration/disable/unmount
-cancellation, unrelated pointers, and ordinary seek behavior. Accepted ranges
-and seek callbacks must remain unchanged after cancellation. Wheel checks cover
-pan, anchored zoom, cancellation of a pending drag and disabled navigation.
-First cue clicks delegate selection to the parent. Overlapping intervals prefer the selected cue,
-then the last painted cue. Clicking inside the selected cue again while its exact range is
-active requests a seek to that point and clears the range and any active loop. The cue stays
-selected. The next click delegates cue selection again, restoring its range. Drags starting
-inside the selected cue still select a range.
-Gesture callbacks bracket viewport freezing and release it on cancellation.
+The production waveform handles synthetic pointer and keyboard events with real Svelte, canvas and ResizeObserver delivery. The fixture models pointer capture. It checks millisecond point placement, snap and Alt bypass, overlap hit order, double-click activation, secondary press with a retained range, wheel and middle-drag navigation, and cancellation on capture loss, Escape, blur, resize, replacement or unmount. Free and cue-bound ranges with identical timestamps take different Shift paths. A bound Shift gesture requests a 10 ms end adjustment through the timing callback. The fixture also verifies unchanged cue and warning pixels while the playhead moves.
 
-This is component behavior evidence, not native input delivery, Rust document
-history or audio continuity. The page does not invoke Tauri or write files.
-`npm run check`, lint and format checks include these sources; `npm test` runs
-the separate pure TypeScript suite, not this page.
+The [workspace fixture](../fast-editing/) exercises the same component with modeled document and playback IPC. Native frame timing, audible playback, operating-system gestures and Rust history require their own checks.
 
-The [fast-editing fixture](../fast-editing/) checks the selected cue, range,
-transport commands and playing state through the full workspace with modeled IPC.
+The snapped-frame browser test uses a 2.099 s click next to a 2.100 s cut. A stopped preview, Set Start and Create Cue use the snapped frame. Running and paused runs keep their positions.

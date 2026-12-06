@@ -106,7 +106,7 @@
     fields keep normal Tab navigation.
   </p>
   {#if value.preset === 'visualSubSyncClassic'}<p>
-      Classic maps available VSS actions: F1 play/pause, F2 loop range, Ctrl/⌘+O
+      Classic maps available VSS actions: F1 play from start, F2 loop, Ctrl/⌘+O
       open project, Ctrl/⌘+D shift, Ctrl/⌘+Y redo. VSF cue editing and protected
       navigation remain unchanged; this is a supported mapping, not a complete
       legacy mode.

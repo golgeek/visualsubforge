@@ -657,6 +657,16 @@ export type visualsubforge_media_Action =
   | { kind: 'status' }
   | { kind: 'pause'; paused: boolean }
   | { kind: 'seek'; seconds: number }
+  | { kind: 'previewPoint'; seconds: number }
+  | {
+      kind: 'startRun';
+      start: number;
+      end: number | null;
+      looping: boolean;
+      audition: visualsubforge_media_Audition;
+    }
+  | { kind: 'retargetRun'; start: number; end: number }
+  | { kind: 'stopRun' }
   | { kind: 'step'; backwards: boolean }
   | { kind: 'track'; id: number }
   | { kind: 'loop'; start: number; end: number }
@@ -1274,6 +1284,8 @@ export type visualsubforge_media_AudioTrack = {
   title: string;
   audioOrdinal: number;
 };
+
+export type visualsubforge_media_Audition = 'whole' | 'start' | 'end';
 
 export type visualsubforge_batch_timing_BatchRequest = {
   scope: visualsubforge_batch_timing_Scope;
@@ -3413,6 +3425,8 @@ export type vsf_application_quality_profile_Rules = {
   empty: boolean;
 };
 
+export type visualsubforge_media_RunState = 'idle' | 'running' | 'paused';
+
 export type visualsubforge_project_SaveOutcome =
   | visualsubforge_project_SaveOutcome_Serialize
   | visualsubforge_project_SaveOutcome_Deserialize;
@@ -3748,12 +3762,18 @@ export type visualsubforge_media_Status_Deserialize = {
   loaded: boolean;
   paused: boolean;
   loopActive: boolean;
+  runState: visualsubforge_media_RunState;
+  /**  Current libmpv video-output frame, unavailable until a paused seek settles. */
+  displayedFrameSeconds: number | null;
+  framePreviewAvailable: boolean;
   seeking: boolean;
   queuedAudioClock: boolean;
   positionSeconds: number | null;
   durationSeconds: number | null;
   /**  Container-declared cadence for approximate editor nudges, not frame PTS. */
   nominalFrameRate?: number | null;
+  /**  Selected motion-video stream index. Audio-only media and cover art have none. */
+  videoStream: number | null;
   audioTrack: number | null;
   audioTracks: visualsubforge_media_AudioTrack[];
   avSyncSeconds: number | null;
@@ -3778,12 +3798,18 @@ export type visualsubforge_media_Status_Serialize = {
   loaded: boolean;
   paused: boolean;
   loopActive: boolean;
+  runState: visualsubforge_media_RunState;
+  /**  Current libmpv video-output frame, unavailable until a paused seek settles. */
+  displayedFrameSeconds: number | null;
+  framePreviewAvailable: boolean;
   seeking: boolean;
   queuedAudioClock: boolean;
   positionSeconds: number | null;
   durationSeconds: number | null;
   /**  Container-declared cadence for approximate editor nudges, not frame PTS. */
   nominalFrameRate: number | null;
+  /**  Selected motion-video stream index. Audio-only media and cover art have none. */
+  videoStream: number | null;
   audioTrack: number | null;
   audioTracks: visualsubforge_media_AudioTrack[];
   avSyncSeconds: number | null;
@@ -4330,6 +4356,12 @@ export type visualsubforge_desktop_WorkspaceAction =
   | 'undo'
   | 'redo'
   | 'play'
+  | 'restartPlayback'
+  | 'stopPlayback'
+  | 'playSelectionStart'
+  | 'playSelectionEnd'
+  | 'playPreviousCue'
+  | 'playNextCue'
   | 'previousFrame'
   | 'nextFrame'
   | 'playRange'
