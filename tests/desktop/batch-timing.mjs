@@ -102,9 +102,11 @@ export async function batchTiming({
     };
     window.__batchUI = { wait, button, click, input };
     const row = document.querySelector('[data-cue-id="3"]');
+    const mac = navigator.platform.startsWith('Mac');
     row.dispatchEvent(
       new MouseEvent('click', {
-        ctrlKey: true,
+        metaKey: mac,
+        ctrlKey: !mac,
         bubbles: true,
         cancelable: true,
       }),
