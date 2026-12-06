@@ -132,15 +132,29 @@ fn scoped_statistics_keep_the_known_findings_and_their_quick_capture() {
     scenes.test_progress(7, 0.9);
     assert!(
         scenes
-            .with_quality_current(capture.key, || docs.statistics_view(id, 0, 100))
+            .with_quality_current(capture.key, crate::statistics::SCENE_CHANGED, || docs
+                .statistics_view(id, 0, 100))
             .is_ok()
     );
+    let read = |limit| {
+        scenes.with_evidence_current(
+            capture.key,
+            crate::statistics::StatisticsViewError::superseded,
+            || {
+                docs.statistics_view(id, 0, limit)
+                    .map_err(crate::statistics::StatisticsViewError::from)
+            },
+        )
+    };
+    assert!(matches!(
+        read(201),
+        Err(crate::statistics::StatisticsViewError::Other(_))
+    ));
     scenes.test_completed(7, vec![], false);
-    assert!(
-        scenes
-            .with_quality_current(capture.key, || docs.statistics_view(id, 0, 100))
-            .is_err()
-    );
+    assert!(matches!(
+        read(100),
+        Err(crate::statistics::StatisticsViewError::SceneSuperseded(_))
+    ));
 }
 
 #[test]
@@ -207,7 +221,8 @@ fn invalid_scope_empty_document_and_document_profile_scene_changes_are_guarded()
     scenes.test_completed(7, vec![2.], false);
     assert!(
         scenes
-            .with_quality_current(key, || docs.statistics_view(id, 0, 100))
+            .with_quality_current(key, crate::statistics::SCENE_CHANGED, || docs
+                .statistics_view(id, 0, 100))
             .is_err()
     );
     let empty = Documents::default();

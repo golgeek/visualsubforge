@@ -702,7 +702,8 @@ async function run() {
       media.positionSeconds === 19.25 &&
         media.loopActive &&
         media.paused &&
-        !host.querySelector('footer')?.textContent?.includes('Range ') &&
+        host.querySelector('footer')?.textContent?.includes('Range ') ===
+          true &&
         transport.length === beforePaused,
       'Paused loop point disturbed the resume clock',
     );
@@ -715,9 +716,13 @@ async function run() {
       'Resume lost the paused loop',
     );
     passed(
-      'A point during a paused loop clears the editing range and preserves loop/resume position',
+      'A point during a paused loop keeps the editing range and preserves loop/resume position',
     );
     await activate();
+    loop.click();
+    await until(
+      () => !media.loopActive && !!menuState?.enabled.includes('settings'),
+    );
     loop.click();
     await until(
       () =>

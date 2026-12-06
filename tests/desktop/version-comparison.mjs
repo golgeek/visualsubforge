@@ -5,7 +5,7 @@ import {
   submitCreateProject,
 } from './create-project.mjs';
 import { packageChoices, exchangeRoundTrip } from './review-packages.mjs';
-import { acceptReview } from './review.mjs';
+import { acceptReview, setReviewScope } from './review.mjs';
 import { prepareRemovals, reviewRemovals } from './review-removals.mjs';
 import { time } from './timing-fixtures.mjs';
 import assert from 'node:assert/strict';
@@ -728,10 +728,11 @@ async function comparisonWorkflows() {
   await menu('shiftCues');
   const offset = await browser.$('[aria-label="Shift offset in milliseconds"]');
   await until('shift controls', () => offset.isExisting());
+  await setReviewScope(browser, 'all');
   await offset.setValue('400');
   await until('shift proposal for the three scene cues', () =>
     browser
-      .$('.timing-review .apply')
+      .$('dialog[open][aria-labelledby="shift-title"] .apply')
       .getText()
       .then((t) => t === 'Apply 3 changes'),
   );

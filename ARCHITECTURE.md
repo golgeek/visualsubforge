@@ -326,7 +326,7 @@ from confirmed rejection. Error types add no worker, lock or document owner.
 | `CueMenu` | Captured cue/range context, menu replacement, command activity and menu focus lifetime. |
 | `Recovery` | Recovery listing, polling/response epochs, discard confirmation and recovery action activity. |
 | `WorkspaceDialogsState` | Dialog eligibility, inputs and post-close continuations over WorkspaceModal identity; accepted content remains with DocumentSession. |
-| `WorkspaceModal` | Modal identity/transitions, native-video hide/restore ordering and return focus for command discovery/keyboard help, styles/fonts/conversion/plugins, timing reviews, Settings, resync, statistics and text tools. |
+| `WorkspaceModal` | Modal identity/transitions, native-video hide/restore ordering and return focus for command discovery/keyboard help, styles/fonts/conversion/plugins, Shift / Align Cues, Settings, resync and text tools. |
 | `CueNavigation` | Selection/focus/reveal orchestration, dock cue links and cue-following effects; uses workspace tasks without assigning the gate. |
 | `TimingReviewSelection` | Review-scoped checkbox toggles, disclosures, proposal/manual page positions and the scroll anchor keyed by row identity. WorkspaceView holds the selection while tabs change. |
 | `WorkspaceView` / `WorkspaceLayout` | Panel visibility/rules and measured pane sizes/splitter constraints, respectively. |
@@ -351,8 +351,10 @@ disclosures, related cues and repair actions have independent hit targets and
 keyboard focus. Timing disclosure updates the review’s expanded rows.
 Following a cue keeps the originating dock tab. ReviewDock defers focus transfer
 on a dirty cue link until the click has captured its target. Dock links and F4
-delegate to CueNavigation.selectCue, the same apply-before-selection workspace
-task used by list rows. A rejected commit leaves the selection, draft and inline
+use CueNavigation’s apply-before-selection workspace task. Inspecting a finding
+or proposal frames its cue without changing playback. DocumentSession keeps a
+disjoint list selection and its range anchor independent of the inspected cue,
+including across revision adoption. A rejected commit leaves the selection, draft and inline
 reason in the editor. After success the dock focuses the invoking button, or its
 replacement when the refreshed report arrives. Further input or closing the
 dock cancels focus restoration. Translation can temporarily hide the dock. Preference initialization,
@@ -393,8 +395,8 @@ native cleanup to media teardown. Workspace derives its overlapping authoring ga
 this owner and supplies DOM/media callbacks and feature eligibility. Dialogs/sessions
 still protect pending acceptance and own their drafts; project-save and unsaved-work
 continuations retain their separate owners. Overlapping feature visibility derives from the modal identity.
-The docked Review panel keeps Issues, timing repairs, Shift and Statistics beside
-the cue list; it does not use HideVideo. WorkspaceView owns its tab/purpose and
+The docked Review panel keeps Issues, timing repairs and Statistics beside
+the cue list; it does not use HideVideo. WorkspaceView owns its tab, repair families and
 transient acceptance busy state. Acceptance gates competing workspace actions;
 read-only previews do not. Statistics verifies its captured document/media/quality/scene
 version before protected navigation; text navigation rechecks document identity and drafts
@@ -438,6 +440,13 @@ when its ID eventually arrives. Disposal suppresses late UI updates and follow-u
 commands; it cannot undo a mutation already accepted by Rust. Acceptance flows
 that reconcile a lost reply fetch authoritative state before continuing.
 
+Shift uses WorkspaceModal to hide native video and restore focus. WorkspaceDialogsState
+captures the primary row, ordered target IDs, document generation, media session
+and paused playhead before opening. A context invocation starts with its captured
+IDs. A command with one primary starts with that row and its file suffix.
+Opening the modal suspends dock previews. The two views publish their own bounded
+ghost projections, and the workspace displays the active review's projection.
+
 Fix and Shift share `TimingRepairSession` for
 start/read/page/cancel/accept ordering and disposal. Fix schedules changed live inputs immediately and silently retires
 superseded reads. Shift starts the initial preview on open and debounces subsequent inputs for 250 ms. Both compare semantic keys
@@ -448,7 +457,12 @@ Only the current capture and Rust proposal can admit Apply. The retained timing 
 through the generated IPC error kind. Other refusals display their message immediately.
 Read-only admission retries stop after three attempts; mutations
 are never retried. The capture is reactive and accepted snapshots remain immutable.
-Switching away from Timing disposes its worker. On return, the semantic key
+The finding browser stays mounted during timing review. Back restores its filter,
+finding anchor and entry cue. Leaving the timing review disposes its worker
+and removes waveform and table previews. Browsing permits the independent
+single-cue repair owner to prepare a fix. A repair started in Issues captures the
+editor selection separately from the finding to follow. A selection change cancels
+the pending follow even when navigation occurs outside the WebView. On return, the semantic key
 (document generation/revision, media session, scope IDs, quality/scene context,
 families and options) determines which review choices the new session receives.
 Closing the dock clears those choices. Read-only Timing and Statistics captures
@@ -614,7 +628,7 @@ For protected reads and acceptance where supported, callers nest
 [statistics](src-tauri/src/statistics.rs), [plugin review](src-tauri/src/plugin_review.rs)
 and [quality checks](src-tauri/src/quality_check.rs). Quality reads first capture
 scene data, then reacquire and validate the scene guard before document access.
-Timing proposal pages describe the original immutable capture. At Apply, Rust can replan a reviewed selection against a newer same-source capture on the blocking worker, outside the owner locks. It compares the resulting edit and selected evidence, then checks the current scene key and document version under the nested guards before committing. Holding the outer guards prevents a rescan or media replacement between the final check and commit. See the [scene guards](src-tauri/src/scenes/context.rs).
+The timing owner compares the full scene snapshot at admission before replaying checkbox clicks against its defaults. A mismatch retires the click history in the frontend and requires a fresh selection. Timing proposal pages describe the original immutable capture. At Apply, Rust can replan a reviewed selection against a newer same-source capture on the blocking worker, outside the owner locks. It compares the resulting edit and selected evidence, then checks the current scene key and document version under the nested guards before committing. Rust returns a typed Apply refusal so the frontend can retry a publication race with the same selection, request a fresh selection after a changed outcome or source, or preserve the clicks for an ordinary preview retry. A superseded statistics report has its own error kind. Holding the outer guards prevents a rescan or media replacement between the final check and commit. See the [scene guards](src-tauri/src/scenes/context.rs).
 
 Project attachment/publication orders document before project. Blocking worker
 waits and shutdown joins happen outside these transaction locks. Subtitle Open
@@ -721,9 +735,9 @@ ticks; ASS/SSA output uses 10 ms ticks. Format-aware operations validate or roun
 at their documented conversion boundary. Native playback exposes seconds as
 floating-point values; missing clock values remain unavailable rather than
 becoming zero. The media worker reports whether both native loop endpoints are set.
-The native control worker owns the run target, audition bounds and loop mode. Play starts a new run from an interval or the edit cursor. Pause retains the target and Stop releases it. The worker sets mpv’s playback end or A/B loop bounds before unpausing. Natural completion drains through mpv and releases the one-shot target. A range update applies to a selection run, including its 500 ms endpoint auditions. When its current position is outside new bounds it stops a one-shot or seeks a loop to the replacement start. A cleared edit range leaves the run alone.
+The native control worker owns the run target, audition bounds and loop mode. Play starts a new run from an interval or the edit cursor. Pause retains the target and Stop releases it. The worker sets mpv’s playback end or A/B loop bounds before unpausing. Natural completion drains through mpv and releases the one-shot target. A range update applies to a selection run, including its 500 ms endpoint auditions. When its current position is outside new bounds it stops a one-shot or seeks a loop to the replacement start. A cleared edit range leaves the run alone. The frontend serializes interval updates during the run and drops queued updates when idle status arrives. Cue activation waits for retargeting before choosing whether to preview. Range replies invalidate older status polls independently of point requests.
 
-MediaSession keeps the edit cursor separate from the native clock and coalesces idle previews to the latest pending point. The waveform passes both the snapped edit position and the raw pointer millisecond. A stopped preview uses the raw point. A pointer gesture during a run, including while paused, changes the edit cursor without a transport seek. The worker also checks idle state. The pinned mpv can decode the video frame containing a point and expose its VO timestamp after restart. The native projection withholds unsettled or unavailable frame timestamps. Fallback players support exact seeking and may report no frame PTS. The video scrubber explicitly seeks transport. The minimap moves the viewport. Project save captures the edit cursor and reopening restores it through a paused seek.
+MediaSession keeps the edit cursor separate from the native clock and coalesces idle previews to the latest pending point. A stopped preview targets the final edit position after snapping. A pointer gesture during a run, including while paused, changes the edit cursor without a transport seek. The worker also checks idle state. The pinned mpv can decode the video frame containing a point and expose its VO timestamp after restart. The native projection withholds unsettled or unavailable frame timestamps. Fallback players support exact seeking and may report no frame PTS. After a frame step the frontend waits for the observed VO timestamp when both the runtime capability and a video stream are present. Otherwise it uses a changed, settled playback clock. A step drains an in-flight point preview before sampling its starting clock. The first paused, non-seeking poll without an adoptable result starts a 400 ms quiet window. Seeking or unpaused playback resets that window. A separate five-second limit from dispatch bounds repeated publication of identical status if the decoder never settles. Expiry retains the edit cursor and resumes ordinary change-only status publication. A new point or command cancels the pending adoption. The video scrubber explicitly seeks transport. The minimap moves the viewport. Project save captures the edit cursor and reopening restores it through a paused seek.
 
 TimelineView owns viewport, range and optional bound cue ID. Range ownership survives timestamp coincidences. Accepted edits reconcile the bound ID against the current document. An active gesture retains a local preview and its original range for cancellation. No frame pixels cross the command boundary.
 
@@ -1177,7 +1191,7 @@ units, comparing grid-aligned candidates using the selected families and
 priority. A unit can include the following cue’s delayed start. Whole-document
 checking covers coupled reading starts, including cues outside the scope.
 The same capture validates a selection before returning one domain retime edit.
-ReviewDock presents the saved policy, family ticks, Rust counts, changes and manual work in Timing → Fix. Timing → Shift retains batch operations. The Fix operation replaces the dedicated gap worker and the scene and duration operations. Fix N composes text and language corrections with this engine using the selected cue as its entire scope. It captures the session’s timing policy on the same worker. A policy change retires the old Fix or Fix N proposal.
+ReviewDock presents the saved policy, family ticks, Rust counts, changes and manual work within Issues. The Shift command opens a dedicated WorkspaceModal dialog for batch review. The Fix operation replaces the dedicated gap worker and the scene and duration operations. Fix N composes text and language corrections with this engine using the selected cue as its entire scope. It captures the session’s timing policy on the same worker. A policy change retires the old Fix or Fix N proposal.
 
 The `vsf fix timing` adapter captures bounded subtitle, preset and scene inputs and calls the shared review projection. Its reviewed output uses the same file identity, path protection, lease and atomic new-file publication code as plugin review. The SHA-256 review ID covers the planned result bytes and canonical schema-1 review.
 

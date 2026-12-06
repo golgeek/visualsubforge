@@ -142,12 +142,18 @@ export async function batchTiming({
     await b.wait(() =>
       document.querySelector('[aria-label="Batch operation"]'),
     );
-    b.input('Review scope', 'selected');
+    const dialog = document.querySelector(
+      'dialog[open][aria-labelledby="shift-title"]',
+    );
+    if (
+      dialog.querySelector('[aria-label="Review scope"]').value !== 'selected'
+    )
+      throw new Error('Shift did not default to the disjoint selection');
     b.input('Batch operation', 'align');
     await b.wait(
       () => !document.querySelector('.timing-review .apply')?.disabled,
     );
-    const table = document.querySelector('[aria-label="Review panel"]');
+    const table = dialog;
     if (
       !table.textContent.includes(target) ||
       table.querySelectorAll('.change').length !== 2

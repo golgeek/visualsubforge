@@ -206,6 +206,8 @@ test('a frame step adopts the observed VFR timestamp after ACK, and a later poin
     const { pointPreview }: typeof import('./paused-seek') = await import(url);
     const u = await pointPreview();
     await u.poll({
+      framePreviewAvailable: true,
+      videoStream: 0,
       displayedFrameSeconds: 1,
       positionSeconds: 1,
       nominalFrameRate: 60,
@@ -217,6 +219,11 @@ test('a frame step adopts the observed VFR timestamp after ACK, and a later poin
       u.media.settledPosition,
     ];
     await u.poll({ displayedFrameSeconds: null, seeking: true });
+    await u.poll({
+      displayedFrameSeconds: null,
+      seeking: false,
+      positionSeconds: 1.15,
+    });
     const transit = u.media.editCursorSeconds;
     await u.poll({
       displayedFrameSeconds: 1.131,
@@ -243,4 +250,178 @@ test('a frame step adopts the observed VFR timestamp after ACK, and a later poin
     step: [1.131, 1.131, 1.15],
     last: [2.361, 2.294],
   });
+});
+
+for (const runtime of ['patched video', 'system player'] as const) {
+  test(`a slow frame step adopts the settled result on the ${runtime}`, async ({
+    page,
+  }) => {
+    const u = await owner(page);
+    await u.evaluate(async (u, patched) => {
+      await u.poll({ framePreviewAvailable: patched, videoStream: 0 });
+      await u.media.command({ kind: 'step', backwards: true });
+      await u.poll({ seeking: true });
+    }, runtime === 'patched video');
+    await page.clock.runFor(900);
+    await u.evaluate((u) => u.poll({ seeking: true }));
+    expect(await u.evaluate((u) => u.media.editCursorSeconds)).toBe(0);
+    await u.evaluate(
+      (u, patched) =>
+        u.poll({
+          seeking: false,
+          displayedFrameSeconds: patched ? 8.913 : null,
+          positionSeconds: 8.94,
+        }),
+      runtime === 'patched video',
+    );
+    expect(await u.evaluate((u) => u.media.editCursorSeconds)).toBe(
+      runtime === 'patched video' ? 8.913 : 8.94,
+    );
+  });
+}
+
+test('seeking or resuming playback restarts the frame-step quiet window', async ({
+  page,
+}) => {
+  const u = await owner(page);
+  await u.evaluate(async (u) => {
+    await u.poll({ framePreviewAvailable: true, videoStream: 0 });
+    await u.media.command({ kind: 'step', backwards: true });
+    await u.poll({});
+  });
+  for (const busy of [{ seeking: true }, { paused: false }]) {
+    await page.clock.runFor(300);
+    await u.evaluate((u, busy) => u.poll(busy), busy);
+    await page.clock.runFor(150);
+    await u.evaluate((u) => u.poll({ seeking: false, paused: true }));
+  }
+  await u.evaluate((u) => u.poll({ displayedFrameSeconds: 8.913 }));
+  expect(await u.evaluate((u) => u.media.editCursorSeconds)).toBe(8.913);
+});
+
+for (const scenario of [
+  'advanced audio',
+  'stationary audio',
+  'video at EOF',
+  'seeking video',
+] as const) {
+  test(`patched frame step stops publishing unchanged status for ${scenario}`, async ({
+    page,
+  }) => {
+    const u = await owner(page);
+    await u.evaluate(async (u, scenario) => {
+      await u.poll({
+        framePreviewAvailable: true,
+        videoStream: scenario.includes('video') ? 0 : null,
+        ...(scenario === 'video at EOF' && {
+          positionSeconds: u.media.status.durationSeconds,
+        }),
+      });
+      await u.media.command({ kind: 'step', backwards: false });
+      if (scenario === 'advanced audio') await u.poll({ positionSeconds: 9.1 });
+      else if (scenario === 'seeking video')
+        await u.poll({ positionSeconds: 9.1, seeking: true });
+    }, scenario);
+    if (scenario !== 'advanced audio') {
+      const busy = scenario === 'seeking video';
+      // A late first settled poll starts its own quiet window.
+      if (!busy) await page.clock.runFor(450);
+      await u.evaluate((u) => u.poll({}));
+      await page.clock.runFor(busy ? 4999 : 399);
+      expect(
+        await u.evaluate(async (u) => {
+          await u.poll({});
+          const before = u.media.status;
+          await u.poll({});
+          return u.media.status !== before;
+        }),
+      ).toBe(true);
+      await page.clock.runFor(1);
+      await u.evaluate((u) => u.poll({}));
+    }
+    const result = await u.evaluate(async (u) => {
+      let publications = 0;
+      for (let i = 0; i < 5; i++) {
+        const before = u.media.status;
+        await u.poll({});
+        if (u.media.status !== before) publications++;
+      }
+      u.media.dispose();
+      return { cursor: u.media.editCursorSeconds, publications };
+    });
+    expect(result).toEqual({
+      cursor: scenario === 'advanced audio' ? 9.1 : 0,
+      publications: 0,
+    });
+  });
+}
+
+test('system mpv delayed steps adopt the advanced clock and Play starts there', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?groupMenu&systemMpv');
+  const host = page.locator('#test');
+  await expect(host).toHaveAttribute('data-midpoint-enabled', 'true');
+  const command = (detail: string) =>
+    host.evaluate(
+      (node, action) =>
+        node.dispatchEvent(
+          new CustomEvent('fixture-native-clipboard', { detail: action }),
+        ),
+      detail,
+    );
+  await command('diagnostics');
+  const diagnostics = page.getByRole('complementary', {
+    name: 'Playback diagnostics',
+  });
+  let previous = '0.000';
+  for (const cursor of ['2.100', '2.200', '2.300', '2.400', '2.500']) {
+    await command('nextFrame');
+    await expect(diagnostics).toContainText('Edit cursor ' + cursor + ' s');
+    await expect(host).toHaveAttribute('data-intermediate-cursor', previous);
+    previous = cursor;
+  }
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(host).toHaveAttribute('data-start-run', '2.5');
+});
+
+test('system mpv steps from the drained preview clock and ignores the intermediate poll', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto('/tests/frontend/cue-editor/?groupMenu&systemMpv');
+  const host = page.locator('#test');
+  await expect(host).toHaveAttribute('data-midpoint-enabled', 'true');
+  const command = (detail: string) =>
+    host.evaluate(
+      (node, action) =>
+        node.dispatchEvent(
+          new CustomEvent('fixture-native-clipboard', { detail: action }),
+        ),
+      detail,
+    );
+  await command('diagnostics');
+  await host.evaluate((node) => (node.dataset.hold = 'previewPoint'));
+  const canvas = page.getByLabel(/^Audio waveform:/);
+  await canvas.evaluate((el) => {
+    el.style.width = '1000px';
+  });
+  await canvas.click({ position: { x: 133, y: 10 }, modifiers: ['Alt'] });
+  await expect(host).toHaveAttribute('data-held-preview', /.+/);
+  const point = Number(await host.getAttribute('data-held-preview'));
+  const previewClock = Math.ceil(point * 10) / 10;
+  expect(previewClock).not.toBe(point);
+  expect(previewClock).not.toBe(2);
+  await command('nextFrame');
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'true');
+  // Time spent waiting for the old preview must not consume the step's window.
+  await page.clock.fastForward(500);
+  await host.dispatchEvent('release-previewPoint');
+  await expect(host).toHaveAttribute(
+    'data-intermediate-cursor',
+    point.toFixed(3),
+  );
+  await expect(
+    page.getByRole('complementary', { name: 'Playback diagnostics' }),
+  ).toContainText('Edit cursor ' + (previewClock + 0.1).toFixed(3) + ' s');
 });

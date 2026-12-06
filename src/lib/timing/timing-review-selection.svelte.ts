@@ -1,8 +1,10 @@
+import type { SceneSnapshot } from '../client';
+
 // Only review choices and a viewport bookmark survive a tab switch.
 // Session captures, proposal pages and worker identities stay in the mounted panel.
 export class TimingReviewSelection {
   selectionKey = '';
-  sceneKey = $state<string | null>(null);
+  sceneSnapshot = $state.raw<SceneSnapshot | null>(null);
   toggled = $state<number[]>([]);
   openRows = $state<number[]>([]);
   manualOpen = $state(true);

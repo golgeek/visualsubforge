@@ -227,6 +227,7 @@ pub struct Proposal {
     request: Request,
     format: subtitle_formats::Format,
     scenes: Scenes,
+    windows: Windows,
     lexicon: Option<crate::language::Lexicon>,
 }
 impl Proposal {
@@ -451,7 +452,7 @@ impl Proposal {
             &plan.candidate,
             context,
             self.request.options,
-            scenes,
+            &self.windows,
             &mut checkpoint,
         )?;
         affected.extend(geometry);
@@ -521,10 +522,9 @@ fn selection_geometry(
     after: &Document,
     context: Evaluation<'_>,
     options: Options,
-    scenes: &Scenes,
+    windows: &Windows,
     checkpoint: &mut impl FnMut() -> Result<()>,
 ) -> Result<Vec<usize>> {
-    let windows = Windows::for_format(context.profile, scenes, context.format, &mut *checkpoint)?;
     let mut order: Vec<_> = (0..before.cues().len()).collect();
     order.sort_by_key(|&i| (before.cues()[i].start(), i));
     let mut prior_start = None;
@@ -638,10 +638,10 @@ impl PlanningInputs<'_> {
             document,
             before,
             context,
-            scenes,
             request,
             scope,
             windows,
+            ..
         } = *self;
         let targets = targets(document, before, request.families);
         let mut points = endpoints(document);
@@ -689,7 +689,6 @@ impl PlanningInputs<'_> {
                     before,
                     points: &points,
                     windows,
-                    scenes,
                 };
                 if let Some((mut unit, effective)) = search.choose() {
                     unit.depends_on =
@@ -1042,6 +1041,7 @@ fn propose_with_limit(
         request,
         format: context.format,
         scenes: scenes.clone(),
+        windows,
         lexicon: context.lexicon.cloned(),
     })
 }

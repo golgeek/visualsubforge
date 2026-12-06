@@ -62,3 +62,17 @@ test('playback focus, gaps and revision refresh preserve a disjoint batch', () =
   assert.equal(gap.primary, null);
   assert.deepEqual([...gap.ids], [8, 7]);
 });
+
+test('gap clears zero or one selected cue and retains a disjoint group', () => {
+  for (const ids of [[], [3], [3, 7]]) {
+    const gap = selectCues(
+      order,
+      { ids: new Set(ids), primary: ids[0] ?? null, anchor: ids[0] ?? null },
+      null,
+      'focus',
+    );
+    assert.deepEqual([...gap.ids], ids.length > 1 ? ids : []);
+    assert.equal(gap.primary, null);
+    assert.equal(gap.anchor, ids.length > 1 ? 3 : null);
+  }
+});

@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use tauri::Manager;
 use vsf_application::quality::{CueMetrics, Finding, Profile, Rule, Severity};
 
+pub(crate) const SCENE_CHANGED: &str = "Scene evidence changed. Run the quality check again.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Key {
@@ -176,7 +178,7 @@ pub(crate) async fn quality_read(app: tauri::AppHandle, request: Request) -> Res
             .with_context(request.session.get(), |path| {
                 let scenes = app.state::<crate::scenes::Scenes>();
                 let capture = scenes.capture_quality(request.session.get(), path.is_some())?;
-                scenes.with_quality_current(capture.key, || {
+                scenes.with_quality_current(capture.key, SCENE_CHANGED, || {
                     app.state::<crate::document::Documents>()
                         .quality_read_scenes(request, capture)
                 })

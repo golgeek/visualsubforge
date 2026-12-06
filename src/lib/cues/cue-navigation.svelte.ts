@@ -121,7 +121,7 @@ export class CueNavigation {
     id: number,
     mode: SelectionMode = 'replace',
     expected?: DocumentSnapshot,
-    presentation: 'list' | 'waveform' | 'frame' = 'frame',
+    presentation: 'list' | 'waveform' | 'frame' | 'inspect' = 'frame',
     scope?: CueSelection,
   ): Promise<boolean> => {
     // True means selection and its presentation completed for the captured
@@ -134,6 +134,8 @@ export class CueNavigation {
       !this.subtitles.snapshot.cues.some((c) => c.id === id)
     )
       return false;
+    const initialSnapshot = this.subtitles.snapshot;
+    const applyingDraft = this.subtitles.dirty;
     const filter = this.tableView.filterKey;
     const visible = this.tableView.indexOf(id) >= 0;
     const session = this.media.status.session;
@@ -156,7 +158,29 @@ export class CueNavigation {
         !this.subtitles.snapshot.cues.some((c) => c.id === id)
       )
         return;
+      const snapshot = this.subtitles.snapshot;
+      // Applying this navigation's own draft can advance the same document.
+      if (
+        presentation === 'inspect' &&
+        snapshot !== initialSnapshot &&
+        (!applyingDraft || snapshot.generation !== initialSnapshot.generation)
+      )
+        return;
       if (id !== this.subtitles.selected) this.effects.userSelectedCue?.();
+      if (presentation === 'inspect') {
+        this.subtitles.inspectCue(id);
+        this.timeline.frameCue(
+          this.subtitles.cue!,
+          this.effects.zoomToCue?.() ?? true,
+        );
+        await this.revealSelection();
+        selected =
+          this.alive &&
+          this.subtitles.snapshot === snapshot &&
+          this.subtitles.selected === id &&
+          this.media.status.session === session;
+        return;
+      }
       this.subtitles.select(
         id,
         mode,
@@ -170,6 +194,17 @@ export class CueNavigation {
           [cue.startMs / 1000, cue.endMs / 1000],
           cue.id,
         );
+        if (this.media.loop.active(session)) {
+          await this.media.loop.flush();
+          if (
+            !this.alive ||
+            this.media.status.session !== session ||
+            this.subtitles.snapshot !== captured ||
+            this.subtitles.cue !== cue ||
+            this.timeline.boundCueId !== cue.id
+          )
+            return;
+        }
         if (presentation === 'frame')
           this.timeline.frameCue(cue, this.effects.zoomToCue?.() ?? true);
         if (
@@ -297,7 +332,7 @@ export class CueNavigation {
     return selected;
   };
   reviewNavigating = $state(false);
-  requestProblem = async (id: string) => {
+  requestProblem = async (id: string, inspect = true) => {
     if (
       this.workspace.busy ||
       this.workspace.confirming ||
@@ -308,7 +343,12 @@ export class CueNavigation {
     this.suspendFollowing();
     this.reviewNavigating = true;
     try {
-      return await this.selectCue(Number(id));
+      return await this.selectCue(
+        Number(id),
+        'replace',
+        undefined,
+        inspect ? 'inspect' : 'frame',
+      );
     } finally {
       this.reviewNavigating = false;
     }

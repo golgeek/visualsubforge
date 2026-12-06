@@ -1,5 +1,6 @@
 import { untrack } from 'svelte';
 import {
+  SceneReviewFailure,
   statisticsStart,
   statisticsView,
   statisticsCancel,
@@ -178,7 +179,25 @@ export class StatisticsSession {
   }
   private async read(epoch: number) {
     if (this.id === null) return;
-    const view = await this.api.statisticsView(this.id, this.offset, 100);
+    let view: StatisticsView;
+    try {
+      view = await this.api.statisticsView(this.id, this.offset, 100);
+    } catch (error) {
+      if (!this.active(epoch)) return;
+      if (
+        !this.live?.() ||
+        !(error instanceof SceneReviewFailure) ||
+        error.kind !== 'sceneSuperseded'
+      )
+        throw error;
+      // The backend has retired this report. Restart even if the next scene poll is late.
+      this.id = null;
+      this.capture = null;
+      this.view = null;
+      this.refresh = true;
+      this.schedule(250);
+      return;
+    }
     if (!this.active(epoch)) return;
     if (
       !this.current ||

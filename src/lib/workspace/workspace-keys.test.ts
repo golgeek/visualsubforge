@@ -39,6 +39,27 @@ function route(
   );
 }
 
+test('Shift / Align and Delete use distinct native commands and leave plain D to text', () => {
+  // Windows also routes a primary accelerator when WebView2 delivers the key.
+  const fallback = { windows: true };
+  assert.deepEqual(route('d', { ctrlKey: true }, fallback), {
+    kind: 'action',
+    action: 'shiftCues',
+  });
+  assert.deepEqual(route('D', { ctrlKey: true, shiftKey: true }, fallback), {
+    kind: 'action',
+    action: 'deleteCue',
+  });
+  assert.equal(route('d', { metaKey: true }, { mac: true }), null);
+  for (const cueText of [true, false]) {
+    const field = { ...fallback, cueText, editing: true };
+    assert.equal(route('d', {}, field), null);
+    assert.equal(route('D', { shiftKey: true }, field), null);
+    assert.equal(route('d', { ctrlKey: true, isComposing: true }, field), null);
+    assert.equal(route('d', { ctrlKey: true, altKey: true }, field), null);
+  }
+});
+
 test('frame steps follow the punctuation produced by the keyboard layout', () => {
   const azertyPeriod = { code: 'Comma', shiftKey: true };
   assert.deepEqual(route('.', azertyPeriod), {

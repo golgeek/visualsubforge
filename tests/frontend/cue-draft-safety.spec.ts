@@ -145,11 +145,7 @@ for (const action of actions) {
         issued.filter((c) =>
           /^(range |\{|import |copy_cues|paste_cues|open$|save$)/.test(c),
         ),
-      ).toEqual(
-        action === 'Save project layout'
-          ? [JSON.stringify({ kind: 'pause', paused: true })]
-          : [],
-      );
+      ).toEqual([]);
       await host(page).dispatchEvent('fixture-read-version');
       await expect(host(page)).toHaveAttribute('data-revision', '0');
     });
@@ -235,15 +231,18 @@ for (const action of actions) {
 }
 test('a still-typing draft survives Save project layout', async ({ page }) => {
   await setup(page, 'typing', true);
+  await host(page).dispatchEvent('fixture-read-version');
+  const acceptedCue = await host(page).getAttribute('data-accepted-cue');
   await draft(page, '00:00:29.000');
   const before = (await calls(page)).length;
   await act(page, 'Save project layout');
   const issued = (await calls(page)).slice(before);
   expect(issued.slice(0, issued.indexOf('status') + 1)).toEqual([
-    JSON.stringify({ kind: 'pause', paused: true }),
     'project_save',
     'status',
   ]);
+  await host(page).dispatchEvent('fixture-read-version');
+  expect(await host(page).getAttribute('data-accepted-cue')).toBe(acceptedCue);
   await expect(editor(page)).toHaveValue('Local draft');
   await expect(start(page)).toHaveValue('00:00:29.000');
   await expect(row(page, 2)).toHaveAttribute('aria-pressed', 'true');

@@ -108,6 +108,12 @@ for (const theme of ['dark', 'light'])
       await capture('spacing');
       await linked.locator('.detail').click();
       await expect(linked.locator('.times')).toContainText('00:00:06,000');
+      await expect(linked.locator('.times span').nth(0)).toHaveText(
+        /^Cue 4 · Start /,
+      );
+      await expect(linked.locator('.times span').nth(1)).toHaveText(
+        /^Cue 5 · Start /,
+      );
       await capture('expanded');
       const prerequisite = dock.getByRole('checkbox', {
         name: 'Include cue 3',
@@ -244,8 +250,9 @@ test('deep toggle keeps its page and scroll through the updating view', async ({
         el.closest('.scroll')!.getBoundingClientRect().top,
     );
   const beforeLeaving = await rowOffset();
-  await dock.getByRole('button', { name: /^Issues/ }).click();
-  await dock.getByRole('button', { name: 'Timing', exact: true }).click();
+  await dock.getByRole('button', { name: 'Back to Issues' }).click();
+  await expect(page.locator('.ghost, .timing-delta')).toHaveCount(0);
+  await dock.getByRole('button', { name: 'Review timing fixes…' }).click();
   await expect(row).toBeEnabled();
   await expect(row).not.toBeChecked();
   await expect
@@ -253,4 +260,43 @@ test('deep toggle keeps its page and scroll through the updating view', async ({
     .toBeLessThanOrEqual(1);
   if (dir && info.project.name === 'chromium')
     await dock.screenshot({ path: path.join(dir, 'mid-list-restored.png') });
+});
+
+test('Apply uses the checked units across both pages and one Undo restores every cue', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?policy&scroll&navigation=0');
+  const dock = page.getByRole('complementary', { name: 'Review panel' });
+  const apply = dock.locator('footer .apply');
+  const fixture = page.locator('#test');
+  await expect(apply).toHaveText('Apply 160 changes');
+  await dock
+    .getByRole('checkbox', { name: 'Include cue 34', exact: true })
+    .uncheck();
+  await expect(apply).toHaveText('Apply 159 changes');
+  await dock
+    .getByRole('navigation', { name: 'Timing proposal pages' })
+    .getByRole('button', { name: 'Next' })
+    .click();
+  await dock
+    .getByRole('checkbox', { name: 'Include cue 125', exact: true })
+    .uncheck();
+  await expect(apply).toHaveText('Apply 158 changes');
+  await apply.click();
+  const selected = Array.from({ length: 160 }, (_, i) => i + 1).filter(
+    (id) => id !== 34 && id !== 125,
+  );
+  await expect(fixture).toHaveAttribute(
+    'data-applied-cue-ids',
+    JSON.stringify(selected),
+  );
+  await expect(fixture).toHaveAttribute('data-accepts', '1');
+  await expect(
+    dock.getByRole('region', { name: 'Subtitle issues' }),
+  ).toBeVisible();
+  await expect(page.locator('.ghost, .timing-delta')).toHaveCount(0);
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await undo.click();
+  await expect(fixture).toHaveAttribute('data-restored', 'true');
+  await expect(undo).toBeDisabled();
 });

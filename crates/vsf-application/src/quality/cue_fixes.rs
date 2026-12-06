@@ -13,6 +13,8 @@ pub struct Proposal {
     after: Document,
     pub cue_id: CueId,
     pub provisional: bool,
+    original_issues: HashMap<Rule, u32>,
+    remaining_issues: HashMap<Rule, u32>,
     pub fixed: u32,
     pub remaining: u32,
 }
@@ -20,8 +22,8 @@ impl Proposal {
     pub fn same_outcome(&self, other: &Self) -> bool {
         self.cue_id == other.cue_id
             && self.after == other.after
-            && self.fixed == other.fixed
-            && self.remaining == other.remaining
+            && self.original_issues == other.original_issues
+            && self.remaining_issues == other.remaining_issues
     }
 
     pub fn edit(&self, current: &Document) -> Result<Edit> {
@@ -272,6 +274,8 @@ pub fn propose(
         before: document,
         after: candidate,
         cue_id: id,
+        original_issues: original,
+        remaining_issues: left,
         fixed,
         remaining,
     })

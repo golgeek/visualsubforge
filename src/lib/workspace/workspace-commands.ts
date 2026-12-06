@@ -169,6 +169,9 @@ export class WorkspaceCommands {
       dialogs,
       workspaceModal,
     } = this.owners;
+    // Closing discovery restores workspace focus and can resume playback-follow selection.
+    if (id === 'shiftCues' && workspaceModal.identity)
+      navigation.suspendFollowing();
     await workspaceModal.close();
     if (workspace.disposed || !workspace.canAct) return;
     const reason = unavailable(id, this.context);
@@ -266,7 +269,7 @@ export class WorkspaceCommands {
         await dialogs.openTimingReview('scene');
         break;
       case 'shiftCues':
-        await dialogs.openTimingReview('batch');
+        await dialogs.openShift();
         break;
       case 'statistics':
         if (view.problemsOpen && view.reviewTab === 'statistics')

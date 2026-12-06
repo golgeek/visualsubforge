@@ -311,6 +311,7 @@
   style:--columns-min={`${minimumWidth}px`}
   style:--row-height={`${tableView.rowHeight}px`}
 >
+  <span hidden id="editing-cue-description">Editing cue</span>
   <div class="list-controls">
     <button disabled={!workspace.canAct} onclick={actions.columns}
       >Columns ▾</button
@@ -474,6 +475,11 @@
                 data-kind={kind}
                 class:removed-before={removed.length > 0}
                 class:selected={subtitles.selectedIds.has(item.id)}
+                class:editing={subtitles.selected === item.id &&
+                  !subtitles.selectedIds.has(item.id)}
+                aria-describedby={subtitles.selected === item.id
+                  ? 'editing-cue-description'
+                  : undefined}
                 class:active={activeIds.includes(item.id)}
                 aria-current={activeIds.includes(item.id) ? 'time' : undefined}
                 aria-pressed={subtitles.selectedIds.has(item.id)}
@@ -945,6 +951,10 @@
   .cue-row.selected {
     background: var(--selection);
     box-shadow: inset 3px 0 var(--accent);
+  }
+  .cue-row.editing {
+    outline: 2px dashed var(--accent);
+    outline-offset: -3px;
   }
   .cue-row.active {
     border-inline-end: 3px solid var(--accent);

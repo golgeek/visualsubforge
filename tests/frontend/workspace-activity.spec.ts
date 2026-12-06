@@ -232,3 +232,31 @@ test('activating an unselected row frames it while keeping the previous disjoint
   await expect(row(3)).toHaveAttribute('aria-pressed', 'true');
   await expect(row(2)).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('follow marks cue 3 for keyboard deletion and preserves batch 2 and 4', async ({
+  page,
+}) => {
+  await page.goto(
+    '/tests/frontend/scene-quality/?activity&navigation=0&singleKey',
+  );
+  const row = (id: number) => page.locator('[data-cue-id="' + id + '"]');
+  const mod = await page.evaluate(() =>
+    navigator.platform.startsWith('Mac') ? 'Meta' : 'Control',
+  );
+  await row(2).click();
+  await row(4).click({ modifiers: [mod] });
+  await page.locator('#test').evaluate((el) => {
+    el.dataset.position = '4.5';
+    el.dataset.paused = 'false';
+    el.dataset.sample = 'follow-three';
+  });
+  await expect(row(3)).toHaveAccessibleDescription('Editing cue');
+  await expect(row(3)).toHaveClass(/editing/);
+  await expect(row(3)).toHaveAttribute('aria-pressed', 'false');
+  await expect(row(3)).toHaveAttribute('aria-current', 'time');
+  await row(4).focus();
+  await page.keyboard.press('Backspace');
+  await expect(row(3)).toHaveCount(0);
+  for (const id of [2, 4])
+    await expect(row(id)).toHaveAttribute('aria-pressed', 'true');
+});

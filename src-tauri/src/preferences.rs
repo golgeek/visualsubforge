@@ -189,6 +189,7 @@ pub(crate) fn read(path: &Path) -> Result<Preferences> {
     value.shortcuts.normalize_saved_punctuation();
     value.shortcuts.upgrade_zoom_defaults();
     value.shortcuts.upgrade_scoped_defaults();
+    value.shortcuts.upgrade_shift_cues_default();
     value.layout.upgrade_preview_defaults();
     value.validate()?;
     Ok(value)
@@ -365,6 +366,70 @@ mod tests {
         settings.show_quality_metrics = false;
         write(&path, &settings).unwrap();
         assert!(!read(&path).unwrap().show_quality_metrics);
+    }
+
+    #[test]
+    fn shift_cues_upgrades_only_the_old_free_named_slot_and_never_rewrites_on_read() {
+        use shortcuts::{Binding, Mode, Preset};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let bundled: std::collections::BTreeMap<String, Vec<Binding>> = serde_json::from_str(
+            include_str!("../../src/lib/workspace/shortcut-presets.json"),
+        )
+        .unwrap();
+
+        for (preset, name) in [
+            (Preset::Current, "current"),
+            (Preset::VsfDefault, "vsfDefault"),
+        ] {
+            let mut old = Preferences {
+                shortcuts: shortcuts::Shortcuts {
+                    preset,
+                    bindings: bundled[name].clone(),
+                },
+                ..Preferences::default()
+            };
+            let index = old
+                .shortcuts
+                .bindings
+                .iter()
+                .position(|b| b.action == "shiftCues" && b.mode == Mode::Global)
+                .unwrap();
+            old.shortcuts.bindings[index].key.clear();
+            write(&path, &old).unwrap();
+            let bytes = fs::read(&path).unwrap();
+            let upgraded = read(&path).unwrap();
+            assert_eq!(upgraded.shortcuts.bindings, bundled[name]);
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+
+            for mac_only in [false, true] {
+                let mut occupied = old.clone();
+                occupied.shortcuts.bindings.push(Binding {
+                    action: "save".into(),
+                    mode: Mode::Text,
+                    key: if mac_only {
+                        String::new()
+                    } else {
+                        "CmdOrCtrl+D".into()
+                    },
+                    mac_key: mac_only.then(|| "CmdOrCtrl+D".into()),
+                });
+                write(&path, &occupied).unwrap();
+                assert_eq!(read(&path).unwrap().shortcuts, occupied.shortcuts);
+            }
+
+            for key in ["", "F23"] {
+                let mut custom = old.clone();
+                custom.shortcuts.preset = Preset::Custom;
+                custom.shortcuts.bindings[index].key = key.into();
+                write(&path, &custom).unwrap();
+                assert_eq!(read(&path).unwrap().shortcuts, custom.shortcuts);
+            }
+            old.shortcuts.bindings[index].key = "F24".into();
+            write(&path, &old).unwrap();
+            assert_eq!(read(&path).unwrap().shortcuts, old.shortcuts);
+        }
     }
 
     #[test]

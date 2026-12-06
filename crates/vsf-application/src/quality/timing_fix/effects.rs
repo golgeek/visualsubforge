@@ -60,31 +60,32 @@ pub(super) fn speed(effect: &Effect, first: u32) -> Option<EffectSegment> {
     })
 }
 
-/// Identify the cut responsible for the original finding, including asymmetric buffers.
+/// Evidence comes from the same format-adjusted merged window as the search.
 pub(super) fn shot(
     label: &str,
     before: u64,
     after: u64,
-    scenes: &Scenes,
-    profile: &super::super::Profile,
-) -> Option<(EffectSegment, String)> {
-    let cuts = match scenes {
-        Scenes::Complete(cuts) | Scenes::Reduced(cuts) | Scenes::Provisional(cuts) => cuts,
-        _ => return None,
-    };
-    let split = cuts.partition_point(|cut| cut.get() < before);
-    let cut = split
-        .checked_sub(1)
-        .and_then(|index| cuts.get(index))
-        .into_iter()
-        .chain(cuts.get(split))
-        .filter(|cut| {
-            let t = cut.get() as i64;
-            let point = before as i64;
-            t - i64::from(profile.timing.scene_before_ms) < point
-                && point < t + i64::from(profile.timing.scene_after_ms)
-        })
-        .min_by_key(|cut| cut.get().abs_diff(before))?;
+    windows: &Windows,
+    timecodes: &mut Vec<String>,
+) -> Option<EffectSegment> {
+    let cuts = windows.cuts_in_window(before)?;
+    let times = super::super::scene::cut_timecodes(cuts);
+    for time in &times {
+        if !timecodes.contains(time) {
+            timecodes.push(time.clone());
+        }
+    }
+    if cuts.len() > 1 {
+        return Some(EffectSegment::plain(format!(
+            "{label} at {} → {} (merged window of {} cuts, {} through {})",
+            manual::timecode(before),
+            manual::timecode(after),
+            cuts.len(),
+            times.first()?,
+            times.last()?
+        )));
+    }
+    let cut = cuts.first()?;
     let side = |value: u64| if value < cut.get() { "before" } else { "after" };
     let old = before.abs_diff(cut.get());
     let new = after.abs_diff(cut.get());
@@ -97,10 +98,7 @@ pub(super) fn shot(
             side(after)
         )
     };
-    Some((
-        EffectSegment::plain(text),
-        subtitle_formats::srt::format_time(*cut),
-    ))
+    Some(EffectSegment::plain(text))
 }
 
 #[cfg(test)]

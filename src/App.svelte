@@ -6,6 +6,7 @@
   import type { ActionGroup } from './lib/workspace/action-registry';
   let commandGroup = $state<ActionGroup | null>(null);
   import { Appearance } from './lib/ui/appearance';
+  import { timingFamily } from './lib/quality/quality-display';
   import { CueFixes } from './lib/quality/cue-fixes.svelte';
   import CueIssuesDialog from './lib/quality/CueIssuesDialog.svelte';
   import ColumnChooser from './lib/cues/ColumnChooser.svelte';
@@ -79,6 +80,7 @@
   import { Workspace } from './lib/workspace/workspace.svelte';
   import ArrangePanels from './lib/layout/ArrangePanels.svelte';
   import { WorkspaceLayout } from './lib/layout/workspace-layout.svelte';
+  import ReviewShift from './lib/timing/ReviewShift.svelte';
   import ReviewDock from './lib/workspace/ReviewDock.svelte';
   import type { TimingPreview } from './lib/timing/review-preview';
   import ProblemsPanel from './lib/quality/ProblemsPanel.svelte';
@@ -109,6 +111,7 @@
   import TooltipLayer from './lib/ui/TooltipLayer.svelte';
   import {
     type WorkspaceAction,
+    type QualityRule,
     type ProjectReferenceIssue,
   } from './lib/client';
   import CueContextMenu from './lib/cues/CueContextMenu.svelte';
@@ -432,6 +435,7 @@
   const cueMenu = disposeWithComponent(
     new CueMenu(workspace, subtitles, media, timeline, gestures, navigation, {
       clipboard,
+      openShift: (ids) => dialogs.openShift(ids),
       markers,
       snapDistancePx: () => preferences.timingSettings.snapDistancePx,
       retireTooltip: () => tooltips.hide(),
@@ -471,7 +475,7 @@
 
   // Feature workflows and projections.
 
-  const dialogs = disposeWithComponent(
+  const dialogs: WorkspaceDialogsState = disposeWithComponent(
     new WorkspaceDialogsState(
       workspace,
       workspaceModal,
@@ -482,6 +486,10 @@
       preferences,
       timeline,
       {
+        shiftMedia: () => ({
+          session: media.status.session,
+          playhead: media.pausedCursorMs,
+        }),
         requestProblem: navigation.requestProblem,
         selectCue: navigation.selectCue,
         suspendFollowing: navigation.suspendFollowing,
@@ -562,17 +570,28 @@
     scenes,
   );
 
-  let timingPreview = $state.raw<TimingPreview | null>(null);
+  let shiftPreview = $state.raw<TimingPreview | null>(null);
+  let dockPreview = $state.raw<TimingPreview | null>(null);
   const timingContext = () => String(preferences.qualityContext);
+  const shiftContext = () =>
+    `${timingContext()}/${scenes.sceneState.qualityKey}`;
+  const timingPreview = $derived(
+    workspaceModal.identity === 'shift'
+      ? shiftPreview
+      : view.repairOpen
+        ? dockPreview
+        : null,
+  );
   const reviewGhosts = $derived(
     timingPreview &&
       (timingPreview.retained
         ? timingPreview.document.generation === subtitles.snapshot.generation &&
           timingPreview.retained.session === media.status.session &&
-          timingPreview.retained.context === timingContext()
-        : timingPreview.document === subtitles.snapshot && !subtitles.dirty) &&
-      view.problemsOpen &&
-      ['timing', 'shift'].includes(view.reviewTab)
+          timingPreview.retained.context ===
+            (workspaceModal.identity === 'shift'
+              ? shiftContext()
+              : timingContext())
+        : timingPreview.document === subtitles.snapshot && !subtitles.dirty)
       ? timingPreview.ghosts
       : [],
   );
@@ -681,13 +700,45 @@
       : [],
   );
 
+  function fixCurrentCue(source: 'editor' | 'issues') {
+    if (source === 'editor') textEditor?.focus();
+    void workspace.task(async () => {
+      if (await cueFixes.accept()) {
+        workspace.notice = 'Safe cue fixes applied';
+        if (
+          source === 'issues' &&
+          view.problemsOpen &&
+          view.reviewTab === 'issues' &&
+          !view.reviewingFixes
+        )
+          quality.followAfterRepair(
+            subtitles.snapshot,
+            subtitles.selected,
+            subtitles.selected,
+          );
+      }
+    });
+  }
+
+  function reviewCueIssue(rule: QualityRule) {
+    const family = timingFamily(rule);
+    if (family) void dialogs.openTimingReview(family, true);
+    else if (rule === 'line_count' || rule === 'line_length')
+      void dialogs.openText({ kind: 'reflow' });
+    else {
+      quality.rule = rule;
+      quality.offset = 0;
+      view.openReview('issues');
+    }
+  }
+
   const cueFixes = disposeWithComponent(
     new CueFixes(() => {
       const issues = quality.view?.selectedIssues;
       if (
         !workspace.ready ||
         workspaceModal.active ||
-        (view.problemsOpen && ['timing', 'shift'].includes(view.reviewTab)) ||
+        view.repairOpen ||
         workspace.confirming ||
         !subtitles.stateConfirmed ||
         quality.paused ||
@@ -1366,7 +1417,6 @@
               {view}
               {subtitles}
               {tableView}
-              playhead={() => media.pausedCursorMs}
               mediaSession={() => media.status.session}
               context={timingContext}
               sceneKey={() => scenes.sceneState.qualityKey}
@@ -1375,11 +1425,24 @@
                 (workspace.canAct || view.reviewBusy) &&
                 !workspaceModal.active &&
                 !timeline.interacting}
-              onpreview={(value) => (timingPreview = value)}
+              onpreview={(value) => (dockPreview = value)}
               onaccepted={() => {
                 workspace.notice =
                   'Timings accepted. Undo restores the whole change.';
                 quality.restart();
+                if (view.reviewingFixes) {
+                  const origin =
+                    view.fixScope !== 'current' &&
+                    view.returnCue?.generation === subtitles.snapshot.generation
+                      ? view.returnCue.id
+                      : subtitles.selected;
+                  view.openReview('issues');
+                  quality.followAfterRepair(
+                    subtitles.snapshot,
+                    origin,
+                    subtitles.selected,
+                  );
+                }
               }}
               onclose={() => view.closeProblems()}
               onnavigate={navigation.requestProblem}
@@ -1391,13 +1454,18 @@
               {#snippet issues(navigate)}
                 <ProblemsPanel
                   onfixtiming={() => void dialogs.openTimingReview('all')}
+                  fixes={cueFixes}
+                  blockFix={subtitles.dirty}
+                  onfixcue={() => fixCurrentCue('issues')}
+                  onreviewcue={(rule, id) => {
+                    if (id === subtitles.selected) reviewCueIssue(rule);
+                  }}
                   session={quality}
                   selected={subtitles.selected}
                   documentLoaded={doc.loaded}
                   disabled={workspace.busy || workspace.confirming}
                   onnavigate={navigate}
                   onlanguage={(operation) => void dialogs.openText(operation)}
-                  onclose={() => view.closeProblems()}
                 />
               {/snippet}
               {#snippet changes()}<ChangesPanel
@@ -1462,30 +1530,8 @@
         onmeasure={(part, height) => layout.measureEditor(part, height)}
         actions={{
           showCueIssues: () => void workspaceModal.open('cueIssues'),
-          reviewIssue: (rule) => {
-            if (
-              [
-                'rs_high',
-                'rs_low',
-                'cps_high',
-                'cps_low',
-                'duration_short',
-                'duration_long',
-                'speed_unavailable',
-              ].includes(rule)
-            )
-              void dialogs.openTimingReview('duration');
-            else if (rule === 'gap' || rule === 'overlap')
-              void dialogs.openTimingReview('gap');
-            else if (rule === 'scene_start' || rule === 'scene_end')
-              void dialogs.openTimingReview('scene');
-            else if (rule === 'line_count' || rule === 'line_length')
-              void dialogs.openText({ kind: 'reflow' });
-            else {
-              quality.rule = rule;
-              view.problemsOpen = true;
-            }
-          },
+          reviewIssue: reviewCueIssue,
+          fixCurrentCue: () => fixCurrentCue('editor'),
           openAuthoring: (kind: AuthoringModal) => dialogs.openAuthoring(kind),
           formatText: (style) =>
             formatCueText(
@@ -1598,6 +1644,20 @@
     {projectReferenceDecision}
     bind:confirmation
   />
+  {#if workspaceModal.identity === 'shift' && dialogs.shiftTarget}
+    <ReviewShift
+      target={dialogs.shiftTarget}
+      {subtitles}
+      activity={workspace.activity}
+      filteredIds={() => tableView.filteredScopeIds}
+      playhead={() => media.pausedCursorMs}
+      mediaSession={() => media.status.session}
+      context={shiftContext}
+      previewIds={reviewPreviewIds}
+      onpreview={(value) => (shiftPreview = value)}
+      onclose={(accepted) => void dialogs.closeShift(accepted)}
+    />
+  {/if}
   <WorkspaceDialogs
     {updates}
     {quality}

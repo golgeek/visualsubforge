@@ -42,16 +42,31 @@ impl SceneCoverage {
 /// Strictly overlapping windows merge; touching windows retain their safe point.
 pub(super) struct Windows {
     coverage: SceneCoverage,
-    intervals: Vec<(i64, i64)>,
+    intervals: Vec<Window>,
+    cuts: Vec<Milliseconds>,
+}
+
+struct Window {
+    left: i64,
+    right: i64,
+    cuts: std::ops::Range<usize>,
+}
+
+/// A dense chain can contain the entire scan. Bound each finding/row's display
+/// cost and identify such a chain by its exact inclusive first/last cuts and count.
+pub(super) fn cut_timecodes(cuts: &[Milliseconds]) -> Vec<String> {
+    let display = if cuts.len() > 16 {
+        &[cuts[0], cuts[cuts.len() - 1]]
+    } else {
+        cuts
+    };
+    display
+        .iter()
+        .copied()
+        .map(subtitle_formats::srt::format_time)
+        .collect()
 }
 impl Windows {
-    pub(super) fn new(
-        profile: &Profile,
-        scenes: &Scenes,
-        checkpoint: impl FnMut() -> Result<()>,
-    ) -> Result<Self> {
-        Self::for_format(profile, scenes, subtitle_formats::Format::Srt, checkpoint)
-    }
     /// Expanding open bounds to grid edges preserves exactly the permitted grid
     /// points. Merge expansions once so each later endpoint lookup stays O(log n).
     pub(super) fn for_format(
@@ -77,6 +92,7 @@ impl Windows {
         let mut result = Self {
             coverage,
             intervals: Vec::new(),
+            cuts: Vec::new(),
         };
         if let Scenes::Complete(cuts) | Scenes::Reduced(cuts) | Scenes::Provisional(cuts) = scenes {
             if cuts.len() > 100_000 {
@@ -96,15 +112,22 @@ impl Windows {
                 if coverage == SceneCoverage::NotRequired {
                     continue;
                 }
+                let index = result.cuts.len();
+                result.cuts.push(*cut);
                 let step = format.time_step_ms() as i64;
                 let left = (cut.get() as i64 - before).div_euclid(step) * step;
                 let right = -(-(cut.get() as i64 + after)).div_euclid(step) * step;
                 if let Some(last) = result.intervals.last_mut()
-                    && left < last.1
+                    && left < last.right
                 {
-                    last.1 = right;
+                    last.right = right;
+                    last.cuts.end = index + 1;
                 } else {
-                    result.intervals.push((left, right));
+                    result.intervals.push(Window {
+                        left,
+                        right,
+                        cuts: index..index + 1,
+                    });
                 }
             }
         }
@@ -113,16 +136,21 @@ impl Windows {
     pub(super) fn coverage(&self) -> SceneCoverage {
         self.coverage
     }
-    pub(super) fn containing(&self, time: u64) -> Option<(i64, i64)> {
+    fn window(&self, time: u64) -> Option<&Window> {
         let time = time as i64;
-        let at = self.intervals.partition_point(|&(_, right)| right <= time);
-        self.intervals
-            .get(at)
-            .copied()
-            .filter(|&(left, _)| left < time)
+        let at = self
+            .intervals
+            .partition_point(|window| window.right <= time);
+        self.intervals.get(at).filter(|window| window.left < time)
+    }
+    pub(super) fn containing(&self, time: u64) -> Option<(i64, i64)> {
+        self.window(time).map(|w| (w.left, w.right))
+    }
+    pub(super) fn cuts_in_window(&self, time: u64) -> Option<&[Milliseconds]> {
+        self.window(time).map(|w| &self.cuts[w.cuts.clone()])
     }
     pub(super) fn check(&self, row: &CueMetrics, out: &mut Vec<Finding>) {
-        let evidence = if self.coverage == SceneCoverage::Partial {
+        let coverage_note = if self.coverage == SceneCoverage::Partial {
             "Only known provisional cuts have been checked. Crossing a cut alone is allowed."
         } else {
             "Completed visual detection is heuristic; crossing a cut alone is allowed."
@@ -131,7 +159,22 @@ impl Windows {
             (row.start_ms, Rule::SceneStart, "Start"),
             (row.end_ms, Rule::SceneEnd, "End"),
         ] {
-            if let Some((left, right)) = self.containing(time as u64) {
+            if let Some(window) = self.window(time as u64) {
+                let (left, right) = (window.left, window.right);
+                let cuts = &self.cuts[window.cuts.clone()];
+                let times = cut_timecodes(cuts);
+                let evidence = if cuts.len() == 1 {
+                    format!("the buffer around cut {}", times[0])
+                } else if times.len() == cuts.len() {
+                    format!("the merged buffer for cuts {}", times.join(", "))
+                } else {
+                    format!(
+                        "the merged buffer for {} consecutive cuts from {} through {}",
+                        cuts.len(),
+                        times[0],
+                        times[1]
+                    )
+                };
                 out.push(Finding {
                     rule,
                     cue_id: row.cue_id.clone(),
@@ -142,7 +185,7 @@ impl Windows {
                     measured: Some(time),
                     expected: format!("Endpoint outside ({left}, {right}) ms; outer edges allowed"),
                     explanation: format!(
-                        "{endpoint} is strictly inside a configured scene buffer. {evidence}"
+                        "{endpoint} is strictly inside {evidence}. {coverage_note}"
                     ),
                 });
             }

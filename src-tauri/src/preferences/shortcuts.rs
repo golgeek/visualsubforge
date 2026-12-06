@@ -115,6 +115,34 @@ impl Shortcuts {
         }
     }
 
+    // Settings marks a cleared or rebound shortcut as Custom. Older named
+    // Current and Single-key presets shipped this one empty Everywhere slot.
+    pub fn upgrade_shift_cues_default(&mut self) {
+        if !matches!(self.preset, Preset::Current | Preset::VsfDefault) {
+            return;
+        }
+        let mut slots = self
+            .bindings
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.action == "shiftCues");
+        let Some((index, slot)) = slots.next() else {
+            return;
+        };
+        if slots.next().is_some()
+            || slot.mode != Mode::Global
+            || !slot.key.is_empty()
+            || slot.mac_key.is_some()
+        {
+            return;
+        }
+        self.bindings[index].key = "CmdOrCtrl+D".into();
+        // Imported named presets may use this chord in any focus mode, on either platform.
+        if self.validate().is_err() {
+            self.bindings[index].key.clear();
+        }
+    }
+
     // Add only missing bundled slots. Custom sets remain exactly as saved.
     pub fn upgrade_scoped_defaults(&mut self) {
         if self.preset != Preset::Custom {

@@ -14,6 +14,9 @@ use vsf_application::quality::{
     },
 };
 
+pub(crate) const SCENE_CHANGED: &str =
+    "New scene data arrived while applying. Apply again to recheck.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Phase {
@@ -40,7 +43,7 @@ pub(crate) enum Section {
     Changes,
     Manual,
 }
-#[derive(Clone, Default, Deserialize, specta::Type)]
+#[derive(Clone, Default, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Input {
     pub families: Families,
@@ -48,6 +51,8 @@ pub(crate) struct Input {
     pub scope: Option<Vec<SafeU64>>,
     #[serde(default)]
     pub toggled: Vec<u32>,
+    #[serde(default)]
+    pub toggled_against: Option<crate::scenes::SceneSnapshot>,
     #[serde(default)]
     pub omit_trades: bool,
 }
@@ -77,6 +82,12 @@ impl Input {
         })
     }
 }
+#[derive(Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum FixFailure {
+    UnknownTimingUnit,
+}
+
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FixView {
@@ -86,6 +97,8 @@ pub(crate) struct FixView {
     pub id: SafeU64,
     pub phase: Phase,
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure: Option<FixFailure>,
     pub selection_error: Option<String>,
     pub selection_conflicts: Vec<u32>,
     pub scene_snapshot: crate::scenes::SceneSnapshot,
@@ -180,27 +193,93 @@ pub(crate) fn with_current<T>(
         })
 }
 
+#[derive(Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", content = "message", rename_all = "camelCase")]
+pub(crate) enum TimingApplyError {
+    PublicationRace(String),
+    SceneChanged(String),
+    Other(String),
+}
+impl From<String> for TimingApplyError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+impl From<&str> for TimingApplyError {
+    fn from(message: &str) -> Self {
+        Self::Other(message.into())
+    }
+}
+pub(crate) const SOURCE_CHANGED: &str = "Scene source changed. Review the timing changes again.";
+impl TimingApplyError {
+    pub(crate) fn source_changed() -> Self {
+        Self::SceneChanged(SOURCE_CHANGED.into())
+    }
+}
+
+fn with_apply_media<T>(
+    media: &crate::media::Media,
+    key: crate::scenes::SceneKey,
+    operation: impl FnOnce() -> Result<T, TimingApplyError>,
+) -> Result<T, TimingApplyError> {
+    media
+        .with_context(key.session, |path| {
+            Ok(if path.is_some() == key.attached {
+                operation()
+            } else {
+                Err(TimingApplyError::source_changed())
+            })
+        })
+        .map_err(|message| {
+            if media.current_session() != key.session {
+                TimingApplyError::source_changed()
+            } else {
+                message.into()
+            }
+        })?
+}
+
+pub(crate) fn commit_review(
+    documents: &Documents,
+    scenes: &crate::scenes::Scenes,
+    latest: &crate::scenes::SceneCapture,
+    id: u64,
+    purpose: Purpose,
+) -> Result<Snapshot, TimingApplyError> {
+    scenes.with_evidence_current(
+        latest.key,
+        |current| {
+            if latest.snapshot.same_source(&current) {
+                TimingApplyError::PublicationRace(SCENE_CHANGED.into())
+            } else {
+                TimingApplyError::source_changed()
+            }
+        },
+        || {
+            documents
+                .timing_repair_accept(id, purpose)
+                .map_err(Into::into)
+        },
+    )
+}
+
 pub(crate) fn accept_current(
     app: &tauri::AppHandle,
     id: u64,
     purpose: Purpose,
-) -> Result<Snapshot, String> {
+) -> Result<Snapshot, TimingApplyError> {
     let documents = app.state::<Documents>();
     let (key, _) = documents.timing_repair_context(id, purpose)?;
     let media = app.state::<crate::media::Media>();
     let scenes = app.state::<crate::scenes::Scenes>();
-    let latest = media.with_context(key.session, |path| {
-        if path.is_some() != key.attached {
-            return Err("Media changed after timing preview".into());
-        }
-        scenes.capture_quality(key.session, key.attached)
+    let latest = with_apply_media(&media, key, || {
+        scenes
+            .capture_quality(key.session, key.attached)
+            .map_err(Into::into)
     })?;
     documents.revalidate_timing_scene(id, purpose, &latest)?;
-    media.with_context(latest.key.session, |path| {
-        if path.is_some() != latest.key.attached {
-            return Err("Media changed after timing preview".into());
-        }
-        scenes.with_quality_current(latest.key, || documents.timing_repair_accept(id, purpose))
+    with_apply_media(&media, key, || {
+        commit_review(&documents, &scenes, &latest, id, purpose)
     })
 }
 #[tauri::command]
@@ -233,7 +312,7 @@ pub(crate) async fn timing_fix_view(
 pub(crate) async fn timing_fix_accept(
     app: tauri::AppHandle,
     id: SafeU64,
-) -> Result<Snapshot, String> {
+) -> Result<Snapshot, TimingApplyError> {
     tauri::async_runtime::spawn_blocking(move || accept_current(&app, id.get(), Purpose::Fix))
         .await
         .map_err(|e| e.to_string())?

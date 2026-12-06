@@ -15,6 +15,8 @@ const MAX_ENTRIES: usize = 12;
 const MAX_BYTES: u64 = 128 * 1024;
 const WRITER_WAIT: Duration = Duration::from_secs(2);
 
+pub(crate) const SCENE_CHANGED: &str = "Scene evidence changed. Capture recent work again.";
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
@@ -244,7 +246,7 @@ pub async fn recent_capture(app: tauri::AppHandle, request: Request) -> Result<V
             .with_context(request.session.get(), |media| {
                 let scenes = app.state::<crate::scenes::Scenes>();
                 let capture = scenes.capture_quality(request.session.get(), media.is_some())?;
-                scenes.with_quality_current(capture.key, || {
+                scenes.with_quality_current(capture.key, SCENE_CHANGED, || {
                     let subtitle = app.state::<crate::document::Documents>().recent_subtitles(
                         request.generation.get(),
                         request.revision.get(),

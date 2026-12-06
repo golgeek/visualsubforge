@@ -6,6 +6,8 @@ use vsf_application::quality::{
     Finding,
     statistics::{Selection, Summary},
 };
+pub(crate) const SCENE_CHANGED: &str = "Scene evidence changed. Recalculate statistics.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Phase {
@@ -54,6 +56,27 @@ pub(crate) async fn statistics_start(
     .await
     .map_err(|e| e.to_string())?
 }
+#[derive(Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", content = "message", rename_all = "camelCase")]
+pub(crate) enum StatisticsViewError {
+    SceneSuperseded(String),
+    Other(String),
+}
+impl StatisticsViewError {
+    pub(crate) fn superseded(_: crate::scenes::SceneSnapshot) -> Self {
+        Self::SceneSuperseded(SCENE_CHANGED.into())
+    }
+}
+impl From<String> for StatisticsViewError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+impl From<&str> for StatisticsViewError {
+    fn from(message: &str) -> Self {
+        Self::Other(message.into())
+    }
+}
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn statistics_view(
@@ -61,7 +84,7 @@ pub(crate) async fn statistics_view(
     id: SafeU64,
     offset: u32,
     limit: u32,
-) -> Result<StatisticsView, String> {
+) -> Result<StatisticsView, StatisticsViewError> {
     tauri::async_runtime::spawn_blocking(move || {
         let docs = app.state::<Documents>();
         let key = docs.statistics_context(id.get())?;
@@ -71,11 +94,14 @@ pub(crate) async fn statistics_view(
                 if path.is_some() != key.attached {
                     return Err("Media changed after statistics; calculate again".into());
                 }
-                app.state::<crate::scenes::Scenes>()
-                    .with_quality_current(key, || Ok(docs.statistics_view(id.get(), offset, limit)))
+                Ok(app.state::<crate::scenes::Scenes>().with_evidence_current(
+                    key,
+                    StatisticsViewError::superseded,
+                    || Ok(docs.statistics_view(id.get(), offset, limit)),
+                ))
             });
-        match result {
-            Ok(view) => view,
+        match result.map_err(StatisticsViewError::from).and_then(|v| v) {
+            Ok(view) => view.map_err(Into::into),
             Err(error) => {
                 let _ = docs.statistics_cancel(id.get());
                 Err(error)

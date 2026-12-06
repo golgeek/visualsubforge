@@ -82,9 +82,9 @@ for (const delay of [70, 1000]) {
           async () => {
             await expect(editor).toHaveValue('Cue ' + id);
             await expect(primary).toBeFocused();
-            await expect(page.locator('#test')).toHaveAttribute(
-              'data-seek',
-              'done',
+            await expect(page.locator('#test')).not.toHaveAttribute(
+              'data-seeks',
+              /.+/,
             );
           },
         );

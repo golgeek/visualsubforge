@@ -138,9 +138,9 @@
     gestures.cancelHeld();
     timeline.clearRange();
   }
-  function placePoint(editSeconds: number, clickedSeconds: number) {
+  function placePoint(seconds: number) {
     gestures.cancelHeld();
-    void media.placePoint(editSeconds, clickedSeconds).catch((error) => {
+    void media.placePoint(seconds).catch((error) => {
       if (!workspace.disposed) workspace.error = String(error);
     });
   }
@@ -264,6 +264,8 @@
           : null}
       oncontext={(x, y, cueId, inRange, clickedMs) =>
         void actions.openCueMenu(x, y, cueId, inRange, clickedMs)}
+      keepRangeOnPoint={media.status.loopActive &&
+        media.loop.active(media.status.session)}
       onpoint={placePoint}
       onclearrange={clearRange}
       onselect={(id) => void actions.selectCue(id)}

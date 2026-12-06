@@ -248,7 +248,7 @@
     {
       "action": "shiftCues",
       "mode": "global",
-      "key": ""
+      "key": "CmdOrCtrl+D"
     },
     {
       "action": "focusText",
@@ -677,7 +677,7 @@
     {
       "action": "shiftCues",
       "mode": "global",
-      "key": ""
+      "key": "CmdOrCtrl+D"
     },
     {
       "action": "focusText",

@@ -33,7 +33,7 @@ for (const minimum of [false, true]) {
         has: dock.page().getByText('Check details', { exact: true }),
       });
       await expect(details).not.toHaveAttribute('open', '');
-      const count = dock.getByText('70 matching issues · 70 cues', {
+      const count = dock.getByText('70 affected cues', {
         exact: true,
       });
       const partial = dock.getByText('Partial coverage', { exact: true });

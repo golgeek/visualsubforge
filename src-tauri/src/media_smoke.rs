@@ -114,16 +114,32 @@ fn video_ready(status: &Status) -> bool {
 // smoke. Position and VO PTS are separate observations; neither measures sound.
 fn waveform_transport(media: &Media, session: u64) -> Result<(), String> {
     let send = |action| media.request(action, session);
+    let patched = send(Action::Status)?.frame_preview_available;
     let at_frame = |expected: f64| {
         wait(media, |s| {
-            s.displayed_frame_seconds
-                .is_some_and(|pts| (pts - expected).abs() < 1e-6)
+            s.paused
+                && !s.seeking
+                && s.position_seconds
+                    .is_some_and(|t| (t - expected).abs() < 1e-6)
+                && (!patched
+                    || s.displayed_frame_seconds
+                        .is_some_and(|pts| (pts - expected).abs() < 1e-6))
         })
     };
-    send(Action::PreviewPoint { seconds: 2.05 })?;
+    if patched {
+        send(Action::PreviewPoint { seconds: 2.05 })?;
+        at_frame(2.0)?;
+        send(Action::PreviewPoint { seconds: 2.1 })?;
+        at_frame(2.1)?;
+        eprintln!("VSF WAVEFORM SMOKE: preview clock and VO PTS agree at 2.000 and 2.100");
+    }
+    send(Action::Seek { seconds: 2.0 })?;
     at_frame(2.0)?;
     send(Action::Step { backwards: false })?;
     at_frame(2.1)?;
+    eprintln!(
+        "VSF WAVEFORM SMOKE: stepped from 2.000 to 2.100 (frame preview capability: {patched})"
+    );
     send(Action::StartRun {
         start: 0.5,
         end: Some(1.5),
@@ -136,10 +152,14 @@ fn waveform_transport(media: &Media, session: u64) -> Result<(), String> {
     })?;
     send(Action::Pause { paused: true })?;
     let paused = wait(media, |s| {
-        s.run_state == RunState::Paused && s.displayed_frame_seconds.is_some()
+        s.run_state == RunState::Paused
+            && !s.seeking
+            && (!patched || s.displayed_frame_seconds.is_some())
     })?;
     send(Action::PreviewPoint { seconds: 3.05 })?;
-    let retained = wait(media, |s| s.displayed_frame_seconds.is_some())?;
+    let retained = wait(media, |s| {
+        !s.seeking && (!patched || s.displayed_frame_seconds.is_some())
+    })?;
     require(
         retained.run_state == RunState::Paused
             && retained.loop_active
@@ -189,7 +209,7 @@ fn waveform_transport(media: &Media, session: u64) -> Result<(), String> {
             && s.position_seconds.is_some_and(|t| (0.9..1.1).contains(&t))
     })?;
     eprintln!(
-        "VSF WAVEFORM SMOKE: PASS (native VO PTS, loop pause/resume, retarget, stop and auditions)"
+        "VSF WAVEFORM SMOKE: PASS (frame step, loop pause/resume, retarget, stop and auditions)"
     );
     Ok(())
 }

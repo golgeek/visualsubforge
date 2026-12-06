@@ -135,8 +135,35 @@ export const statisticsStart = (
     document.revision,
     selection,
   );
+type SceneReadError =
+  | IPC.visualsubforge_statistics_StatisticsViewError
+  | IPC.visualsubforge_timing_review_TimingApplyError;
+export class SceneReviewFailure extends Error {
+  constructor(
+    readonly kind: SceneReadError['kind'],
+    message: string,
+  ) {
+    super(message);
+  }
+}
+function sceneReviewFailure(value: unknown): never {
+  if (
+    value &&
+    typeof value === 'object' &&
+    'kind' in value &&
+    'message' in value &&
+    typeof value.message === 'string' &&
+    (value.kind === 'sceneSuperseded' ||
+      value.kind === 'sceneChanged' ||
+      value.kind === 'publicationRace' ||
+      value.kind === 'other')
+  ) {
+    throw new SceneReviewFailure(value.kind, value.message);
+  }
+  throw value;
+}
 export const statisticsView = (id: number, offset = 0, limit = 100) =>
-  commands.statisticsView(id, offset, limit);
+  commands.statisticsView(id, offset, limit).catch(sceneReviewFailure);
 export async function statisticsCancel(id: number): Promise<void> {
   await commands.statisticsCancel(id);
 }
@@ -348,6 +375,8 @@ export const emptyStatus: MediaStatus = {
   loopActive: false,
   runState: 'idle',
   displayedFrameSeconds: null,
+  framePreviewAvailable: false,
+  videoStream: null,
   seeking: false,
   queuedAudioClock: false,
   positionSeconds: null,
@@ -514,6 +543,7 @@ export function timingStartError(value: unknown): TimingStartError | null {
     typeof error.message === 'string' &&
     (error.kind === 'workerBusy' ||
       error.kind === 'policyChanged' ||
+      error.kind === 'selectionEvidenceChanged' ||
       error.kind === 'reviewOpen' ||
       error.kind === 'rejected')
   )
@@ -564,7 +594,8 @@ export function timingFixView(
     previewIds ? [...previewIds] : null,
   );
 }
-export const timingFixAccept = commands.timingFixAccept;
+export const timingFixAccept = (id: number) =>
+  commands.timingFixAccept(id).catch(sceneReviewFailure);
 export async function timingFixCancel(id: number) {
   await commands.timingFixCancel(id);
 }
@@ -788,7 +819,7 @@ export async function cueFixesCancel(id: number): Promise<void> {
   await commands.cueFixesCancel(id);
 }
 export function cueFixesAccept(id: number): Promise<DocumentSnapshot> {
-  return commands.cueFixesAccept(id);
+  return commands.cueFixesAccept(id).catch(sceneReviewFailure);
 }
 
 /** Native drop paths are metadata only; opening still enters protected owners. */

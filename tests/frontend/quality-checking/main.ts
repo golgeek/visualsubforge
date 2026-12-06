@@ -159,6 +159,11 @@ function read(request: QualityRequest): QualityView {
   const index = document.cues.findIndex((c) => c.id === request.selected);
   view.filteredCount = view.findings.length;
   view.filteredCues = cues.length;
+  view.affectedCues = new Set(
+    base.findings.flatMap((f) =>
+      f.relatedCueId ? [f.cueId, f.relatedCueId] : [f.cueId],
+    ),
+  ).size;
   view.findingsCount = base.findings.length;
   view.offset = request.offset;
   view.findings = view.findings.slice(
@@ -433,7 +438,7 @@ async function run() {
       'Problems did not appear',
     );
     assert(
-      host.textContent!.includes(`${base.findingsCount} issues`),
+      host.textContent!.includes(`${base.findingsCount} findings`),
       'Finding count missing',
     );
     passed(
@@ -446,7 +451,7 @@ async function run() {
     );
     assert(
       host.querySelectorAll('.finding').length === 1 &&
-        host.textContent!.includes('1 matching issue · 2 cues'),
+        host.textContent!.includes('1 matching finding · 2 cues'),
       'Gap pair did not count both distinct cues',
     );
     button('Next cue · F4').click();
@@ -665,7 +670,6 @@ async function run() {
         documentLoaded: false,
         disabled: false,
         onnavigate: () => {},
-        onclose: () => {},
         onlanguage: () => {},
       },
     });

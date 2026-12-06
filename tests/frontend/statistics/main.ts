@@ -36,6 +36,7 @@ let doc = structuredClone(original);
 let view: StatisticsView = structuredClone(sample);
 let starts = 0,
   edits = 0;
+let publicationRace = false;
 let failApply = false;
 let failScope = false;
 let heldStart: Promise<number> | null = null;
@@ -176,6 +177,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             );
           return heldStart ?? starts;
         case 'statistics_view':
+          if (publicationRace) {
+            publicationRace = false;
+            throw {
+              kind: 'sceneSuperseded',
+              message: 'Recalculate statistics. Fixture superseded.',
+            };
+          }
           return {
             ...structuredClone(view),
             offset: args.offset ?? 0,
@@ -246,8 +254,28 @@ try {
     summary: { ...view.summary!, sceneCoverage: 'partial', complete: false },
   };
   const before = JSON.stringify(doc);
+  let staleAlert = false;
+  const observer = new MutationObserver(() => {
+    staleAlert ||= [...host.querySelectorAll('[role="alert"]')].some((el) =>
+      el.textContent?.includes('Recalculate statistics.'),
+    );
+  });
+  observer.observe(host, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+  });
+  publicationRace = true;
   await open();
   await report();
+  assert(
+    !staleAlert &&
+      !publicationRace &&
+      starts >= 2 &&
+      !host.querySelector('[role="alert"]'),
+    'Statistics publication race must automatically refresh without an alert',
+  );
+  observer.disconnect();
   assert(
     host.textContent?.includes('Quick analysis unsupported · provisional'),
     'Statistics lost its captured coverage',

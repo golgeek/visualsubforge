@@ -18,16 +18,16 @@ or replaced, retained text remains available to copy without attaching to a new 
 
 ## Waveform and list interaction
 
-Click the waveform to place the edit cursor and clear the marked range. Snap can align the point to a cue edge or cut. Hold Alt/Option for an unsnapped point. A stopped click previews the frame containing the pointer time on the bundled player, even if the edit cursor snaps across a frame boundary. A click during playback or a paused run preserves the run and its resume position.
+Click the waveform to place the edit cursor and clear the marked range. An active interval loop keeps its editable range when you click. Snap can align the point to a cue edge or cut. Hold Alt/Option for an unsnapped point. A stopped click previews the frame containing the snapped edit cursor on the bundled player. A click during playback or a paused run preserves the run and its resume position. Click the pressed **Clear loop** button to release looping. The Loop menu command and its shortcut restart the loop.
 
-Double-click a cue body to mark its interval, reveal the row and focus its text at the current zoom. A single list click loads the row for editing. A list double-click also frames its interval using the saved zoom setting. A right-click or macOS Control-click captures the pointer millisecond and preserves the range for the menu. A keyboard waveform menu captures the edit cursor. **Split at Cursor** rounds that captured time to the subtitle format’s grid. **Split at Playhead** rounds the settled playback position.
+Double-click a cue body to mark its interval, reveal the row and focus its text at the current zoom. A single list click loads the row for editing. When playback follows a cue outside a selected group, an outline and the accessible description “Editing cue” identify the target of single-cue edits. Following into a gap clears a single selection and retains a group. A list double-click also frames its interval using the saved zoom setting. A right-click or macOS Control-click captures the pointer millisecond and preserves the range for the menu. A keyboard waveform menu captures the edit cursor. **Split at Cursor** rounds that captured time to the subtitle format’s grid. **Split at Playhead** rounds the settled playback position.
 
 Dragging marks a free interval. Shift adjusts the nearer endpoint. On a cue-bound range, dragging the endpoint retimes that cue through one Undo operation. Free ranges shorter than 40 ms clear on release. An equal-sized free range keeps its own identity even when both endpoints coincide with a cue.
 
-Following a cue link from Issues, Timing or Statistics commits the current draft
-before selecting and revealing the target, just like selecting a cue in the list.
-The dock stays on the same tab. If the commit is rejected, the editor stays on
-the original cue with the draft, its outline and the rejection reason.
+Following a finding or timing proposal commits the current draft before showing
+the target cue in the editor, cue list and waveform. The edit cursor, range, playback and any
+disjoint list selection stay in place. A rejected edit keeps the original cue, draft,
+focus and inline reason. Statistics links activate and frame the cue, bind its interval and preview its start when stopped.
 
 During playback, list follow reveals the active cue and retains a disjoint batch selection. A focused or dirty editor keeps its fields and keyboard focus. A clean, unfocused editor clears in a gap. The waveform pages when the playing position leaves the view. Holding the pointer freezes paging.
 

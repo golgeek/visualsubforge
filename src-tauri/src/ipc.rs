@@ -144,7 +144,7 @@ fn export_bindings() {
     .unwrap();
     let mut sample = format!(
         "// Generated from Rust Serde output; do not edit.\n\
-         import type {{ TimingPreset, DocumentAction, DocumentCommandError, DocumentSnapshot, RecoveryStatus, OpenedProject, SceneView, WaveformView, WorkspaceAction, MediaStatus, Preferences, ResyncView, QualityView, TimingFixView, BatchTimingView, StatisticsView, TextView, StyleForm, StyleReview, FontReview, ConversionReview, LegacyImportReview, TranslationAction, TranslationReply, PluginInput, PluginReview, PluginTextChunk }} from '../../src/lib/client';\n\
+         import type {{ TimingPreset, DocumentAction, DocumentCommandError, DocumentSnapshot, RecoveryStatus, OpenedProject, SceneView, WaveformView, WorkspaceAction, MediaStatus, Preferences, ResyncView, QualityView, TimingFixInput, TimingFixView, BatchTimingView, StatisticsView, TextView, StyleForm, StyleReview, FontReview, ConversionReview, LegacyImportReview, TranslationAction, TranslationReply, PluginInput, PluginReview, PluginTextChunk }} from '../../src/lib/client';\n\
          export const preset = {} satisfies TimingPreset;\n",
         serde_json::to_string_pretty(&preset).unwrap(),
     );
@@ -157,6 +157,17 @@ fn export_bindings() {
     samples.extend(project::translation_ipc_samples());
     samples.extend(document::translation::ipc_samples());
     samples.extend(document::plugin_ipc_samples());
+    let fix_view = document::timing_fix_ipc_sample();
+    let input = timing_review::Input {
+        toggled: vec![0],
+        toggled_against: Some(serde_json::from_value(fix_view["sceneSnapshot"].clone()).unwrap()),
+        ..timing_review::Input::preset(false, false, true)
+    };
+    samples.push((
+        "timingFixInput",
+        "TimingFixInput",
+        serde_json::to_value(input).unwrap(),
+    ));
     samples.extend([
         (
             "statisticsView",
@@ -164,11 +175,7 @@ fn export_bindings() {
             document::statistics_ipc_sample(),
         ),
         ("qualityView", "QualityView", document::quality_ipc_sample()),
-        (
-            "timingFixView",
-            "TimingFixView",
-            document::timing_fix_ipc_sample(),
-        ),
+        ("timingFixView", "TimingFixView", fix_view),
         (
             "batchTimingView",
             "BatchTimingView",

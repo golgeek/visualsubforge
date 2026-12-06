@@ -134,7 +134,11 @@ fn manual_cut_changes_endpoint_review_and_preserves_a_crossing_cues_original_fin
         .unwrap()
         .apply_marker(MarkerDelta::Add(manual(141_000_000)), true)
         .unwrap();
-    assert!(scenes.with_quality_current(before.key, || Ok(())).is_err());
+    assert!(
+        scenes
+            .with_quality_current(before.key, crate::quality_check::SCENE_CHANGED, || Ok(()))
+            .is_err()
+    );
     let after = scenes.capture_quality(7, true).unwrap();
     assert_eq!(starts(&after.data), [0, 1]);
     let view = scenes.view(1, 140.5, 141.5, 140.95).unwrap();
@@ -285,7 +289,7 @@ fn provisional_manual_cuts_use_the_same_snapshot_before_quick_and_during_rescan(
         .unwrap();
     assert!(
         scenes
-            .with_quality_current(unedited.key, || Ok(()))
+            .with_quality_current(unedited.key, crate::quality_check::SCENE_CHANGED, || Ok(()))
             .is_err()
     );
     let document = Document::new(vec![
@@ -366,7 +370,11 @@ fn provisional_manual_cuts_use_the_same_snapshot_before_quick_and_during_rescan(
             .finish(gen1, session, session, Ok(vec![140., 141.001]))
     );
     let baseline = check(SnapshotCoverage::Complete, &[140., 141.]);
-    assert!(scenes.with_quality_current(key, || Ok(())).is_err());
+    assert!(
+        scenes
+            .with_quality_current(key, crate::quality_check::SCENE_CHANGED, || Ok(()))
+            .is_err()
+    );
     let gen2 = start();
     quick(gen2, true, vec![80.]);
     assert_eq!(baseline, check(SnapshotCoverage::Complete, &[140., 141.]));

@@ -42,6 +42,9 @@ export interface MarkerDiscard {
 // The regular status poll is 100 ms. Allow four polls while the transport
 // continuously reports not seeking; a seeking reply restarts this window.
 const pausedSeekFallbackMs = 400;
+// Long-GOP steps took about a second including WebView status delivery on macOS.
+// Allow slower decoders and polling, but bound publication if mpv never settles.
+const frameStepHardCapMs = 5_000;
 
 export class MediaSession {
   path = $state('');
@@ -54,7 +57,10 @@ export class MediaSession {
   } | null = null;
   private previewFlight: Promise<number | null> | null = null;
   private previewing = $state(false);
-  private steppedSession: number | null = null;
+  private step:
+    | 'queued'
+    | { previous: number | null; quietSince: number | null; deadline: number }
+    | null = null;
   private awaitingFramePoll = $state(false);
   private value = $state.raw<MediaStatus>({ ...emptyStatus });
   private waiting = $state(false);
@@ -68,6 +74,8 @@ export class MediaSession {
   private seekTimer: ReturnType<typeof setTimeout> | null = null;
   private alive = true;
   private revision = 0;
+  // Range replies can supersede a poll, but only point/command intents own revision.
+  private rangeRevision = 0;
   private polling = false;
   private timer: ReturnType<typeof setInterval> | null = null;
   private send: typeof mediaAction;
@@ -85,8 +93,14 @@ export class MediaSession {
           { kind: 'retargetRun', start, end },
           session,
         );
-        if (this.current(request) && !this.waiting) {
-          ++this.revision;
+        if (
+          this.current(request) &&
+          next.session === session &&
+          this.loop.active(session) &&
+          !this.waiting &&
+          !this.previewing
+        ) {
+          ++this.rangeRevision;
           this.publish(next);
         }
       },
@@ -133,25 +147,17 @@ export class MediaSession {
   }
   // Only one preview is in IPC. Repeated clicks replace the waiting target.
   // Transport/lifecycle commands drain the in-flight request before dispatch.
-  async placePoint(
-    editSeconds: number,
-    previewSeconds = editSeconds,
-  ): Promise<boolean> {
-    if (
-      !this.alive ||
-      !this.value.loaded ||
-      !Number.isFinite(editSeconds) ||
-      !Number.isFinite(previewSeconds)
-    )
+  async placePoint(seconds: number): Promise<boolean> {
+    if (!this.alive || !this.value.loaded || !Number.isFinite(seconds))
       return false;
-    this.editCursorSeconds = editSeconds;
-    this.steppedSession = null;
+    this.editCursorSeconds = seconds;
+    this.step = null;
     if (this.waiting) return false;
     if (this.value.runState !== 'idle') return true;
     const previous = this.settledPosition;
     this.clearSeek();
     this.seek = {
-      target: previewSeconds,
+      target: seconds,
       previous,
       session: this.value.session,
       followDisplayed: false,
@@ -159,11 +165,7 @@ export class MediaSession {
     };
     this.awaitingFramePoll = true;
     const request = ++this.revision;
-    this.latestPreview = {
-      seconds: previewSeconds,
-      session: this.value.session,
-      request,
-    };
+    this.latestPreview = { seconds, session: this.value.session, request };
     if (!this.previewFlight) {
       this.previewing = true;
       this.previewFlight = this.drainPreviews();
@@ -182,9 +184,16 @@ export class MediaSession {
             { kind: 'previewPoint', seconds },
             session,
           );
-          if (this.current(request) && next.session === session) {
+          const current = this.current(request);
+          // A queued step starts from the native position reached by this flight.
+          // Only a current point may continue its own navigation after the drain.
+          const feedsStep =
+            this.alive &&
+            this.step === 'queued' &&
+            this.value.session === session;
+          if (next.session === session && (current || feedsStep)) {
             this.publish({ ...next, displayedFrameSeconds: null });
-            accepted = request;
+            if (current) accepted = request;
           }
         } catch (error) {
           if (this.current(request)) {
@@ -219,19 +228,14 @@ export class MediaSession {
   private publish(next: MediaStatus) {
     if (next.session !== this.value.session) {
       this.editCursorSeconds = 0;
-      this.steppedSession = null;
+      this.step = null;
     }
+    // Natural completion can arrive on a poll before a retarget reply. Retire
+    // the interval synchronously so the old reply cannot republish the run.
+    if (next.runState === 'idle') this.loop.deactivate();
     this.value = next;
     if (this.awaitingFramePoll) return;
-    if (
-      this.steppedSession === next.session &&
-      !next.seeking &&
-      next.paused &&
-      next.displayedFrameSeconds != null
-    ) {
-      this.editCursorSeconds = next.displayedFrameSeconds;
-      this.steppedSession = null;
-    }
+    this.adoptStep(next);
     const seek = this.seek;
     if (!seek) return;
     if (next.session !== seek.session || !next.loaded || !next.paused) {
@@ -287,6 +291,35 @@ export class MediaSession {
       );
     }
   }
+  private adoptStep(next: MediaStatus) {
+    const step = this.step;
+    if (!step || step === 'queued') return;
+    const now = performance.now();
+    if (next.seeking || !next.paused) {
+      step.quietSince = null;
+    } else {
+      const clockFallback =
+        !next.framePreviewAvailable || next.videoStream === null;
+      const time =
+        next.displayedFrameSeconds ??
+        (clockFallback && next.positionSeconds !== step.previous
+          ? next.positionSeconds
+          : null);
+      if (time !== null) {
+        this.editCursorSeconds = time;
+        this.step = null;
+        return;
+      }
+      step.quietSince ??= now;
+    }
+    if (
+      now >= step.deadline ||
+      (step.quietSince !== null &&
+        now - step.quietSince >= pausedSeekFallbackMs)
+    ) {
+      this.step = null;
+    }
+  }
   private current(request: number) {
     return this.alive && request === this.revision;
   }
@@ -299,7 +332,7 @@ export class MediaSession {
     const request = ++this.revision;
     this.latestPreview = null;
     this.awaitingFramePoll = action.kind === 'step';
-    this.steppedSession = action.kind === 'step' ? this.value.session : null;
+    this.step = action.kind === 'step' ? 'queued' : null;
     const rangeTarget =
       action.kind === 'clearPlaySelection' ? action.seek : null;
     const target = action.kind === 'seek' ? action.seconds : rangeTarget;
@@ -324,6 +357,13 @@ export class MediaSession {
         await this.loop.stop();
       else await this.loop.flush();
       if (!this.current(request)) return false;
+      if (this.step === 'queued') {
+        this.step = {
+          previous: this.value.positionSeconds,
+          quietSince: null,
+          deadline: performance.now() + frameStepHardCapMs,
+        };
+      }
       if (discard && this.value.session !== discard.session)
         throw new Error('Media changed after confirming discard.');
       const next = await this.send(
@@ -349,14 +389,15 @@ export class MediaSession {
         throw new ClearedMediaError(next.error ?? 'Cannot load media');
       }
       if (
-        action.kind === 'loop' ||
-        (action.kind === 'startRun' && action.end !== null)
+        next.runState !== 'idle' &&
+        (action.kind === 'loop' ||
+          (action.kind === 'startRun' && action.end !== null))
       )
         this.loop.activate(next.session);
       return true;
     } catch (error) {
       if (this.current(request)) {
-        this.steppedSession = null;
+        this.step = null;
         this.awaitingFramePoll = false;
         if (target !== null) this.clearSeek();
         throw error;
@@ -369,12 +410,16 @@ export class MediaSession {
   async poll() {
     if (!this.alive || this.polling || this.waiting || this.previewing) return;
     this.polling = true;
+    const rangeRevision = this.rangeRevision;
     const request = this.revision;
     try {
       const next = await this.send({ kind: 'status' }, this.value.session);
       if (
         this.current(request) &&
-        (this.awaitingFramePoll || !sameStatus(this.value, next))
+        rangeRevision === this.rangeRevision &&
+        (this.step !== null ||
+          this.awaitingFramePoll ||
+          !sameStatus(this.value, next))
       ) {
         this.awaitingFramePoll = false;
         this.publish(next);

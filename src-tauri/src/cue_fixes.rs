@@ -72,7 +72,7 @@ pub(crate) async fn cue_fixes_view(
 pub(crate) async fn cue_fixes_accept(
     app: tauri::AppHandle,
     id: SafeU64,
-) -> Result<Snapshot, String> {
+) -> Result<Snapshot, timing_review::TimingApplyError> {
     tauri::async_runtime::spawn_blocking(move || {
         timing_review::accept_current(&app, id.get(), Purpose::CueFixes)
     })

@@ -1,6 +1,9 @@
+import { backToFindings } from './back-to-findings';
+import { shortcutPreset } from '../../../src/lib/workspace/shortcut-settings';
 import { checkOptIn, timingSnapshot } from '../provisional-scenes';
 import { checkRefreshInputs } from './refresh-inputs.svelte';
 import { batchTimingStart } from '../../../src/lib/client';
+import { formatTime } from '../../../src/lib/timeline/timeline';
 import { TimingFixSession } from '../../../src/lib/timing/timing-fix-session.svelte';
 import { TimingTickets } from '../timing-tickets';
 import episode from './timing-episode.json';
@@ -23,6 +26,7 @@ import {
   timingFixView as sample,
 } from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
+const issueBackTrial = new URLSearchParams(location.search).has('issueBack');
 const promotionTrial = new URLSearchParams(location.search).has('promotion');
 const activityTrial = new URLSearchParams(location.search).has('activity');
 const episodeTrial = new URLSearchParams(location.search).has('episode');
@@ -46,7 +50,8 @@ let doc: DocumentSnapshot = {
 };
 if (episodeTrial) doc.cues = structuredClone(episode.cues);
 const navDelay = new URLSearchParams(location.search).get('navigation');
-if (navDelay !== null)
+const scrollTrial = new URLSearchParams(location.search).has('scroll');
+if (navDelay !== null || scrollTrial)
   doc.cues = Array.from({ length: 160 }, (_, i) => ({
     id: i + 1,
     startMs: i * 2000,
@@ -93,7 +98,7 @@ async function until(check: () => boolean) {
 }
 // Explicitly deliver a same-page read in the scroll/race regressions. A ready
 // production dock no longer initiates this request on an idle timer.
-if (location.search.includes('scroll')) {
+if (scrollTrial) {
   host.addEventListener('replace-with-shift', () => {
     void batchTimingStart(1, doc, {
       scope: { kind: 'all' },
@@ -189,6 +194,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'preferences_get':
           return {
             ...structuredClone(defaultPreferences),
+            shortcuts: new URLSearchParams(location.search).has('singleKey')
+              ? shortcutPreset('vsfDefault')
+              : defaultPreferences.shortcuts,
             timingRepair:
               JSON.parse(
                 localStorage.getItem('test-timing-options') ?? 'null',
@@ -277,6 +285,30 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             host.dataset.starts = String(starts);
           }
           const input = args.input!;
+          if (promotionTrial) {
+            host.dataset.clicks = JSON.stringify(input.toggled ?? []);
+            if (input.toggled?.length) {
+              host.dataset.clickCoverage = input.toggledAgainst?.coverage;
+              if (host.dataset.rejectClicks === 'admission')
+                throw {
+                  kind: 'selectionEvidenceChanged',
+                  message: 'Scene evidence changed.',
+                  waitId: null,
+                };
+              if (host.dataset.rejectClicks === 'view') {
+                view = {
+                  ...view,
+                  id: starts,
+                  phase: 'failed',
+                  error: 'The fixture row is gone',
+                  failure: 'unknownTimingUnit',
+                };
+                return starts;
+              }
+            }
+            delete view.failure;
+            view.error = null;
+          }
           activeScope = input.scope ?? null;
           if (episodeTrial) {
             const { options } = input;
@@ -329,13 +361,22 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (policyTrial) {
             host.setAttribute('data-timing-request', JSON.stringify(input));
             view = structuredClone(sample);
-            if (new URLSearchParams(location.search).has('scroll')) {
-              view.rows = Array.from({ length: 160 }, (_, index) => ({
-                ...structuredClone(sample.rows[0]!),
-                cueIndex: index,
-                cueId: String(index + 1),
-                cueLabel: String(index + 1),
-              }));
+            if (scrollTrial) {
+              view.rows = doc.cues.map((cue, index) => {
+                const row = structuredClone(sample.rows[0]!);
+                const cueId = String(cue.id);
+                const before = { startMs: cue.startMs, endMs: cue.endMs };
+                const after = { ...before, startMs: before.startMs + 130 };
+                row.ghosts = [{ before, after, cueId }];
+                row.unit.index = index;
+                row.unit.endpoints = [{ before, after, index }];
+                row.unit.cutTimecodes = [formatTime(before.startMs)];
+                row.timecodes = [
+                  `Start ${formatTime(before.startMs)} → ${formatTime(after.startMs)} · End ${formatTime(before.endMs)} → ${formatTime(after.endMs)}`,
+                  `Cut ${formatTime(before.startMs)}`,
+                ];
+                return { ...row, cueIndex: index, cueId, cueLabel: cueId };
+              });
             }
             const row = view.rows[0]!;
             row.unit.tradeOff = input.options.priority === 'spacing';
@@ -444,33 +485,68 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               .filter((row) => row.selected)
               .map((row) => row.cueId)
               .join(',');
+            if (host.dataset.retired)
+              throw {
+                kind: 'other',
+                message:
+                  'Timing proposal is no longer available. Review the timing changes again.',
+              };
+            if (host.dataset.finalRace) {
+              delete host.dataset.finalRace;
+              throw {
+                kind: 'publicationRace',
+                message: 'Recheck against the latest publication.',
+              };
+            }
             if (host.dataset.changed && view.coverage === 'partial')
-              throw new Error(
-                'Scene data changed the reviewed outcome. Review the timing changes again.',
-              );
+              throw {
+                kind: 'sceneChanged',
+                message: 'Scene data changed the fixture outcome.',
+              };
           }
           if (failAccept) throw new Error('Injected stale scene proposal');
           accepts++;
           if (promotionTrial) host.dataset.accepts = String(accepts);
           before = structuredClone(doc);
+          const ghosts = new Map(
+            view.rows
+              .filter(
+                (row) =>
+                  row.selected &&
+                  (!activeScope || activeScope.includes(Number(row.cueId))),
+              )
+              .flatMap((row) =>
+                row.ghosts.map((ghost) => [ghost.cueId, ghost.after] as const),
+              ),
+          );
           doc = {
             ...doc,
             revision: doc.revision + 1,
             dirty: true,
             canUndo: true,
-            cues: doc.cues.map((c) => ({
-              ...c,
-              startMs:
-                view.rows.find((r) => r.selected && r.cueId === String(c.id))
-                  ?.ghosts[0]?.after.startMs ?? c.startMs,
-              endMs:
-                view.rows.find((r) => r.selected && r.cueId === String(c.id))
-                  ?.ghosts[0]?.after.endMs ?? c.endMs,
-            })),
+            cues: doc.cues.map((cue) => {
+              const after = ghosts.get(String(cue.id));
+              return {
+                ...cue,
+                startMs: after?.startMs ?? cue.startMs,
+                endMs: after?.endMs ?? cue.endMs,
+              };
+            }),
           };
+          host.dataset.appliedCueIds = JSON.stringify(
+            doc.cues
+              .filter(
+                (cue, index) =>
+                  cue.startMs !== before.cues[index]!.startMs ||
+                  cue.endMs !== before.cues[index]!.endMs,
+              )
+              .map((cue) => cue.id),
+          );
+          host.dataset.accepts = String(accepts);
           return structuredClone(doc);
         }
         case 'quality_read':
+          if (issueBackTrial) return backToFindings(args, doc);
           if (activityTrial) {
             host.dataset.reads = String(Number(host.dataset.reads ?? 0) + 1);
             await new Promise((resolve) =>
@@ -485,7 +561,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               findingsCount: 3,
               timingFindingsCount: 3,
             };
-          throw new Error('Quality must remain disabled in this fixture');
+          return emptyQuality(args);
         case 'document_action': {
           const action = args.action!;
           if (action.kind === 'edit') {
@@ -513,8 +589,18 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 c.id === action.cueId ? { ...c, text: action.text } : c,
               ),
             };
+          } else if (action.kind === 'delete' && activityTrial) {
+            doc = {
+              ...doc,
+              revision: doc.revision + 1,
+              dirty: true,
+              cues: doc.cues.filter((c) => c.id !== action.cueId),
+            };
           } else if (action.kind === 'undo') {
             doc = { ...before, revision: doc.revision + 1, canRedo: true };
+            host.dataset.restored = String(
+              JSON.stringify(doc.cues) === JSON.stringify(original.cues),
+            );
           } else
             assert(action.kind === 'status', 'Unexpected document operation');
           return structuredClone(doc);
@@ -711,7 +797,7 @@ if (location.search.includes('refreshInputs')) {
   );
 } else if (policyTrial || episodeTrial) {
   void until(() =>
-    navDelay !== null
+    navDelay !== null || scrollTrial
       ? !!host.querySelector('.cue-row')
       : host.querySelectorAll('.cue-row').length === doc.cues.length,
   ).then(() => chooseCommand(host, 'fixAllTiming'));

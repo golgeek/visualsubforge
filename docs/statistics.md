@@ -1,5 +1,7 @@
 # Document statistics
 
+An open Statistics panel automatically recalculates when new scene evidence supersedes its report.
+
 Implemented and validated on the development Mac (2026-10-17). The report is
 read-only; full ASS/SSA documents/styles and platform release gates stay separate.
 

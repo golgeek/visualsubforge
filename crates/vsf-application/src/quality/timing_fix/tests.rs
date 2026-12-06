@@ -501,6 +501,22 @@ fn partial_scope_validates_the_linked_neighbours_full_buffer_before_apply() {
     let reviewed = scoped.review(&[0], false, || Ok(())).unwrap();
     assert_eq!(reviewed.selected, 1);
     assert_eq!(reviewed.plan.candidate.cues()[1].start(), ms(9_950));
+    let both = || Some(vec![CueId(1), CueId(2)]);
+    for evidence in [
+        Scenes::Provisional(vec![ms(10_050)]),
+        Scenes::Complete(vec![ms(10_050)]),
+    ] {
+        assert!(matches!(
+            plan(&evidence, both()).review(&[0], false, || Ok(())),
+            Err(Error::UnknownTimingUnit)
+        ));
+    }
+    let completed = plan(&Scenes::Complete(vec![]), both());
+    assert_eq!(completed.review(&[], false, || Ok(())).unwrap().selected, 1);
+    assert_eq!(
+        completed.review(&[0], false, || Ok(())).unwrap().selected,
+        0
+    );
     let late_cut = plan(&Scenes::Complete(vec![ms(10_050)]), None);
     assert!(
         !late_cut

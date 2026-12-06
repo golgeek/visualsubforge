@@ -125,7 +125,6 @@ pub(super) struct Search<'a> {
     pub before: &'a Report,
     pub points: &'a [Endpoints],
     pub windows: &'a Windows,
-    pub scenes: &'a Scenes,
 }
 
 pub(super) fn violations(
@@ -757,14 +756,10 @@ impl Search<'_> {
             ] {
                 if fixed.contains(&rule)
                     && before != after
-                    && self.windows.containing(before).is_some()
-                    && let Some((segment, timecode)) =
-                        effects::shot(label, before, after, self.scenes, profile)
+                    && let Some(segment) =
+                        effects::shot(label, before, after, self.windows, &mut cut_timecodes)
                 {
                     effects_text.push(segment);
-                    if !cut_timecodes.contains(&timecode) {
-                        cut_timecodes.push(timecode);
-                    }
                 }
             }
             if fixed

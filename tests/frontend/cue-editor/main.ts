@@ -1,3 +1,6 @@
+import { inspectorProjection } from './inspector';
+import { chooseCommand } from '../command-discovery';
+import { modelPlayback } from '../model-playback';
 import { snapshot as sceneSnapshot } from '../provisional-scenes';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, tick, unmount } from 'svelte';
@@ -82,6 +85,7 @@ if (new URLSearchParams(location.search).has('midpoint')) {
   original.cues[0]!.endMs = 4001;
   original.cues[1]!.endMs = 5001;
 }
+const inspectorTrial = new URLSearchParams(location.search).has('inspector');
 const clipboardTrial = new URLSearchParams(location.search).has('clipboard');
 let clipboardCalls = 0;
 let statusReads = 0;
@@ -89,6 +93,8 @@ const snapPreviewTrial = new URLSearchParams(location.search).has(
   'snapPreview',
 );
 if (snapPreviewTrial) original.cues[0]!.endMs = 2100;
+const systemMpvTrial = new URLSearchParams(location.search).has('systemMpv');
+let stepPolls = 0;
 const auditionTrial = new URLSearchParams(location.search).has('assAudition');
 if (auditionTrial)
   original.format = { name: 'ass', timeStepMs: 10, styles: [], scriptInfo: [] };
@@ -111,6 +117,15 @@ if (readDelay !== null) {
     inset: '0',
     overflow: 'hidden',
   });
+}
+if (inspectorTrial) {
+  original.cues = Array.from({ length: 10 }, (_, i) => ({
+    id: i + 1,
+    startMs: i * 15000,
+    endMs: i * 15000 + 1600,
+    text: 'Cue ' + (i + 1),
+  }));
+  Object.assign(original.cues[8]!, { startMs: 138000, endMs: 142200 });
 }
 if (explanationsTrial) original.cues[2]!.id = 35;
 const markerTrial = new URLSearchParams(location.search).has('markers');
@@ -157,10 +172,10 @@ const media = {
     : new URLSearchParams(location.search).has('pausedRun')
       ? 'paused'
       : 'idle',
+  durationSeconds: inspectorTrial ? 150 : 20,
   displayedFrameSeconds: new URLSearchParams(location.search).has('markerFrame')
     ? 2.017235
     : null,
-  durationSeconds: 20,
   positionSeconds: Number(
     new URLSearchParams(location.search).get('echo') ?? 2,
   ),
@@ -169,6 +184,8 @@ const media = {
 function issueProjection(
   cueId: number,
 ): NonNullable<QualityView['selectedIssues']> {
+  if (inspectorTrial)
+    return inspectorProjection(cueId, snapshot.cues[8]!.startMs === 138255);
   const rules =
     cueId === 35
       ? (['scene_start', 'scene_end', 'gap', 'line_length'] as const)
@@ -255,6 +272,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return null;
         case 'update_menu':
           menuState = args.state;
+          if (clipboardTrial)
+            host.dataset.cursorPasteEnabled = String(
+              menuState?.enabled.includes('pasteCuesAtCursor'),
+            );
           if (groupTrial) {
             host.dataset.midpointEnabled = String(
               menuState?.enabled.includes('splitInHalf'),
@@ -268,6 +289,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'quality_cancel':
           return null;
         case 'quality_read': {
+          if (
+            inspectorTrial &&
+            args.request?.revision &&
+            host.dataset.holdRecheck
+          ) {
+            host.dataset.rechecking = 'true';
+            await new Promise<void>((resolve) =>
+              host.addEventListener(
+                'release-recheck',
+                () => {
+                  delete host.dataset.holdRecheck;
+                  resolve();
+                },
+                { once: true },
+              ),
+            );
+          }
           if (explanationsTrial)
             await new Promise((resolve) =>
               setTimeout(resolve, Number(readDelay ?? 90)),
@@ -297,10 +335,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               : {}),
             issueIndex: fixtureIssueIndex(args, findings),
             selectedIssues: projection,
-            findingsCount: 9,
-            affectedCues: 3,
-            filteredCount: 9,
-            filteredCues: 3,
+            findingsCount: findings.length,
+            timingFindingsCount: findings.filter(
+              (row) => row.rule === 'scene_start',
+            ).length,
+            affectedCues: new Set(findings.map((row) => row.cueId)).size,
+            filteredCount: findings.length,
+            filteredCues: new Set(findings.map((row) => row.cueId)).size,
             findings,
           };
         }
@@ -339,11 +380,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             cueId: String(plan.cue),
             phase: 'reviewing',
             error: null,
+            fixed: inspectorTrial
+              ? Number(plan.cue === 9)
+              : plan.cue === 3
+                ? 2
+                : 1,
             provisional: provisionalTrial,
             sceneSnapshot: sceneSnapshot(
               provisionalTrial ? 'quick' : 'complete',
             ),
-            fixed: plan.cue === 3 ? 2 : 1,
             remaining: 3,
           };
         }
@@ -362,7 +407,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             dirty: true,
             cues: snapshot.cues.map((c) =>
               c.id === plan.cue
-                ? { ...c, text: 'Fixed\ntext', endMs: c.endMs + 100 }
+                ? inspectorTrial
+                  ? { ...c, startMs: 138255 }
+                  : { ...c, text: 'Fixed\ntext', endMs: c.endMs + 100 }
                 : c,
             ),
           };
@@ -466,14 +513,87 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           // VFR sample with a boundary at 2.100 s. Distinguish an exact
           // seek to that new shot from the preceding 2.000 s frame.
           if (snapPreviewTrial && action.kind === 'previewPoint') {
-            media.displayedFrameSeconds = action.seconds < 2.1 ? 2 : 2.1;
+            modelPlayback(
+              media as typeof emptyStatus,
+              action,
+              [0, 1, 2, 2.1, 3, 5],
+            );
+          }
+          if (systemMpvTrial) {
+            if (
+              action.kind === 'previewPoint' &&
+              host.dataset.hold === 'previewPoint'
+            ) {
+              host.dataset.heldPreview = String(action.seconds);
+              await new Promise<void>((resolve) =>
+                host.addEventListener('release-previewPoint', () => resolve(), {
+                  once: true,
+                }),
+              );
+              // An exact seek on the modeled 10 fps player lands on a frame boundary.
+              media.positionSeconds = Math.ceil(action.seconds * 10) / 10;
+              return { ...media };
+            }
+            if (action.kind === 'step') stepPolls = 2;
+            if (
+              action.kind === 'status' &&
+              stepPolls > 0 &&
+              --stepPolls === 0
+            ) {
+              // The UI has rendered a poll at the pre-step position. Capture
+              // that cursor before the next poll reports the completed step.
+              host.dataset.intermediateCursor =
+                host
+                  .querySelector('[aria-label="Playback diagnostics"]')
+                  ?.textContent?.match(/Edit cursor ([\d.]+) s/)?.[1] ?? '';
+              media.positionSeconds =
+                Math.round(media.positionSeconds * 10 + 1) / 10;
+            }
+            if (action.kind === 'startRun') {
+              host.dataset.startRun = String(action.start);
+              modelPlayback(media as typeof emptyStatus, action);
+            }
+          }
+          if (auditionTrial) {
+            if (action.kind === 'retargetRun')
+              host.dataset.retargets = String(
+                Number(host.dataset.retargets ?? 0) + 1,
+              );
+            modelPlayback(
+              media as typeof emptyStatus,
+              action,
+              [0, 1, 2, 3, 4, 5, 8, 9, 12],
+            );
+            if (action.kind === 'status' && host.dataset.finishedRun) {
+              media.runState = 'idle';
+              media.paused = true;
+              host.dataset.observedIdle = 'true';
+            }
+            host.dataset.run = media.runState;
+            if (
+              (action.kind === 'retargetRun' ||
+                action.kind === 'previewPoint') &&
+              host.dataset.hold === action.kind
+            ) {
+              const reply = structuredClone(media);
+              host.dataset.waitingFor = action.kind;
+              await new Promise<void>((resolve) =>
+                host.addEventListener(
+                  'release-' + action.kind,
+                  () => resolve(),
+                  { once: true },
+                ),
+              );
+              return reply;
+            }
+            if (action.kind === 'clearLoop') host.dataset.clearedLoop = 'true';
           }
           if (auditionTrial && action.kind === 'startRun') {
             host.dataset.audition = JSON.stringify(action);
             media.paused = false;
             media.runState = 'running';
             // Keep the modeled play cursor inside both overlapping auditions.
-            media.positionSeconds = 3.8;
+            if (action.audition === 'end') media.positionSeconds = 3.8;
           }
           if (auditionTrial && action.kind === 'retargetRun')
             host.dataset.retarget = JSON.stringify(action);
@@ -493,11 +613,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               };
           }
           if (action.kind === 'status' && host.dataset.settled) {
+            media.seeking = false;
             media.positionSeconds = Number(host.dataset.settled);
             host.dataset.observed = host.dataset.settled;
           }
           if (action.kind === 'seek' || action.kind === 'previewPoint') {
-            if (!new URLSearchParams(location.search).has('echo'))
+            if (
+              !(snapPreviewTrial && action.kind === 'previewPoint') &&
+              !new URLSearchParams(location.search).has('echo')
+            )
               media.positionSeconds = sameFrameTrial
                 ? Math.round(action.seconds * media.nominalFrameRate) /
                   media.nominalFrameRate
@@ -657,6 +781,21 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   : c,
               ),
             };
+          } else if (snapPreviewTrial && action.kind === 'create') {
+            host.dataset.createdStart = String(action.startMs);
+            snapshot = {
+              ...snapshot,
+              revision: snapshot.revision + 1,
+              cues: [
+                ...snapshot.cues,
+                {
+                  id: 99,
+                  startMs: action.startMs,
+                  endMs: action.endMs,
+                  text: action.text,
+                },
+              ],
+            };
           } else if (groupTrial && action.kind === 'mergeRun') {
             // The Rust parity test verifies serialization. This records the two UI routes' IPC.
             host.dataset.groupRequest = JSON.stringify({
@@ -773,6 +912,14 @@ async function run() {
     host.addEventListener('fixture-native-dialogue', () =>
       callbacks.get(handler)?.({ payload: 'mergeAsDialog' }),
     );
+    return;
+  }
+  if (inspectorTrial) {
+    host.addEventListener('fixture-native-action', (e) =>
+      callbacks.get(handler)?.({ payload: (e as CustomEvent<string>).detail }),
+    );
+    await until(() => !!menuState?.enabled.includes('problems'));
+    await chooseCommand(host, 'problems');
     return;
   }
   if (explanationsTrial) return;

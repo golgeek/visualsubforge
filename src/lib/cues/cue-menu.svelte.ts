@@ -25,6 +25,7 @@ import {
 
 import { clipboardActions, isCueClipboardAction } from './cue-clipboard';
 import type { CueClipboard } from './cue-clipboard-session';
+import { countLabel } from '../ui/count-label';
 import { actionDescription } from '../workspace/action-registry';
 
 interface MenuContext {
@@ -44,6 +45,7 @@ interface MenuContext {
 }
 interface Effects extends HideVideoEffects {
   clipboard: CueClipboard;
+  openShift: (cueIds: number[]) => Promise<void>;
   markers: SceneMarkers;
   snapDistancePx: () => number;
   overlaps: () => boolean;
@@ -102,6 +104,12 @@ export class CueMenu {
           label: actionDescription(id).label,
           reason: this.effects.clipboard.reason(id, menu.cursorMs),
         }));
+    if (ids) {
+      items.push({
+        id: 'shiftCues',
+        label: `${actionDescription('shiftCues').label} (${countLabel(ids.length, 'cue')})`,
+      });
+    }
     if (menu.markers) {
       const { target, reason } = menu.markers;
       const time = (us: number) => formatTime(us / 1000).replace(',', '.');
@@ -363,6 +371,7 @@ export class CueMenu {
     this.committing = true;
     this.workspace.error = '';
     this.keepHidden = this.video.occluding;
+    const returnFocus = this.returnFocus;
     try {
       await this.close(false);
       if (this.video.disposed) return;
@@ -392,7 +401,18 @@ export class CueMenu {
         return;
       }
       this.navigation.suspendFollowing();
-      if (action === 'create' && context.range) {
+      if (action === 'shiftCues' && context.tableIds) {
+        if (context.revision !== this.subtitles.snapshot.revision)
+          throw new Error('The document changed; open the menu again.');
+        const ids = orderedGroupIds(
+          context.tableIds,
+          this.subtitles.snapshot.cues,
+        );
+        // Return focus to the invoking row so the dialog can restore it on close.
+        this.committing = false;
+        returnFocus?.();
+        await this.effects.openShift(ids);
+      } else if (action === 'create' && context.range) {
         const plan = planCueOperation('createCue', {
           ...this.effects.operationContext(),
           range: context.range,

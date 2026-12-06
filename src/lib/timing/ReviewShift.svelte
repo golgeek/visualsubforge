@@ -13,7 +13,8 @@
     TimingRepairSession,
     type LiveTimingReview,
   } from './timing-repair-session.svelte';
-  import { sameBatchRequest } from './batch-timing';
+  import { sameBatchRequest, type ShiftTarget } from './batch-timing';
+  import { countLabel } from '../ui/count-label';
   import { timingGhosts, type TimingPreview } from './review-preview';
   import { formatTime } from '../timeline/timeline';
   import type { WorkspaceActivity } from '../workspace/workspace-activity.svelte';
@@ -22,30 +23,65 @@
     subtitles,
     mediaSession,
     playhead,
-    onbusy,
+    target,
     context,
-    scopeIds,
+    filteredIds,
     previewIds,
-    enabled,
     onpreview,
-    onaccepted,
+    onclose,
   }: {
     activity: WorkspaceActivity;
     subtitles: DocumentSession;
     mediaSession: () => number;
     playhead: () => number | null;
-    onbusy: (busy: boolean) => void;
+    target: ShiftTarget;
     context: () => string;
-    scopeIds: () => number[] | null;
+    filteredIds: () => number[];
     previewIds: () => readonly number[];
-    enabled: () => boolean;
     onpreview: (value: TimingPreview | null) => void;
-    onaccepted: () => void;
+    onclose: (accepted?: boolean) => void;
   } = $props();
+  let dialog: HTMLDialogElement;
+  let offsetField = $state<HTMLInputElement>();
+  type Scope = ShiftTarget['defaultScope'] | 'filtered' | 'playhead';
+  let scope = $state<Scope>(untrack(() => target.defaultScope));
+  let scopePlayhead = $state<number | null>(untrack(() => target.playhead));
+  const currentTarget = $derived(
+    subtitles.snapshot.generation === target.generation &&
+      mediaSession() === target.session,
+  );
+  const primaryIndex = $derived(
+    subtitles.snapshot.cues.findIndex((cue) => cue.id === target.primary),
+  );
+  const scopeIds = $derived.by(() => {
+    if (!currentTarget) return [];
+    const cues = subtitles.snapshot.cues;
+    switch (scope) {
+      case 'all':
+        return null;
+      case 'selected':
+        return target.ids;
+      case 'filtered':
+        return filteredIds();
+      case 'following':
+        return primaryIndex < 0
+          ? []
+          : cues.slice(primaryIndex).map((cue) => cue.id);
+      case 'playhead': {
+        const position = scopePlayhead;
+        return position === null
+          ? []
+          : cues.filter((cue) => cue.startMs >= position).map((cue) => cue.id);
+      }
+    }
+  });
+  const scopeCount = $derived(
+    scopeIds?.length ?? subtitles.snapshot.cues.length,
+  );
   let excluded = $state<number[]>([]);
   let offset = $state('100');
   let operation = $state<'shift' | 'align'>('shift');
-  let anchor = $state<number | null>(untrack(() => playhead()));
+  let anchor = $state<number | null>(untrack(() => target.playhead));
   const amount = $derived(Number(offset));
   const valid = $derived(
     /^[+-]?\d+$/.test(offset.trim()) &&
@@ -55,7 +91,7 @@
       amount % (subtitles.snapshot.format?.timeStepMs ?? 1) === 0,
   );
   const request = $derived.by<BatchTimingRequest | null>(() => {
-    const ids = scopeIds();
+    const ids = scopeIds;
     const scope: BatchTimingRequest['scope'] =
       ids === null ? { kind: 'all' } : { kind: 'selected', cueIds: ids };
     if (operation === 'align')
@@ -77,7 +113,10 @@
     JSON.stringify([
       subtitles.snapshot.generation,
       subtitles.snapshot.revision,
-      scopeIds(),
+      mediaSession(),
+      scope,
+      scopePlayhead,
+      scopeIds,
       offset,
       operation,
       anchor,
@@ -86,10 +125,11 @@
   );
   let exclusionKey = $state('');
   const selection = (): ReviewSelection => ({
-    scope: scopeIds(),
+    scope: scopeIds,
     excluded: exclusionKey === baseKey ? excluded : [],
   });
   function toggle(id: number, checked: boolean) {
+    if (currentPage) held = { page: currentPage, inputs };
     const previous = exclusionKey === baseKey ? excluded : [];
     exclusionKey = baseKey;
     excluded = checked
@@ -97,10 +137,11 @@
       : [...previous, id];
   }
   const live: LiveTimingReview = {
-    enabled: () => enabled() && request !== null,
+    enabled: () => currentTarget && request !== null,
+    pageKey: () => baseKey,
     activity: untrack(() => activity),
     selection,
-    context: () => context(),
+    context: () => baseKey,
     previewIds: () => previewIds(),
   };
   const session = untrack(
@@ -125,10 +166,57 @@
       ),
   );
   const view = $derived(session.view);
-  $effect(() => {
-    const busy = !session.canClose;
-    untrack(() => onbusy(busy));
+  // A checkbox edit may keep its keyed DOM page while Rust prepares the subset.
+  // Only the current session proposal can authorize Apply.
+  const inputs = $derived({
+    key: baseKey,
+    document: subtitles.snapshot,
+    dirty: subtitles.dirty,
   });
+  let held = $state.raw<{
+    page: BatchTimingView;
+    inputs: typeof inputs;
+  } | null>(null);
+  let changingPage = $state(false);
+  const reviewedPage = $derived(
+    session.current && view?.phase === 'reviewing' ? view : null,
+  );
+  const currentPage = $derived(changingPage ? null : reviewedPage);
+  const page = $derived(
+    currentPage ??
+      (held?.inputs === inputs &&
+      currentTarget &&
+      !session.error &&
+      (!view || view.phase === 'reviewing' || view.phase === 'preparing')
+        ? held.page
+        : null),
+  );
+  const navPage = $derived(reviewedPage ?? page);
+  const pagingBusy = $derived(!currentPage || session.pending);
+  let previousButton = $state<HTMLButtonElement>();
+  let nextButton = $state<HTMLButtonElement>();
+  async function changePage(offset: number) {
+    if (pagingBusy) return;
+    held = null;
+    changingPage = true;
+    try {
+      await session.page(offset);
+      // Move focus before restoring native disabled at either end of the list.
+      if (
+        reviewedPage &&
+        document.activeElement === nextButton &&
+        reviewedPage.offset + reviewedPage.rows.length >= reviewedPage.total
+      )
+        previousButton?.focus();
+      else if (
+        reviewedPage?.offset === 0 &&
+        document.activeElement === previousButton
+      )
+        nextButton?.focus();
+    } finally {
+      changingPage = false;
+    }
+  }
   $effect(() => {
     const preview =
       session.current && session.preview && session.previewDocument
@@ -139,20 +227,71 @@
         : null;
     untrack(() => onpreview(preview));
   });
-  onMount(() => () => {
-    session.dispose();
-    onpreview(null);
-    onbusy(false);
+  onMount(() => {
+    dialog.showModal();
+    offsetField?.focus();
+    offsetField?.select();
+    return () => {
+      session.dispose();
+      onpreview(null);
+    };
   });
   async function accept() {
-    if (await session.accept()) onaccepted();
+    if (await session.accept()) onclose(true);
   }
   const time = (value: number | null) =>
     value === null ? '—' : formatTime(value);
 </script>
 
-<section class="timing-review" aria-label="Live timing review">
+<dialog
+  class="timing-review"
+  bind:this={dialog}
+  aria-labelledby="shift-title"
+  oncancel={(event) => {
+    event.preventDefault();
+    if (session.canClose) onclose();
+  }}
+>
+  <header><h2 id="shift-title">Shift / Align Cues</h2></header>
   <div class="review-content">
+    <label
+      >Scope <select
+        aria-label="Review scope"
+        bind:value={scope}
+        disabled={!session.canClose}
+        onchange={(event) => {
+          if (event.currentTarget.value === 'playhead')
+            scopePlayhead = playhead();
+        }}
+      >
+        <option value="selected">List selection</option>
+        <option value="following" disabled={primaryIndex < 0}
+          >Current cue onward</option
+        >
+        <option value="filtered">Filtered list</option>
+        <option value="all">Whole file</option>
+        <option
+          value="playhead"
+          disabled={playhead() === null && scope !== 'playhead'}
+          >At or after paused playhead</option
+        >
+      </select></label
+    >
+    <p class="scope-count">
+      {scope === 'following' && primaryIndex >= 0
+        ? `Row ${primaryIndex + 1} to end · `
+        : ''}{countLabel(scopeCount, 'cue')} in scope
+    </p>
+    {#if scope === 'playhead'}
+      <p>
+        From {time(scopePlayhead)}
+        <button
+          disabled={!session.canClose || playhead() === null}
+          onclick={() => (scopePlayhead = playhead())}
+          >Capture scope playhead</button
+        >
+      </p>
+    {/if}
     <label
       >Operation <select
         aria-label="Batch operation"
@@ -164,9 +303,9 @@
       ></label
     >
     {#if operation === 'align'}<p>
-        Captured playhead: {anchor === null
-          ? 'Pause video to capture a position.'
-          : formatTime(anchor)}
+        {anchor === null
+          ? 'To capture a playhead position, close the dialog, load or pause the video, and reopen Shift / Align Cues.'
+          : `Captured playhead ${formatTime(anchor)}`}
       </p>
       <button
         disabled={session.accepting || playhead() === null}
@@ -176,76 +315,103 @@
       <label
         >Shift by <input
           aria-label="Shift offset in milliseconds"
+          bind:this={offsetField}
           bind:value={offset}
           inputmode="numeric"
           disabled={session.accepting}
         /> ms</label
       >
       <p>
-        Positive moves later; negative moves earlier. Text and durations stay
-        intact.
+        Positive offsets move cues later. Negative offsets move them earlier.
       </p>
       {#if !valid}<p role="alert">
           Enter a nonzero whole-millisecond offset divisible by {subtitles
             .snapshot.format?.timeStepMs ?? 1}.
         </p>{/if}
     {/if}
-    {#if subtitles.dirty}<p role="status">
-        Waiting for the cue edit to commit.
-      </p>{/if}
-    <p role="status">
-      {session.accepting
-        ? 'Applying timings…'
-        : session.pending || session.running || !session.current
-          ? 'Updating preview…'
-          : view?.phase === 'reviewing'
-            ? `${view.changed} change${view.changed === 1 ? '' : 's'}${'skipped' in view ? ` · ${view.skipped} skipped` : ''}`
-            : (view?.phase ?? 'Preparing preview…')}
-    </p>
+    {#if !currentTarget}
+      <p role="alert">
+        The subtitles or media changed. Close and reopen Shift / Align Cues.
+      </p>
+    {:else if subtitles.dirty}
+      <p>
+        The current cue has an unapplied edit. Apply it to preview timings, or
+        close to continue editing.
+      </p>
+      <button
+        disabled={!session.canStart}
+        onclick={() => void session.applyDraft()}>Apply cue draft</button
+      >
+    {:else if !scopeCount}
+      <p role="status">Choose a scope containing cues.</p>
+    {:else if request && !session.error}
+      <p role="status">
+        {session.accepting
+          ? 'Applying timings…'
+          : !session.current || session.pending || session.running
+            ? 'Updating preview…'
+            : view?.phase === 'reviewing'
+              ? countLabel(view.changed, 'change')
+              : view?.phase}
+        {#if operation === 'align' && session.current && view?.alignedMs != null && view.offsetMs != null}
+          · Target {time(view.alignedMs)} ({Number(view.offsetMs) > 0
+            ? '+'
+            : ''}{view.offsetMs} ms)
+        {/if}
+      </p>
+    {/if}
     {#if session.error}<p role="alert">{session.error}</p>
     {/if}
     {#if session.error || view?.phase === 'stale' || view?.phase === 'failed'}<button
         onclick={() => session.retry()}>Retry preview</button
       >{/if}
     {#if view?.selectionError}<p role="alert">{view.selectionError}</p>{/if}
-    {#if session.current && view?.phase === 'reviewing'}
-      <div class="changes">
-        {#each view.rows as row (row.cueId)}
-          {@const beforeStart = row.oldStartMs}
-          {@const beforeEnd = row.oldEndMs}
-          {@const nextStart = row.newStartMs}
-          {@const changeable = true}
-          <label class="change" class:skipped={!changeable}>
+    {#if page}
+      <div class="changes" aria-busy={!currentPage}>
+        {#each page.rows as row (row.cueId)}
+          <label class="change">
             <input
               type="checkbox"
               aria-label={`Include cue ${row.cueIndex + 1}`}
-              checked={row.selected}
-              disabled={!changeable || session.accepting}
+              checked={currentPage
+                ? row.selected
+                : !excluded.includes(Number(row.cueId))}
+              disabled={session.accepting}
               onchange={(event) =>
                 toggle(Number(row.cueId), event.currentTarget.checked)}
             />
             <span
               ><strong>Cue {row.cueIndex + 1}</strong><small
-                >{time(beforeStart)} → {time(nextStart ?? beforeStart)}<br
-                />{time(beforeEnd)} → {time(row.newEndMs ?? beforeEnd)}</small
+                >Start {time(row.oldStartMs)} → {time(row.newStartMs)}<br />End {time(
+                  row.oldEndMs,
+                )} → {time(row.newEndMs)}</small
               ></span
             >
           </label>
         {/each}
       </div>
-      {#if view.total > 100}<nav aria-label="Timing proposal pages">
-          <button
-            disabled={!view.offset || session.pending}
-            onclick={() => void session.page(Math.max(0, view.offset - 100))}
-            >Previous</button
-          ><span
-            >{view.offset + 1}–{view.offset + view.rows.length} / {view.total}</span
-          ><button
-            disabled={view.offset + view.rows.length >= view.total ||
-              session.pending}
-            onclick={() => void session.page(view.offset + 100)}>Next</button
-          >
-        </nav>{/if}
+    {/if}
+    {#if navPage && navPage.total > 100}
+      <nav aria-label="Timing proposal pages" aria-busy={changingPage}>
+        <button
+          bind:this={previousButton}
+          disabled={!pagingBusy && !navPage.offset}
+          aria-disabled={pagingBusy || !navPage.offset}
+          onclick={() => changePage(Math.max(0, navPage.offset - 100))}
+          >Previous</button
+        >
+        <span
+          >{navPage.offset + 1}–{navPage.offset + navPage.rows.length} / {navPage.total}</span
+        >
+        <button
+          bind:this={nextButton}
+          disabled={!pagingBusy &&
+            navPage.offset + navPage.rows.length >= navPage.total}
+          aria-disabled={pagingBusy ||
+            navPage.offset + navPage.rows.length >= navPage.total}
+          onclick={() => changePage(navPage.offset + 100)}>Next</button
+        >
+      </nav>
     {/if}
     {#if previewIds().length > 200}<p class="hint">
         Preview shows the first 200 visible cues. Apply includes all selected
@@ -254,34 +420,61 @@
     <p class="hint">One Undo step · Preview only until applied.</p>
   </div>
   <footer>
+    <button disabled={!session.canClose} onclick={() => onclose()}>Close</button
+    >
     <button
       class="apply"
       data-variant="primary"
-      disabled={!session.canAccept || !enabled()}
+      disabled={!session.canAccept}
       onclick={() => void accept()}
-      >Apply {view?.changed ?? 0} change{view?.changed === 1 ? '' : 's'}</button
+      >{currentPage
+        ? `Apply ${countLabel(currentPage.changed, 'change')}`
+        : 'Apply'}</button
     >
   </footer>
-</section>
+</dialog>
 
 <style>
   .timing-review {
-    height: 100%;
-    min-height: 0;
+    width: min(34rem, calc(100% - 2rem));
+    max-height: min(44rem, calc(100% - 2rem));
+    padding: 0;
+  }
+  .timing-review[open] {
     display: flex;
     flex-direction: column;
-    padding: 0;
-    font-size: 12px;
+  }
+  header,
+  footer,
+  .review-content {
+    padding: 12px 16px;
+  }
+  header {
+    border-bottom: 1px solid var(--line);
+  }
+  h2 {
+    margin: 0;
+    font-size: var(--font-size-lg);
+  }
+  .scope-count {
+    color: var(--text);
   }
   .review-content {
-    flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 10px;
+  }
+  .review-content > label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-inline-end: 8px;
+    margin-block-end: 4px;
   }
   footer {
     flex: none;
-    padding: 8px 10px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
     border-top: 1px solid var(--line);
   }
   p {
@@ -294,6 +487,9 @@
   }
   input:not([type='checkbox']) {
     width: 100px;
+  }
+  .changes[aria-busy='true'] small {
+    opacity: 0.65;
   }
   .change {
     display: flex;
@@ -308,18 +504,11 @@
     color: var(--text-muted);
     margin-top: 4px;
   }
-  .skipped {
-    opacity: 0.65;
-  }
   nav {
     display: flex;
     align-items: center;
     gap: 6px;
     margin: 8px 0;
-  }
-  .apply {
-    width: 100%;
-    margin-top: 0;
   }
   .hint {
     font-size: 11px;

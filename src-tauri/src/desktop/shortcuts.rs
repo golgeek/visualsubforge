@@ -162,6 +162,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shift_cues_and_delete_cue_publish_the_saved_primary_accelerators() {
+        let mut shortcuts = Shortcuts::default();
+        let descriptions = super::super::action_descriptions().unwrap();
+        for (id, label, key) in [
+            ("shiftCues", "Shift / Align Cues…", "CmdOrCtrl+D"),
+            ("deleteCue", "Delete Cue", "CmdOrCtrl+Shift+D"),
+        ] {
+            assert_eq!(descriptions[id].group, "Cue");
+            assert_eq!(descriptions[id].label, label);
+            for mac in [false, true] {
+                assert_eq!(
+                    native_binding(id, label, &shortcuts, mac),
+                    (label.into(), Some(key))
+                );
+            }
+        }
+        shortcuts
+            .bindings
+            .iter_mut()
+            .find(|b| b.action == "shiftCues")
+            .unwrap()
+            .key
+            .clear();
+        assert_eq!(
+            native_binding(
+                "shiftCues",
+                &descriptions["shiftCues"].label,
+                &shortcuts,
+                true
+            ),
+            ("Shift / Align Cues…".into(), None)
+        );
+    }
+
+    #[test]
     fn transport_shortcuts_keep_saved_classic_and_custom_bindings() {
         use crate::preferences::{self, shortcuts::Preset};
         let presets: serde_json::Value = serde_json::from_str(include_str!(

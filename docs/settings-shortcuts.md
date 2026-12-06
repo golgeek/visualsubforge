@@ -46,15 +46,13 @@ idle. **Stop** ends the run and retains the edit cursor for replay. The Playback
 menu also offers the first and last 500 ms of a range (the whole range if shorter).
 Starting playback resumes paging when the project's Follow Playhead option is on.
 
-A point click places the edit cursor, snapping when enabled. When stopped it previews
-the frame containing the clicked millisecond, even when the cursor snaps across
-a frame boundary.
+A point click places the edit cursor. When stopped it previews the frame containing the final edit position after snapping.
 During a running or paused run it preserves the playback position. A primary
-point click clears the editing range. A secondary click retains the range and
+point click keeps an active interval loop’s range and clears the editing range otherwise. A secondary click retains the range and
 captures the clicked millisecond for menu actions. A replacement range retargets
 selection-based playback. Inside the new interval playback continues; outside it
 a one-shot ends and a loop moves to its new start. A cursor-to-EOF run keeps
-its original bounds. **Clear Loop** remains available in Playback.
+its original bounds. Click the pressed **Clear loop** button to release looping. The Playback menu and the Loop shortcut restart the loop. Frame stepping uses the displayed timestamp on a player with frame-preview support and a video stream. Audio-only media and other players use the changed, settled play position. A slow decode can still move the edit cursor when the frame arrives. The cursor stays in place after 400 ms of paused, non-seeking status without a result, or after five seconds if the player never settles.
 
 Previous Frame and
 Next Frame are available in the Playback menu. With Current VSF bindings, comma
@@ -69,6 +67,12 @@ editing preset, Left and Right step frames with the cue list or waveform focused
 
 **Cue → Merge as Dialog** acts on two adjacent selected cues. It starts with no
 shortcut. Assign one under Settings → Shortcuts.
+
+**Cue → Shift / Align Cues…** uses Cmd/Ctrl+D in all three bundled presets.
+**Delete Cue** uses Cmd/Ctrl+Shift+D in Current VSF bindings. Older Current and
+Single-key editing presets gain Shift's chord when its saved slot still has
+the shipped empty value and the chord is free on both platforms. Settings marks
+a cleared or reassigned binding as Custom and preserves it across restarts.
 
 Existing settings migrate to **Current VSF bindings**. Replace uses
 Cmd/Ctrl+Shift+F, resolving its former macOS collision with Merge with Previous.
@@ -139,7 +143,7 @@ when an overlay or custom bar is active.
 
 ## Menus and panels
 
-Review → Fix All Timing… opens the Timing tab. Fix gaps and overlaps…, Fix reading speed… and Snap to shot changes… open its single-family presets.
+Review → Fix All Timing… opens timing review inside Issues. Fix gaps and overlaps…, Fix reading speed… and Snap to shot changes… open its single-family presets.
 
 Cue and Review group their editing and checking operations. Review → Issues
 (Cmd/Ctrl+1), Statistics (Cmd/Ctrl+2), and View → Translation Reference

@@ -81,3 +81,24 @@ test('failed preview reports error and permits a later restoration', async () =>
   assert.equal(failures, 1);
   assert.equal(calls, 2);
 });
+
+test('deactivation drops pending ranges immediately while the outstanding reply drains', async () => {
+  const wait = deferred();
+  let sent = 0;
+  const loop = new LiveLoop(
+    async () => {
+      sent++;
+      await wait.promise;
+    },
+    (e) => assert.fail(String(e)),
+  );
+  loop.activate(2);
+  loop.update(2, [1, 2]);
+  loop.update(2, [2, 3]);
+  loop.deactivate();
+  assert.equal(loop.active(2), false);
+  loop.update(2, [3, 4]);
+  wait.resolve();
+  await loop.flush();
+  assert.equal(sent, 1);
+});

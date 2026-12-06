@@ -317,9 +317,7 @@ impl Proposal {
             }
         }
         for &id in toggled {
-            let requested = lookup
-                .get(&id)
-                .ok_or_else(|| Error::Invalid("Unknown timing unit".into()))?;
+            let requested = lookup.get(&id).ok_or(Error::UnknownTimingUnit)?;
             if selected.contains(&id) {
                 untick(id, None, &children, &mut selected, &mut disabled_by);
                 continue;

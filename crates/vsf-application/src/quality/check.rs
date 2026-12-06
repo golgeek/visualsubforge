@@ -140,7 +140,8 @@ fn evaluate_report(
 ) -> Result<Report> {
     let profile = context.profile;
     profile.validate()?;
-    let windows = super::scene::Windows::new(profile, scenes, || checkpoint(0, 0))?;
+    let windows =
+        super::scene::Windows::for_format(profile, scenes, context.format, || checkpoint(0, 0))?;
     let cues = document.cues();
     let total = cues.len();
     if total > MAX_CUES {

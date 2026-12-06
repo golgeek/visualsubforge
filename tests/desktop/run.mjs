@@ -45,6 +45,7 @@ import { editReconciliation } from './edit-reconciliation.mjs';
 import { statisticsWorkflow } from './statistics.mjs';
 import { assDocuments } from './ass-documents.mjs';
 import { assPerformance } from './ass-performance.mjs';
+import { shiftReview } from './shift-review.mjs';
 import { batchTiming } from './batch-timing.mjs';
 import { styledResync } from './resync.mjs';
 import { stylePerformance } from './style-performance.mjs';
@@ -77,6 +78,7 @@ const { values } = parseArgs({
     duration: { type: 'boolean', default: false },
     statistics: { type: 'boolean', default: false },
     ass: { type: 'boolean', default: false },
+    shift: { type: 'boolean', default: false },
     batch: { type: 'boolean', default: false },
     resync: { type: 'boolean', default: false },
     language: { type: 'boolean', default: false },
@@ -392,8 +394,21 @@ async function quitNormally() {
   await record({ step: 'normal application shutdown', ...stopped });
 }
 
-let pausedMetricsStale = true;
-try {
+async function runWorkflows() {
+  if (values.shift) {
+    const path = join(root, 'review.ass');
+    await launch([{ kind: 'subtitles', path }]);
+    await shiftReview({ browser, menu, status, until, path, evidence, record });
+    await quitNormally();
+    if (
+      !Object.entries(values).some(
+        ([name, on]) => name !== 'shift' && on === true,
+      )
+    )
+      return;
+    await terminate();
+  }
+  let pausedMetricsStale = true;
   if (values['uppercase-project']) {
     const file = join(root, 'Episode.VSFPROJECT');
     const choices = [{ kind: 'project', path: file }];
@@ -518,8 +533,8 @@ try {
   });
   await actionDiscovery({ browser, until, evidence, record, menu });
   await workspaceLayouts({ browser, invoke, until, evidence, record });
-  opened = await gapReview({ browser, status, until, evidence, record });
-  opened = await textEditing({
+  await gapReview({ browser, status, until, evidence, record });
+  await textEditing({
     browser,
     status,
     until,
@@ -527,7 +542,7 @@ try {
     record,
     root,
   });
-  opened = await editReconciliation({ browser, invoke, status, until, record });
+  await editReconciliation({ browser, invoke, status, until, record });
   opened = await autoCommit({ browser, status, until, record });
   const changed = await edit('Edited 世界');
   assert.equal(changed.revision, opened.revision + 1);
@@ -1170,10 +1185,12 @@ try {
   }
   await quitNormally();
   assert.ok(pausedMetricsStale, 'Paused cues displayed old metrics as current');
+}
+
+try {
+  await runWorkflows();
   receipt.status = 'passed';
-  console.log(
-    `PASS: real desktop IPC, history, saves and recovery. Evidence: ${evidence}`,
-  );
+  console.log(`PASS: real desktop workflow. Evidence: ${evidence}`);
 } catch (error) {
   receipt.status = 'failed';
   receipt.error = String(error.stack ?? error);

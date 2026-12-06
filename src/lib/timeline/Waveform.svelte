@@ -57,6 +57,7 @@
     documentCues,
     range,
     enabled = true,
+    keepRangeOnPoint = false,
     onpoint,
     onclearrange,
     onrange,
@@ -98,7 +99,8 @@
     documentCues?: Cue[];
     range: [number, number] | null;
     enabled?: boolean;
-    onpoint: (editSeconds: number, clickedSeconds: number) => void;
+    keepRangeOnPoint?: boolean;
+    onpoint: (time: number) => void;
     onclearrange?: () => void;
     onselect?: (cueId: number) => void;
     onedge?:
@@ -1025,9 +1027,8 @@
       seconds,
       e.clientY - rect.top >= 20 ? cues : null,
     );
-    const clickedMs = Math.round(seconds * 1000);
-    onpoint(clickedMs / 1000, clickedMs / 1000);
-    return { ...target, clickedMs };
+    onpoint(Math.round(seconds * 1000) / 1000);
+    return { ...target, clickedMs: Math.round(seconds * 1000) };
   }
   function begin(e: PointerEvent) {
     if (!e.isPrimary) return;
@@ -1264,7 +1265,7 @@
       else onclearrange?.();
       return;
     }
-    onclearrange?.();
+    if (!keepRangeOnPoint) onclearrange?.();
     const rawMs = Math.round(pointerTime(e.clientX, previous) * 1000);
     const pointMs =
       !timing.enabled || e.altKey
@@ -1275,7 +1276,7 @@
             timing.snapScenes ? sceneCuts : [],
             (previous.distancePx * previous.span * 1000) / previous.width,
           );
-    onpoint(clamp(pointMs / 1000, 0, previous.duration), rawMs / 1000);
+    onpoint(clamp(pointMs / 1000, 0, previous.duration));
   }
   function activate(e: MouseEvent) {
     if (!enabled || e.button !== 0 || e.shiftKey || duration <= 0) return;

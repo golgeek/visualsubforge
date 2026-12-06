@@ -21,7 +21,7 @@ boundary, or choose **Split at Cursor** where you right-clicked the waveform.
 See [cue editing](cue-editor.md).
 
 Manual list scrolling pauses following; row clicks retain it and Jump resumes.
-Waveform follow pages on viewport exit and waits during pointer gestures. A single waveform click places the edit cursor. Double-clicking a waveform cue marks its interval, and double-clicking a row also frames it. List following preserves disjoint batches and focused drafts.
+Waveform follow pages on viewport exit and waits during pointer gestures. A single waveform click places the edit cursor and preserves an active interval loop’s bounds. The pressed Loop button releases the loop. Double-clicking a waveform cue marks its interval, and double-clicking a row also frames it. List following preserves disjoint batches and focused drafts.
 During playback the waveform reuses its cue layer and redraws the playhead at
 most once per animation frame. The scene scan uses separate worker limits to
 publish provisional cuts and leave CPU time for playback during full decoding.
@@ -41,10 +41,12 @@ text. ⌥↑/↓ retains paragraph navigation in text fields and jumps cues from
 list or waveform. **Single-key editing** is an opt-in preset. See
 [Settings and shortcuts](settings-shortcuts.md#shortcut-presets).
 
-The docked Review panel combines Issues, timing repairs, Shift, Statistics and Changes.
-Opening [Shift](batch-timing.md#shift--align-cues) starts the first valid preview
+Issues shows the findings and affected cue counts and opens a timing review in place.
+The active review owns the timing ghosts and checked proposal units. Back returns
+to the finding list. The Review panel also provides Statistics and Changes.
+The Cue menu, cue-list context menu and Commands open the [Shift dialog](batch-timing.md#shift--align-cues). It shows the scope count and starts the first valid preview
 immediately. Subsequent input changes wait briefly for typing to settle.
-Review menu actions and issue entry points reveal it in the current layout;
+Review menu actions and issue entry points reveal the dock in the current layout;
 Translation restores a displaced Review dock when closed. Layout presets inherit
 the current preview height until explicitly resized. Windows and Linux native
 geometry and input still require platform trials.

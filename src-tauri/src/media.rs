@@ -134,6 +134,7 @@ pub struct Status {
     pub run_state: RunState,
     /// Current libmpv video-output frame, unavailable until a paused seek settles.
     pub displayed_frame_seconds: Option<f64>,
+    pub frame_preview_available: bool,
     pub seeking: bool,
     pub queued_audio_clock: bool,
     pub position_seconds: Option<f64>,
@@ -141,8 +142,7 @@ pub struct Status {
     /// Container-declared cadence for approximate editor nudges, not frame PTS.
     #[serde(default)]
     pub nominal_frame_rate: Option<f64>,
-    #[serde(skip)]
-    #[specta(skip)]
+    /// Selected motion-video stream index. Audio-only media and cover art have none.
     video_stream: Option<u32>,
     #[serde(skip)]
     #[specta(skip)]
@@ -735,6 +735,9 @@ impl Media {
                                             let _ = sender.try_send(Message::Wake);
                                         })?);
                                 }
+                                status.frame_preview_available = player.as_mut().is_some_and(|p| {
+                                    p.number(c"vsf-frame-preview-version") == Some(1.0)
+                                });
                                 status.queued_audio_clock = player.as_mut().is_some_and(|engine| {
                                     engine.text(c"vsf-audio-clock-version").as_deref() == Some("1")
                                 });
