@@ -100,6 +100,14 @@ let stepPolls = 0;
 const auditionTrial = new URLSearchParams(location.search).has('assAudition');
 if (auditionTrial)
   original.format = { name: 'ass', timeStepMs: 10, styles: [], scriptInfo: [] };
+const metricLayoutTrial = new URLSearchParams(location.search).get(
+  'metricLayout',
+);
+if (metricLayoutTrial) {
+  original.cues[0]!.endMs = 7500;
+  original.cues[1]!.endMs = 12000;
+  original.cues[1]!.text = 'Dialogue for timing. '.repeat(10);
+}
 const groupTrial = new URLSearchParams(location.search).has('groupMenu');
 const sameFrameTrial = new URLSearchParams(location.search).has('sameFrame');
 const explanationsTrial = new URLSearchParams(location.search).has(
@@ -259,12 +267,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'recent_capture':
         case 'recent_forget':
           return [];
-        case 'preferences_get':
+        case 'preferences_get': {
+          const preferences = structuredClone(defaultPreferences);
+          if (metricLayoutTrial === 'narrow')
+            preferences.layout.timing.wavePct = 38;
           return {
-            ...structuredClone(defaultPreferences),
+            ...preferences,
             showQualityMetrics:
               readDelay !== null || defaultPreferences.showQualityMetrics,
           };
+        }
         case 'recovery_status':
           return { entries: [], error: null };
         case 'plugin:event|listen':
@@ -323,7 +335,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               status: 'finite',
               value: (count * 1000) / (milliseconds - 500),
             },
-            rating: 'too_slow',
+            rating: metricLayoutTrial ? 'fast_acceptable' : 'too_slow',
             previousGapMs: previous
               ? startMs - (latestEnd > startMs ? latestEnd : previous.endMs)
               : null,

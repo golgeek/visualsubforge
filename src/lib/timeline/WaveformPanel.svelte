@@ -333,11 +333,11 @@
             <span title={rateReason(liveMetrics.value.cps)}
               >{rate(liveMetrics.value.cps)} CPS</span
             >
-            {#if gapAfter !== null && (liveMetrics.boundary === 'end' || gapAfter < 0)}
-              <span>{gapLabel(gapAfter, 'after')}</span>
-            {/if}
             {#if liveMetrics.boundary === 'start' && gapBefore !== null && (gapBefore < 0 || gapAfter === null || gapAfter >= 0)}
               <span>{gapLabel(gapBefore, 'before')}</span>
+            {/if}
+            {#if gapAfter !== null && (liveMetrics.boundary === 'end' || gapAfter < 0)}
+              <span>{gapLabel(gapAfter, 'after')}</span>
             {/if}
           </span>
           {#if liveMetrics.updating}
@@ -440,10 +440,10 @@
     width: min(62ch, calc(100% - 12px));
     box-sizing: border-box;
     display: flex;
-    gap: 10px;
+    flex-wrap: wrap;
+    column-gap: 10px;
     padding: 1px 6px;
-    overflow: hidden;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     border-radius: var(--radius-sm);
     background: var(--surface-panel);
     color: var(--text);
@@ -454,11 +454,10 @@
   }
 
   .timing-readings {
-    display: flex;
-    gap: inherit;
+    display: contents;
   }
 
-  .timing-readings.updating {
+  .timing-readings.updating > span {
     opacity: 0.55;
   }
 

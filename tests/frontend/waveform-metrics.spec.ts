@@ -129,3 +129,73 @@ test('moving a start across another cue exposes the overlap after it', async ({
   await expect(preview).toHaveCount(0);
   await expect(row).toContainText('00:00:09,000');
 });
+
+for (const [width, layoutMode] of [
+  [1280, 'normal'],
+  [850, 'narrow'],
+] as const) {
+  test(`the readout fits both overlaps and pending status at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(
+      `/tests/frontend/cue-editor/?groupMenu&assAudition&metricLayout=${layoutMode}`,
+    );
+    const host = page.locator('#test');
+    await expect(host).toHaveAttribute('data-midpoint-enabled', 'true');
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    const row = page.locator('[data-cue-id="2"]');
+    await row.dblclick();
+    await page.getByRole('button', { name: /^Cue start boundary/ }).focus();
+    await page.keyboard.down('ArrowLeft');
+    const preview = page.getByLabel('Timing preview', { exact: true });
+    await expect(preview).toContainText('fast acceptable');
+    await expect(preview).toContainText('2510 ms overlap before');
+    await expect(preview).toContainText('3000 ms overlap after');
+
+    await host.evaluate((element) => (element.dataset.holdMetric = 'true'));
+    await page.keyboard.down('ArrowLeft');
+    await expect(host).toHaveAttribute('data-metric-requests', '2');
+    await expect(preview).toContainText('Updating…');
+    const layout = await preview.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      const clipped: string[] = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const content = node.textContent?.trim();
+        if (!content) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        if (
+          [...range.getClientRects()].some(
+            (rect) =>
+              rect.left < bounds.left - 1 ||
+              rect.right > bounds.right + 1 ||
+              rect.top < bounds.top - 1 ||
+              rect.bottom > bounds.bottom + 1,
+          )
+        )
+          clipped.push(content);
+      }
+      return {
+        width: element.clientWidth,
+        contentWidth: element.scrollWidth,
+        clipped,
+      };
+    });
+    if (layoutMode === 'narrow') expect(layout.width).toBeLessThan(360);
+    expect(layout.contentWidth, JSON.stringify(layout)).toBeLessThanOrEqual(
+      layout.width,
+    );
+    expect(layout.clipped).toEqual([]);
+    await expect(preview).toContainText(/overlap before.*overlap after/s);
+
+    await page.keyboard.press('Escape');
+    await page.keyboard.up('ArrowLeft');
+    await host.dispatchEvent('release-timing-metric');
+    await expect(preview).toHaveCount(0);
+    await expect(row).toContainText('00:00:05,000');
+  });
+}
