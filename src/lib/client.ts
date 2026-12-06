@@ -54,6 +54,19 @@ export function pasteCues(
     .pasteCues(doc.generation, doc.revision, placement)
     .catch(transferFailure);
 }
+export type CueEndFitConfirmation = NonNullable<
+  Parameters<typeof commands.fitCueEnd>[4]
+>;
+export function fitCueEnd(
+  doc: Pick<DocumentSnapshot, 'generation' | 'revision'>,
+  session: number,
+  cueId: number,
+  confirmation: CueEndFitConfirmation | null,
+) {
+  return commands
+    .fitCueEnd(session, doc.generation, doc.revision, cueId, confirmation)
+    .catch(transferFailure);
+}
 export type CueGroupActions = Awaited<
   ReturnType<typeof commands.cueGroupActions>
 >;

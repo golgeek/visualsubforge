@@ -1096,6 +1096,19 @@ uses the chronological neighbors.
 The read supplies no findings, changes no accepted state and schedules no quality
 check.
 
+The cue-end fit gesture captures the end hit on both pointer clicks and settles
+any editor draft before dispatch. The single-cue Rust planner uses the accepted
+format, profile, chronological neighbors and effective cuts. The desktop
+adapter reads the media duration from the player worker, captures document and
+scene evidence, and runs the plan on a blocking worker outside owner locks. It
+rechecks media, scene and quality/document keys in the established lock order
+before writing one domain edit that changes the cue end. A provisional result
+carries its cue, proposed end, profile epoch and scene identity into the
+frontend confirmation. Apply recomputes the plan under the captured document
+and rejects changed evidence. `DocumentSession` adopts accepted replies through
+its serialized path and refreshes an unknown outcome without replaying the edit.
+The waveform outline is a transient projection.
+
 `SceneOverview` reads completed visual cuts through existing `scenes_view` calls.
 One read is in flight; truncated windows subdivide, bounded to 128 reads and
 100,000 retained cuts. Generation, media identity, epoch and disposal retire late

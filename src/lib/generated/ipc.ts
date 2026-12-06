@@ -326,6 +326,22 @@ export const commands = {
       'timing_fix_accept',
       { id },
     ),
+  fitCueEnd: (
+    session: number,
+    generation: number,
+    revision: number,
+    cueId: number,
+    confirmation: {
+      cueId: number;
+      profileEpoch: number;
+      sceneSnapshot: visualsubforge_scenes_context_SceneSnapshot_Deserialize;
+      endMs: number;
+    } | null,
+  ) =>
+    __TAURI_INVOKE<visualsubforge_document_cue_end_fit_CueEndFitReply_Serialize>(
+      'fit_cue_end',
+      { session, generation, revision, cueId, confirmation },
+    ),
   styleForm: (generation: number, revision: number, name: string | null) =>
     __TAURI_INVOKE<visualsubforge_style_review_StyleForm>('style_form', {
       generation,
@@ -1652,6 +1668,42 @@ export type visualsubforge_project_create_CreateResponse_Deserialize =
 export type visualsubforge_project_create_CreateResponse_Serialize =
   | vsf_application_create_project_Outcome<visualsubforge_project_store_Attachment_Serialize>
   | visualsubforge_project_create_CreateDecision_Serialize;
+
+export type visualsubforge_document_cue_end_fit_CueEndFitConfirmation =
+  | visualsubforge_document_cue_end_fit_CueEndFitConfirmation_Serialize
+  | visualsubforge_document_cue_end_fit_CueEndFitConfirmation_Deserialize;
+
+export type visualsubforge_document_cue_end_fit_CueEndFitConfirmation_Deserialize =
+  {
+    cueId: number;
+    profileEpoch: number;
+    sceneSnapshot: visualsubforge_scenes_context_SceneSnapshot_Deserialize;
+    endMs: number;
+  };
+
+export type visualsubforge_document_cue_end_fit_CueEndFitConfirmation_Serialize =
+  {
+    cueId: number;
+    profileEpoch: number;
+    sceneSnapshot: visualsubforge_scenes_context_SceneSnapshot_Serialize;
+    endMs: number;
+  };
+
+export type visualsubforge_document_cue_end_fit_CueEndFitReply =
+  | visualsubforge_document_cue_end_fit_CueEndFitReply_Serialize
+  | visualsubforge_document_cue_end_fit_CueEndFitReply_Deserialize;
+
+export type visualsubforge_document_cue_end_fit_CueEndFitReply_Deserialize = {
+  document: visualsubforge_document_Snapshot_Deserialize | null;
+  confirmation: visualsubforge_document_cue_end_fit_CueEndFitConfirmation_Deserialize | null;
+  message: string;
+};
+
+export type visualsubforge_document_cue_end_fit_CueEndFitReply_Serialize = {
+  document: visualsubforge_document_Snapshot_Serialize | null;
+  confirmation: visualsubforge_document_cue_end_fit_CueEndFitConfirmation_Serialize | null;
+  message: string;
+};
 
 export type visualsubforge_cue_fixes_CueFixesView =
   | visualsubforge_cue_fixes_CueFixesView_Serialize

@@ -142,6 +142,10 @@
       ? gapAfter
       : null,
   );
+  const fitPreview = $derived(gestures.fitPreview);
+  const fitCue = $derived(
+    fitPreview?.document.cues.find((cue) => cue.id === fitPreview.cueId),
+  );
   const heldTiming = $derived(gestures.held);
   const timingCue = $derived(gestures.edit?.preview ?? subtitles.cue);
   const start = $derived(timeline.start);
@@ -170,6 +174,20 @@
     });
   }
 </script>
+
+<svelte:window
+  onkeydown={(event) => {
+    if (
+      event.key === 'Escape' &&
+      !event.defaultPrevented &&
+      fitPreview &&
+      !busy
+    ) {
+      event.preventDefault();
+      gestures.cancelFitEnd();
+    }
+  }}
+/>
 
 <section class="wave panel" aria-label="Waveform">
   <div class="panelbar">
@@ -294,6 +312,11 @@
       onpoint={placePoint}
       onclearrange={clearRange}
       onselect={(id) => void actions.selectCue(id)}
+      onfit={(id, restoreBoundRange) =>
+        void gestures.fitEnd(id, restoreBoundRange)}
+      onfitcancel={fitPreview && !busy
+        ? () => gestures.cancelFitEnd()
+        : undefined}
       {ongesture}
       onedge={{
         begin: async (id, current) => {
@@ -397,6 +420,21 @@
           {/if}
         </span>
       </output>
+    {/if}
+    {#if fitPreview && fitCue}
+      <TimingGhosts
+        {start}
+        {span}
+        ghosts={[
+          {
+            id: fitCue.id,
+            startMs: fitCue.startMs,
+            endMs: fitPreview.confirmation.endMs,
+            oldStartMs: fitCue.startMs,
+            oldEndMs: fitCue.endMs,
+          },
+        ]}
+      />
     {/if}
     {#if timingCue && status.loaded}
       <CueTiming

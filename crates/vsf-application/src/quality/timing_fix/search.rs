@@ -49,11 +49,14 @@ pub(super) struct Bounds {
 }
 impl Bounds {
     pub(super) fn new(metric: &CueMetrics, profile: &Profile) -> Self {
+        Self::from_count(metric.characters, metric.empty, profile)
+    }
+    pub(super) fn from_count(count: u32, empty: bool, profile: &Profile) -> Self {
         let duration = &profile.rules.duration;
         let speed_rules = &profile.rules.speed;
-        let characters_ms = u64::from(metric.characters) * 1000;
+        let characters_ms = u64::from(count) * 1000;
         // Integer division is deliberate: CPS is inclusive, RS excludes equality after its 500 ms allowance.
-        let speed = if speed_rules.enabled && !metric.empty {
+        let speed = if speed_rules.enabled && !empty {
             [
                 speed_rules
                     .minimum_cps
@@ -97,6 +100,40 @@ impl Bounds {
         .into_iter()
         .chain(self.speed)
         .flatten()
+    }
+    pub(super) fn end_interval(self, start: u64, reading_start: u64) -> (u64, u64) {
+        let [minimum_cps, maximum_cps, minimum_rs, maximum_rs] = self.speed;
+        let minimum = (start + self.actual_min)
+            .max(reading_start + maximum_cps.unwrap_or(0))
+            .max(reading_start + maximum_rs.unwrap_or(0));
+        let maximum = (start + self.actual_max)
+            .min(minimum_cps.map_or(Milliseconds::MAX, |cap| reading_start + cap))
+            .min(minimum_rs.map_or(Milliseconds::MAX, |cap| reading_start + cap));
+        (minimum, maximum)
+    }
+    pub(super) fn worsens_speed(self, baseline: u64, effective: u64) -> bool {
+        // These duration bounds are exact integer inverses of the checker rates.
+        for (minimum, maximum, allowance) in [
+            (self.speed[0], self.speed[1], 0),
+            (self.speed[2], self.speed[3], 500),
+        ] {
+            if minimum.is_none() && maximum.is_none() {
+                continue;
+            }
+            if effective <= allowance && baseline > allowance {
+                return true;
+            }
+            if effective > allowance
+                && (minimum.is_some_and(|cap| {
+                    effective > cap && (baseline <= allowance || effective > baseline)
+                }) || maximum.is_some_and(|floor| {
+                    effective < floor && (baseline <= allowance || effective < baseline)
+                }))
+            {
+                return true;
+            }
+        }
+        false
     }
 }
 #[derive(Clone, Copy)]
@@ -244,33 +281,11 @@ impl Search<'_> {
                 break;
             }
             let effective = point.end_ms - start;
-            if profile.rules.speed.enabled
-                && effective != row.effective_duration_ms as u64
-                && !row.empty
+            if effective != row.effective_duration_ms as u64
+                && Bounds::new(row, profile)
+                    .worsens_speed(row.effective_duration_ms as u64, effective)
             {
-                let bounds = Bounds::new(row, profile);
-                let baseline = row.effective_duration_ms as u64;
-                // Duration bounds are integer inverses of the checker rates.
-                for (minimum, maximum, allowance) in [
-                    (bounds.speed[0], bounds.speed[1], 0),
-                    (bounds.speed[2], bounds.speed[3], 500),
-                ] {
-                    if minimum.is_none() && maximum.is_none() {
-                        continue;
-                    }
-                    if effective <= allowance && baseline > allowance {
-                        return false;
-                    }
-                    if effective > allowance
-                        && (minimum.is_some_and(|cap| {
-                            effective > cap && (baseline <= allowance || effective > baseline)
-                        }) || maximum.is_some_and(|floor| {
-                            effective < floor && (baseline <= allowance || effective < baseline)
-                        }))
-                    {
-                        return false;
-                    }
-                }
+                return false;
             }
             prior = Some(ReadingPrior {
                 start,

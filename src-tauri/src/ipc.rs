@@ -63,6 +63,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             timing_review::timing_fix_view,
             timing_review::timing_fix_cancel,
             timing_review::timing_fix_accept,
+            crate::document::cue_end_fit::fit_cue_end,
             crate::style_review::style_form,
             crate::style_review::style_start,
             crate::style_review::style_view,

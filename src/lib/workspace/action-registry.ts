@@ -111,6 +111,8 @@ export function unavailable(id: ActionId, state: ActionContext): string | null {
   if (state.busy) return 'Finish the current operation';
   if (id in state.operations) return state.operations[id] ?? null;
   switch (id) {
+    case 'fitCueEnd':
+      return state.cue ? null : 'Select a cue first';
     case 'startReview':
     case 'compareOriginal':
     case 'endReview':

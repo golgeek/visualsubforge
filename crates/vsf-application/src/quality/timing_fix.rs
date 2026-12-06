@@ -2,10 +2,12 @@
 //! publication and acceptance always check the resulting subtitle document.
 mod dependencies;
 mod effects;
+mod fit_end;
 mod manual;
 mod precision;
 pub mod review;
 pub use effects::EffectSegment;
+pub use fit_end::{FitEnd, FitEndLimit, fit_end};
 mod search;
 use super::{
     Error, Evaluation, Report, Result, Rule, evaluate_with_scenes, metrics,
