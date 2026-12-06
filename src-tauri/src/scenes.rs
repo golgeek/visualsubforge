@@ -14,6 +14,8 @@ use std::{
 use tauri::Manager;
 mod context;
 pub(crate) mod markers;
+#[cfg(test)]
+mod scan_tests;
 pub use context::SceneSnapshot;
 #[cfg(test)]
 pub(crate) use context::SnapshotCoverage;
@@ -305,7 +307,7 @@ impl Saved {
         Ok(source == selected)
     }
     pub fn validate(&self) -> Result<()> {
-        if !matches!(self.version, 1..=6) {
+        if Detail::from_analysis_version(self.version).is_none() {
             return Err("Unsupported scene analysis version; rescan media".into());
         }
         if self.cuts.len() > 100_000
@@ -654,7 +656,8 @@ impl Scenes {
                 || (manual && job.mode != Some(Mode::Visual)),
             older_scan: job.mode == Some(Mode::Visual)
                 && (!job.partial || job.completed.is_some())
-                && matches!(job.analysis_version, 1..=4),
+                && Detail::from_analysis_version(job.analysis_version)
+                    .is_some_and(|detail| detail.analysis_version() != job.analysis_version),
             note: job.note.clone(),
         })
     }
@@ -1131,7 +1134,7 @@ mod tests {
             "size": 1, "modified": "fixture", "sampleHash": "fixture"
         }))
         .unwrap();
-        for version in 1..=6 {
+        for version in 1..=10 {
             let saved = Saved {
                 video_stream: Some(0),
                 mode: Mode::Visual,
@@ -1141,7 +1144,7 @@ mod tests {
             };
             let generation = scenes.restore(1, saved).unwrap();
             let view = scenes.view(generation, 0., 2., 0.).unwrap();
-            assert_eq!(view.older_scan, version <= 4);
+            assert_eq!(view.older_scan, version <= 8);
             assert_eq!(view.cuts, [1.]);
             let data = scenes.capture_quality(1, true).unwrap().data;
             use vsf_application::quality::scene::Scenes::{Complete, Reduced};
@@ -1192,7 +1195,7 @@ mod tests {
         }
         assert_eq!(scenes.saved(7, &identity).unwrap().unwrap().version, 1);
         let mut token = attachment.token;
-        for (detail, version) in [(Detail::Standard, 5), (Detail::Reduced, 6)] {
+        for (detail, version) in [(Detail::Standard, 9), (Detail::Reduced, 10)] {
             let previous = std::fs::read(&path).unwrap();
             {
                 let mut job = scenes.job.lock().unwrap();
@@ -1321,7 +1324,7 @@ mod tests {
             job.finish(stopped, 7, 7, Ok(vec![2., 3.]));
         }
         let saved = scenes.saved(7, &identity).unwrap().unwrap();
-        assert_eq!(saved.version, 5);
+        assert_eq!(saved.version, Detail::Standard.analysis_version());
         assert_eq!(saved.cuts, vec![2., 3.]);
         scenes.cancel();
         {

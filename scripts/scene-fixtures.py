@@ -47,6 +47,18 @@ subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s
                 "-map", "0:v", "-map", "[angle]", "-c:v", "ffv1",
                 "-disposition:v:0", "0", "-disposition:v:1", "default",
                 str(output / "scene-two-angles.mkv")], check=True)
+# Two equal-luma color panels trade sides at 1 s on the second track. At 2 s
+# they flick back for one picture. The fixed GOP has no key at either change.
+subprocess.run([
+    ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=s=96x64:r=25:d=3",
+    "-filter_complex",
+    "[0:v]geq=lum=80:cb='if(lt(X,W/2),96,160)':cr=128,"
+    "select='not(eq(mod(n,5),2))',setpts=PTS+5/TB,split[still][base];"
+    "[base]hflip=enable='gte(t,6)*not(between(t,7,7.01))'[edit]",
+    "-map", "[still]", "-map", "[edit]", "-c:v", "libx264", "-threads", "1",
+    "-crf", "12", "-g", "250", "-sc_threshold", "0", "-fps_mode", "passthrough",
+    str(output / "scene-color-layout.mkv"),
+], check=True)
 # Continuous synthetic motion with periodic keyframes should not turn into cuts.
 subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i",
                 "testsrc2=s=720x1280:r=25:d=3", "-c:v", "libx264", "-threads", "2",

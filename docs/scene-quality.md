@@ -50,7 +50,8 @@ cargo test --locked -p visualsubforge scenes::context
 cargo test --locked -p visualsubforge promotion
 cargo test --locked -p vsf-application provisional
 python3 scripts/scene-fixtures.py
-cargo test --locked -p media-analysis --test scenes pipeline_verifies_intra_candidates_and_fills_fixed_gop_and_other_codec_gaps -- --ignored --exact
+cargo test --locked -p media-analysis --test scenes -- --ignored --test-threads=1
+cargo test --locked -p visualsubforge scenes::scan_tests -- --ignored --test-threads=1
 ```
 
 ## Visual scan completion
@@ -59,8 +60,19 @@ Desktop scans use the video stream selected by mpv, including when a later video
 
 Both detail levels decode every picture in the selected video stream. Standard
 scores at a width of up to 640 pixels. Reduced uses bilinear scaling to a height
-of up to 64 pixels. A detail score of 10 or more marks a cut. Fine image detail
-can disappear during scaling, so these two passes can return different cuts.
+of up to 64 pixels. A detail score of 10 or more marks a cut. Full also looks
+for a change in the layout of brightness and color. It averages the scaled
+picture into an 8×6 grid and compares corresponding cells with the previous
+picture. The grid score is `(YDIF + (UDIF + VDIF) / 2) / 2.56`, using 8-bit
+mean absolute differences in luma and the two chroma channels. A score of at
+least 3.5 adds a marker when it is at least 2.5 times each of the two preceding
+and two following scores. The marker uses the first picture of the new shot.
+Grid decisions require all four neighbors in increasing presentation time.
+
+This can pick up a reverse shot in a dim room where the overall brightness
+hardly changes. An abrupt lighting change in a continuous shot can also produce
+a marker. Use **Suppress detected scene change** in the waveform context menu
+to correct it. Scaling can give Standard and Reduced different results.
 
 Both levels also include every eligible H.264 candidate with a score of at least
 5 at width 320. The header pass requires a non-key I picture with an unambiguous
@@ -82,8 +94,8 @@ cancellation or media replacement leaves the new scan incomplete.
 
 Quick verification reports progress and publishes its editing capture on transition to Full. The detector’s intermediate preview budget is 30 seconds or 2,000 candidates.
 
-Completed Standard scans use analysis version 5 and Reduced scans use version 6.
-Visual results from versions 1–4 load with their original detail level and remain
+Completed Standard scans use analysis version 9 and Reduced scans use version 10.
+Visual results from versions 1–8 load with their original detail level and remain
 available to the timeline, quality checks and timing repair. Scene status shows
 **Older scan** and offers **Rescan**. Opening the project preserves its bytes.
 Project Save and the existing automatic save on quit write the current completed result. An unknown analysis

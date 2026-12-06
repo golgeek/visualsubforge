@@ -332,9 +332,12 @@ empty and unsupported inputs. VSF_FFMPEG/VSF_FFPROBE override executable discove
 
 `python3 scripts/scene-fixtures.py` also creates a fixed-GOP H.264 fixture with
 B-frames and real cuts at 1.12/2.24 seconds outside keyframes, plus a portrait
-continuous-motion negative fixture. The five opt-in scene tests exercise both
-detail settings on CFR/VFR origins, reduced-detail non-keyframe cuts, portrait
-motion, flat video, audio-only rejection, cancellation and deadlines.
+continuous-motion negative fixture. The two tracks in `scene-color-layout.mkv`
+have a 5 s origin and variable frame spacing. The second track swaps equal-luma
+color panels at 1 s and flips back for a single picture at 2 s. The Full scanner
+should mark only the first swap on that track at both detail levels. The scene
+tests also exercise CFR/VFR origins, non-keyframe cuts, portrait motion, flat
+video, audio-only rejection, cancellation and deadlines.
 
 For local measurements without exporting decoded pixels:
 

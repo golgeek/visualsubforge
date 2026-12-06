@@ -74,7 +74,7 @@ impl Job {
                 && self.identity.is_some()
                 && (self.completed.is_some() || (!self.partial && !self.running))
             {
-                if matches!(self.analysis_version, 2 | 4 | 6) {
+                if Detail::from_analysis_version(self.analysis_version) == Some(Detail::Reduced) {
                     Reduced
                 } else {
                     Complete
@@ -394,7 +394,10 @@ mod tests {
             drop(job);
             let pending = scenes.capture_quality(9, true).unwrap();
             assert_eq!(pending.snapshot.coverage, SnapshotCoverage::Pending);
-            assert_eq!(pending.snapshot.analysis_version, Some(6));
+            assert_eq!(
+                pending.snapshot.analysis_version,
+                Some(Detail::Reduced.analysis_version())
+            );
             assert!(pending.snapshot.same_source(&missing.snapshot));
             assert!(scenes.view(g, 0., 20., 0.).unwrap().cuts.is_empty());
 

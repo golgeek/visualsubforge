@@ -278,6 +278,38 @@ fn scan_uses_the_selected_video_stream_within_one_container() {
 }
 
 #[test]
+#[ignore = "requires scene fixtures and FFmpeg"]
+fn full_scan_marks_a_color_layout_cut_on_its_selected_vfr_picture() {
+    use media_analysis::scenes::{VideoInput, scan_video};
+    let movie = fixture("scene-color-layout.mkv");
+    for detail in [Detail::Standard, Detail::Reduced] {
+        for (index, expected) in [(0, &[][..]), (1, &[1.][..])] {
+            let mut quick = None;
+            let result = scan_video(
+                &tools(),
+                VideoInput::Selected {
+                    path: &movie,
+                    index,
+                },
+                &Cancellation::default(),
+                Duration::from_secs(10),
+                detail,
+                |update| {
+                    if update.quick_supported == Some(true) {
+                        quick = update.cuts;
+                    }
+                },
+            )
+            .unwrap();
+            assert_eq!(quick.as_deref(), Some(&[][..]));
+            // The cut is at PTS 6 s, relative to origin 5 s. The one-picture
+            // reversal at 7 s supplies two adjacent peaks and earns no marker.
+            assert_eq!(result.seconds, expected, "{detail:?}, video stream {index}");
+        }
+    }
+}
+
+#[test]
 #[ignore = "requires generated scene fixtures and FFmpeg"]
 fn full_scan_accepts_shorter_video_and_rejects_early_demux_eof() {
     use media_analysis::scenes::{Phase, scan};

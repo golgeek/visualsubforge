@@ -1165,7 +1165,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("scene.vsfproject");
         let mut project = fixture(dir.path());
-        for version in 1..=6 {
+        for version in 1..=10 {
             project.scenes = Some(
                 serde_json::from_value(serde_json::json!({
                     "version": version, "mode": "visual", "cuts": [1.],

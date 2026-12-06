@@ -237,6 +237,9 @@ jobs:
       - run: python scripts/resync-fixtures.py
       - name: Exercise desktop proposal ownership with actual FFmpeg (no native player)
         run: cargo test --locked -p visualsubforge resync::tests::actual_analysis -- --ignored --nocapture --test-threads=1
+      - run: python scripts/scene-fixtures.py
+      - name: Verify Quick publication and saved corrections through a real rescan
+        run: cargo test --locked -p visualsubforge scenes::scan_tests -- --ignored --test-threads=1
       - name: Check optional desktop test instrumentation
         run: cargo clippy --locked -p visualsubforge --features desktop-e2e --all-targets -- -D warnings
       - run: cargo build --locked -p vsf-cli

@@ -2896,7 +2896,7 @@ export const sceneView = {
   running: true,
   scanning: 'visual',
   snapshot: {
-    analysisVersion: 5,
+    analysisVersion: 9,
     coverage: 'quick',
     identity: {
       modified: 'fixture',
