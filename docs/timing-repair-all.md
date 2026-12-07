@@ -64,7 +64,8 @@ The summary counts findings in scope. Click anywhere on a change or manual row t
 changes inclusion. The disclosure beside it opens full timecodes. Keyboard focus moves
 from the cue button to the checkbox and then the disclosure. **Edit** opens a manual cue through protected
 navigation. Changes and manual work page independently. The waveform shows
-selected changes for up to 200 visible cues. Apply includes all selected pages.
+selected changes for up to 200 visible cues as unfilled dashed outlines. Apply
+includes all selected pages.
 Changing the selection or policy requests a fresh preview immediately. The last
 review rows, waveform ghosts and table deltas stay in place until replaced.
 A longer refresh dims them after 150 ms. Apply waits for the current proposal.

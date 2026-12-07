@@ -41,8 +41,8 @@
     top: 2px;
     bottom: 2px;
     min-width: 1px;
-    border: 2px dashed var(--accent);
-    background: var(--accent-soft);
+    border: 1px dashed var(--text-muted);
+    box-shadow: 0 0 0 1px var(--surface-timeline);
     box-sizing: border-box;
   }
 </style>
