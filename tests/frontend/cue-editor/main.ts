@@ -16,6 +16,8 @@ import {
   type MediaAction,
   type QualityRequest,
   type QualityView,
+  type TimingMetric,
+  type readTimingMetric,
   type updateMenu,
 } from '../../../src/lib/client';
 import { emptyQuality, fixtureIssueIndex } from '../empty-quality';
@@ -98,6 +100,19 @@ let stepPolls = 0;
 const auditionTrial = new URLSearchParams(location.search).has('assAudition');
 if (auditionTrial)
   original.format = { name: 'ass', timeStepMs: 10, styles: [], scriptInfo: [] };
+const metricLayoutTrial = new URLSearchParams(location.search).get(
+  'metricLayout',
+);
+if (metricLayoutTrial === 'minimum') {
+  original.cues[0]!.endMs = 1_028_390;
+  original.cues[1]!.endMs = 5540;
+  original.cues[1]!.text = 'Dialogue for timing. '.repeat(3);
+  original.cues[2]!.startMs = 5200;
+} else if (metricLayoutTrial) {
+  original.cues[0]!.endMs = 7500;
+  original.cues[1]!.endMs = 12000;
+  original.cues[1]!.text = 'Dialogue for timing. '.repeat(10);
+}
 const groupTrial = new URLSearchParams(location.search).has('groupMenu');
 const sameFrameTrial = new URLSearchParams(location.search).has('sameFrame');
 const explanationsTrial = new URLSearchParams(location.search).has(
@@ -146,6 +161,7 @@ let stage = 'start';
 const history: DocumentSnapshot[] = [];
 const commands: string[] = [];
 let editCount = 0;
+let metricCount = 0;
 let fixCount = 0;
 let rejectEdit = false;
 let fixId = 0;
@@ -172,7 +188,8 @@ const media = {
     : new URLSearchParams(location.search).has('pausedRun')
       ? 'paused'
       : 'idle',
-  durationSeconds: inspectorTrial ? 150 : 20,
+  durationSeconds:
+    metricLayoutTrial === 'minimum' ? 1030 : inspectorTrial ? 150 : 20,
   displayedFrameSeconds: new URLSearchParams(location.search).has('markerFrame')
     ? 2.017235
     : null,
@@ -256,12 +273,18 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'recent_capture':
         case 'recent_forget':
           return [];
-        case 'preferences_get':
+        case 'preferences_get': {
+          const preferences = structuredClone(defaultPreferences);
+          if (metricLayoutTrial === 'narrow')
+            preferences.layout.timing.wavePct = 38;
+          if (metricLayoutTrial === 'minimum')
+            preferences.layout.timing.wavePct = 20;
           return {
-            ...structuredClone(defaultPreferences),
+            ...preferences,
             showQualityMetrics:
               readDelay !== null || defaultPreferences.showQualityMetrics,
           };
+        }
         case 'recovery_status':
           return { entries: [], error: null };
         case 'plugin:event|listen':
@@ -288,6 +311,45 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return null;
         case 'quality_cancel':
           return null;
+        case 'timing_metric': {
+          const request = args.request as unknown as Parameters<
+            typeof readTimingMetric
+          >[0];
+          const { cueId, startMs, endMs } = request;
+          const cues = snapshot.cues
+            .map((cue) => (cue.id === cueId ? { ...cue, startMs, endMs } : cue))
+            .sort((a, b) => a.startMs - b.startMs);
+          const index = cues.findIndex((cue) => cue.id === cueId);
+          const cue = cues[index]!;
+          const previous = cues[index - 1];
+          const next = cues[index + 1];
+          const latestEnd = Math.max(
+            0,
+            ...cues.slice(0, index).map((cue) => cue.endMs),
+          );
+          const milliseconds = endMs - startMs;
+          const count = cue.text.length;
+          host.dataset.metricRequests = String(++metricCount);
+          host.dataset.lastMetric = JSON.stringify(request);
+          if (host.dataset.holdMetric)
+            await new Promise<void>((resolve) => {
+              host.addEventListener('release-timing-metric', () => resolve(), {
+                once: true,
+              });
+            });
+          return {
+            cps: { status: 'finite', value: (count * 1000) / milliseconds },
+            rs: {
+              status: 'finite',
+              value: (count * 1000) / (milliseconds - 500),
+            },
+            rating: metricLayoutTrial ? 'fast_acceptable' : 'too_slow',
+            previousGapMs: previous
+              ? startMs - (latestEnd > startMs ? latestEnd : previous.endMs)
+              : null,
+            nextGapMs: next ? next.startMs - endMs : null,
+          } satisfies TimingMetric;
+        }
         case 'quality_read': {
           if (
             inspectorTrial &&

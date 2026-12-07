@@ -85,6 +85,21 @@ platform input require separate desktop validation; browser fixtures model IPC.
 Waveform cue edges within six pixels can start a timing drag even when the cue
 is not selected, after more than three pixels of pointer movement. Pending fields commit before the drag changes editor target. Escape and pointer capture loss cancel the preview. The accepted retime uses the document’s format grid and one Undo step. When a keyboard boundary edit moves outside the visible window, its handle stays at the edge until release.
 
+The waveform ruler shows a single-line timing preview while a cue edge moves.
+It measures the snapped time on the format grid, using the same reading policy
+as the checker. Signed values show spacing before and after the cue. A positive
+value is a gap and a negative value is an overlap. From one minute, duration and
+spacing use `m:ss.sss` and `m:ss`, with an hour field when needed. Spacing
+rounded to 100 hours or more shows `100+ h`. RS and CPS show `999+` when rounded
+to 1000 or above. As the pane narrows, the ruler hides
+CPS, then the rating, then duration. Below 245 px, `◂` and `▸` stand for before
+and after, and the text stays at least 9 px. Reading speed and spacing stay
+visible once measured. The ruler shows duration while it waits for the first
+measurement, and dims previous readings while an update is pending. Screen
+readers have the full measurements and pending status. Release or cancel to
+dismiss the preview. Turn off **Cue metrics** to hide it. Cue-list metrics and
+Issues still describe the accepted revision.
+
 Play and Loop start at the marked interval or at the edit cursor through EOF. Pause/Resume keeps the run. Stop ends it and preserves the edit cursor for replay. **Play Selection Start** and **Play Selection End** audition the first or last 500 ms, clipped to the selection. A replacement range retargets a selection-based run. An in-range position continues. Outside the replacement interval a one-shot stops and a loop jumps to its new start, preserving pause. Clearing a range leaves the existing run intact. Cursor-to-EOF playback ignores later selections.
 
 ## Cue list context menu

@@ -38,6 +38,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             crate::language_tools::language_words_change,
             crate::language_tools::language_notices,
             quality_check::quality_read,
+            quality_check::timing_metric,
             quality_check::quality_cancel,
             crate::cue_fixes::cue_fixes_start,
             crate::timing_review::timing_proposal_watch,

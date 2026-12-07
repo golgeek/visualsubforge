@@ -26,7 +26,7 @@ import {
   planCueOperation,
   type CueOperationPlan,
 } from '../cues/cue-operations';
-import type { DocumentAction } from '../client';
+import type { DocumentAction, readTimingMetric, TimingMetric } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
 import type { MediaSession } from '../media/media-session.svelte';
 import type { TimelineView } from '../timeline/timeline-view.svelte';
@@ -36,6 +36,11 @@ interface GestureEffects {
   settings: () => TimingSettings;
   operationContext: () => Parameters<typeof planCueOperation>[1];
   command: (action: DocumentAction, plan: CueOperationPlan) => Promise<boolean>;
+  metrics?: {
+    read: typeof readTimingMetric;
+    enabled: () => boolean;
+    context: () => number;
+  };
 }
 
 // Activity describes an in-progress commit or boundary preview. Workspace owns busy.
@@ -52,7 +57,7 @@ export class TimingGesture {
   }
   mode = $state(false);
   held = $state<HeldTiming | null>(null);
-  edit = $state<TimingEdit | null>(null);
+  edit = $state.raw<TimingEdit | null>(null);
   active = $state(false);
   snapHint = $state('');
   snap = $state.raw<SnapGuide | null>(null);
@@ -65,6 +70,14 @@ export class TimingGesture {
   } | null = null;
   private boundCueBefore: number | null = null;
   private rangeBefore: [number, number] | null = null;
+  private metricBoundary = $state<CueBoundary | null>(null);
+  private metricResult = $state.raw<{
+    edit: TimingEdit;
+    value: TimingMetric;
+  } | null>(null);
+  private metricContext: number | undefined;
+  private metricFrame = 0;
+  private metricPending = false;
   constructor(
     private subtitles: DocumentSession,
     private media: MediaSession,
@@ -166,6 +179,7 @@ export class TimingGesture {
       );
       this.rangeBefore = this.timeline.range;
       this.boundCueBefore = this.timeline.boundCueId;
+      this.metricContext = this.effects.metrics?.context();
       const settings = this.effects.settings();
       this.magnets = {
         index: buildSnapIndex(
@@ -216,7 +230,11 @@ export class TimingGesture {
       );
       this.snap = snapGuide(result, this.magnets.cueNumbers);
       this.snapHint = this.snap ? `Snapped to ${this.snap.label}` : '';
-      this.edit = previewBoundary(this.edit, boundary, result.milliseconds);
+      const next = previewBoundary(this.edit, boundary, result.milliseconds);
+      const changed = this.edit !== next || this.metricBoundary !== boundary;
+      this.edit = next;
+      this.metricBoundary = boundary;
+      if (changed) this.scheduleMetric();
       // A one-shot can stop outside new bounds. Wait for acceptance before
       // retargeting it. An explicit loop with known original bounds is reversible.
       if (this.rangeBefore && this.media.status.loopActive)
@@ -226,9 +244,74 @@ export class TimingGesture {
         );
     }
   }
+  private isMetricCurrent(edit: TimingEdit) {
+    const snapshot = this.subtitles.snapshot;
+    return (
+      this.alive &&
+      this.metricBoundary !== null &&
+      this.edit === edit &&
+      edit.generation === snapshot.generation &&
+      edit.revision === snapshot.revision &&
+      edit.original.id === this.subtitles.selected &&
+      edit.mediaSession === this.media.status.session &&
+      this.effects.metrics?.enabled() &&
+      this.metricContext === this.effects.metrics.context()
+    );
+  }
+  get liveMetrics() {
+    const { edit, metricBoundary, metricResult } = this;
+    if (!edit || !metricBoundary || !this.isMetricCurrent(edit)) return null;
+    return {
+      durationMs: edit.preview.endMs - edit.preview.startMs,
+      boundary: metricBoundary,
+      value: metricResult?.value ?? null,
+      updating: metricResult?.edit !== edit,
+    };
+  }
+  private scheduleMetric() {
+    const metrics = this.effects.metrics;
+    if (this.metricFrame || this.metricPending || !metrics?.enabled()) return;
+    this.metricFrame = requestAnimationFrame(() => {
+      this.metricFrame = 0;
+      const edit = this.edit;
+      if (!edit || !this.isMetricCurrent(edit)) return;
+      this.metricPending = true;
+      void metrics
+        .read({
+          session: edit.mediaSession,
+          generation: edit.generation,
+          revision: edit.revision,
+          cueId: edit.original.id,
+          startMs: edit.preview.startMs,
+          endMs: edit.preview.endMs,
+        })
+        .then((value) => {
+          if (this.isMetricCurrent(edit)) this.metricResult = { edit, value };
+        })
+        .catch(() => {
+          // Metrics are advisory. The timing gesture can still complete.
+        })
+        .finally(() => {
+          this.metricPending = false;
+          if (
+            this.edit &&
+            this.edit !== edit &&
+            this.isMetricCurrent(this.edit)
+          )
+            this.scheduleMetric();
+        });
+    });
+  }
+  private clearMetric() {
+    if (this.metricFrame) cancelAnimationFrame(this.metricFrame);
+    this.metricFrame = 0;
+    this.metricBoundary = null;
+    this.metricResult = null;
+  }
   async finish(commit: boolean) {
     const edit = this.edit;
     if (!this.alive || !edit) return;
+    this.clearMetric();
     let accepted = false;
     try {
       const action = commit
@@ -284,6 +367,7 @@ export class TimingGesture {
 
   dispose() {
     this.alive = false;
+    this.clearMetric();
     this.snap = null;
     this.snapHint = '';
     this.held = null;

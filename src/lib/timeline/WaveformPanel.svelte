@@ -2,6 +2,7 @@
   import TimelineStrip from './TimelineStrip.svelte';
   import { gapMarks } from './timeline-marks';
   import type { IssueSeverity } from '../quality/cue-issues';
+  import { rate, rateReason, rating } from '../quality/quality-display';
   import TimingGhosts from '../timing/TimingGhosts.svelte';
   import type { TimingGhost } from '../timing/review-preview';
   import Tooltip from '../ui/Tooltip.svelte';
@@ -12,6 +13,12 @@
   import Waveform from './Waveform.svelte';
   import SceneControls from './SceneControls.svelte';
   import CueTiming from '../timing/CueTiming.svelte';
+  import {
+    formatLiveDuration,
+    formatLiveRate,
+    formatLiveSpacing,
+    type SpacingSide,
+  } from '../timing/live-metric-format';
   import type { TimelineView } from './timeline-view.svelte';
   import type { TimingGesture } from '../timing/timing-gesture.svelte';
   import type { TimingSettings } from '../timing/magnetic-timing';
@@ -120,6 +127,21 @@
   const selected = $derived(subtitles.selected);
   const draftDirty = $derived(subtitles.dirty);
   const timingEdit = $derived(gestures.edit);
+  const liveMetrics = $derived(gestures.liveMetrics);
+  const gapBefore = $derived(liveMetrics?.value?.previousGapMs ?? null);
+  const gapAfter = $derived(liveMetrics?.value?.nextGapMs ?? null);
+  const spacingBefore = $derived(
+    liveMetrics?.boundary === 'start' &&
+      gapBefore !== null &&
+      (gapBefore < 0 || gapAfter === null || gapAfter >= 0)
+      ? gapBefore
+      : null,
+  );
+  const spacingAfter = $derived(
+    gapAfter !== null && (liveMetrics?.boundary === 'end' || gapAfter < 0)
+      ? gapAfter
+      : null,
+  );
   const heldTiming = $derived(gestures.held);
   const timingCue = $derived(gestures.edit?.preview ?? subtitles.cue);
   const start = $derived(timeline.start);
@@ -131,6 +153,9 @@
   const waveGeneration = $derived(timeline.generation);
   const waveWidth = $derived(timeline.width);
   const waveCues = $derived(timeline.waveCues);
+  function gapLabel(ms: number, side: 'before' | 'after') {
+    return `${Math.abs(ms)} ms ${ms < 0 ? 'overlap' : 'gap'} ${side}`;
+  }
   function zoom(factor: number) {
     if (!busy) timeline.zoom(factor);
   }
@@ -309,6 +334,70 @@
       }}
     />
     <TimingGhosts {ghosts} {start} {span} />
+    {#snippet spacingLabel(milliseconds: number, side: SpacingSide)}
+      {@const label = formatLiveSpacing(milliseconds, side)}
+      <span class="timing-spacing"
+        ><span class="timing-spacing-word">{label.side + ' '}</span><span
+          class="timing-spacing-marker">{label.marker + ' '}</span
+        >{label.value}</span
+      >
+    {/snippet}
+    {#if liveMetrics}
+      {@const elapsed = liveMetrics.durationMs / 1000}
+      {@const measurement = liveMetrics.value}
+      <output
+        class="timing-metrics"
+        aria-label="Timing preview"
+        aria-live="off"
+      >
+        <span
+          class="timing-display"
+          class:measured={!!measurement}
+          aria-hidden="true"
+        >
+          <span class="timing-duration"
+            >{formatLiveDuration(liveMetrics.durationMs)}</span
+          >
+          {#if measurement}
+            <span class="timing-readings" class:updating={liveMetrics.updating}>
+              <span class="timing-rs" title={rateReason(measurement.rs)}
+                >RS {formatLiveRate(
+                  measurement.rs,
+                )}{#if measurement.rating}<span class="timing-rating">
+                    {' · ' + rating(measurement.rating)}</span
+                  >{/if}</span
+              >
+              <span class="timing-cps" title={rateReason(measurement.cps)}
+                >{formatLiveRate(measurement.cps)} CPS</span
+              >
+              {#if spacingBefore !== null}
+                {@render spacingLabel(spacingBefore, 'before')}
+              {/if}
+              {#if spacingAfter !== null}
+                {@render spacingLabel(spacingAfter, 'after')}
+              {/if}
+            </span>
+          {/if}
+        </span>
+        <span class="timing-announcement">
+          Duration {elapsed.toFixed(3)} s.
+          {#if measurement}
+            Reading speed {rate(measurement.rs)}{measurement.rating
+              ? ', ' + rating(measurement.rating)
+              : ''}.
+            {rate(measurement.cps)} characters per second.
+            {#if spacingBefore !== null}{gapLabel(
+                spacingBefore,
+                'before',
+              )}.{/if}
+            {#if spacingAfter !== null}{gapLabel(spacingAfter, 'after')}.{/if}
+            {#if liveMetrics.updating}Updating…{/if}
+          {:else}
+            Measuring…
+          {/if}
+        </span>
+      </output>
+    {/if}
     {#if timingCue && status.loaded}
       <CueTiming
         keyboardOnly
@@ -382,6 +471,7 @@
     position: relative;
     flex: 1;
     min-height: 0;
+    container-type: inline-size;
   }
 
   .wave-message {
@@ -392,6 +482,86 @@
     pointer-events: none;
     color: var(--text-muted);
     text-align: center;
+  }
+
+  .timing-metrics {
+    position: absolute;
+    top: 1px;
+    right: 4px;
+    padding: 1px 4px;
+    white-space: nowrap;
+    border-radius: var(--radius-sm);
+    background: var(--surface-panel);
+    color: var(--text);
+    font-size: 11px;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+
+  .timing-display {
+    display: flex;
+    column-gap: 6px;
+  }
+
+  .timing-readings {
+    display: contents;
+  }
+
+  .timing-readings.updating > span {
+    opacity: 0.55;
+  }
+
+  .timing-spacing-marker {
+    display: none;
+  }
+
+  .timing-announcement {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  @container (width < 460px) {
+    .timing-cps {
+      display: none;
+    }
+  }
+
+  @container (width < 400px) {
+    .timing-rating {
+      display: none;
+    }
+  }
+
+  @container (width < 312px) {
+    .timing-display.measured .timing-duration {
+      display: none;
+    }
+  }
+
+  @container (width < 245px) {
+    .timing-metrics {
+      right: 2px;
+      padding-inline: 2px;
+      font-size: clamp(9px, 4.5cqi, 11px);
+    }
+
+    .timing-display {
+      column-gap: 3px;
+    }
+
+    .timing-spacing-word {
+      display: none;
+    }
+
+    .timing-spacing-marker {
+      display: inline;
+    }
   }
 
   .follow {

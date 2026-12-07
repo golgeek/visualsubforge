@@ -149,6 +149,10 @@ export const commands = {
       'quality_read',
       { request },
     ),
+  timingMetric: (request: visualsubforge_quality_check_TimingMetricRequest) =>
+    __TAURI_INVOKE<visualsubforge_quality_check_TimingMetric>('timing_metric', {
+      request,
+    }),
   qualityCancel: (id: number) => __TAURI_INVOKE<null>('quality_cancel', { id }),
   cueFixesStart: (
     session: number,
@@ -4379,6 +4383,23 @@ export type visualsubforge_timing_review_TimingApplyError =
   | { kind: 'publicationRace'; message: string }
   | { kind: 'sceneChanged'; message: string }
   | { kind: 'other'; message: string };
+
+export type visualsubforge_quality_check_TimingMetric = {
+  cps: vsf_application_quality_metrics_Rate;
+  rs: vsf_application_quality_metrics_Rate;
+  rating: vsf_application_quality_metrics_Rating | null;
+  previousGapMs: number | null;
+  nextGapMs: number | null;
+};
+
+export type visualsubforge_quality_check_TimingMetricRequest = {
+  session: number;
+  generation: number;
+  revision: number;
+  cueId: number;
+  startMs: number;
+  endMs: number;
+};
 
 export type visualsubforge_timing_review_TimingSignal = 'released' | 'finished';
 

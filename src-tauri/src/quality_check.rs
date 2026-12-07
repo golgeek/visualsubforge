@@ -1,6 +1,8 @@
 //! Thin generated IPC for the document-owned, bounded quality worker.
+use crate::ipc_number::{SafeI64, SafeU64};
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
+use vsf_application::quality::metrics::{Rate, Rating};
 use vsf_application::quality::{CueMetrics, Finding, Profile, Rule, Severity};
 
 pub(crate) const SCENE_CHANGED: &str = "Scene evidence changed. Run the quality check again.";
@@ -20,6 +22,54 @@ pub(crate) struct Draft {
     pub start_ms: crate::ipc_number::SafeU64,
     pub end_ms: crate::ipc_number::SafeU64,
     pub text: String,
+}
+
+#[derive(Clone, Copy, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct TimingMetricRequest {
+    pub session: SafeU64,
+    pub generation: SafeU64,
+    pub revision: SafeU64,
+    pub cue_id: SafeU64,
+    pub start_ms: SafeU64,
+    pub end_ms: SafeU64,
+}
+
+#[derive(Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TimingMetric {
+    cps: Rate,
+    rs: Rate,
+    rating: Option<Rating>,
+    previous_gap_ms: Option<SafeI64>,
+    next_gap_ms: Option<SafeI64>,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn timing_metric(
+    app: tauri::AppHandle,
+    request: TimingMetricRequest,
+) -> Result<TimingMetric, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let media = app.state::<crate::media::Media>();
+        let session = request.session.get();
+        media.with_context(session, |_| Ok(()))?;
+        let value = app
+            .state::<crate::document::Documents>()
+            .timing_metrics(request)?;
+        media.with_context(session, |_| {
+            Ok(TimingMetric {
+                cps: value.cps,
+                rs: value.rs,
+                rating: value.rating,
+                previous_gap_ms: value.previous_gap_ms.map(SafeI64::try_from).transpose()?,
+                next_gap_ms: value.next_gap_ms.map(SafeI64::try_from).transpose()?,
+            })
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 #[derive(Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
