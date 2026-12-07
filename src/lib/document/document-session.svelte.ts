@@ -6,6 +6,8 @@ import {
   type QualityProfile,
   type TimingSettings,
   pasteCues,
+  fitCueEnd,
+  type CueEndFitConfirmation,
   type CuePasteReply,
   type ClipboardPlacement,
   extractionAction,
@@ -252,6 +254,40 @@ export class DocumentSession {
       throw error;
     }
   }
+  async fitCueEnd(
+    expected: DocumentSnapshot,
+    session: number,
+    cueId: number,
+    confirmation: CueEndFitConfirmation | null,
+  ) {
+    if (this.accepted !== expected || this.dirty)
+      throw new Error('Subtitles changed. Fit the cue end again.');
+    const selected = this.selected;
+    let reply: Awaited<ReturnType<typeof fitCueEnd>> | undefined;
+    try {
+      const current = await this.update(
+        async (before) => {
+          reply = await fitCueEnd(before, session, cueId, confirmation);
+          return reply.document;
+        },
+        { submittedDraft: this.captureDraft(), retainNewerDraft: true },
+      );
+      return current ? reply : undefined;
+    } catch (error) {
+      if (
+        error instanceof DocumentFailure &&
+        error.detail.kind === 'outcomeUnknown' &&
+        this.alive &&
+        this.accepted === expected
+      ) {
+        this.stateConfirmed = false;
+        await this.refreshExclusively(expected, selected, false).catch(
+          () => {},
+        );
+      }
+      throw error;
+    }
+  }
   async changeReview(
     action: ReviewAction,
     expected: DocumentSnapshot,
@@ -435,7 +471,7 @@ export class DocumentSession {
     );
   }
   private async update(
-    request: (before: DocumentSnapshot) => Promise<DocumentSnapshot>,
+    request: (before: DocumentSnapshot) => Promise<DocumentSnapshot | null>,
     options: CommandOptions = {},
     readOnly = false,
   ): Promise<boolean> {
@@ -451,6 +487,7 @@ export class DocumentSession {
     try {
       const next = await request(before);
       if (!this.alive) return false;
+      if (!next) return true;
       const currentDraft = this.captureDraft();
       const changedDraft =
         options.submittedDraft &&

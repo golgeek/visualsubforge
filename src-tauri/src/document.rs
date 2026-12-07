@@ -15,6 +15,7 @@ mod autosave;
 mod checks;
 mod create_project;
 pub(crate) mod cue_clipboard;
+pub(crate) mod cue_end_fit;
 pub(crate) mod extraction;
 pub(crate) mod group_actions;
 mod marker_history;

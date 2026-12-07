@@ -114,6 +114,8 @@ if (metricLayoutTrial === 'minimum') {
   original.cues[1]!.text = 'Dialogue for timing. '.repeat(10);
 }
 const groupTrial = new URLSearchParams(location.search).has('groupMenu');
+const fitTrial = new URLSearchParams(location.search).get('fitEnd');
+let fitCalls = 0;
 const sameFrameTrial = new URLSearchParams(location.search).has('sameFrame');
 const explanationsTrial = new URLSearchParams(location.search).has(
   'explanations',
@@ -198,6 +200,15 @@ const media = {
   ),
   nominalFrameRate: sameFrameTrial ? 24 : 25,
 };
+function fitSceneSnapshot(revision: number) {
+  return {
+    ...sceneSnapshot('quick'),
+    session: media.session,
+    videoStream: 0,
+    analysisVersion: 1,
+    revision,
+  };
+}
 function issueProjection(
   cueId: number,
 ): NonNullable<QualityView['selectedIssues']> {
@@ -253,6 +264,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         handler?: number;
         event?: string;
         cueId?: number;
+        confirmation?: unknown;
         origin?: string;
         id?: number;
         revision?: number;
@@ -373,6 +385,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               setTimeout(resolve, Number(readDelay ?? 90)),
             );
           const view = emptyQuality(args);
+          if (fitTrial === 'provisional') {
+            view.key.epoch = Number(host.dataset.fitProfileEpoch ?? 0);
+            view.sceneSnapshot = fitSceneSnapshot(
+              Number(host.dataset.fitSceneRevision ?? 7),
+            );
+            host.dataset.fitObserved = `${view.key.epoch}/${view.sceneSnapshot.revision}`;
+          }
           const request = args.request!;
           if (request.draft?.kind === 'update')
             host.dataset.checkedText = request.draft.value.text;
@@ -802,6 +821,66 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             count: 2,
             startMs: start,
             endMs: start + 6500,
+          };
+        }
+        case 'fit_cue_end': {
+          assert(fitTrial, 'Unexpected cue-end fit');
+          assert(
+            args.generation === snapshot.generation &&
+              args.revision === snapshot.revision,
+            'Fit used a stale document version',
+          );
+          assert(
+            args.cueId === 1 || args.cueId === 2,
+            'Unexpected cue-end fit target',
+          );
+          const cue = snapshot.cues.find((cue) => cue.id === args.cueId)!;
+          const endMs = cue.id === 1 ? 1950 : 8400;
+          const message =
+            cue.id === 1
+              ? 'End −2050 ms · RS 3.6 → 20.0'
+              : 'End +400 ms · RS 24.2 → 20.0';
+          const confirmation = {
+            cueId: cue.id,
+            profileEpoch: 0,
+            sceneSnapshot: fitSceneSnapshot(7),
+            endMs,
+          };
+          host.dataset.fitCalls = String(++fitCalls);
+          if (fitTrial === 'provisional' && !args.confirmation)
+            return { document: null, confirmation, message };
+          if (fitTrial === 'provisional') {
+            assert(
+              JSON.stringify(args.confirmation) ===
+                JSON.stringify(confirmation),
+              'Fit confirmation did not use the reviewed evidence',
+            );
+            if (host.dataset.sceneChanged)
+              throw {
+                kind: 'rejected',
+                message: 'Scene evidence changed. Fit the cue end again.',
+              };
+          }
+          if (cue.endMs === endMs)
+            return {
+              document: null,
+              confirmation: null,
+              message: 'Cue end held',
+            };
+          history.push(structuredClone(snapshot));
+          snapshot = {
+            ...snapshot,
+            revision: snapshot.revision + 1,
+            dirty: true,
+            canUndo: true,
+            cues: snapshot.cues.map((item) =>
+              item.id === cue.id ? { ...item, endMs } : item,
+            ),
+          };
+          return {
+            document: structuredClone(snapshot),
+            confirmation: null,
+            message,
           };
         }
         case 'document_action': {

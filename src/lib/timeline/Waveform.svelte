@@ -67,6 +67,8 @@
     previewRange = null,
     oncontext,
     onselect,
+    onfit,
+    onfitcancel,
     onedge,
     ongesture,
     sceneCuts = [],
@@ -103,6 +105,8 @@
     onpoint: (time: number) => void;
     onclearrange?: () => void;
     onselect?: (cueId: number) => void;
+    onfit?: (cueId: number, restoreBoundRange: boolean) => void;
+    onfitcancel?: (() => void) | undefined;
     onedge?:
       | {
           begin: (id: number, current: () => boolean) => Promise<boolean>;
@@ -1032,6 +1036,7 @@
   }
   function begin(e: PointerEvent) {
     if (!e.isPrimary) return;
+    pendingEndClick = null;
     secondaryTarget = null;
     if (
       e.button === 2 ||
@@ -1265,7 +1270,6 @@
       else onclearrange?.();
       return;
     }
-    if (!keepRangeOnPoint) onclearrange?.();
     const rawMs = Math.round(pointerTime(e.clientX, previous) * 1000);
     const pointMs =
       !timing.enabled || e.altKey
@@ -1276,15 +1280,47 @@
             timing.snapScenes ? sceneCuts : [],
             (previous.distancePx * previous.span * 1000) / previous.width,
           );
-    onpoint(clamp(pointMs / 1000, 0, previous.duration));
+    const seconds = clamp(pointMs / 1000, 0, previous.duration);
+    if (onfit && previous.edge?.boundary === 'end' && locate(e).y >= 20) {
+      const cue = previous.edge.cue;
+      pendingEndClick = {
+        cue,
+        seconds,
+        restoreBoundRange: boundCueId === cue.id,
+      };
+    } else placeClick(seconds);
+  }
+  type EndClick = { cue: Cue; seconds: number; restoreBoundRange: boolean };
+  let pendingEndClick: EndClick | null = null;
+  let previousEndClick: EndClick | null = null;
+  let doubleEndClick: EndClick | null = null;
+  function placeClick(seconds: number) {
+    if (!keepRangeOnPoint) onclearrange?.();
+    onpoint(seconds);
+  }
+  function pointerClick(e: MouseEvent) {
+    const endClick = pendingEndClick;
+    pendingEndClick = null;
+    doubleEndClick = null;
+    if (endClick && previousEndClick?.cue === endClick.cue && e.detail === 2) {
+      // The first click placed the edit cursor. A recognized second click
+      // belongs to the fit gesture and must not seek the same point again.
+      doubleEndClick = previousEndClick;
+    } else if (endClick) placeClick(endClick.seconds);
+    previousEndClick = endClick;
   }
   function activate(e: MouseEvent) {
     if (!enabled || e.button !== 0 || e.shiftKey || duration <= 0) return;
     if (e.ctrlKey && windowPlatform() === 'macos') return;
     const rect = canvas.getBoundingClientRect();
     const point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    if (point.y < 20 || edgeAt(point, { start, span, width: rect.width }, cues))
+    if (point.y < 20) return;
+    const hit = edgeAt(point, { start, span, width: rect.width }, cues);
+    if (hit) {
+      if (hit.boundary === 'end' && doubleEndClick?.cue === hit.cue)
+        onfit?.(hit.cue.id, doubleEndClick.restoreBoundRange);
       return;
+    }
     const seconds = pointerTime(e.clientX, {
       left: rect.left,
       width: rect.width,
@@ -1358,6 +1394,11 @@
       if (!e.repeat) openCursorMenu();
       return;
     }
+    if (e.key === 'Escape' && onfitcancel && !e.defaultPrevented) {
+      e.preventDefault();
+      onfitcancel();
+      return;
+    }
     if (
       e.key === 'Escape' &&
       enabled &&
@@ -1373,10 +1414,11 @@
       onclearrange();
     }
   }}
-  aria-label="Audio waveform: click to place the edit cursor, double-click a cue to edit, or drag to mark a range."
+  aria-label="Audio waveform: click to place the edit cursor, double-click a cue to edit or its end to fit reading speed, or drag to mark a range."
   aria-describedby={guides.length ? snapId : undefined}
-  title="Click to place the edit cursor. Double-click a cue to edit. Drag to mark a range, Shift to adjust its nearer edge. Scroll or middle-drag to pan, Ctrl/Cmd+wheel to zoom, Shift+wheel to scale amplitude."
+  title="Click to place the edit cursor. Double-click a cue body to edit or its end to fit reading speed. Drag to mark a range, Shift to adjust its nearer edge. Scroll or middle-drag to pan, Ctrl/Cmd+wheel to zoom, Shift+wheel to scale amplitude."
   tabindex="0"
+  onclick={pointerClick}
   ondblclick={activate}
   oncontextmenu={contextMenu}
   onpointerdown={begin}

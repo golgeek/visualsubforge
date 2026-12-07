@@ -21,7 +21,7 @@ boundary, or choose **Split at Cursor** where you right-clicked the waveform.
 See [cue editing](cue-editor.md).
 
 Manual list scrolling pauses following; row clicks retain it and Jump resumes.
-Waveform follow pages on viewport exit and waits during pointer gestures. A single waveform click places the edit cursor and preserves an active interval loop’s bounds. The pressed Loop button releases the loop. Double-clicking a waveform cue marks its interval, and double-clicking a row also frames it. List following preserves disjoint batches and focused drafts.
+Waveform follow pages on viewport exit and waits during pointer gestures. A single waveform click places the edit cursor and preserves an active interval loop’s bounds. The pressed Loop button releases the loop. Double-clicking a cue body marks its interval, and double-clicking a row also frames it. Double-clicking the waveform end edge fits the cue end toward RS 20, subject to timing constraints and scene evidence. List following preserves disjoint batches and focused drafts.
 During playback the waveform reuses its cue layer and redraws the playhead at
 most once per animation frame. Cue-edge drags and keyboard adjustments display
 preview duration, reading rates and spacing. The scene scan uses separate worker limits to

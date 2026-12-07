@@ -153,6 +153,10 @@ export class CueMenu {
     if (menu.cueId !== null) {
       items.push({ id: 'edit', label: 'Edit cue text' });
       items.push({
+        id: 'fitCueEnd',
+        label: actionDescription('fitCueEnd').label,
+      });
+      items.push({
         id: 'splitInHalf',
         label: 'Split in half',
         reason: menu.midpointReason,
@@ -439,7 +443,10 @@ export class CueMenu {
           !this.subtitles.snapshot.cues.some((cue) => cue.id === context.cueId)
         )
           throw new Error('This cue no longer exists.');
-        if (action === 'splitAtCursor') {
+        if (action === 'fitCueEnd') {
+          await this.gestures.fitSettledEnd(context.cueId);
+          if (!this.video.disposed) returnFocus?.();
+        } else if (action === 'splitAtCursor') {
           // Replan against the settled draft using the invocation-time cursor.
           const split = this.cursorSplit(context);
           if (!split) return;

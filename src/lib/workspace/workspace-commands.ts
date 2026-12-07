@@ -168,9 +168,12 @@ export class WorkspaceCommands {
       navigation,
       dialogs,
       workspaceModal,
+      subtitles,
     } = this.owners;
     // Closing discovery restores workspace focus and can resume playback-follow selection.
-    if (id === 'shiftCues' && workspaceModal.identity)
+    const fitCueId = id === 'fitCueEnd' ? subtitles.selected : null;
+    const fitDocument = id === 'fitCueEnd' ? subtitles.snapshot : null;
+    if ((id === 'shiftCues' || fitCueId !== null) && workspaceModal.identity)
       navigation.suspendFollowing();
     await workspaceModal.close();
     if (workspace.disposed || !workspace.canAct) return;
@@ -265,6 +268,11 @@ export class WorkspaceCommands {
       case 'fixReadingSpeed':
         await dialogs.openTimingReview('duration');
         break;
+      case 'fitCueEnd': {
+        if (fitCueId !== null && fitDocument === subtitles.snapshot)
+          await this.owners.gestures.fitEnd(fitCueId);
+        break;
+      }
       case 'snapShots':
         await dialogs.openTimingReview('scene');
         break;

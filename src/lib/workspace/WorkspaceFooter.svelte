@@ -77,10 +77,24 @@
     role="status"
     title={primaryError || qualityError || undefined}
     >{#if workspace.activity.visible}Working…{:else if primaryError || qualityError}{primaryError ||
-        qualityError}{:else if workspace.notice}<span title={workspace.notice}
+        qualityError}{:else if gestures.fitPreview}<span
+        title={gestures.fitPreview.message}
+        >Scene evidence is incomplete · {gestures.fitPreview.message}</span
+      >{:else if workspace.notice}<span title={workspace.notice}
         >{workspace.notice}</span
       >{:else}Ready{/if}</span
-  >{#if gestures.edit}<span
+  >{#if gestures.fitPreview}
+    <button
+      class="notice-action"
+      disabled={!workspace.canAct}
+      onclick={() => void gestures.confirmFitEnd()}>Apply cue end</button
+    >
+    <button
+      class="notice-action"
+      disabled={workspace.busy}
+      onclick={() => gestures.cancelFitEnd()}>Cancel</button
+    >
+  {/if}{#if gestures.edit}<span
       >{gestures.snapHint || 'Timing preview'}
       {formatTime(gestures.edit.preview.startMs)}–{formatTime(
         gestures.edit.preview.endMs,

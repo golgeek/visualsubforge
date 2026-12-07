@@ -395,6 +395,21 @@
         enabled: () => preferences.showQualityMetrics,
         context: () => preferences.qualityContext,
       },
+      fitEvidence: () => {
+        const session = media.status.session;
+        const observed = scenes.sceneState.snapshot;
+        const checked = quality.view?.sceneSnapshot;
+        const waveform = observed?.session === session ? observed : null;
+        return {
+          profileContext: preferences.qualityContext,
+          profileEpoch: quality.view?.key.epoch,
+          scene:
+            checked?.session === session &&
+            (!waveform || checked.revision > waveform.revision)
+              ? checked
+              : waveform,
+        };
+      },
       operationContext: () => cueEditing.context,
       command: (action, plan) =>
         subtitles.command(action, plan ? { plan } : {}),

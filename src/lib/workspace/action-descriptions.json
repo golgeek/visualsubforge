@@ -1058,5 +1058,15 @@
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 595
+  },
+  "fitCueEnd": {
+    "label": "Fit Cue End to Reading Speed",
+    "group": "Cue",
+    "native": false,
+    "shortcut": "",
+    "aliases": ["perfect RS", "extend cue", "shorten cue"],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 596
   }
 }

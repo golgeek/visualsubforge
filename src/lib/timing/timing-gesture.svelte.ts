@@ -26,7 +26,15 @@ import {
   planCueOperation,
   type CueOperationPlan,
 } from '../cues/cue-operations';
-import type { DocumentAction, readTimingMetric, TimingMetric } from '../client';
+import { sceneSnapshotKey } from '../quality/quality-display';
+import type {
+  CueEndFitConfirmation,
+  DocumentAction,
+  DocumentSnapshot,
+  readTimingMetric,
+  SceneSnapshot,
+  TimingMetric,
+} from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
 import type { MediaSession } from '../media/media-session.svelte';
 import type { TimelineView } from '../timeline/timeline-view.svelte';
@@ -41,6 +49,20 @@ interface GestureEffects {
     enabled: () => boolean;
     context: () => number;
   };
+  fitEvidence?: () => {
+    profileContext: number;
+    profileEpoch: number | undefined;
+    scene: SceneSnapshot | null;
+  };
+}
+
+interface CueEndFitPreview {
+  cueId: number;
+  document: DocumentSnapshot;
+  session: number;
+  profileContext: number | undefined;
+  confirmation: CueEndFitConfirmation;
+  message: string;
 }
 
 // Activity describes an in-progress commit or boundary preview. Workspace owns busy.
@@ -58,6 +80,7 @@ export class TimingGesture {
   mode = $state(false);
   held = $state<HeldTiming | null>(null);
   edit = $state.raw<TimingEdit | null>(null);
+  fitPreview = $state.raw<CueEndFitPreview | null>(null);
   active = $state(false);
   snapHint = $state('');
   snap = $state.raw<SnapGuide | null>(null);
@@ -86,6 +109,20 @@ export class TimingGesture {
     private effects: GestureEffects,
   ) {
     $effect(() => {
+      const preview = this.fitPreview;
+      if (
+        preview &&
+        (preview.document !== this.subtitles.snapshot ||
+          preview.session !== this.media.status.session ||
+          this.subtitles.dirty ||
+          this.media.pending ||
+          this.workspace.confirming)
+      )
+        this.fitPreview = null;
+      else if (preview && this.fitEvidenceChanged(preview))
+        this.retireFitPreview();
+    });
+    $effect(() => {
       if (!this.alive || !this.held) return;
       const next =
         this.mode && !this.media.pending
@@ -100,6 +137,7 @@ export class TimingGesture {
   }
   beginHeld() {
     if (!this.alive) return;
+    this.fitPreview = null;
     this.navigation.suspendFollowing();
     this.pressedAt = performance.now();
     this.held = beginHeldTiming(this.subtitles.snapshot, this.media.status);
@@ -171,6 +209,7 @@ export class TimingGesture {
     )
       return false;
     try {
+      this.fitPreview = null;
       this.edit = beginTimingEdit(
         this.subtitles.snapshot,
         this.subtitles.selected,
@@ -210,6 +249,111 @@ export class TimingGesture {
       if (this.alive) this.workspace.error = String(e);
       return false;
     }
+  }
+
+  async fitEnd(cueId: number, restoreBoundRange = false) {
+    if (!this.alive || !this.workspace.canAct || this.menu.context) return;
+    if (restoreBoundRange && this.timeline.range === null) {
+      const cue = this.subtitles.snapshot.cues.find((cue) => cue.id === cueId);
+      if (cue)
+        this.timeline.selectRange(
+          [cue.startMs / 1000, cue.endMs / 1000],
+          cueId,
+        );
+    }
+    const generation = this.subtitles.snapshot.generation;
+    const session = this.media.status.session;
+    await this.workspace.task(async () => {
+      if (!(await this.subtitles.apply()) || !this.alive) return;
+      if (
+        this.subtitles.snapshot.generation !== generation ||
+        this.media.status.session !== session ||
+        this.media.pending
+      )
+        throw new Error('Subtitles or media changed. Fit the cue end again.');
+      await this.fitSettledEnd(cueId);
+    });
+  }
+
+  async fitSettledEnd(cueId: number, preview: CueEndFitPreview | null = null) {
+    const document = preview?.document ?? this.subtitles.snapshot;
+    const session = preview?.session ?? this.media.status.session;
+    const profileContext = this.effects.fitEvidence?.().profileContext;
+    this.fitPreview = null;
+    if (
+      !this.alive ||
+      this.media.pending ||
+      session !== this.media.status.session
+    )
+      return;
+    const reply = await this.subtitles.fitCueEnd(
+      document,
+      session,
+      cueId,
+      preview?.confirmation ?? null,
+    );
+    if (!this.alive || !reply || session !== this.media.status.session) return;
+    if (
+      reply.confirmation &&
+      document === this.subtitles.snapshot &&
+      !this.subtitles.dirty
+    ) {
+      const pending = {
+        cueId,
+        document,
+        session,
+        profileContext,
+        confirmation: reply.confirmation,
+        message: reply.message,
+      };
+      if (this.fitEvidenceChanged(pending)) this.retireFitPreview();
+      else this.fitPreview = pending;
+    } else if (!reply.confirmation) this.workspace.notice = reply.message;
+  }
+
+  private fitEvidenceChanged(preview: CueEndFitPreview) {
+    const evidence = this.effects.fitEvidence?.();
+    if (!evidence) return false;
+    if (
+      evidence.profileContext !== preview.profileContext ||
+      (evidence.profileEpoch !== undefined &&
+        evidence.profileEpoch > preview.confirmation.profileEpoch)
+    )
+      return true;
+    const captured = preview.confirmation.sceneSnapshot;
+    const scene = evidence.scene;
+    // The waveform or checker can still be displaying an older capture when
+    // the planner replies. Progress-only updates retain the same evidence key.
+    return (
+      scene !== null &&
+      scene.session === captured.session &&
+      scene.revision >= captured.revision &&
+      sceneSnapshotKey(scene) !== sceneSnapshotKey(captured)
+    );
+  }
+
+  private retireFitPreview() {
+    this.fitPreview = null;
+    this.workspace.notice =
+      'Scene evidence or quality profile changed. Fit the cue end again.';
+  }
+
+  async confirmFitEnd() {
+    const preview = this.fitPreview;
+    if (!preview || !this.workspace.canAct || this.menu.context) return;
+    if (this.fitEvidenceChanged(preview)) {
+      this.retireFitPreview();
+      this.navigation.focusWaveform();
+      return;
+    }
+    await this.workspace.task(() => this.fitSettledEnd(preview.cueId, preview));
+    if (this.alive && !this.fitPreview) this.navigation.focusWaveform();
+  }
+
+  cancelFitEnd() {
+    this.fitPreview = null;
+    this.workspace.notice = 'Cue end fitting cancelled';
+    this.navigation.focusWaveform();
   }
   preview(
     boundary: CueBoundary,
@@ -368,6 +512,7 @@ export class TimingGesture {
   dispose() {
     this.alive = false;
     this.clearMetric();
+    this.fitPreview = null;
     this.snap = null;
     this.snapHint = '';
     this.held = null;
