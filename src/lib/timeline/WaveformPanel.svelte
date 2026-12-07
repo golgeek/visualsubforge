@@ -142,14 +142,6 @@
       ? gapAfter
       : null,
   );
-  const longSpacing = $derived(
-    spacingBefore !== null &&
-      spacingAfter !== null &&
-      Math.round(
-        Math.max(Math.abs(spacingBefore), Math.abs(spacingAfter)) / 1000,
-      ) >=
-        100 * 3600,
-  );
   const heldTiming = $derived(gestures.held);
   const timingCue = $derived(gestures.edit?.preview ?? subtitles.cue);
   const start = $derived(timeline.start);
@@ -355,7 +347,6 @@
       {@const measurement = liveMetrics.value}
       <output
         class="timing-metrics"
-        class:long-spacing={longSpacing}
         aria-label="Timing preview"
         aria-live="off"
       >
@@ -570,14 +561,6 @@
 
     .timing-spacing-marker {
       display: inline;
-    }
-  }
-
-  @container (width < 196px) {
-    /* Two clock readings with long hour fields can exceed the minimum split. */
-    .timing-metrics.long-spacing {
-      transform: scaleX(0.8);
-      transform-origin: right;
     }
   }
 

@@ -37,7 +37,8 @@ export function formatLiveSpacing(milliseconds: number, side: SpacingSide) {
   const sign = milliseconds < 0 ? '−' : milliseconds > 0 ? '+' : '';
   let time: string;
   if (hundredths >= 6000) {
-    time = clockSeconds(Math.round(magnitude / 1000));
+    const seconds = Math.round(magnitude / 1000);
+    time = seconds >= 100 * 3600 ? '100+ h' : clockSeconds(seconds);
   } else if (magnitude > 0 && wholeMs < 10) {
     time = `${(wholeMs / 1000).toFixed(3)} s`;
   } else {
