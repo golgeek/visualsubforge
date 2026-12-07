@@ -13,6 +13,12 @@
   import Waveform from './Waveform.svelte';
   import SceneControls from './SceneControls.svelte';
   import CueTiming from '../timing/CueTiming.svelte';
+  import {
+    formatLiveDuration,
+    formatLiveRate,
+    formatLiveSpacing,
+    type SpacingSide,
+  } from '../timing/live-metric-format';
   import type { TimelineView } from './timeline-view.svelte';
   import type { TimingGesture } from '../timing/timing-gesture.svelte';
   import type { TimingSettings } from '../timing/magnetic-timing';
@@ -136,6 +142,14 @@
       ? gapAfter
       : null,
   );
+  const longSpacing = $derived(
+    spacingBefore !== null &&
+      spacingAfter !== null &&
+      Math.round(
+        Math.max(Math.abs(spacingBefore), Math.abs(spacingAfter)) / 1000,
+      ) >=
+        100 * 3600,
+  );
   const heldTiming = $derived(gestures.held);
   const timingCue = $derived(gestures.edit?.preview ?? subtitles.cue);
   const start = $derived(timeline.start);
@@ -149,22 +163,6 @@
   const waveCues = $derived(timeline.waveCues);
   function gapLabel(ms: number, side: 'before' | 'after') {
     return `${Math.abs(ms)} ms ${ms < 0 ? 'overlap' : 'gap'} ${side}`;
-  }
-  function compactNumber(value: number, decimals: number) {
-    return value >= 1000
-      ? value.toExponential(1).replace('e+', 'e')
-      : value.toFixed(decimals);
-  }
-  function compactRate(value: Parameters<typeof rate>[0]) {
-    return value.status === 'finite' && value.value !== null
-      ? compactNumber(value.value, 1)
-      : '—';
-  }
-  function signedSpacing(ms: number, side: 'before' | 'after') {
-    const seconds = Math.abs(ms) / 1000;
-    const decimals = seconds >= 100 ? 0 : seconds > 0 && seconds < 0.01 ? 3 : 2;
-    const sign = ms < 0 ? '−' : ms > 0 ? '+' : '';
-    return `${side} ${sign}${compactNumber(seconds, decimals)} s`;
   }
   function zoom(factor: number) {
     if (!busy) timeline.zoom(factor);
@@ -344,11 +342,20 @@
       }}
     />
     <TimingGhosts {ghosts} {start} {span} />
+    {#snippet spacingLabel(milliseconds: number, side: SpacingSide)}
+      {@const label = formatLiveSpacing(milliseconds, side)}
+      <span class="timing-spacing"
+        ><span class="timing-spacing-word">{label.side + ' '}</span><span
+          class="timing-spacing-marker">{label.marker + ' '}</span
+        >{label.value}</span
+      >
+    {/snippet}
     {#if liveMetrics}
       {@const elapsed = liveMetrics.durationMs / 1000}
       {@const measurement = liveMetrics.value}
       <output
         class="timing-metrics"
+        class:long-spacing={longSpacing}
         aria-label="Timing preview"
         aria-live="off"
       >
@@ -357,28 +364,26 @@
           class:measured={!!measurement}
           aria-hidden="true"
         >
-          <span class="timing-duration">{compactNumber(elapsed, 3)} s</span>
+          <span class="timing-duration"
+            >{formatLiveDuration(liveMetrics.durationMs)}</span
+          >
           {#if measurement}
             <span class="timing-readings" class:updating={liveMetrics.updating}>
               <span class="timing-rs" title={rateReason(measurement.rs)}
-                >RS {compactRate(measurement.rs)}{#if measurement.rating}<span
-                    class="timing-rating"
-                  >
+                >RS {formatLiveRate(
+                  measurement.rs,
+                )}{#if measurement.rating}<span class="timing-rating">
                     {' · ' + rating(measurement.rating)}</span
                   >{/if}</span
               >
               <span class="timing-cps" title={rateReason(measurement.cps)}
-                >{compactRate(measurement.cps)} CPS</span
+                >{formatLiveRate(measurement.cps)} CPS</span
               >
               {#if spacingBefore !== null}
-                <span class="timing-spacing"
-                  >{signedSpacing(spacingBefore, 'before')}</span
-                >
+                {@render spacingLabel(spacingBefore, 'before')}
               {/if}
               {#if spacingAfter !== null}
-                <span class="timing-spacing"
-                  >{signedSpacing(spacingAfter, 'after')}</span
-                >
+                {@render spacingLabel(spacingAfter, 'after')}
               {/if}
             </span>
           {/if}
@@ -516,6 +521,10 @@
     opacity: 0.55;
   }
 
+  .timing-spacing-marker {
+    display: none;
+  }
+
   .timing-announcement {
     position: absolute;
     top: 0;
@@ -548,11 +557,27 @@
     .timing-metrics {
       right: 2px;
       padding-inline: 2px;
-      font-size: min(11px, 4.5cqi);
+      font-size: clamp(9px, 4.5cqi, 11px);
     }
 
     .timing-display {
       column-gap: 3px;
+    }
+
+    .timing-spacing-word {
+      display: none;
+    }
+
+    .timing-spacing-marker {
+      display: inline;
+    }
+  }
+
+  @container (width < 196px) {
+    /* Two clock readings with long hour fields can exceed the minimum split. */
+    .timing-metrics.long-spacing {
+      transform: scaleX(0.8);
+      transform-origin: right;
     }
   }
 

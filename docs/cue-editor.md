@@ -87,9 +87,12 @@ is not selected, after more than three pixels of pointer movement. Pending field
 
 The waveform ruler shows a single-line timing preview while a cue edge moves.
 It measures the snapped time on the format grid, using the same reading policy
-as the checker. Signed seconds show spacing before and after the cue. A positive
-value is a gap and a negative value is an overlap. As the pane narrows, the
-ruler hides CPS, then the rating, then duration. Reading speed and spacing stay
+as the checker. Signed values show spacing before and after the cue. A positive
+value is a gap and a negative value is an overlap. From one minute, duration and
+spacing use `m:ss.sss` and `m:ss`, with an hour field when needed. RS and CPS
+show `999+` when rounded to 1000 or above. As the pane narrows, the ruler hides
+CPS, then the rating, then duration. Below 245 px, `◂` and `▸` stand for before
+and after, and the text stays at least 9 px. Reading speed and spacing stay
 visible once measured. The ruler shows duration while it waits for the first
 measurement, and dims previous readings while an update is pending. Screen
 readers have the full measurements and pending status. Release or cancel to

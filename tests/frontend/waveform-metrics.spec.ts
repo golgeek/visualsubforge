@@ -16,7 +16,7 @@ test('keyboard preview updates reading rates and adjacent spacing before one Und
   await expect(visual).toContainText('3.010 s');
   await expect(visual).toContainText('RS 4.8');
   await expect(visual).toContainText('4.0 CPS');
-  await expect(visual).toContainText('before +0.99 s');
+  await expect(visual).toContainText('before +0.99 s', { useInnerText: true });
   await expect(host).not.toHaveAttribute('data-accepted-edits', /.+/);
   await expect(row).toContainText('00:00:05,000');
   await page.keyboard.up('ArrowLeft');
@@ -72,14 +72,14 @@ test('pointer preview measures the newest snapped edge only and Escape drops the
   });
   await expect(host).toHaveAttribute('data-metric-requests', '2');
   await expect(host).toHaveAttribute('data-last-metric', /"endMs":4300/);
-  await expect(visual).toContainText('after +0.70 s');
+  await expect(visual).toContainText('after +0.70 s', { useInnerText: true });
   await expect(visual).toContainText('RS 3.2');
   await expect(row).toContainText('00:00:04,000');
   await host.evaluate((element) => (element.dataset.holdMetric = 'true'));
   await page.mouse.move(x(4.4), y);
   await expect(host).toHaveAttribute('data-metric-requests', '3');
   await expect(visual).toContainText('3.400 s');
-  await expect(visual).toContainText('after +0.70 s');
+  await expect(visual).toContainText('after +0.70 s', { useInnerText: true });
   await expect(visual).toContainText('RS 3.2');
   await expect(visual).not.toContainText('Updating…');
   await expect(announcement).toContainText('Updating…');
@@ -88,7 +88,7 @@ test('pointer preview measures the newest snapped edge only and Escape drops the
     delete element.dataset.holdMetric;
     element.dispatchEvent(new Event('release-timing-metric'));
   });
-  await expect(visual).toContainText('after +0.60 s');
+  await expect(visual).toContainText('after +0.60 s', { useInnerText: true });
   await expect(visual).toContainText('RS 3.1');
   await expect(announcement).not.toContainText('Updating…');
   await host.evaluate((element) => (element.dataset.holdMetric = 'true'));
@@ -124,8 +124,8 @@ test('moving a start across another cue exposes the overlap after it', async ({
   await page.mouse.move(x(4.5), y);
   const preview = page.getByLabel('Timing preview', { exact: true });
   const visual = preview.locator('.timing-display');
-  await expect(visual).toContainText('after −7.00 s');
-  await expect(visual).not.toContainText('before');
+  await expect(visual).toContainText('after −7.00 s', { useInnerText: true });
+  await expect(visual).not.toContainText('before', { useInnerText: true });
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await page.keyboard.up('Shift');
@@ -136,6 +136,7 @@ test('moving a start across another cue exposes the overlap after it', async ({
 for (const [width, layoutMode] of [
   [1280, 'normal'],
   [850, 'narrow'],
+  [800, 'minimum'],
 ] as const) {
   test(`the held readout stays inside the waveform ruler at ${width}px`, async ({
     page,
@@ -156,19 +157,27 @@ for (const [width, layoutMode] of [
     const preview = page.getByLabel('Timing preview', { exact: true });
     const visual = preview.locator('.timing-display');
     const announcement = preview.locator('.timing-announcement');
+    const minimum = layoutMode === 'minimum';
+    const orderedSpacing = minimum
+      ? /◂ −17:03.*▸ −0\.34 s/s
+      : /before −2\.51 s.*after −3\.00 s/s;
+    const overlapAnnouncement = minimum
+      ? /1023400 ms overlap before.*340 ms overlap after/s
+      : /2510 ms overlap before.*3000 ms overlap after/s;
     await expect(visual.locator('.timing-rs')).toBeVisible();
-    await expect(
-      visual.getByText('before −2.51 s', { exact: true }),
-    ).toBeVisible();
-    await expect(
-      visual.getByText('after −3.00 s', { exact: true }),
-    ).toBeVisible();
-    if (layoutMode === 'narrow') {
-      await expect(visual.locator('.timing-rating')).toBeHidden();
-      await expect(visual.locator('.timing-cps')).toBeHidden();
-    } else {
+    await expect(visual).toContainText(orderedSpacing, { useInnerText: true });
+    if (minimum) {
+      await expect(visual.locator('.timing-duration')).toBeHidden();
+      await expect(visual.locator('.timing-rs')).toHaveText('RS 999+', {
+        useInnerText: true,
+      });
+    }
+    if (layoutMode === 'normal') {
       await expect(visual.locator('.timing-rating')).toBeVisible();
       await expect(visual.locator('.timing-cps')).toBeVisible();
+    } else {
+      await expect(visual.locator('.timing-rating')).toBeHidden();
+      await expect(visual.locator('.timing-cps')).toBeHidden();
     }
 
     await host.evaluate((element) => (element.dataset.holdMetric = 'true'));
@@ -178,15 +187,14 @@ for (const [width, layoutMode] of [
     await expect(preview).toHaveCSS('pointer-events', 'none');
     await expect(visual).toHaveAttribute('aria-hidden', 'true');
     await expect(visual).not.toContainText(/Measuring|Updating/);
-    await expect(announcement).toContainText(
-      /2510 ms overlap before.*3000 ms overlap after/s,
-    );
+    await expect(announcement).toContainText(overlapAnnouncement);
     await expect(announcement).toContainText('Updating…');
     await expect(announcement).toContainText(/fast acceptable/i);
     await expect(announcement).toContainText('characters per second');
     await expect
       .poll(() => preview.ariaSnapshot())
-      .toMatch(/2510 ms overlap before.*3000 ms overlap after.*Updating…/s);
+      .toMatch(overlapAnnouncement);
+    await expect.poll(() => preview.ariaSnapshot()).toContain('Updating…');
     const waveform = (await page.getByLabel(/^Audio waveform:/).boundingBox())!;
     const layout = await preview.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
@@ -201,10 +209,10 @@ for (const [width, layoutMode] of [
         if (
           [...range.getClientRects()].some(
             (rect) =>
-              rect.left < bounds.left - 1 ||
-              rect.right > bounds.right + 1 ||
-              rect.top < bounds.top - 1 ||
-              rect.bottom > bounds.bottom + 1,
+              rect.left < bounds.left ||
+              rect.right > bounds.right ||
+              rect.top < bounds.top ||
+              rect.bottom > bounds.bottom,
           )
         )
           clipped.push(content);
@@ -212,21 +220,33 @@ for (const [width, layoutMode] of [
       return {
         top: bounds.top,
         bottom: bounds.bottom,
+        left: bounds.left,
+        right: bounds.right,
         height: bounds.height,
+        fontSize: parseFloat(getComputedStyle(element).fontSize),
         width: element.clientWidth,
         contentWidth: element.scrollWidth,
         clipped,
       };
     });
     if (layoutMode === 'narrow') expect(waveform.width).toBeLessThan(360);
+    if (minimum) {
+      expect(waveform.width).toBeCloseTo(156.8, 0);
+      expect(layout.fontSize).toBeGreaterThanOrEqual(9);
+      await expect(visual).toHaveText('RS 999+ ◂ −17:03 ▸ −0.34 s', {
+        useInnerText: true,
+      });
+    }
     expect(layout.top).toBeGreaterThanOrEqual(waveform.y);
     expect(layout.bottom).toBeLessThanOrEqual(waveform.y + 20);
+    expect(layout.left).toBeGreaterThanOrEqual(waveform.x);
+    expect(layout.right).toBeLessThanOrEqual(waveform.x + waveform.width);
     expect(layout.height).toBeLessThanOrEqual(20);
     expect(layout.contentWidth, JSON.stringify(layout)).toBeLessThanOrEqual(
       layout.width,
     );
     expect(layout.clipped).toEqual([]);
-    await expect(visual).toContainText(/before −2\.51 s.*after −3\.00 s/s);
+    await expect(visual).toContainText(orderedSpacing, { useInnerText: true });
 
     await page.keyboard.press('Escape');
     await page.keyboard.up('ArrowLeft');

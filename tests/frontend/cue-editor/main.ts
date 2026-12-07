@@ -103,7 +103,12 @@ if (auditionTrial)
 const metricLayoutTrial = new URLSearchParams(location.search).get(
   'metricLayout',
 );
-if (metricLayoutTrial) {
+if (metricLayoutTrial === 'minimum') {
+  original.cues[0]!.endMs = 1_028_390;
+  original.cues[1]!.endMs = 5540;
+  original.cues[1]!.text = 'Dialogue for timing. '.repeat(3);
+  original.cues[2]!.startMs = 5200;
+} else if (metricLayoutTrial) {
   original.cues[0]!.endMs = 7500;
   original.cues[1]!.endMs = 12000;
   original.cues[1]!.text = 'Dialogue for timing. '.repeat(10);
@@ -183,7 +188,8 @@ const media = {
     : new URLSearchParams(location.search).has('pausedRun')
       ? 'paused'
       : 'idle',
-  durationSeconds: inspectorTrial ? 150 : 20,
+  durationSeconds:
+    metricLayoutTrial === 'minimum' ? 1030 : inspectorTrial ? 150 : 20,
   displayedFrameSeconds: new URLSearchParams(location.search).has('markerFrame')
     ? 2.017235
     : null,
@@ -271,6 +277,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           const preferences = structuredClone(defaultPreferences);
           if (metricLayoutTrial === 'narrow')
             preferences.layout.timing.wavePct = 38;
+          if (metricLayoutTrial === 'minimum')
+            preferences.layout.timing.wavePct = 20;
           return {
             ...preferences,
             showQualityMetrics:
