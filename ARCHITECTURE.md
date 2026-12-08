@@ -19,8 +19,10 @@ installer as VSF. FFmpeg and ffprobe retain their upstream identity. Linux nativ
 One payload supplies both the portable archive and the Debian package. The assembler
 maps every direct system SONAME in the architecture’s ELF receipt to its distribution
 package. This mapping generates the launcher’s checks, its install command and the
-Debian dependencies. The assembler copies private
-media libraries with per-file origin-relative runpaths. GTK, WebKitGTK and
+Debian dependencies. The portable installer verifies the generated per-user launcher
+with the same coreutils SHA-256 checker it uses for the payload manifest.
+The assembler copies private media libraries with per-file origin-relative
+runpaths. GTK, WebKitGTK and
 driver libraries retain their distribution-managed dependencies. The loader
 audit observes bindings and mapped files in the running GUI process.
 
