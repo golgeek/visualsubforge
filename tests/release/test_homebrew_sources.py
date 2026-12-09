@@ -1,11 +1,12 @@
 import io
 import json
 from pathlib import Path
+import ssl
 import sys
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 import urllib.error
 import urllib.parse
 
@@ -154,6 +155,32 @@ class HomebrewSources(unittest.TestCase):
             fetch('https://example.org/source', path, digest(expected))
             self.assertEqual(path.read_bytes(), b'complete')
             self.assertEqual(request.call_count, 2)
+
+    def test_mirror_tls_and_http_outages_restart_at_the_original_url(self):
+        url = 'https://ftpmirror.gnu.org/gettext/gettext-1.0.tar.gz'
+        tls = urllib.error.URLError(ssl.SSLCertVerificationError('mirror certificate'))
+        for status in (500, 502, 503, 504):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as directory, \
+                    patch('homebrew_sources.time.sleep') as sleep, \
+                    patch('homebrew_sources.urllib.request.urlopen', side_effect=[
+                        tls, urllib.error.HTTPError(url, status, 'server failure', {}, None),
+                        io.BytesIO(b'complete')]) as request:
+                path = Path(directory) / 'source'
+                fetch(url, path)
+                self.assertEqual(request.call_args_list, [call(url, timeout=120)] * 3)
+                self.assertEqual(sleep.call_args_list, [call(30), call(60)])
+                self.assertEqual(path.read_bytes(), b'complete')
+
+    def test_certificate_failure_on_fixed_host_is_permanent(self):
+        with tempfile.TemporaryDirectory() as directory, patch('homebrew_sources.time.sleep') as sleep, \
+                patch('homebrew_sources.urllib.request.urlopen', side_effect=urllib.error.URLError(
+                    ssl.SSLCertVerificationError('certificate'))) as request:
+            path = Path(directory) / 'source'
+            with self.assertRaisesRegex(RuntimeError, 'certificate'):
+                fetch('https://example.org/source', path)
+            self.assertEqual(request.call_count, 1)
+            sleep.assert_not_called()
+            self.assertFalse(path.exists())
 
     def test_download_retries_are_bounded_and_preserve_existing_evidence(self):
         with tempfile.TemporaryDirectory() as directory, patch('homebrew_sources.time.sleep'), \

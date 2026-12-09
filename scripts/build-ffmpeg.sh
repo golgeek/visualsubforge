@@ -9,7 +9,7 @@ mkdir "$1"
 output=$(cd "$1" && pwd)
 cd "$output"
 fetch() {
-    curl --fail --location --retry 3 "$1" -o "$2"
+    curl --fail --location --retry 20 --retry-delay 30 --retry-max-time 600 --retry-connrefused "$1" -o "$2"
     printf '%s  %s\n' "$3" "$2" | shasum -a 256 -c -
 }
 fetch https://download.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz dav1d.tar.xz \

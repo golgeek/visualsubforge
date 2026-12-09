@@ -24,7 +24,7 @@ source_package spirv-tools '2023.6~rc1-2'
 # publication after it leaves the live apt index.
 headers=spirv-headers_1.6.1+1.3.275.0.orig.tar.gz
 mkdir source-archives/spirv-headers source/spirv-headers
-curl --fail --location --retry 3 \
+curl --fail --location --retry 20 --retry-delay 30 --retry-max-time 600 --retry-connrefused \
     "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/spirv-headers/1.6.1+1.3.275.0-1/$headers" \
     -o "source-archives/spirv-headers/$headers"
 printf '%s  %s\n' f0b76cd40a8cf0203fc6c180950e14cd10ea1980a092fcb362a6102607396840 \
