@@ -1,4 +1,4 @@
-# Preview release preparation
+# Release preparation
 
 Native SDK and production GUI/CLI compilation is shared with local builds through
 `make app JOBS=3` in all three preview-package workflows. The workflows retain
@@ -6,7 +6,7 @@ source inventories, audited release assembly, installer/runtime checks and
 macOS signing/notarization. See [the Make build guide](build.md#shared-release-compilation).
 
 
-## Cutting a quiet test release
+## Cutting a release
 
 Every release after v0.1.0 needs `docs/release-notes/<tag>.md` with two lines
 the website reads: `Windows signing: SignPath` or `Windows signing: Unsigned`,
@@ -24,11 +24,11 @@ the preparation PR and wait for every triggered check on its merge commit
 
 1. **Rehearse.** Run `gh workflow run release.yml --ref main -f tag="$TAG" -f dry_run=true`. Verify the head SHA is `M`. The Linux runtime matrix must pass for the distributions in the notes. Both Mac architectures must pass signing on main, and `collect` must succeed.
 2. **Verify the rehearsal downloads.** Download `VisualSubForge-$TAG` into an empty directory. Run `shasum -a 256 -c SHA256SUMS` there. For v0.1.1 expect 19 versioned files and the manifest. Check the package filenames, Windows installer and executable versions, Linux archives and Debian package versions against the workflow receipts. Check both notarized Mac images and their copied apps as described below. Stop on any failure.
-3. **Tag the verified commit.** Confirm remote main still points to `M`. Run `git tag -a "$TAG" "$M" -m "VisualSubForge $VERSION (test release)"` and `git push origin "refs/tags/$TAG"`. Verify the annotated tag resolves to `M`.
+3. **Tag the verified commit.** Confirm remote main still points to `M`. Run `git tag -a "$TAG" "$M" -m "VisualSubForge $VERSION"` and `git push origin "refs/tags/$TAG"`. Verify the annotated tag resolves to `M`.
 4. **Create the draft.** Run `gh workflow run release.yml --ref main -f tag="$TAG" -f dry_run=false` and verify its head SHA. The workflow checks the tag before building and again before drafting. For a confirmed hosted-runner acquisition failure or a third-party download failure recorded as HTTP 5xx or TLS, use `gh run rerun RUN_ID --failed` at the original commit. [PR #196](https://github.com/golgeek/visualsubforge/pull/196) preserves the publication decision so a successful real re-run creates the draft. Check that `draft` actually succeeded. A skipped or failed draft requires investigation. Rehearsals end after collection.
-5. **Verify the draft.** Find the draft in the authenticated releases API list. Verify its draft and pre-release flags, tag, title, both release-note markers and full asset set. Compare each payload's GitHub `digest` with its entry in the draft's `SHA256SUMS`. Hash the downloaded manifest itself and compare it with its API digest. Signing produces fresh bytes, so download both draft DMGs and repeat the image and copied-app checks. Leave the draft unpublished if verification fails.
-6. **Publish.** With main still at `M`, run `gh release edit "$TAG" --draft=false --prerelease --latest=false`.
-7. **Check the public release and website.** Confirm the published pre-release and asset count with `gh release view "$TAG"`. Download the public manifest and compare it byte for byte with the draft manifest. Verify the Website run for the published release built in release mode and deployed. Check the version, asset URLs, displayed sizes and SHA-256 values on the [download page](https://visualsubforge.app/download/). For an infrastructure failure, retry the deploy job or dispatch `website.yml` on main. Report any outstanding failure to the owner.
+5. **Verify the draft.** Find the draft in the authenticated releases API list. Verify that `draft` is true and `prerelease` is false. Check the tag, the title `VisualSubForge $VERSION`, both release-note markers and full asset set. Compare each payload's GitHub `digest` with its entry in the draft's `SHA256SUMS`. Hash the downloaded manifest itself and compare it with its API digest. Signing produces fresh bytes, so download both draft DMGs and repeat the image and copied-app checks. Leave the draft unpublished if verification fails.
+6. **Publish.** With main still at `M`, run `gh release edit "$TAG" --draft=false --prerelease=false --latest`.
+7. **Check the public release and website.** Confirm the published release and asset count with `gh release view "$TAG"`. Verify the latest-release API resolves to this tag. Download the public manifest and compare it byte for byte with the draft manifest. Verify the Website run for the published release built in release mode and deployed. Check the version, asset URLs, displayed sizes and SHA-256 values on the [download page](https://visualsubforge.app/download/). For an infrastructure failure, retry the deploy job or dispatch `website.yml` on main. Report any outstanding failure to the owner.
 
 ### Automated Mac image checks
 

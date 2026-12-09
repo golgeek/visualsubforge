@@ -141,5 +141,5 @@ jobs:
           git fetch --no-tags origin "refs/tags/$TAG"
           test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
           (cd downloads && sha256sum -c SHA256SUMS)
-          gh release create "$TAG" downloads/* --draft --prerelease --verify-tag \
-            --title "VisualSubForge ${TAG#v} (test release)" --notes-file "docs/release-notes/$TAG.md"
+          gh release create "$TAG" downloads/* --draft --verify-tag \
+            --title "VisualSubForge ${TAG#v}" --notes-file "docs/release-notes/$TAG.md"
