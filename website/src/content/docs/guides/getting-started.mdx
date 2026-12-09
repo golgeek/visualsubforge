@@ -1,0 +1,63 @@
+---
+title: Getting started
+description: Install VisualSubForge, open a video with its subtitles, play it, fix a line and save. About 10 minutes.
+checkedWith: "0.1.0"
+prev:
+  label: Download
+  link: ../../download/
+next:
+  label: Timing against the waveform
+  link: ../timing/
+---
+
+import Action from '../../../components/Action.astro';
+import Callout from '../../../components/Callout.astro';
+import SamplePack from '../../../components/SamplePack.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import { sitePath } from '../../../lib/paths.ts';
+
+<Callout kind="need" title="What you'll need">
+  <ul>
+    <li>A computer VSF supports. See the <a href={sitePath('/download/')}>Download page</a>.</li>
+    <li>The guide samples. <SamplePack /></li>
+  </ul>
+</Callout>
+
+## Install
+
+Download VisualSubForge for your system from the <a href={sitePath('/download/')}>Download page</a> and follow the install steps there. On a Mac, open the disk image and drag VisualSubForge onto Applications.
+
+## Open the video and subtitles
+
+Unzip the samples and start VSF. Drop `tos-guide.mp4` and `tos-guide.en.srt` on the start screen, or use <Action id="openMedia" mode="menu" /> and then <Action id="openSubtitles" mode="menu" />.
+
+<Screenshot scene="g1" caption="The start screen accepts MP4, MKV and MOV video, SRT, ASS, SSA and VTT subtitles, VSF projects and VisualSubSync .vssprj projects." />
+
+<Callout kind="tip" title="Tip">
+  <Action id="commandPalette" mode="keys" /> opens the command palette. Type a few letters of any command to find it and see its shortcut.
+</Callout>
+
+## Play and listen
+
+With focus outside the text editor, press <Action id="play" mode="keys" alternate={2} /> to play and pause. <Action id="replay" mode="keys" /> replays the last two seconds. With <Action id="followPlayhead" mode="label" /> on, the cue list keeps the current line in view.
+
+<Screenshot scene="g2" caption="With Follow playhead on, the list follows the subtitle on the video." />
+
+## Fix a line
+
+<ol class="steps">
+  <li><strong>Select cue 12 in the list</strong><div><span>It has a typo on purpose.</span></div></li>
+  <li><strong>Edit its text</strong><div><span>Press <Action id="focusText" mode="keys" /> (<Action id="focusText" mode="label" />), change <code>dwon</code> to <code>down</code>, then press <Action id="apply" mode="keys" /> (<Action id="apply" mode="label" />).</span></div></li>
+  <li><strong>Move between cues</strong><div><span>From the list or waveform, use <Action id="previousCue" mode="keys" /> (<Action id="previousCue" mode="label" />) to go back one cue, then <Action id="nextCue" mode="keys" /> (<Action id="nextCue" mode="label" />) to return to cue 12.</span></div></li>
+  <li><strong>Changed your mind?</strong><div><span><Action id="undo" mode="keys" /> <Action id="undo" mode="label" /> · <Action id="redo" mode="keys" /> <Action id="redo" mode="label" /></span></div></li>
+</ol>
+
+<Screenshot scene="g3" caption="The intentional typo in cue 12 is ready to edit." />
+
+## Save
+
+<Action id="save" mode="menu" /> writes the file in its own format. To keep the sample intact, choose <Action id="saveAs" mode="menu" /> and save a new file named `tos-guide-edited.en.srt` in a working folder. Reopen that copy and check cue 12 for the corrected word.
+
+<Callout kind="caution" title="If VSF closes unexpectedly">
+  Next time it starts, VSF offers to recover your last accepted changes. Uncommitted text is excluded from recovery. Use <Action id="saveAs" mode="label" /> to save recovered work.
+</Callout>

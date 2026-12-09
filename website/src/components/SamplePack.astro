@@ -2,8 +2,23 @@
 import { siteRelease } from '../lib/release-data.mjs';
 import { formatSize } from '../lib/size';
 import { site } from '../i18n/en.mjs';
+
 const { sample, isFixture } = await siteRelease();
 ---
-{sample && !isFixture ? <>
-  <a href={sample.url}>{sample.name}</a> ({formatSize(sample.size)}) <code class="sample-hash">{sample.hash}</code>
-</> : <span>{site.sampleUnavailable}</span>}
+{sample ? (
+  <span>
+    {isFixture ? <strong>{sample.name}</strong> : <a href={sample.url}>{sample.name}</a>}
+    {' '}({formatSize(sample.size)} · {site.checksumAlgorithm} <code class="sample-hash">{sample.hash}</code>).
+    {isFixture && <span class="fixture">{site.alertFixture}</span>}
+  </span>
+) : <span>{site.sampleUnavailable}</span>}
+
+<style>
+  .sample-hash {
+    overflow-wrap: anywhere;
+  }
+  .fixture {
+    display: block;
+    color: var(--muted);
+  }
+</style>

@@ -1,6 +1,7 @@
 ---
 import SiteLayout from '../../layouts/SiteLayout.astro';
-import { mediaSources, provenance } from '../../i18n/en-about';
+import { mediaSources, provenance, samples } from '../../i18n/en-about';
+import SamplePack from '../../components/SamplePack.astro';
 ---
 <SiteLayout title={provenance.title} description={provenance.intro} section="about">
   <div class="site-container about-layout">
@@ -23,6 +24,15 @@ import { mediaSources, provenance } from '../../i18n/en-about';
       <h2 class="h2">{provenance.stills}</h2>
       <p>{provenance.screenshots}</p>
       <p>{provenance.synthetic}</p>
+      <h2 class="h2" id="guide-samples">{samples.title}</h2>
+      <p>{samples.intro}</p>
+      <p><SamplePack /></p>
+      <div class="reqtable-wrap" role="region" aria-labelledby="guide-samples" tabindex="0">
+        <table class="req">
+          <thead><tr><th scope="col">{samples.file}</th><th scope="col">{samples.changes}</th></tr></thead>
+          <tbody>{samples.rows.map(([name, detail]) => <tr><td><code>{name}</code></td><td>{detail}</td></tr>)}</tbody>
+        </table>
+      </div>
     </div>
   </div>
 </SiteLayout>

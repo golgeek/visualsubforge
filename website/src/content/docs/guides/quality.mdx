@@ -1,0 +1,52 @@
+---
+title: Quality checks, profiles and repairs
+description: Choose a profile, trace a fast cue to its cause and review a timing repair before saving. About 10 minutes.
+checkedWith: "0.1.0"
+prev:
+  label: Timing against the waveform
+  link: ../timing/
+next:
+  label: Translation
+  link: ../translation/
+---
+
+import Action from '../../../components/Action.astro';
+import Callout from '../../../components/Callout.astro';
+import SamplePack from '../../../components/SamplePack.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import { sitePath } from '../../../lib/paths.ts';
+
+<Callout kind="need" title="What you'll need">
+  <ul>
+    <li>VisualSubForge with video playback.</li>
+    <li><code>tos-guide.mp4</code> and <code>tos-quality.fr.srt</code> from the guide samples. <SamplePack /></li>
+  </ul>
+</Callout>
+
+## Choose a profile
+
+Open `tos-guide.mp4` and `tos-quality.fr.srt`. Open <Action id="settings" mode="label" /> from the command palette <Action id="commandPalette" mode="keys" />. In **Quality profile**, select **VSF authoring defaults** from **Profile** and close Settings.
+
+A profile sets the limits against which the app measures each cue. Use the project's required profile when your team or publisher supplies one.
+
+## Read a finding
+
+Choose <Action id="scanScenes" mode="menu" /> and wait for the scan. Open <Action id="problems" mode="menu" />. Select the reading-speed finding for cue 4. The issue shows the measured value and the profile's limit. The sample deliberately shortens this French line so that the viewer has less time to finish reading it.
+
+## Review and apply a repair
+
+Choose **Review timing fixes…** from Issues. The review shows the proposed changes, the before and after finding counts, and work that still needs manual attention. Find cue 4, expand its row and check how the new end time affects its reading speed. Follow the cue into the waveform to see the proposed endpoint against the neighbouring cues.
+
+<Screenshot scene="g6" caption="The dashed outlines show the proposed end times. Cue 4 can stay on screen longer, giving viewers time to read it." />
+
+Check the repairs you want to keep, then choose **Apply** with the selected change count. VSF returns to Issues and checks the new timings. Play cue 4 with its neighbours to judge the result.
+
+<Callout kind="caution" title="Review the remaining findings">
+  A cue can still need a text edit or a manual timing decision. Read the remaining findings before you send a file to someone else.
+</Callout>
+
+## Save a repaired copy
+
+Choose <Action id="saveAs" mode="menu" /> and save `tos-quality-repaired.fr.srt`. Check the file again under the same profile. The findings may decrease without reaching zero.
+
+Read more about <a href={sitePath('/features/quality/')}>quality checks and profiles</a> and <a href={sitePath('/features/timing-repairs/')}>how timing repairs are chosen</a>.

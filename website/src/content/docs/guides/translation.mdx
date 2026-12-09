@@ -1,0 +1,48 @@
+---
+title: Translating with a reference
+description: Keep the English source in view as you finish a French cue, then save the target and its project. About 10 minutes.
+checkedWith: "0.1.0"
+prev:
+  label: Quality checks
+  link: ../quality/
+next:
+  label: Compare and review
+  link: ../review/
+---
+
+import Action from '../../../components/Action.astro';
+import Callout from '../../../components/Callout.astro';
+import SamplePack from '../../../components/SamplePack.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import { sitePath } from '../../../lib/paths.ts';
+
+<Callout kind="need" title="What you'll need">
+  <ul>
+    <li>VisualSubForge with video playback.</li>
+    <li><code>tos-guide.mp4</code>, <code>tos-translation.fr.srt</code> and <code>tos-reference.en.srt</code> from the guide samples. <SamplePack /></li>
+  </ul>
+</Callout>
+
+## Open the target
+
+Open `tos-guide.mp4` and `tos-translation.fr.srt`. The French subtitle file is your target. Choose <Action id="translationReference" mode="menu" /> to open the reference panel.
+
+## Attach the English reference
+
+Choose **Attach reference…** and select `tos-reference.en.srt`. Keep the reference offset at 0 and choose **Matching cues** under **Reference view**. Select cue 4 in the French cue list. The panel shows the English line that overlaps the selected cue in time.
+
+<Callout kind="tip" title="Find a different reference line">
+  Switch to **Browse all** to read the English file independently. Select **Matching cues** again to return to the lines that overlap the chosen target cue.
+</Callout>
+
+<Screenshot scene="g7" caption="The selected French line and the English cue that overlaps it." />
+
+## Finish the French cue
+
+Cue 4 has its first line. Press <Action id="focusText" mode="keys" /> and add the second line, `que t'as peur de ma main robotique ?`, below it. You can shorten the French wording if the reading speed or line length is too high for your profile. Press <Action id="apply" mode="keys" /> to commit the edit and play the cue back to read the result on the video.
+
+## Save the target and the reference relationship
+
+Choose <Action id="saveAs" mode="menu" /> and save `tos-translation-complete.fr.srt` in your working folder. The SRT contains the French cues. To reopen the French file and its English reference together, use <Action id="saveProjectAs" mode="menu" /> to open **Create Project**. Choose a name and destination, then select **Create Project**. Reopen the project and select cue 4 to check the reference and the completed French line.
+
+See <a href={sitePath('/features/translation/')}>Translation with a reference</a> for how matches and offsets work.

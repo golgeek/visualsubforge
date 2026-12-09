@@ -12,6 +12,13 @@ export const alt = {
   r2: 'A comparison report listing changes and the split’s comment from Sam (QC).',
   r3: 'The resync summary showing matched scene changes and the number of cues moved to the other cut.',
   g1: 'The start screen with a drop area for a video, subtitles or a project.',
+  g2: 'The sample video and subtitles open with Follow Playhead on and the current line highlighted in the cue list.',
+  g3: 'Cue 12 in the text editor with the deliberate typo dwon.',
+  g5: 'Cue 8 on the waveform with its end extending across the nearby shot change.',
+  g6: 'The timing review shows before and after counts while the cue list and waveform preview the proposed changes.',
+  g7: 'The selected French cue and its matching English reference before the second French line is added.',
+  g8: 'The saved first-round review package shows the original cue split and the open comment from Sam (QC).',
+  g9: 'The author has reopened the review package and resolved the discussion on the split cue.',
 };
 
 export const sintelCredit =

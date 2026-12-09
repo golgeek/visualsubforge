@@ -58,6 +58,22 @@ Use `Action.astro` for a menu path or shortcut, choosing the action ID from
 default keys during the build and adapts them to macOS in the browser without
 another request.
 
+## Add or refresh a guide
+
+Put guides in `src/content/docs/guides/`, include the task and expected time
+in the description, then add the guide to the Guides sidebar in
+`astro.config.mjs`. Start with a What you'll need callout. Use
+`SamplePack.astro` for the release download with its size and SHA-256.
+After walking through the guide on the packaged app, record that version in
+the guide's `checkedWith` front matter.
+
+The guide sample ZIP is a release asset named
+`VisualSubForge-guide-samples.zip`. Its clips, subtitle sidecars and archive stay
+outside the repository. Attach it to the same GitHub release as the app, before
+publishing. The website uses the SHA-256 in the manifest or the digest GitHub
+records for the asset. If the asset is attached after publication, rerun the
+website workflow.
+
 ## Regenerate the CLI reference
 
 From the repository root:
@@ -102,4 +118,6 @@ The website workflow uploads the static preview and validation artifacts.
 Deployment is off by default. At launch, the repository owner can select
 GitHub Actions as the Pages source and set `VSF_WEBSITE_DEPLOY` to
 `enabled`. The deployment job then accepts successful production builds
-from a published release or default-branch push.
+from a published release or default-branch push. Once the site is live, link
+`docs/testing-v0.1.md` to the site's Getting started guide; until then the
+tester guide keeps its own install and uninstall steps.

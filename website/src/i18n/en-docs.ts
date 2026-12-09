@@ -2,6 +2,13 @@ export const docs = {
   breadcrumb: 'Breadcrumb',
   home: 'Home',
   overview: 'Overview',
+  guideLabels: {
+    gettingStarted: 'Getting started',
+    timing: 'Timing against the waveform',
+    quality: 'Quality checks',
+    translation: 'Translation',
+    review: 'Compare and review',
+  },
   sections: {
     features: { label: 'Features', path: 'features/' },
     cli: { label: 'Command line', path: 'cli/' },

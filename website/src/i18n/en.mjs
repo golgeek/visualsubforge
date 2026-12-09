@@ -36,6 +36,7 @@ export const site = {
   mediaProvenance: 'Media provenance',
   copy: 'Copy',
   copied: 'Copied',
+  checksumAlgorithm: 'SHA-256',
   theme: 'Theme',
   themes: { auto: 'System', light: 'Light', dark: 'Dark' },
   alertFixture: 'Preview data · Downloads are disabled.',

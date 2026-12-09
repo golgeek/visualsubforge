@@ -1,0 +1,53 @@
+---
+title: Comparing versions and reviewing changes
+description: Review a split cue, send a comment in a review package and return a resolved thread in the next round. About 15 minutes.
+checkedWith: "0.1.0"
+prev:
+  label: Translation
+  link: ../translation/
+next: false
+---
+
+import Action from '../../../components/Action.astro';
+import Callout from '../../../components/Callout.astro';
+import SamplePack from '../../../components/SamplePack.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import { sitePath } from '../../../lib/paths.ts';
+
+<Callout kind="need" title="What you'll need">
+  <ul>
+    <li>VisualSubForge and a writable working folder.</li>
+    <li><code>tos-review-original.en.srt</code> and <code>tos-review-revised.en.srt</code> from the guide samples. <SamplePack /></li>
+    <li>Two people, or take both roles yourself. Use <code>Sam (QC)</code> for the reviewer and <code>Alex (Author)</code> for the author.</li>
+  </ul>
+</Callout>
+
+## Reviewer — compare the two versions
+
+Choose <Action id="compareFiles" mode="menu" /> and select `tos-review-original.en.srt` first and `tos-review-revised.en.srt` second. If VSF asks about file dates, keep this direction. The **Changes** tab lists two text changes and a split. Select the split to see cue 4 in the original and the two parts in the revision.
+
+## Reviewer — comment and send the first round
+
+On the split change, choose **Comment**. If prompted, enter your review name. Write a specific question such as “Does the pause feel long enough between these two lines?” and choose **Post**. Use **Open threads** to find the discussion again.
+
+Choose <Action id="exportReviewPackage" mode="menu" /> and confirm **Export anyway** after reviewing what the package includes. Save `tos-round-1.vsfreview` in the working folder. Give that file to the author.
+
+<Screenshot scene="g8" caption="The reviewer’s comment stays attached to the split cue." />
+
+<Callout kind="caution" title="Review packages include both versions">
+  The recipient gets the complete original and revised subtitles, the discussion, and the names displayed on comments. Check who's receiving the file before sharing it.
+</Callout>
+
+## Author — open and respond
+
+Choose <Action id="openReviewPackage" mode="menu" /> and select `tos-round-1.vsfreview`. With the same versions already open, the app merges the discussion into the current review. From an empty workspace, it opens the two versions from the package. To practice both roles in one app, set the author name under **Editing** in <Action id="settings" mode="label" /> before posting.
+
+Select the split cue in **Changes**, then choose **Reply**. Write “I checked the pause and kept the split” and choose **Post**. Choose **Resolve** to close the thread. Use <Action id="saveProjectAs" mode="menu" /> if you want to keep the review available for another session.
+
+<Screenshot scene="g9" caption="The author’s reply and the resolved thread remain in the discussion." />
+
+## Author — return the next round
+
+Choose <Action id="exportReviewPackage" mode="menu" /> again and save `tos-round-2.vsfreview`. The reviewer can open it through <Action id="openReviewPackage" mode="menu" /> and use **Commented** to read the reply and see that the thread is resolved. The original remains the base for the next round.
+
+See <a href={sitePath('/features/review/')}>Review and comparison</a> for what happens when the working version differs and how to share an HTML report.

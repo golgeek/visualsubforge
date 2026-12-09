@@ -14,7 +14,7 @@ const titleMarkup = command && title.startsWith("vsf,") ? (
   { mono: "vsf", text: title.slice(3) }
 ) : { mono: command ? title : "", text: command ? "" : title };
 ---
-<div class:list={["docs-title", { "docs-title-cli": key === "cli" }]}>
+<div class:list={["docs-title", { "docs-title-cli": key === "cli", "docs-title-guide": key === "guides" }]}>
   {section && (
     <nav class="crumbs" aria-label={docs.breadcrumb}>
       <a href={sitePath()}>{docs.home}</a>
