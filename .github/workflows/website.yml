@@ -29,7 +29,15 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: website/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            website/package-lock.json
+      - name: Check formatting with root dependencies
+        run: |
+          npm ci
+          npm run format:check
+      - name: Lint website sources with the root config
+        run: npm exec -- eslint website --max-warnings 0
       - name: Install pinned website dependencies
         working-directory: website
         run: |

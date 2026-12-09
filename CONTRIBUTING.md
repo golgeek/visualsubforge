@@ -131,9 +131,17 @@ Give each native command its own CI step on Windows, or set `$PSNativeCommandUse
 
 The desktop CI job builds frontend assets through the ordinary Tauri build hook before IPC and workspace checks. Later Tauri builds in that job reuse the checked assets with the CI configuration overlay.
 
-CI definitions live in [application checks](.github/workflows/checks.yml),
-[optional desktop workflows](.github/workflows/desktop-lanes.yml) and
-[native build contracts](.github/workflows/native.yml). Path-filtered workflows never report a check for excluded pull requests and must not be configured as required checks as-is. Configured jobs alone
+On pull requests and pushes to `main`, [Checks](.github/workflows/checks.yml) and
+[Optional desktop workflows](.github/workflows/desktop-lanes.yml) skip changes
+confined to Markdown, `docs/`, `website/`, `.github/ISSUE_TEMPLATE/`,
+`.github/workflows/website.yml`, or the root `LICENSE`. Checks still runs for
+`LICENSE` and Markdown in the native cache input trees listed in its path filter.
+Tag pushes always run the full Checks workflow. [Website](.github/workflows/website.yml)
+runs root formatting and website linting on website changes. If required status
+checks are added, use an always-running gate job for path-filtered workflows so
+excluded pull requests receive a result.
+
+See also [native build contracts](.github/workflows/native.yml). Configured jobs alone
 are not evidence of hosted execution. Consult [release preparation](docs/releases.md)
 for dated hosted/package results and [signing setup](docs/macos-signing.md) for
 macOS credentials. Package creation does not establish release support.
