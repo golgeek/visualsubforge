@@ -118,6 +118,15 @@ The website workflow uploads the static preview and validation artifacts.
 Deployment is off by default. At launch, the repository owner can select
 GitHub Actions as the Pages source and set `VSF_WEBSITE_DEPLOY` to
 `enabled`. The deployment job then accepts successful production builds
-from a published release or default-branch push. Once the site is live, link
+from a published release or default-branch push. The `github-pages`
+environment must also allow `v*` tags, because a release build runs from its
+tag.
+
+The site is served at `https://visualsubforge.app/`, set in `location.mjs`.
+The domain is configured in the repository's Pages settings rather than with a
+`CNAME` file, which Actions deployments ignore. Its DNS points the apex `A` and
+`AAAA` records at GitHub Pages and `www` at `golgeek.github.io`. Enable
+Enforce HTTPS once GitHub issues the certificate. Browsers require HTTPS for
+every `.app` domain. Once the site is live, link
 `docs/testing-v0.1.md` to the site's Getting started guide; until then the
 tester guide keeps its own install and uninstall steps.
