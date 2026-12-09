@@ -9,6 +9,7 @@ import Action from "../../../components/Action.astro";
 import Callout from "../../../components/Callout.astro";
 import CliExample from "../../../components/CliExample.astro";
 import CliHelp from "../../../components/CliHelp.astro";
+import Terminal from "../../../components/Terminal.astro";
 import { sitePath } from "../../../lib/paths";
 
 ## How it works
@@ -17,9 +18,7 @@ First inspect the proposed timing changes and copy the preview's review ID. Then
 
 The planner can fix gaps, speed and shot buffers. Shot repair uses mapped cut times from a JSON file with integer milliseconds. The command does no video analysis. Supply `--without-scenes` with gaps or speed when you want to skip shots. An empty `cutsMs` array explicitly says a completed list has zero cuts.
 
-```json
-{"version":1,"cutsMs":[0,1450,3008]}
-```
+<Terminal commands={'{"version":1,"cutsMs":[0,1450,3008]}'} prompt={false} />
 
 ## Usage
 

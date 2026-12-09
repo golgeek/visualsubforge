@@ -224,6 +224,23 @@ async function validatePage(
     ) {
       await checkSearch(page, engine);
     }
+    if (
+      file === 'cli/resync/index.html' &&
+      viewport.width === 390 &&
+      theme === 'light'
+    ) {
+      const trigger = page.getByRole('button', { name: 'Docs menu' });
+      assert.equal(
+        await trigger.getAttribute('aria-controls'),
+        'starlight__sidebar',
+      );
+      await trigger.press('Enter');
+      await page.locator('.docs-menu-trigger[aria-expanded="true"]').waitFor();
+      await page.getByRole('navigation', { name: 'Documentation' }).waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('.docs-menu-trigger[aria-expanded="false"]').waitFor();
+      console.log(`${engine}: Docs menu toggled with Enter and Escape.`);
+    }
     if (outside.size)
       errors.push(`${label}: third-party requests ${[...outside].join(', ')}`);
     if (failed.size)
