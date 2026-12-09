@@ -1,0 +1,12 @@
+---
+import SceneImage from './SceneImage.astro';
+import type { alt } from '../i18n/en-media';
+import type { imageSizes } from '../lib/media';
+const { scene, caption, variant } = Astro.props as {
+  scene: keyof typeof alt; caption?: string; variant?: keyof typeof imageSizes;
+};
+---
+<figure class:list={{ tall: scene === 'x1' }}>
+  <div class="shot"><SceneImage scene={scene} variant={variant} /></div>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>

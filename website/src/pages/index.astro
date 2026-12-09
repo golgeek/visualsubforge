@@ -1,0 +1,126 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import SceneImage from '../components/SceneImage.astro';
+import Screenshot from '../components/Screenshot.astro';
+import CueStrip from '../components/CueStrip.astro';
+import PageLink from '../components/PageLink.astro';
+import Icon from '../components/Icon.astro';
+import Action from '../components/Action.astro';
+import MiniReview from '../components/MiniReview.astro';
+import Terminal from '../components/Terminal.astro';
+import { site } from '../i18n/en.mjs';
+import { home } from '../i18n/en-home';
+import { hasPage } from '../lib/routes';
+import { sitePath } from '../lib/paths';
+import { siteRelease } from '../lib/release-data.mjs';
+const { version } = await siteRelease();
+const downloadPath = sitePath('download/');
+---
+<SiteLayout>
+  <section class="hero">
+    <div class="site-container">
+      <div class="frame">
+        <div class="frame-media" role="img" aria-labelledby="pitch"><SceneImage scene="h0" /></div>
+        <h1 class="burned" id="pitch">{home.pitch.map((line) => <span class="line">{line}</span>)}</h1>
+      </div>
+      <CueStrip />
+    </div>
+  </section>
+
+  <div class="site-container hero-body">
+    <div>
+      <p class="lede">{site.description}</p>
+      <div class="cta">
+        <a class="btn btn-primary btn-lg" href={downloadPath} data-home-download={JSON.stringify(home.download)} data-version={version}>
+          <Icon name="download" />
+          <span class="two"><span data-platform-label>{home.download.other[0]}</span><small data-platform-version>{version} · {home.download.other[1]}</small></span>
+        </a>
+        <PageLink path="guides/getting-started/" class="btn btn-ghost">{site.gettingStarted} →</PageLink>
+      </div>
+      <p class="alt" data-other-systems hidden>{home.also} <span></span> · <a href={downloadPath}>{home.allDownloads}</a></p>
+      <p class="alt" data-all-systems><a href={downloadPath}>{home.allDownloads}</a></p>
+    </div>
+    <dl class="facts">
+      {home.facts.map(([label, value]) => <div><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>
+  </div>
+
+  <div class="bigshot"><div class="site-container">
+    <Screenshot scene="h1" variant="hero" caption={home.workspace} />
+  </div></div>
+
+  {home.workflows.map((workflow, index) => (
+    <section class="section" aria-labelledby={`wf-${workflow.id}`}>
+      <div class:list={['site-container wf', { flip: index % 2 === 1 }]}>
+        <div class="wf-text">
+          <span class="eyebrow">{workflow.eyebrow}</span>
+          <h2 class="h2" id={`wf-${workflow.id}`}>{workflow.title}</h2>
+          <p>
+            {workflow.body}
+            {workflow.id === 'cues' && <> <Action id="shiftCues" mode="keys" /> {workflow.opens} <strong><Action id="shiftCues" mode="label" /></strong> {workflow.preview}</>}
+            {workflow.id === 'quality' && <> In Issues, <strong>{workflow.action}</strong> {workflow.detail}</>}
+          </p>
+          {workflow.bullets && <ul>{workflow.bullets.map((bullet) => <li>{bullet}</li>)}</ul>}
+          {workflow.command && <p>{workflow.command} · <code>vsf compare</code></p>}
+          {workflow.keys && <div class="wf-keys">{workflow.keys.map((id) => <Action id={id} />)}</div>}
+          {workflow.terminal && <Terminal commands={workflow.terminal} label={home.cli.label} />}
+          <div class="morelinks">{workflow.links.map(([path, label]) => {
+            const [route] = path.split('#');
+            return hasPage(route) ? <a href={sitePath(path)}>{label}</a> : <span>{label.replace(/ →$/, '')}</span>;
+          })}</div>
+        </div>
+        {workflow.id === 'timing' && <Screenshot scene="t1" variant="workflow" caption={workflow.caption} />}
+        {workflow.id === 'cues' && <figure>
+          <div class="duo"><div class="shot"><SceneImage scene="m1" /></div><div class="shot"><SceneImage scene="m2" /></div></div>
+          <figcaption>{workflow.caption}</figcaption>
+        </figure>}
+        {workflow.id === 'review' && <MiniReview />}
+        {workflow.id === 'quality' && <Screenshot scene="q1" variant="workflow" caption={workflow.caption} />}
+        {workflow.id === 'translate' && <Screenshot scene="l1" variant="workflow" caption={workflow.caption} />}
+        {workflow.id === 'extract' && <Screenshot scene="x1" variant="workflow" caption={workflow.caption} />}
+      </div>
+    </section>
+  ))}
+
+  <section class="section">
+    <div class="site-container home-cli">
+      <div class="wf-text">
+        <span class="eyebrow">{home.cli.eyebrow}</span>
+        <h2 class="h2">{home.cli.title}</h2>
+        <p>{home.cli.body}</p>
+        <div class="morelinks"><PageLink path="cli/">{home.cli.overview}</PageLink><PageLink path="cli/resync/"><code>{home.cli.resync}</code></PageLink></div>
+      </div>
+      <Terminal commands={home.cli.terminal} label={home.cli.label} />
+    </div>
+  </section>
+  <section class="section">
+    <div class="site-container">
+      <div class="vss">
+        <div><h2 class="h2">{home.heritage.title}</h2><p class="muted">{home.heritage.body}</p></div>
+        <a class="btn btn-primary" href={downloadPath}>{site.download}</a>
+      </div>
+    </div>
+  </section>
+</SiteLayout>
+
+<script>
+  import { detectPlatform } from '../lib/browser';
+  const download = document.querySelector<HTMLAnchorElement>('[data-home-download]');
+  const platform = detectPlatform();
+  if (download && platform !== 'other') {
+    const options = JSON.parse(download.dataset.homeDownload ?? '{}');
+    const [label, detail, systems] = options[platform];
+    const title = download.querySelector<HTMLElement>('[data-platform-label]');
+    const version = download.querySelector<HTMLElement>('[data-platform-version]');
+    const other = document.querySelector<HTMLElement>('[data-other-systems]');
+    const others = other?.querySelector('span');
+    const all = document.querySelector<HTMLElement>('[data-all-systems]');
+    if (title && version && other && others && all) {
+      title.textContent = label;
+      version.textContent = `${download.dataset.version} · ${detail}`;
+      others.textContent = systems;
+      other.hidden = false;
+      all.hidden = true;
+    }
+  }
+</script>

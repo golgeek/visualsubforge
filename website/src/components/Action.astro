@@ -1,0 +1,22 @@
+---
+import { actionView } from '../lib/actions.mjs';
+
+interface Props {
+  id: string;
+  mode?: 'shortcut' | 'menu' | 'label' | 'keys';
+  alternate?: boolean | number;
+  registry?: Parameters<typeof actionView>[1]['registry'];
+}
+const { id, mode = 'shortcut', alternate, registry } = Astro.props;
+const action = actionView(id, { alternate, registry });
+---
+{mode === 'label' ? action.label : (
+  <span class="shortcut">
+    {mode === 'menu' && <strong class="menu-path">{action.menu}</strong>}
+    {action.other && <span class="keys" data-shortcut role="img" aria-label={action.other.ariaLabel}
+      data-mac-keys={JSON.stringify(action.mac?.keys)} data-mac-label={action.mac?.ariaLabel}>
+      {action.other.keys.map((key, index) => <>{index > 0 && <span class="plus" aria-hidden="true">+</span>}<kbd>{key}</kbd></>)}
+    </span>}
+    {mode === 'shortcut' && <span class="lbl">{action.label}</span>}
+  </span>
+)}

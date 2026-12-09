@@ -3,6 +3,8 @@
 [Current status](docs/status.md) records implementation and remaining gates. [Architecture](ARCHITECTURE.md) describes the implemented design. Public
 contributor documentation does not depend on local research or task histories.
 
+See the [website contributor guide](website/README.md) for public site changes.
+
 ## Working on a task
 
 1. Define the focused outcome and acceptance criteria in the change description.

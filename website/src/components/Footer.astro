@@ -1,0 +1,41 @@
+---
+import PageLink from './PageLink.astro';
+import { repository, issueForms, site } from '../i18n/en.mjs';
+import { sitePath } from '../lib/paths';
+import { siteRelease } from '../lib/release-data.mjs';
+const release = await siteRelease();
+---
+<footer class="site-footer">
+  <div class="site-container">
+    <div class="brand">
+      <a class="wordmark" href={sitePath()}>
+        <img src={sitePath('favicon.svg')} width="22" height="22" alt="" />{site.name}
+      </a>
+      <p>{site.privacy}</p>
+    </div>
+    <div>
+      <p class="foot-heading">{site.product}</p>
+      <ul>
+        <li><a href={sitePath('download/')}>{site.download}</a></li>
+        <li><PageLink path="features/">{site.nav[0].title}</PageLink></li>
+        <li><a href={release.isFixture ? repository + '/releases' : release.notes}>{site.releaseNotes}</a></li>
+      </ul>
+    </div>
+    <div>
+      <p class="foot-heading">{site.learn}</p>
+      <ul>
+        <li><PageLink path="guides/getting-started/">{site.gettingStarted}</PageLink></li>
+        <li><PageLink path="cli/">{site.commandLine}</PageLink></li>
+      </ul>
+    </div>
+    <div>
+      <p class="foot-heading">{site.project}</p>
+      <ul>
+        <li><a href={sitePath('about/')}>{site.nav[3].title}</a></li>
+        <li><a href={repository}>{site.source}</a></li>
+        <li><a href={issueForms}>{site.report}</a></li>
+      </ul>
+    </div>
+    <p class="credit">{site.credit} <a href={sitePath('about/media/')}>{site.mediaProvenance}</a>. {site.freeSoftware}</p>
+  </div>
+</footer>

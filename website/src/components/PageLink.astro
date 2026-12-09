@@ -1,0 +1,8 @@
+---
+import { hasPage } from '../lib/routes';
+import { sitePath } from '../lib/paths';
+const { path, class: className, ...attributes } = Astro.props;
+---
+{hasPage(path)
+  ? <a href={sitePath(path)} class={className} {...attributes}><slot /></a>
+  : <span {...attributes}><slot /></span>}

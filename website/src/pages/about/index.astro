@@ -1,0 +1,34 @@
+---
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import { about, mediaSources } from '../../i18n/en-about';
+import { issueForms, repository, site } from '../../i18n/en.mjs';
+import { sitePath } from '../../lib/paths';
+---
+<SiteLayout title={about.title} description={about.intro} section="about">
+  <div class="site-container about-layout">
+    <div class="prose">
+      <h1 class="h1">{about.title}</h1>
+      <p>{about.intro}</p>
+      <h2 class="h2">{about.heritage}</h2>
+      <p>{about.heritageBody}</p>
+      <h2 class="h2">{about.software}</h2>
+      <p>{about.softwareBody} <a href={repository}>{about.softwareLink}</a> {about.thirdParty}</p>
+      <h2 class="h2">{about.report}</h2>
+      <p>{about.reportVerb} <a href={issueForms}>{about.reportLink}</a>. {about.reportBody}</p>
+      <h2 class="h2">{about.contribute}</h2>
+      <p>{about.contributeBody} <a href={repository + '/blob/main/CONTRIBUTING.md'}>CONTRIBUTING.md</a>.</p>
+      <h2 class="h2">{about.privacy}</h2>
+      <p>{about.privacyBody}</p>
+    </div>
+    <section class="credits-section" aria-labelledby="media">
+      <h2 class="h2" id="media">{about.media}</h2>
+      <dl class="credits">
+        {[mediaSources.tears, mediaSources.sintel].map((film) => <div>
+          <dt>{film.name}</dt><dd><a href={film.sharing}>{film.attribution}</a> · <a href={mediaSources.licenseUrl}>{mediaSources.license}</a></dd>
+        </div>)}
+        <div><dt>{about.subtitles}</dt><dd>{about.subtitlesBody} <a href={sitePath('about/media/')}>{site.mediaProvenance}</a>.</dd></div>
+        <div><dt>{about.fonts}</dt><dd>{about.fontsBody}</dd></div>
+      </dl>
+    </section>
+  </div>
+</SiteLayout>

@@ -1,0 +1,235 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import Callout from '../components/Callout.astro';
+import Icon from '../components/Icon.astro';
+import PageLink from '../components/PageLink.astro';
+import Status from '../components/Status.astro';
+import Terminal from '../components/Terminal.astro';
+import { issueForms, releaseLabels as labels, repository, site } from '../i18n/en.mjs';
+import { download as copy } from '../i18n/en-download';
+import { siteRelease } from '../lib/release-data.mjs';
+import { formatSize } from '../lib/size';
+const release = await siteRelease();
+const assets = release.assets;
+// Show each SHA256SUMS entry as its file name over its hash so the names stay
+// visible in the narrow column; Copy still copies the manifest verbatim.
+const checksumEntries = release.checksums.trim().split(/\r?\n/).map((line) => {
+  const [, hash, name] = /^([a-f0-9]{64}) [ *](.+)$/i.exec(line) ?? [];
+  if (!hash || !name) throw new Error('Unexpected SHA256SUMS line.');
+  return { name, hash };
+});
+const systems = ['mac', 'windows', 'linux'] as const;
+const states = {
+  mac: { tone: release.signedMac ? 'ok' : 'warn', label: release.signedMac ? labels.signedMac : labels.unsigned },
+  windows: {
+    tone: release.windowsSigning === 'signed' ? 'ok' : release.windowsSigning === 'unsigned' ? 'warn' : 'info',
+    label: release.windowsSigning === 'signed' ? labels.signedWindows
+      : release.windowsSigning === 'unsigned' ? labels.unsigned : labels.unknown,
+  },
+  linux: { tone: release.testedLinux.length ? 'ok' : 'warn', label: release.testedLinux.length ? labels.tested : labels.untested },
+  other: { tone: 'warn', label: labels.untested },
+  unavailable: { tone: 'info', label: labels.unavailable },
+};
+const packages = {
+  mac: [[labels.apple, assets.macArm], [labels.intel, assets.macIntel]],
+  windows: [[labels.windowsSetup, assets.windowsSetup], [labels.windowsZip, assets.windowsZip]],
+  linux: [[labels.deb, assets.linuxDeb], [labels.tar, assets.linuxTar],
+    [`${labels.arm} · .deb`, assets.linuxArmDeb], [`${labels.arm} · .tar.gz`, assets.linuxArmTar]],
+} as const;
+const tested = (['ubuntu', 'debian', 'fedora', 'arch'] as const).filter((name) => release.testedLinux.includes(name));
+const rows = [
+  [copy.rows.macApple, states.mac], [copy.rows.macIntel, states.mac], [copy.rows.windows, states.windows],
+  ...tested.map((name) => [copy.rows[name], states.linux]),
+  [copy.rows.other, states.other], [copy.rows.unavailable, states.unavailable],
+];
+const releases = repository + '/releases';
+const notes = release.isFixture ? releases : release.notes;
+const verify = {
+  mac: `shasum -a 256 ${assets.macArm.name}`,
+  windows: `Get-FileHash ${assets.windowsSetup.name} -Algorithm SHA256`,
+  linux: `sha256sum ${assets.linuxDeb.name}`,
+};
+---
+<SiteLayout title={copy.title} description={copy.description} section="download">
+  <div class="site-container">
+    <div class="dl-head">
+      <h1 class="h1">{copy.title}</h1>
+      <div class="dl-meta">
+        <span class="mono">{release.version}</span>
+        {release.prerelease && <Status>{labels.pre}</Status>}
+        <span>{copy.released} <time class="mono" datetime={release.date}>{release.date}</time></span>
+        <a href={notes}>{site.releaseNotes}</a>
+      </div>
+      {release.isFixture && <p class="notice">{site.alertFixture}</p>}
+    </div>
+
+    <Callout id="mobile-note" title={copy.mobile.title} hidden>{copy.mobile.body}</Callout>
+    <div class="platforms" id="all-platforms">
+      {systems.map((platform, index) => <section data-platform={platform} class:list={[index === 0 ? 'os-primary' : 'os-card']} aria-labelledby={`os-${platform}`}>
+        <div>
+          <span class="eyebrow platform-eyebrow">{copy.primary}</span>
+          <div class="os-name">
+            <h2 id={`os-${platform}`}><Icon name={platform} />{labels[platform]}</h2>
+            <Status tone={states[platform].tone}>{states[platform].label}</Status>
+          </div>
+          <p class="req">{copy.requirements[platform]} {platform === 'linux' && tested.length > 0 && <>{copy.testedOn} {new Intl.ListFormat('en').format(tested.map((name) => copy.platformVersions[name]))}.</>}</p>
+          <p class="hint platform-hint">{copy.hints[platform]}</p>
+        </div>
+        <div class="asset-choices">
+          {packages[platform].map(([label, asset], position) => {
+            const style = ['btn', 'btn-sm', { 'platform-first': position === 0 }];
+            const longLabel = Object.entries(assets).find(([, entry]) => entry === asset)?.[0];
+            const primaryLabel = copy.assetLabel[longLabel] ?? label;
+            const buttonText = <span class="two"><span class="primary-label">{primaryLabel}</span><span class="secondary-label">{label}</span><small>{formatSize(asset.size)}</small></span>;
+            return <div class="asset-choice">
+              {release.isFixture ? (
+                <button class:list={style} type="button" disabled>
+                  <Icon name="download" />{buttonText}
+                </button>
+              ) : (
+                <a class:list={style} href={asset.url}>
+                  <Icon name="download" />{buttonText}
+                </a>
+              )}
+              <span class="asset">{asset.name}</span>
+            </div>;
+          })}
+        </div>
+      </section>)}
+    </div>
+    <h2 id="other-systems" class="h2 download-section" hidden>{copy.other}</h2>
+
+    <section class="download-section" aria-labelledby="install">
+      <h2 class="h2" id="install">{copy.install}</h2>
+      <div class="tabs" id="install-tabs" aria-label={copy.installLabel} hidden>
+        {systems.map((platform) => <button id={`tab-${platform}`} type="button" data-tab={platform}>{labels[platform]}</button>)}
+      </div>
+      {systems.map((platform) => <div id={`install-${platform}`} class="tabpanel" data-install={platform}>
+        <h3>{labels[platform]}</h3>
+        <ol class="steps">
+          {copy.steps[platform].map(([title, details], index) => {
+            if (platform === 'windows' && index === 1 && release.windowsSigning !== 'unsigned') return;
+            if (platform === 'mac' && index === 2 && !release.signedMac) details = '';
+            return <li><strong>{title}</strong><div>
+              {details && <p>{details}</p>}
+              {platform === 'linux' && index === 0 && <>
+                <Terminal commands={`sudo apt install ./${assets.linuxDeb.name}`} prompt={false} />
+                <span>{copy.removeDeb} <code>sudo apt remove visualsubforge</code>.</span>
+              </>}
+              {platform === 'linux' && index === 1 && <>
+                <Terminal commands={`tar xf ${assets.linuxTar.name}\n./${assets.linuxTar.name.replace(/\.tar\.gz$/, '')}/install.sh`} prompt={false} />
+                <span>{copy.removeTar} <code>~/.local/opt/visualsubforge/uninstall.sh</code>.</span>
+              </>}
+            </div></li>;
+          })}
+        </ol>
+      </div>)}
+    </section>
+
+    <section class="download-section" aria-labelledby="supported">
+      <h2 class="h2" id="supported">{copy.supported}</h2>
+      <div class="reqtable-wrap" role="region" aria-labelledby="supported" tabindex="0">
+        <table class="req">
+          <thead><tr>{copy.tableHeaders.map((title) => <th scope="col">{title}</th>)}</tr></thead>
+          <tbody>
+            {rows.map(([row, status]) => <tr>
+              <td>{row[0]}</td><td>{row[1]}</td><td class="mono">{row[2]}</td><td><Status tone={status.tone}>{status.label}</Status></td>
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="download-section two-col check-layout">
+      <section aria-labelledby="checksums">
+        <h2 class="h2" id="checksums">{copy.sums}</h2>
+        <p class="description">{copy.sumDescription} {!release.isFixture && <a href={release.checksumAsset.url}>{copy.checksums}</a>}</p>
+        <div class="codeblock sums" role="group" aria-label={copy.sums}>
+          <pre tabindex="0" data-copy-text={release.checksums.trim()}>{checksumEntries.map(({ name, hash }, index) => <>{index !== 0 && '\n'}<span class="sum-name">{name}</span>{'\n'}<span class="sum-hash">{hash}</span></>)}</pre>
+          <button class="copy" type="button" data-copy data-copied={site.copied}>{site.copy}</button>
+        </div>
+        {systems.map((platform, index) => <div data-verify={platform} hidden={index !== 0}>
+          <Terminal commands={verify[platform]} prompt={false} label={labels[platform]} />
+        </div>)}
+      </section>
+      <section aria-labelledby="more">
+        <h2 class="h2" id="more">{copy.more}</h2>
+        <ul class="linklist">
+          <li><a href={notes}><span>{site.releaseNotes}</span><span>{copy.github}</span></a></li>
+          {release.isFixture
+            ? <li><a href={repository}><span>{copy.sourceArchives}</span><span>{copy.github}</span></a></li>
+            : <>
+              <li><a href={release.sourceTar}><span>{copy.sourceTar}</span><span>{copy.github}</span></a></li>
+              <li><a href={release.sourceZip}><span>{copy.sourceZip}</span><span>{copy.github}</span></a></li>
+              {release.sources.map((asset) => <li><a href={asset.url}><span>{asset.name}</span><span>{formatSize(asset.size)}</span></a></li>)}
+            </>}
+          <li><a href={releases}><span>{copy.allReleases}</span><span>{copy.github}</span></a></li>
+          <li><PageLink path="guides/getting-started/" class="inactive">{site.gettingStarted}</PageLink></li>
+          <li><a href={issueForms}><span>{site.report}</span><span>{copy.github}</span></a></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</SiteLayout>
+
+<script>
+  import { detectPlatform } from '../lib/browser';
+  const selected = detectPlatform();
+  const grid = document.querySelector('#all-platforms');
+  const other = document.querySelector<HTMLElement>('#other-systems');
+  const mobile = document.querySelector<HTMLElement>('#mobile-note');
+  const cards = document.querySelectorAll<HTMLElement>('[data-platform]');
+
+  for (const card of cards) {
+    const isPrimary = card.dataset.platform === selected;
+    card.classList.toggle('os-primary', isPrimary);
+    card.classList.toggle('os-card', !isPrimary);
+    if (isPrimary) grid?.prepend(card);
+    card.querySelector('.platform-first')?.classList.toggle('btn-primary', isPrimary);
+  }
+  if (selected === 'other' && mobile) mobile.hidden = false;
+  if (selected !== 'other' && other) {
+    grid?.firstElementChild?.after(other);
+    other.hidden = false;
+  }
+
+  const tablist = document.querySelector<HTMLElement>('#install-tabs');
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+  const panels = document.querySelectorAll<HTMLElement>('[data-install]');
+  const verifies = document.querySelectorAll<HTMLElement>('[data-verify]');
+  const active = tabs.find((tab) => tab.dataset.tab === selected) ?? tabs[0];
+
+  function selectTab(tab: HTMLButtonElement) {
+    const platform = tab.dataset.tab;
+    for (const button of tabs) {
+      button.setAttribute('aria-selected', String(button === tab));
+      button.tabIndex = button === tab ? 0 : -1;
+    }
+    for (const panel of panels) panel.hidden = panel.dataset.install !== platform;
+    for (const verify of verifies) verify.hidden = verify.dataset.verify !== platform;
+  }
+  if (tablist && active) {
+    tablist.setAttribute('role', 'tablist');
+    for (const tab of tabs) {
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', `install-${tab.dataset.tab}`);
+      tab.addEventListener('click', () => selectTab(tab));
+      tab.addEventListener('keydown', (event) => {
+        const position = tabs.indexOf(tab);
+        const index = { ArrowLeft: position - 1, ArrowRight: position + 1, Home: 0, End: tabs.length - 1 }[event.key];
+        if (index === undefined) return;
+        event.preventDefault();
+        const next = tabs[(index + tabs.length) % tabs.length];
+        selectTab(next);
+        next.focus();
+      });
+    }
+    for (const panel of panels) {
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', `tab-${panel.dataset.install}`);
+      panel.tabIndex = 0;
+    }
+    selectTab(active);
+    tablist.hidden = false;
+  }
+</script>
