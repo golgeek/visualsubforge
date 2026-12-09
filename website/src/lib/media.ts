@@ -47,6 +47,8 @@ export const scenes: Record<string, Scene> = {
   },
   x1: { stem: 'x1-tracks', themes: dark, widths: [520], height: 1300 },
   r1: { stem: 'r1-changes', themes: both, widths: full, height: 1511 },
+  r2: { stem: 'r2', themes: ['light'], widths: full, height: 1507 },
+  r3: { stem: 'r3', themes: both, widths: defaultWindow, height: 1444 },
   g1: { stem: 'g1-start', themes: both, widths: defaultWindow, height: 1438 },
 };
 

@@ -56,8 +56,30 @@ origin and base path change uses the single URL in `location.mjs`.
 Use `Action.astro` for a menu path or shortcut, choosing the action ID from
 `src/lib/workspace/action-descriptions.json` in the app. The site renders the
 default keys during the build and adapts them to macOS in the browser without
-another request. The documentation section adds the CLI reference from the
-locked `vsf` help output when those pages are introduced.
+another request.
+
+## Regenerate the CLI reference
+
+From the repository root:
+
+```sh
+cargo build --locked -p vsf-cli
+npm --prefix website run cli:generate
+npm --prefix website run cli:check
+```
+
+The generator walks the commands announced by `vsf --help` and records each
+command's synopsis, options, notes and any exit codes advertised by its help.
+Commit `src/data/cli-help.json` with changes to the CLI. The website workflow
+builds the checkout's locked CLI and fails if regenerating its help would
+change the data. The command pages explain behavior around the generated
+reference. When help omits exit codes, the reference identifies the omission.
+
+Before publishing a release, check the same data against the candidate's
+packaged executable with
+`VSF_CLI_BIN=/absolute/path/to/vsf npm --prefix website run cli:check`.
+When checking new features, update their examples with captured output and
+keep any private paths out of the data.
 
 ## Refresh screenshots
 

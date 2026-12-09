@@ -168,6 +168,14 @@ for (const [file, $] of pages) {
   });
   $('style').each((_, element) => checkCss($(element).text(), from));
   $('[style]').each((_, element) => checkCss($(element).attr('style'), from));
+  // A menu label ending in "…" must not be followed by a sentence period.
+  const visible = $('body').clone();
+  visible.find('script, style, [aria-hidden="true"]').remove();
+  for (const [doubled] of visible
+    .text()
+    .replace(/\s+/g, ' ')
+    .matchAll(/\S{0,30}…\s?\./g))
+    errors.push(`${from.pathname}: doubled punctuation "${doubled}"`);
   if (/\b(?:PLACEHOLDER|SYNTHETIC STAND-IN)\b/.test($('body').text())) {
     errors.push(`${from.pathname}: prototype media marker in page copy`);
   }

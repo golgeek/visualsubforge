@@ -130,6 +130,45 @@ function layoutProblems() {
         `SHA256SUMS overflows horizontally (${pre.scrollWidth} > ${pre.clientWidth} px)`,
       );
   }
+  for (const keys of document.querySelectorAll('.keys')) {
+    const tops = [...keys.querySelectorAll('kbd')].map((key) =>
+      Math.round(key.getBoundingClientRect().top),
+    );
+    if (new Set(tops).size > 1)
+      problems.push(
+        `keys of "${keys.getAttribute('aria-label')}" sit at different heights (${tops.join(', ')})`,
+      );
+  }
+  for (const list of document.querySelectorAll('ol.round, .feature-outputs')) {
+    const cards = [...list.children].map((card) =>
+      card.getBoundingClientRect(),
+    );
+    for (const [index, card] of cards.entries()) {
+      const row = cards.filter(
+        (other) => Math.abs(other.top - card.top) < card.height / 2,
+      );
+      if (row.some((other) => Math.abs(other.top - card.top) > 1)) {
+        problems.push(
+          `cards in ${list.className} are staggered (card ${index + 1})`,
+        );
+        break;
+      }
+    }
+  }
+  for (const paragraph of document.querySelectorAll(
+    '.sl-markdown-content > p',
+  )) {
+    const previous = paragraph.previousElementSibling;
+    if (
+      previous &&
+      paragraph.getBoundingClientRect().top -
+        previous.getBoundingClientRect().bottom <
+        8
+    )
+      problems.push(
+        `no space before paragraph "${paragraph.textContent.trim().slice(0, 40)}"`,
+      );
+  }
   return problems;
 }
 
@@ -230,6 +269,31 @@ async function validatePage(
       if (viewport.width === 1440)
         await checkAccessibility(page, label, path, theme);
     }
+    if (
+      file === 'cli/resync/index.html' &&
+      viewport.width === 1440 &&
+      theme === 'light' &&
+      !override
+    ) {
+      await checkSearch(page, engine);
+    }
+    if (
+      file === 'cli/resync/index.html' &&
+      viewport.width === 390 &&
+      theme === 'light'
+    ) {
+      const trigger = page.getByRole('button', { name: 'Docs menu' });
+      assert.equal(
+        await trigger.getAttribute('aria-controls'),
+        'starlight__sidebar',
+      );
+      await trigger.press('Enter');
+      await page.locator('.docs-menu-trigger[aria-expanded="true"]').waitFor();
+      await page.getByRole('navigation', { name: 'Documentation' }).waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('.docs-menu-trigger[aria-expanded="false"]').waitFor();
+      console.log(`${engine}: Docs menu toggled with Enter and Escape.`);
+    }
     if (outside.size)
       errors.push(`${label}: third-party requests ${[...outside].join(', ')}`);
     if (failed.size)
@@ -247,6 +311,25 @@ async function validatePage(
   } finally {
     await context.close();
   }
+}
+
+async function checkSearch(page, engine) {
+  const search = page.locator('site-search');
+  await search.locator('button[data-open-modal]:visible').first().click();
+  const dialog = page.getByRole('dialog');
+  const searchInput = dialog
+    .locator('input[type="text"], input[type="search"]')
+    .first();
+  await searchInput.fill('resync');
+  await dialog
+    .locator('a[href*="/cli/resync/"]')
+    .first()
+    .waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  console.log(
+    `${engine}: Pagefind returned the resync reference and closed with Escape.`,
+  );
 }
 
 async function checkAccessibility(page, label, route, theme) {

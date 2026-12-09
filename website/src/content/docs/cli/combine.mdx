@@ -1,0 +1,39 @@
+---
+title: vsf combine
+description: Assemble SRT cues from one or more files or stdin and write a new SRT in chronological order.
+eyebrow: Command line
+command: true
+---
+import Callout from "../../../components/Callout.astro";
+import CliHelp from "../../../components/CliHelp.astro";
+import Terminal from "../../../components/Terminal.astro";
+import { sitePath } from "../../../lib/paths";
+import { cli } from "../../../i18n/en-cli";
+
+## How it works
+
+Cues are sorted by start time, end time and their original order for ties. Their text stays intact and cue numbers are assigned anew. Existing overlaps stay in the result. Use a new output path.
+
+## Usage
+
+<CliHelp command="combine" part="usage" />
+
+To read stdin, omit file arguments and separate cues with a blank line. Both examples below write a new UTF-8 SRT with LF line endings and no byte order mark.
+
+<Terminal commands={cli.examples.combine} />
+
+## Options
+
+<CliHelp command="combine" part="options" />
+
+## Exit codes
+
+<CliHelp command="combine" part="exitCodes" />
+
+## Output
+
+The result is the new SRT file. Combine has no JSON mode. To inspect its gaps and other timing measures, run <a href={sitePath("cli/stats/")}>`vsf stats`</a> on the result.
+
+<Callout kind="tip" title="Move a few cues in the editor">
+  Use the cue list's whole-cue copy and paste controls when assembling only selected cues in the app. Combine handles whole SRT inputs.
+</Callout>

@@ -1,0 +1,12 @@
+---
+import Terminal from "./Terminal.astro";
+import { cli } from "../i18n/en-cli";
+import examples from "../data/cli-examples.json";
+
+interface Props {
+  command: keyof typeof examples;
+}
+
+const { command } = Astro.props;
+---
+<Terminal commands={cli.examples[command]} outputs={JSON.stringify(examples[command], null, 2)} />

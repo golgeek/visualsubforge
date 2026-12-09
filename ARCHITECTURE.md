@@ -35,9 +35,10 @@ close/reopen or occlusion. The mpv control worker remains independent of paintin
 
 `website/` is a static Astro and Starlight project with its own npm manifest
 and lockfile. It reads the desktop action labels and shortcuts from
-`src/lib/workspace/action-descriptions.json` at build time. The planned CLI
-reference will read generated help from a locked `vsf` build. The site has
-no other dependency on the application code. GitHub release data
+`src/lib/workspace/action-descriptions.json` at build time. The CLI reference
+uses committed data generated from a locked `vsf-cli` build. The website
+workflow regenerates that data to detect drift. The site has no other
+dependency on the application code. GitHub release data
 is fetched only during a production build, and the browser serves local
 styles, scripts, fonts and media. See the [website guide](website/README.md).
 

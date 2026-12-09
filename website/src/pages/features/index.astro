@@ -1,0 +1,63 @@
+---
+import SiteLayout from "../../layouts/SiteLayout.astro";
+import Action from "../../components/Action.astro";
+import { featureGroups, features as copy } from "../../i18n/en-features";
+import { sitePath } from "../../lib/paths";
+---
+<SiteLayout title={copy.title} description={copy.description} section="features">
+  <div class="site-container feature-index">
+    <div class="index-intro">
+      <h1 class="h1">{copy.title}</h1>
+      <p class="lede">{copy.description}</p>
+      <div class="avail-key">
+        <span class="av desk">{copy.desktop}</span>
+        <span class="av cli">{copy.cli}</span>
+        <span>{copy.availability}</span>
+      </div>
+    </div>
+
+    {featureGroups.map((group) => (
+      <section class="fgroup" aria-labelledby={group.id}>
+        <h2 class="h2 fg-h" id={group.id}>{group.title}</h2>
+        <div class="cards">
+          {group.cards.map((card) => {
+            const Element = card.slug ? "a" : "div";
+            const href = card.slug ? sitePath(`features/${card.slug}/`) : undefined;
+            return (
+              <Element href={href} class:list={["card", { big: card.emphasis }]}>
+                {card.emphasis && <span class="eyebrow">{card.emphasis}</span>}
+                <strong>{card.title}</strong>
+                <span>
+                  {card.shiftShortcut && <><Action id="shiftCues" mode="keys" />{" "}</>}
+                  {card.description}
+                </span>
+                <span class="avs">
+                  <span class="av desk">{copy.desktop}</span>
+                  {card.cli && <span class="av cli">{copy.cli}</span>}
+                </span>
+              </Element>
+            );
+          })}
+        </div>
+      </section>
+    ))}
+
+    <a class="cli-band" href={sitePath("cli/")}>
+      <span class="band-copy">
+        <span class="eyebrow">{copy.band.eyebrow}</span>
+        <strong>{copy.band.title}</strong>
+        <span>{copy.band.description}</span>
+      </span>
+      <span class="btn">{copy.band.link}</span>
+    </a>
+  </div>
+</SiteLayout>
+<style>
+.feature-index { display: grid; gap: var(--s7); padding-block: var(--s7) var(--s8); }
+.index-intro { display: grid; gap: 10px; max-width: 68ch; }
+.avail-key > :last-child { color: var(--muted); font-size: 13px; }
+.band-copy { display: grid; gap: 6px; }
+.band-copy strong { font-size: 20px; }
+.band-copy > :last-child { color: var(--muted); }
+.card:not(a):hover { border-color: var(--line); }
+</style>

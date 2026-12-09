@@ -1,0 +1,50 @@
+---
+title: vsf review
+description: Inspect the comparisons and discussions in review files, or combine several reviewers' discussions into one package.
+eyebrow: Command line
+command: true
+action: openReviewPackage
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import CliExample from "../../../components/CliExample.astro";
+import CliHelp from "../../../components/CliHelp.astro";
+import { sitePath } from "../../../lib/paths";
+
+## How it works
+
+Use `show` on a `.vsfreview` file or an HTML report containing an embedded review package. It recomputes the comparison and displays the discussion and anchor snapshots.
+
+`merge` combines discussions in files with exactly the same original fingerprint. The highest round supplies the revised subtitle and options. The latest export time breaks a round tie, followed by stable file metadata. The new package keeps the highest round and the command reports whose revised file it selected.
+
+## Usage
+
+<CliHelp command="review" part="usage" />
+<CliHelp command="review show" part="usage" />
+<CliHelp command="review merge" part="usage" />
+
+## Options
+
+### Show
+
+<CliHelp command="review show" part="options" />
+
+### Merge
+
+<CliHelp command="review merge" part="options" />
+
+## Exit codes
+
+<CliHelp command="review show" part="exitCodes" />
+
+Malformed reviews, different originals for merge, output file errors and cancellation fail. Existing output files stay intact.
+
+## JSON output
+
+`show --json` prints the round, comparison statistics, rendering notice and threads with their resolution state. `merge` prints a text receipt instead. This package was exported from the Tears of Steel review samples before adding comments.
+
+<CliExample command="review" />
+
+<Callout kind="tip" title="Reply in the app">
+  Use <Action id="openReviewPackage" mode="menu" /> to open the discussion in context. See <a href={sitePath("features/review/")}>Review and comparison</a> for rounds, replies and accepting a working version.
+</Callout>

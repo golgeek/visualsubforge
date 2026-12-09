@@ -1,0 +1,41 @@
+---
+title: Waveform timing and scene changes
+description: Place the edit cursor on the waveform, adjust cue edges against audio and shot changes, and preview the result beside the video.
+eyebrow: Feature · Edit and time
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import Screenshot from "../../../components/Screenshot.astro";
+import { sitePath } from "../../../lib/paths";
+
+<div class="avs feature-availability">
+  <span class="av desk">Desktop · <Action id="showScenes" mode="menu" /></span>
+</div>
+
+<Screenshot scene="t1" variant="docs" caption="The ruler displays duration and reading speed as an edge moves." />
+
+## How it works
+
+Click the waveform to place the edit cursor. Drag to mark a range, or double-click a cue body to mark its interval while keeping the zoom. A stopped click previews the frame at the final snapped position. A click during a playback run keeps that run's resume position. Click the pressed loop control to release an active interval loop.
+
+Drag either cue edge to see the changing duration, CPS and reading speed before committing the new endpoint. Use <Action id="setStart" mode="menu" /> or <Action id="setEnd" mode="menu" /> to use the playhead. <Action id="fitCueEnd" mode="label" /> is also available by double-clicking the cue's end. It keeps the start and neighbors fixed and moves the end toward RS 20 within the allowed timing.
+
+## How scene changes are used
+
+VSF scans the video in the background. <Action id="scanScenes" mode="menu" /> starts a scan, and <Action id="showScenes" mode="menu" /> controls marker visibility. Waveform snapping, scene navigation and checks use effective cuts even when their markers are hidden. Cue edge placement also respects the format's time grid.
+
+The waveform menu lets you add or remove a manual cut or suppress a detected one. A measured manual cut takes precedence over a nearby detection. Save the project to retain additions and suppressions with the video. Cue edits and marker edits can be undone in order.
+
+## From the command line
+
+Waveform editing and interactive snapping are desktop operations. To review bulk repair from a JSON file of cut times, use <a href={sitePath("cli/fix-timing/")}>`vsf fix timing`</a>.
+
+## Limits
+
+- Scene detection is heuristic. During an incomplete scan, a proposed fit can be provisional. Review its outline and choose **Apply cue end** to take it.
+- Timed effects and ambiguous overlap groups require manual timing for Fit Cue End to Reading Speed.
+- Manual scene changes belong to a project. Saving the subtitle file writes only subtitle content.
+
+<Callout kind="tip" title="Step by step">
+  Timing against the waveform and scene changes follows one cue from selection to the saved subtitle.
+</Callout>

@@ -11,7 +11,7 @@ const { id, mode = 'shortcut', alternate, registry } = Astro.props;
 const action = actionView(id, { alternate, registry });
 ---
 {mode === 'label' ? action.label : (
-  <span class="shortcut">
+  <span class="shortcut not-content">
     {mode === 'menu' && <strong class="menu-path">{action.menu}</strong>}
     {action.other && <span class="keys" data-shortcut role="img" aria-label={action.other.ariaLabel}
       data-mac-keys={JSON.stringify(action.mac?.keys)} data-mac-label={action.mac?.ariaLabel}>

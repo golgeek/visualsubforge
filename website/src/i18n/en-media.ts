@@ -9,5 +9,10 @@ export const alt = {
   l1: 'Cue 4 of the French track is typed under the matching English reference; reading speed and line lengths update as you type.',
   x1: 'Open Subtitles from Video lists the film’s 20 subtitle tracks by language; French is selected.',
   r1: 'A review of the English track: the Changes tab shows cue 4 split in two and an open comment asking whether the cut feels right.',
+  r2: 'A comparison report listing changes and the split’s comment from Sam (QC).',
+  r3: 'The resync summary showing matched scene changes and the number of cues moved to the other cut.',
   g1: 'The start screen with a drop area for a video, subtitles or a project.',
 };
+
+export const sintelCredit =
+  'Sintel, © copyright Blender Foundation | durian.blender.org, CC BY 3.0.';

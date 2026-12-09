@@ -1,0 +1,7 @@
+---
+const { toc } = Astro.locals.starlightRoute;
+---
+<div class:list={["docs-columns", { "docs-columns-with-toc": toc }]}>
+  <slot />
+  {toc && <aside class="docs-toc"><slot name="right-sidebar" /></aside>}
+</div>

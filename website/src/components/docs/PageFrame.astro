@@ -1,0 +1,74 @@
+---
+import Search from "@astrojs/starlight/components/Search.astro";
+import SiteFooter from "../Footer.astro";
+import { docs } from "../../i18n/en-docs";
+import { sintelCredit } from "../../i18n/en-media";
+const { hasSidebar, entry } = Astro.locals.starlightRoute;
+const credit = entry.id === "features/resync" ? sintelCredit : undefined;
+---
+<div class:list={["docs-site", { "docs-site-with-sidebar": hasSidebar }]}>
+  <header class="docs-header">
+    <slot name="header" />
+    {hasSidebar && (
+      <div class="docs-controls">
+        <button type="button" class="btn btn-sm docs-menu-trigger" popovertarget="starlight__sidebar" aria-controls="starlight__sidebar" aria-expanded="false">
+          {docs.menu}
+        </button>
+        <Search />
+      </div>
+    )}
+  </header>
+  <div class="docs-layout">
+    {hasSidebar && (
+      <nav id="starlight__sidebar" class="docs-navigation" popover="auto" aria-label={docs.navigation}>
+        <slot name="sidebar" />
+      </nav>
+    )}
+    <div class="docs-content">
+      <slot />
+    </div>
+  </div>
+  <SiteFooter credit={credit} />
+</div>
+
+<script>
+  import "../../lib/browser";
+  const desktop = matchMedia("(min-width: 801px)");
+  const search = document.querySelector<HTMLButtonElement>(".docs-controls [data-open-modal]");
+  if (search) {
+    const label = search.getAttribute("aria-label") ?? "";
+    const keys = Array.from(search.querySelectorAll("kbd kbd"));
+    // Starlight's compressed markup has no whitespace around the shortcut, so
+    // its text reads as "Search docsCtrlK" (Apple's ⌘ happens to separate the
+    // words). Spaces keep the visible text equal to the accessible name.
+    search.querySelector(":scope > kbd")?.before(" ");
+    keys.slice(0, -1).forEach((key) => key.after(" "));
+    const shortcut = keys.map((key) => key.textContent).join(" ");
+    function updateSearchName() {
+      // Keep the accessible name consistent with all visible words in the trigger.
+      search?.setAttribute("aria-label", desktop.matches ? `${label} ${shortcut}` : label);
+    }
+    updateSearchName();
+    desktop.addEventListener("change", updateSearchName);
+  }
+  const sidebar = document.querySelector<HTMLElement>(".docs-navigation");
+  if (sidebar) {
+    const content = document.querySelector<HTMLElement>(".docs-content");
+    const trigger = document.querySelector<HTMLButtonElement>(".docs-menu-trigger");
+    function setMenuState(open: boolean) {
+      trigger?.setAttribute("aria-expanded", String(open));
+      content?.toggleAttribute("inert", open);
+    }
+    function updatePopover() {
+      if (!sidebar) return;
+      if (desktop.matches) sidebar.removeAttribute("popover");
+      else sidebar.setAttribute("popover", "auto");
+      setMenuState(false);
+    }
+    updatePopover();
+    desktop.addEventListener("change", updatePopover);
+    sidebar.addEventListener("toggle", (event) => {
+      setMenuState(!desktop.matches && (event as ToggleEvent).newState === "open");
+    });
+  }
+</script>

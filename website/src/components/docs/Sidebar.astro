@@ -1,0 +1,17 @@
+---
+const { sidebar } = Astro.locals.starlightRoute;
+---
+<div class="docs-links">
+  {sidebar.map((item) => item.type === "group" ? (
+    <details class="navgrp" open={item.entries.some((entry) => entry.type === "link" && entry.isCurrent)}>
+      <summary>{item.label}</summary>
+      <div>{item.entries.map((entry) => entry.type === "link" && (
+        <a href={entry.href} aria-current={entry.isCurrent ? "page" : undefined}>
+          {entry.label.startsWith("vsf ") ? <code>{entry.label}</code> : entry.label}
+        </a>
+      ))}</div>
+    </details>
+  ) : (
+    <a href={item.href} aria-current={item.isCurrent ? "page" : undefined}>{item.label}</a>
+  ))}
+</div>

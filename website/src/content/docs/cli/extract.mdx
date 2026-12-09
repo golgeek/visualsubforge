@@ -1,0 +1,42 @@
+---
+title: vsf extract
+description: List the subtitle streams inside a video or extract one text track into a separate file.
+eyebrow: Command line
+command: true
+action: extractSubtitles
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import CliExample from "../../../components/CliExample.astro";
+import CliHelp from "../../../components/CliHelp.astro";
+import { sitePath } from "../../../lib/paths";
+
+## How it works
+
+List the streams first and use the stream index displayed by VSF. Extractable tracks include SRT, ASS/SSA, WebVTT and MP4 text. MP4 text becomes SRT, so styling can change. Picture-based tracks and teletext appear in the list with the reason they are unavailable. The CLI writes a new subtitle file and leaves the video untouched.
+
+## Usage
+
+<CliHelp command="extract" part="usage" />
+
+Use the listing flag alone to inspect the container. Extracting requires a track and an unused output name with the appropriate subtitle extension.
+
+## Options
+
+<CliHelp command="extract" part="options" />
+
+## Exit codes
+
+<CliHelp command="extract" part="exitCodes" />
+
+A successful invocation can list tracks or publish the requested output. A missing tool, failed extraction or invalid destination returns an error. See the <a href={sitePath("cli/#rules-every-command-follows")}>command line rules</a> for cancellation.
+
+## JSON output
+
+Listing prints a schema-1 object with `tracks` and `font_count`. Extraction returns the absolute `output` path, `cue_count` and one-based `repaired_cues`. Here is a listing from a short Tears of Steel remux with one SRT track.
+
+<CliExample command="extract" />
+
+<Callout kind="tip" title="Choose a track in the app">
+  Use <Action id="extractSubtitles" mode="menu" /> in the app. <a href={sitePath("features/extract/")}>Extract subtitles from video</a> also covers embedding video font attachments in ASS or SSA.
+</Callout>

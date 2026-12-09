@@ -67,7 +67,7 @@ export const provenance = {
     'The screenshots show embedded renditions of the English and French Tears of Steel tracks. Timing, punctuation and line breaks can differ from the separately published SubRip files. The French track is credited by the project to Goofy.',
   stills: 'Images on this site',
   screenshots:
-    'The Home film frame and social card crop the Amsterdam skyline from Tears of Steel. The app images show selected, edited or extracted subtitles from that film, plus the app’s start screen. The on-page captions describe each scene.',
+    'The Home film frame and social card crop the Amsterdam skyline from Tears of Steel. The screenshot gallery includes extracted and edited Tears of Steel subtitles, a comparison report showing English excerpts, and a resync preview that matches two edits of Sintel using its English subtitles. The on-page captions describe each scene.',
   synthetic:
     'The review example on Home is illustrative text written for this site.',
   sources: 'Official project downloads',

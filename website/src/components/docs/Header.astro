@@ -1,0 +1,5 @@
+---
+import SiteHeader from "../Header.astro";
+const section = Astro.locals.starlightRoute.entry.id.split("/")[0];
+---
+<SiteHeader section={section} />

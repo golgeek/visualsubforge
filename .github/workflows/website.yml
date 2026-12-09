@@ -36,6 +36,13 @@ jobs:
           node --version
           npm --version
           npm ci
+      - name: Build CLI with the pinned Rust toolchain
+        run: |
+          rustup show
+          cargo build --locked -p vsf-cli
+      - name: Check generated CLI reference
+        working-directory: website
+        run: npm run cli:check
       - name: Select release or preview data
         id: release
         env:

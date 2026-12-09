@@ -1,0 +1,61 @@
+---
+title: Extract subtitles from video
+description: Open a video that already carries subtitles, pick a text track, and start working on it with the video loaded for waveform, scene changes and timing tools.
+eyebrow: Feature · Video, formats and projects
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import Screenshot from "../../../components/Screenshot.astro";
+import Terminal from "../../../components/Terminal.astro";
+import { sitePath } from "../../../lib/paths";
+import { featureCommands } from "../../../i18n/en-features";
+
+<div class="avs feature-availability">
+  <span class="av desk">Desktop · <Action id="extractSubtitles" mode="menu" /></span>
+  <span class="av cli">CLI · <code>vsf extract</code></span>
+</div>
+
+<Screenshot scene="h1" variant="docs" caption="The extracted French subtitles open beside the video, with a finding already visible in the cue editor." />
+
+## Choose a track
+
+The chooser shows every subtitle stream in order, with its language, title, format and flags. It preselects an extractable default or the first extractable track. This illustration uses example tracks. The sample films carry SubRip tracks.
+
+<div class="reqtable-wrap" role="region" aria-label="Example subtitle track list" tabIndex={0}><table class="req tracks">
+  <thead><tr><th scope="col">#</th><th scope="col">Language</th><th scope="col">Title</th><th scope="col">Format</th><th scope="col">Flags</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+    <tr><td>2</td><td>English (eng)</td><td>Full</td><td>ASS</td><td><span class="flag">Default</span></td><td>Text</td></tr>
+    <tr><td>3</td><td>English (eng)</td><td>Signs</td><td>ASS</td><td><span class="flag">Forced</span></td><td>Text</td></tr>
+    <tr><td>4</td><td>French (fre)</td><td>—</td><td>SRT</td><td><span class="flag">Hearing impaired (SDH)</span></td><td>Text</td></tr>
+    <tr class="off"><td>5</td><td>German (ger)</td><td>—</td><td>PGS</td><td>—</td><td>Picture-based: needs OCR</td></tr>
+  </tbody>
+</table></div>
+
+## What you get
+
+- An unsaved document. VSF suggests a filename using the video's name, language and flags, such as `episode-01.fr.srt`, `episode-01.en.forced.ass` or `episode-01.fr.sdh.srt`. Use <Action id="saveAs" mode="menu" /> to write it.
+- The source video opens when playback is available, and checking starts on the new subtitles. Extraction runs in the background and can be cancelled. It leaves the video untouched.
+- A notice such as “Extracted 76 cues from track 8 (French).” It also reports MP4 text conversion, repaired durations and available font attachments when applicable.
+
+## Fonts in ASS and SSA tracks
+
+In an ASS or SSA document, open <Action id="fonts" mode="menu" /> and choose **Embed Fonts from Video…** from that menu. The app lists fonts from the extraction source or current video. You can choose another video. Preview and accept an attachment to embed it in the subtitle file in one Undo step. The font must pass VSF's TTF or OTF validation.
+
+<Screenshot scene="x1" variant="docs" caption="The track chooser on Tears of Steel, with its 20 SubRip tracks." />
+
+## From the command line
+
+<Terminal commands={featureCommands.extract} />
+
+See the <a href={sitePath("cli/extract/")}>extraction reference</a> for JSON output and a recipe for a folder of videos.
+
+## Limits
+
+- Picture-based tracks show “Picture-based: needs OCR”. Teletext shows “Teletext isn't supported”. VSF also leaves in-video closed captions and remuxing outside this workflow.
+- MP4 text converts to SRT and styling can differ. WebVTT headers already lost in muxing cannot be recovered.
+- The extracted UTF-8 subtitle can be up to 16 MiB. Reversed ranges fail. A zero-length cue can be extended to the next later start, capped at five seconds.
+- Font attachments have a 4 MiB individual limit, an 8 MiB total and a maximum of 32 files. The CLI extracts text tracks. Font embedding is a desktop operation.
+
+<Callout kind="tip" title="Work on the extracted track">
+  Getting started covers opening, checking and saving a subtitle file next to its video.
+</Callout>

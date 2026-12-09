@@ -1,0 +1,88 @@
+{
+  "resync": {
+    "schema_version": 1,
+    "status": "complete",
+    "report": "/example/sintel-resync.json",
+    "output": "/example/sintel-other-cut.en.srt",
+    "unresolved_cues": 0
+  },
+  "extract": {
+    "font_count": 0,
+    "schema_version": 1,
+    "tracks": [
+      {
+        "codec": "subrip",
+        "default": false,
+        "forced": false,
+        "hearing_impaired": false,
+        "index": 1,
+        "language": null,
+        "title": null,
+        "unavailable": null
+      }
+    ]
+  },
+  "compare": {
+    "schema_version": 2,
+    "statistics": {
+      "original_cues": 12,
+      "changes": 3,
+      "added_cues": 0,
+      "text_cues": 3,
+      "timing_cues": 1,
+      "style_cues": 0,
+      "changed_cues": 3,
+      "text_percent": 25,
+      "timing_percent": 8.333333333333334,
+      "total_percent": 25
+    }
+  },
+  "review": {
+    "rendering_notice": null,
+    "round": 1,
+    "statistics": {
+      "added_cues": 0,
+      "changed_cues": 3,
+      "changes": 3,
+      "original_cues": 12,
+      "style_cues": 0,
+      "text_cues": 3,
+      "text_percent": 25,
+      "timing_cues": 1,
+      "timing_percent": 8.333333333333334,
+      "total_percent": 25
+    },
+    "threads": []
+  },
+  "check": {
+    "schemaVersion": 3,
+    "complete": false,
+    "affectedCues": 7,
+    "sceneCoverage": "noMedia"
+  },
+  "stats": {
+    "summary": {
+      "schemaVersion": 1,
+      "totalCues": 12,
+      "includedCues": 12,
+      "sceneCoverage": "noMedia"
+    }
+  },
+  "timing": {
+    "schemaVersion": 1,
+    "coverage": "noMedia",
+    "families": {
+      "gaps": true,
+      "speed": true,
+      "shots": false
+    },
+    "reviewId": "c2e439f8ba37b87d9d0ce6c536a10b35cd88825c89e3d8521480d6dfe29ceacf"
+  },
+  "plugin": {
+    "schemaVersion": 1,
+    "mode": "fix",
+    "canFix": true,
+    "name": "Trailing whitespace",
+    "reviewId": "f22f74fffc2e0df101b74f6ad88eb629ca1942461422171fb5bf3765540cf371"
+  }
+}

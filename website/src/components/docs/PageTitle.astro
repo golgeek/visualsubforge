@@ -1,0 +1,36 @@
+---
+import MobileTableOfContents from "@astrojs/starlight/components/MobileTableOfContents.astro";
+import Action from "../Action.astro";
+import { sitePath } from "../../lib/paths";
+import { docs } from "../../i18n/en-docs";
+import { site } from "../../i18n/en.mjs";
+
+const { entry, toc, hasSidebar } = Astro.locals.starlightRoute;
+const { title, description, eyebrow, command, checkedWith, action } = entry.data;
+const key = entry.id.split("/")[0] as keyof typeof docs.sections;
+const section = docs.sections[key];
+const overview = entry.id === key;
+const titleMarkup = command && title.startsWith("vsf,") ? (
+  { mono: "vsf", text: title.slice(3) }
+) : { mono: command ? title : "", text: command ? "" : title };
+---
+<div class:list={["docs-title", { "docs-title-cli": key === "cli" }]}>
+  {section && (
+    <nav class="crumbs" aria-label={docs.breadcrumb}>
+      <a href={sitePath()}>{docs.home}</a>
+      <span aria-hidden="true">/</span>
+      {overview ? <span aria-current="page">{section.label}</span> : <a href={sitePath(section.path)}>{section.label}</a>}
+    </nav>
+  )}
+  {eyebrow && (
+    <p class="eyebrow">
+      {eyebrow}{action && <> · {docs.inTheApp}: <Action id={action} mode="menu" /></>}
+    </p>
+  )}
+  <h1 class="h1" id="_top" tabindex="-1">
+    {titleMarkup.mono && <code class="h1code">{titleMarkup.mono}</code>}{titleMarkup.text}
+  </h1>
+  {description && <p class="lede">{description}</p>}
+  {checkedWith && <p><span class="status ok">{site.checkedWith} {checkedWith}</span></p>}
+  {hasSidebar && toc && <div class="docs-mobile-toc"><MobileTableOfContents /></div>}
+</div>

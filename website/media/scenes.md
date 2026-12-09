@@ -22,6 +22,25 @@ uses `s1-shift-`.
 | C1 | Home: compare | Live HTML | Mini change list (no image needed) | both | n/a |
 | X1 | Home: extract, Feature: Extract | Screenshot (crop) | Open Subtitles from Video on *Tears of Steel*: all 20 SubRip tracks, Track 8: French selected | Dark | "Open Subtitles from Video lists the film's 20 subtitle tracks by language; French is selected." |
 | R1 | Feature: Review | Screenshot | Review of the English track of Tears of Steel (Review layout, full window): three changes (two text fixes and cue 4 split at its line break), the Changes tab filtered to open threads, the split entry with its open thread from a placeholder reviewer ("Sam (QC)"), the video on the split cue. The top pane is dragged shorter so the thread fits. `r1-changes-<theme>-<width>.webp` | Light + dark | "A review of the English track: the Changes tab shows cue 4 split in two and an open comment asking whether the cut feels right." |
+| R2 | Feature: Review | Browser screenshot, 1800×1130 at 2× | Actual VSF comparison report from the guide review samples, scrolled to the split cue at 00:00:30.800–00:00:34.000 with an open comment from Sam (QC). `r2-light-<width>.webp`. | Light | A comparison report listing changes and the split's comment from Sam (QC). |
+| R3 | Feature: Resync | App screenshot, default window (about 1100×720) at 2×, 2194×1444 | Default layout with `sintel-original.en.srt` and `sintel-other-cut.mp4` loaded. Analyze using `sintel-original.mp4`. Show the result summary, 11 of 11 cues mapped, with source paths scrolled out. `r3-<theme>-<width>.webp`. | Light + dark | The resync summary showing matched scene changes and the number of cues moved to the other cut. |
 | X2 | Feature: Extract | Screenshot | The extracted French track open with the video, Issues already filling in (H1 can stand in) | Light + dark | "The extracted French subtitles open beside the video, with the Issues panel already listing problems." |
 | G1 | Getting started §2 | Screenshot | Start screen with a fresh profile: empty Recent work, drop area, Open / New subtitles / Import VisualSubSync project. Default window size; the first-launch update prompt dismissed with "Don't check". `g1-start-<theme>-<width>.webp` | Light + dark | "The start screen with a drop area for a video, subtitles or a project." |
 | S1 | Social card | 1200×630 | Mark, wordmark, H0 crop with the pitch | Dark | n/a |
+
+## Playheads and ranges in earlier captures
+
+| Scene | Film and subtitle files in earlier capture | Verified source playhead or range |
+| --- | --- | --- |
+| H0 | Tears of Steel, no subtitles | 00:01:11.000, source frame |
+| H1 | `tears-of-steel.mkv`, extracted French file `tears-of-steel.fr.srt` | 00:00:30.792, shown in transport |
+| T1 | `tears-of-steel.mkv`, extracted French cue 4 | Edit cursor at cue start 00:00:30.792 (aligned to the selected start; crop has no transport). Original cue ends 00:00:34.000. 3.632 s live duration implies proposed end 00:00:34.424. |
+| M1 | `tears-of-steel.mkv`, extracted French cues 5–9 | Selected range 00:00:34.500–00:00:45.000. Playhead outside the crop. |
+| M2 | `tears-of-steel.mkv`, extracted French cues 5–9 | Original range 00:00:34.500–00:00:45.000; proposal 00:00:34.900–00:00:45.400. Playhead outside the crop. |
+| Q1 | `tears-of-steel.mkv`, extracted French cue 4 | Selected cue 00:00:30.792–00:00:34.000, from the same French file shown in H1 and Q2. Playhead outside the crop. |
+| Q2 | `tears-of-steel.mkv`, extracted French cue 4 | 00:00:30.792, shown in transport |
+| L1 | `tears-of-steel.mkv`, extracted French file with English reference | 00:00:30.792, shown in transport |
+| R1 | `tears-of-steel.mkv`, `tears-of-steel.en.srt` and `tears-of-steel.en.reviewed.srt` | 00:00:30.792, shown in transport; split at 00:00:32.396 in that capture |
+| X1 | `tears-of-steel.mkv`, embedded track 8 (French) selected | No playhead required; track picker |
+| X2 | Same as H1 | 00:00:30.792 in the H1 stand-in |
+| G1 | No input | No playhead; empty recent-work screen |

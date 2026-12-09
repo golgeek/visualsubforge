@@ -15,7 +15,9 @@
     "preview": "astro preview",
     "test": "node --test tests/*.test.mjs",
     "check:static": "node scripts/check-static.mjs",
-    "check:browser": "node scripts/check-browser.mjs"
+    "check:browser": "node scripts/check-browser.mjs",
+    "cli:generate": "node scripts/generate-cli-help.mjs",
+    "cli:check": "node scripts/generate-cli-help.mjs --check"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "7.3.10",
