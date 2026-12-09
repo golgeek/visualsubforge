@@ -1,12 +1,22 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { loadRelease, packageNames, parseChecksums } from '../src/lib/release-data.mjs';
+import {
+  loadRelease,
+  packageNames,
+  parseChecksums,
+} from '../src/lib/release-data.mjs';
 
 const repository = 'https://github.com/golgeek/visualsubforge';
 const sha = 'f'.repeat(64);
@@ -17,26 +27,39 @@ const assetNames = [...packageList, sample, 'SHA256SUMS'];
 
 test('selects the newest published pre-release and reads asset bytes and metadata with the CI token', async () => {
   const release = {
-    tag_name: tag, prerelease: true, published_at: '2026-12-08T12:00:00Z',
+    tag_name: tag,
+    prerelease: true,
+    published_at: '2026-12-08T12:00:00Z',
     body: 'Windows signing: SignPath\nTested Linux: ubuntu, debian',
     assets: assetNames.map((name, index) => ({
-      id: index + 1, name, size: 500,
+      id: index + 1,
+      name,
+      size: 500,
       browser_download_url: `${repository}/releases/download/${tag}/${name}`,
       digest: `sha256:${sha}`,
     })),
   };
   const calls = [];
-  const result = await loadRelease({ token: 'test-token', fetcher: async (url, options) => {
-    calls.push({ url, options });
-    if (url.endsWith('&page=1')) return Response.json(
-      [{ ...release, published_at: '2026-12-09T00:00:00Z', draft: true }, { tag_name: 'v1.0.0', published_at: '2026-12-07T00:00:00Z' }],
-      { headers: { link: '<https://api.github.com/?page=2>; rel="next"' } },
-    );
-    if (url.endsWith('&page=2')) return Response.json([release]);
-    // Sample attached to the draft can use GitHub's digest even when it was
-    // added after the packager wrote SHA256SUMS.
-    return new Response(packageList.map((name) => `${sha}  ${name}\n`).join(''));
-  } });
+  const result = await loadRelease({
+    token: 'test-token',
+    fetcher: async (url, options) => {
+      calls.push({ url, options });
+      if (url.endsWith('&page=1'))
+        return Response.json(
+          [
+            { ...release, published_at: '2026-12-09T00:00:00Z', draft: true },
+            { tag_name: 'v1.0.0', published_at: '2026-12-07T00:00:00Z' },
+          ],
+          { headers: { link: '<https://api.github.com/?page=2>; rel="next"' } },
+        );
+      if (url.endsWith('&page=2')) return Response.json([release]);
+      // Sample attached to the draft can use GitHub's digest even when it was
+      // added after the packager wrote SHA256SUMS.
+      return new Response(
+        packageList.map((name) => `${sha}  ${name}\n`).join(''),
+      );
+    },
+  });
   assert.equal(calls.length, 3);
   assert.equal(calls[2].options.headers.Accept, 'application/octet-stream');
   assert.equal(calls[2].options.headers.Authorization, 'Bearer test-token');
@@ -53,13 +76,29 @@ test('selects the newest published pre-release and reads asset bytes and metadat
 test('preview is visibly fake and production rejects fixture mode', async () => {
   const fixture = await loadRelease({ mode: 'fixture', target: 'fixture' });
   assert.match(fixture.version, /preview/);
-  await assert.rejects(loadRelease({ mode: 'fixture', target: 'production' }), /cannot use fixture/);
+  await assert.rejects(
+    loadRelease({ mode: 'fixture', target: 'production' }),
+    /cannot use fixture/,
+  );
 });
 
 test('fails on missing releases, unreachable GitHub or an HTTP error', async () => {
-  await assert.rejects(loadRelease({ fetcher: async () => Response.json([]) }), /No published/);
-  await assert.rejects(loadRelease({ fetcher: async () => { throw new Error('offline'); } }), /unreachable/);
-  await assert.rejects(loadRelease({ fetcher: async () => new Response('', { status: 503 }) }), /HTTP 503/);
+  await assert.rejects(
+    loadRelease({ fetcher: async () => Response.json([]) }),
+    /No published/,
+  );
+  await assert.rejects(
+    loadRelease({
+      fetcher: async () => {
+        throw new Error('offline');
+      },
+    }),
+    /unreachable/,
+  );
+  await assert.rejects(
+    loadRelease({ fetcher: async () => new Response('', { status: 503 }) }),
+    /HTTP 503/,
+  );
 });
 
 test('rejects malformed and duplicate checksum lines', () => {
@@ -69,8 +108,15 @@ test('rejects malformed and duplicate checksum lines', () => {
 
 test('names match the artifacts staged by the release workflow', () => {
   const root = fileURLToPath(new URL('../../', import.meta.url));
-  const versionResult = spawnSync('python3', ['scripts/release_version.py'], { cwd: root, encoding: 'utf8' });
-  assert.equal(versionResult.status, 0, versionResult.error?.message ?? versionResult.stderr);
+  const versionResult = spawnSync('python3', ['scripts/release_version.py'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.equal(
+    versionResult.status,
+    0,
+    versionResult.error?.message ?? versionResult.stderr,
+  );
   const version = versionResult.stdout.trim();
   const prefix = `VisualSubForge_${version}_`;
   const native = ['native-sources.tar.gz', 'application-sources.tar.gz'];
@@ -80,11 +126,29 @@ test('names match the artifacts staged by the release workflow', () => {
       const inputs = join(folder, 'inputs');
       const output = join(folder, 'downloads');
       const groups = {
-        'windows-preview-x64': [`${prefix}x64-setup.exe`, `${prefix}x64_windows.zip`, ...native],
-        'linux-preview-amd64': [`${prefix}amd64.deb`, `${prefix}x86_64_linux.tar.gz`, ...native],
-        'linux-preview-arm64': [`${prefix}arm64.deb`, `${prefix}aarch64_linux.tar.gz`, ...native],
-        'macos-unsigned-aarch64': [`${prefix}aarch64_macos-unsigned.dmg`, ...native],
-        'macos-unsigned-x86_64': [`${prefix}x86_64_macos-unsigned.dmg`, ...native],
+        'windows-preview-x64': [
+          `${prefix}x64-setup.exe`,
+          `${prefix}x64_windows.zip`,
+          ...native,
+        ],
+        'linux-preview-amd64': [
+          `${prefix}amd64.deb`,
+          `${prefix}x86_64_linux.tar.gz`,
+          ...native,
+        ],
+        'linux-preview-arm64': [
+          `${prefix}arm64.deb`,
+          `${prefix}aarch64_linux.tar.gz`,
+          ...native,
+        ],
+        'macos-unsigned-aarch64': [
+          `${prefix}aarch64_macos-unsigned.dmg`,
+          ...native,
+        ],
+        'macos-unsigned-x86_64': [
+          `${prefix}x86_64_macos-unsigned.dmg`,
+          ...native,
+        ],
         'macos-notarized-aarch64': [`${prefix}aarch64_macos.dmg`],
         'macos-notarized-x86_64': [`${prefix}x86_64_macos.dmg`],
         'preview-acceptance-fixtures': ['fixture.srt'],
@@ -99,13 +163,34 @@ test('names match the artifacts staged by the release workflow', () => {
         });
         writeFileSync(join(directory, 'SHA256SUMS'), lines.join(''));
       }
-      const assembly = spawnSync('python3', [
-        'scripts/release-assets.py', inputs, output, ...(signed ? ['--signed'] : []),
-      ], { cwd: root, encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
-      assert.equal(assembly.status, 0, assembly.error?.message ?? assembly.stderr);
-      const binaries = readdirSync(output).filter((name) =>
-        /\.(?:dmg|deb|exe)$|_windows\.zip$|_linux\.tar\.gz$/.test(name)).sort();
-      assert.deepEqual(binaries, Object.values(packageNames(version, signed)).sort());
+      const assembly = spawnSync(
+        'python3',
+        [
+          'scripts/release-assets.py',
+          inputs,
+          output,
+          ...(signed ? ['--signed'] : []),
+        ],
+        {
+          cwd: root,
+          encoding: 'utf8',
+          env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
+        },
+      );
+      assert.equal(
+        assembly.status,
+        0,
+        assembly.error?.message ?? assembly.stderr,
+      );
+      const binaries = readdirSync(output)
+        .filter((name) =>
+          /\.(?:dmg|deb|exe)$|_windows\.zip$|_linux\.tar\.gz$/.test(name),
+        )
+        .sort();
+      assert.deepEqual(
+        binaries,
+        Object.values(packageNames(version, signed)).sort(),
+      );
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

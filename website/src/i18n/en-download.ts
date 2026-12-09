@@ -1,6 +1,7 @@
 export const download = {
   title: 'Download VisualSubForge',
-  description: 'Choose a VisualSubForge package for macOS, Windows or Linux and follow the install steps.',
+  description:
+    'Choose a VisualSubForge package for macOS, Windows or Linux and follow the install steps.',
   released: 'Released',
   primary: 'For your computer',
   other: 'Other systems',
@@ -8,9 +9,20 @@ export const download = {
     title: 'VisualSubForge is a desktop app',
     body: 'It runs on macOS, Windows and Linux. Pick your computer’s system below.',
   },
-  assetLabel: { macArm: 'Download for Apple silicon', macIntel: 'Download for Intel', windowsSetup: 'Download installer', linuxDeb: 'Download .deb', linuxTar: 'Tarball' },
+  assetLabel: {
+    macArm: 'Download for Apple silicon',
+    macIntel: 'Download for Intel',
+    windowsSetup: 'Download installer',
+    linuxDeb: 'Download .deb',
+    linuxTar: 'Tarball',
+  },
   testedOn: 'Tested on',
-  platformVersions: { ubuntu: 'Ubuntu 22.04–26.04', debian: 'Debian 12 and 13', fedora: 'Fedora 45', arch: 'Arch Linux (x86-64)' },
+  platformVersions: {
+    ubuntu: 'Ubuntu 22.04–26.04',
+    debian: 'Debian 12 and 13',
+    fedora: 'Fedora 45',
+    arch: 'Arch Linux (x86-64)',
+  },
   requirements: {
     mac: 'macOS 15 or later, on Apple silicon or Intel.',
     windows: 'Windows 10 or 11, 64-bit (x64). Uses Microsoft Edge WebView2.',
@@ -18,26 +30,49 @@ export const download = {
   },
   hints: {
     mac: 'Not sure? Apple menu → About This Mac → Chip. “Apple M…” means Apple silicon.',
-    windows: 'The installer is for your user only and needs no admin rights. For the portable ZIP, extract the whole folder.',
-    linux: 'Debian and Ubuntu: take the .deb. The tarball installs for your user without root.',
+    windows:
+      'The installer is for your user only and needs no admin rights. For the portable ZIP, extract the whole folder.',
+    linux:
+      'Debian and Ubuntu: take the .deb. The tarball installs for your user without root.',
   },
   install: 'Install',
   installLabel: 'Install steps by system',
   steps: {
     mac: [
-      ['Open the disk image', 'Pick Apple silicon or Intel to match your Mac (Apple menu → About This Mac → Chip).'],
+      [
+        'Open the disk image',
+        'Pick Apple silicon or Intel to match your Mac (Apple menu → About This Mac → Chip).',
+      ],
       ['Drag VisualSubForge onto Applications', 'Then eject the disk image.'],
-      ['Open VisualSubForge from Applications', 'The disk image and the app are Developer ID signed, notarized and stapled.'],
+      [
+        'Open VisualSubForge from Applications',
+        'The disk image and the app are Developer ID signed, notarized and stapled.',
+      ],
     ],
     windows: [
-      ['Run the installer', 'For a portable copy, extract the whole Windows ZIP and open visualsubforge.exe. Both use Microsoft Edge WebView2.'],
-      ['If SmartScreen warns you', 'Verify the download against SHA256SUMS. Then choose More info → Run anyway.'],
+      [
+        'Run the installer',
+        'For a portable copy, extract the whole Windows ZIP and open visualsubforge.exe. Both use Microsoft Edge WebView2.',
+      ],
+      [
+        'If SmartScreen warns you',
+        'Verify the download against SHA256SUMS. Then choose More info → Run anyway.',
+      ],
       ['Start VisualSubForge from the Start menu', ''],
     ],
     linux: [
-      ['Debian or Ubuntu: install the .deb', 'In the folder where you saved it:'],
-      ['Other distributions: use the tarball', 'It installs for your user only, without root. Add --system to install for everyone under /opt/visualsubforge.'],
-      ['Open VisualSubForge from your applications', 'FFmpeg and the video player are included. If the app doesn’t start, run ~/.local/bin/visualsubforge in a terminal. It names any missing packages and prints the install command.'],
+      [
+        'Debian or Ubuntu: install the .deb',
+        'In the folder where you saved it:',
+      ],
+      [
+        'Other distributions: use the tarball',
+        'It installs for your user only, without root. Add --system to install for everyone under /opt/visualsubforge.',
+      ],
+      [
+        'Open VisualSubForge from your applications',
+        'FFmpeg and the video player are included. If the app doesn’t start, run ~/.local/bin/visualsubforge in a terminal. It names any missing packages and prints the install command.',
+      ],
     ],
   },
   removeDeb: 'Remove it later with',
@@ -47,7 +82,8 @@ export const download = {
   more: 'More',
   github: 'GitHub',
   sums: 'Checksums',
-  sumDescription: 'Compare the SHA-256 of your download with this list, taken from the release’s SHA256SUMS file.',
+  sumDescription:
+    'Compare the SHA-256 of your download with this list, taken from the release’s SHA256SUMS file.',
   checksums: 'SHA256SUMS',
   sourceArchives: 'Source code (tar.gz, zip)',
   sourceTar: 'Source code (tar.gz)',
@@ -62,7 +98,11 @@ export const download = {
     debian: ['Debian, x86-64 and ARM', '12, 13', '.deb · tarball'],
     fedora: ['Fedora, x86-64 and ARM', '45', 'tarball'],
     arch: ['Arch Linux, x86-64', 'Rolling', 'tarball'],
-    other: ['Other distributions with WebKitGTK 4.1 and glibc 2.35 or later', '—', 'tarball'],
+    other: [
+      'Other distributions with WebKitGTK 4.1 and glibc 2.35 or later',
+      '—',
+      'tarball',
+    ],
     unavailable: ['Windows on ARM, Flatpak', '—', '—'],
   },
 };
