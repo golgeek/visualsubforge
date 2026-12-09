@@ -297,7 +297,7 @@ def assemble(args):
     control.write_text(f"Package: visualsubforge\nVersion: {debian_version}\nArchitecture: {arch}\n"
                        "Maintainer: VisualSubForge contributors <noreply@github.com>\n"
                        "Section: video\nPriority: optional\n" + "Depends: " + ", ".join(depends) + "\n"
-                       "Description: VisualSubForge subtitle editor and resync CLI (test release)\n Native subtitle editor with private media tools.\n")
+                       "Description: VisualSubForge subtitle editor and resync CLI\n Native subtitle editor with private media tools.\n")
     receipt = {"schema": 1, "version": release_version(), "architecture": arch, "os": "Linux",
                "commit": capture("git", "-C", ROOT, "rev-parse", "HEAD"),
                "files": records, "header_inputs": header_inputs, "system_libraries": system_links,

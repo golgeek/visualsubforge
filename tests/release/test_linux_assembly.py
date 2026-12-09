@@ -246,6 +246,9 @@ class LinuxAssembly(unittest.TestCase):
             self.assertEqual(result, "42\n")
             receipt = json.loads((args.output / "assembly-receipt.json").read_text())
             self.assertIn("libc6 (>= 2.35)", receipt["platform_dependencies"])
+            deb = args.output / receipt["artifact"]["file"]
+            description = subprocess.check_output(["dpkg-deb", "-f", deb, "Description"], text=True)
+            self.assertEqual(description.splitlines()[0], "VisualSubForge subtitle editor and resync CLI")
             for item in receipt["files"]:
                 self.assertEqual(PACKAGER.digest(private / item["path"]), item["sha256"])
             self.assertEqual(PACKAGER.digest(args.output / receipt["artifact"]["file"]), receipt["artifact"]["sha256"])

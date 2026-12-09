@@ -1,13 +1,12 @@
 # Current implementation status
 
-VisualSubForge has a working subtitle-editing foundation and experimental native
-playback. It is not accepted as a release-ready or daily-use editor. This page
-summarizes implemented scope and remaining work, not a history of validation runs.
+This page lists the subtitle editing workflows and platforms VisualSubForge
+covers, along with the remaining checks for each.
 Exact commands, source/runtime identities, results and unavailable checks belong
 in each PR description. [The test guide](../tests/desktop/README.md) explains how
 to reproduce suites and what their results can establish.
 
-The [v0.1.0 test release checklist](releases.md#cutting-a-quiet-test-release)
+The [v0.1.0 release checklist](releases.md#cutting-a-quiet-test-release)
 covers package verification and outstanding desktop acceptance.
 
 Cue-list columns, widths and 24/32 px density save per layout preset. Issues and

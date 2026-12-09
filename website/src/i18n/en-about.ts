@@ -29,7 +29,7 @@ export const about = {
     'VisualSubForge (VSF) is a desktop subtitle editor for macOS, Windows and Linux. It’s built around the audio waveform: you see each line in the sound, time it there, and check it before you deliver.',
   heritage: 'VisualSubSync heritage',
   heritageBody:
-    'VisualSubSync was the waveform-centred subtitle editor many fansub teams used for years on Windows. VisualSubForge is its successor. It keeps the waveform-first workflow and imports .vssprj projects on all three desktop systems. Its code was written from scratch.',
+    'VisualSubForge is inspired by VisualSubSync, the waveform-centred editor many fansub teams used on Windows. It brings that way of timing subtitles to all three desktop systems and imports .vssprj projects. Its code was written from scratch.',
   software: 'Free software',
   softwareBody:
     'VSF is licensed under the GNU General Public License, version 3 or later.',

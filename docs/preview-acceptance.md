@@ -1,12 +1,12 @@
-# Preview candidate manual acceptance
+# Manual acceptance checklist
 
 For v0.1.0, use the package for your platform, matching source archives,
 `VisualSubForge-0.1.0-test-media.zip` and `SHA256SUMS` from the
-[test release](https://github.com/golgeek/visualsubforge/releases/tag/v0.1.0).
+[v0.1.0 release](https://github.com/golgeek/visualsubforge/releases/tag/v0.1.0).
 Before publication, the release rehearsal provides those files in one Actions artifact.
 Install the architecture-matched Linux tarball or Debian package using the [tester guide](testing-v0.1.md).
 
-## Earlier preview candidates
+## Earlier package candidates
 
 The Windows x64 and Ubuntu24.04 x64 candidates below are updated to f0dbf68 on
 October18 and include the feature milestones. The Mac downloads in the table

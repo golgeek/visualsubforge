@@ -33,8 +33,7 @@ export DYLD_LIBRARY_PATH="$VSF_NATIVE/build:$VSF_ANGLE_SDK/out/Metal"
 These generated/temporary files are local, not distributed with the repository.
 If they are missing, or after changing source, follow the build instructions
 below. Do not set diagnostic `VSF_*_SMOKE` or `VSF_DIAGNOSTIC_EXIT` variables
-when launching interactively. The app remains experimental; the audio acceptance
-limits are recorded in the [native runtime contract](native-runtime.md#remaining-adoption-gates).
+when launching interactively. See the audio acceptance limits in the [native runtime contract](native-runtime.md#remaining-adoption-gates).
 
 ## Prerequisites
 
