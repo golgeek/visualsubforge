@@ -87,9 +87,10 @@ jobs:
           archive="$RUNNER_TEMP/package.zip"
           mkdir inputs
           for name in "${artifacts[@]}"; do
+            # A rerun may upload a newer ID under the same artifact name.
             metadata=$(jq -er --arg name "$name" '
-              [.[].artifacts[] | select(.name == $name and (.expired | not))]
-              | select(length == 1) | .[0] | [.id, .digest] | @tsv' "$RUNNER_TEMP/artifacts.json")
+              [.[].artifacts[] | select(.name == $name)]
+              | max_by(.id) | select(.expired == false) | [.id, .digest] | @tsv' "$RUNNER_TEMP/artifacts.json")
             read -r id digest <<< "$metadata"
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
             for attempt in 1 2 3; do
