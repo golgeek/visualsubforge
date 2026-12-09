@@ -7,7 +7,7 @@ export const site = {
   missingBody: 'The page may have moved.',
   returnHome: 'Return home',
   description:
-    'A free desktop subtitle editor for fansub teams and subtitlers. The successor to VisualSubSync.',
+    'A free desktop subtitle editor inspired by VisualSubSync, for fansub teams and subtitlers.',
   skip: 'Skip to content',
   download: 'Download',
   source: 'Source code',
