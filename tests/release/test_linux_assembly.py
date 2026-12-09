@@ -196,6 +196,17 @@ class LinuxAssembly(unittest.TestCase):
                     self.assertEqual(launcher.read_bytes(), changed)
 
             launcher.write_bytes(original)
+            # Emit the exact expected bytes, then fail the generator.
+            awk = commands / "awk"
+            awk.rename(commands / "real-awk")
+            awk.write_text('#!/bin/sh\nreal-awk "$@" || exit $?\n'
+                           '[ "$2" != ./share/applications/visualsubforge.desktop ]\n')
+            awk.chmod(0o755)
+            failed = subprocess.run([install], env=env, capture_output=True, text=True)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("Refusing to overwrite", failed.stderr)
+            self.assertEqual(launcher.read_bytes(), original)
+            (commands / "real-awk").replace(awk)
             subprocess.run([uninstall], env=env, check=True)
             self.assertFalse(launcher.exists())
 
