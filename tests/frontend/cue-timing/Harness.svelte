@@ -119,7 +119,14 @@
   async function run() {
     try {
       await paint();
+      // Begin at the new height before ResizeObserver delivers that layout.
+      host.style.height = '102px';
       await key('keydown', 'ArrowRight');
+      await paint();
+      assert(
+        cue.startMs === 1010 && finishes.length === 0,
+        'A resize preceding keydown must preserve the held preview',
+      );
       await key('keydown', 'ArrowRight', true);
       await key('keydown', 'ArrowRight', true);
       assert(

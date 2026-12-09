@@ -36,6 +36,7 @@
     pointer: number | null;
     element: HTMLElement;
     width: number;
+    height: number;
     span: number;
     originX: number;
     originalMs: number;
@@ -66,6 +67,7 @@
       pointer,
       element,
       width: rect.width,
+      height: rect.height,
       span,
       originX,
       originalMs: boundary === 'start' ? cue.startMs : cue.endMs,
@@ -144,7 +146,10 @@
   }
   onMount(() => {
     const observer = new ResizeObserver(() => {
-      if (gesture) finish(false);
+      if (!gesture) return;
+      // A resize that preceded begin() can be delivered while the key is held.
+      const { width, height } = layer.getBoundingClientRect();
+      if (width !== gesture.width || height !== gesture.height) finish(false);
     });
     observer.observe(layer);
     return () => {
