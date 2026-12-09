@@ -6,7 +6,7 @@ Exact commands, source/runtime identities, results and unavailable checks belong
 in each PR description. [The test guide](../tests/desktop/README.md) explains how
 to reproduce suites and what their results can establish.
 
-The [v0.1.0 release checklist](releases.md#cutting-a-quiet-test-release)
+The [release checklist](releases.md#cutting-a-release)
 covers package verification and outstanding desktop acceptance.
 
 Cue-list columns, widths and 24/32 px density save per layout preset. Issues and

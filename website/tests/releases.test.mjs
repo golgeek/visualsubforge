@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -124,6 +125,16 @@ test('releases after v0.1.0 must declare Windows signing and tested Linux', asyn
   const first = await loadOnly(releaseWithBody('v0.1.0', ''));
   assert.equal(first.windowsSigning, 'unsigned');
   assert.deepEqual(first.testedLinux, ['ubuntu', 'debian', 'fedora', 'arch']);
+});
+
+test('the v0.1.1 release notes declare the signing status and tested Linux distributions', async () => {
+  const notes = readFileSync(
+    new URL('../../docs/release-notes/v0.1.1.md', import.meta.url),
+    'utf8',
+  );
+  const release = await loadOnly(releaseWithBody('v0.1.1', notes));
+  assert.equal(release.windowsSigning, 'unsigned');
+  assert.deepEqual(release.testedLinux, ['ubuntu', 'debian', 'fedora', 'arch']);
 });
 
 test('preview is visibly fake and production rejects fixture mode', async () => {

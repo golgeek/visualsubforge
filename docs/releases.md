@@ -1,4 +1,4 @@
-# Preview release preparation
+# Release preparation
 
 Native SDK and production GUI/CLI compilation is shared with local builds through
 `make app JOBS=3` in all three preview-package workflows. The workflows retain
@@ -6,7 +6,7 @@ source inventories, audited release assembly, installer/runtime checks and
 macOS signing/notarization. See [the Make build guide](build.md#shared-release-compilation).
 
 
-## Cutting a quiet test release
+## Cutting a release
 
 Every release after v0.1.0 needs `docs/release-notes/<tag>.md` with two lines
 the website reads: `Windows signing: SignPath` or `Windows signing: Unsigned`,
@@ -18,43 +18,36 @@ The workspace version in `Cargo.toml` drives packaging. After changing it, run
 `python3 scripts/release_version.py --sync` with the pinned npm and Cargo tools.
 `python3 scripts/release_version.py` checks the synchronized manifests and locks.
 
-1. On the chosen main commit, run `gh workflow run release.yml --ref main -f tag=v0.1.0 -f dry_run=true`. Check the run's head SHA and all application checks. The existing Mac signing job runs only on main. A pull request touching the release workflow rehearses unsigned packaging.
-2. Download the combined `VisualSubForge-v0.1.0` artifact. Verify `shasum -a 256 -c SHA256SUMS`, both Mac DMGs and their enclosed apps as described below, the Windows installer and both VSF executable versions, and the versions and checksums of both Linux tarballs and Debian packages. Smoke-test the exact ARM download with the fixture ZIP. Install the downloaded Linux packages across the native distribution matrix and review the [release notes](release-notes/v0.1.0.md).
-3. Owner: tag the verified commit with `git tag -a v0.1.0 <verified-commit> -m 'VisualSubForge 0.1.0 (test release)'` and `git push origin refs/tags/v0.1.0`.
-4. Owner: with main still at that commit, dispatch `gh workflow run release.yml --ref main -f tag=v0.1.0 -f dry_run=false`. The workflow checks the existing tag before building and again before creating a draft. Only the draft job can write release assets.
-5. Review the draft and verify its actual downloads again. Signing and notarization produce fresh bytes. Download the draft’s Apple Silicon DMG in a browser, open it, check the Finder window, drag the app to Applications, eject the image and launch the copy in Applications. Confirm the standard first-launch prompt. Publish as a pre-release with `gh release edit v0.1.0 --draft=false --prerelease --latest=false`. The owner can then apply for Windows signing.
+Set `VERSION` to the synchronized workspace version and `TAG=v$VERSION`. Merge
+the preparation PR and wait for every triggered check on its merge commit
+`M`. Reserve main from rehearsal through publication. If main moves, stop.
 
-If infrastructure fails, use `gh run rerun RUN_ID --failed` while the run's artifacts
-are available. GitHub retries failed jobs and their dependents at the original
-commit. Check that collection verifies every archive and that a real dispatch
-creates a draft for the checked tag. A rehearsal ends after collection.
-[Re-running workflows and jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+1. **Rehearse.** Run `gh workflow run release.yml --ref main -f tag="$TAG" -f dry_run=true`. Verify the head SHA is `M`. The Linux runtime matrix must pass for the distributions in the notes. Both Mac architectures must pass signing on main, and `collect` must succeed.
+2. **Verify the rehearsal downloads.** Download `VisualSubForge-$TAG` into an empty directory. Run `shasum -a 256 -c SHA256SUMS` there. For v0.1.1 expect 19 versioned files and the manifest. Check the package filenames, Windows installer and executable versions, Linux archives and Debian package versions against the workflow receipts. Check both notarized Mac images and their copied apps as described below. Stop on any failure.
+3. **Tag the verified commit.** Confirm remote main still points to `M`. Run `git tag -a "$TAG" "$M" -m "VisualSubForge $VERSION"` and `git push origin "refs/tags/$TAG"`. Verify the annotated tag resolves to `M`.
+4. **Create the draft.** Run `gh workflow run release.yml --ref main -f tag="$TAG" -f dry_run=false` and verify its head SHA. The workflow checks the tag before building and again before drafting. For a confirmed hosted-runner acquisition failure or a third-party download failure recorded as HTTP 5xx or TLS, use `gh run rerun RUN_ID --failed` at the original commit. [PR #196](https://github.com/golgeek/visualsubforge/pull/196) preserves the publication decision so a successful real re-run creates the draft. Check that `draft` actually succeeded. A skipped or failed draft requires investigation. Rehearsals end after collection.
+5. **Verify the draft.** Find the draft in the authenticated releases API list. Verify that `draft` is true and `prerelease` is false. Check the tag, the title `VisualSubForge $VERSION`, both release-note markers and full asset set. Compare each payload's GitHub `digest` with its entry in the draft's `SHA256SUMS`. Hash the downloaded manifest itself and compare it with its API digest. Signing produces fresh bytes, so download both draft DMGs and repeat the image and copied-app checks. Leave the draft unpublished if verification fails.
+6. **Publish.** With main still at `M`, run `gh release edit "$TAG" --draft=false --prerelease=false --latest`.
+7. **Check the public release and website.** Confirm the published release and asset count with `gh release view "$TAG"`. Verify the latest-release API resolves to this tag. Download the public manifest and compare it byte for byte with the draft manifest. Verify the Website run for the published release built in release mode and deployed. Check the version, asset URLs, displayed sizes and SHA-256 values on the [download page](https://visualsubforge.app/download/). For an infrastructure failure, retry the deploy job or dispatch `website.yml` on main. Report any outstanding failure to the owner.
 
-The Mac downloads are `VisualSubForge_0.1.0_aarch64_macos.dmg` and
-`VisualSubForge_0.1.0_x86_64_macos.dmg`. For each image at gate 3:
+### Automated Mac image checks
 
-- Run `hdiutil verify`, `xcrun stapler validate` and `codesign --verify --strict`
-  on the downloaded image. Check the Developer ID Application identity and Team ID
-  against the signing configuration, then run
-  `spctl --assess --type open --context context:primary-signature`.
-- Attach read-only. Check that the volume contains the app, the Applications
-  symlink to `/Applications`, the background, volume icon, Finder settings and
-  only filesystem-generated metadata. Compare the background TIFF generated
-  from both committed PNGs and the volume icon by SHA-256.
-- Copy the app out with `ditto`, eject the image and run
-  `codesign --verify --deep --strict`, `xcrun stapler validate` and
-  `spctl --assess --type execute` on the copy. Check the plist version,
-  mounted app tree hash and signed native hashes against the signing receipt.
-  Check the FFmpeg version and load paths against the matching native sources.
-  Record both image sizes alongside the preceding ZIP sizes.
+Use both `VisualSubForge_${VERSION}_aarch64_macos.dmg` and
+`VisualSubForge_${VERSION}_x86_64_macos.dmg` at the rehearsal and draft gates.
+
+- Run `hdiutil verify`, `xcrun stapler validate` and `codesign --verify --strict` on each downloaded image. Check its Developer ID Application identity and Team ID against the signing configuration, then run `spctl --assess --type open --context context:primary-signature`.
+- Attach read-only. Check the app, the Applications symlink to `/Applications`, background, volume icon and Finder settings. Compare the background TIFF generated from the committed PNGs and the volume icon by SHA-256.
+- Copy the app out with `ditto`, eject the image and run `codesign --verify --deep --strict`, `xcrun stapler validate` and `spctl --assess --type execute` on the copy. Check the Info.plist version against `VERSION`. The packaging receipts record the mounted app tree, signed native file hashes, FFmpeg version and load paths for comparison with matching sources.
+
+The owner completed the Finder drag-install and first-launch check for v0.1.0.
+Repeating that check is optional at the owner's discretion.
 
 The Debian packages install the same payload as the per-architecture tarballs.
-Check both archives’ payload manifests, the Debian control fields and removal,
-the user install and uninstall, and the live GUI library bindings. To replay the
-matrix from the combined artifact, use the dry run's numeric ID in
+The native Linux matrix checks package manifests, Debian control fields,
+installation and removal, portable installation and live GUI library bindings.
+To replay it against the combined rehearsal artifact, run
 `gh workflow run linux-runtime.yml --ref main -f package_run=RUN_ID -f from_release=true -f shared_fixture_run=RUN_ID`.
-This verifies the release manifest before distributing its packages to the native runners.
-The shared fixture artifact from the dry run supplies the encoded parity inputs.
+The shared fixture artifact supplies the encoded parity inputs.
 
 The v0.1.0 Mac packages require macOS 15 on Apple Silicon and Intel. The
 [Apple Silicon rehearsal](https://github.com/golgeek/visualsubforge/actions/runs/44842483191/artifacts/14683081140)
