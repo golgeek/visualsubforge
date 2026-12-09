@@ -130,6 +130,45 @@ function layoutProblems() {
         `SHA256SUMS overflows horizontally (${pre.scrollWidth} > ${pre.clientWidth} px)`,
       );
   }
+  for (const keys of document.querySelectorAll('.keys')) {
+    const tops = [...keys.querySelectorAll('kbd')].map((key) =>
+      Math.round(key.getBoundingClientRect().top),
+    );
+    if (new Set(tops).size > 1)
+      problems.push(
+        `keys of "${keys.getAttribute('aria-label')}" sit at different heights (${tops.join(', ')})`,
+      );
+  }
+  for (const list of document.querySelectorAll('ol.round, .feature-outputs')) {
+    const cards = [...list.children].map((card) =>
+      card.getBoundingClientRect(),
+    );
+    for (const [index, card] of cards.entries()) {
+      const row = cards.filter(
+        (other) => Math.abs(other.top - card.top) < card.height / 2,
+      );
+      if (row.some((other) => Math.abs(other.top - card.top) > 1)) {
+        problems.push(
+          `cards in ${list.className} are staggered (card ${index + 1})`,
+        );
+        break;
+      }
+    }
+  }
+  for (const paragraph of document.querySelectorAll(
+    '.sl-markdown-content > p',
+  )) {
+    const previous = paragraph.previousElementSibling;
+    if (
+      previous &&
+      paragraph.getBoundingClientRect().top -
+        previous.getBoundingClientRect().bottom <
+        8
+    )
+      problems.push(
+        `no space before paragraph "${paragraph.textContent.trim().slice(0, 40)}"`,
+      );
+  }
   return problems;
 }
 

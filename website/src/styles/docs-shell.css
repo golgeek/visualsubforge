@@ -127,6 +127,15 @@
 .docs-site .sl-markdown-content > :first-child {
   margin-block-start: 0;
 }
+/* site.css resets paragraph margins for the marketing pages. That unlayered
+   rule outranks Starlight's layered content spacing, so restore the gap
+   between a block and the paragraph that follows it in docs prose. */
+.docs-site
+  .sl-markdown-content
+  :not(a, strong, em, del, span, input, code, br)
+  + p:not(:where(.not-content *)) {
+  margin-block-start: var(--sl-content-gap-y);
+}
 .docs-site .sl-markdown-content :is(h2, h3) {
   letter-spacing: -0.02em;
 }

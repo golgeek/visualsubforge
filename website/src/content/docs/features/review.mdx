@@ -19,7 +19,7 @@ import { reviewFlow, featureCommands } from "../../../i18n/en-features";
 
 ## How a review round works
 
-<ol class="round" aria-label="A review round">
+<ol class="round not-content" aria-label="A review round">
   {reviewFlow.map((step) => (
     <li>
       <span class="who">{step.who}</span>
@@ -29,7 +29,7 @@ import { reviewFlow, featureCommands } from "../../../i18n/en-features";
   ))}
 </ol>
 
-Use <Action id="startReview" mode="menu" /> when beginning from the original. The original stays frozen while you edit the working copy. To compare two files you already have, use <Action id="compareFiles" mode="menu" />. Add discussion to a change or directly to a cue, then export with <Action id="exportReviewPackage" mode="menu" /> or <Action id="exportComparisonReport" mode="menu" />.
+Use <Action id="startReview" mode="menu" /> when beginning from the original. The original stays frozen while you edit the working copy. To compare two files you already have, use <Action id="compareFiles" mode="menu" /> instead. Add discussion to a change or directly to a cue, then export with <Action id="exportReviewPackage" mode="menu" /> or <Action id="exportComparisonReport" mode="menu" /> when the round is ready.
 
 Use <Action id="openReviewPackage" mode="menu" /> to receive a review. With the same original and different working versions, **Keep Mine** merges the discussion and keeps your working version. **Use Their Version** takes their accepted subtitle changes in one Undo step when the format matches. **Cancel** keeps your current review. Several reviewers can work from the same original. Open their packages one by one to combine their discussions, or use `vsf review merge`.
 
