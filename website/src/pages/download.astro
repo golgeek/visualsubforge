@@ -11,6 +11,13 @@ import { siteRelease } from '../lib/release-data.mjs';
 import { formatSize } from '../lib/size';
 const release = await siteRelease();
 const assets = release.assets;
+// Show each SHA256SUMS entry as its file name over its hash so the names stay
+// visible in the narrow column; Copy still copies the manifest verbatim.
+const checksumEntries = release.checksums.trim().split(/\r?\n/).map((line) => {
+  const [, hash, name] = /^([a-f0-9]{64}) [ *](.+)$/i.exec(line) ?? [];
+  if (!hash || !name) throw new Error('Unexpected SHA256SUMS line.');
+  return { name, hash };
+});
 const systems = ['mac', 'windows', 'linux'] as const;
 const states = {
   mac: { tone: release.signedMac ? 'ok' : 'warn', label: release.signedMac ? labels.signedMac : labels.unsigned },
@@ -137,7 +144,10 @@ const verify = {
       <section aria-labelledby="checksums">
         <h2 class="h2" id="checksums">{copy.sums}</h2>
         <p class="description">{copy.sumDescription} {!release.isFixture && <a href={release.checksumAsset.url}>{copy.checksums}</a>}</p>
-        <Terminal commands={release.checksums} prompt={false} label={copy.sums} />
+        <div class="codeblock sums" role="group" aria-label={copy.sums}>
+          <pre tabindex="0" data-copy-text={release.checksums.trim()}>{checksumEntries.map(({ name, hash }, index) => <>{index !== 0 && '\n'}<span class="sum-name">{name}</span>{'\n'}<span class="sum-hash">{hash}</span></>)}</pre>
+          <button class="copy" type="button" data-copy data-copied={site.copied}>{site.copy}</button>
+        </div>
         {systems.map((platform, index) => <div data-verify={platform} hidden={index !== 0}>
           <Terminal commands={verify[platform]} prompt={false} label={labels[platform]} />
         </div>)}
