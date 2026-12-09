@@ -55,18 +55,13 @@ export const scenes: Record<string, Scene> = {
     height: 1440,
   },
   g1: { stem: 'g1-start', themes: both, widths: defaultWindow, height: 1438 },
-  g2: { stem: 'g2', themes: both, widths: full, height: 1507 },
-  g3: { stem: 'g3', themes: both, widths: full, height: 1507 },
-  g5: { stem: 'g5', themes: both, widths: full, height: 1507 },
-  g6: { stem: 'g6', themes: both, widths: full, height: 1507 },
-  g7: {
-    stem: 'g7',
-    themes: both,
-    widths: [800, 1200, 1600, 2200],
-    height: 1440,
-  },
-  g8: { stem: 'g8', themes: both, widths: full, height: 1507 },
-  g9: { stem: 'g9', themes: both, widths: full, height: 1507 },
+  g2: { stem: 'g2', themes: both, widths: full, height: 1511 },
+  g3: { stem: 'g3', themes: both, widths: full, height: 1511 },
+  g5: { stem: 'g5', themes: both, widths: full, height: 1511 },
+  g6: { stem: 'g6', themes: both, widths: full, height: 1511 },
+  g7: { stem: 'g7', themes: both, widths: defaultWindow, height: 1444 },
+  g8: { stem: 'g8', themes: both, widths: full, height: 1511 },
+  g9: { stem: 'g9', themes: both, widths: full, height: 1511 },
 };
 
 export const imageSizes = {

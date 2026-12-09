@@ -121,4 +121,6 @@ The website workflow uploads the static preview and validation artifacts.
 Deployment is off by default. At launch, the repository owner can select
 GitHub Actions as the Pages source and set `VSF_WEBSITE_DEPLOY` to
 `enabled`. The deployment job then accepts successful production builds
-from a published release or default-branch push.
+from a published release or default-branch push. Once the site is live, link
+`docs/testing-v0.1.md` to the site's Getting started guide; until then the
+tester guide keeps its own install and uninstall steps.

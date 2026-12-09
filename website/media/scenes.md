@@ -49,16 +49,15 @@ uses `s1-shift-`.
 
 These scenes use `VisualSubForge-guide-samples.zip` and the packaged macOS
 VisualSubForge 0.1.0 build. The WebP variants retain the source-window aspect
-ratio. G4 records the planned native File menu view; the menu was outside the
-recordable app window, so the guide uses the menu path in text.
+ratio. Native menus are drawn outside the recordable app window, so the Save step
+in Getting started has no screenshot and gives the menu path in text.
 
 | Scene | Where | Input and timecode | Window and layout | Theme | What to show and alt text |
 | --- | --- | --- | --- | --- | --- |
-| G2 | Getting started | `tos-guide.mp4`, `tos-guide.en.srt`, 00:00:31.500 | 1800×1130 logical, 2×, default layout | Light and dark | The sample video and subtitles open with Follow Playhead on and the current line highlighted in the cue list. |
-| G3 | Getting started | `tos-guide.mp4`, `tos-guide.en.srt`, cue 12 at 00:01:58.000 | 1800×1130 logical, 2×, default layout | Light and dark | Cue 12 being edited in the text box under the cue list, with the deliberate typo `dwon`. |
-| G4 | Getting started | `tos-guide.mp4`, edited working copy of `tos-guide.en.srt`, 00:01:58.000 | 1800×1130 logical, 2×, default layout | Light and dark | The File menu with Save Subtitles and Save Subtitles As…. |
-| G5 | Timing against the waveform and scene changes | `tos-guide.mp4`, `tos-timing.en.srt`, cue 8 at 00:00:42.000 | 1800×1130 logical, 2×, default layout | Light and dark | Cue 8 and the nearby scene marker enlarged on the waveform so the end and the cut can be compared. |
-| G6 | Quality checks, profiles and repairs | `tos-guide.mp4`, `tos-quality.fr.srt`, cue 4 at 00:00:31.000 | 1800×1130 logical, 2×, default layout with Review dock | Light and dark | The timing review shows before and after counts while the cue list and waveform preview the proposed changes. |
-| G7 | Translating with a reference | `tos-guide.mp4`, `tos-translation.fr.srt`, `tos-reference.en.srt`, cue 4 at 00:00:31.583 | Default window at 2×, Translation layout, reference file path out of view | Light and dark | The selected French cue and its matching English reference before the translator adds the second line. |
-| G8 | Comparing versions and reviewing changes, reviewer | `tos-guide.mp4`, `tos-review-original.en.srt`, `tos-review-revised.en.srt`, split selected at 00:00:30.792 (second part starts 00:00:32.434) | 1800×1130 logical, 2×, Review layout | Light and dark | The reopened first-round package shows the split cue with an open thread from Sam (QC). |
-| G9 | Comparing versions and reviewing changes, author | Same inputs as G8, round 1 review package; split selected at 00:00:30.792 (second part starts 00:00:32.434) | 1800×1130 logical, 2×, Review layout | Light and dark | The author has opened the reviewer’s package and resolved the discussion on the split cue. |
+| G2 | Getting started | `tos-guide.mp4`, `tos-guide.en.srt`, cue 4 at 00:00:31.667 | Full window, 1379×868 logical at 2× (2758×1736), default layout | Light and dark | The sample video and subtitles open with Follow Playhead on and the current line highlighted in the cue list. |
+| G3 | Getting started | `tos-guide.mp4`, `tos-guide.en.srt`, cue 12 at 00:01:57.000 | Full window, 1379×868 logical at 2× (2758×1736), default layout | Light and dark | Cue 12 being edited in the text box under the cue list, with the deliberate typo `dwon`. |
+| G5 | Timing against the waveform and scene changes | `tos-guide.mp4`, `tos-timing.en.srt`, cue 8 at 00:00:41.000 | Full window, 1379×868 logical at 2× (2758×1736), default layout | Light and dark | Cue 8 and the nearby scene marker enlarged on the waveform so the end and the cut can be compared. |
+| G6 | Quality checks, profiles and repairs | `tos-guide.mp4`, `tos-quality.fr.srt`, cue 4 at 00:00:31.458 | Full window, 1379×868 logical at 2× (2758×1736), default layout with Review dock | Light and dark | The timing review shows before and after counts while the cue list and waveform preview the proposed changes. |
+| G7 | Translating with a reference | `tos-guide.mp4`, `tos-translation.fr.srt`, `tos-reference.en.srt`, cue 4 at 00:00:32.250 | Default window at 2× (2194×1444), Translation layout, reference file path out of view | Light and dark | The selected French cue and its matching English reference before the translator adds the second line. |
+| G8 | Comparing versions and reviewing changes, reviewer | `tos-guide.mp4`, `tos-review-original.en.srt`, `tos-review-revised.en.srt`, second part of the split (cue 5, starts 00:00:32.434) selected at 00:00:32.292 | Full window, 1379×868 logical at 2× (2758×1736), Review layout | Light and dark | The reopened first-round package shows the split cue with an open thread from Sam (QC). |
+| G9 | Comparing versions and reviewing changes, author | Same inputs as G8, round 1 review package; second part of the split (cue 5) selected at 00:00:32.292 | Full window, 1379×868 logical at 2× (2758×1736), Review layout | Light and dark | The author has opened the reviewer’s package and resolved the discussion on the split cue. |
