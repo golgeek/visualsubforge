@@ -56,15 +56,22 @@ function readAsset(release, name, hashes) {
   return { name, url, size: raw.size, hash, id: raw.id };
 }
 
+// v0.1.0 predates the release-note markers. Every later release must declare
+// both, so the download page never publishes a silent "unknown" or "untested".
+function missingMarker(release, line) {
+  return new Error(
+    `Release ${release.tag_name} notes lack the "${line}" line. Add it to docs/release-notes/${release.tag_name}.md and the published release.`,
+  );
+}
+
 function windowsSigning(release) {
-  // Future packaging can declare the signing status in the release body.
   const marker = /^Windows signing: (SignPath|Unsigned)\s*$/im.exec(
     release.body ?? '',
   );
   if (marker)
     return marker[1].toLowerCase() === 'signpath' ? 'signed' : 'unsigned';
   if (release.tag_name === 'v0.1.0') return 'unsigned';
-  return 'unknown';
+  throw missingMarker(release, 'Windows signing:');
 }
 
 function testedLinux(release) {
@@ -82,7 +89,8 @@ function testedLinux(release) {
     return tests;
   }
   // The v0.1.0 release notes publish the package compatibility matrix.
-  return release.tag_name === 'v0.1.0' ? allowed : [];
+  if (release.tag_name === 'v0.1.0') return allowed;
+  throw missingMarker(release, 'Tested Linux:');
 }
 
 function materialize(release, checksums, isFixture) {

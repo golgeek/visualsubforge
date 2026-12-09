@@ -15,6 +15,10 @@ export default ts.config(
       // Generator-owned runtime helpers; strict TypeScript still checks them.
       'src/lib/generated/**',
       'tests/fixtures/generated/**',
+      // Website build output and validation evidence.
+      'website/dist/**',
+      'website/.astro/**',
+      'website/validation/**',
     ],
   },
   js.configs.recommended,

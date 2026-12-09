@@ -121,6 +121,18 @@ async function sumImages(paths) {
   return { files, bytes: files.reduce((sum, asset) => sum + asset.size, 0) };
 }
 
+// Runs in the page. Returns layout defects that screenshots alone would hide.
+function layoutProblems() {
+  const problems = [];
+  for (const pre of document.querySelectorAll('.sums pre')) {
+    if (pre.scrollWidth > pre.clientWidth + 1)
+      problems.push(
+        `SHA256SUMS overflows horizontally (${pre.scrollWidth} > ${pre.clientWidth} px)`,
+      );
+  }
+  return problems;
+}
+
 async function validatePage(
   browser,
   engine,
@@ -198,6 +210,8 @@ async function validatePage(
       errors.push(`${label}: ${bytes} image bytes (limit ${imageLimit})`);
     if (hiddenLoads.length)
       errors.push(`${label}: hidden theme loaded ${hiddenLoads.join(', ')}`);
+    for (const problem of await page.evaluate(layoutProblems))
+      errors.push(`${label}: ${problem}`);
 
     if (engine === 'Chromium' && !override) {
       const routeName =

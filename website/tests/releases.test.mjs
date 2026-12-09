@@ -73,6 +73,59 @@ test('selects the newest published pre-release and reads asset bytes and metadat
   assert.doesNotMatch(result.notes, /latest/);
 });
 
+function releaseWithBody(tagName, body) {
+  const version = tagName.slice(1);
+  const names = [...Object.values(packageNames(version)), 'SHA256SUMS'];
+  return {
+    tag_name: tagName,
+    prerelease: true,
+    published_at: '2026-12-08T12:00:00Z',
+    body,
+    assets: names.map((name, index) => ({
+      id: index + 1,
+      name,
+      size: 500,
+      browser_download_url: `${repository}/releases/download/${tagName}/${name}`,
+      digest: `sha256:${sha}`,
+    })),
+  };
+}
+
+function loadOnly(release) {
+  return loadRelease({
+    fetcher: async (url) =>
+      url.includes('/releases?')
+        ? Response.json([release])
+        : new Response(
+            Object.values(packageNames(release.tag_name.slice(1)))
+              .map((name) => `${sha}  ${name}\n`)
+              .join(''),
+          ),
+  });
+}
+
+test('releases after v0.1.0 must declare Windows signing and tested Linux', async () => {
+  await assert.rejects(
+    loadOnly(releaseWithBody('v0.1.1', 'Tested Linux: ubuntu, debian')),
+    /v0\.1\.1 notes lack the "Windows signing:" line/,
+  );
+  await assert.rejects(
+    loadOnly(releaseWithBody('v0.1.1', 'Windows signing: Unsigned')),
+    /v0\.1\.1 notes lack the "Tested Linux:" line/,
+  );
+  const declared = await loadOnly(
+    releaseWithBody(
+      'v0.1.1',
+      'Windows signing: SignPath\nTested Linux: fedora',
+    ),
+  );
+  assert.equal(declared.windowsSigning, 'signed');
+  assert.deepEqual(declared.testedLinux, ['fedora']);
+  const first = await loadOnly(releaseWithBody('v0.1.0', ''));
+  assert.equal(first.windowsSigning, 'unsigned');
+  assert.deepEqual(first.testedLinux, ['ubuntu', 'debian', 'fedora', 'arch']);
+});
+
 test('preview is visibly fake and production rejects fixture mode', async () => {
   const fixture = await loadRelease({ mode: 'fixture', target: 'fixture' });
   assert.match(fixture.version, /preview/);
