@@ -2,8 +2,21 @@ name: Checks
 on:
   push:
     branches: [main]
-    tags: ['*']
+    tags: ['**']
+    paths: &app-paths
+      - '**'
+      - '!**/*.md'
+      - '!docs/**'
+      - '!website/**'
+      - '!.github/ISSUE_TEMPLATE/**'
+      - '!.github/workflows/website.yml'
+      # The Linux assembly test copies LICENSE. Native cache tests hash these trees.
+      - 'tests/native/ffmpeg-windows/**'
+      - 'tests/native/mpv-clock/**'
+      - 'tests/native/mpv-coreaudio-cleanup/**'
+      - 'tests/native/mpv-render/**'
   pull_request:
+    paths: *app-paths
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true

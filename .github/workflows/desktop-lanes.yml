@@ -1,8 +1,16 @@
 name: Optional desktop workflows
 on:
   pull_request:
+    paths-ignore: &non-app-paths
+      - '**/*.md'
+      - 'docs/**'
+      - 'website/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/workflows/website.yml'
+      - 'LICENSE'
   push:
     branches: [main]
+    paths-ignore: *non-app-paths
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
