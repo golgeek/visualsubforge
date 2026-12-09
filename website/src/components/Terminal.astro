@@ -1,0 +1,18 @@
+---
+import { site } from '../i18n/en.mjs';
+const { commands, label, prompt = true, outputs } = Astro.props as {
+  commands: string; label?: string; prompt?: boolean; outputs?: string;
+};
+const lines = commands.trim().split('\n');
+let continuation = false;
+const rendered = lines.map((line) => {
+  const comment = line.trimStart().startsWith('#');
+  const shell = prompt && !continuation && !comment && line.trim().length > 0;
+  continuation = line.trimEnd().endsWith('\\');
+  return { line, shell, comment };
+});
+---
+<div class={prompt ? 'term' : 'codeblock'} role={label ? 'group' : undefined} aria-label={label}>
+  <pre tabindex="0" data-copy-text={commands.trim()}>{rendered.map(({ line, shell, comment }, index) => <>{index !== 0 && '\n'}{shell && <span class="p" aria-hidden="true">$ </span>}{comment ? <span class="c">{line}</span> : line}</>)}{outputs && '\n' + outputs}</pre>
+  <button class="copy" type="button" data-copy data-copied={site.copied}>{site.copy}</button>
+</div>

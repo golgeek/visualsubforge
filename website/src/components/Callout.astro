@@ -1,0 +1,8 @@
+---
+import Icon from './Icon.astro';
+const { kind = 'need', title, hidden = false, id } = Astro.props;
+const icons = { need: 'desktop', tip: 'tip', caution: 'caution' };
+---
+<div class:list={['callout', kind]} role="note" id={id} hidden={hidden}>
+  <Icon name={icons[kind]} /><span class="ttl">{title}</span><div class="bd"><slot /></div>
+</div>

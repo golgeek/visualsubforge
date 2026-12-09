@@ -1,0 +1,19 @@
+---
+import { home } from '../i18n/en-home';
+const { review } = home;
+---
+<div class="mini-changes" role="group" aria-label={review.label}>
+  <div class="hd"><span>{review.filename}</span><span>{review.summary}</span></div>
+  <div class="change">
+    <span class="kind text">{review.text}</span><span class="where">#4 · 00:00:12,400</span>
+    <span class="txt">{review.question} <del class="d"><span class="vh">{review.removed}: </span>{review.original}</del><ins class="d"><span class="vh">{review.added}: </span>{review.revised}</ins></span>
+  </div>
+  <div class="change">
+    <span class="kind">{review.split}</span><span class="where">#11 → #11–12</span><span class="badge open">{review.open}</span>
+    <span class="txt">{review.first} <span class="br" role="img" aria-label={review.lineBreak}>↵</span> {review.second}</span>
+  </div>
+  <div class="change">
+    <span class="kind timing">{review.timing}</span><span class="where">#14–19 · 6 cues</span><span class="delta">+0.400 s</span>
+    <span class="txt muted">{review.shift}</span>
+  </div>
+</div>

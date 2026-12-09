@@ -1,0 +1,28 @@
+---
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import { mediaSources, provenance } from '../../i18n/en-about';
+---
+<SiteLayout title={provenance.title} description={provenance.intro} section="about">
+  <div class="site-container about-layout">
+    <div class="prose">
+      <h1 class="h1">{provenance.title}</h1>
+      <p>{provenance.intro}</p>
+      <h2 class="h2">{provenance.films}</h2>
+      <ul>
+        {[mediaSources.tears, mediaSources.sintel].map((film) => <li>
+          <cite>{film.name}</cite> · <a href={film.sharing}>{film.attribution}</a> · <a href={mediaSources.licenseUrl}>{mediaSources.license}</a>
+        </li>)}
+      </ul>
+      <p><a href={mediaSources.creditsUrl}>{provenance.credits}</a></p>
+      <h2 class="h2">{provenance.subtitles}</h2>
+      <ul>
+        <li><cite>{mediaSources.tears.name}</cite> · <a href={mediaSources.tears.english}>{provenance.en}</a> · <a href={mediaSources.tears.french}>{provenance.fr}</a></li>
+        <li><cite>{mediaSources.sintel.name}</cite> · <a href={mediaSources.sintel.english}>{provenance.en}</a></li>
+      </ul>
+      <p>{provenance.variations}</p>
+      <h2 class="h2">{provenance.stills}</h2>
+      <p>{provenance.screenshots}</p>
+      <p>{provenance.synthetic}</p>
+    </div>
+  </div>
+</SiteLayout>

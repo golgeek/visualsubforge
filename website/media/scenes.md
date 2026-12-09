@@ -1,0 +1,27 @@
+# Website screenshot scenes
+
+Use the release build and a fresh temporary profile. Use only the named open-film samples, clear container title
+metadata, and dismiss the update prompt with **Don't check**. Capture just the app window and trim its shadow.
+The existing full-size app shots use an 1800×1130 logical window at 2×. G1 and L1 use the default window, about
+1100×720. Use light and dark where listed. Film frames keep their original dimensions.
+
+Tears of Steel scenes use the renamed source `tears-of-steel.mkv` and its English or French track as described.
+The screenshot filenames were assigned during the first capture. M1 uses the `c1-cue-menu-` prefix and M2
+uses `s1-shift-`.
+
+| ID | Page | Kind | What must be on screen | Theme | Alt text |
+| --- | --- | --- | --- | --- | --- |
+| H0 | Home hero | Film frame 1920×800 | Tears of Steel at 00:01:11,000: the Amsterdam skyline with the church tower, the airship and the machine, no subtitles. Below 760 px the 4:3 cover crop sits at `object-position: 28% 50%` to keep the tower and airship. Captured 2026-12-08 as `h0-frame-<width>.webp` | n/a | (decorative, `alt=""`; the frame is labelled by the pitch) |
+| H1 | Home | Screenshot | *Tears of Steel* French track, extracted. Default layout at 30.792 s: waveform with cue 4 selected between its neighbours, video with the burned-in cue, cue list with issue marks, cue editor showing "Too fast" and **Fix 1** | Light + dark | "The VisualSubForge workspace on Tears of Steel: the waveform with cue blocks, the video with the French subtitle, the cue list with issue marks, and the cue editor showing that cue 4 reads too fast." |
+| T1 | Home: timing | Screenshot (waveform strip) | Cue 4's end edge mid-drag; the ruler shows live duration, RS, CPS and the offset | Dark | "The waveform while the end of cue 4 is dragged. The ruler reads its new duration, reading speed and CPS." |
+| M1 | Home: many cues | Screenshot (crop) | Five cues selected in the list with the context menu open: Copy, Paste, Paste at Cursor, Shift / Align Cues… (5 cues), Merge, Merge as dialog (disabled, with its reason), Delete 5 cues | Dark | "Five selected cues with their context menu open." |
+| M2 | Home: many cues | Screenshot (crop) | Shift / Align Cues on the same five cues, 400 ms, each cue's old and new times, Apply 5 changes | Dark | "The Shift / Align Cues dialog previewing a 400 ms shift of five cues." |
+| Q1 | Home: quality | Screenshot (crop of the Review dock) | Issues tab on the French track: 60 findings on 38 cues, **Review timing fixes…** visible, the cue 4 finding selected with **Review cue timing…** and **Fix cue** | Light + dark | "The Issues tab: findings with rule, measured value and limit; the selected finding offers to review or fix that cue." |
+| Q2 | Feature: Timing repairs | Screenshot | The timing review inside Issues on the same track: **Back to Issues**, scope, the three rules ticked with before → after counts, proposed changes with CPS and RS before and after, dashed chips in the cue list, dashed outlines on the waveform, **Apply 32 changes** | Light + dark | "The timing review lists proposed repairs with checkboxes; the waveform and cue list show the new timings before they're applied." |
+| L1 | Home: translate | Screenshot (a still; **no loop**, owner 2026-12-08). The ID keeps its L prefix so scene references stay stable | French track of Tears of Steel in the Translation layout, English track attached as the reference: cue 4 selected, the matching English cue in the reference panel, the French line half typed in the cue editor with RS, CPS and line lengths showing. Default window size (about 1100×720), the reference panel scrolled so its file path is out of view. `l1-translate-dark-<width>.webp` | Dark | "Cue 4 of the French track is typed under the matching English reference; reading speed and line lengths update as you type." |
+| C1 | Home: compare | Live HTML | Mini change list (no image needed) | both | n/a |
+| X1 | Home: extract, Feature: Extract | Screenshot (crop) | Open Subtitles from Video on *Tears of Steel*: all 20 SubRip tracks, Track 8: French selected | Dark | "Open Subtitles from Video lists the film's 20 subtitle tracks by language; French is selected." |
+| R1 | Feature: Review | Screenshot | Review of the English track of Tears of Steel (Review layout, full window): three changes (two text fixes and cue 4 split at its line break), the Changes tab filtered to open threads, the split entry with its open thread from a placeholder reviewer ("Sam (QC)"), the video on the split cue. The top pane is dragged shorter so the thread fits. `r1-changes-<theme>-<width>.webp` | Light + dark | "A review of the English track: the Changes tab shows cue 4 split in two and an open comment asking whether the cut feels right." |
+| X2 | Feature: Extract | Screenshot | The extracted French track open with the video, Issues already filling in (H1 can stand in) | Light + dark | "The extracted French subtitles open beside the video, with the Issues panel already listing problems." |
+| G1 | Getting started §2 | Screenshot | Start screen with a fresh profile: empty Recent work, drop area, Open / New subtitles / Import VisualSubSync project. Default window size; the first-launch update prompt dismissed with "Don't check". `g1-start-<theme>-<width>.webp` | Light + dark | "The start screen with a drop area for a video, subtitles or a project." |
+| S1 | Social card | 1200×630 | Mark, wordmark, H0 crop with the pitch | Dark | n/a |

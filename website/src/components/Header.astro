@@ -1,0 +1,56 @@
+---
+import ThemeToggle from "./ThemeToggle.astro";
+import PageLink from './PageLink.astro';
+import Icon from './Icon.astro';
+import { sitePath } from '../lib/paths';
+import { siteRelease } from '../lib/release-data.mjs';
+import { repository, site } from '../i18n/en.mjs';
+
+const { section = '' } = Astro.props;
+const release = await siteRelease();
+const current = (path) => section === path ? 'page' : undefined;
+---
+<div class="site-header">
+  <div class="site-container">
+    <a class="wordmark" href={sitePath()}>
+      <img src={sitePath('favicon.svg')} width="28" height="28" alt="" />
+      {site.name} <span class="ver">{release.version}</span>
+    </a>
+    <nav class="mainnav" aria-label={site.main}>
+      {site.nav.map(({ title, path, section }) => (
+        <PageLink path={path} aria-current={current(section ?? path.replace(/\/$/, ''))}>{title}</PageLink>
+      ))}
+    </nav>
+    <div class="hdr-tools">
+      <a class="btn btn-primary hdr-dl" href={sitePath('download/')} aria-current={current('download')}>{site.download}</a>
+      <slot name="theme"><ThemeToggle /></slot>
+      <a class="iconbtn gh" href={repository} aria-label={site.github}><Icon name="github" /></a>
+      <button class="iconbtn menubtn" data-menu-button type="button" aria-expanded="false" aria-controls="mobile-nav" aria-label={site.menu}>
+        <Icon name="menu" />
+      </button>
+    </div>
+  </div>
+  <nav class="mobilenav" id="mobile-nav" aria-label={site.mobileNav}>
+    <div class="site-container">
+      {site.nav.map(({ title, path, section }) => (
+        <PageLink path={path} aria-current={current(section ?? path.replace(/\/$/, ''))}>{title}</PageLink>
+      ))}
+      <a href={sitePath('download/')} aria-current={current('download')}>{site.download}</a>
+    </div>
+  </nav>
+</div>
+
+<script>
+  const menu = document.getElementById('mobile-nav');
+  const button = document.querySelector<HTMLButtonElement>('[data-menu-button]');
+  button?.addEventListener('click', () => {
+    const open = button.getAttribute('aria-expanded') !== 'true';
+    button.setAttribute('aria-expanded', String(open));
+    menu?.classList.toggle('open', open);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !menu?.classList.contains('open')) return;
+    button?.click();
+    button?.focus();
+  });
+</script>

@@ -1,0 +1,13 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import { site } from '../i18n/en.mjs';
+import { sitePath } from '../lib/paths';
+---
+<SiteLayout title={site.missingTitle}>
+  <div class="site-container about-layout">
+    <div class="prose">
+      <h1 class="h1">{site.missingTitle}</h1>
+      <p>{site.missingBody} <a href={sitePath()}>{site.returnHome}</a>.</p>
+    </div>
+  </div>
+</SiteLayout>

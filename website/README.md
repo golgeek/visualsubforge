@@ -1,0 +1,86 @@
+# VisualSubForge website
+
+The public site is a static Astro project with Starlight for the documentation.
+It uses the repository's Node 24.21.0 and npm 11.19.0 pins and a separate lockfile.
+
+## Run and check
+
+From `website/`, with the pinned Node active:
+
+```sh
+npm ci
+npm run dev
+npm run build:fixture
+npm test
+npm run check:static
+npx --no-install playwright install chromium webkit
+npm run check:browser
+```
+
+Open the address printed by Astro, including the base path. Use
+`npm run preview` to serve the last build. The output is `dist/`. The browser
+check writes screenshot, image-load and accessibility evidence to
+`validation/`. Python 3.11 or newer is required for the release assembly
+contract test.
+
+The app's root lint command scans generated files beneath the repository.
+Run it in a clean checkout before building the site, or move the generated
+`website/.astro` and `website/dist` folders outside the checkout first.
+
+## Release data and preview builds
+
+`npm run build` is the production entry point. Set `GITHUB_TOKEN` in CI.
+The build reads GitHub's releases API, sorts published releases by publication
+date and includes pre-releases. The asset filename, size, URL and SHA-256
+manifest come from that release. An unavailable API, missing release or
+invalid manifest fails the build.
+
+`npm run dev` and `npm run build:fixture` use `VSF_RELEASE_DATA=fixture`
+internally. The displayed version, dates, sizes and digests are fake. Preview
+downloads are disabled. A production build rejects fixture mode explicitly.
+
+Release notes for v0.1.0 describe its unsigned Windows build and Linux package
+matrix. For a newer release, record Windows signing on a line of its GitHub
+release body as `Windows signing: SignPath` or `Windows signing: Unsigned`.
+For the Linux matrix, list the tested distributions on a line such as
+`Tested Linux: ubuntu, debian, fedora, arch`. Include only the distributions
+and versions verified for that release. Update the website's row labels if
+the supported versions change. The site does not infer signing from a version
+number. The macOS asset names distinguish notarized and unsigned builds.
+
+## Add a page or guide
+
+Use `src/pages/` and `src/layouts/SiteLayout.astro` for public pages.
+Keep English UI text and page strings in `src/i18n/`. Docs pages use Starlight
+Markdown or MDX under `src/content/docs/` with a title and description.
+Use `sitePath()` for internal paths from Astro components. A whole-site
+origin and base path change uses the single URL in `location.mjs`.
+
+Use `Action.astro` for a menu path or shortcut, choosing the action ID from
+`src/lib/workspace/action-descriptions.json` in the app. The site renders the
+default keys during the build and adapts them to macOS in the browser without
+another request. The documentation section adds the CLI reference from the
+locked `vsf` help output when those pages are introduced.
+
+## Refresh screenshots
+
+Use [the scene list](media/scenes.md) and record the source in
+[media provenance](media/PROVENANCE.md). Start with a release build and a
+fresh temporary app profile. Capture the app window at 2×, with the theme,
+layout and sample from the scene recipe. Check the title, dialogs and workspace
+for private paths and names.
+
+Export WebP from the original window capture at quality 82 or from the
+original crop at quality 84, using WebP method 6. Use 800, 1200, 1600 and
+2400 px for window shots, capped at the capture width. Crop widths follow
+the scene and its display column. Put the exported variants in
+`public/media/` with their metadata in `src/lib/media.ts` and alt text in
+`src/i18n/en-media.ts`. Astro copies the WebP files without re-encoding.
+
+## GitHub Pages
+
+The website workflow uploads the static preview and validation artifacts.
+Deployment is off by default. At launch, the repository owner can select
+GitHub Actions as the Pages source and set `VSF_WEBSITE_DEPLOY` to
+`enabled`. The deployment job then accepts successful production builds
+from a published release or default-branch push.

@@ -1,0 +1,51 @@
+---
+import { site } from '../i18n/en.mjs';
+---
+<button type="button" class="iconbtn theme-lights" data-theme-toggle data-selection="auto"
+  data-label={site.theme} data-themes={JSON.stringify(site.themes)} aria-label={`${site.theme}: ${site.themes.auto}`}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" data-theme-icon="auto">
+    <circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" />
+  </svg>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" data-theme-icon="light">
+    <circle cx="12" cy="12" r="4" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" />
+  </svg>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" data-theme-icon="dark">
+    <path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11z" />
+  </svg>
+</button>
+
+<script>
+  const storageKey = 'starlight-theme';
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const choices = ['auto', 'light', 'dark'] as const;
+  type Choice = typeof choices[number];
+  let selected: Choice = 'auto';
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (saved === 'light' || saved === 'dark') selected = saved;
+  } catch {
+    // Computing the system theme still works when storage is unavailable.
+  }
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]');
+  function applyTheme() {
+    document.documentElement.dataset.theme = selected === 'auto' ? (system.matches ? 'dark' : 'light') : selected;
+    for (const button of buttons) {
+      const labels = JSON.parse(button.dataset.themes ?? '{}');
+      button.dataset.selection = selected;
+      button.setAttribute('aria-label', `${button.dataset.label}: ${labels[selected]}`);
+    }
+  }
+  applyTheme();
+  system.addEventListener('change', applyTheme);
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      selected = choices[(choices.indexOf(selected) + 1) % choices.length];
+      try {
+        localStorage.setItem(storageKey, selected === 'auto' ? '' : selected);
+      } catch {
+        // The selected theme still applies until the page is closed.
+      }
+      applyTheme();
+    });
+  }
+</script>

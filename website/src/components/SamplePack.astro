@@ -1,0 +1,9 @@
+---
+import { siteRelease } from '../lib/release-data.mjs';
+import { formatSize } from '../lib/size';
+import { site } from '../i18n/en.mjs';
+const { sample, isFixture } = await siteRelease();
+---
+{sample && !isFixture ? <>
+  <a href={sample.url}>{sample.name}</a> ({formatSize(sample.size)}) <code class="sample-hash">{sample.hash}</code>
+</> : <span>{site.sampleUnavailable}</span>}

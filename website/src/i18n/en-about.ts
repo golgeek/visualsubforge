@@ -1,0 +1,58 @@
+export const mediaSources = {
+  tears: {
+    name: 'Tears of Steel',
+    attribution: '(CC) Blender Foundation | mango.blender.org',
+    sharing: 'https://mango.blender.org/sharing/',
+    downloads: 'https://mango.blender.org/download/',
+    english: 'https://download.blender.org/demo/movies/ToS/subtitles/TOS-en.srt',
+    french: 'https://download.blender.org/demo/movies/ToS/subtitles/TOS-fr-Goofy.srt',
+  },
+  sintel: {
+    name: 'Sintel',
+    attribution: '© copyright Blender Foundation | durian.blender.org',
+    sharing: 'https://durian.blender.org/sharing/',
+    downloads: 'https://durian.blender.org/download/',
+    english: 'https://durian.blender.org/wp-content/content/subtitles/sintel_en.srt',
+  },
+  license: 'Creative Commons Attribution 3.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by/3.0/',
+  creditsUrl: 'https://archive.blender.org/www/features-gallery/blender-open-projects/index.html',
+};
+
+export const about = {
+  title: 'About VisualSubForge',
+  intro: 'VisualSubForge (VSF) is a desktop subtitle editor for macOS, Windows and Linux. It’s built around the audio waveform: you see each line in the sound, time it there, and check it before you deliver.',
+  heritage: 'VisualSubSync heritage',
+  heritageBody: 'VisualSubSync was the waveform-centred subtitle editor many fansub teams used for years on Windows. VisualSubForge is its successor. It keeps the waveform-first workflow and imports .vssprj projects on all three desktop systems. Its code was written from scratch.',
+  software: 'Free software',
+  softwareBody: 'VSF is licensed under the GNU General Public License, version 3 or later.',
+  softwareLink: 'The source code is on GitHub.',
+  thirdParty: 'Third-party components keep their own licences, listed with each release.',
+  report: 'Report a problem or send a test report',
+  reportVerb: 'Use the',
+  reportLink: 'issue forms on GitHub',
+  reportBody: 'Include your VSF version and your system. Please share video or subtitles only if you have the right to publish them.',
+  contribute: 'Contribute',
+  contributeBody: 'Code, documentation and test reports are welcome. Start with',
+  privacy: 'Privacy',
+  privacyBody: 'This site sets no cookies, has no analytics and loads nothing from other sites. Your theme preference is saved in this browser.',
+  media: 'Media credits',
+  subtitles: 'Subtitles in screenshots',
+  subtitlesBody: 'The open-movie projects publish the English and French subtitles shown here. See which tracks and excerpts we used.',
+  fonts: 'Fonts',
+  fontsBody: 'Inter and JetBrains Mono, SIL Open Font License, served from this site.',
+};
+
+export const provenance = {
+  title: 'Media provenance',
+  intro: 'The film frames and subtitles on this site come from Blender’s open-movie projects.',
+  films: 'Films',
+  credits: 'Film credits',
+  subtitles: 'Subtitle tracks',
+  variations: 'The screenshots show embedded renditions of the English and French Tears of Steel tracks. Timing, punctuation and line breaks can differ from the separately published SubRip files. The French track is credited by the project to Goofy.',
+  stills: 'Images on this site',
+  screenshots: 'The Home film frame and social card crop the Amsterdam skyline from Tears of Steel. The app images show selected, edited or extracted subtitles from that film, plus the app’s start screen. The on-page captions describe each scene.',
+  synthetic: 'The review example on Home is illustrative text written for this site.',
+  sources: 'Official project downloads',
+  en: 'English', fr: 'French',
+};

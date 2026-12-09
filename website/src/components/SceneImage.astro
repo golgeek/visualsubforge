@@ -1,0 +1,24 @@
+---
+import { alt } from '../i18n/en-media';
+import { imageSizes, scenes } from '../lib/media';
+import { sitePath } from '../lib/paths';
+const { scene, variant = 'docs' } = Astro.props as { scene: keyof typeof alt, variant?: keyof typeof imageSizes };
+const settings = scenes[scene];
+const largest = settings.widths.at(-1);
+const eager = scene === 'h0';
+---
+{settings.themes.map((theme) => {
+  const file = (width: number) => sitePath(`media/${settings.stem}-${theme}-${width}.webp`);
+  return <img
+    class={settings.themes.length > 1 ? `only-${theme}` : undefined}
+    src={file(settings.widths.includes(1200) ? 1200 : settings.widths[0])}
+    srcset={settings.widths.length > 1 ? settings.widths.map((width) => `${file(width)} ${width}w`).join(', ') : undefined}
+    sizes={settings.widths.length > 1 ? settings.sizes ?? imageSizes[variant] : undefined}
+    loading={eager ? 'eager' : 'lazy'}
+    fetchpriority={eager ? 'high' : undefined}
+    decoding="async"
+    width={largest}
+    height={settings.height}
+    alt={alt[scene]}
+  />;
+})}
