@@ -118,7 +118,11 @@ The website workflow uploads the static preview and validation artifacts.
 Deployment is off by default. At launch, the repository owner can select
 GitHub Actions as the Pages source and set `VSF_WEBSITE_DEPLOY` to
 `enabled`. The deployment job then accepts successful production builds
-from a published release or default-branch push. The `github-pages`
+from a published release, a default-branch push or a manual run on the default
+branch. Run `gh workflow run website.yml --ref main` to rebuild from published
+release data. To retry deployment of the same build, use
+`gh run rerun RUN_ID --job DEPLOY_JOB_ID`. Each attempt uploads its own Pages
+artifact. The `github-pages`
 environment must also allow `v*` tags, because a release build runs from its
 tag.
 
