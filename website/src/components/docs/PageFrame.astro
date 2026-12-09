@@ -37,7 +37,13 @@ const credit = entry.id === "features/resync" ? sintelCredit : undefined;
   const search = document.querySelector<HTMLButtonElement>(".docs-controls [data-open-modal]");
   if (search) {
     const label = search.getAttribute("aria-label") ?? "";
-    const shortcut = Array.from(search.querySelectorAll("kbd kbd"), (key) => key.textContent).join(" ");
+    const keys = Array.from(search.querySelectorAll("kbd kbd"));
+    // Starlight's compressed markup has no whitespace around the shortcut, so
+    // its text reads as "Search docsCtrlK" (Apple's ⌘ happens to separate the
+    // words). Spaces keep the visible text equal to the accessible name.
+    search.querySelector(":scope > kbd")?.before(" ");
+    keys.slice(0, -1).forEach((key) => key.after(" "));
+    const shortcut = keys.map((key) => key.textContent).join(" ");
     function updateSearchName() {
       // Keep the accessible name consistent with all visible words in the trigger.
       search?.setAttribute("aria-label", desktop.matches ? `${label} ${shortcut}` : label);
