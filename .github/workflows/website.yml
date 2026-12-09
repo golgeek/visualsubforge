@@ -47,12 +47,9 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             mode=fixture
           elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            published=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq 'any(.[][]; (.draft | not) and .published_at != null)')
-            if [[ "$published" == false ]]; then
+            published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select((.draft | not) and .published_at != null) | .id')
+            if [[ -z "$published" ]]; then
               mode=fixture
-            elif [[ "$published" != true ]]; then
-              echo "Invalid release inventory." >&2
-              exit 1
             fi
           fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
