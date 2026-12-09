@@ -68,12 +68,11 @@ verify_tree() (
     if [ -e .install-desktop ]; then
         [ -f .install-dirs ] && [ "$prefix" != /usr/local ] &&
             [ -f .install-desktop ] || exit 1
-        generated=$(mktemp) || exit 1
-        trap 'rm -f -- "$generated"' EXIT
-        user_desktop . > "$generated" || exit 1
-        sha256sum < "$generated" |
-            awk '{ print $1 "  .install-desktop" }' |
-            sha256sum --strict --quiet -c - || exit 1
+        # The marker preserves trailing newlines through command substitution.
+        generated=$(user_desktop . && printf '.') || exit 1
+        expected=$(printf '%s' "${generated%.}" | sha256sum) || exit 1
+        installed=$(sha256sum < .install-desktop) || exit 1
+        [ "$expected" = "$installed" ] || exit 1
     fi
     # Reject an external, repeated or ambiguous path before consuming the list.
     awk 'length($0) < 67 || substr($0, 65, 2) != "  " { exit 1 }
