@@ -24,6 +24,12 @@ The workspace version in `Cargo.toml` drives packaging. After changing it, run
 4. Owner: with main still at that commit, dispatch `gh workflow run release.yml --ref main -f tag=v0.1.0 -f dry_run=false`. The workflow checks the existing tag before building and again before creating a draft. Only the draft job can write release assets.
 5. Review the draft and verify its actual downloads again. Signing and notarization produce fresh bytes. Download the draft’s Apple Silicon DMG in a browser, open it, check the Finder window, drag the app to Applications, eject the image and launch the copy in Applications. Confirm the standard first-launch prompt. Publish as a pre-release with `gh release edit v0.1.0 --draft=false --prerelease --latest=false`. The owner can then apply for Windows signing.
 
+If infrastructure fails, use `gh run rerun RUN_ID --failed` while the run's artifacts
+are available. GitHub retries failed jobs and their dependents at the original
+commit. Check that collection verifies every archive and that a real dispatch
+creates a draft for the checked tag. A rehearsal ends after collection.
+[Re-running workflows and jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+
 The Mac downloads are `VisualSubForge_0.1.0_aarch64_macos.dmg` and
 `VisualSubForge_0.1.0_x86_64_macos.dmg`. For each image at gate 3:
 
@@ -61,6 +67,14 @@ records the candidate commit, workflow runs and independently verified download 
 After publication, the [v0.1.0 source revision](https://github.com/golgeek/visualsubforge/commit/v0.1.0)
 and [asset checksums](https://github.com/golgeek/visualsubforge/releases/download/v0.1.0/SHA256SUMS)
 identify the files available from the release page.
+
+On 2026-12-09 the owner published v0.1.0 as a pre-release from commit
+[`2c0d898e`](https://github.com/golgeek/visualsubforge/commit/2c0d898e).
+[Release run 48228907572, attempt 2](https://github.com/golgeek/visualsubforge/actions/runs/48228907572/attempts/2)
+verified the combined `VisualSubForge-v0.1.0` artifact. The re-run skipped
+the draft job, so the owner created the draft from that artifact with the
+workflow's release command. GitHub's per-asset SHA-256 digests matched the
+run's `SHA256SUMS` before publication.
 
 For a split source archive, verify all parts with the release checksum manifest and concatenate them in order, for example `cat VisualSubForge_0.1.0_windows-x64_native-sources.tar.gz.part??? > native-sources.tar.gz`.
 
