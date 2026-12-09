@@ -1,0 +1,55 @@
+---
+title: Quality checks and profiles
+description: Check reading speed, duration, gaps and line length against your team's profile as you work.
+eyebrow: Feature · Check
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import Screenshot from "../../../components/Screenshot.astro";
+import Terminal from "../../../components/Terminal.astro";
+import { sitePath } from "../../../lib/paths";
+import { featureCommands } from "../../../i18n/en-features";
+
+<div class="avs feature-availability">
+  <span class="av desk">Desktop · <Action id="problems" mode="menu" /></span>
+  <span class="av cli">CLI · <code>vsf check</code>, <code>vsf stats</code></span>
+</div>
+
+<Screenshot scene="q1" variant="docs" caption="The Issues tab shows the rule, measured value and limit for each finding." />
+
+## How it works
+
+Open <Action id="problems" mode="menu" /> to see findings and affected cues. The two counts can differ because one cue can break several rules and some findings involve a neighboring cue. Filter by rule or severity. Select a finding to frame its cue, or use <Action id="nextProblem" mode="keys" /> and <Action id="previousProblem" mode="keys" /> to visit affected cues in order.
+
+| Check | What the profile controls |
+| --- | --- |
+| Reading speed | CPS or reading speed (RS), text counting, and speed limits |
+| Duration and spacing | Minimum and maximum duration, gaps and overlap checks |
+| Line layout | Number of lines and characters per line |
+| Scene changes | Allowed spacing before and after cuts, using available scene evidence |
+
+Findings follow accepted subtitle edits. The editor can show draft metrics while you type. **Check details** shows the active profile, language and scene coverage. **Pause checking** retains results from the last check, and **Check again** reruns it.
+
+## Profiles for a team
+
+Open **Quality profile** in Settings. The default profile is a general authoring aid. Choose **Customize a copy** to give your team's rules a separate name, then export a version-2 `.vsfpreset` to share the thresholds and their provenance. With a project open, **Edit project rules** changes that project's active rules. Save the project to retain them separately from your global defaults.
+
+## Fix timing issues
+
+Choose **Review timing fixes…** on the Issues tab to preview gaps, reading speed and shot-change repairs. Select the proposed changes you want, then apply them in one Undo step. See <a href={sitePath("features/timing-repairs/")}>Timing repairs</a> for rule priority, dependencies and partial changes.
+
+## From the command line
+
+<Terminal commands={featureCommands.quality} />
+
+Read the <a href={sitePath("cli/check/")}>check reference</a> for quality gates and the <a href={sitePath("cli/stats/")}>stats reference</a> for scope and exclusions.
+
+## Limits
+
+- The archived SW3 UK VO subset is partial. A zero-finding result can still carry **Partial coverage**.
+- Scene checks need suitable cut evidence. The CLI's `check` command does not read video and reports unavailable coverage when rules need scene data.
+- Language checks are desktop tools with English and French support. The headless profile checker covers the authoring rules it reports.
+
+<Callout kind="tip" title="Step by step">
+  Quality checks, profiles and repairs walks through configuring a profile and checking a subtitle file.
+</Callout>

@@ -1,0 +1,40 @@
+---
+title: vsf stats
+description: Summarize reading speed, line lengths, cue durations and gaps across a file or a selected range.
+eyebrow: Command line
+command: true
+action: statistics
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import CliExample from "../../../components/CliExample.astro";
+import CliHelp from "../../../components/CliHelp.astro";
+import { sitePath } from "../../../lib/paths";
+
+## How it works
+
+Statistics use the same quality profile and full-document reading context as checking. Choose a first and last cue position and optionally exclude cues inside the range. Positions refer to the source order, starting at one, even when SRT labels use different numbers. The report distinguishes empty, excluded and unavailable values, and keeps explicit sample counts and denominators.
+
+Findings stay visible alongside the measurements. Use <a href={sitePath("cli/check/")}>`vsf check`</a> when results need to drive a quality-gate decision.
+
+## Usage
+
+<CliHelp command="stats" part="usage" />
+
+## Options
+
+<CliHelp command="stats" part="options" />
+
+## Exit codes
+
+<CliHelp command="stats" part="exitCodes" />
+
+## JSON output
+
+The version-1 `summary` includes the profile, coverage, scope, distributions and outlier counts. The `findings` array includes all scoped findings. This excerpt shows scope and coverage from the Tears of Steel quality sample.
+
+<CliExample command="stats" />
+
+<Callout kind="tip" title="Inspect a measurement in the app">
+  Choose <Action id="statistics" mode="menu" /> to follow extrema and outliers to their cues. See <a href={sitePath("features/quality/")}>Quality checks and profiles</a> for how the active rules affect results.
+</Callout>

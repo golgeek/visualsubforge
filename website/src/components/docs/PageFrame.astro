@@ -1,0 +1,62 @@
+---
+import Search from "@astrojs/starlight/components/Search.astro";
+import SiteFooter from "../Footer.astro";
+import { docs } from "../../i18n/en-docs";
+import { sintelCredit } from "../../i18n/en-media";
+const { hasSidebar, entry } = Astro.locals.starlightRoute;
+const credit = entry.id === "features/resync" ? sintelCredit : undefined;
+---
+<div class:list={["docs-site", { "docs-site-with-sidebar": hasSidebar }]}>
+  <header class="docs-header">
+    <slot name="header" />
+    {hasSidebar && (
+      <div class="docs-controls">
+        <button type="button" class="btn btn-sm docs-menu-trigger" popovertarget="starlight__sidebar" aria-controls="starlight__sidebar" aria-expanded="false">
+          {docs.menu}
+        </button>
+        <Search />
+      </div>
+    )}
+  </header>
+  <div class="docs-layout">
+    {hasSidebar && (
+      <nav id="starlight__sidebar" class="docs-navigation" popover="auto" aria-label={docs.navigation}>
+        <slot name="sidebar" />
+      </nav>
+    )}
+    <div class="docs-content">
+      <slot />
+    </div>
+  </div>
+  <SiteFooter credit={credit} />
+</div>
+
+<script>
+  import "../../lib/browser";
+  const search = document.querySelector(".docs-controls [data-open-modal]");
+  // The keyboard hint is decorative. Starlight exposes the same shortcut
+  // separately with aria-keyshortcuts.
+  search?.querySelector("kbd")?.setAttribute("aria-hidden", "true");
+  search?.querySelector("span")?.removeAttribute("aria-hidden");
+  const sidebar = document.querySelector<HTMLElement>(".docs-navigation");
+  if (sidebar) {
+    const desktop = matchMedia("(min-width: 801px)");
+    const content = document.querySelector<HTMLElement>(".docs-content");
+    const trigger = document.querySelector<HTMLButtonElement>(".docs-menu-trigger");
+    function setMenuState(open: boolean) {
+      trigger?.setAttribute("aria-expanded", String(open));
+      content?.toggleAttribute("inert", open);
+    }
+    function updatePopover() {
+      if (!sidebar) return;
+      if (desktop.matches) sidebar.removeAttribute("popover");
+      else sidebar.setAttribute("popover", "auto");
+      setMenuState(false);
+    }
+    updatePopover();
+    desktop.addEventListener("change", updatePopover);
+    sidebar.addEventListener("toggle", (event) => {
+      setMenuState(!desktop.matches && (event as ToggleEvent).newState === "open");
+    });
+  }
+</script>

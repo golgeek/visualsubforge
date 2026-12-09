@@ -1,0 +1,53 @@
+---
+title: vsf plugin
+description: Run a local JavaScript subtitle checker, preview the edits it proposes, and apply a reviewed result.
+eyebrow: Command line
+command: true
+action: plugins
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import CliExample from "../../../components/CliExample.astro";
+import CliHelp from "../../../components/CliHelp.astro";
+import { sitePath } from "../../../lib/paths";
+import help from "../../../data/cli-help.json";
+
+## How it works
+
+Use a local manifest and subtitle file. `check` reports findings, `preview` proposes changes and produces a review ID, and `apply` reruns the reviewed operation before writing a new same-format file. A different input, package, setting, context or proposal requires a fresh preview.
+
+Scope is controlled with one-based positions. A separate list of positions can appear to the script as the selection. Provide explicit context if a script needs scene times, cursor time or a reading-speed preset index. Worker execution is bounded and exposes no filesystem or network bindings. Use local packages you trust.
+
+## Usage
+
+<CliHelp command="plugin" part="usage" />
+<CliHelp command="plugin check" part="usage" />
+<CliHelp command="plugin preview" part="usage" />
+<CliHelp command="plugin apply" part="usage" />
+
+## Options
+
+### Check and preview
+
+<CliHelp command="plugin preview" part="options" />
+{JSON.stringify(help.entries["plugin check"].options) !== JSON.stringify(help.entries["plugin preview"].options) && (
+  <CliHelp command="plugin check" part="options" />
+)}
+
+### Apply
+
+<CliHelp command="plugin apply" part="options" />
+
+## Exit codes
+
+<CliHelp command="plugin preview" part="exitCodes" />
+
+## JSON output
+
+Check and preview print a version-1 review, with context, findings, proposed changes, logs and a review ID. Successful apply prints a receipt with the output path, review ID and output SHA-256. This preview excerpt comes from the repository's trailing-whitespace example against an original test cue.
+
+<CliExample command="plugin" />
+
+<Callout kind="tip" title="Review a plugin fix in the app">
+  Choose <Action id="plugins" mode="menu" /> and preview changes against the working document before applying them. For built-in authoring checks, see <a href={sitePath("features/quality/")}>Quality checks and profiles</a>.
+</Callout>

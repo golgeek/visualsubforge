@@ -1,0 +1,850 @@
+{
+  "version": "vsf 0.1.0",
+  "root": {
+    "synopsis": "vsf <COMMAND>",
+    "arguments": [],
+    "commands": [
+      {
+        "name": "combine",
+        "description": "Combine SRT cues chronologically into a new SRT file"
+      },
+      {
+        "name": "extract",
+        "description": "List or extract embedded text subtitles to a new file"
+      },
+      {
+        "name": "compare",
+        "description": "Compare two subtitle versions without modifying either input"
+      },
+      {
+        "name": "review",
+        "description": "Inspect or merge offline review files"
+      },
+      {
+        "name": "plugin",
+        "description": "Run local JavaScript subtitle checks and reviewable fixes"
+      },
+      {
+        "name": "fix",
+        "description": "Prepare or accept reviewed subtitle fixes"
+      },
+      {
+        "name": "check",
+        "description": "Check subtitle authoring rules without changing the file"
+      },
+      {
+        "name": "stats",
+        "description": "Summarize accepted subtitle metrics without changing the file"
+      },
+      {
+        "name": "resync",
+        "description": "Transfer SRT/ASS/SSA/WebVTT timings between versions of the same programme"
+      },
+      {
+        "name": "help",
+        "description": "Print this message or the help of the given subcommand(s)"
+      }
+    ],
+    "options": [
+      {
+        "name": "-h, --help",
+        "description": "Print help"
+      },
+      {
+        "name": "-V, --version",
+        "description": "Print version"
+      }
+    ],
+    "exitCodes": [],
+    "notes": "VisualSubForge headless subtitle operations"
+  },
+  "entries": {
+    "combine": {
+      "synopsis": "vsf combine --output <FILE> [FILE]...",
+      "arguments": [
+        {
+          "name": "[FILE]...",
+          "description": ""
+        }
+      ],
+      "commands": [],
+      "options": [
+        {
+          "name": "-o, --output <FILE>",
+          "description": ""
+        },
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [
+        {
+          "name": "0",
+          "description": "success"
+        },
+        {
+          "name": "2",
+          "description": "invalid arguments, input or limits"
+        },
+        {
+          "name": "5",
+          "description": "I/O"
+        },
+        {
+          "name": "130",
+          "description": "cancelled"
+        }
+      ],
+      "notes": "Combine SRT cues chronologically into a new SRT file\nWith no FILE, pipe UTF-8 SRT on stdin. A blank line is required between cues when piping. SRT only. Output uses LF with no BOM."
+    },
+    "extract": {
+      "synopsis": "vsf extract [OPTIONS] <VIDEO>",
+      "arguments": [
+        {
+          "name": "<VIDEO>",
+          "description": ""
+        }
+      ],
+      "commands": [],
+      "options": [
+        {
+          "name": "--list",
+          "description": ""
+        },
+        {
+          "name": "--track <TRACK>",
+          "description": ""
+        },
+        {
+          "name": "-o, --output <OUTPUT>",
+          "description": ""
+        },
+        {
+          "name": "--json",
+          "description": ""
+        },
+        {
+          "name": "--timeout-seconds <TIMEOUT_SECONDS>",
+          "description": "[default: 1800]"
+        },
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [],
+      "notes": "List or extract embedded text subtitles to a new file"
+    },
+    "compare": {
+      "synopsis": "vsf compare [OPTIONS] <ORIGINAL> <REVISED>",
+      "arguments": [
+        {
+          "name": "<ORIGINAL>",
+          "description": ""
+        },
+        {
+          "name": "<REVISED>",
+          "description": ""
+        }
+      ],
+      "commands": [],
+      "options": [
+        {
+          "name": "--utc-offset <UTC_OFFSET>",
+          "description": "UTC offset in minutes for report dates (default UTC) [default: 0]"
+        },
+        {
+          "name": "--package <PACKAGE>",
+          "description": "Write a self-contained review package to a new file"
+        },
+        {
+          "name": "--html <HTML>",
+          "description": "[alias: --report]"
+        },
+        {
+          "name": "--embed-package",
+          "description": "Include both complete subtitle files so the HTML can be reopened in VSF"
+        },
+        {
+          "name": "--json",
+          "description": ""
+        },
+        {
+          "name": "--tolerance-ms <TOLERANCE_MS>",
+          "description": ""
+        },
+        {
+          "name": "--ignore-tags",
+          "description": ""
+        },
+        {
+          "name": "--ignore-line-breaks",
+          "description": ""
+        },
+        {
+          "name": "--include-unchanged",
+          "description": ""
+        },
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [],
+      "notes": "Compare two subtitle versions without modifying either input"
+    },
+    "review": {
+      "synopsis": "vsf review <COMMAND>",
+      "arguments": [],
+      "commands": [
+        {
+          "name": "show",
+          "description": "Show comparison statistics, discussion and anchor snapshots"
+        },
+        {
+          "name": "merge",
+          "description": "Union discussions, retaining the revised subtitle from the latest round"
+        },
+        {
+          "name": "help",
+          "description": "Print this message or the help of the given subcommand(s)"
+        }
+      ],
+      "options": [
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [],
+      "notes": "Inspect or merge offline review files"
+    },
+    "review show": {
+      "synopsis": "vsf review show [OPTIONS] <FILE>",
+      "arguments": [
+        {
+          "name": "<FILE>",
+          "description": ""
+        }
+      ],
+      "commands": [],
+      "options": [
+        {
+          "name": "--json",
+          "description": ""
+        },
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [],
+      "notes": "Show comparison statistics, discussion and anchor snapshots"
+    },
+    "review merge": {
+      "synopsis": "vsf review merge --output <OUTPUT> <FILES> <FILES>...",
+      "arguments": [
+        {
+          "name": "<FILES> <FILES>...",
+          "description": ""
+        }
+      ],
+      "commands": [],
+      "options": [
+        {
+          "name": "-o, --output <OUTPUT>",
+          "description": ""
+        },
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [],
+      "notes": "Union discussions, retaining the revised subtitle from the latest round"
+    },
+    "plugin": {
+      "synopsis": "vsf plugin <COMMAND>",
+      "arguments": [],
+      "commands": [
+        {
+          "name": "check",
+          "description": "Report plugin findings without changing files (exit 1 for findings)"
+        },
+        {
+          "name": "preview",
+          "description": "Preview every proposed fix and obtain an exact review ID; no files change"
+        },
+        {
+          "name": "apply",
+          "description": "Rerun a reviewed proposal and publish matching changes to a new file"
+        },
+        {
+          "name": "help",
+          "description": "Print this message or the help of the given subcommand(s)"
+        }
+      ],
+      "options": [
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [],
+      "notes": "Run local JavaScript subtitle checks and reviewable fixes"
+    },
+    "plugin check": {
+      "synopsis": "vsf plugin check [OPTIONS] --subtitles <FILE> --package <MANIFEST>",
+      "arguments": [],
+      "commands": [],
+      "options": [
+        {
+          "name": "--subtitles <FILE>",
+          "description": "Source UTF-8 SRT, ASS, SSA or WebVTT (never overwritten)"
+        },
+        {
+          "name": "--package <MANIFEST>",
+          "description": "JSON manifest in a local package containing at most 64 JavaScript files"
+        },
+        {
+          "name": "--cue <CUE>",
+          "description": "One-based cue positions to check/fix; omitted means all. May be repeated"
+        },
+        {
+          "name": "--select <SELECT>",
+          "description": "One-based positions exposed as selection; omitted means no selection"
+        },
+        {
+          "name": "--setting <NAME=JSON>",
+          "description": "Override a declared scalar setting, e.g. ParamMode=3 or removeTabs=false"
+        },
+        {
+          "name": "--context <FILE>",
+          "description": "Explicit JSON preferences, cursorMs and/or completed mapped scenes"
+        },
+        {
+          "name": "--timeout-ms <TIMEOUT_MS>",
+          "description": "Whole operation budget including IO and publication preparation [default: 10000]"
+        },
+        {
+          "name": "--execution-ms <EXECUTION_MS>",
+          "description": "Maximum helper execution time, also bounded by the remaining whole budget [default: 1000]"
+        },
+        {
+          "name": "--json",
+          "description": "Emit the complete versioned review as JSON"
+        },
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [
+        {
+          "name": "0",
+          "description": "complete"
+        },
+        {
+          "name": "1",
+          "description": "check findings"
+        },
+        {
+          "name": "2",
+          "description": "input/limit"
+        },
+        {
+          "name": "4",
+          "description": "script/worker"
+        },
+        {
+          "name": "5",
+          "description": "IO"
+        },
+        {
+          "name": "6",
+          "description": "changed input/review"
+        },
+        {
+          "name": "7",
+          "description": "timeout"
+        },
+        {
+          "name": "130",
+          "description": "cancelled"
+        }
+      ],
+      "notes": "Report plugin findings without changing files (exit 1 for findings)\nPlugins are local code running with bounded time/memory and no filesystem/network host bindings. This is not an OS security sandbox.\nDefaults use the VSF default gap/duration/CPS policy; scenes, cursor and RS index are unavailable unless provided by --context.\nApply reruns the plugin: inputs, settings, findings and proposed changes must reproduce the preview's review ID. Outputs must be new same-format paths."
+    },
+    "plugin preview": {
+      "synopsis": "vsf plugin preview [OPTIONS] --subtitles <FILE> --package <MANIFEST>",
+      "arguments": [],
+      "commands": [],
+      "options": [
+        {
+          "name": "--subtitles <FILE>",
+          "description": "Source UTF-8 SRT, ASS, SSA or WebVTT (never overwritten)"
+        },
+        {
+          "name": "--package <MANIFEST>",
+          "description": "JSON manifest in a local package containing at most 64 JavaScript files"
+        },
+        {
+          "name": "--cue <CUE>",
+          "description": "One-based cue positions to check/fix; omitted means all. May be repeated"
+        },
+        {
+          "name": "--select <SELECT>",
+          "description": "One-based positions exposed as selection; omitted means no selection"
+        },
+        {
+          "name": "--setting <NAME=JSON>",
+          "description": "Override a declared scalar setting, e.g. ParamMode=3 or removeTabs=false"
+        },
+        {
+          "name": "--context <FILE>",
+          "description": "Explicit JSON preferences, cursorMs and/or completed mapped scenes"
+        },
+        {
+          "name": "--timeout-ms <TIMEOUT_MS>",
+          "description": "Whole operation budget including IO and publication preparation [default: 10000]"
+        },
+        {
+          "name": "--execution-ms <EXECUTION_MS>",
+          "description": "Maximum helper execution time, also bounded by the remaining whole budget [default: 1000]"
+        },
+        {
+          "name": "--json",
+          "description": "Emit the complete versioned review as JSON"
+        },
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [
+        {
+          "name": "0",
+          "description": "complete"
+        },
+        {
+          "name": "1",
+          "description": "check findings"
+        },
+        {
+          "name": "2",
+          "description": "input/limit"
+        },
+        {
+          "name": "4",
+          "description": "script/worker"
+        },
+        {
+          "name": "5",
+          "description": "IO"
+        },
+        {
+          "name": "6",
+          "description": "changed input/review"
+        },
+        {
+          "name": "7",
+          "description": "timeout"
+        },
+        {
+          "name": "130",
+          "description": "cancelled"
+        }
+      ],
+      "notes": "Preview every proposed fix and obtain an exact review ID; no files change\nPlugins are local code running with bounded time/memory and no filesystem/network host bindings. This is not an OS security sandbox.\nDefaults use the VSF default gap/duration/CPS policy; scenes, cursor and RS index are unavailable unless provided by --context.\nApply reruns the plugin: inputs, settings, findings and proposed changes must reproduce the preview's review ID. Outputs must be new same-format paths."
+    },
+    "plugin apply": {
+      "synopsis": "vsf plugin apply [OPTIONS] --subtitles <FILE> --package <MANIFEST> --accept <ACCEPT> --output <FILE>",
+      "arguments": [],
+      "commands": [],
+      "options": [
+        {
+          "name": "--subtitles <FILE>",
+          "description": "Source UTF-8 SRT, ASS, SSA or WebVTT (never overwritten)"
+        },
+        {
+          "name": "--package <MANIFEST>",
+          "description": "JSON manifest in a local package containing at most 64 JavaScript files"
+        },
+        {
+          "name": "--cue <CUE>",
+          "description": "One-based cue positions to check/fix; omitted means all. May be repeated"
+        },
+        {
+          "name": "--select <SELECT>",
+          "description": "One-based positions exposed as selection; omitted means no selection"
+        },
+        {
+          "name": "--setting <NAME=JSON>",
+          "description": "Override a declared scalar setting, e.g. ParamMode=3 or removeTabs=false"
+        },
+        {
+          "name": "--context <FILE>",
+          "description": "Explicit JSON preferences, cursorMs and/or completed mapped scenes"
+        },
+        {
+          "name": "--timeout-ms <TIMEOUT_MS>",
+          "description": "Whole operation budget including IO and publication preparation [default: 10000]"
+        },
+        {
+          "name": "--execution-ms <EXECUTION_MS>",
+          "description": "Maximum helper execution time, also bounded by the remaining whole budget [default: 1000]"
+        },
+        {
+          "name": "--json",
+          "description": "Emit the complete versioned review as JSON"
+        },
+        {
+          "name": "--accept <ACCEPT>",
+          "description": "Exact review ID printed by plugin preview with the same inputs/options"
+        },
+        {
+          "name": "--output <FILE>",
+          "description": "New output file with the same subtitle extension"
+        },
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [
+        {
+          "name": "0",
+          "description": "complete"
+        },
+        {
+          "name": "1",
+          "description": "check findings"
+        },
+        {
+          "name": "2",
+          "description": "input/limit"
+        },
+        {
+          "name": "4",
+          "description": "script/worker"
+        },
+        {
+          "name": "5",
+          "description": "IO"
+        },
+        {
+          "name": "6",
+          "description": "changed input/review"
+        },
+        {
+          "name": "7",
+          "description": "timeout"
+        },
+        {
+          "name": "130",
+          "description": "cancelled"
+        }
+      ],
+      "notes": "Rerun a reviewed proposal and publish matching changes to a new file\nPlugins are local code running with bounded time/memory and no filesystem/network host bindings. This is not an OS security sandbox.\nDefaults use the VSF default gap/duration/CPS policy; scenes, cursor and RS index are unavailable unless provided by --context.\nApply reruns the plugin: inputs, settings, findings and proposed changes must reproduce the preview's review ID. Outputs must be new same-format paths."
+    },
+    "fix": {
+      "synopsis": "vsf fix <COMMAND>",
+      "arguments": [],
+      "commands": [
+        {
+          "name": "timing",
+          "description": "Review timing changes or write a previously reviewed selection to a new file"
+        },
+        {
+          "name": "help",
+          "description": "Print this message or the help of the given subcommand(s)"
+        }
+      ],
+      "options": [
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [],
+      "notes": "Prepare or accept reviewed subtitle fixes"
+    },
+    "fix timing": {
+      "synopsis": "vsf fix timing [OPTIONS] --subtitles <FILE> --profile <ID_OR_FILE>",
+      "arguments": [],
+      "commands": [],
+      "options": [
+        {
+          "name": "--subtitles <FILE>",
+          "description": ""
+        },
+        {
+          "name": "--profile <ID_OR_FILE>",
+          "description": "Built-in profile ID or version-2 preset file"
+        },
+        {
+          "name": "--fix <FIX>",
+          "description": "Families to fix. Other families stay protected [default: gaps,speed,shots] [possible values: gaps, speed, shots]"
+        },
+        {
+          "name": "--scenes <SCENES>",
+          "description": "Version-1 JSON containing mapped integer cut timestamps in milliseconds"
+        },
+        {
+          "name": "--without-scenes",
+          "description": "Skip shot changes. Request gaps, speed, or both when using this flag"
+        },
+        {
+          "name": "--priority <PRIORITY>",
+          "description": "[default: reading-speed] [possible values: reading-speed, spacing]"
+        },
+        {
+          "name": "--start-tolerance-ms <START_TOLERANCE_MS>",
+          "description": "[default: 0]"
+        },
+        {
+          "name": "--scene-edges <SCENE_EDGES>",
+          "description": "[default: inward] [possible values: inward, nearest]"
+        },
+        {
+          "name": "--cue <CUE>",
+          "description": "One-based file positions. Omit for the whole document"
+        },
+        {
+          "name": "--json",
+          "description": "Write schema-1 JSON to stdout"
+        },
+        {
+          "name": "--accept <ACCEPT>",
+          "description": "Recompute and match the previous review ID before writing"
+        },
+        {
+          "name": "--output <OUTPUT>",
+          "description": "A new path with the source subtitle extension"
+        },
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [
+        {
+          "name": "0",
+          "description": "no remaining requested findings or output written"
+        },
+        {
+          "name": "1",
+          "description": "remaining requested findings (with --without-scenes, only the other requested families count)"
+        },
+        {
+          "name": "2",
+          "description": "invalid input"
+        },
+        {
+          "name": "3",
+          "description": "incomplete scene coverage"
+        },
+        {
+          "name": "5",
+          "description": "IO"
+        },
+        {
+          "name": "6",
+          "description": "changed input or review ID"
+        },
+        {
+          "name": "130",
+          "description": "cancelled"
+        }
+      ],
+      "notes": "Review timing changes or write a previously reviewed selection to a new file\nPreview writes nothing. Nonzero shot buffers require a scene file or --without-scenes."
+    },
+    "check": {
+      "synopsis": "vsf check [OPTIONS] --subtitles <FILE> --profile <ID_OR_FILE>",
+      "arguments": [],
+      "commands": [],
+      "options": [
+        {
+          "name": "--subtitles <FILE>",
+          "description": "UTF-8 SRT, ASS, SSA or WebVTT to check"
+        },
+        {
+          "name": "--profile <ID_OR_FILE>",
+          "description": "Explicit built-in ID or quality-preset path. Prefix a colliding filename with ./"
+        },
+        {
+          "name": "--json",
+          "description": "Emit the complete versioned report as JSON instead of human-readable text"
+        },
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [
+        {
+          "name": "0",
+          "description": "no findings and complete coverage"
+        },
+        {
+          "name": "1",
+          "description": "findings"
+        },
+        {
+          "name": "2",
+          "description": "invalid input/limit"
+        },
+        {
+          "name": "3",
+          "description": "incomplete coverage (possibly with findings)"
+        },
+        {
+          "name": "5",
+          "description": "IO"
+        },
+        {
+          "name": "130",
+          "description": "cancelled"
+        }
+      ],
+      "notes": "Check subtitle authoring rules without changing the file\nProfiles: vsf-default, sw3-uk-vo-subset, or a version-2 .vsfpreset path.\nThe archived SW profile is explicitly partial; unsupported checks never count as passing.\nNo media tools, GUI, or desktop settings are required. Input files are never modified."
+    },
+    "stats": {
+      "synopsis": "vsf stats [OPTIONS] --subtitles <FILE> --profile <ID_OR_FILE>",
+      "arguments": [],
+      "commands": [],
+      "options": [
+        {
+          "name": "--subtitles <FILE>",
+          "description": "UTF-8 SRT, ASS, SSA or WebVTT to summarize"
+        },
+        {
+          "name": "--profile <ID_OR_FILE>",
+          "description": "Built-in ID or version-2 .vsfpreset path"
+        },
+        {
+          "name": "--from-cue <FROM_CUE>",
+          "description": "Inclusive first source cue position; requires --to-cue"
+        },
+        {
+          "name": "--to-cue <TO_CUE>",
+          "description": "Inclusive last source cue position; requires --from-cue"
+        },
+        {
+          "name": "--exclude <EXCLUDE>",
+          "description": "Excluded source cue positions within the scope; may be repeated or comma-separated"
+        },
+        {
+          "name": "--json",
+          "description": "Stream the versioned summary and all scoped findings as JSON"
+        },
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [
+        {
+          "name": "0",
+          "description": "report with complete quality coverage"
+        },
+        {
+          "name": "3",
+          "description": "partial coverage"
+        },
+        {
+          "name": "2",
+          "description": "invalid input/limit"
+        },
+        {
+          "name": "5",
+          "description": "IO"
+        },
+        {
+          "name": "130",
+          "description": "cancelled. Findings do not change these codes"
+        }
+      ],
+      "notes": "Summarize accepted subtitle metrics without changing the file\nScope uses one-based source cue positions, not SRT labels. Metrics keep full-document reading context.\nExcluded/unavailable values have explicit counts and denominators. No media decoding or desktop settings."
+    },
+    "resync": {
+      "synopsis": "vsf resync [OPTIONS] --source-video <FILE> --source-subtitles <FILE> --target-video <FILE> --report <FILE>",
+      "arguments": [],
+      "commands": [],
+      "options": [
+        {
+          "name": "--source-video <FILE>",
+          "description": "Video to which the existing subtitles are timed"
+        },
+        {
+          "name": "--source-subtitles <FILE>",
+          "description": "Correctly timed UTF-8 SRT, ASS, SSA or WebVTT for the source video"
+        },
+        {
+          "name": "--target-video <FILE>",
+          "description": "Destination version of the programme"
+        },
+        {
+          "name": "--output <FILE>",
+          "description": "New subtitle path with the same format extension; subtitles publish only when every cue is resolved"
+        },
+        {
+          "name": "--report <FILE>",
+          "description": "New path for the versioned JSON proposal report"
+        },
+        {
+          "name": "--analysis-only",
+          "description": "Publish only the report; unresolved cues still return exit code 3"
+        },
+        {
+          "name": "--timeout-seconds <TIMEOUT_SECONDS>",
+          "description": "Total time budget, including input hashing and publication preparation [default: 1800]"
+        },
+        {
+          "name": "--json",
+          "description": "Emit one JSON completion summary to stdout; progress stays on stderr"
+        },
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [
+        {
+          "name": "0",
+          "description": "complete/analysis-only"
+        },
+        {
+          "name": "2",
+          "description": "input"
+        },
+        {
+          "name": "3",
+          "description": "needs review"
+        },
+        {
+          "name": "4",
+          "description": "analysis/tool"
+        },
+        {
+          "name": "5",
+          "description": "IO"
+        },
+        {
+          "name": "6",
+          "description": "changed input"
+        },
+        {
+          "name": "7",
+          "description": "timeout"
+        },
+        {
+          "name": "130",
+          "description": "cancelled"
+        }
+      ],
+      "notes": "Transfer SRT/ASS/SSA/WebVTT timings between versions of the same programme\nMatches content in order. Missing or ambiguous footage remains unresolved.\nEndpoints round directly to the source grid (1ms SRT; 10ms ASS/SSA), nearest with ties later.\nTags stay unchanged. Timed or ambiguous cues with changed durations require review, including ASS tags in SRT.\nOutputs must be new paths. The report is published first, then the subtitles; failures may leave only a report.\nInstalled releases use bundled FFmpeg tools. Development builds allow VSF_FFMPEG and VSF_FFPROBE overrides. The first video stream is used."
+    }
+  }
+}

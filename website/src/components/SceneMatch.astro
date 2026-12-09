@@ -1,0 +1,83 @@
+---
+import { cli } from "../i18n/en-cli";
+const { source, target, missing, unresolved, caption } = cli.diagram;
+---
+<figure class="anchors">
+  <canvas aria-hidden="true" data-scene-match data-source={source} data-target={target} data-missing={missing} data-unresolved={unresolved}></canvas>
+  <figcaption>{caption}</figcaption>
+</figure>
+<script>
+  const root = document.documentElement;
+  const scheme = matchMedia("(prefers-color-scheme: dark)");
+  const sourceCuts = [0, .17, .36, .5, .71, 1];
+  const targetCuts = [0, .17, .36, .36, .62, 1];
+  const sourceCues = [.04, .1, .2, .28, .39, .45, .55, .63, .76, .86, .93];
+  const missingScene = 2;
+  const matchedCuts = [1, 2, 4];
+
+  function draw(canvas: HTMLCanvasElement) {
+    const context = canvas.getContext("2d");
+    const { clientWidth: width, clientHeight: height } = canvas;
+    if (!context || width === 0) return;
+    const scale = devicePixelRatio || 1;
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    context.scale(scale, scale);
+
+    const theme = getComputedStyle(root);
+    const token = (name: string) => theme.getPropertyValue(name).trim();
+    const font = token("--sl-font-mono") || "monospace";
+    const left = width > 480 ? 94 : 16;
+    const right = width - 16;
+    const sourceY = 42;
+    const targetY = 129;
+    const band = 18;
+    const x = (fraction: number) => left + fraction * (right - left);
+
+    context.font = `500 11px ${font}`;
+    context.textBaseline = "middle";
+    context.fillStyle = token("--muted");
+    const labelX = width > 480 ? 12 : left;
+    context.fillText(canvas.dataset.source ?? "", labelX, width > 480 ? sourceY + 9 : sourceY - 14);
+    context.fillText(canvas.dataset.target ?? "", labelX, width > 480 ? targetY + 9 : targetY - 14);
+
+    for (let i = 0; i < sourceCuts.length - 1; i += 1) {
+      const missing = i === missingScene;
+      context.fillStyle = token(missing ? "--raised" : "--cue-soft");
+      context.fillRect(x(sourceCuts[i]) + 1, sourceY, x(sourceCuts[i + 1]) - x(sourceCuts[i]) - 2, band);
+      if (!missing) {
+        context.fillRect(x(targetCuts[i]) + 1, targetY, x(targetCuts[i + 1]) - x(targetCuts[i]) - 2, band);
+      }
+    }
+
+    for (const time of sourceCues) {
+      const unresolved = time > sourceCuts[missingScene] && time < sourceCuts[missingScene + 1];
+      context.fillStyle = token(unresolved ? "--warn" : "--cue");
+      context.fillRect(x(time), sourceY + band + 4, (right - left) * .045, 5);
+    }
+
+    context.strokeStyle = token("--line-control");
+    context.setLineDash([3, 3]);
+    for (const cut of matchedCuts) {
+      context.beginPath();
+      context.moveTo(x(sourceCuts[cut]), sourceY + band + 13);
+      context.lineTo(x(targetCuts[cut]), targetY - 4);
+      context.stroke();
+    }
+    context.setLineDash([]);
+    context.fillStyle = token("--cut");
+    for (const cut of sourceCuts.slice(1, -1)) context.fillRect(x(cut) - 1, sourceY - 6, 2, band + 12);
+    for (const cut of matchedCuts) context.fillRect(x(targetCuts[cut]) - 1, targetY - 6, 2, band + 12);
+    context.fillStyle = token("--muted");
+    context.fillText(canvas.dataset.missing ?? "", x(sourceCuts[missingScene]) + 4, sourceY - 14);
+    context.fillStyle = token("--warn");
+    context.fillText(canvas.dataset.unresolved ?? "", x(sourceCuts[missingScene]) + 4, sourceY + band + 24);
+  }
+
+  for (const canvas of document.querySelectorAll<HTMLCanvasElement>("[data-scene-match]")) {
+    new ResizeObserver(() => draw(canvas)).observe(canvas);
+    new MutationObserver(() => draw(canvas)).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    scheme.addEventListener("change", () => draw(canvas));
+    void document.fonts.ready.then(() => draw(canvas));
+  }
+</script>

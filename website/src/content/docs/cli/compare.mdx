@@ -1,0 +1,42 @@
+---
+title: vsf compare
+description: Compare original and revised subtitle files, then write an optional review package or HTML report.
+eyebrow: Command line
+command: true
+action: compareFiles
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import CliExample from "../../../components/CliExample.astro";
+import CliHelp from "../../../components/CliHelp.astro";
+import { sitePath } from "../../../lib/paths";
+
+## How it works
+
+VSF matches cues by text, order and timing. It detects text, timing, split, merge and other changes. The timing tolerance defaults to one tick of the original format. The default text comparison ignores whitespace-only changes. You can also ignore tags or line breaks.
+
+By default the HTML report is readable on its own. Embedding the package includes both complete source subtitle files so readers can reopen it in VSF. A standalone package also carries both subtitle files. When requested together, the package publishes first. If another program claims the second path before publication, the package can remain as the only output.
+
+## Usage
+
+<CliHelp command="compare" part="usage" />
+
+## Options
+
+<CliHelp command="compare" part="options" />
+
+## Exit codes
+
+<CliHelp command="compare" part="exitCodes" />
+
+A completed comparison succeeds even when changes were found. Invalid input, a file error or cancellation returns a nonzero status.
+
+## JSON output
+
+Schema version 2 includes the effective options, statistics and ordered changes, including unchanged groups. As applicable, it includes shifted blocks and a rendering notice. This excerpt shows the statistics from the Tears of Steel review sample.
+
+<CliExample command="compare" />
+
+<Callout kind="tip" title="Compare in context">
+  Use <Action id="compareFiles" mode="menu" /> in the app. <a href={sitePath("features/review/")}>Review and comparison</a> shows how to see changes on the waveform and reply to threads.
+</Callout>

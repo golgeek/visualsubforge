@@ -1,0 +1,50 @@
+.feature-availability .av {
+  white-space: normal;
+}
+.feature-availability .av code {
+  padding: 0;
+  font: inherit;
+  border: 0;
+  background: transparent;
+}
+.feature-availability .shortcut .keys {
+  display: none;
+}
+.feature-availability .menu-path {
+  white-space: normal;
+}
+
+.feature-outputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.feature-outputs > * {
+  margin: 0;
+}
+@media (max-width: 479px) {
+  .feature-outputs {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cli-table {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.cli-table table {
+  display: table;
+  width: 100%;
+  min-width: 0;
+  font-size: 13.5px;
+}
+.cli-table th {
+  background: var(--raised);
+}
+.cli-table tr:last-child td {
+  border-block-end: 0;
+}
+.cli-table code {
+  overflow-wrap: anywhere;
+}

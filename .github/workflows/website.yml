@@ -36,6 +36,13 @@ jobs:
           node --version
           npm --version
           npm ci
+      - name: Build CLI with the pinned Rust toolchain
+        run: |
+          rustup show
+          cargo build --locked -p vsf-cli
+      - name: Check generated CLI reference
+        working-directory: website
+        run: npm run cli:check
       - name: Select release or preview data
         id: release
         env:
@@ -103,8 +110,9 @@ jobs:
   deploy:
     # At launch, select GitHub Actions as the Pages source and set the repository
     # variable VSF_WEBSITE_DEPLOY to enabled. Production release builds alone deploy.
-    if: ${{ vars.VSF_WEBSITE_DEPLOY == 'enabled' && needs.build.outputs.mode == 'release' &&
-            (github.event_name == 'release' || (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch)) }}
+    if:
+      ${{ vars.VSF_WEBSITE_DEPLOY == 'enabled' && needs.build.outputs.mode == 'release' &&
+      (github.event_name == 'release' || (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch)) }}
     needs: build
     runs-on: ubuntu-24.04
     permissions:

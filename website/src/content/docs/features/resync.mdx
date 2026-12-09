@@ -1,0 +1,45 @@
+---
+title: Resync to another cut
+description: Move subtitles from one edit of a programme to another by matching visual scene changes and following measured speed changes.
+eyebrow: Feature · Edit and time
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import Screenshot from "../../../components/Screenshot.astro";
+import Terminal from "../../../components/Terminal.astro";
+import { sitePath } from "../../../lib/paths";
+import { featureCommands } from "../../../i18n/en-features";
+
+<div class="avs feature-availability">
+  <span class="av desk">Desktop · <Action id="resync" mode="menu" /></span>
+  <span class="av cli">CLI · <code>vsf resync</code></span>
+</div>
+
+<Screenshot scene="r3" variant="docs" caption="The resync proposal for the Sintel sample, with all 11 cues matched." />
+
+## How it works
+
+1. Load the destination video and the subtitles timed for the source version. Open <Action id="resync" mode="menu" /> and select the source video.
+2. VSF finds visual changes in both videos, matches content in order, and verifies the intervals between anchors. Each cue's start and end follow that map. Measured intervals account for speed changes without relying on the nominal frame rate.
+3. Review the matched sections and the original and proposed times. When every cue is resolved, **Accept timings** applies the proposal as a single Undo step. Save to a different filename with <Action id="saveAs" mode="menu" />.
+
+## What you get
+
+The desktop retains the same subtitle format and keeps the destination video open. Style records, comments, markup and attachments stay in the subtitle document. The CLI writes a JSON proposal report and, when every cue is resolved, a separate subtitle file. Use analysis-only mode if you want just the report.
+
+## From the command line
+
+<Terminal commands={featureCommands.resync} />
+
+The <a href={sitePath("cli/resync/")}>resync reference</a> shows how the scene matches become a timing map.
+
+## Limits
+
+- The matcher uses visual evidence, with the first video stream in each file. Audio is outside the matching process.
+- Missing or ambiguous content remains unresolved. Even one unresolved cue blocks desktop acceptance and CLI subtitle publication. The report still identifies those cues.
+- Endpoints round to 1 ms for SRT and WebVTT, and 10 ms for ASS/SSA. If a cue's duration changes, karaoke, transforms, movement, fades and ambiguous timed effects require review. Tags stay as authored.
+- The workflow preserves the subtitle format. It leaves profile-based gaps, reading speed and cut buffers for a separate check.
+
+<Callout kind="tip" title="Check the new timings">
+  After resync and Save As, run the new file through <a href={sitePath("features/quality/")}>quality checks</a>. The <a href={sitePath("cli/#recipes")}>Sintel recipe</a> uses two cuts from the guide sample pack.
+</Callout>

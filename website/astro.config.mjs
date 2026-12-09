@@ -2,7 +2,8 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import { address } from './location.mjs';
 import { addContentSecurityPolicy } from './scripts/csp.mjs';
-import { site } from './src/i18n/en.mjs';
+import { site, repository } from './src/i18n/en.mjs';
+import { docs } from './src/i18n/en-docs';
 
 export default defineConfig({
   site: address.origin,
@@ -18,10 +19,59 @@ export default defineConfig({
       defaultLocale: 'root',
       locales: { root: { label: 'English', lang: 'en' } },
       favicon: '/favicon.svg',
-      pagefind: false,
       disable404Route: true,
       expressiveCode: false,
-      customCss: ['./src/styles/site.css'],
+      customCss: [
+        './src/styles/site.css',
+        './src/styles/docs-shell.css',
+        './src/styles/feature-docs.css',
+      ],
+      sidebar: [
+        {
+          label: docs.sections.features.label,
+          collapsed: true,
+          items: [
+            { label: docs.overview, link: '/features/' },
+            ...[
+              'waveform',
+              'quality',
+              'timing-repairs',
+              'translation',
+              'review',
+              'extract',
+              'resync',
+            ].map((slug) => ({ slug: 'features/' + slug })),
+          ],
+        },
+        {
+          label: docs.sections.cli.label,
+          collapsed: true,
+          items: [
+            { slug: 'cli', label: docs.overview },
+            ...[
+              'resync',
+              'extract',
+              'combine',
+              'compare',
+              'review',
+              'check',
+              'fix-timing',
+              'stats',
+              'plugin',
+            ].map((slug) => ({ slug: 'cli/' + slug })),
+          ],
+        },
+      ],
+      components: {
+        Header: './src/components/docs/Header.astro',
+        PageFrame: './src/components/docs/PageFrame.astro',
+        Sidebar: './src/components/docs/Sidebar.astro',
+        PageTitle: './src/components/docs/PageTitle.astro',
+        TwoColumnContent: './src/components/docs/TwoColumnContent.astro',
+        PageSidebar: './src/components/docs/PageSidebar.astro',
+        Footer: './src/components/docs/Footer.astro',
+      },
+      editLink: { baseUrl: repository + '/edit/main/website/' },
     }),
     addContentSecurityPolicy(),
   ],

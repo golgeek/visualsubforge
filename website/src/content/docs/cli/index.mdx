@@ -1,0 +1,93 @@
+---
+title: vsf, the command line
+description: Resync, extract, compare, check, repair timing and run plugins without opening the window. Script the same operations offline.
+eyebrow: Command line
+command: true
+---
+import Terminal from "../../../components/Terminal.astro";
+import { sitePath } from "../../../lib/paths";
+import { cli } from "../../../i18n/en-cli";
+import "../../../styles/feature-docs.css";
+
+## Where it is
+
+`vsf` is installed with the app. The FFmpeg tools it uses to work with video come with the packaged builds.
+
+<div class="cli-table">
+
+| System | Path | On your PATH? |
+| --- | --- | --- |
+| macOS | `/Applications/VisualSubForge.app/Contents/MacOS/vsf` | No. Add an alias or a symlink. |
+| Windows installer | `%LOCALAPPDATA%\VisualSubForge\vsf.exe` | No. Add an alias or put the folder on your PATH. |
+| Windows portable ZIP | `vsf.exe`, beside `visualsubforge.exe` | No |
+| Linux `.deb` | `/usr/bin/vsf` | Yes |
+| Linux tarball | `~/.local/bin/vsf` (`/usr/local/bin/vsf` with `--system`) | When that directory is on your PATH |
+
+</div>
+
+For your current macOS shell, use an alias like this. If you installed into **Applications** in your home folder, use `$HOME/Applications` as the start of the bundle path.
+
+<Terminal commands={cli.aliases.mac} />
+
+In PowerShell, set an alias for the current session.
+
+<Terminal commands={cli.aliases.windows} />
+
+## Commands
+
+<div class="cli-table">
+  <table>
+    <thead><tr><th scope="col">Command</th><th scope="col">What it does</th><th scope="col">Reads video</th></tr></thead>
+    <tbody>{cli.commands.map(({ name, slug, description, video }) => (
+      <tr>
+        <td><a href={sitePath(`cli/${slug}/`)}><code>vsf {name}</code></a></td>
+        <td>{description}</td>
+        <td>{video}</td>
+      </tr>
+    ))}</tbody>
+  </table>
+</div>
+
+## Rules every command follows
+
+<ul class="rules">
+  <li><strong>Keep your inputs.</strong> Any output files go to new paths. VSF refuses to overwrite existing files.</li>
+  <li><strong>Send reports to your script.</strong> Commands that support <code>--json</code> print results on stdout. Progress and errors use stderr. The command pages describe each result's shape.</li>
+  <li><strong>Check the exit status.</strong> A completed operation can still have findings or incomplete coverage. Use the relevant command's exit-code notes when deciding whether your script should continue.</li>
+  <li><strong>Cancel with Ctrl-C.</strong> The command stops background work and leaves complete files already published in place. Commands with multiple outputs publish each file independently.</li>
+  <li><strong>Supply the context explicitly.</strong> The command line runs offline without opening a window or reading desktop settings and projects.</li>
+</ul>
+
+## Recipes
+
+### Resync to another cut
+
+From the guide sample pack, use the original Sintel clip and subtitles with the cut that starts five seconds later.
+
+<Terminal commands={cli.recipes.resync} />
+
+See <a href={sitePath("cli/resync/")}>how scene changes are matched</a> and how to read the report when a cue needs review.
+
+### Extract a track from a folder
+
+First use `vsf extract --list` to confirm the stream index for each file. In a folder of MKV files with the French text stream at index 4, run this in a POSIX shell. Stop on the first failure and keep any complete files already written.
+
+<Terminal commands={cli.recipes.extract} />
+
+### Fail a build when quality checks find problems
+
+Add this command as a CI step. Keep `check.json` as an artifact if the check needs attention. The <a href={sitePath("cli/check/#exit-codes")}>check exit codes</a> explain the difference between findings and incomplete coverage. The shipped profile can require scene evidence which this command cannot supply, so a quality gate can use a shared zero-buffer profile when appropriate.
+
+<Terminal commands={cli.recipes.gate} />
+
+### Repair timing in two steps
+
+Preview, inspect the suggested changes, then set `REVIEW_ID` to the ID the first command printed. Run the second command with the same inputs and options to publish to a new file. For shot repairs, supply `--scenes cuts.json` and include shots in the requested families.
+
+<Terminal commands={cli.recipes.timing} />
+
+### Prepare a review round
+
+Compare the two Tears of Steel files from the guide sample pack. Send the package to someone who will continue the review in VSF, or the report to someone who wants to read it in a browser. This example embeds both subtitles in the report so it can also be opened in VSF.
+
+<Terminal commands={cli.recipes.review} />

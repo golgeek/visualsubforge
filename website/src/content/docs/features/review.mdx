@@ -1,0 +1,84 @@
+---
+title: Review and comparison
+description: See exactly what changed between two versions of a subtitle file, discuss each change, and pass the file back and forth until it's right.
+eyebrow: Feature · Review with your team
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import Screenshot from "../../../components/Screenshot.astro";
+import Terminal from "../../../components/Terminal.astro";
+import { sitePath } from "../../../lib/paths";
+import { reviewFlow, featureCommands } from "../../../i18n/en-features";
+
+<div class="avs feature-availability">
+  <span class="av desk">Desktop · <Action id="startReview" mode="menu" /> / <Action id="compareFiles" mode="label" /></span>
+  <span class="av cli">CLI · <code>vsf compare</code>, <code>vsf review</code></span>
+</div>
+
+<Screenshot scene="r1" variant="docs" caption="The Changes tab under the video. Each entry is one change, with its comment thread underneath." />
+
+## How a review round works
+
+<ol class="round" aria-label="A review round">
+  {reviewFlow.map((step) => (
+    <li>
+      <span class="who">{step.who}</span>
+      <strong>{step.title}</strong>
+      <span>{step.detail}</span>
+    </li>
+  ))}
+</ol>
+
+Use <Action id="startReview" mode="menu" /> when beginning from the original. The original stays frozen while you edit the working copy. To compare two files you already have, use <Action id="compareFiles" mode="menu" />. Add discussion to a change or directly to a cue, then export with <Action id="exportReviewPackage" mode="menu" /> or <Action id="exportComparisonReport" mode="menu" />.
+
+Use <Action id="openReviewPackage" mode="menu" /> to receive a review. With the same original and different working versions, **Keep Mine** merges the discussion and keeps your working version. **Use Their Version** takes their accepted subtitle changes in one Undo step when the format matches. **Cancel** keeps your current review. Several reviewers can work from the same original. Open their packages one by one to combine their discussions, or use `vsf review merge`.
+
+## What VSF detects
+
+| Change | Example | Shown as |
+| --- | --- | --- |
+| Text | A typo fixed or a line reworded | Removed words struck through, added words underlined |
+| Timing | A cue starts 120 ms earlier | A signed delta in seconds |
+| Text and timing | A line shortened and moved | Both kinds of difference |
+| Added or removed | A sound cue added or a filler removed | The cue on its own row |
+| Split or merged | One cue becomes two or three, or the reverse | One row for the group |
+| Style | A different ASS dialogue style or actor | A style change indicator |
+| Shifted block | Three or more consecutive timing-only changes share an offset | One collapsible block with the offset |
+
+VSF first anchors identical text at matching times, then looks for unique matching lines that establish a shift. Between anchors, it pairs cues using text, order and timing. You can adjust timing tolerance and ignore tags or line breaks. Text, timing and total percentages use the original cue count. Added cues have their own count. Changes to certain ASS/SSA or WebVTT rendering properties appear separately.
+
+## Work through changes
+
+- Filter **Changes** by change kind or discussion, and use the cue list's **Original** column to see the original beside your text.
+- Use <Action id="nextChange" mode="keys" /> and <Action id="previousChange" mode="keys" /> to navigate the active filter. <Action id="nextOpenThread" mode="menu" /> finds the next open discussion.
+- Revert a change, a shifted block, or selected changes with Undo available. <Action id="showOriginalTiming" mode="menu" /> draws the original cue outlines on the waveform.
+
+## What you send
+
+<div class="feature-outputs">
+  <Callout kind="need" title="Review package (.vsfreview)">
+    Both subtitle versions, comparison options and every discussion thread travel in one file. Open it in VSF to continue the review.
+  </Callout>
+  <Callout kind="need" title="HTML report">
+    The report opens in a browser. An embedded package lets recipients reopen both subtitle versions in VSF. Choose <strong>Readable only</strong> in the desktop export to omit the embedded package.
+  </Callout>
+</div>
+
+<Screenshot scene="r2" variant="docs" caption="An exported comparison report, including a comment on the split, opened in a browser." />
+
+## From the command line
+
+<Terminal commands={featureCommands.review} />
+
+Read the <a href={sitePath("cli/compare/")}>comparison reference</a> and the <a href={sitePath("cli/review/")}>review reference</a> for options.
+
+## Limits
+
+- Subtitle files can occupy up to 16 MiB each. A package or report can occupy up to 64 MiB.
+- Cue alignment follows time order. Cues that cross earlier cues may appear as removals and additions. Rendering differences describe stored properties without checking what a player displays.
+- Reverting changes requires the original and working formats to match. If a comment loses its anchor, it appears under **Detached** with its original snapshot.
+- Send review files directly to the people who should receive them. Names are self-chosen display names. The package includes both complete subtitle files.
+
+<Callout kind="tip" title="Step by step">
+  Comparing versions and reviewing changes walks through one round as reviewer and author with the sample files.
+</Callout>

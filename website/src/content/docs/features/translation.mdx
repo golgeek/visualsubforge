@@ -1,0 +1,40 @@
+---
+title: Translation with a reference
+description: Keep the original next to the line you're writing, look up overlapping cues, and carry over timing in a separate target copy.
+eyebrow: Feature · Review with your team
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import Screenshot from "../../../components/Screenshot.astro";
+import { sitePath } from "../../../lib/paths";
+
+<div class="avs feature-availability">
+  <span class="av desk">Desktop · <Action id="translationReference" mode="menu" /></span>
+</div>
+
+<Screenshot scene="l1" variant="docs" caption="The Translation layout keeps the English reference beside the French target." />
+
+## How it works
+
+Open <Action id="translationReference" mode="menu" />. Attach an original to an existing target, or use **Start target copy…** to begin with a separate copy of the source file. The copy preserves the source format, text, times, styles and other stored records. Translate in the usual cue editor, with the target's own reading metrics, checks and preview.
+
+**Matching cues** lists all reference cues whose times overlap the accepted target cue, in time and source order. A reference cue that only touches an endpoint is outside the match. An explicit signed offset shifts where reference times are compared without editing either file. **Browse all** lets you look through the original independently, including where a target cue has no overlap.
+
+## What you save
+
+- <Action id="saveAs" mode="menu" /> saves the new target. Source and target can be UTF-8 SRT, ASS, SSA or WebVTT.
+- A VSF project remembers the reference, its expected contents and the offset. Open the project to restore the translation context. If the reference moved or changed, the app asks you to resolve that before replacing your work.
+
+## From the command line
+
+Attaching and browsing a translation reference is a desktop operation. Use <a href={sitePath("cli/check/")}>`vsf check`</a> to check the saved target against a quality profile.
+
+## Limits
+
+- Translating and selecting words is manual. The reference panel shows raw subtitle text and a plain-text reading view.
+- Reference matches use accepted cue timing. Unapplied timing in the editor is a draft. When there is no overlap, the app reports no match.
+- Reference display ignores rendered styling. Use the video preview for the target's appearance.
+
+<Callout kind="tip" title="Step by step">
+  Translating with a reference shows how to open a separate target, match the reference and save your work.
+</Callout>

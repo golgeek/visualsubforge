@@ -1,0 +1,49 @@
+---
+title: vsf resync
+description: Move subtitles from the edit they were timed against to another edit of the same programme.
+eyebrow: Command line
+command: true
+action: resync
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import CliExample from "../../../components/CliExample.astro";
+import CliHelp from "../../../components/CliHelp.astro";
+import SceneMatch from "../../../components/SceneMatch.astro";
+import { sitePath } from "../../../lib/paths";
+
+## How it works
+
+<SceneMatch />
+
+VSF detects visual scene changes, samples frames, and matches sections of content in order. It verifies visual evidence between matching cuts and estimates the time mapping within supported sections. Both cue endpoints follow that mapping. It follows measured speed changes, even when nominal frame rates differ. The first video stream is used and audio is outside the matching process.
+
+A subtitle output is published only when every cue is resolved. Missing footage, ambiguous matches, and cues that span unsupported parts of the mapping can require review. Analysis-only mode still writes the proposal report and can report unresolved cues.
+
+Times round directly to the original format's grid: 1 ms for SRT and WebVTT, 10 ms for ASS/SSA, with exact ties rounded later. Tags remain unchanged. If a cue's duration changes, karaoke, movement, transforms, fades and ambiguous timed effects can require manual review. This applies to ASS tags in SRT too.
+
+## Usage
+
+<CliHelp command="resync" part="usage" />
+
+The recipe below uses the two Sintel clips in the sample pack. The source subtitles must already fit the source cut. Choose distinct, unused names for the output and report. VSF publishes the report first, so a later write failure can leave the report available on its own.
+
+## Options
+
+<CliHelp command="resync" part="options" />
+
+## Exit codes
+
+<CliHelp command="resync" part="exitCodes" />
+
+## JSON output
+
+`--json` prints one version-1 completion object. Its status is `complete`, `analysis_only`, or `needs_review`. The `output` value is null when no subtitle is written. The separate report includes the proposal, matching evidence and each unresolved cue's reason.
+
+Here is a real run on the sample cut, with its absolute paths shortened.
+
+<CliExample command="resync" />
+
+<Callout kind="tip" title="Review in the app">
+  Open <Action id="resync" mode="menu" /> for a paged view of the proposal and unresolved reasons. A complete proposal can be accepted as one edit. See <a href={sitePath("features/resync/")}>Resync to another cut</a> for the desktop workflow.
+</Callout>

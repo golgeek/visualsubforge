@@ -1,0 +1,45 @@
+---
+import Terminal from "./Terminal.astro";
+import { cli as copy } from "../i18n/en-cli";
+import data from "../data/cli-help.json";
+
+type Props = {
+  command: keyof typeof data.entries;
+  part: "usage" | "options" | "exitCodes";
+};
+
+const { command, part } = Astro.props;
+const help = data.entries[command];
+const sections = [
+  { heading: copy.command, rows: help.commands },
+  { heading: copy.argument, rows: help.arguments },
+  { heading: copy.option, rows: help.options },
+];
+---
+{part === "usage" && <Terminal commands={help.synopsis} prompt={false} />}
+{part === "options" && (
+  <>
+    {sections.filter(({ rows }) => rows.length).map(({ heading, rows }) => (
+      <table class="cli-help-table">
+        <thead><tr><th scope="col">{heading}</th><th scope="col">{copy.meaning}</th></tr></thead>
+        <tbody>{rows.map(({ name, description }) => (
+          <tr><td><code>{name}</code></td><td>{description || copy.missingDescription}</td></tr>
+        ))}</tbody>
+      </table>
+    ))}
+    {help.notes.split("\n").slice(1).map((note) => <p>{note}</p>)}
+  </>
+)}
+{part === "exitCodes" && (help.exitCodes.length ? (
+  <table class="cli-help-table">
+    <thead><tr><th scope="col">{copy.code}</th><th scope="col">{copy.meaning}</th></tr></thead>
+    <tbody>{help.exitCodes.map(({ name, description }) => (
+      <tr><td><code>{name}</code></td><td>{description}</td></tr>
+    ))}</tbody>
+  </table>
+) : <p>{copy.exitCodesUnavailable}</p>)}
+<style>
+  table.cli-help-table { display: table; width: 100%; min-width: 0; }
+  code { overflow-wrap: anywhere; }
+  th:first-child,td:first-child { width: 40%; }
+</style>

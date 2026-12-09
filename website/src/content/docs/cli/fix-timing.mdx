@@ -1,0 +1,44 @@
+---
+title: vsf fix timing
+description: Preview gap, reading-speed and shot-change repairs, then reproduce the accepted plan to publish a new subtitle file.
+eyebrow: Command line
+command: true
+action: fixAllTiming
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import CliExample from "../../../components/CliExample.astro";
+import CliHelp from "../../../components/CliHelp.astro";
+import { sitePath } from "../../../lib/paths";
+
+## How it works
+
+First inspect the proposed timing changes and copy the preview's review ID. Then repeat the same inputs and options with that ID and a new output path. VSF recomputes the report, checks that the generated ID matches and verifies the source files again before publishing.
+
+The planner can fix gaps, speed and shot buffers. Shot repair uses mapped cut times from a JSON file with integer milliseconds. The command does no video analysis. Supply `--without-scenes` with gaps or speed when you want to skip shots. An empty `cutsMs` array explicitly says a completed list has zero cuts.
+
+```json
+{"version":1,"cutsMs":[0,1450,3008]}
+```
+
+## Usage
+
+<CliHelp command="fix timing" part="usage" />
+
+## Options
+
+<CliHelp command="fix timing" part="options" />
+
+## Exit codes
+
+<CliHelp command="fix timing" part="exitCodes" />
+
+## JSON output
+
+Schema 1 includes the review ID, effective profile and policy, coverage, before and after counts, proposed changes and manual work. Dependencies and conflicts refer to zero-based change indices. The same proposal controls publishing. Here are selected fields from the sample pack preview.
+
+<CliExample command="timing" />
+
+<Callout kind="tip" title="Inspect proposed endpoints">
+  <Action id="fixAllTiming" mode="menu" /> shows the repair plan while you look at the waveform. See <a href={sitePath("features/timing-repairs/")}>Timing repairs</a> for dependencies, trade-offs and partial improvements.
+</Callout>

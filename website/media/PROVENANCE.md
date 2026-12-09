@@ -4,8 +4,8 @@ Official terms and download listings checked on 2026-12-08.
 
 | Project | Licence and credit | Material used |
 | --- | --- | --- |
-| *Tears of Steel* (Mango Open Movie) | CC BY 3.0. (CC) Blender Foundation \| mango.blender.org. [Sharing terms](https://mango.blender.org/sharing/) and [official downloads](https://mango.blender.org/download/). | The film frame and its crop in the social card, and the video frames and English or French subtitle renditions shown in app screenshots. |
-| *Sintel* (Durian Open Movie) | CC BY 3.0. © copyright Blender Foundation \| durian.blender.org. [Sharing terms](https://durian.blender.org/sharing/) and [official downloads](https://durian.blender.org/download/). | Reference film for the resync example. |
+| *Tears of Steel* (Mango Open Movie) | CC BY 3.0. (CC) Blender Foundation \| mango.blender.org. [Sharing terms](https://mango.blender.org/sharing/) and [official downloads](https://mango.blender.org/download/). | The film frame and its crop in the social card, the video frames and English or French subtitle renditions shown in app screenshots, and the English excerpts shown in the comparison report screenshot. |
+| *Sintel* (Durian Open Movie) | CC BY 3.0. © copyright Blender Foundation \| durian.blender.org. [Sharing terms](https://durian.blender.org/sharing/) and [official downloads](https://durian.blender.org/download/). | The English subtitle excerpts in the resync proposal screenshot and both versions of the video used in its analysis. |
 
 [Blender’s film credits](https://archive.blender.org/www/features-gallery/blender-open-projects/index.html) identify both production teams.
 Both projects require the full credits scroll when redistributing the complete film. These images are excerpts. The

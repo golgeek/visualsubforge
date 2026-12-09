@@ -1,0 +1,39 @@
+---
+title: vsf check
+description: Apply a named quality profile to a subtitle file and report findings for a person or a CI step.
+eyebrow: Command line
+command: true
+action: problems
+---
+import Callout from "../../../components/Callout.astro";
+import CliExample from "../../../components/CliExample.astro";
+import CliHelp from "../../../components/CliHelp.astro";
+import { sitePath } from "../../../lib/paths";
+
+## How it works
+
+Choose a built-in profile or a version-2 quality `.vsfpreset`. Use `./` to distinguish a path from a matching built-in ID. VSF checks accepted subtitle content against those explicit rules. It describes unsupported or unavailable coverage even when the available checks find nothing.
+
+This command reads the subtitle file and profile only. A quality gate that expects full coverage should use a profile with rules the command can evaluate. Rules needing scene data can make the report incomplete, and the archived SW subset is explicitly partial.
+
+## Usage
+
+<CliHelp command="check" part="usage" />
+
+## Options
+
+<CliHelp command="check" part="options" />
+
+## Exit codes
+
+<CliHelp command="check" part="exitCodes" />
+
+## JSON output
+
+The versioned result includes the complete findings, the affected-cue count, the effective profile and its hash, per-cue metrics and coverage. This excerpt comes from a run on the Tears of Steel quality sample.
+
+<CliExample command="check" />
+
+<Callout kind="tip" title="Find the cue in the app">
+  The Issues tab links findings to the waveform and cue list. See <a href={sitePath("features/quality/")}>Quality checks and profiles</a> for choosing and sharing rules.
+</Callout>

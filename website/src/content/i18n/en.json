@@ -1,5 +1,6 @@
 {
   "search.label": "Search docs",
   "menuButton.open": "Docs menu",
-  "menuButton.close": "Close docs menu"
+  "menuButton.close": "Close docs menu",
+  "page.editLink": "Edit this page on GitHub"
 }

@@ -1,0 +1,55 @@
+---
+title: Timing repairs
+description: Review gap, overlap, reading-speed and shot-change repairs together, choose the changes to make, and apply them in one Undo step.
+eyebrow: Feature · Check
+---
+import Action from "../../../components/Action.astro";
+import Callout from "../../../components/Callout.astro";
+import Screenshot from "../../../components/Screenshot.astro";
+import Terminal from "../../../components/Terminal.astro";
+import { sitePath } from "../../../lib/paths";
+import { featureCommands } from "../../../i18n/en-features";
+
+<div class="avs feature-availability">
+  <span class="av desk">Desktop · <Action id="fixAllTiming" mode="menu" /></span>
+  <span class="av cli">CLI · <code>vsf fix timing</code></span>
+</div>
+
+<Screenshot scene="q2" variant="docs" caption="The review shows proposed changes and projects the selected timings on the waveform and cue list before Apply." />
+
+## How it works
+
+Open <Action id="fixAllTiming" mode="menu" /> or choose **Review timing fixes…** in Issues. The single-family entries <Action id="fixGaps" mode="menu" />, <Action id="fixReadingSpeed" mode="menu" /> and <Action id="snapShots" mode="menu" /> open the same review with one family selected. From a finding, **Review cue timing…** starts with the current cue and family. You can scope the review to the whole file, a row selection or the filtered findings.
+
+## How it chooses endpoints
+
+VSF protects cue order, positive durations, the subtitle format's time step and existing duration limits. It avoids new overlaps and considers neighbors outside the selected scope. The start tolerance defaults to zero and allows up to 1000 ms, with a specific inward correction for shot windows. Shot repair prefers inward changes by default. Choose **Nearest allowed edge** to consider both directions.
+
+| Policy | Order after duration |
+| --- | --- |
+| Keep reading speed | Reading speed, gaps and overlaps, then shot changes |
+| Keep spacing | Gaps and overlaps, shot changes, then reading speed |
+
+A speed trade-off is offered only when speed and the corresponding spacing family are enabled. Each trade-off shows the original measurement, the proposed one and the limit. **Untick trade-offs** removes those repairs from the selection.
+
+## Review linked and partial repairs
+
+One repair can affect two neighbors or resolve several findings. Selecting a repair also selects its prerequisites. Clearing a prerequisite clears the related selections that need it. A partial improvement starts unchecked and can replace another repair using the same endpoint. **Restore default selection** retrieves the initial proposal.
+
+Click a row to see the proposed timings, including dashed outlines on the waveform. Apply commits the selected repairs together. The Issues tab then checks the accepted timings again. Save the subtitles separately.
+
+## From the command line
+
+<Terminal commands={featureCommands.timing} />
+
+The <a href={sitePath("cli/fix-timing/")}>timing repair reference</a> covers the review ID and the scene file.
+
+## Limits
+
+- Ambiguous overlap groups, timed markup and event effects can require manual timing. The planner can suggest how much to shorten the text. It only edits timing.
+- With incomplete scene analysis, provisional repairs start unchecked. New scene evidence can require a refreshed review. With neither video nor manual scene evidence, the Shot changes family is unavailable in the desktop.
+- The headless command can read mapped cut times or skip shots. It needs the same inputs and policy to reproduce the review ID before writing a new file.
+
+<Callout kind="tip" title="Step by step">
+  Quality checks, profiles and repairs walks through selecting, reviewing and applying a proposal.
+</Callout>
