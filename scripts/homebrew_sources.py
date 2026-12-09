@@ -10,6 +10,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import ssl
 import subprocess
 import tempfile
 import time
@@ -61,6 +62,9 @@ def fetch(url, path, checksum=None):
                         http.client.IncompleteRead) as error:
                     reason = error.reason if isinstance(error, urllib.error.URLError) else error
                     transient = isinstance(reason, (ConnectionError, TimeoutError, http.client.IncompleteRead))
+                    # Restart at the GNU redirector so it can choose another mirror.
+                    if isinstance(reason, ssl.SSLCertVerificationError):
+                        transient = urllib.parse.urlsplit(url).hostname == 'ftpmirror.gnu.org'
                     if isinstance(error, urllib.error.HTTPError):
                         transient = error.code in (429, 500, 502, 503, 504)
                         error.close()
@@ -69,7 +73,7 @@ def fetch(url, path, checksum=None):
                     stream.seek(0)
                     stream.truncate()
                     print(f'Retrying Homebrew source download: {url} ({error})', flush=True)
-                    time.sleep(attempt + 1)
+                    time.sleep(30 * 2**attempt)
     except Exception:
         path.unlink()
         raise

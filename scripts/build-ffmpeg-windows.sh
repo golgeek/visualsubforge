@@ -12,7 +12,7 @@ recipe_root=$(cd "$(dirname "$0")/.." && pwd)
 test ! -e "$output"
 mkdir -p "$output/source" "$output/build" "$output/sdk"
 archive="$output/ffmpeg-8.1.2.tar.xz"
-curl --fail --location --retry 3 https://ffmpeg.org/releases/ffmpeg-8.1.2.tar.xz -o "$archive"
+curl --fail --location --retry 20 --retry-delay 30 --retry-max-time 600 --retry-connrefused https://ffmpeg.org/releases/ffmpeg-8.1.2.tar.xz -o "$archive"
 printf '%s  %s\n' 464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c "$archive" | sha256sum -c -
 tar -xf "$archive" --strip-components=1 -C "$output/source"
 # Windows resolves VERSION as <version> on its case-insensitive filesystem.
