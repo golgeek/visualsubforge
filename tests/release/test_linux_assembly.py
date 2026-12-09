@@ -167,6 +167,38 @@ class LinuxAssembly(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("bin/vsf", result.stderr)
 
+    def test_reinstall_verifies_launcher_without_diffutils(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home, package = self.portable_fixture(root)
+            commands = root / "commands"
+            commands.mkdir()
+            for name in ("awk", "cat", "chmod", "cp", "cut", "dirname", "find", "ln", "mkdir", "mktemp",
+                         "mv", "printf", "readlink", "rm", "rmdir", "sha256sum", "wc"):
+                executable = shutil.which(name)
+                self.assertIsNotNone(executable, f"Missing test prerequisite: {name}")
+                (commands / name).symlink_to(executable)
+            env = {**os.environ, "HOME": str(home), "PATH": str(commands)}
+            install = package / "install.sh"
+            uninstall = package / "uninstall.sh"
+            subprocess.run([install], env=env, check=True)
+            subprocess.run([install], env=env, check=True)
+
+            launcher = home / ".local/opt/visualsubforge/.install-desktop"
+            original = launcher.read_bytes()
+            changed = original + b"\n"
+            launcher.write_bytes(changed)
+            for script, message in ((install, "Refusing to overwrite"), (uninstall, "modified installation")):
+                with self.subTest(script=script.name):
+                    result = subprocess.run([script], env=env, capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stderr)
+                    self.assertEqual(launcher.read_bytes(), changed)
+
+            launcher.write_bytes(original)
+            subprocess.run([uninstall], env=env, check=True)
+            self.assertFalse(launcher.exists())
+
     def test_private_library_survives_sdk_removal_and_inputs_stay_unchanged(self):
         with tempfile.TemporaryDirectory(prefix="vsf ELF assembly ") as directory:
             root = Path(directory)

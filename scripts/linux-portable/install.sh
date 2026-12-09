@@ -1,5 +1,5 @@
 #!/bin/sh
-# All supported distributions provide GNU coreutils.
+# Requires coreutils, GNU findutils and awk.
 set -eu
 src=$(dirname "$(readlink -f "$0")")
 mode=install
@@ -67,7 +67,13 @@ verify_tree() (
     # exact contents before excluding it from the package manifest count.
     if [ -e .install-desktop ]; then
         [ -f .install-dirs ] && [ "$prefix" != /usr/local ] &&
-            [ -f .install-desktop ] && user_desktop . | cmp -s - .install-desktop || exit 1
+            [ -f .install-desktop ] || exit 1
+        generated=$(mktemp) || exit 1
+        trap 'rm -f -- "$generated"' EXIT
+        user_desktop . > "$generated" || exit 1
+        sha256sum < "$generated" |
+            awk '{ print $1 "  .install-desktop" }' |
+            sha256sum --strict --quiet -c - || exit 1
     fi
     # Reject an external, repeated or ambiguous path before consuming the list.
     awk 'length($0) < 67 || substr($0, 65, 2) != "  " { exit 1 }
