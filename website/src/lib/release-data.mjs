@@ -23,7 +23,8 @@ export function parseChecksums(content) {
   const hashes = new Map();
   for (const line of content.trim().split(/\r?\n/)) {
     const entry = /^([a-f0-9]{64}) [ *]([A-Za-z0-9_.+-]+)$/i.exec(line);
-    if (!entry || hashes.has(entry[2])) throw new Error('Invalid or duplicate entry in SHA256SUMS.');
+    if (!entry || hashes.has(entry[2]))
+      throw new Error('Invalid or duplicate entry in SHA256SUMS.');
     hashes.set(entry[2], entry[1].toLowerCase());
   }
   return hashes;
@@ -37,12 +38,19 @@ function readAsset(release, name, hashes) {
   const raw = release.assets.find((asset) => asset.name === name);
   if (!raw) throw new Error(`Release ${release.tag_name} is missing ${name}.`);
   const url = releaseUrl(release.tag_name, name);
-  if (raw.browser_download_url !== url || !Number.isSafeInteger(raw.size) || raw.size < 1) {
+  if (
+    raw.browser_download_url !== url ||
+    !Number.isSafeInteger(raw.size) ||
+    raw.size < 1
+  ) {
     throw new Error(`Release metadata is invalid for ${name}.`);
   }
   const listed = hashes?.get(name);
-  const uploaded = /^sha256:([a-f0-9]{64})$/i.exec(raw.digest ?? '')?.[1]?.toLowerCase();
-  if (listed && uploaded && listed !== uploaded) throw new Error(`Digest mismatch for ${name}.`);
+  const uploaded = /^sha256:([a-f0-9]{64})$/i
+    .exec(raw.digest ?? '')?.[1]
+    ?.toLowerCase();
+  if (listed && uploaded && listed !== uploaded)
+    throw new Error(`Digest mismatch for ${name}.`);
   const hash = listed ?? uploaded;
   if (hashes && !hash) throw new Error(`No SHA-256 is available for ${name}.`);
   return { name, url, size: raw.size, hash, id: raw.id };
@@ -50,18 +58,27 @@ function readAsset(release, name, hashes) {
 
 function windowsSigning(release) {
   // Future packaging can declare the signing status in the release body.
-  const marker = /^Windows signing: (SignPath|Unsigned)\s*$/im.exec(release.body ?? '');
-  if (marker) return marker[1].toLowerCase() === 'signpath' ? 'signed' : 'unsigned';
+  const marker = /^Windows signing: (SignPath|Unsigned)\s*$/im.exec(
+    release.body ?? '',
+  );
+  if (marker)
+    return marker[1].toLowerCase() === 'signpath' ? 'signed' : 'unsigned';
   if (release.tag_name === 'v0.1.0') return 'unsigned';
   return 'unknown';
 }
 
 function testedLinux(release) {
-  const declared = /^Tested Linux: ([a-z0-9, -]+)\s*$/im.exec(release.body ?? '');
+  const declared = /^Tested Linux: ([a-z0-9, -]+)\s*$/im.exec(
+    release.body ?? '',
+  );
   const allowed = ['ubuntu', 'debian', 'fedora', 'arch'];
   if (declared) {
-    const tests = declared[1].toLowerCase().split(',').map((name) => name.trim());
-    if (tests.some((name) => !allowed.includes(name))) throw new Error('Invalid Tested Linux release metadata.');
+    const tests = declared[1]
+      .toLowerCase()
+      .split(',')
+      .map((name) => name.trim());
+    if (tests.some((name) => !allowed.includes(name)))
+      throw new Error('Invalid Tested Linux release metadata.');
     return tests;
   }
   // The v0.1.0 release notes publish the package compatibility matrix.
@@ -73,22 +90,39 @@ function materialize(release, checksums, isFixture) {
   const version = tagPattern.exec(tag)?.[1];
   if (!version) throw new Error(`Unrecognized release version: ${tag}.`);
   const hashes = parseChecksums(checksums);
-  const signedMac = release.assets.some(({ name }) => name === packageNames(version).macArm);
-  const assets = Object.fromEntries(Object.entries(packageNames(version, signedMac)).map(
-    ([key, name]) => [key, readAsset(release, name, hashes)],
-  ));
+  const signedMac = release.assets.some(
+    ({ name }) => name === packageNames(version).macArm,
+  );
+  const assets = Object.fromEntries(
+    Object.entries(packageNames(version, signedMac)).map(([key, name]) => [
+      key,
+      readAsset(release, name, hashes),
+    ]),
+  );
   const sample = release.assets.some(({ name }) => name === sampleName)
     ? readAsset(release, sampleName, hashes)
     : undefined;
   const date = new Date(release.published_at);
-  if (!Number.isFinite(date.getTime())) throw new Error(`Missing publication date for ${tag}.`);
+  if (!Number.isFinite(date.getTime()))
+    throw new Error(`Missing publication date for ${tag}.`);
 
   return {
-    version, date: date.toISOString().slice(0, 10), prerelease: release.prerelease,
-    signedMac, windowsSigning: windowsSigning(release), testedLinux: testedLinux(release),
-    assets, sample, checksums, isFixture, checksumAsset: readAsset(release, 'SHA256SUMS'),
+    version,
+    date: date.toISOString().slice(0, 10),
+    prerelease: release.prerelease,
+    signedMac,
+    windowsSigning: windowsSigning(release),
+    testedLinux: testedLinux(release),
+    assets,
+    sample,
+    checksums,
+    isFixture,
+    checksumAsset: readAsset(release, 'SHA256SUMS'),
     notes: `${repository}/releases/tag/${encodeURIComponent(tag)}`,
-    sources: release.assets.filter(({ name }) => /_(?:native|application)-sources\.tar\.gz(?:\.part\d+)?$/.test(name))
+    sources: release.assets
+      .filter(({ name }) =>
+        /_(?:native|application)-sources\.tar\.gz(?:\.part\d+)?$/.test(name),
+      )
       .map(({ name }) => readAsset(release, name, hashes)),
     sourceZip: `${repository}/archive/refs/tags/${encodeURIComponent(tag)}.zip`,
     sourceTar: `${repository}/archive/refs/tags/${encodeURIComponent(tag)}.tar.gz`,
@@ -97,22 +131,34 @@ function materialize(release, checksums, isFixture) {
 
 function makeFixture() {
   const tag = 'v0.0.0-preview';
-  const packages = [...Object.values(packageNames('0.0.0-preview')), sampleName];
-  const checksums = packages.map((name, index) => `${(index + 1).toString(16).repeat(64)}  ${name}\n`).join('');
-  return materialize({
-    tag_name: tag,
-    published_at: '2000-01-01T00:00:00Z',
-    prerelease: true,
-    body: 'Windows signing: Unsigned\nTested Linux: ubuntu, debian, fedora, arch',
-    assets: [...packages, 'SHA256SUMS'].map((name, index) => ({
-      name, browser_download_url: releaseUrl(tag, name), size: (index + 1) * 2_000_000,
-    })),
-  }, checksums, true);
+  const packages = [
+    ...Object.values(packageNames('0.0.0-preview')),
+    sampleName,
+  ];
+  const checksums = packages
+    .map((name, index) => `${(index + 1).toString(16).repeat(64)}  ${name}\n`)
+    .join('');
+  return materialize(
+    {
+      tag_name: tag,
+      published_at: '2000-01-01T00:00:00Z',
+      prerelease: true,
+      body: 'Windows signing: Unsigned\nTested Linux: ubuntu, debian, fedora, arch',
+      assets: [...packages, 'SHA256SUMS'].map((name, index) => ({
+        name,
+        browser_download_url: releaseUrl(tag, name),
+        size: (index + 1) * 2_000_000,
+      })),
+    },
+    checksums,
+    true,
+  );
 }
 
 export async function loadRelease({ mode, target, token, fetcher = fetch }) {
   if (mode === 'fixture') {
-    if (target !== 'fixture' && target !== 'dev') throw new Error('A production build cannot use fixture release data.');
+    if (target !== 'fixture' && target !== 'dev')
+      throw new Error('A production build cannot use fixture release data.');
     return makeFixture();
   }
 
@@ -131,7 +177,8 @@ export async function loadRelease({ mode, target, token, fetcher = fetch }) {
     } catch (error) {
       throw new Error('GitHub release API is unreachable.', { cause: error });
     }
-    if (!response.ok) throw new Error(`GitHub release API returned HTTP ${response.status}.`);
+    if (!response.ok)
+      throw new Error(`GitHub release API returned HTTP ${response.status}.`);
     return response;
   }
 
@@ -139,21 +186,33 @@ export async function loadRelease({ mode, target, token, fetcher = fetch }) {
   for (let page = 1; ; page++) {
     const response = await request(`${api}/releases?per_page=100&page=${page}`);
     const entries = await response.json();
-    if (!Array.isArray(entries)) throw new Error('Unexpected GitHub release list.');
+    if (!Array.isArray(entries))
+      throw new Error('Unexpected GitHub release list.');
     for (const entry of entries) {
       if (entry.draft || !entry.published_at) continue;
-      if (!release || Date.parse(entry.published_at) > Date.parse(release.published_at)) release = entry;
+      if (
+        !release ||
+        Date.parse(entry.published_at) > Date.parse(release.published_at)
+      )
+        release = entry;
     }
     if (!response.headers.get('link')?.includes('rel="next"')) break;
   }
   if (!release) throw new Error('No published GitHub release exists.');
 
   const manifest = readAsset(release, 'SHA256SUMS');
-  if (!Number.isSafeInteger(manifest.id) || manifest.id < 1 || manifest.size > 1_048_576) {
+  if (
+    !Number.isSafeInteger(manifest.id) ||
+    manifest.id < 1 ||
+    manifest.size > 1_048_576
+  ) {
     throw new Error('Invalid SHA256SUMS release asset.');
   }
   const response = token
-    ? await request(`${api}/releases/assets/${manifest.id}`, 'application/octet-stream')
+    ? await request(
+        `${api}/releases/assets/${manifest.id}`,
+        'application/octet-stream',
+      )
     : await request(manifest.url, 'application/octet-stream');
   return materialize(release, await response.text(), false);
 }

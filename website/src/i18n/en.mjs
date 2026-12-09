@@ -6,7 +6,8 @@ export const site = {
   missingTitle: 'Page not found',
   missingBody: 'The page may have moved.',
   returnHome: 'Return home',
-  description: 'A free desktop subtitle editor for fansub teams and subtitlers. The successor to VisualSubSync.',
+  description:
+    'A free desktop subtitle editor for fansub teams and subtitlers. The successor to VisualSubSync.',
   skip: 'Skip to content',
   download: 'Download',
   source: 'Source code',
@@ -29,7 +30,8 @@ export const site = {
   product: 'Product',
   learn: 'Learn',
   project: 'Project',
-  credit: 'Film frames from Tears of Steel · (CC) Blender Foundation | mango.blender.org · CC BY 3.0.',
+  credit:
+    'Film frames from Tears of Steel · (CC) Blender Foundation | mango.blender.org · CC BY 3.0.',
   freeSoftware: 'VisualSubForge is free software under GPL-3.0-or-later.',
   mediaProvenance: 'Media provenance',
   copy: 'Copy',
@@ -37,12 +39,15 @@ export const site = {
   theme: 'Theme',
   themes: { auto: 'System', light: 'Light', dark: 'Dark' },
   alertFixture: 'Preview data · Downloads are disabled.',
-  sampleUnavailable: 'The sample pack is available from the release when it is attached.',
+  sampleUnavailable:
+    'The sample pack is available from the release when it is attached.',
   checkedWith: 'Checked with',
 };
 
 export const releaseLabels = {
-  mac: 'macOS', windows: 'Windows', linux: 'Linux',
+  mac: 'macOS',
+  windows: 'Windows',
+  linux: 'Linux',
   pre: 'Pre-release',
   signedMac: 'Signed and notarized',
   signedWindows: 'Signed (SignPath)',

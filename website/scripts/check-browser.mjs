@@ -34,7 +34,9 @@ const themes = ['light', 'dark'];
 const errors = [];
 const imageRows = [];
 const accessibilityRows = [];
-const htmlFiles = (await readdir(dist, { recursive: true })).filter((file) => file.endsWith('.html')).sort();
+const htmlFiles = (await readdir(dist, { recursive: true }))
+  .filter((file) => file.endsWith('.html'))
+  .sort();
 
 function routeFor(file) {
   return address.pathname + file.replace(/(^|\/)index\.html$/, '$1');
@@ -43,8 +45,13 @@ function routeFor(file) {
 function diskPath(requestUrl) {
   const url = new URL(requestUrl, 'http://localhost');
   if (!url.pathname.startsWith(address.pathname)) return undefined;
-  const relative = decodeURIComponent(url.pathname.slice(address.pathname.length));
-  const file = new URL(relative.endsWith('/') || !relative ? relative + 'index.html' : relative, dist);
+  const relative = decodeURIComponent(
+    url.pathname.slice(address.pathname.length),
+  );
+  const file = new URL(
+    relative.endsWith('/') || !relative ? relative + 'index.html' : relative,
+    dist,
+  );
   return file.href.startsWith(dist.href) ? file : undefined;
 }
 
@@ -55,7 +62,8 @@ const server = createServer(async (request, response) => {
     const { size } = await stat(file);
     response.writeHead(200, {
       'Content-Length': size,
-      'Content-Type': types[extname(file.pathname)] ?? 'application/octet-stream',
+      'Content-Type':
+        types[extname(file.pathname)] ?? 'application/octet-stream',
       'Cache-Control': 'no-store',
     });
     createReadStream(file).pipe(response);
@@ -73,14 +81,18 @@ function inspectRequests(page, context) {
   page.on('request', (request) => {
     const url = new URL(request.url());
     if (url.origin !== origin) outside.add(url.href);
-    else if (request.resourceType() === 'image' || images.test(url.pathname)) requested.add(url.pathname);
+    else if (request.resourceType() === 'image' || images.test(url.pathname))
+      requested.add(url.pathname);
   });
   page.on('response', (response) => {
-    if (response.status() >= 400) failed.add(`${response.status()} ${response.url()}`);
+    if (response.status() >= 400)
+      failed.add(`${response.status()} ${response.url()}`);
   });
-  const routeCheck = context.route('**/*', (route) => (
-    new URL(route.request().url()).origin === origin ? route.continue() : route.abort()
-  ));
+  const routeCheck = context.route('**/*', (route) =>
+    new URL(route.request().url()).origin === origin
+      ? route.continue()
+      : route.abort(),
+  );
   return { requested, failed, outside, routeCheck };
 }
 
@@ -100,62 +112,122 @@ async function scrollImages(page) {
 }
 
 async function sumImages(paths) {
-  const files = await Promise.all([...paths].map(async (pathname) => {
-    const { size } = await stat(diskPath(pathname));
-    return { pathname, size };
-  }));
+  const files = await Promise.all(
+    [...paths].map(async (pathname) => {
+      const { size } = await stat(diskPath(pathname));
+      return { pathname, size };
+    }),
+  );
   return { files, bytes: files.reduce((sum, asset) => sum + asset.size, 0) };
 }
 
-async function validatePage(browser, engine, file, viewport, colorScheme, override) {
+async function validatePage(
+  browser,
+  engine,
+  file,
+  viewport,
+  colorScheme,
+  override,
+) {
   const theme = override ?? colorScheme;
   const path = routeFor(file);
   const label = `${engine} ${path} ${viewport.width}px ${theme}${override ? ' (saved override)' : ''}`;
-  const context = await browser.newContext({ viewport, colorScheme, deviceScaleFactor: 2 });
+  const context = await browser.newContext({
+    viewport,
+    colorScheme,
+    deviceScaleFactor: 2,
+  });
   try {
     await context.addInitScript((saved) => {
       if (saved) localStorage.setItem('starlight-theme', saved);
       window.websitePolicyViolations = [];
       document.addEventListener('securitypolicyviolation', (event) => {
-        window.websitePolicyViolations.push(`${event.violatedDirective}: ${event.blockedURI}`);
+        window.websitePolicyViolations.push(
+          `${event.violatedDirective}: ${event.blockedURI}`,
+        );
       });
     }, override);
     const page = await context.newPage();
-    const { requested, failed, outside, routeCheck } = inspectRequests(page, context);
+    const { requested, failed, outside, routeCheck } = inspectRequests(
+      page,
+      context,
+    );
     await routeCheck;
-    const navigation = await page.goto(origin + path, { waitUntil: 'networkidle' });
+    const navigation = await page.goto(origin + path, {
+      waitUntil: 'networkidle',
+    });
     assert.equal(navigation?.status(), 200);
-    await page.waitForFunction((target) => document.documentElement.dataset.theme === target, theme);
+    await page.waitForFunction(
+      (target) => document.documentElement.dataset.theme === target,
+      theme,
+    );
     const firstView = new Set(requested);
     await scrollImages(page);
     const opposite = theme === 'dark' ? 'light' : 'dark';
-    const hiddenSources = await page.locator(`img.only-${opposite}`).evaluateAll((elements) => (
-      elements.flatMap((image) => [
-        image.getAttribute('src'),
-        ...image.srcset.split(',').map((candidate) => candidate.trim().split(/\s+/)[0]),
-      ]).filter(Boolean).map((src) => new URL(src, document.baseURI).pathname)
-    ));
-    const hiddenLoads = [...requested].filter((pathname) => hiddenSources.includes(pathname));
+    const hiddenSources = await page
+      .locator(`img.only-${opposite}`)
+      .evaluateAll((elements) =>
+        elements
+          .flatMap((image) => [
+            image.getAttribute('src'),
+            ...image.srcset
+              .split(',')
+              .map((candidate) => candidate.trim().split(/\s+/)[0]),
+          ])
+          .filter(Boolean)
+          .map((src) => new URL(src, document.baseURI).pathname),
+      );
+    const hiddenLoads = [...requested].filter((pathname) =>
+      hiddenSources.includes(pathname),
+    );
     const { files, bytes } = await sumImages(requested);
     const firstBytes = (await sumImages(firstView)).bytes;
-    imageRows.push({ engine, route: path, width: viewport.width, height: viewport.height, theme, override: Boolean(override),
-      firstBytes, bytes, hiddenLoads, files });
-    if (viewport.width === 1440 && bytes > imageLimit) errors.push(`${label}: ${bytes} image bytes (limit ${imageLimit})`);
-    if (hiddenLoads.length) errors.push(`${label}: hidden theme loaded ${hiddenLoads.join(', ')}`);
+    imageRows.push({
+      engine,
+      route: path,
+      width: viewport.width,
+      height: viewport.height,
+      theme,
+      override: Boolean(override),
+      firstBytes,
+      bytes,
+      hiddenLoads,
+      files,
+    });
+    if (viewport.width === 1440 && bytes > imageLimit)
+      errors.push(`${label}: ${bytes} image bytes (limit ${imageLimit})`);
+    if (hiddenLoads.length)
+      errors.push(`${label}: hidden theme loaded ${hiddenLoads.join(', ')}`);
 
     if (engine === 'Chromium' && !override) {
-      const routeName = file.replace(/(^|\/)index\.html$/, '').replace(/\.html$/, '').replace(/\/$/, '').replaceAll('/', '-') || 'home';
+      const routeName =
+        file
+          .replace(/(^|\/)index\.html$/, '')
+          .replace(/\.html$/, '')
+          .replace(/\/$/, '')
+          .replaceAll('/', '-') || 'home';
       await page.screenshot({
         fullPage: true,
-        path: new URL(`screenshots/${routeName}-${viewport.width}-${theme}.png`, evidence).pathname,
+        path: new URL(
+          `screenshots/${routeName}-${viewport.width}-${theme}.png`,
+          evidence,
+        ).pathname,
       });
-      if (viewport.width === 1440) await checkAccessibility(page, label, path, theme);
+      if (viewport.width === 1440)
+        await checkAccessibility(page, label, path, theme);
     }
-    if (outside.size) errors.push(`${label}: third-party requests ${[...outside].join(', ')}`);
-    if (failed.size) errors.push(`${label}: failed requests ${[...failed].join(', ')}`);
-    const violations = await page.evaluate(() => [...new Set(window.websitePolicyViolations)]);
-    if (violations.length) errors.push(`${label}: CSP violations ${violations.join(', ')}`);
-    console.log(`${label}: ${bytes} B / ${firstBytes} B initially / ${hiddenLoads.length} other-theme loads`);
+    if (outside.size)
+      errors.push(`${label}: third-party requests ${[...outside].join(', ')}`);
+    if (failed.size)
+      errors.push(`${label}: failed requests ${[...failed].join(', ')}`);
+    const violations = await page.evaluate(() => [
+      ...new Set(window.websitePolicyViolations),
+    ]);
+    if (violations.length)
+      errors.push(`${label}: CSP violations ${violations.join(', ')}`);
+    console.log(
+      `${label}: ${bytes} B / ${firstBytes} B initially / ${hiddenLoads.length} other-theme loads`,
+    );
   } catch (error) {
     errors.push(`${label}: ${error.message}`);
   } finally {
@@ -169,10 +241,20 @@ async function checkAccessibility(page, label, route, theme) {
     .analyze();
   const applicable = passes.length + violations.length;
   const score = applicable ? Math.round((100 * passes.length) / applicable) : 0;
-  accessibilityRows.push({ route, theme, score, passes: passes.length, violations });
-  console.log(`${label}: axe ${score}% (${passes.length} passing, ${violations.length} violated rules)`);
+  accessibilityRows.push({
+    route,
+    theme,
+    score,
+    passes: passes.length,
+    violations,
+  });
+  console.log(
+    `${label}: axe ${score}% (${passes.length} passing, ${violations.length} violated rules)`,
+  );
   for (const violation of violations) {
-    errors.push(`${label}: axe ${violation.id} (${violation.nodes.map((node) => node.target.join(' ')).join(', ')})`);
+    errors.push(
+      `${label}: axe ${violation.id} (${violation.nodes.map((node) => node.target.join(' ')).join(', ')})`,
+    );
   }
 }
 
@@ -181,28 +263,49 @@ async function checkInteractive(browser) {
   try {
     await context.addInitScript(() => {
       Object.defineProperty(navigator, 'platform', { value: 'Win32' });
-      Object.defineProperty(navigator, 'userAgentData', { value: { platform: 'Windows' } });
+      Object.defineProperty(navigator, 'userAgentData', {
+        value: { platform: 'Windows' },
+      });
     });
     const page = await context.newPage();
-    await page.goto(origin + address.pathname + 'download/', { waitUntil: 'networkidle' });
+    await page.goto(origin + address.pathname + 'download/', {
+      waitUntil: 'networkidle',
+    });
     await page.waitForSelector('.os-primary[data-platform="windows"]');
     const selected = page.getByRole('tab', { selected: true });
     await selected.waitFor();
     assert.equal(await selected.getAttribute('data-tab'), 'windows');
     await selected.focus();
-    for (const [key, platform] of [['ArrowRight', 'linux'], ['End', 'linux'], ['Home', 'mac'], ['ArrowLeft', 'linux']]) {
+    for (const [key, platform] of [
+      ['ArrowRight', 'linux'],
+      ['End', 'linux'],
+      ['Home', 'mac'],
+      ['ArrowLeft', 'linux'],
+    ]) {
       await page.keyboard.press(key);
       assert.equal(await selected.getAttribute('data-tab'), platform);
-      assert.equal(await page.getByRole('tabpanel').getAttribute('id'), `install-${platform}`);
-      assert.equal(await selected.evaluate((tab) => document.activeElement === tab), true);
+      assert.equal(
+        await page.getByRole('tabpanel').getAttribute('id'),
+        `install-${platform}`,
+      );
+      assert.equal(
+        await selected.evaluate((tab) => document.activeElement === tab),
+        true,
+      );
     }
     await page.goto(origin + address.pathname, { waitUntil: 'networkidle' });
     const toggle = page.locator('[data-theme-toggle]').first();
     await toggle.click();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    await page.waitForFunction(
+      () => document.documentElement.dataset.theme === 'light',
+    );
     await page.reload({ waitUntil: 'networkidle' });
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
-    console.log('Interactions: OS card, keyboard tabs, persisted theme override passed.');
+    await page.waitForFunction(
+      () => document.documentElement.dataset.theme === 'light',
+    );
+    console.log(
+      'Interactions: OS card, keyboard tabs, persisted theme override passed.',
+    );
   } catch (error) {
     errors.push(`Interactions: ${error.message}`);
   } finally {
@@ -212,38 +315,72 @@ async function checkInteractive(browser) {
 
 await mkdir(new URL('screenshots/', evidence), { recursive: true });
 try {
-  for (const [type, engine, viewports] of [[chromium, 'Chromium', matrix], [webkit, 'WebKit', matrix.slice(0, 1)]]) {
+  for (const [type, engine, viewports] of [
+    [chromium, 'Chromium', matrix],
+    [webkit, 'WebKit', matrix.slice(0, 1)],
+  ]) {
     const browser = await type.launch();
     try {
       for (const file of htmlFiles) {
         for (const viewport of viewports) {
-          for (const theme of themes) await validatePage(browser, engine, file, viewport, theme);
+          for (const theme of themes)
+            await validatePage(browser, engine, file, viewport, theme);
         }
       }
-      if (htmlFiles.includes('index.html')) await validatePage(browser, engine, 'index.html', matrix[0], 'light', 'dark');
-      if (engine === 'Chromium' && htmlFiles.includes('download/index.html')) await checkInteractive(browser);
+      if (htmlFiles.includes('index.html'))
+        await validatePage(
+          browser,
+          engine,
+          'index.html',
+          matrix[0],
+          'light',
+          'dark',
+        );
+      if (engine === 'Chromium' && htmlFiles.includes('download/index.html'))
+        await checkInteractive(browser);
     } finally {
       await browser.close();
     }
   }
 } finally {
   server.close();
-  await writeFile(new URL('image-loads.json', evidence), JSON.stringify(imageRows, null, 2) + '\n');
-  await writeFile(new URL('accessibility.json', evidence), JSON.stringify(accessibilityRows, null, 2) + '\n');
+  await writeFile(
+    new URL('image-loads.json', evidence),
+    JSON.stringify(imageRows, null, 2) + '\n',
+  );
+  await writeFile(
+    new URL('accessibility.json', evidence),
+    JSON.stringify(accessibilityRows, null, 2) + '\n',
+  );
   const report = [
-    '# Website validation', '',
+    '# Website validation',
+    '',
     'Image bytes are unique resources requested by a fresh browser context at 2× device scale.',
-    'Axe scores count the proportion of applicable WCAG A/AA rules that passed.', '',
-    '## Image delivery', '',
+    'Axe scores count the proportion of applicable WCAG A/AA rules that passed.',
+    '',
+    '## Image delivery',
+    '',
     '| Browser | Page | Viewport | Theme | Initial bytes | After scrolling | Other-theme loads |',
     '| --- | --- | --- | --- | --- | --- | --- |',
-    ...imageRows.map((row) => `| ${row.engine} | ${row.route} | ${row.width}×${row.height} | ${row.theme}${row.override ? ' (override)' : ''} | ${row.firstBytes} | ${row.bytes} | ${row.hiddenLoads.length} |`),
-    '', '## Accessibility', '',
+    ...imageRows.map(
+      (row) =>
+        `| ${row.engine} | ${row.route} | ${row.width}×${row.height} | ${row.theme}${row.override ? ' (override)' : ''} | ${row.firstBytes} | ${row.bytes} | ${row.hiddenLoads.length} |`,
+    ),
+    '',
+    '## Accessibility',
+    '',
     '| Page | Theme | Axe score | Passed rules | Violated rules |',
     '| --- | --- | --- | --- | --- |',
-    ...accessibilityRows.map((row) => `| ${row.route} | ${row.theme} | ${row.score}% | ${row.passes} | ${row.violations.length} |`),
-    '', '## Findings', '',
-    ...(errors.length ? errors.map((error) => `- ${error}`) : ['All browser checks passed.']),
+    ...accessibilityRows.map(
+      (row) =>
+        `| ${row.route} | ${row.theme} | ${row.score}% | ${row.passes} | ${row.violations.length} |`,
+    ),
+    '',
+    '## Findings',
+    '',
+    ...(errors.length
+      ? errors.map((error) => `- ${error}`)
+      : ['All browser checks passed.']),
     '',
   ];
   await writeFile(new URL('report.md', evidence), report.join('\n'));
