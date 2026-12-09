@@ -978,6 +978,17 @@ ol.steps > li > div {
   min-width: 0;
   line-height: 1.6;
 }
+.sums pre {
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sums .sum-name {
+  font-weight: 600;
+}
+.sums .sum-hash {
+  color: var(--muted);
+}
 .copy {
   font: inherit;
   font-size: 12px;

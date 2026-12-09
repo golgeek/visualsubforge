@@ -5,6 +5,9 @@ test-results/
 target/
 src-tauri/target/
 src-tauri/gen/
+website/dist/
+website/.astro/
+website/validation/
 package-lock.json
 Cargo.lock
 # Preserve the original planning documents; format new frontend/config files only.

@@ -8,6 +8,12 @@ macOS signing/notarization. See [the Make build guide](build.md#shared-release-c
 
 ## Cutting a quiet test release
 
+Every release after v0.1.0 needs `docs/release-notes/<tag>.md` with two lines
+the website reads: `Windows signing: SignPath` or `Windows signing: Unsigned`,
+and `Tested Linux:` followed by the comma-separated distributions verified for
+that release (`ubuntu`, `debian`, `fedora`, `arch`). A production website build
+fails when the newest release lacks either line.
+
 The workspace version in `Cargo.toml` drives packaging. After changing it, run
 `python3 scripts/release_version.py --sync` with the pinned npm and Cargo tools.
 `python3 scripts/release_version.py` checks the synchronized manifests and locks.

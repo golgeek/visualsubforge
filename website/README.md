@@ -23,10 +23,6 @@ check writes screenshot, image-load and accessibility evidence to
 `validation/`. Python 3.11 or newer is required for the release assembly
 contract test.
 
-The app's root lint command scans generated files beneath the repository.
-Run it in a clean checkout before building the site, or move the generated
-`website/.astro` and `website/dist` folders outside the checkout first.
-
 ## Release data and preview builds
 
 `npm run build` is the production entry point. Set `GITHUB_TOKEN` in CI.
@@ -44,7 +40,8 @@ matrix. For a newer release, record Windows signing on a line of its GitHub
 release body as `Windows signing: SignPath` or `Windows signing: Unsigned`.
 For the Linux matrix, list the tested distributions on a line such as
 `Tested Linux: ubuntu, debian, fedora, arch`. Include only the distributions
-and versions verified for that release. Update the website's row labels if
+and versions verified for that release. A production build fails when a
+release after v0.1.0 lacks either line. Update the website's row labels if
 the supported versions change. The site does not infer signing from a version
 number. The macOS asset names distinguish notarized and unsigned builds.
 
