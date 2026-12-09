@@ -1,5 +1,5 @@
 name: v0.1 test report
-description: Share results from the early test release on your machine.
+description: Share how VisualSubForge ran on your machine.
 labels: [test-report]
 body:
   - type: markdown
