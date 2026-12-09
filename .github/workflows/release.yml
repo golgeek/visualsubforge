@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.check.outputs.tag }}
+      publish: ${{ steps.check.outputs.publish }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -29,7 +30,7 @@ jobs:
       - id: check
         env:
           TAG: ${{ inputs.tag }}
-          REAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.dry_run }}
+          REAL: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'false' }}
         run: |
           set -eu
           version=$(python3 scripts/release_version.py)
@@ -40,6 +41,7 @@ jobs:
             test "$GITHUB_REF" = refs/heads/main
             test "$(git rev-parse --verify "refs/tags/$tag^{commit}")" = "$GITHUB_SHA"
           fi
+          echo "publish=$REAL" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
   linux:
     needs: version
@@ -71,10 +73,38 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          pattern: '{linux-preview-*,windows-preview-x64,macos-unsigned-*,macos-notarized-*,preview-acceptance-fixtures}'
-          path: inputs
+      - name: Download and verify each package artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          artifacts=(linux-preview-amd64 linux-preview-arm64 windows-preview-x64
+                     macos-unsigned-aarch64 macos-unsigned-x86_64 preview-acceptance-fixtures)
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            artifacts+=(macos-notarized-aarch64 macos-notarized-x86_64)
+          fi
+          api="repos/$GITHUB_REPOSITORY/actions"
+          gh api --paginate --slurp "$api/runs/$GITHUB_RUN_ID/artifacts" > "$RUNNER_TEMP/artifacts.json"
+          archive="$RUNNER_TEMP/package.zip"
+          mkdir inputs
+          for name in "${artifacts[@]}"; do
+            metadata=$(jq -er --arg name "$name" '
+              [.[].artifacts[] | select(.name == $name and (.expired | not))]
+              | select(length == 1) | .[0] | [.id, .digest] | @tsv' "$RUNNER_TEMP/artifacts.json")
+            read -r id digest <<< "$metadata"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            for attempt in 1 2 3; do
+              if gh api "$api/artifacts/$id/zip" > "$archive" &&
+                 echo "${digest#sha256:}  $archive" | sha256sum --check --status; then
+                break
+              fi
+              echo "Failed to download or verify $name (attempt $attempt)" >&2
+              if (( attempt == 3 )); then exit 1; fi
+              sleep "$((5 * attempt))"
+            done
+            unzip -q "$archive" -d "inputs/$name"
+            rm "$archive"
+            echo "Verified $name ($digest)"
+          done
       - name: Verify inner manifests and generate release checksums
         run: |
           args=()
@@ -89,14 +119,16 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   draft:
-    if: github.event_name == 'workflow_dispatch' && !inputs.dry_run && github.ref == 'refs/heads/main'
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' && needs.collect.result == 'success' &&
+          needs.version.outputs.publish == 'true' }}
     needs: [version, collect]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: VisualSubForge-${{ needs.version.outputs.tag }}
           path: downloads
