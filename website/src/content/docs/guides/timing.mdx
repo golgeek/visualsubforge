@@ -1,0 +1,52 @@
+---
+title: Timing against the waveform
+description: Use the waveform and a shot change to bring one subtitle back into time. About 10 minutes.
+checkedWith: "0.1.0"
+prev:
+  label: Getting started
+  link: ../getting-started/
+next:
+  label: Quality checks
+  link: ../quality/
+---
+
+import Action from '../../../components/Action.astro';
+import Callout from '../../../components/Callout.astro';
+import SamplePack from '../../../components/SamplePack.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import { sitePath } from '../../../lib/paths.ts';
+
+<Callout kind="need" title="What you'll need">
+  <ul>
+    <li>VisualSubForge with video playback.</li>
+    <li><code>tos-guide.mp4</code> and <code>tos-timing.en.srt</code> from the guide samples. <SamplePack /></li>
+  </ul>
+</Callout>
+
+## Open the mistimed cue
+
+Open `tos-guide.mp4` with <Action id="openMedia" mode="menu" /> and `tos-timing.en.srt` with <Action id="openSubtitles" mode="menu" />. Wait for the waveform, then double-click cue 8 in the cue list to bring it into view.
+
+Cue 8 ends at 42.350 seconds and overlaps the start of cue 9. Play across both cues to see the line stay on screen into the next shot.
+
+## Find the cut
+
+Choose <Action id="scanScenes" mode="menu" />. If the markers are hidden, enable <Action id="showScenes" mode="menu" />. Look just after 42 seconds for the shot change. Click just before and after the marker to compare the two frames.
+
+<Screenshot scene="g5" caption="Cue 8 extends past the cut and overlaps cue 9." />
+
+<Callout kind="tip" title="If you don't see a marker">
+  Pause near the cut and use the playback controls to step a frame at a time. Scene detection can miss a cut. The picture and speech give you evidence to time the line by hand.
+</Callout>
+
+## Move the end of cue 8
+
+Drag the right edge of cue 8 to just before the cut. Watch the time and the reading-speed figures update during the drag. In the sample, an end near 41.93 seconds stays outside the default 130 ms buffer around the cut at 42.083 seconds. Check the end time in the cue list or editor after releasing the edge.
+
+Play across the cut again. The adjusted cue should disappear before the new shot and leave a gap before cue 9. This line is still fast after shortening it. Timing and readability are separate checks, so listen and decide whether the line also needs to be shortened.
+
+## Save and verify
+
+Use <Action id="saveAs" mode="menu" /> to save `tos-timing-edited.en.srt` in your working folder. Reopen it and play across the same cut to confirm that the adjustment survived the save.
+
+See <a href={sitePath('/features/waveform/')}>Waveform timing and scene changes</a> for more on snapping and markers.

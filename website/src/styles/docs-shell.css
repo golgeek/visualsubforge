@@ -382,3 +382,23 @@
     padding-inline: 16px;
   }
 }
+
+.docs-site:has(.docs-title-guide) .sl-markdown-content {
+  counter-reset: guide-step;
+}
+
+.docs-site:has(.docs-title-guide) .sl-markdown-content > .level-h2 > h2 {
+  counter-increment: guide-step;
+}
+
+.docs-site:has(.docs-title-guide)
+  .sl-markdown-content
+  > .level-h2
+  > h2::before {
+  display: inline-block;
+  margin-inline-end: 0.6em;
+  color: var(--accent-text);
+  font: 500 0.75em var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  content: counter(guide-step);
+}

@@ -28,6 +28,20 @@ export default defineConfig({
       ],
       sidebar: [
         {
+          label: docs.sections.guides.label,
+          collapsed: true,
+          items: [
+            {
+              slug: 'guides/getting-started',
+              label: docs.guideLabels.gettingStarted,
+            },
+            { slug: 'guides/timing', label: docs.guideLabels.timing },
+            { slug: 'guides/quality', label: docs.guideLabels.quality },
+            { slug: 'guides/translation', label: docs.guideLabels.translation },
+            { slug: 'guides/review', label: docs.guideLabels.review },
+          ],
+        },
+        {
           label: docs.sections.features.label,
           collapsed: true,
           items: [

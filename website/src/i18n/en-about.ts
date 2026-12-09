@@ -74,3 +74,57 @@ export const provenance = {
   en: 'English',
   fr: 'French',
 };
+
+export const samples = {
+  title: 'Guide sample pack',
+  intro:
+    'These files are excerpts and adaptations of the open films and subtitle tracks listed above. Each uses the attribution and licence of its source.',
+  file: 'File',
+  changes: 'Source and edits',
+  rows: [
+    [
+      'tos-guide.mp4',
+      'The first two minutes of Tears of Steel, with stereo audio.',
+    ],
+    [
+      'tos-guide.en.srt',
+      'English captions for the clip, with a deliberate typo in cue 12.',
+    ],
+    [
+      'tos-timing.en.srt',
+      'The English captions with an intentionally late end for cue 8.',
+    ],
+    [
+      'tos-quality.fr.srt',
+      'Goofy’s French captions for the clip, with a deliberately short cue 4.',
+    ],
+    [
+      'tos-reference.en.srt',
+      'Unedited English cue text, used as the reference for translation.',
+    ],
+    [
+      'tos-translation.fr.srt',
+      'French captions with the last line of cue 4 removed for the exercise.',
+    ],
+    [
+      'tos-review-original.en.srt',
+      'Unedited English cue text, used as the common review base.',
+    ],
+    [
+      'tos-review-revised.en.srt',
+      'Two text edits and one split in the English captions.',
+    ],
+    [
+      'sintel-original.mp4',
+      'Sintel from 1:20 through 2:38, with stereo audio.',
+    ],
+    [
+      'sintel-other-cut.mp4',
+      'The same excerpt with its first five seconds removed.',
+    ],
+    [
+      'sintel-original.en.srt',
+      'English captions with times relative to the excerpt. One cue spanning two separately matched sections is left out.',
+    ],
+  ],
+};

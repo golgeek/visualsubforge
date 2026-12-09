@@ -61,6 +61,22 @@ Use `Action.astro` for a menu path or shortcut, choosing the action ID from
 default keys during the build and adapts them to macOS in the browser without
 another request.
 
+## Add or refresh a guide
+
+Put guides in `src/content/docs/guides/`, include the task and expected time
+in the description, then add the guide to the Guides sidebar in
+`astro.config.mjs`. Start with a What you'll need callout. Use
+`SamplePack.astro` for the release download with its size and SHA-256.
+After walking through the guide on the packaged app, record that version in
+the guide's `checkedWith` front matter.
+
+The guide sample ZIP is a release asset named
+`VisualSubForge-guide-samples.zip`. Its clips, subtitle sidecars and archive stay
+outside the repository. Attach it to the same GitHub release as the app, before
+publishing. The website uses the SHA-256 in the manifest or the digest GitHub
+records for the asset. If the asset is attached after publication, rerun the
+website workflow.
+
 ## Regenerate the CLI reference
 
 From the repository root:

@@ -6,22 +6,17 @@ VisualSubForge is an early subtitle editor. This test uses short, synthetic clip
 
 Open the [v0.1.0 test release](https://github.com/golgeek/visualsubforge/releases/tag/v0.1.0). Download **VisualSubForge-0.1.0-test-media.zip** (about 46 MiB) and extract it into a writable folder. Keep a separate folder for your edited files. The release includes a SHA-256 checksum for each download and the pack includes its own checksums and provenance.
 
-| Your computer | What to do |
-| --- | --- |
-| Apple Silicon Mac, macOS 15 or newer | Open **VisualSubForge_0.1.0_aarch64_macos.dmg**. Drag VisualSubForge onto the Applications shortcut, eject the image, then open the installed app from Applications. |
-| Intel Mac, macOS 15 or newer | Use **VisualSubForge_0.1.0_x86_64_macos.dmg** and the same steps. |
-| Windows x64 | Run **VisualSubForge_0.1.0_x64-setup.exe**. This early build is unsigned. If SmartScreen shows “Windows protected your PC”, choose **More info → Run anyway** after verifying the download. A later version will be signed. For a portable installation, extract the entire Windows ZIP and open **visualsubforge.exe**. Both use WebView2. Record your Windows version. |
-| Ubuntu 22.04, 24.04 or 26.04 and Debian 12 or 13 | Run `sudo apt install ./VisualSubForge_0.1.0_amd64.deb` on amd64 or use `VisualSubForge_0.1.0_arm64.deb` on arm64. Remove with `sudo apt remove visualsubforge`. |
-| Fedora 45 (amd64 or arm64), Arch Linux (amd64), or a per-user Linux install | Download `VisualSubForge_0.1.0_x86_64_linux.tar.gz` or `VisualSubForge_0.1.0_aarch64_linux.tar.gz`. Extract it, enter the extracted directory and run `./install.sh`. Open VisualSubForge from Applications. |
+For installation and a first edit, follow the [Getting started guide](https://golgeek.github.io/visualsubforge/guides/getting-started/).
+Use the v0.1.0 package and test media from the test release for the numbered
+checks below. The site's guide uses a different sample pack.
 
-The per-user installer creates an Applications launcher pointing directly to
-the executable in `~/.local/opt/visualsubforge/bin`. It works even when the
-graphical session omits `~/.local/bin` from its search path. Use
-`~/.local/opt/visualsubforge/uninstall.sh` to remove it. For all users run
-`./install.sh --system` and later `/opt/visualsubforge/uninstall.sh --system`.
-If the app needs a system library, run `~/.local/bin/visualsubforge` in a terminal.
-It prints the missing libraries and a single install command for your distribution.
-Run that command and open the app again.
+| System | v0.1.0 package |
+| --- | --- |
+| Apple Silicon Mac, macOS 15 or newer | `VisualSubForge_0.1.0_aarch64_macos.dmg` |
+| Intel Mac, macOS 15 or newer | `VisualSubForge_0.1.0_x86_64_macos.dmg` |
+| Windows x64 | `VisualSubForge_0.1.0_x64-setup.exe` or the Windows portable ZIP. This release is unsigned. After verifying the download, choose **More info → Run anyway** if SmartScreen shows “Windows protected your PC”. |
+| Ubuntu or Debian | `VisualSubForge_0.1.0_amd64.deb` or `VisualSubForge_0.1.0_arm64.deb` |
+| Fedora, Arch or a per-user Linux install | `VisualSubForge_0.1.0_x86_64_linux.tar.gz` or `VisualSubForge_0.1.0_aarch64_linux.tar.gz` |
 
 ## The test
 

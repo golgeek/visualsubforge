@@ -23,3 +23,29 @@ The Home mini comparison uses illustrative text authored for the website.
 [Scene inventory](scenes.md) lists every film-derived image and what was shown during capture.
 The application mark is copied from the project icon. Inter and JetBrains Mono are published under the
 SIL Open Font License. The website uses the Latin and Latin Extended subsets.
+
+## Downloadable guide samples
+
+The release asset `VisualSubForge-guide-samples.zip` contains the following
+excerpts and adaptations, plus a copy of the attribution and a checksum
+manifest. The project terms and attribution above apply to each film and
+subtitle. Excerpts were scaled and re-encoded with H.264 video and stereo AAC.
+Source ranges use each film's clock.
+
+| File | Source and modification |
+| --- | --- |
+| `tos-guide.mp4` | *Tears of Steel*, 00:00–02:00, with stereo audio. |
+| `tos-guide.en.srt` | Official English track trimmed to the clip, with a deliberate typo in cue 12. |
+| `tos-timing.en.srt` | Same original track and clip, with an intentionally late end for cue 8. |
+| `tos-quality.fr.srt` | Goofy's French track trimmed to the clip, with an intentionally short cue 4. |
+| `tos-reference.en.srt` | Unchanged English cues within the clip, used as the translation reference. |
+| `tos-translation.fr.srt` | French cues within the clip, with the second line of cue 4 removed for the exercise. |
+| `tos-review-original.en.srt` | Unchanged English cues within the clip, used as the common review base. |
+| `tos-review-revised.en.srt` | English review revision with two text edits and one split. |
+| `sintel-original.mp4` | *Sintel*, 01:20–02:38, with a stereo downmix. |
+| `sintel-other-cut.mp4` | Same excerpt with its first five seconds removed. |
+| `sintel-original.en.srt` | Official English captions rebased to the clip. Excludes source cue 2 (01:51.800–01:55.800), which crosses two independently matched sections. |
+
+The sample pack does not live in this repository. Attach it to the release
+before publishing, so the published-release build can include its link,
+download size and SHA-256.
