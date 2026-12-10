@@ -39,6 +39,7 @@ struct Authoring {
 }
 #[derive(Debug, PartialEq, Eq)]
 struct SourceData {
+    has_bom: bool,
     variant: Variant,
     lines: Vec<Line>,
     originals: HashMap<CueId, Original>,
@@ -188,6 +189,8 @@ fn parse_script(
     if input.contains('\0') {
         return Err("ASS/SSA contains NUL characters; UTF-8 text is required".into());
     }
+    let has_bom = input.starts_with('\u{feff}');
+    let input = input.strip_prefix('\u{feff}').unwrap_or(input);
     let mut section = String::new();
     let mut variant = None;
     let mut style_variant = None;
@@ -211,11 +214,6 @@ fn parse_script(
             .or_else(|| raw.strip_suffix('\n'))
             .unwrap_or(raw);
         let ending = &raw[body.len()..];
-        let body = if i == 0 {
-            body.strip_prefix('\u{feff}').unwrap_or(body)
-        } else {
-            body
-        };
         if body.contains('\r') {
             return Err(format!("ASS/SSA line {}: lone carriage return", i + 1));
         }
@@ -227,7 +225,10 @@ fn parse_script(
             style: None,
         };
         let result: Result<()> = (|| {
-            if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            if attachments::section_header(
+                trimmed,
+                matches!(section.as_str(), "[fonts]" | "[graphics]"),
+            ) {
                 let next = trimmed.to_ascii_lowercase();
                 if section == "[events]" && next != section {
                     events_end = Some(i);
@@ -384,6 +385,7 @@ fn parse_script(
         document: Document::new(cues)?,
         source: Source(
             Arc::new(SourceData {
+                has_bom,
                 variant,
                 lines,
                 originals,
@@ -473,6 +475,9 @@ impl Source {
             self.write_added_fonts(&mut ended, |part| header.push_str(part));
         }
         header.push_str("\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n");
+        if self.0.has_bom {
+            header.insert(0, '\u{feff}');
+        }
         header
     }
     pub fn default_metadata(&self) -> Result<CueMetadata> {
@@ -579,6 +584,9 @@ fn write_document(document: &Document, source: &Source, mut write: impl FnMut(&s
             }
             previous = original.line;
         }
+    }
+    if data.has_bom {
+        write("\u{feff}");
     }
     let mut pending = document.cues().iter().peekable();
     let mut format: &[String] = &data.format;

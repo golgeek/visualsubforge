@@ -522,3 +522,64 @@ fn font_proposals_warn_at_the_encoded_header_budget() {
     .unwrap();
     assert!(replace.summary.preview_fonts_omitted);
 }
+
+#[test]
+fn font_addition_and_replacement_at_the_inventory_limit_report_the_verified_font() {
+    use sha2::{Digest, Sha256};
+    let mut original = format!("{ASS}[Graphics]\n");
+    for i in 0..199 {
+        original.push_str(&format!("filename: {i}.bmp\n!!!!\n"));
+    }
+    let parsed = subtitle_formats::parse(&original, None).unwrap();
+    let mut editor = Editor::with_properties(parsed.document, parsed.source);
+    let added = attachments::propose(
+        editor.document(),
+        editor.properties(),
+        put(None, "Final.ttf", TTF),
+        || Ok(()),
+    )
+    .unwrap();
+    let after = added.summary.after.as_ref().unwrap();
+    assert_eq!(after.name, "Final.ttf");
+    assert_eq!(after.sha256, Some(format!("{:x}", Sha256::digest(TTF))));
+    let id = after.id;
+    let (document, source) = added.into_parts();
+    editor
+        .apply_document(0, document, source, validate_document)
+        .unwrap();
+    let before = editor.properties().serialize(editor.document()).unwrap();
+    assert_eq!(inventory(editor.properties()).total, 200);
+    assert!(
+        attachments::propose(
+            editor.document(),
+            editor.properties(),
+            put(None, "Extra.ttf", TTF),
+            || Ok(())
+        )
+        .err()
+        .unwrap()
+        .contains("200")
+    );
+    assert_eq!(editor.revision(), 1);
+    assert!(editor.can_undo() && !editor.can_redo());
+    assert_eq!(
+        editor.properties().serialize(editor.document()).unwrap(),
+        before
+    );
+    let replaced = attachments::propose(
+        editor.document(),
+        editor.properties(),
+        put(Some(id), "New.otf", OTF),
+        || Ok(()),
+    )
+    .unwrap();
+    let after = replaced.summary.after.as_ref().unwrap();
+    assert_eq!((after.id, after.name.as_str()), (id, "New.otf"));
+    assert_eq!(after.sha256, Some(format!("{:x}", Sha256::digest(OTF))));
+    assert_eq!(inventory(replaced.source()).total, 200);
+    editor.undo(1).unwrap();
+    assert_eq!(
+        editor.properties().serialize(editor.document()).unwrap(),
+        original
+    );
+}

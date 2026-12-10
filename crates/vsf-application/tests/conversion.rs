@@ -529,3 +529,37 @@ fn current_authored_source_overlays_are_used_without_mutating_history() {
         before
     );
 }
+
+#[test]
+fn mixed_attachments_separated_by_events_remain_usable_after_conversion() {
+    use subtitle_formats::ass::AttachmentKind;
+    use vsf_application::authoring::attachments;
+    for (base, target) in [(ASS, ConversionFormat::Ssa), (SSA, ConversionFormat::Ass)] {
+        let font = fonts::encode(FONT, || Ok(())).unwrap();
+        let input = base.replace(
+            "[Events]",
+            &format!("[Fonts]\nfontname: Good.ttf\n{font}\n[Events]"),
+        ) + "[Graphics]\nfilename: still.bmp\nOPAQUE!!\n";
+        let proposal = propose(&input, target, ConversionPrecision::Exact);
+        let output = proposal.output().unwrap();
+        let reopened = subtitle_formats::parse(output, Some(target.format())).unwrap();
+        let script = reopened.source.ass().unwrap();
+        let list = script.attachments(200);
+        assert_eq!(list.total, 2);
+        assert_eq!(
+            (list.entries[0].kind, list.entries[0].name.as_str()),
+            (AttachmentKind::Graphic, "still.bmp")
+        );
+        assert_eq!(
+            (list.entries[1].kind, list.entries[1].name.as_str()),
+            (AttachmentKind::Font, "Good.ttf")
+        );
+        assert!(output.contains("filename: still.bmp\nOPAQUE!!\n"));
+        assert_eq!(
+            fonts::decode(script, list.entries[1].id, || Ok(())).unwrap(),
+            FONT
+        );
+        let inspected = attachments::inspect(&reopened.source, || Ok(())).unwrap();
+        assert!(inspected.complete && inspected.entries[1].problem.is_none());
+    }
+}

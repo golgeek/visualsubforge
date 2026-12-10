@@ -114,7 +114,11 @@ pub(super) fn header(
                 "Use SRT to deliberately discard attachments, or reduce the inventory first.",
             );
         }
-        for attachment in &inventory.entries {
+        // A Graphics section after a font may be read as font payload. Emit
+        // graphics first while preserving the order within each kind.
+        let mut entries = inventory.entries;
+        entries.sort_by_key(|entry| entry.kind == AttachmentKind::Font);
+        for attachment in &entries {
             checkpoint()?;
             if let Some(problem) = attachment.problem {
                 report.issue(

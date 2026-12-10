@@ -7,6 +7,8 @@ use sha2::{Digest, Sha256};
 use subtitle_core::Document;
 use subtitle_formats::{Source, ass::AttachmentKind};
 
+const MAX_ATTACHMENTS: usize = 200;
+
 pub const PREVIEW_HEADER_LIMIT: usize = 2 * 1024 * 1024;
 
 /// Share the exact encoded-header decision between the proposal and the renderer.
@@ -107,7 +109,7 @@ pub fn inspect(
     let script = source
         .ass()
         .ok_or("Attachment inspection requires ASS/SSA subtitles")?;
-    let inventory = script.attachments(200);
+    let inventory = script.attachments(MAX_ATTACHMENTS);
     let mut result = AttachmentInventory {
         complete: inventory.total == inventory.entries.len(),
         total: number(inventory.total)?,
@@ -193,7 +195,7 @@ pub fn propose(
         Ok(entry.clone())
     })
     };
-    let (action, before, next, changed) = match edit {
+    let (action, before, next, changed, expected_font) = match edit {
         FontEdit::Remove { id } => {
             let before = selected(id)?;
             (
@@ -201,6 +203,7 @@ pub fn propose(
                 Some(before),
                 script.without_font(id as usize)?,
                 true,
+                None,
             )
         }
         FontEdit::Put {
@@ -208,6 +211,11 @@ pub fn propose(
             name,
             bytes,
         } => {
+            if replace.is_none() && inventory.entries.len() >= MAX_ATTACHMENTS {
+                return Err(
+                    "Adding a font would exceed the limit of 200 attachment records".into(),
+                );
+            }
             if !name.rsplit_once('.').is_some_and(|(_, e)| {
                 e.eq_ignore_ascii_case("ttf") || e.eq_ignore_ascii_case("otf")
             }) {
@@ -251,30 +259,32 @@ pub fn propose(
                 before,
                 next,
                 changed,
+                Some((name, hash)),
             )
         }
     };
     let (_, preview_fonts_omitted) = preview_header(&next);
     let next = Source::Ass(next);
     crate::subtitle_file::validate_document(document, &next)?;
-    let after = if action == AttachmentAction::Remove {
-        None
-    } else {
+    let after = if let Some((name, hash)) = expected_font {
         let inspected = inspect(&next, &mut checkpoint)?;
-        let id = before.as_ref().map(|e| e.id);
-        Some(if let Some(id) = id {
-            inspected
-                .entries
-                .into_iter()
-                .find(|e| e.id == id)
-                .ok_or("Replacement font disappeared")?
-        } else {
-            inspected
-                .entries
-                .last()
-                .cloned()
-                .ok_or("Added font disappeared")?
-        })
+        if !inspected.complete {
+            return Err("The edited attachment inventory is incomplete".into());
+        }
+        let entry = inspected
+            .entries
+            .into_iter()
+            .find(|entry| {
+                entry.kind == AttachmentType::Font
+                    && entry.name == name
+                    && entry.sha256.as_ref() == Some(&hash)
+                    && entry.problem.is_none()
+                    && before.as_ref().is_none_or(|prior| entry.id == prior.id)
+            })
+            .ok_or("The edited font is missing from the complete attachment inventory")?;
+        Some(entry)
+    } else {
+        None
     };
     checkpoint()?;
     let length = next.serialized_len(document)?;

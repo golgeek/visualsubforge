@@ -101,6 +101,34 @@ fn appended_style_can_be_edited_and_reopened_with_independent_columns() {
 }
 
 #[test]
+fn first_style_preserves_the_file_bom_and_events_in_both_script_formats() {
+    for base in [
+        include_str!("../../../../tests/fixtures/subtitles/styles.ass"),
+        include_str!("../../../../tests/fixtures/subtitles/styles.ssa"),
+    ] {
+        let first_style = parse(base).unwrap().source.styles()[0].clone();
+        let (info, _) = base.split_once("[V4").unwrap();
+        let (_, events) = base.split_once("[Events]").unwrap();
+        for bom in ["", "\u{feff}"] {
+            let input = format!("{bom}[Events]{events}{info}").replace('\n', "\r\n");
+            let parsed = parse(&input).unwrap();
+            assert_eq!(serialize(&parsed.document, &parsed.source).unwrap(), input);
+            let edited = parsed.source.with_style(None, first_style.clone()).unwrap();
+            let bytes = serialize(&parsed.document, &edited).unwrap();
+            assert_eq!(bytes.starts_with('\u{feff}'), !bom.is_empty());
+            assert_eq!(
+                bytes.matches('\u{feff}').count(),
+                usize::from(!bom.is_empty())
+            );
+            assert!(!bytes.replace("\r\n", "").contains('\n'));
+            let reopened = parse(&bytes).unwrap();
+            assert_eq!(reopened.document, parsed.document);
+            assert_eq!(reopened.source.styles(), std::slice::from_ref(&first_style));
+        }
+    }
+}
+
+#[test]
 fn style_creation_handles_absent_empty_and_eof_sections() {
     let original = parse(&source()).unwrap();
     let style = original.source.styles()[0].clone();
