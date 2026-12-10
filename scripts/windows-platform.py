@@ -21,11 +21,11 @@ from windows_link_inputs import input_paths
 
 MICROSOFT_TERMS = [
     ('Visual-Studio-2022-Enterprise-Professional-License-EN.docx',
-     'https://visualstudio.microsoft.com/wp-content/uploads/2021/11/',
+     'https://visualstudio.microsoft.com/wp-content/uploads/2026/07/Visual-Studio-2022-Enterprise-Professional-License-EN-2-1.docx',
      '9c0cd52b20db9d081854c75bd1b50c75514b8f8cb09c8cad15e89d90b97b5bf3',
      'Developer distribution terms; reference evidence, not the application license'),
     ('Visual-C-Runtime-2015-2022-License-1.docx',
-     'https://visualstudio.microsoft.com/wp-content/uploads/2021/09/',
+     'https://visualstudio.microsoft.com/wp-content/uploads/2026/07/Visual-C-Runtime-2015-2022-License-1-2-1.docx',
      'f1e3d56ceb2ad68aae0711b910375009e651ac5530fa0760f0dea6e81e54fae1',
      'Microsoft C runtime end-user terms; separate from original VSF code'),
 ]
@@ -36,8 +36,7 @@ def capture_terms(output):
     directory = output / 'publisher-terms'
     directory.mkdir()
     records = []
-    for filename, base, checksum, scope in MICROSOFT_TERMS:
-        url = base + filename
+    for filename, url, checksum, scope in MICROSOFT_TERMS:
         request = urllib.request.Request(url, headers={
             'User-Agent': 'Mozilla/5.0',
             'Referer': 'https://visualstudio.microsoft.com/license-terms/vs2022-ga-proenterprise/'})
