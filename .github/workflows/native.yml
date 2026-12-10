@@ -121,4 +121,4 @@ jobs:
           pkg-config --cflags gtk+-3.0 epoxy > "$RUNNER_TEMP/gtk-cflags"
           c++ -std=c++17 -fsyntax-only @"$RUNNER_TEMP/gtk-cflags" -I"$RUNNER_TEMP/mpv-headers/source/include" crates/media-player/native/player_linux.cpp
           rustup show
-          cargo check --locked -p media-player --features native-mpv
+          cargo test --locked -p media-player --features native-mpv --lib

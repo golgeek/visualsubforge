@@ -141,13 +141,22 @@ pub struct Player {
     _thread: PhantomData<Rc<()>>,
     surface: Arc<SurfaceInner>,
     file_loaded: bool,
-    wake: Box<Wake>,
+    wake: Arc<Wake>,
 }
-// Thin stable FFI address, retained until after native renderer/core destruction.
+// Player owns this shared allocation. mpv only borrows its address.
 struct Wake(Box<dyn Fn() + Send + Sync>);
+fn register_wake(
+    notify: impl Fn() + Send + Sync + 'static,
+    install: impl FnOnce(*mut c_void),
+) -> Arc<Wake> {
+    let wake = Arc::new(Wake(Box::new(notify)));
+    install(Arc::as_ptr(&wake).cast_mut().cast());
+    wake
+}
+
 extern "C" fn wake_worker(context: *mut c_void) {
-    // SAFETY: the control worker registers this boxed Wake and unregisters it
-    // before destroying the core. mpv threads only signal the command queue.
+    // SAFETY: Player retains the Arc through unregistration and core destruction.
+    // Both mpv and the control worker borrow Wake immutably to signal the queue.
     let wake = unsafe { &*context.cast::<Wake>() };
     (wake.0)();
 }
@@ -207,10 +216,11 @@ impl Player {
             surface.0.active.store(false, Ordering::Release);
             Err(error(code))
         } else {
-            let mut wake = Box::new(Wake(Box::new(notify)));
             // SAFETY: registration can signal immediately. Its context stays at
             // this address until Drop unregisters and destroys the native core.
-            unsafe { vsf_set_wakeup(raw, Some(wake_worker), (&raw mut *wake).cast()) };
+            let wake = register_wake(notify, |context| unsafe {
+                vsf_set_wakeup(raw, Some(wake_worker), context)
+            });
             Ok(Self {
                 raw,
                 _thread: PhantomData,
@@ -319,7 +329,10 @@ impl Player {
 }
 impl Drop for Player {
     fn drop(&mut self) {
-        // SAFETY: sole owner; native code joins rendering before core destruction.
+        // SAFETY: all three adapters call mpv_set_wakeup_callback. Pinned mpv
+        // holds its wakeup_lock while invoking or replacing the callback, so
+        // clearing it waits for any invocation and prevents the next one.
+        // The Arc field drops after this destructor, including native teardown.
         unsafe {
             vsf_set_wakeup(self.raw, None, std::ptr::null_mut());
             vsf_player_destroy(self.raw);
@@ -332,4 +345,51 @@ fn error(code: c_int) -> String {
     unsafe { CStr::from_ptr(vsf_error(code)) }
         .to_string_lossy()
         .into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    unsafe extern "C" {
+        fn mpv_create() -> *mut c_void;
+        fn mpv_terminate_destroy(core: *mut c_void);
+        fn mpv_set_wakeup_callback(
+            core: *mut c_void,
+            callback: Option<extern "C" fn(*mut c_void)>,
+            context: *mut c_void,
+        );
+    }
+
+    #[test]
+    fn wake_lives_from_immediate_registration_through_core_teardown() {
+        for _ in 0..32 {
+            let signals = Arc::new(AtomicUsize::new(0));
+            let callback_signals = signals.clone();
+            let lifetime;
+            // SAFETY: this test thread exclusively owns the core. The callback
+            // borrows an Arc allocation retained until the core is destroyed.
+            unsafe {
+                let core = mpv_create();
+                assert!(!core.is_null());
+                let owner = register_wake(
+                    move || {
+                        callback_signals.fetch_add(1, Ordering::Relaxed);
+                    },
+                    |context| mpv_set_wakeup_callback(core, Some(wake_worker), context),
+                );
+                lifetime = Arc::downgrade(&owner);
+                assert!(signals.load(Ordering::Relaxed) > 0);
+                (owner.0)();
+                mpv_set_wakeup_callback(core, None, std::ptr::null_mut());
+                let unregistered = signals.load(Ordering::Relaxed);
+                mpv_terminate_destroy(core);
+                assert_eq!(signals.load(Ordering::Relaxed), unregistered);
+                drop(owner);
+            }
+            assert!(lifetime.upgrade().is_none());
+            assert_eq!(Arc::strong_count(&signals), 1);
+        }
+    }
 }

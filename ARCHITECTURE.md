@@ -26,6 +26,10 @@ runpaths. GTK, WebKitGTK and
 driver libraries retain their distribution-managed dependencies. The loader
 audit observes bindings and mapped files in the running GUI process.
 
+The media-control worker owns the player's wake callback in an `Arc`. Native
+registration borrows a pointer valid through callback unregistration and core
+destruction on all three adapters. See the [native runtime](docs/native-runtime.md).
+
 The GTK surface coalesces render and layout notifications into one high-idle source on the GTK main context so layout and render requests precede GTK resize and redraw. Unmap schedules a pending paint for acknowledgement. The scheduled flag is cleared before processing the dirty flags, so concurrent work can schedule another turn. Shutdown disconnects widget handlers and removes pending sources after render-context teardown. Only tracing installs a 500 ms reporting timer. It tracks a
 pending frame until GTK paints it or the surface becomes unmapped, at which point
 it acknowledges a skipped frame. GTK can discard a queued draw during

@@ -17,6 +17,13 @@ and propagates option errors. Review the complete built-in list in upstream
 core through a separately signed initialization probe, without JIT exceptions;
 actual signed GUI playback remains a separate acceptance check.
 
+The media-control worker owns the player and an `Arc` containing its wake callback.
+All three adapters register a borrowed pointer to that allocation. The worker and
+mpv threads can signal the same queue. In the pinned mpv client, `wakeup_client`
+and `mpv_set_wakeup_callback` serialize delivery and replacement under
+`wakeup_lock`. Unregistration drains delivery before the worker destroys the
+core and releases the allocation.
+
 The media-control worker sleeps between commands and mpv events. Its wake callback also services the retained engine between files. When investigating event delivery, cover idle startup, paused playback, close/reopen and shutdown.
 
 ## Maintenance ownership
