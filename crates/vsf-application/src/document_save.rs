@@ -101,8 +101,10 @@ impl Session<'_> {
                 .clone()
                 .ok_or("Choose a filename with Save As for untitled subtitles")?,
         };
-        if *self.resynced && self.path.as_ref() == Some(&target) {
-            return Err("Choose a different file to preserve the original subtitles".into());
+        if *self.resynced
+            && let Some(original) = self.path.as_ref()
+        {
+            crate::new_output::protect_source(&target, original).map_err(|e| e.to_string())?;
         }
         for source in protected {
             crate::new_output::protect_source(&target, source).map_err(|e| e.to_string())?;
@@ -210,12 +212,7 @@ mod tests {
                 resynced: false,
             }
         }
-        fn save(
-            &mut self,
-            revision: u64,
-            target: Option<&Path>,
-            protected: &[&Path],
-        ) -> Result<Option<String>, String> {
+        fn session(&mut self) -> Session<'_> {
             Session {
                 editor: &mut self.editor,
                 path: &mut self.path,
@@ -223,7 +220,15 @@ mod tests {
                 recovered: &mut self.recovered,
                 resynced: &mut self.resynced,
             }
-            .save(revision, target, protected.iter().copied())
+        }
+        fn save(
+            &mut self,
+            revision: u64,
+            target: Option<&Path>,
+            protected: &[&Path],
+        ) -> Result<Option<String>, String> {
+            self.session()
+                .save(revision, target, protected.iter().copied())
         }
         fn persistence(&self) -> (Option<PathBuf>, Vec<u8>, bool, bool) {
             (
@@ -366,6 +371,53 @@ mod tests {
         let mut state = State::new(Some(source.clone()));
         state.recovered = true;
         state.save(1, Some(&source), &[]).unwrap();
+    }
+
+    #[test]
+    fn resync_save_as_protects_equivalent_names_after_source_removal() {
+        let directory = tempfile::tempdir().unwrap();
+        let parent = directory.path().canonicalize().unwrap();
+        let source = parent.join("Original-é.srt");
+        fs::write(&source, ORIGINAL).unwrap();
+        let mut state = State::new(Some(source.clone()));
+        state.resynced = true;
+        fs::remove_file(&source).unwrap();
+        let before = state.persistence();
+        let aliases = [
+            parent.join("ORIGINAL-é.srt"),
+            parent.join("Original-e\u{301}.srt"),
+        ];
+        #[cfg(unix)]
+        let aliases = {
+            let alias_dir = parent.join("linked-parent");
+            std::os::unix::fs::symlink(&parent, &alias_dir).unwrap();
+            aliases
+                .into_iter()
+                .chain([alias_dir.join("original-e\u{301}.SRT")])
+        };
+        for alias in aliases {
+            assert!(
+                state
+                    .save(1, Some(&alias), &[])
+                    .unwrap_err()
+                    .contains("preserve the original")
+            );
+            assert!(
+                state
+                    .session()
+                    .save_new(1, &alias, [])
+                    .unwrap_err()
+                    .contains("preserve the original")
+            );
+            assert!(!alias.exists());
+            assert_eq!(state.persistence(), before);
+            assert_eq!(state.editor.revision(), 1);
+            assert!(state.editor.dirty() && state.editor.can_undo());
+        }
+        let output = parent.join("Resynced.srt");
+        state.save(1, Some(&output), &[]).unwrap();
+        assert_eq!(fs::read(output).unwrap(), state.bytes);
+        assert!(!source.exists() && !state.resynced && !state.editor.dirty());
     }
 
     #[test]
