@@ -36,8 +36,7 @@ def digest(path):
 
 
 def copy_startup_probe(source, destination):
-    # actions/download-artifact restores loose files with mode 0644. Restore
-    # execution on our private copy; preserve the downloaded artifact itself.
+    # Sign only a private copy of the probe built in the signing checkout.
     shutil.copyfile(source, destination)
     destination.chmod(0o755)
 

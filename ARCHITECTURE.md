@@ -810,7 +810,11 @@ Keeping the marker outside the bundle preserves its code signature. Legacy sibli
 backups are left in place as described in the [build guide](docs/build.md#rebuilds-and-diagnostics).
 The preview workflows call the same `make app` prerequisites and consume a
 recorded SDK/Cargo-path manifest before release-specific assembly and audits.
-On macOS the assembly ZIP supplies signing and decoder checks. The release job
+On macOS the assembly ZIP supplies signing and decoder checks. Before extracting
+signing inputs, the workflow binds the immutable Actions artifact ID and digest
+to a successful architecture job from an eligible main dispatch in the same
+repository at the signing commit. It builds the startup probe from that checkout
+using the pinned mpv header before opening the signing keychain. The release job
 builds a read-only disk image from the stapled app, verifies its mounted tree
 against the input, then signs, notarizes and staples the image separately.
 The Finder layout and pinned build-only dependencies live in `src-tauri/dmg/`.
