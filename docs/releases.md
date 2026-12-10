@@ -667,10 +667,12 @@ names are verified on GitHub, and the user configured local profile
 
 The manual workflow accepts `architecture` (`both`, `aarch64`, `x86_64`) and
 `sign` (default true). Optional `unsigned_run_id` retries signing existing
-packages without rebuilding: the workflow requires successful package jobs from
-this workflow on `main` and checks their application source commit. Leave it
-empty for a new build. Loose artifact downloads lose executable permissions;
-the signing script restores them on its private copy of the initialization probe.
+packages without rebuilding. Select a successful architecture job from a manual
+dispatch of the macOS package workflow in this repository on main at the signing
+commit. If main has advanced, leave the run ID empty to build the new commit.
+Release signing consumes its own run. The signing job verifies GitHub's artifact
+digest and the package checksums before expanding the app. It rebuilds the
+startup probe from the signing checkout and pinned mpv header.
 Its separate signing job runs on `main` after packaging,
 with secrets scoped only to the signing step. It validates the assembly hashes,
 uses a temporary Keychain, signs all native code with hardened runtime and a
