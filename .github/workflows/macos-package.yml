@@ -98,7 +98,13 @@ jobs:
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
           rustup show
+          if [[ "$RUNNER_ARCH" == X64 ]]; then
+            # The Intel image shares /usr/local between framework Python and Homebrew.
+            # Let only the Homebrew Python formula replace its conflicting prefix links.
+            brew install --overwrite python
+          fi
           brew install libass little-cms2 shaderc xxhash xz nasm pkg-config
+          test "$(command -v python3)" -ef "$pythonLocation/bin/python3"
           if brew list --formula | grep -E '^ffmpeg(@.*)?$'; then
             echo 'The release runner has a Homebrew FFmpeg installed' >&2
             exit 1
