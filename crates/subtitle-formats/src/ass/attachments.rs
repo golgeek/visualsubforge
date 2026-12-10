@@ -149,7 +149,19 @@ impl Source {
         }
         let mut raw = format!("fontname: {name}{}", self.0.newline);
         for line in encoded.lines() {
-            raw.push_str(line);
+            // Encoding is continuous across lines. Keep a complete four-digit
+            // group on the first line when a reader could mistake it for a record.
+            let name_record = line.split_once(':').is_some_and(|(key, _)| {
+                key.eq_ignore_ascii_case("fontname") || key.eq_ignore_ascii_case("filename")
+            });
+            if recognized_header(line) || line.eq_ignore_ascii_case("[Graphics]") || name_record {
+                let (first, rest) = line.split_at(4);
+                raw.push_str(first);
+                raw.push_str(self.0.newline);
+                raw.push_str(rest);
+            } else {
+                raw.push_str(line);
+            }
             raw.push_str(self.0.newline);
         }
         let font = Arc::new(FontRecord {

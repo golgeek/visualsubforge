@@ -110,3 +110,28 @@ fn sfnt_rejects_collections_truncation_invalid_tables_checksums_and_trailing_dat
     assert!(fonts::inspect(&trailing, || Ok(())).is_err());
     assert!(fonts::inspect(TTF, || Ok(())).is_ok());
 }
+
+#[test]
+fn authored_header_shaped_font_data_reopens_with_the_same_bytes_and_boundaries() {
+    use subtitle_formats::ass::{self, AttachmentKind};
+    let parsed = ass::parse(ASS).unwrap();
+    let mut script = parsed.source;
+    let payloads = ["[EVENTS]", "FONTNAME:!!!", "FILENAME:!!!", "[!!]"];
+    for (index, payload) in payloads.iter().enumerate() {
+        script = script
+            .with_font(None, &format!("Test{index}.ttf"), payload)
+            .unwrap();
+    }
+    let output = ass::serialize(&parsed.document, &script).unwrap();
+    let reopened = ass::parse(&output).unwrap();
+    assert_eq!(reopened.document, parsed.document);
+    let inventory = reopened.source.attachments(200);
+    assert_eq!(inventory.total, 1 + payloads.len());
+    for (index, payload) in payloads.iter().enumerate() {
+        let entry = &inventory.entries[index + 1];
+        assert_eq!(entry.kind, AttachmentKind::Font);
+        assert_eq!(entry.name, format!("Test{index}.ttf"));
+        let bytes = fonts::decode(&reopened.source, entry.id, || Ok(())).unwrap();
+        assert_eq!(fonts::encode(&bytes, || Ok(())).unwrap(), *payload);
+    }
+}
