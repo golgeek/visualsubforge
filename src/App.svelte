@@ -1402,6 +1402,7 @@
               openCueMenu: (x, y, id, row) =>
                 cueMenu.open(x, y, id, false, { row }),
               selectCue: navigation.selectListRow,
+              keepVisibleOnly: navigation.keepVisibleOnly,
               cueSelectionKey: (event, id) => {
                 workspaceKeydown(event, keys);
                 if (!event.defaultPrevented)
@@ -1712,6 +1713,9 @@
         x={cueMenu.context.x}
         y={cueMenu.context.y}
         items={cueMenu.items}
+        scope={cueMenu.context.group && cueMenu.context.tableIds
+          ? tableView.selectionScope(new Set(cueMenu.context.tableIds))
+          : null}
         onchoose={(action) => void cueMenu.choose(action)}
         onclose={() => void cueMenu.close()}
       />

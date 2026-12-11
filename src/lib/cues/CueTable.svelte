@@ -61,6 +61,7 @@
         row: HTMLButtonElement,
       ) => Promise<void>;
       selectCue: (id: number, mode?: SelectionMode) => Promise<boolean>;
+      keepVisibleOnly: () => Promise<boolean>;
       cueSelectionKey: (event: KeyboardEvent, id: number) => void;
       activateCue: (id: number) => Promise<boolean>;
     };
@@ -118,6 +119,8 @@
   const deltas = $derived(new Map(ghosts.map((ghost) => [ghost.id, ghost])));
   const doc = $derived(subtitles.snapshot);
   const columns = $derived(tableView.visibleColumns);
+  const scope = $derived(tableView.selectionScope(subtitles.selectedIds));
+  let filter: HTMLInputElement;
   const checkWidth = $derived.by(() => {
     let count = 1;
     for (const rows of review.index.removals.values())
@@ -322,6 +325,7 @@
       autocapitalize="off"
       spellcheck="false"
       class="list-filter"
+      bind:this={filter}
       aria-label="Filter cues by text or number"
       placeholder="Text or #"
       bind:value={tableView.query}
@@ -343,11 +347,24 @@
       >
     {/if}
     <span class="cue-count"
-      >{tableView.rows.length} / {doc.cues.length} · {subtitles.selectedIds
-        .size} selected</span
+      >{tableView.rows.length} / {doc.cues.length}{#if !scope}
+        · {subtitles.selectedIds.size} selected{/if}</span
     >
     {@render controls?.()}
   </div>
+  {#if scope}
+    <div class="selection-scope">
+      <strong role="status">{scope.summary}</strong>
+      <span title={scope.numbers}>({scope.numbers})</span>
+      <button
+        disabled={!workspace.canAct}
+        onclick={async () => {
+          if ((await actions.keepVisibleOnly()) && subtitles.selected === null)
+            filter.focus();
+        }}>Keep visible only</button
+      >
+    </div>
+  {/if}
   {#if review.attached}
     <div class="review-controls">
       <div class="segmented" role="group" aria-label="Review cues">
@@ -855,6 +872,26 @@
     background: var(--surface-panel);
     font-size: 11px;
   }
+  .selection-scope {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 3px 8px;
+    background: var(--warn-soft);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .selection-scope strong {
+    color: var(--warn);
+  }
+  .selection-scope span {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .selection-scope button,
   .list-controls button {
     padding: 1px 6px;
     white-space: nowrap;

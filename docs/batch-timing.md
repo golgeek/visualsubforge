@@ -14,6 +14,13 @@ the focused cue and Ctrl/Cmd+A selects all. Ranges work across virtualized rows.
 The editor shows the primary cue; existing single-cue editing controls still
 operate on that cue. Failed draft application leaves selection and text intact.
 
+Text, number, issue and review filters keep the selection. If a filter hides
+selected cues, the list shows the selected and hidden counts with the hidden
+cue numbers in file order. Scrolling a row out of view does not hide it from
+the selection. The group menu repeats the hidden numbers before Merge or
+Delete. **Keep visible only** removes filtered-out cues from the selection
+without changing the filter. If none match, it clears the selection.
+
 Surviving selected IDs remain selected after acceptance, Undo/Redo and edits.
 Replacement documents start with their first cue selected. Deleted IDs are removed;
 the existing structural-operation policy chooses the next primary editing cue.

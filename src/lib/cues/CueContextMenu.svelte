@@ -4,11 +4,13 @@
     x,
     y,
     items,
+    scope,
     onchoose,
     onclose,
   }: {
     x: number;
     y: number;
+    scope: { summary: string; numbers: string } | null;
     items: { id: string; label: string; reason?: string | null }[];
     onchoose: (id: string) => void;
     onclose: () => void;
@@ -68,12 +70,25 @@
   onkeydown={key}
   oncontextmenu={(e) => e.preventDefault()}
 >
+  {#if scope}
+    <div class="scope" id={menuId + '-scope'}>
+      <strong>{scope.summary}</strong>
+      <span>({scope.numbers})</span>
+    </div>
+  {/if}
   {#each items as item (item.id)}
     <button
       role="menuitem"
       aria-label={item.label}
       disabled={!!item.reason}
-      aria-describedby={item.reason ? menuId + '-' + item.id : undefined}
+      aria-describedby={[
+        scope && ['mergeRun', 'mergeAsDialog', 'deleteMany'].includes(item.id)
+          ? menuId + '-scope'
+          : null,
+        item.reason ? menuId + '-' + item.id : null,
+      ]
+        .filter(Boolean)
+        .join(' ') || undefined}
       onclick={() => onchoose(item.id)}
     >
       {item.label}
@@ -96,6 +111,17 @@
     border-radius: 7px;
     background: var(--surface-raised);
     box-shadow: var(--shadow-pop);
+  }
+  .scope {
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--line-strong);
+    font-size: 12px;
+    max-width: 36ch;
+    max-height: 6em;
+    overflow: auto;
+  }
+  .scope strong {
+    color: var(--warn);
   }
   button {
     display: block;

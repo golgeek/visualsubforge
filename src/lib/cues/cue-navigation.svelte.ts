@@ -278,7 +278,7 @@ export class CueNavigation {
               : null;
     if (modifier && e.key.toLowerCase() === 'a') {
       e.preventDefault();
-      void this.selectAllCues();
+      void this.selectRows('all');
     } else if (modifier && e.code === 'Space') {
       e.preventDefault();
       void this.selectListRow(id, 'toggle');
@@ -302,35 +302,58 @@ export class CueNavigation {
     await tick();
     if (this.alive) this.effects.focusCue(id);
   };
-  selectAllCues = async (): Promise<boolean> => {
+  keepVisibleOnly = async () => {
+    if (!(await this.selectRows('selected'))) return false;
+    const id = this.subtitles.selected;
+    if (id !== null) {
+      await this.revealSelection(id);
+      await tick();
+      if (this.alive) this.effects.focusCue(id);
+    }
+    return true;
+  };
+  private async selectRows(mode: 'all' | 'selected'): Promise<boolean> {
     if (
       this.workspace.busy ||
       this.workspace.confirming ||
       this.cueMenu?.context
     )
       return false;
-    const order = this.tableView.order;
+    const generation = this.subtitles.snapshot.generation;
+    const rows = () =>
+      mode === 'all'
+        ? this.tableView.order
+        : this.tableView.order.filter((cue) =>
+            this.subtitles.selectedIds.has(cue.id),
+          );
+    const order = rows();
     let selected = false;
     await this.workspace.task(async () => {
-      this.suspendFollowing();
+      try {
+        if (
+          !(await this.subtitles.apply()) ||
+          this.subtitles.dirty ||
+          !this.alive
+        )
+          return;
+      } catch (error) {
+        await this.focusDraftField();
+        throw error;
+      }
+      const current = rows();
       if (
-        !(await this.subtitles.apply()) ||
-        this.subtitles.dirty ||
-        !this.alive
-      )
-        return;
-      const current = this.tableView.order;
-      if (
-        !current.length ||
+        this.subtitles.snapshot.generation !== generation ||
+        (!current.length && mode === 'all') ||
         current.length !== order.length ||
         current.some((cue, i) => cue.id !== order[i]?.id)
       )
         return;
+      this.suspendFollowing();
       this.subtitles.selectAll(current);
       selected = true;
     });
     return selected;
-  };
+  }
   reviewNavigating = $state(false);
   requestProblem = async (id: string, inspect = true) => {
     if (
