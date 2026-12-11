@@ -38,13 +38,19 @@ let previousCues: typeof doc.cues | null = null;
 let starts = 0;
 let queryCount = 0;
 let discussion: ReviewThread | null = null;
+let secondThread: ReviewThread | null = null;
+const reviewDrafts = new URLSearchParams(location.search).has('reviewDrafts');
 let commentedKey = '';
 function discussionPage() {
   const c = rows.find((c) => c.key === commentedKey);
   return {
     rows:
       c && discussion
-        ? { [c.key + '/' + c.original[0]!.source_index]: [discussion] }
+        ? {
+            [c.key + '/' + c.original[0]!.source_index]: secondThread
+              ? [discussion, secondThread]
+              : [discussion],
+          }
         : {},
     detached: !c && discussion ? [discussion] : [],
     exported: [],
@@ -164,7 +170,7 @@ function presentation(): NonNullable<ReviewReply['presentation']> {
   const entries = rows.map((c, index) => ({
     key: c.key,
     index,
-    occurrence: 0,
+    occurrence: rows[index - 1]?.key === c.key ? 1 : 0,
     kind: c.kind,
     sourceIndex: (c.revised[0] ?? c.original[0])!.source_index,
     revised: c.revised.map((q) => q.cue_id),
@@ -230,6 +236,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     },
     unregisterCallback() {},
     async invoke(command: string, args: Record<string, unknown>) {
+      if (reviewDrafts && JSON.stringify(args).includes('PRIVATE DRAFT'))
+        host.dataset.leak = command;
       if (safety) {
         const result = await safety.invoke(command, args);
         if (result !== undefined) return result;
@@ -310,6 +318,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           const a = args.action as DocumentAction;
           if (a.kind === 'open') loaded(a.path);
           if (a.kind === 'save') {
+            if (host.dataset.rejectSave)
+              throw { kind: 'rejected', message: 'Save refused' };
             savedCueText = doc.cues[0]?.text;
             doc.dirty = false;
           }
@@ -374,6 +384,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           if (a.kind === 'comment') {
             const edit = a.edit;
+            host.dataset.edit = JSON.stringify(edit);
             if (edit.kind === 'post') {
               if (edit.text.includes('REJECT'))
                 throw new Error('Refused comment');
@@ -400,8 +411,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 ],
               };
             } else if (edit.kind === 'reply' && discussion) {
-              discussion.messages.push({
-                id: 'm' + discussion.messages.length,
+              const thread =
+                secondThread?.id === edit.threadId ? secondThread : discussion;
+              thread.messages.push({
+                id: 'm' + thread.messages.length,
                 author: a.author,
                 at_ms: Date.now(),
                 type: edit.event,
@@ -421,6 +434,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           if (a.kind === 'inspect') return { ...reply(), newerOriginal: newer };
           if (a.kind === 'attach') {
+            if (host.dataset.rejectAttach)
+              throw new Error('Original unavailable');
             doc.review = {
               epoch: ++epoch,
               dirty: true,
@@ -550,6 +565,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           if (a.kind === 'export') {
             exported = true;
+            host.dataset.export = a.output ?? 'report';
             return reply();
           }
           return reply();
@@ -1499,6 +1515,50 @@ if (safety) {
       original: [cue(7, 'Part A'), cue(8, 'Part B')],
     },
   ];
+  if (reviewDrafts) {
+    blockMode = false;
+    rows = [change(1), change(2), { ...change(3), key: 'change2' }];
+    if (new URLSearchParams(location.search).has('threads')) {
+      const c = rows[0]!;
+      commentedKey = c.key;
+      discussion = {
+        id: 'threadA',
+        first_message_id: 'a',
+        anchor: {
+          kind: 'change',
+          change_key: c.key,
+          change_kind: c.kind,
+          original: c.original,
+          revised: c.revised,
+        },
+        messages: [
+          {
+            id: 'a',
+            author: 'Ana',
+            at_ms: 1,
+            type: 'comment',
+            text: 'First comment',
+          },
+        ],
+      };
+      secondThread = {
+        ...discussion,
+        id: 'threadB',
+        first_message_id: 'b',
+        messages: [
+          {
+            id: 'b',
+            author: 'Sam',
+            at_ms: 2,
+            type: 'comment',
+            text: 'Second comment',
+          },
+          { id: 'c', author: 'Sam', at_ms: 3, type: 'resolve' },
+        ],
+      };
+      doc.review.hasDiscussion = true;
+    }
+  }
   importCase = 'different';
   host.addEventListener('fixture-change-review', () => {
     doc.review = { ...doc.review!, epoch: ++epoch };

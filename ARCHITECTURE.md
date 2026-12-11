@@ -1228,6 +1228,17 @@ Detaching or replacing the document clears the set. Both export paths read the
 same progress without writing marks into a package, project, or subtitle edit.
 The panel overview consumes the same Rust bucket DTO as the HTML renderer. Review mutations reconcile through DocumentSession's serialized path.
 
+`ReviewSession` holds unsent comments in memory for one document generation
+and original. The key uses the change's content key, original source positions
+and working cue IDs to distinguish duplicate occurrences. Replies use the
+immutable thread ID, including after detachment. A missing anchor leaves the
+text available to copy in Changes. Each draft has reactive text so typing
+does not invalidate the comparison or the list of draft keys.
+`UnsavedChanges` reads only the count when a transition could discard the
+review. Cancelled or failed replacements retain the drafts. Replacing the
+original at the same path advances the review epoch on attachment, while
+reattaching identical bytes preserves it. Only Post sends comment text to Rust.
+
 
 Review projections and navigation reuse the worker's immutable result with the
 same generation/revision/epoch guard. A completed comparison can additionally return a compact index of change identities, affected cue IDs, thread status, shift membership and removal successors. The frontend requests this index once per capture. Filtering the virtual list uses those IDs and keeps full word diffs within the existing visible projection limits. The table previews the first removal per visible successor. The editor shows one removal occurrence and pages within the successor’s compact index. A projection requests at most one supplemental batch of 200 removal details, with the editor’s occurrence first. These use the same capture and viewport sequence guards as the timeline projection.

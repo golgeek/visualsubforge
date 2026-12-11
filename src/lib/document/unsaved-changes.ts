@@ -7,6 +7,8 @@ export type UnsavedScope = {
   review: boolean;
   markers: boolean;
   mediaOnly: boolean;
+  unsent: number;
+  unsentOnly: boolean;
 };
 export type UnsavedDecision =
   'continue' | 'discard' | 'cancel' | { save: () => Promise<boolean> };
@@ -20,6 +22,7 @@ export class UnsavedChanges {
     private decision: WorkspaceDecision<UnsavedChoice, UnsavedScope>,
     private show: () => void,
     private restoreTiming: (timing: TimingSettings) => void,
+    private countUnsent: () => number,
   ) {}
   save = async (as: boolean) => {
     const saved = await this.subtitles.save(as);
@@ -33,16 +36,16 @@ export class UnsavedChanges {
     mediaOnly = false,
   ): Promise<UnsavedDecision> => {
     if (!this.alive) return 'cancel';
-    if (
-      !review &&
-      !markers &&
-      !this.subtitles.snapshot.dirty &&
-      !this.subtitles.dirty &&
-      !this.subtitles.snapshot.projectRulesDirty &&
-      !this.subtitles.snapshot.translation?.dirty &&
-      !this.subtitles.snapshot.review?.dirty
-    )
-      return 'continue';
+    const unsent = mediaOnly ? 0 : this.countUnsent();
+    const hasChanges =
+      review ||
+      markers ||
+      this.subtitles.snapshot.dirty ||
+      this.subtitles.dirty ||
+      this.subtitles.snapshot.projectRulesDirty ||
+      this.subtitles.snapshot.translation?.dirty ||
+      this.subtitles.snapshot.review?.dirty;
+    if (!unsent && !hasChanges) return 'continue';
     // Capture what Discard means before asking. The project can survive a
     // subtitle switch, so its rules must actually return to the saved baseline.
     const rules = this.subtitles.snapshot.projectRulesDirty
@@ -50,7 +53,13 @@ export class UnsavedChanges {
       : null;
     if (!this.alive) return 'cancel';
     const choice = await this.decision.ask(() => {
-      this.decision.payload = { review, markers, mediaOnly };
+      this.decision.payload = {
+        review,
+        markers,
+        mediaOnly,
+        unsent,
+        unsentOnly: !hasChanges,
+      };
       this.show();
     });
     if (!this.alive) return 'cancel';

@@ -89,16 +89,16 @@
         ><input type="checkbox" bind:checked={readable} />Readable only</label
       >{/if}
     {#if readable}<p>
-        Includes displayed comparisons, all comments and the names on them.
+        Includes displayed comparisons, posted comments and the names on them.
       </p>
     {:else}<p>
-        Contains both subtitle versions, all comments and the names on them.{prompt.kind ===
+        Contains both subtitle versions, posted comments and the names on them.{prompt.kind ===
         'report'
           ? ' This report can be opened in VSF.'
           : ''}
       </p>{/if}
     {#if prompt.dirty && !readable}<p>
-        The package includes your unsaved changes.
+        The package includes your unsaved changes to subtitles.
       </p>{/if}
     {#if !readable && !prompt.author}
       <label

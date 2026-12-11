@@ -46,7 +46,11 @@ The report displays escaped plain text. Exactly one inert script element with th
 
 ## Desktop workflow
 
-Start Review or attach an original. In Changes or the cue editor, choose Comment. A cue can have a discussion even when it matches the original. On first use enter the display name that recipients will see. Change it later in Settings → Editing. Reply, Resolve and Reopen append events. Delete draft is available until a message has been exported. Delete replies first if removing a draft that started a thread. Imported messages have already been exchanged. Comments affect the project and recovery checkpoint only. The unposted composer stays local to the current view.
+Start Review or attach an original. In Changes or the cue editor, choose Comment. A cue can have a discussion even when it matches the original. On first use enter the display name that recipients will see. Change it later in Settings → Editing. Reply, Resolve and Reopen append events. Delete draft is available until a message has been exported. Delete replies first if removing a draft that started a thread. Imported messages have already been exchanged. Posted comments are part of the project and recovery checkpoint.
+
+You can switch cues, filters or tabs and close the review panel while writing. Choose **Comment** on the same change or **Reply** on the same thread to continue. A failed Post keeps your text. **Discard** removes just that unsent message. In Changes, open **Unsent** to copy or discard text even if the cue or thread has disappeared.
+
+Unsent text lives in memory for this review only. Projects, recovery, subtitle files, reports and packages exclude it. Before ending or replacing a review, opening another document or quitting, choose **Cancel** at the warning to go back and post or copy the text.
 
 Open threads and Commented show individual changes, including cues inside collapsed shift blocks. Counts on blocks include their constituent cues. Previous/Next Open Thread visit individual discussions. After a revert, unmatched discussions appear under Detached with their original snapshot. Go to Time frames that snapshot on the timeline.
 
