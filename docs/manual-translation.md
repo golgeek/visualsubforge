@@ -7,19 +7,25 @@ legacy project import are also accepted. Plugins and native reliability are next
 
 ## Workflow
 
-Open **View → Translation Reference** or the **Translation reference** button
-above the cue list. Attach/replace a reference for the current target, or choose
-**Start target copy…** to make an independent target from a selected source file.
-Copying asks to save/discard/cancel current work before replacement. Reference
-attachment/offset/detachment preserve unapplied text, timing and style drafts.
-The panel and Problems share the available side-pane space.
+Open **View → Translation Reference**. Choose **Attach reference…** for the
+current target, or **Start target copy…** to make an independent target from
+a source file. Copying asks you to save, discard or cancel before replacement.
 
-Choose **Matching cues** for the accepted target selection or **Browse all** for
-independent paging. Select a reference row to inspect its raw and reading text;
-the view never interprets source markup as HTML. An explicit signed integer offset
-uses milliseconds. Closing the panel cancels its reading work without detaching
-the reference. Refresh restarts a cancelled/failed query. Failed reference changes
-stay visible while background reading resumes.
+**Matching cues** shows the lines that overlap the selected target cue. The
+header shows the filename and signed offset. When a draft is pending, matches
+still use accepted timing. Check **Raw text** to see markup in the list.
+Select a row to compare its reading and raw text, including any preview limits.
+
+Use **Browse all** to page through the reference independently. Switching to
+Issues and back restores the page, selection and scroll position for the same
+target and reference. Closing the panel with **×** resets the view and cancels
+reading without detaching the reference.
+
+Open **Options** to change the offset in whole milliseconds, replace or detach
+the reference, or start a target copy. Attaching, replacing, offsetting and
+detaching preserve unapplied text, timing and style drafts. **Refresh reference
+view** restarts a cancelled query. Failed reference changes stay visible while
+background reading resumes.
 
 Open an existing target and attach a read-only reference, or start a translation
 from a separate copy of a reference. Both documents may be SRT, ASS, SSA or WebVTT.
@@ -92,7 +98,7 @@ explicit. Source text always remains complete in Rust and in recovery.
 
 The thin typed `translation_action` command delegates to blocking application
 work; generated contracts and `client.ts` expose its actions/replies. The frontend
-TranslationSession owns only paging, pending-operation state and reply epochs.
+TranslationSession owns navigation, pending-operation state and reply epochs.
 It coalesces desired queries, serializes query work and drains cancelled jobs
 before reference changes. Late starts are cancelled; stale/disposed pages are
 never adopted. App gates reference mutations through its workspace operation and

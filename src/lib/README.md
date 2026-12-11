@@ -197,12 +197,17 @@ Context-only dirty changes prompt for project save before replacement/quit;
 discarding them on quit skips automatic project publication. Subtitle-only
 projects skip media loading, scenes and seeking, including in playback-free builds.
 
-TranslationPanel owns browse/match mode, page and selected reference row. Its
-inputs follow accepted target timing and visibly label unapplied drafts. App
-gates reference changes and protects independent target-copy replacement.
-TranslationSession serializes query work, coalesces desired selection, cancels
-late job identities and drains obsolete work before mutation. Hidden/disposed
-panels cancel reading; accepted references remain Rust-owned. Reference acceptance
+TranslationPanel owns Options and the offset draft. It labels unapplied drafts
+and uses accepted target timing for matches. App gates reference changes and
+protects independent target-copy replacement.
+TranslationSession keeps view and raw text choices, paging, selection and scroll
+when Issues displaces the panel. It clears paging on a reference epoch change
+and resets to matches on a new document or source. Text edits keep mounted
+rows visible while a fresh query checks the new revision. Changes to accepted
+cue timing or selection invalidate matching rows immediately. It serializes query work,
+coalesces desired selection, cancels late job identities and drains obsolete
+work before mutation. Hidden or disposed panels cancel reading. Rust owns
+accepted references. Reference acceptance
 uses DocumentSession's existing serialization: context-only replies preserve text,
 timing/style drafts, while a new target generation reconciles normally. A status
 refresh after a failed acceptance reply accounts for a potentially successful

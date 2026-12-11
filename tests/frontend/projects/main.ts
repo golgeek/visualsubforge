@@ -62,7 +62,7 @@ const referenceSummary = {
     path: '/reference.srt',
     format: 'srt',
     sha256: 'a'.repeat(64),
-    cues: 1,
+    cues: 201,
     offsetMs: -1500,
   },
 };
@@ -70,6 +70,19 @@ let attachReference = false;
 let translationJob: TranslationReply['job'] = null;
 let translationId = 0;
 let holdReferenceLoad = false;
+const query = new URLSearchParams(location.search);
+let delaySelection = query.has('delaySelection');
+let delayRevision = query.has('delayRevision');
+window.addEventListener('vsf-test-release-selection', () => {
+  delaySelection = delayRevision = false;
+});
+window.addEventListener('vsf-test-fail-selection', () => {
+  if (delaySelection && translationJob?.phase === 'working') {
+    translationJob.phase = 'failed';
+    translationJob.error = 'Cannot read reference cue';
+    delaySelection = false;
+  }
+});
 const referenceRows = Array.from({ length: 201 }, (_, index) => ({
   index,
   startMs: index * 1000 - 500,
@@ -223,6 +236,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (referenceTrial === 'recover') return structuredClone(recovery);
           return { entries: [], error: null };
         case 'choose_file':
+          if (
+            referenceTrial === 'translation' &&
+            args.kind === 'subtitles' &&
+            doc.translation?.reference
+          )
+            return '/replacement.srt';
           if (referenceTrial && args.kind === 'reviewOriginal')
             return '/original.srt';
           return chosenPath;
@@ -381,7 +400,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               id: ++translationId,
               key: key(),
               copy: false,
-              phase: 'ready',
+              phase:
+                (delaySelection && action.selected === 1) ||
+                (delayRevision && action.key.revision > 0)
+                  ? 'working'
+                  : 'ready',
               reference: null,
               page: {
                 total: rows.length,
@@ -403,7 +426,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             action.kind === 'view' &&
             translationJob?.id === action.id &&
             translationJob.phase === 'working' &&
-            !holdReferenceLoad
+            !holdReferenceLoad &&
+            !((delaySelection || delayRevision) && translationJob.page)
           )
             translationJob.phase = 'ready';
           else if (
@@ -572,6 +596,21 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               ],
             };
           }
+          if (referenceTrial === 'translation' && action.kind === 'edit') {
+            doc.revision++;
+            doc.dirty = true;
+            const cue = doc.cues.find((row) => row.id === action.cueId)!;
+            cue.text = action.text;
+            cue.startMs = action.startMs;
+            cue.endMs = action.endMs;
+          }
+          if (referenceTrial === 'translation' && action.kind === 'open')
+            doc.cues.push({
+              id: 2,
+              startMs: 3000,
+              endMs: 4000,
+              text: 'No overlap',
+            });
           if (referenceTrial) {
             if (action.kind === 'save' && action.path) doc.path = action.path;
             if (action.kind === 'close') doc = structuredClone(emptyDocument);
@@ -691,6 +730,13 @@ async function run() {
     if (referenceTrial) {
       chosenPath = '/other.srt';
       switch (referenceTrial) {
+        case 'translation':
+          document.querySelector('#result')!.remove();
+          document.querySelector('#checks')!.remove();
+          chosenPath =
+            '/production/' + 'long-reference-name-'.repeat(8) + 'original.srt';
+          menuAction('translationReference');
+          break;
         case 'recentRefused':
         case 'recentOwn':
         case 'recentOther': {
@@ -1468,6 +1514,8 @@ async function run() {
         !selectedReference.querySelector('img'),
       'Reference raw markup is literal text alongside its reading projection',
     );
+    button('Options');
+    await tick();
     const offsetInput = host.querySelector<HTMLInputElement>(
       '[aria-label="Reference offset in milliseconds"]',
     )!;
@@ -1514,6 +1562,8 @@ async function run() {
       () => !!host.querySelector('[aria-label="Translation reference"]'),
     );
     chosenPath = '/invalid.srt';
+    button('Options');
+    await tick();
     button('Replace reference…');
     await until(
       () =>

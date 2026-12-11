@@ -135,6 +135,12 @@ export async function translationWorkflow({
   };
   const offset = async (value) => {
     await panel();
+    if (
+      !(await browser
+        .$('[aria-label="Reference offset in milliseconds"]')
+        .isExisting())
+    )
+      await click('Options');
     await input('Reference offset in milliseconds', String(value));
     await click('Apply offset');
     const doc = await documentIs(

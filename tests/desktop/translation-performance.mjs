@@ -200,7 +200,12 @@ async function install(browser) {
       await b.frame();
       return performance.now() - at;
     };
+    b.options = async () => {
+      if (!b.button('Apply offset')) await b.click('Options');
+      await b.wait(() => b.button('Apply offset'));
+    };
     b.offset = async (offset) => {
+      await b.options();
       b.input('Reference offset in milliseconds', String(offset));
       const at = performance.now();
       await b.click('Apply offset');
@@ -413,7 +418,7 @@ export async function translationPerformance({
         );
         await save();
       }
-      // Switching away and back intentionally resets the page without changing data.
+      // Explicitly closing the panel resets the page without changing data.
       await browser.execute(async () => {
         const b = window.__translationBench;
         await b.click('Close reference panel');
@@ -820,6 +825,7 @@ export async function translationPerformance({
           const draft = `Unapplied detach draft ${before.cues[0].text}`;
           b.input('Subtitle text', draft);
           await b.frame();
+          await b.options();
           let at = performance.now();
           await b.click('Detach reference');
           await b.wait(
