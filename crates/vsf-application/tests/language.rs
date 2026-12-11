@@ -440,6 +440,71 @@ fn suggestions_and_exact_corrections_preserve_format_source_and_one_undo() {
 }
 
 #[test]
+fn language_corrections_validate_the_finished_payload_before_acceptance() {
+    use subtitle_core::Editor;
+    use vsf_application::{
+        subtitle_file,
+        text::{self, Operation},
+    };
+
+    let profile = profile(Language::EnglishUs);
+    let dir = tempfile::tempdir().unwrap();
+    for (extension, input, invalid_replacement, reason) in [
+        (
+            "srt",
+            "1\n00:00:01,000 --> 00:00:02,000\nhelo\nworld\n\n",
+            " ",
+            "Replacement would leave a blank line in an SRT cue.",
+        ),
+        (
+            "vtt",
+            "WEBVTT\n\n00:01.000 --> 00:02.000\nhelo>\nworld\n",
+            "--",
+            "Replacement would create an empty line or invalid WebVTT cue payload.",
+        ),
+    ] {
+        let parsed = subtitle_file::parse_document(input.as_bytes(), Some(extension)).unwrap();
+        let mut editor = Editor::new(parsed.document);
+        let propose = |replacement: &str| {
+            text::propose_for_format(
+                editor.document().clone(),
+                parsed.source.format(),
+                &profile,
+                &Operation::LanguageCorrection {
+                    cue_index: 0,
+                    start: 0,
+                    end: 4,
+                    original: "helo".into(),
+                    replacement: replacement.into(),
+                },
+                || Ok(()),
+            )
+        };
+        assert_eq!(
+            propose(invalid_replacement).err(),
+            Some(quality::Error::Invalid(reason.into()))
+        );
+        assert_eq!(parsed.source.serialize(editor.document()).unwrap(), input);
+
+        let plan = propose("hello").unwrap();
+        let edit = plan.edit(editor.document(), None).unwrap();
+        editor
+            .apply_edit(0, edit, |d| {
+                subtitle_file::validate_document(d, &parsed.source)
+            })
+            .unwrap();
+        let path = dir.path().join(format!("corrected.{extension}"));
+        let saved = parsed.source.serialize(editor.document()).unwrap();
+        assert_eq!(saved, input.replace("helo", "hello"));
+        std::fs::write(&path, saved).unwrap();
+        let reopened =
+            subtitle_file::parse_document(&subtitle_file::read(&path).unwrap(), Some(extension))
+                .unwrap();
+        assert_eq!(&reopened.document, editor.document());
+    }
+}
+
+#[test]
 fn unsafe_fixes_and_changed_personal_context_are_rejected_and_review_counts_agree() {
     use vsf_application::{
         quality::statistics,
