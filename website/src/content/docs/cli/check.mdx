@@ -14,7 +14,7 @@ import { sitePath } from "../../../lib/paths";
 
 Choose a built-in profile or a version-2 quality `.vsfpreset`. Use `./` to distinguish a path from a matching built-in ID. VSF checks accepted subtitle content against those explicit rules. It describes unsupported or unavailable coverage even when the available checks find nothing.
 
-This command reads the subtitle file and profile only. A quality gate that expects full coverage should use a profile with rules the command can evaluate. Rules needing scene data can make the report incomplete, and the archived SW subset is explicitly partial.
+This command reads the subtitle file and profile only. A quality gate that expects full coverage should use a profile with rules the command can evaluate. Rules needing scene data can make the report incomplete, and all twelve SW pack presets report partial coverage. For example, use `--profile sw4-us-fr-subset` for the French SW4 US rules.
 
 ## Usage
 

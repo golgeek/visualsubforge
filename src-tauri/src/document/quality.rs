@@ -538,7 +538,7 @@ mod tests {
         std::fs::write(&media, b"fixture").unwrap();
         let media = media.canonicalize().unwrap();
         let identity = crate::project::identify(&media).unwrap();
-        let profile = Profile::builtin("sw3-uk-vo-subset").unwrap();
+        let profile = Profile::builtin("sw3-uk-en-subset").unwrap();
         let timing = crate::timing_preset::Settings {
             cue_gap_ms: 160,
             scene_before_ms: 120,

@@ -189,7 +189,7 @@ fn parse_review_id(text: &str) -> Result<String, String> {
 
 #[derive(Args)]
 #[command(
-    after_help = "Profiles: vsf-default, sw3-uk-vo-subset, or a version-2 .vsfpreset path.\nThe archived SW profile is explicitly partial; unsupported checks never count as passing.\nNo media tools, GUI, or desktop settings are required. Input files are never modified.\nExit codes: 0 no findings and complete coverage, 1 findings, 2 invalid input/limit, 3 incomplete coverage (possibly with findings), 5 IO, 130 cancelled."
+    after_help = "Use vsf-default, an SW pack ID (sw{2,3,4}-{uk,us}-{fr,en}-subset, e.g. sw4-us-fr-subset), or a version-2 .vsfpreset path.\nSW profiles report partial coverage. The old sw3-uk-vo-subset ID selects sw3-uk-en-subset.\nNo media tools, GUI, or desktop settings are required. Input files are never modified.\nExit codes: 0 no findings and complete coverage, 1 findings, 2 invalid input/limit, 3 incomplete coverage (possibly with findings), 5 IO, 130 cancelled."
 )]
 pub struct Check {
     /// UTF-8 SRT, ASS, SSA or WebVTT to check.

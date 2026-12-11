@@ -191,6 +191,10 @@ pub(crate) fn read(path: &Path) -> Result<Preferences> {
     value.shortcuts.upgrade_scoped_defaults();
     value.shortcuts.upgrade_shift_cues_default();
     value.layout.upgrade_preview_defaults();
+    value
+        .quality
+        .upgrade_archived_sw3()
+        .map_err(|e| e.to_string())?;
     value.validate()?;
     Ok(value)
 }
@@ -570,6 +574,29 @@ mod tests {
     }
 
     #[test]
+    fn archived_sw3_settings_upgrade_on_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let saved = Preferences {
+            quality: serde_json::from_str(include_str!(
+                "../../tests/fixtures/subtitles/sw3-uk-vo-v0.1.0.vsfpreset"
+            ))
+            .unwrap(),
+            timing: Timing {
+                cue_gap_ms: 160,
+                scene_before_ms: 120,
+                scene_after_ms: 120,
+                ..Timing::default()
+            },
+            ..Preferences::default()
+        };
+        let bytes = serde_json::to_vec(&saved).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        assert_eq!(read(&path).unwrap().quality.id, "sw3-uk-en-subset");
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+
+    #[test]
     fn old_preview_defaults_upgrade_without_writing_or_changing_custom_heights() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
@@ -825,7 +852,7 @@ mod tests {
         let media = root.join("clip.mkv");
         fs::write(&media, b"fixture").unwrap();
         let media = media.canonicalize().unwrap();
-        let profile = crate::quality_profile::Profile::builtin("sw3-uk-vo-subset").unwrap();
+        let profile = crate::quality_profile::Profile::builtin("sw3-uk-en-subset").unwrap();
         let timing = Timing {
             cue_gap_ms: 160,
             scene_before_ms: 120,

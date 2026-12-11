@@ -60,16 +60,40 @@ all rule switches/thresholds, gap and scene timing values, and unsupported
 semantics. Unknown versions, fields or algorithms fail before application.
 Version 1 remains timing-only and must not replace quality state.
 
-`vsf-default` is an authoring aid, not a broadcaster norm. `sw3-uk-vo-subset`
-derives from the pinned archive's `presets/SW3_UK_VO.ini`: strict duration
-800–5000 ms, RS [5,35), two lines, single-line preferred 37 and strict 40,
-multiline maximum 40, gap 160 ms, cut offsets 120/120 ms. It uses overlap-aware
-speed and explicitly lacks full duration exemptions, scene/filter/sticky/sequence,
-typography/case/dialogue/tag and linguistic line rules. Its coverage stays partial
-even when implemented checks find nothing. No SW1 is synthesized. Built-ins are
-immutable identities; customization produces a separate named profile.
-The new VSF scene endpoint policy does not establish complete equivalence to the
-archived scene/filter family; existing profile identities and limitations remain.
+`vsf-default` supplies VSF's general authoring rules. Settings also offers the
+twelve SW2, SW3 and SW4 presets from the recovered `VisualSubSync.zip` FR/EN
+distribution. Each row below has both a French (FR) and an English (EN) variant.
+The CLI uses IDs such as `sw2-uk-en-subset` and `sw4-us-fr-subset`. About this
+profile identifies the source INI and the distribution's SHA-256.
+
+| Preset | Minimum gap | Margin on each side of a cut | Strict duration | Reading speed (RS) | FR preferred / strict line length | EN preferred / strict line length |
+| --- | ---: | ---: | --- | --- | --- | --- |
+| SW2 UK | 120 ms | 80 ms | 800–5000 ms | 5 ≤ RS < 35 | 36 / 38 | 37 / 40 |
+| SW2 US | 125 ms | 83 ms | 792–5005 ms | 5 ≤ RS < 35 | 36 / 38 | 37 / 40 |
+| SW3 UK | 160 ms | 120 ms | 800–5000 ms | 5 ≤ RS < 35 | 37 / 40 | 37 / 40 |
+| SW3 US | 167 ms | 125 ms | 792–5005 ms | 5 ≤ RS < 35 | 36 / 38 | 37 / 40 |
+| SW4 UK | 240 ms | 120 ms | 800–5000 ms | 5 ≤ RS < 31 | 36 / 38 | 37 / 40 |
+| SW4 US | 250 ms | 125 ms | 792–5005 ms | 5 ≤ RS < 31 | 36 / 38 | 37 / 40 |
+
+Each preset uses overlap-aware reading speed, disables CPS bounds and allows up
+to two lines. The preferred length applies to a single-line cue. The strict
+limit applies to each line. UK and US select the pack's timing values in
+milliseconds. FR and EN select the language variant. Optional VSF language
+tools start switched off. A customized copy can enable them with the bundled
+French or US English dictionary.
+
+All twelve report **partial coverage**. Historical duration exemptions, scene
+filters, sticky blanks, linguistic splitting and language plugins have only
+partial or no equivalents in VSF. SW3 and SW4 also specify consecutive-fast-cue
+checks, and SW4 specifies a 454-pixel line limit. Those checks remain unavailable.
+Built-ins have immutable identities. Customize a copy to edit their rules.
+
+**SW3 UK EN** replaces the earlier **SW3 UK VO — archived subset**. Existing
+projects, preferences and exported presets using that built-in load as SW3 UK EN.
+Its supported thresholds and overlap-aware speed calculation match the earlier
+profile. Reading an old file upgrades it in memory. A subsequent save or export
+writes the new identity. Custom copies keep their own settings. The old CLI ID
+resolves to SW3 UK EN. The recovered pack includes SW2 through SW4.
 
 Settings → Quality profile selects a built-in or imports a version-2 profile.
 Its unsupported rules and source/counting policy remain visible. **Customize a
@@ -175,7 +199,7 @@ profile; it does not read desktop preferences, launch a GUI or discover FFmpeg.
 
 ```sh
 vsf check --subtitles episode.srt --profile vsf-default
-vsf check --subtitles episode.srt --profile sw3-uk-vo-subset --json
+vsf check --subtitles episode.srt --profile sw4-us-fr-subset --json
 vsf check --subtitles episode.srt --profile ./publisher.vsfpreset --json
 ```
 

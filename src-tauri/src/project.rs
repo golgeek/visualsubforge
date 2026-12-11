@@ -324,6 +324,9 @@ fn resolve(
 ) -> Result<Resolved> {
     let mut project: Project =
         serde_json::from_slice(bytes).map_err(|e| format!("Invalid project: {e}"))?;
+    if let Some(profile) = &mut project.options.quality {
+        profile.upgrade_archived_sw3().map_err(|e| e.to_string())?;
+    }
     project.validate()?;
     if project.options.quality.is_none() {
         project.options.quality = Some(
@@ -1047,6 +1050,27 @@ pub(crate) mod tests {
             retain_saved_markers: false,
         }
     }
+    #[test]
+    fn archived_sw3_project_upgrades_on_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("legacy.vsfproject");
+        let mut saved = fixture(dir.path());
+        saved.options.quality = serde_json::from_str(include_str!(
+            "../../tests/fixtures/subtitles/sw3-uk-vo-v0.1.0.vsfpreset"
+        ))
+        .unwrap();
+        saved.options.timing.cue_gap_ms = 160;
+        saved.options.timing.scene_before_ms = 120;
+        saved.options.timing.scene_after_ms = 120;
+        let bytes = serde_json::to_vec(&saved).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        assert_eq!(
+            read(&path).unwrap().options.quality.unwrap().id,
+            "sw3-uk-en-subset"
+        );
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+
     #[test]
     fn saving_and_removing_layout_preserve_compatible_project_versions() {
         for has_media in [true, false] {

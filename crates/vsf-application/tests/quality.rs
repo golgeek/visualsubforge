@@ -276,6 +276,82 @@ fn checking_preserves_document_history_and_disabled_rules_do_not_hide_empty_stat
 }
 
 #[test]
+fn pack_catalog_matches_the_recovered_inis() {
+    let profiles = Profile::builtins();
+    assert_eq!(profiles.len(), 13);
+    assert_eq!(profiles[0], Profile::default());
+    // gap, cut margin, strict duration bounds, exclusive RS ceiling, FR line limits.
+    for (family, gap, cut, min_ms, max_ms, rs, fr_lines) in [
+        ("sw2-uk", 120, 80, 800, 5000, 35, (36, 38)),
+        ("sw2-us", 125, 83, 792, 5005, 35, (36, 38)),
+        ("sw3-uk", 160, 120, 800, 5000, 35, (37, 40)),
+        ("sw3-us", 167, 125, 792, 5005, 35, (36, 38)),
+        ("sw4-uk", 240, 120, 800, 5000, 31, (36, 38)),
+        ("sw4-us", 250, 125, 792, 5005, 31, (36, 38)),
+    ] {
+        for (language, (preferred, strict)) in [("fr", fr_lines), ("en", (37, 40))] {
+            let id = format!("{family}-{language}-subset");
+            let p = profiles.iter().find(|p| p.id == id).unwrap();
+            assert_eq!(&Profile::builtin(&id).unwrap(), p);
+            assert_eq!(p.language, language);
+            assert_eq!(p.speed_basis, SpeedBasis::VssOverlapV1);
+            assert_eq!(
+                (
+                    p.timing.cue_gap_ms,
+                    p.timing.scene_before_ms,
+                    p.timing.scene_after_ms
+                ),
+                (gap, cut, cut)
+            );
+            assert_eq!(
+                (p.rules.duration.minimum_ms, p.rules.duration.maximum_ms),
+                (min_ms, max_ms)
+            );
+            assert_eq!(
+                (p.rules.speed.minimum_rs, p.rules.speed.maximum_rs_exclusive),
+                (Some(5), Some(rs))
+            );
+            assert_eq!(
+                (p.rules.speed.minimum_cps, p.rules.speed.maximum_cps),
+                (None, None)
+            );
+            assert_eq!(
+                (
+                    p.rules.lines.maximum_lines,
+                    p.rules.lines.single_line_preferred,
+                    p.rules.lines.maximum_characters
+                ),
+                (2, preferred, strict)
+            );
+            assert!(!p.limitations.is_empty());
+        }
+    }
+    assert!(Profile::builtin("sw1-us-en-subset").is_none());
+}
+
+#[test]
+fn released_sw3_snapshot_upgrades_with_the_same_checks() {
+    let bytes = include_bytes!("../../../tests/fixtures/subtitles/sw3-uk-vo-v0.1.0.vsfpreset");
+    let old: Profile = serde_json::from_slice(bytes).unwrap();
+    let upgraded = quality::parse_profile(bytes).unwrap();
+    assert_eq!(upgraded, Profile::builtin("sw3-uk-en-subset").unwrap());
+    assert_eq!(Profile::builtin(&old.id).unwrap(), upgraded);
+    assert_eq!(old.timing, upgraded.timing);
+    assert_eq!(old.rules, upgraded.rules);
+    assert_eq!(old.speed_basis, upgraded.speed_basis);
+    assert_eq!(old.language_tools, upgraded.language_tools);
+
+    let mut changed = old.clone();
+    changed.timing.cue_gap_ms += 1;
+    assert!(quality::parse_profile(&serde_json::to_vec(&changed).unwrap()).is_err());
+    let custom = changed.custom("my-sw3".into(), "My SW3".into());
+    assert_eq!(
+        quality::parse_profile(&serde_json::to_vec(&custom).unwrap()).unwrap(),
+        custom
+    );
+}
+
+#[test]
 fn profiles_pin_partial_coverage_and_reject_unsupported_semantics_without_overwrite() {
     for p in Profile::builtins() {
         p.validate().unwrap();
@@ -289,7 +365,7 @@ fn profiles_pin_partial_coverage_and_reject_unsupported_semantics_without_overwr
                 .unwrap()
         );
     }
-    let sw = Profile::builtin("sw3-uk-vo-subset").unwrap();
+    let sw = Profile::builtin("sw3-uk-en-subset").unwrap();
     assert_eq!(sw.timing.cue_gap_ms, 160);
     assert_eq!(sw.rules.speed.maximum_rs_exclusive, Some(35));
     assert_eq!(sw.rules.speed.maximum_cps, None);

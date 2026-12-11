@@ -3,7 +3,7 @@ import { qualitySettingsData } from '../quality-settings-data';
 import { emptyQuality } from '../empty-quality';
 import type { updateMenu } from '../../../src/lib/client';
 import { defaultPreferences, type Preferences } from '../../../src/lib/client';
-import { builtinQualityProfiles } from '../../../src/lib/generated/quality-defaults';
+import { builtinQualityProfiles } from '../ipc-contract-samples';
 import { mount, unmount, tick } from 'svelte';
 import { isTauri } from '@tauri-apps/api/core';
 import App from '../../../src/App.svelte';

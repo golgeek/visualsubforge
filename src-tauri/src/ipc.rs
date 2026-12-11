@@ -146,7 +146,7 @@ fn export_bindings() {
     .unwrap();
     let mut sample = format!(
         "// Generated from Rust Serde output; do not edit.\n\
-         import type {{ TimingPreset, DocumentAction, DocumentCommandError, DocumentSnapshot, RecoveryStatus, OpenedProject, SceneView, WaveformView, WorkspaceAction, MediaStatus, Preferences, ResyncView, QualityView, TimingFixInput, TimingFixView, BatchTimingView, StatisticsView, TextView, StyleForm, StyleReview, FontReview, ConversionReview, LegacyImportReview, TranslationAction, TranslationReply, PluginInput, PluginReview, PluginTextChunk }} from '../../src/lib/client';\n\
+         import type {{ TimingPreset, DocumentAction, DocumentCommandError, DocumentSnapshot, RecoveryStatus, OpenedProject, SceneView, WaveformView, WorkspaceAction, MediaStatus, Preferences, ResyncView, QualityProfile, QualityView, TimingFixInput, TimingFixView, BatchTimingView, StatisticsView, TextView, StyleForm, StyleReview, FontReview, ConversionReview, LegacyImportReview, TranslationAction, TranslationReply, PluginInput, PluginReview, PluginTextChunk }} from '../../src/lib/client';\n\
          export const preset = {} satisfies TimingPreset;\n",
         serde_json::to_string_pretty(&preset).unwrap(),
     );
@@ -210,9 +210,13 @@ fn export_bindings() {
             serde_json::to_string_pretty(&value).unwrap(),
         ));
     }
+    sample.push_str(&format!(
+        "export const builtinQualityProfiles = {} satisfies QualityProfile[];\n",
+        serde_json::to_string_pretty(&quality_profile::Profile::builtins()).unwrap()
+    ));
     std::fs::write(directory.join("ipc-contract-samples.ts"), sample).unwrap();
     std::fs::write(directory.join("quality-defaults.ts"), format!(
-        "// Generated from Rust profiles; do not edit.\nimport type {{ QualityProfile }} from '../client';\nexport const builtinQualityProfiles = {} satisfies QualityProfile[];\n",
-        serde_json::to_string_pretty(&quality_profile::Profile::builtins()).unwrap(),
+        "// Generated from Rust profiles; do not edit.\nimport type {{ QualityProfile }} from '../client';\nexport const defaultQualityProfile = {} satisfies QualityProfile;\n",
+        serde_json::to_string_pretty(&quality_profile::Profile::default()).unwrap(),
     )).unwrap();
 }

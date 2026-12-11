@@ -6,7 +6,7 @@ import type * as IPC from './generated/ipc';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { defaultTiming } from './timing/magnetic-timing';
-import { builtinQualityProfiles } from './generated/quality-defaults';
+import { defaultQualityProfile } from './generated/quality-defaults';
 
 export type DocumentAction = IPC.visualsubforge_document_Action_Deserialize;
 export type DocumentCommandError = IPC.visualsubforge_document_CommandError;
@@ -692,7 +692,7 @@ export const defaultPreferences: Preferences = {
   autoScanScenes: true,
   sceneDetail: 'standard',
   timing: defaultTiming,
-  quality: builtinQualityProfiles[0]!,
+  quality: defaultQualityProfile,
   showQualityMetrics: true,
   zoomWaveformToCue: true,
   timingRepair: {
