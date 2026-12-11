@@ -120,9 +120,9 @@ a positive swap count on adapters that expose it. Windows delegates presentation
 to mpv and acknowledges the revision with the swap counter unavailable. A
 screenshot or separate native-window observation is needed to verify pixels.
 
-The ordinary persistence/quality/text/recovery workflow runs before these lanes.
-Use the native-feature build for the media workflows in this table; the explicitly
-media-free plugin editor mode uses the default build. Generate the resync fixture
+The extraction checks run standalone. Most other feature flags extend the ordinary
+persistence/quality/text/recovery workflow. Use the default test build for the
+plugin editor and extraction checks, and the native-feature build for playback. Generate the resync fixture
 with `python3 scripts/resync-fixtures.py` before lanes that consume it.
 
 The scene and duration lanes reopen the edited subtitle copy with **Open without
@@ -132,6 +132,8 @@ Undo.
 
 | Flag | Coverage and additional prerequisites |
 | --- | --- |
+| `--extraction=accept` | Selects the second embedded SRT track, opens it outside the attached project, saves it, closes it and reopens it. Checks provenance, exact SRT bytes and reopened cues. Uses the default test build and FFmpeg/ffprobe on PATH. |
+| `--extraction=cancel` | Cancels at the project confirmation after FFmpeg prepares the selected track. Checks the previous Rust document snapshot, project attachment and original files. Same prerequisites as acceptance. |
 | `--scene-quit-save` | Opens a version 3 scene cache, runs a Standard rescan, quits normally and checks the new version and cuts on disk. |
 | `--scenes` | Generated known-cut media/caches, actual FFmpeg rescanning, protected drafts, mapped coverage, timed-tag refusal, exact save/Undo and stale media/scene rejection. Includes a 10k-cue/cut paging, acceptance, cancellation and invalidation case. |
 | `--duration` | Selected/all duration proposals, fixed starts and static tags, timed-tag skips, exact save/history and rescan rejection; includes its own 10k-cue/cut fixture. Can combine with `--scenes`. See [duration policy](../../docs/duration-repairs.md). |
@@ -150,17 +152,24 @@ Undo.
 | `--plugins` | Modern/VSS checker/fix cases across formats, cancellation/reaping, package changes, exceptions, exact state/history/save/recovery and native preview. Needs the sibling CLI and FFmpeg. |
 | `--plugins-editor` | Same plugin editor cases without media/FFmpeg/native preview. Choose this or `--plugins`, not both. |
 
-The [optional desktop CI workflow](../../.github/workflows/desktop-lanes.yml)
-runs `--plugins-editor` on Ubuntu 24.04 (X11/Xvfb) for pull requests and
-pushes to main. It builds the ordinary
-`build:desktop-test` editor with its sibling CLI. A failure uploads the native
-receipt, app logs, screenshots and captured DOM. On macOS the same build
-passed, but hosted arm64 capacity prevented three consecutive green jobs.
-Run the lane manually there. On Windows Server 2022,
-run the lane manually. Its PowerShell plugin-process observer intermittently
-timed out waiting for a fresh CIM sample during hosted qualification.
+### Desktop CI coverage
 
-The other 15 rows require a media-enabled app and remain manual. Ubuntu
+[Checks](../../.github/workflows/checks.yml) runs the default `npm run test:desktop` suite on Ubuntu 24.04 (X11/Xvfb), macOS 15 and Windows Server 2022 on eligible pull requests, pushes to main and tag pushes. Its seven-day artifacts are named `desktop-workflow-results-<runner>`. The [path filters](../../CONTRIBUTING.md#focused-validation) describe which changes trigger desktop CI.
+
+[Optional desktop workflows](../../.github/workflows/desktop-lanes.yml) builds the instrumented editor and sibling CLI with `npm run build:desktop-test`. Each row runs in its own Ubuntu 24.04 job under X11/Xvfb. To reproduce headlessly, use the Linux wrapper under [Default desktop suite](#default-desktop-suite) with the listed arguments.
+
+| Job | Cadence | Command |
+| --- | --- | --- |
+| Plugin editor | Eligible pull requests and pushes to main | `npm run test:desktop -- --plugins-editor` |
+| Extraction acceptance | Eligible pull requests and pushes to main | `npm run test:desktop -- --extraction=accept` |
+| Extraction cancellation | Mondays at 05:23 UTC, or manual dispatch | `npm run test:desktop -- --extraction=cancel` |
+| WebVTT save and reopen (10k) | Mondays at 05:23 UTC, or manual dispatch | `python3 scripts/webvtt-fixtures.py`, then `npm run test:desktop -- --webvtt-performance` |
+
+A failed optional job uploads its `test-results/desktop-*/` directory as `desktop-<flag-without-leading-dashes>-ubuntu-24.04-<run_attempt>` for seven days. Its `receipt.json` records the runner arguments, platform, completed steps and error. The artifact includes app logs, a failure screenshot and captured DOM when available. The 10k lane also writes per-workload measurements to `webvtt-performance.json`. Failures during setup or build appear in the job log.
+
+Run the plugin editor manually on macOS and Windows. Hosted arm64 capacity limited qualification on macOS. The Windows Server 2022 PowerShell plugin-process observer intermittently timed out waiting for a fresh CIM sample.
+
+The remaining native media lanes are manual. Ubuntu
 24.04's distro libmpv 0.37 builds the adapter but lacks the
 `clipboard-backends` initialization option; media open reports
 `option not found`. The Windows adapter requires an mpv SDK and matching

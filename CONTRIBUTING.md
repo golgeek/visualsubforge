@@ -136,7 +136,8 @@ On pull requests and pushes to `main`, [Checks](.github/workflows/checks.yml) an
 confined to Markdown, `docs/`, `website/`, `.github/ISSUE_TEMPLATE/`,
 `.github/workflows/website.yml`, or the root `LICENSE`. Checks still runs for
 `LICENSE` and Markdown in the native cache input trees listed in its path filter.
-Tag pushes always run the full Checks workflow. [Website](.github/workflows/website.yml)
+The [desktop CI table](tests/desktop/README.md#desktop-ci-coverage) lists per-change
+and weekly workflows, local commands and failure artifacts. Tag pushes always run the full Checks workflow. [Website](.github/workflows/website.yml)
 runs root formatting and website linting on website changes. If required status
 checks are added, use an always-running gate job for path-filtered workflows so
 excluded pull requests receive a result.

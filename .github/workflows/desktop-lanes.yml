@@ -11,14 +11,24 @@ on:
   push:
     branches: [main]
     paths-ignore: *non-app-paths
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   desktop:
-    name: Plugin editor (ubuntu-24.04)
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          '[{"name":"Extraction cancellation","flag":"extraction=cancel"},{"name":"WebVTT save and reopen (10k)","flag":"webvtt-performance"}]' ||
+          '[{"name":"Plugin editor","flag":"plugins-editor"},{"name":"Extraction acceptance","flag":"extraction=accept"}]') }}
+    name: ${{ matrix.name }} (ubuntu-24.04)
     runs-on: ubuntu-24.04
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
@@ -46,14 +56,18 @@ jobs:
           key: ubuntu-24.04-${{ steps.desktop-apt.outputs.digest }}
       - run: npm ci
       - run: npm run build:desktop-test
-      - name: Test --plugins-editor (X11)
-        timeout-minutes: 3
+      - name: Generate the 10k WebVTT inputs
+        if: matrix.flag == 'webvtt-performance'
+        run: python3 scripts/webvtt-fixtures.py
+      - name: Test --${{ matrix.flag }} (X11)
+        timeout-minutes: ${{ matrix.flag == 'webvtt-performance' && 17 || 4 }}
         env:
           GDK_BACKEND: x11
-        run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --plugins-editor
+          FLOW: ${{ matrix.flag }}
+        run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- "--$FLOW"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
-          name: desktop-plugins-editor-ubuntu-24.04-${{ github.run_attempt }}
+          name: desktop-${{ matrix.flag }}-ubuntu-24.04-${{ github.run_attempt }}
           path: test-results/desktop-*/
           retention-days: 7
