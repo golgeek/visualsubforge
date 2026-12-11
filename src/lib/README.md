@@ -157,7 +157,7 @@ it cannot discard an unknown outcome. Modal/decision focus changes retain their
 existing draft protection and restart the pause delay on return. Timing gestures deliberately
 send the version captured when the gesture began. `TimingGesture.active` covers
 boundary previews and held-cue commits; Workspace includes it in `busy`. A held Space
-preview remains nonblocking, so playback following continues. Disposal suppresses
+preview remains nonblocking, so playback following continues. After the create command succeeds, the gesture binds the marked range to the new cue, reveals it and focuses the waveform. Disposal suppresses
 late messages and loop restoration, while already accepted Rust edits remain accepted.
 
 ASS/SSA snapshots include read-only styles/script settings and their 10 ms time
