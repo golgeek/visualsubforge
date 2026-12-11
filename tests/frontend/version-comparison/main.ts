@@ -314,6 +314,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             doc.dirty = false;
           }
           if (a.kind === 'edit') {
+            doc.canUndo = true;
             doc.revision++;
             doc.dirty = true;
             Object.assign(

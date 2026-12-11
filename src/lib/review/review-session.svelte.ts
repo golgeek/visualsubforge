@@ -252,12 +252,29 @@ export class ReviewSession {
       ] ?? []
     );
   }
+  private task(run: () => Promise<unknown>, revision?: number) {
+    const epoch = this.subtitles.snapshot.review?.epoch;
+    return this.workspace.task(async () => {
+      if (this.subtitles.committing) {
+        if (!(await this.subtitles.waitForCommit()) || !this.alive) return;
+        if (
+          (revision !== undefined &&
+            this.subtitles.snapshot.revision !== revision) ||
+          this.subtitles.snapshot.review?.epoch !== epoch
+        )
+          throw new Error(
+            'The review changed. Try again with the current comparison.',
+          );
+      }
+      await run();
+    });
+  }
   async comment(edit: CommentEdit, inlineName: string) {
     if (!this.workspace.canAct)
       return 'The workspace is busy. Try posting again.';
     const key = this.key();
     let posted = false;
-    await this.workspace.task(async () => {
+    await this.task(async () => {
       if (!this.name() && edit.kind !== 'delete')
         await this.saveName(inlineName.trim());
       if (!this.alive || JSON.stringify(key) !== JSON.stringify(this.key()))
@@ -266,7 +283,7 @@ export class ReviewSession {
         { kind: 'comment', key, author: this.name(), edit },
         this.subtitles.snapshot,
       );
-    });
+    }, key.revision);
     return posted
       ? null
       : this.workspace.error || 'The review changed. Try posting again.';
@@ -560,7 +577,7 @@ export class ReviewSession {
     if (!this.canRevert || (!change && !this.canRevertPage)) return;
     const key = change ? this.key() : this.bulkPage!.key;
     const filter = change ? null : this.bulkPage!.filter;
-    await this.workspace.task(async () => {
+    await this.task(async () => {
       await this.subtitles.changeReview(
         {
           kind: 'revert',
@@ -574,7 +591,7 @@ export class ReviewSession {
         },
         this.subtitles.snapshot,
       );
-    });
+    }, key.revision);
   }
   async revertBlock(first: number) {
     if (
@@ -582,11 +599,13 @@ export class ReviewSession {
       JSON.stringify(this.page?.key) !== JSON.stringify(this.key())
     )
       return;
-    await this.workspace.task(() =>
-      this.subtitles.changeReview(
-        { kind: 'revertBlock', key: this.key(), first },
-        this.subtitles.snapshot,
-      ),
+    await this.task(
+      () =>
+        this.subtitles.changeReview(
+          { kind: 'revertBlock', key: this.key(), first },
+          this.subtitles.snapshot,
+        ),
+      this.page?.key.revision,
     );
   }
   toggleBlock(first: number) {
@@ -596,7 +615,7 @@ export class ReviewSession {
   }
   async setOptions(options: NonNullable<ReviewReply['context']>['options']) {
     if (!this.workspace.canAct) return;
-    await this.workspace.task(() =>
+    await this.task(() =>
       this.subtitles.changeReview(
         { kind: 'options', key: this.key(), options },
         this.subtitles.snapshot,
@@ -610,7 +629,7 @@ export class ReviewSession {
     const expected = this.subtitles.snapshot;
     const before = this.progress;
     let reviewFirst = false;
-    await this.workspace.task(async () => {
+    await this.task(async () => {
       if (this.subtitles.dirty)
         throw new Error('Finish the current cue edit before exporting it.');
       if (
@@ -657,7 +676,7 @@ export class ReviewSession {
           kind === 'report'
             ? 'Comparison report exported'
             : 'Review package exported';
-    });
+    }, expected.revision);
     if (
       this.alive &&
       reviewFirst &&
@@ -671,7 +690,7 @@ export class ReviewSession {
   }
   async openPackage() {
     if (!this.workspace.canAct) return;
-    await this.workspace.task(async () => {
+    await this.task(async () => {
       const path = await chooseFile(
         'reviewPackage',
         this.subtitles.snapshot.path,
@@ -893,7 +912,7 @@ export class ReviewSession {
     operation: 'startReview' | 'compareOriginal' | 'compareFiles' | 'endReview',
   ) => {
     if (!this.workspace.canAct) return;
-    await this.workspace.task(async () => {
+    await this.task(async () => {
       if (operation === 'endReview') {
         const consent = await this.confirmReplacement(this.key());
         if (!consent || !this.alive) return;

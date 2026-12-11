@@ -407,3 +407,154 @@ test('a successful edit invalidates a comparison row captured at the previous re
   await expect(row(page, 6)).toHaveAttribute('aria-pressed', 'true');
   await expect(row(page, 7)).toHaveAttribute('aria-pressed', 'true');
 });
+
+for (const input of ['keyboard', 'pointer']) {
+  test(`blur accepts both cue versions after newer ${input} input`, async ({
+    page,
+  }) => {
+    await setup(page, 'accepted-stale');
+    await editor(page).fill('First version');
+    if (input === 'keyboard') {
+      await editor(page).press('Tab');
+      await expect(host(page)).toHaveAttribute('data-waiting', 'true');
+      await page.keyboard.press('Shift+Tab');
+      await expect(editor(page)).toBeFocused();
+      await editor(page).press('End');
+      await page.keyboard.type(' updated');
+    } else {
+      await page
+        .getByRole('button', { name: 'Start here', exact: true })
+        .click();
+      await expect(host(page)).toHaveAttribute('data-waiting', 'true');
+    }
+    await host(page).dispatchEvent('fixture-release-edit');
+    await expect
+      .poll(async () => (await calls(page)).filter((c) => c === 'edit').length)
+      .toBe(2);
+    await host(page).dispatchEvent('fixture-read-version');
+    await expect(host(page)).toHaveAttribute('data-revision', '1');
+    expect(
+      JSON.parse((await host(page).getAttribute('data-accepted-cue'))!),
+    ).toMatchObject({
+      id: 2,
+      text: 'First version',
+      startMs: 4000,
+      endMs: 6000,
+    });
+    await host(page).dispatchEvent('fixture-release-edit');
+    await expect
+      .poll(async () => {
+        await host(page).dispatchEvent('fixture-read-version');
+        return host(page).getAttribute('data-revision');
+      })
+      .toBe('2');
+    const text =
+      input === 'keyboard' ? 'First version updated' : 'First version';
+    const startMs = input === 'keyboard' ? 4000 : 0;
+    expect(
+      JSON.parse((await host(page).getAttribute('data-accepted-cue'))!),
+    ).toMatchObject({
+      id: 2,
+      text,
+      startMs,
+      endMs: 6000,
+    });
+    await expect(editor(page)).toHaveValue(text);
+    await expect(start(page)).toHaveValue(
+      input === 'keyboard' ? '00:00:04,000' : '00:00:00,000',
+    );
+    await expect(page.locator('#cue-commit-error')).toHaveCount(0);
+    expect((await calls(page)).filter((call) => call === 'edit')).toHaveLength(
+      2,
+    );
+    if (input === 'keyboard') await expect(editor(page)).toBeFocused();
+  });
+}
+
+test('Close Media waits for the cue before detaching the project and resetting the timeline', async ({
+  page,
+}) => {
+  await setup(page, 'accepted-stale', true);
+  await row(page, 2).dblclick();
+  const range = page.locator('footer').getByText(/Range .*Cue-bound/);
+  await expect(range).toBeVisible();
+  await editor(page).fill('Pending edit');
+  await editor(page).press('Tab');
+  await expect(host(page)).toHaveAttribute('data-waiting', 'true');
+  const before = (await calls(page)).length;
+  await command(page, 'closeMedia');
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'true');
+  expect((await calls(page)).slice(before)).toEqual([]);
+  await host(page).dispatchEvent('fixture-release-edit');
+  await idle(page);
+  expect((await calls(page)).slice(before)).toEqual([
+    '{"kind":"close"}',
+    'project_detach',
+    'status',
+  ]);
+  await expect(editor(page)).toHaveValue('Pending edit');
+  await expect(range).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Start here', exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator('footer')).not.toContainText(
+    'Wait for the current subtitle operation',
+  );
+});
+
+test('review options use the accepted revision after a pending cue edit', async ({
+  page,
+}) => {
+  await setup(page, 'accepted-stale');
+  await page.getByText('Comparison options', { exact: true }).click();
+  await editor(page).fill('Pending edit');
+  await page.getByLabel('Ignore tags', { exact: true }).check();
+  await expect(host(page)).toHaveAttribute('data-waiting', 'true');
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'true');
+  expect(await calls(page)).not.toContain('options 0');
+  await host(page).dispatchEvent('fixture-release-edit');
+  await idle(page);
+  expect((await calls(page)).filter((c) => c.startsWith('options '))).toEqual([
+    'options 1',
+  ]);
+  await expect(page.getByLabel('Ignore tags', { exact: true })).toBeChecked();
+});
+
+test('a rejected pending edit keeps media and project attached', async ({
+  page,
+}) => {
+  await setup(page, 'accepted-stale', true);
+  await draft(page, '00:00:29.000');
+  await editor(page).press('Tab');
+  await expect(host(page)).toHaveAttribute('data-waiting', 'true');
+  const before = (await calls(page)).length;
+  await command(page, 'closeMedia');
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'true');
+  await host(page).dispatchEvent('fixture-release-edit');
+  await idle(page);
+  expect((await calls(page)).slice(before)).toEqual([]);
+  await expect(page.locator('#cue-commit-error')).toContainText(
+    'Start must precede end',
+  );
+  await expect(
+    page.getByRole('button', { name: 'Start here', exact: true }),
+  ).toBeVisible();
+  await expect(start(page)).toHaveValue('00:00:29.000');
+});
+
+test('a review export captured at the old revision stops before opening its dialog', async ({
+  page,
+}) => {
+  await setup(page, 'accepted-stale');
+  await editor(page).fill('Pending edit');
+  await editor(page).press('Tab');
+  await expect(host(page)).toHaveAttribute('data-waiting', 'true');
+  await command(page, 'exportComparisonReport');
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'true');
+  await host(page).dispatchEvent('fixture-release-edit');
+  await idle(page);
+  await expect(page.locator('footer')).toContainText(
+    'Try again with the current comparison',
+  );
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

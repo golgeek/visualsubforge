@@ -131,7 +131,9 @@ export class CueEditing {
     }
     // Modal/decision focus transfer already owns draft protection. Do not
     // mutate underneath a newly mounted review or a Save/Discard decision.
-    if (this.effects.canCommit()) void this.flush().catch(() => {});
+    this.clearTimer();
+    if (this.effects.canCommit())
+      void this.subtitles.commitAutomatically(this.textSession).catch(() => {});
     this.textSession = null;
   }
   async flush(): Promise<boolean> {
@@ -144,7 +146,8 @@ export class CueEditing {
     this.textSession = null;
     this.escaping = true;
     try {
-      await this.subtitles.waitForCommit().catch(() => false);
+      // A rejected edit can be discarded if its target is still current.
+      if (!(await this.subtitles.waitForCommit().catch(() => true))) return;
       if (
         !this.alive ||
         !this.subtitles.stateConfirmed ||

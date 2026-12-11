@@ -113,7 +113,17 @@ export class ProjectWorkflow {
     if (session !== undefined && this.media.status.session !== session)
       throw new Error('Media changed during project operation');
   }
+  private async waitForCueCommit() {
+    const operation = this.operation;
+    const session = this.media.status.session;
+    if (!(await this.document.waitForCommit()))
+      throw new Error(
+        'The cue edit could not settle. Try the project operation again.',
+      );
+    this.check(operation, session);
+  }
   async protectMediaChanges(saveProjectToReplace?: () => Promise<boolean>) {
+    if (this.document.committing) await this.waitForCueCommit();
     const session = this.media.status.session;
     const markers = await this.workspace.refreshMarkers?.();
     // A standalone media change preserves subtitles. Opening another project
@@ -154,6 +164,7 @@ export class ProjectWorkflow {
   async detach() {
     const operation = ++this.operation;
     if (this.alive) {
+      if (this.document.committing) await this.waitForCueCommit();
       const detached = await this.client.detachProject();
       this.check(operation);
       // Replacing media also retires its marker history when no project is attached.
@@ -194,6 +205,7 @@ export class ProjectWorkflow {
     media: string | null,
     protect: () => Promise<boolean>,
   ): Promise<boolean> {
+    if (this.document.committing) await this.waitForCueCommit();
     const attached = this.attachment;
     let choice: ReferenceChoice = 'keep';
     if (attached) {
@@ -584,6 +596,7 @@ export class ProjectWorkflow {
     purpose: 'save' | 'quit' | 'discard' = 'save',
     onQuitWithoutSaving?: () => void,
   ): Promise<boolean> {
+    if (this.document.committing) await this.waitForCueCommit();
     this.check(operation);
     const session = this.media.status.session;
     const doc = this.document.snapshot;
@@ -654,6 +667,7 @@ export class ProjectWorkflow {
   }
   async quit() {
     const operation = ++this.operation;
+    if (this.document.committing) await this.waitForCueCommit();
     this.check(operation);
     const markers = await this.workspace.refreshMarkers?.();
     const contextWasDirty =

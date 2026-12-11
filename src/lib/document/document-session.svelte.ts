@@ -130,7 +130,17 @@ export class DocumentSession {
     return this.pendingEdit !== null;
   }
   async waitForCommit(): Promise<boolean> {
-    return this.pendingEdit ? await this.pendingEdit : this.alive;
+    const target = this.draftTarget;
+    try {
+      while (this.pendingEdit) {
+        if (!(await this.pendingEdit) || target !== this.draftTarget)
+          return false;
+      }
+    } catch (failure) {
+      if (!this.alive || target !== this.draftTarget) return false;
+      throw failure;
+    }
+    return this.alive;
   }
   get snapshot() {
     return this.accepted;

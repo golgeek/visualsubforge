@@ -61,6 +61,8 @@ export class WorkspaceDialogsState {
     profile: QualityProfile,
     timing: TimingSettings,
   ) {
+    if (this.subtitles.committing && !(await this.subtitles.waitForCommit()))
+      return;
     try {
       if (!(await this.subtitles.applyProjectRules(epoch, profile, timing)))
         return;

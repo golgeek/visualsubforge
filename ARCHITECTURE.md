@@ -529,6 +529,11 @@ unsent timer, waits for a dispatched commit and restores the latest confirmed
 accepted fields. Modal/decision focus transfers keep their existing draft
 protection: blur cannot mutate underneath a newly mounted review or Save/Discard
 choice, and returning to an available workspace starts a fresh pause interval.
+Pause and blur accept the submitted edit and leave newer fields for the next
+timer. Save and cue navigation require a settled draft. Project, review and
+translation workflows wait for a pending edit before starting dependent work.
+Changing the editor target invalidates that wait. Review actions tied to a
+comparison row also require its original revision.
 There is no file autosave change. The interaction timing remains subject to owner
 trial; see the [cue editor guide](docs/cue-editor.md).
 
