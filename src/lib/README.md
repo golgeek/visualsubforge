@@ -151,9 +151,9 @@ same-focus text commits; the frontend owns no accepted history. Explicit cue
 commands drain a pending automatic commit before committing newer fields.
 Stale/unknown failures refresh once without replay, preserving the newest draft.
 A failed refresh blocks mutation; retry first reads authoritative state and asks
-for review. Known rejection retains an inline error. Escape waits for a dispatched
-commit, restores confirmed accepted fields and returns focus to the waveform;
-it cannot discard an unknown outcome. Modal/decision focus changes retain their
+for review. Known rejection retains an inline error. Escape flushes edits before
+returning focus to the waveform. Explicit discard waits for a dispatched commit
+and restores only confirmed fields. Modal/decision focus changes retain their
 existing draft protection and restart the pause delay on return. Timing gestures deliberately
 send the version captured when the gesture began. `TimingGesture.active` covers
 boundary previews and held-cue commits; Workspace includes it in `busy`. A held Space

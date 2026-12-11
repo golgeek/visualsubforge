@@ -375,9 +375,9 @@ a portable performance threshold or native-video/real-waveform benchmark. Column
 fit measures only mounted rows; both fixed row densities retain virtualization.
 
 
-Cue-editor fixtures use `editor-input.mjs` for generated Ctrl+Enter/Escape through
-the production component handlers. The removed Apply/Revert buttons are not
-emulated, and these helpers never invoke document mutations directly. Individual
+Cue-editor fixtures use `editor-input.mjs` for generated Ctrl+Enter and clicks
+on **Discard draft** through the production component handlers. These helpers
+never invoke document mutations directly. Individual
 workflows still wait for accepted snapshots, exact fields or inline rejection.
 Pause/blur/IME triggering has separate browser coverage; generated keyboard events
 do not establish physical native-input acceptance.

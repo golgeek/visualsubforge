@@ -18,10 +18,11 @@ export const AUTOCOMMIT_DELAY_MS = 700;
 export class CueEditing {
   textSession = $state<string | null>(null);
   composing = $state(false);
-  escaping = $state(false);
+  discarding = $state(false);
   private timer: ReturnType<typeof setTimeout> | null = null;
   private alive = true;
   private blurPending = false;
+  private focusEpoch = 0;
   private observed = '';
   private lastInputAt = 0;
   private allowed = false;
@@ -79,7 +80,7 @@ export class CueEditing {
       if (
         !this.alive ||
         this.composing ||
-        this.escaping ||
+        this.discarding ||
         !allowed ||
         !subtitles.cue ||
         !subtitles.dirty ||
@@ -124,7 +125,8 @@ export class CueEditing {
     }
   }
   blur() {
-    if (!this.alive) return;
+    if (!this.alive || this.discarding) return;
+    this.focusEpoch++;
     if (this.composing) {
       this.blurPending = true;
       return;
@@ -142,12 +144,34 @@ export class CueEditing {
     return this.subtitles.apply(this.textSession);
   }
   async escape() {
+    if (!this.effects.canCommit() || !this.subtitles.stateConfirmed) return;
+    // Keep the text history group through the last edit. A later focus
+    // change, composition or modal takes precedence over returning to timing.
+    const focus = this.focusEpoch;
+    if (!(await this.flush().catch(() => false))) return;
+    if (
+      this.alive &&
+      focus === this.focusEpoch &&
+      this.effects.canCommit() &&
+      !this.composing &&
+      !this.subtitles.dirty
+    ) {
+      this.textSession = null;
+      this.effects.leaveEditor();
+    }
+  }
+  async discard() {
+    if (!this.alive || this.composing || !this.effects.canCommit()) return;
     this.clearTimer();
     this.textSession = null;
-    this.escaping = true;
+    this.discarding = true;
     try {
       // A rejected edit can be discarded if its target is still current.
-      if (!(await this.subtitles.waitForCommit().catch(() => true))) return;
+      if (
+        this.subtitles.committing &&
+        !(await this.subtitles.waitForCommit().catch(() => true))
+      )
+        return;
       if (
         !this.alive ||
         !this.subtitles.stateConfirmed ||
@@ -158,7 +182,7 @@ export class CueEditing {
       this.subtitles.editError = '';
       this.effects.leaveEditor();
     } finally {
-      if (this.alive) this.escaping = false;
+      if (this.alive) this.discarding = false;
     }
   }
   dispose() {

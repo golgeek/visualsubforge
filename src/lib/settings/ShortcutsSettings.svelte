@@ -101,9 +101,9 @@
     />
   </div>
   <p>
-    Single-key editing is opt-in. Single keys act only in the list or waveform;
-    Tab plays in cue text and Shift+Tab replays. Escape leaves text. Other
-    fields keep normal Tab navigation.
+    Single-key editing is opt-in. Single keys act only in the list or waveform.
+    Tab plays in cue text and Shift+Tab replays. Other fields keep normal Tab
+    navigation. Escape commits the cue and returns to the waveform.
   </p>
   {#if value.preset === 'visualSubSyncClassic'}<p>
       Classic maps available VSS actions: F1 play from start, F2 loop, Ctrl/⌘+O

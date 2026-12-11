@@ -283,12 +283,19 @@ async function run() {
         !(!menuState || !menuState!.enabled.includes('settings')),
     );
     passed('Modified Space controls playback while text remains focused');
+    const revision = snapshot.revision;
+    editor.value = 'Quick edit';
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
     key(editor, 'Escape');
     await until(() => document.activeElement === canvas);
-    assert(document.activeElement === canvas, 'Escape did not focus waveform');
+    assert(
+      snapshot.cues[1]?.text === 'Quick edit' &&
+        snapshot.revision === revision + 1,
+      'Escape did not commit the quick edit before returning to the waveform',
+    );
     key(canvas, 'Enter');
     await until(() => document.activeElement === editor);
-    assert(document.activeElement === editor, 'Enter did not focus text');
+    assert(editor.value === 'Quick edit', 'Enter lost the committed edit');
     passed(
       'Escape / Enter switch between waveform and text without losing drafts',
     );

@@ -292,7 +292,7 @@ export class WorkspaceCommands {
         await dialogs.openAuthoring(id);
         break;
       case 'revertDraft':
-        await this.owners.cueEditing.escape();
+        await this.owners.cueEditing.discard();
         break;
       case 'commandPalette':
         await this.open('commands');
