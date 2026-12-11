@@ -19,6 +19,15 @@ interface Input {
   session: number;
   context: string;
 }
+function proposalIdentity(input: Input) {
+  return JSON.stringify([
+    input.document.generation,
+    input.document.revision,
+    input.cueId,
+    input.session,
+    input.context,
+  ]);
+}
 const api = {
   start: cueFixesStart,
   view: cueFixesView,
@@ -57,19 +66,11 @@ export class CueFixes {
     });
   }
   private configure(input: Input | null) {
-    const identity = input
-      ? JSON.stringify([
-          input.document.generation,
-          input.document.revision,
-          input.cueId,
-          input.session,
-          input.context,
-        ])
-      : '';
+    const identity = input ? proposalIdentity(input) : '';
+    this.input = input;
     if (identity === this.identity) return;
     this.identity = identity;
     this.origin = 'automatic';
-    this.input = input;
     ++this.sequence;
     this.clearTimer();
     this.cancelWait();
@@ -185,29 +186,16 @@ export class CueFixes {
       : 0;
   }
   async accept() {
-    const input = this.input;
-    if (
-      !this.alive ||
-      !input ||
-      !this.count ||
-      this.id === null ||
-      this.accepting
-    )
+    if (!this.alive || !this.count || this.id === null || this.accepting)
       return false;
     const current = this.read();
-    if (
-      !current?.canApply ||
-      current.document !== input.document ||
-      current.cueId !== input.cueId ||
-      current.context !== input.context ||
-      current.session !== input.session
-    )
+    if (!current?.canApply || proposalIdentity(current) !== this.identity)
       return false;
     this.accepting = true;
     try {
       const accepted = await this.subtitles.acceptCueFixes(
         this.id,
-        input.document,
+        current.document,
       );
       return this.alive && accepted;
     } catch (error) {

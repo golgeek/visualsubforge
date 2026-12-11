@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/test';
 
-test('Issues inspects cut evidence, applies a prepared cue fix, follows the next finding and restores with Undo', async ({
+test('Issues inspects cut evidence, applies a prepared cue fix after a status refresh, follows the next finding and restores with Undo', async ({
   page,
 }) => {
-  await page.goto('/tests/frontend/cue-editor/?inspector&noMedia');
+  await page.goto(
+    '/tests/frontend/cue-editor/?inspector&noMedia&clipboardError=outcomeUnknown',
+  );
   const panel = page.getByLabel('Subtitle issues', { exact: true });
   const scene = panel.getByRole('button', {
     name: 'Cue 9 · Start near shot change',
@@ -21,7 +23,18 @@ test('Issues inspects cut evidence, applies a prepared cue fix, follows the next
   await expect(
     panel.getByRole('button', { name: 'Review cue timing…' }),
   ).toBeEnabled();
-  await panel.getByRole('button', { name: 'Fix cue · 1 issue group' }).click();
+  const fix = panel.getByRole('button', { name: 'Fix cue · 1 issue group' });
+  await expect(fix).toBeEnabled();
+  // Recovering a lost Copy reply reads status at the same document revision.
+  await page
+    .locator('#test')
+    .evaluate((el) =>
+      el.dispatchEvent(
+        new CustomEvent('fixture-native-action', { detail: 'copyCues' }),
+      ),
+    );
+  await expect(page.locator('footer')).toContainText('Document refreshed');
+  await fix.click();
   await expect(scene).toHaveCount(0);
   await expect(spelling).toBeFocused();
   await expect(panel.getByRole('status')).toHaveText('2 findings');
