@@ -1,4 +1,5 @@
 //! Versioned data-only policy. Serialization is shared by CLI, presets and desktop.
+mod vss_pack;
 use super::{Error, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -94,15 +95,26 @@ pub struct LineRule {
 }
 
 impl Profile {
+    const ARCHIVED_SW3_ID: &'static str = "sw3-uk-vo-subset";
+
     pub fn builtin(id: &str) -> Option<Self> {
-        match id {
-            "vsf-default" => Some(Self::default()),
-            "sw3-uk-vo-subset" => Some(Self::sw3()),
-            _ => None,
+        if id == "vsf-default" {
+            return Some(Self::default());
         }
+        let id = if id == Self::ARCHIVED_SW3_ID {
+            "sw3-uk-en-subset"
+        } else {
+            id
+        };
+        vss_pack::PROFILES
+            .iter()
+            .find(|profile| profile.id == id)
+            .cloned()
     }
     pub fn builtins() -> Vec<Self> {
-        vec![Self::default(), Self::sw3()]
+        std::iter::once(Self::default())
+            .chain(vss_pack::PROFILES.iter().cloned())
+            .collect()
     }
     pub fn validate(&self) -> Result<()> {
         let invalid = |s: &str| Error::Invalid(s.into());
@@ -197,6 +209,9 @@ impl Profile {
     }
     pub fn fingerprint(&self) -> Result<String> {
         self.validate()?;
+        self.content_hash()
+    }
+    fn content_hash(&self) -> Result<String> {
         let bytes = serde_json::to_vec(self).map_err(|e| Error::Invalid(e.to_string()))?;
         Ok(format!("{:x}", Sha256::digest(bytes)))
     }
@@ -208,27 +223,20 @@ impl Profile {
             ..self.clone()
         }
     }
-    fn sw3() -> Self {
-        Self {
-            id: "sw3-uk-vo-subset".into(), name: "SW3 UK VO — archived subset".into(),
-            publisher: "VSF; derived from archived vss-plugins policy".into(),
-            source: "vss-plugins Hg 48928de4cfa6f28c4b90b51a8c65f30803aab650, presets/SW3_UK_VO.ini and jsplugin/common/common.js; VSS host 71778b9115e57c03e9be85234318c2004ac427b3".into(),
-            language: "en".into(), speed_basis: SpeedBasis::VssOverlapV1,
-            timing: Timing { cue_gap_ms: 160, scene_before_ms: 120, scene_after_ms: 120 },
-            rules: Rules {
-                duration: DurationRule { enabled: true, minimum_ms: 800, maximum_ms: 5000 },
-                speed: SpeedRule { enabled: true, minimum_rs: Some(5), maximum_rs_exclusive: Some(35), minimum_cps: None, maximum_cps: None },
-                lines: LineRule { enabled: true, maximum_lines: 2, single_line_preferred: 37, maximum_characters: 40 },
-                gaps: true, empty: true,
-            },
-            limitations: vec![
-                "Strict duration only: interactive minimum, neighbor/scene exemptions and historical tolerance are not implemented.".into(),
-                "Scene/filter/sticky-blank and consecutive-fast/scene-sequence checks are not implemented.".into(),
-                "Typography, capitalization, dialogue, tag validity, linguistic splitting and pixel-width checks are not implemented.".into(),
-                "Independent source-derived metrics; no exhaustive executed VSS compatibility claim or full SW compliance.".into(),
-            ],
-            ..Self::default()
+    /// Upgrade only the exact v0.1.0 built-in. Custom copies have their own IDs.
+    pub fn upgrade_archived_sw3(&mut self) -> Result<()> {
+        if self.id == Self::ARCHIVED_SW3_ID {
+            if self.content_hash()?
+                != "9e08bd31e724c999deb24ae51df0fd7a6bc736ec92ea1c662e830504b59c411c"
+            {
+                return Err(Error::Invalid(
+                    "Modified archived SW3 UK VO built-in".into(),
+                ));
+            }
+            *self = Self::builtin(Self::ARCHIVED_SW3_ID)
+                .ok_or_else(|| Error::Invalid("SW3 UK EN preset is missing".into()))?;
         }
+        Ok(())
     }
 }
 impl Default for Profile {

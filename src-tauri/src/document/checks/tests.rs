@@ -396,7 +396,7 @@ fn draft_metrics_are_explicit_read_only_and_use_the_same_overlap_policy() {
     docs.apply_quality_defaults(
         0,
         Policy::new(
-            engine::Profile::builtin("sw3-uk-vo-subset").unwrap(),
+            engine::Profile::builtin("sw3-uk-en-subset").unwrap(),
             crate::timing_preset::Settings {
                 cue_gap_ms: 160,
                 scene_before_ms: 120,
@@ -827,7 +827,7 @@ fn draft_metrics_and_work_are_identical_with_language_on_or_off() {
     let docs = fixture();
     let store = docs.0.lock().unwrap();
     let doc = store.loaded.as_ref().unwrap().editor.document();
-    let mut profile = engine::Profile::builtin("sw3-uk-vo-subset")
+    let mut profile = engine::Profile::builtin("sw3-uk-en-subset")
         .unwrap()
         .custom("draft-metrics".into(), "Draft metrics".into());
     let run = |profile: &engine::Profile| {

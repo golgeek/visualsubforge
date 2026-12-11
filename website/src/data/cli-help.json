@@ -708,7 +708,7 @@
           "description": "cancelled"
         }
       ],
-      "notes": "Check subtitle authoring rules without changing the file\nProfiles: vsf-default, sw3-uk-vo-subset, or a version-2 .vsfpreset path.\nThe archived SW profile is explicitly partial; unsupported checks never count as passing.\nNo media tools, GUI, or desktop settings are required. Input files are never modified."
+      "notes": "Check subtitle authoring rules without changing the file\nUse vsf-default, an SW pack ID (sw{2,3,4}-{uk,us}-{fr,en}-subset, e.g. sw4-us-fr-subset), or a version-2 .vsfpreset path.\nSW profiles report partial coverage. The old sw3-uk-vo-subset ID selects sw3-uk-en-subset.\nNo media tools, GUI, or desktop settings are required. Input files are never modified."
     },
     "stats": {
       "synopsis": "vsf stats [OPTIONS] --subtitles <FILE> --profile <ID_OR_FILE>",

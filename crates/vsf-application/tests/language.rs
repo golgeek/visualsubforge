@@ -609,7 +609,7 @@ fn cached_reports_match_fresh_bytes_through_edits_and_undo() {
             .collect();
         let mut editor = Editor::new(Document::new(cues).unwrap());
         let mut cache = LanguageCache::default();
-        let mut p = Profile::builtin("sw3-uk-vo-subset")
+        let mut p = Profile::builtin("sw3-uk-en-subset")
             .unwrap()
             .custom("cached".into(), "Cached".into());
         p.language_tools = Settings {

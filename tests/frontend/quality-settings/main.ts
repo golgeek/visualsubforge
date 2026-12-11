@@ -10,8 +10,9 @@ import {
   type QualityProfile,
   type QualitySettingsData,
 } from '../../../src/lib/client';
-import { builtinQualityProfiles } from '../../../src/lib/generated/quality-defaults';
+import { builtinQualityProfiles } from '../ipc-contract-samples';
 const host = document.querySelector<HTMLElement>('#test')!;
+const sw3 = builtinQualityProfiles.find((p) => p.id === 'sw3-uk-en-subset')!;
 const initial = structuredClone(defaultPreferences);
 const input = structuredClone(initial);
 let current = structuredClone(initial);
@@ -83,7 +84,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return path;
         case 'quality_profile_open':
           if (importFailure) throw new Error('Invalid quality profile');
-          return structuredClone(builtinQualityProfiles[1]);
+          return structuredClone(sw3);
         case 'quality_profile_save':
           exported = structuredClone(args.profile!);
           return;
@@ -202,12 +203,24 @@ async function open() {
   else await tick();
 }
 async function run() {
-  current.quality = structuredClone(builtinQualityProfiles[1]!);
+  current.quality = structuredClone(sw3);
   current.timing = { ...initial.timing, ...current.quality.timing };
   await open();
   await page('Quality profile');
+  const options = Array.from(
+    host.querySelectorAll<HTMLOptionElement>(
+      'select[aria-label="Quality profile"] option',
+    ),
+    (option) => option.value,
+  );
   check(
-    selected() === 'sw3-uk-vo-subset' && field('Between cues').value === '160',
+    options.length === 13 &&
+      options.includes('sw4-us-fr-subset') &&
+      !options.includes('sw3-uk-vo-subset'),
+    'Settings lists the VSF default and the twelve FR/EN presets',
+  );
+  check(
+    selected() === sw3.id && field('Between cues').value === '160',
     'Settings loads the accepted default policy',
   );
   check(
@@ -250,7 +263,7 @@ async function run() {
     'Valid changes apply immediately and keep Settings open',
   );
   button('Undo settings change').click();
-  await until(() => current.quality.id === 'sw3-uk-vo-subset');
+  await until(() => current.quality.id === sw3.id);
   check(
     current.timing.cueGapMs === 160 && button('Undo settings change').disabled,
     'Undo restores the previous confirmed profile and timing together',
@@ -343,14 +356,14 @@ async function run() {
   );
   path = '/profile.vsfpreset';
   button('Import quality profile').click();
-  await until(() => current.quality.id === 'sw3-uk-vo-subset');
+  await until(() => current.quality.id === sw3.id);
   const rules = JSON.stringify(current.quality.rules);
   await page('Timing and snapping');
   button('Import timing preset').click();
   await until(() => current.timing.cueGapMs === 167);
   check(
     JSON.stringify(current.quality.rules) === rules &&
-      current.quality.id !== 'sw3-uk-vo-subset',
+      current.quality.id !== sw3.id,
     'Timing-only import preserves quality rules in a custom profile',
   );
   failure = 'before';
