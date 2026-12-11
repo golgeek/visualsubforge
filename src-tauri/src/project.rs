@@ -121,6 +121,15 @@ pub struct Project {
     retain_saved_markers: bool,
 }
 impl Project {
+    fn policy(&self) -> Result<crate::quality_profile::Policy> {
+        match &self.options.quality {
+            Some(profile) => {
+                crate::quality_profile::Policy::new(profile.clone(), self.options.timing.clone())
+            }
+            None => crate::quality_profile::Policy::legacy(self.options.timing.clone(), "project"),
+        }
+    }
+
     // Layout is the only v3 feature. Ordinary view saves (including quit) must
     // retain the oldest format that represents the actual project contents.
     fn version_for_save(&self) -> u32 {
@@ -321,6 +330,7 @@ fn resolve(
     overrides: &ReferenceOverride,
     review_override: &crate::document::review::ProjectOverride,
     media_choice: Option<&MediaChoice>,
+    verify: impl FnOnce(&ManualMarkers, &Path, &MediaIdentity) -> Result<bool>,
 ) -> Result<Resolved> {
     let mut project: Project =
         serde_json::from_slice(bytes).map_err(|e| format!("Invalid project: {e}"))?;
@@ -333,7 +343,7 @@ fn resolve(
     }
     let base = path.parent().ok_or("Project has no parent directory")?;
     let mut saved_media = SavedMedia::from_project(&project);
-    let media_issue = resolve_media(&mut project, base, media_choice);
+    let media_issue = resolve_media_with_verifier(&mut project, base, media_choice, verify);
     if media_issue.is_none() && project.media_path.is_some() {
         let confirmed = matches!(media_choice, Some(MediaChoice::Confirm { .. }));
         if let Some(mut media) = SavedMedia::from_project(&project) {
@@ -414,10 +424,19 @@ fn resolve(
         review_issue,
     })
 }
+#[cfg(test)]
 fn resolve_media(
     project: &mut Project,
     base: &Path,
     choice: Option<&MediaChoice>,
+) -> Option<MediaIssue> {
+    resolve_media_with_verifier(project, base, choice, ManualMarkers::matches)
+}
+fn resolve_media_with_verifier(
+    project: &mut Project,
+    base: &Path,
+    choice: Option<&MediaChoice>,
+    verify: impl FnOnce(&ManualMarkers, &Path, &MediaIdentity) -> Result<bool>,
 ) -> Option<MediaIssue> {
     let saved = project.media_path.as_deref()?;
     if matches!(choice, Some(MediaChoice::Skip)) {
@@ -444,7 +463,7 @@ fn resolve_media(
             let exact = project.media_identity.as_ref() == Some(&identity);
             let confirmed = matches!(choice, Some(MediaChoice::Confirm { identity: expected, .. }) if expected == &identity);
             let marker_content = match &project.manual_markers {
-                Some(markers) => match markers.matches(&path, &identity) {
+                Some(markers) => match verify(markers, &path, &identity) {
                     Ok(matches) => Some(matches),
                     Err(message) => {
                         return Some(MediaIssue {
@@ -498,6 +517,7 @@ fn read(path: &Path) -> Result<Project> {
         &ReferenceOverride::default(),
         &crate::document::review::ProjectOverride::default(),
         None,
+        ManualMarkers::matches,
     )?;
     if let Some(issue) = resolved.media_issue {
         return Err(issue.message);

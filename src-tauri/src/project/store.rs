@@ -16,6 +16,7 @@ pub struct Projects {
 #[derive(Default)]
 struct Store {
     next_token: u64,
+    latest_open: Option<u64>,
     active: Option<Baseline>,
     pending: Option<Baseline>,
 }
@@ -146,7 +147,29 @@ impl Projects {
         review_override: &crate::document::review::ProjectOverride,
         media_choice: Option<&MediaChoice>,
     ) -> Result<Opened> {
-        let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
+        self.open_with_verifier(
+            path,
+            overrides,
+            review_override,
+            media_choice,
+            ManualMarkers::matches,
+        )
+    }
+
+    pub(super) fn open_with_verifier(
+        &self,
+        path: &Path,
+        overrides: &ReferenceOverride,
+        review_override: &crate::document::review::ProjectOverride,
+        media_choice: Option<&MediaChoice>,
+        verify: impl FnOnce(&ManualMarkers, &Path, &MediaIdentity) -> Result<bool>,
+    ) -> Result<Opened> {
+        let token = {
+            let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
+            let token = store.token()?;
+            store.latest_open = Some(token);
+            token
+        };
         let path = path
             .canonicalize()
             .map_err(|e| format!("Cannot open project: {e}"))?;
@@ -159,44 +182,48 @@ impl Projects {
             reference_issue,
             review_issue,
             media_issue,
-        } = resolve(&path, &bytes, overrides, review_override, media_choice)?;
-        if reference_issue.is_some() || review_issue.is_some() || media_issue.is_some() {
-            return Ok(Opened {
-                project,
-                token: 0,
-                media_issue,
-                reference_issue,
-                review_issue,
-            });
-        }
-        let token = store.token()?;
-        let policy = match &project.options.quality {
-            Some(profile) => crate::quality_profile::Policy::new(
-                profile.clone(),
-                project.options.timing.clone(),
-            )?,
-            None => {
-                crate::quality_profile::Policy::legacy(project.options.timing.clone(), "project")?
-            }
+        } = resolve(
+            &path,
+            &bytes,
+            overrides,
+            review_override,
+            media_choice,
+            verify,
+        )?;
+        let needs_decision =
+            reference_issue.is_some() || review_issue.is_some() || media_issue.is_some();
+        let pending = if needs_decision {
+            None
+        } else {
+            Some(Baseline {
+                marker_session: None,
+                saved_media,
+                token,
+                path,
+                bytes,
+                policy: project.policy()?,
+                media_path: project.media_path.as_ref().map(PathBuf::from),
+                subtitle_path: project.subtitle_path.as_ref().map(PathBuf::from),
+                translation,
+                review,
+            })
         };
-        store.pending = Some(Baseline {
-            marker_session: None,
-            saved_media,
-            token,
-            path,
-            bytes,
-            policy,
-            media_path: project.media_path.as_ref().map(PathBuf::from),
-            subtitle_path: project.subtitle_path.as_ref().map(PathBuf::from),
-            translation,
-            review,
-        });
+
+        let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
+        if store.latest_open != Some(token) {
+            return Err("Project open was replaced; open the project again".into());
+        }
+        if let Some(pending) = pending {
+            let previous = store.pending.replace(pending);
+            drop(store);
+            drop(previous);
+        }
         Ok(Opened {
             project,
-            token,
-            media_issue: None,
-            reference_issue: None,
-            review_issue: None,
+            token: if needs_decision { 0 } else { token },
+            media_issue,
+            reference_issue,
+            review_issue,
         })
     }
     /// Return only the verified, staged corrections for the media actually
@@ -308,6 +335,7 @@ impl Projects {
     }
     pub fn detach(&self) -> Result<bool> {
         let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
+        store.latest_open = None;
         let attached = store.active.take().is_some();
         store.pending = None;
         Ok(attached)
@@ -388,15 +416,7 @@ impl Projects {
         }
         // Selecting a different destination through Save As explicitly permits
         // replacing that file. The attached path always retains conflict checking.
-        let policy = match &project.options.quality {
-            Some(profile) => crate::quality_profile::Policy::new(
-                profile.clone(),
-                project.options.timing.clone(),
-            )?,
-            None => {
-                crate::quality_profile::Policy::legacy(project.options.timing.clone(), "project")?
-            }
-        };
+        let policy = project.policy()?;
         let token = store.token()?;
         let prepared = crate::atomic_file::prepare(&path, &bytes)?;
         if creating {
@@ -424,7 +444,8 @@ impl Projects {
         };
         let attachment = saved.attachment();
         store.active = Some(saved);
-        // A staged read must not replace the just-saved attachment later.
+        // Retire both in-flight and staged opens on successful save.
+        store.latest_open = None;
         store.pending = None;
         Ok(attachment)
     }

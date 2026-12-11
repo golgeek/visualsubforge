@@ -1253,6 +1253,8 @@ The extraction worker retains the listed path, canonical media identity and stre
 
 Review adoption aligns incoming cues against the working version. The editor keeps one-to-one local IDs and allocates fresh IDs for other replacements. The format parser binds source records to those IDs before Rust commits cues and source properties to the same history entry.
 
+Project preflight reserves an open token under the project mutex. The blocking worker then reads the project, verifies marker and reference identities, and prepares the policy outside the mutex. Recent-work capture can read the active attachment throughout verification. The worker rechecks ownership before returning a preflight decision or staging the baseline. A newer open, a successful save, or a detach supersedes an in-flight open.
+
 Project preflight resolves media separately from subtitle and review references. Rust rechecks a confirmed candidate against its inspected identity. The staged projection drops cuts on any strict identity change and retains the original file bytes as the save baseline.
 
 The Rust project attachment holds the video path, identity, playback position and scene results from open or the last successful save. An offline workspace, including a decoder refusal, saves that reference and rebases its path for Save As. A confirmed relink supplies the replacement reference, and saving with loaded media records the current workspace fields. Extraction checks the attachment’s media reference before opening a video.
