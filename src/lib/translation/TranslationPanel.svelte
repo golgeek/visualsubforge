@@ -45,7 +45,7 @@
       offsetError = '';
       options = false;
     }
-    session.show(doc, subtitles.cue?.id ?? null, !disabled);
+    session.show(doc, subtitles.cue, !disabled);
   });
   function restoreScroll(rows: HTMLElement) {
     rows.scrollTop = session.scrollTop;
@@ -114,16 +114,6 @@
     >
   </header>
 
-  {#if (!reference || options) && (session.loading || slowQuery)}
-    <div class="actions">
-      <span role="status"
-        >{session.loading ? 'Loading reference…' : 'Reading reference…'}</span
-      >
-      <button onclick={() => session.cancel()}
-        >Cancel reference operation</button
-      >
-    </div>
-  {/if}
   {#if !reference}
     {@render files()}
     <p>
@@ -294,6 +284,16 @@
     {:else if !disabled && !session.error && !session.loading && !session.querying}
       <button onclick={() => session.retry()}>Refresh reference view</button>
     {/if}
+  {/if}
+  {#if (!reference || options) && (session.loading || slowQuery)}
+    <div class="actions">
+      <span role="status"
+        >{session.loading ? 'Loading reference…' : 'Reading reference…'}</span
+      >
+      <button onclick={() => session.cancel()}
+        >Cancel reference operation</button
+      >
+    </div>
   {/if}
   {#if session.error}
     <div role="alert">

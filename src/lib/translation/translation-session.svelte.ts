@@ -2,6 +2,7 @@ import {
   translationAction,
   type TranslationReply,
   type TranslationKey,
+  type Cue,
   type DocumentSnapshot,
 } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -88,23 +89,26 @@ export class TranslationSession {
     this.selected = null;
     this.scrollTop = 0;
   }
-  show(document: DocumentSnapshot, cueId: number | null, enabled: boolean) {
+  show(document: DocumentSnapshot, cue: Cue | undefined, enabled: boolean) {
     const current = referenceKey(document);
-    const { generation, revision, epoch } = current;
+    // A text edit needs a fresh revision-checked query. The mounted rows
+    // still describe the same immutable source and accepted time interval.
     const key = JSON.stringify([
-      generation,
-      epoch,
-      this.browse ? null : [revision, cueId],
+      current.generation,
+      current.epoch,
+      this.browse ? null : [cue?.id, cue?.startMs, cue?.endMs],
     ]);
-    if (key !== this.viewKey) {
+    const sameView = key === this.viewKey;
+    if (!sameView) {
       this.viewKey = key;
       this.moveToPage(0);
     }
-    const target = this.browse ? null : cueId;
+    const target = this.browse ? null : (cue?.id ?? null);
     // Workspace commands can temporarily disable controls without changing
     // the accepted data. Keep the current read, but never start one while busy.
     if (
       !enabled &&
+      sameView &&
       this.desired &&
       same(current, this.desired.key) &&
       this.desired.targetCueId === target &&
@@ -116,7 +120,8 @@ export class TranslationSession {
       target,
       this.offset,
       this.selected,
-      enabled && (this.browse || cueId !== null),
+      enabled && (this.browse || !!cue),
+      sameView && this.page?.offset === this.offset,
     );
   }
   request(
@@ -125,23 +130,15 @@ export class TranslationSession {
     offset: number,
     selected: number | null,
     active: boolean,
+    keepPage = false,
   ) {
     const input =
       active && document.translation?.reference
         ? { key: referenceKey(document), targetCueId, offset, selected }
         : null;
     const name = input ? JSON.stringify(input) : '';
+    if (!keepPage && (!input || name !== this.desiredName)) this.page = null;
     if (name === this.desiredName) return;
-    // Selecting a row only requests its longer excerpts. Preserve the row
-    // buttons and keyboard focus until those details arrive.
-    if (
-      !input ||
-      !this.desired ||
-      !same(input.key, this.desired.key) ||
-      input.targetCueId !== this.desired.targetCueId ||
-      input.offset !== this.desired.offset
-    )
-      this.page = null;
     // Re-query even if a quick hide/show returns to the same input while
     // the preceding job is still retiring.
     if (input) this.published = '';

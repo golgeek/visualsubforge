@@ -70,9 +70,11 @@ let attachReference = false;
 let translationJob: TranslationReply['job'] = null;
 let translationId = 0;
 let holdReferenceLoad = false;
-let delaySelection = new URLSearchParams(location.search).has('delaySelection');
+const query = new URLSearchParams(location.search);
+let delaySelection = query.has('delaySelection');
+let delayRevision = query.has('delayRevision');
 window.addEventListener('vsf-test-release-selection', () => {
-  delaySelection = false;
+  delaySelection = delayRevision = false;
 });
 window.addEventListener('vsf-test-fail-selection', () => {
   if (delaySelection && translationJob?.phase === 'working') {
@@ -399,7 +401,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               key: key(),
               copy: false,
               phase:
-                delaySelection && action.selected === 1 ? 'working' : 'ready',
+                (delaySelection && action.selected === 1) ||
+                (delayRevision && action.key.revision > 0)
+                  ? 'working'
+                  : 'ready',
               reference: null,
               page: {
                 total: rows.length,
@@ -422,7 +427,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             translationJob?.id === action.id &&
             translationJob.phase === 'working' &&
             !holdReferenceLoad &&
-            !(delaySelection && translationJob.page)
+            !((delaySelection || delayRevision) && translationJob.page)
           )
             translationJob.phase = 'ready';
           else if (
@@ -590,6 +595,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 { id: 1, startMs: 1000, endMs: 2000, text: 'Project cue' },
               ],
             };
+          }
+          if (referenceTrial === 'translation' && action.kind === 'edit') {
+            doc.revision++;
+            doc.dirty = true;
+            const cue = doc.cues.find((row) => row.id === action.cueId)!;
+            cue.text = action.text;
+            cue.startMs = action.startMs;
+            cue.endMs = action.endMs;
           }
           if (referenceTrial === 'translation' && action.kind === 'open')
             doc.cues.push({

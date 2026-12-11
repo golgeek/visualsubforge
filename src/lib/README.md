@@ -202,7 +202,9 @@ and uses accepted target timing for matches. App gates reference changes and
 protects independent target-copy replacement.
 TranslationSession keeps view and raw text choices, paging, selection and scroll
 when Issues displaces the panel. It clears paging on a reference epoch change
-and resets to matches on a new document or source. It serializes query work,
+and resets to matches on a new document or source. Text edits keep mounted
+rows visible while a fresh query checks the new revision. Changes to accepted
+cue timing or selection invalidate matching rows immediately. It serializes query work,
 coalesces desired selection, cancels late job identities and drains obsolete
 work before mutation. Hidden or disposed panels cancel reading. Rust owns
 accepted references. Reference acceptance

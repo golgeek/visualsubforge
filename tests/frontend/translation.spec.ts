@@ -184,3 +184,58 @@ test('translation hides old details during selection, failure, cancellation and 
   await panel.getByRole('button', { name: 'Retry reading' }).click();
   await expect(detail).toContainText('Reference cue #2');
 });
+
+for (const browse of [false, true]) {
+  test(`translation keeps ${browse ? 'Browse all' : 'Matching cues'} mounted during a text commit`, async ({
+    page,
+  }) => {
+    const panel = await attach(page, '&delayRevision');
+    if (browse) {
+      await panel
+        .getByRole('combobox', { name: 'Reference view' })
+        .selectOption({ label: 'Browse all' });
+      await panel.getByRole('button', { name: 'Next reference page' }).click();
+    }
+    const row = panel.getByRole('button', { name: browse ? /#101 ·/ : /#1 ·/ });
+    await expect(row).toBeInViewport();
+    const before = await positions(panel);
+    const text = page.getByRole('textbox', { name: 'Subtitle text' });
+    await text.fill('Fresh target text');
+    await text.press('Tab');
+    await expect(panel.getByText('Reading reference…')).toBeInViewport();
+    await expect(row).toBeInViewport();
+    expect(await positions(panel)).toEqual(before);
+    if (!browse) {
+      // New accepted timing invalidates the overlap immediately.
+      const start = page.getByRole('textbox', { name: 'Cue start' });
+      await start.fill('00:00:01,200');
+      await start.press('Tab');
+      await expect(row).toHaveCount(0);
+    }
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event('vsf-test-release-selection')),
+    );
+    await expect(panel.getByText('Reading reference…')).toHaveCount(0);
+    await expect(row).toBeInViewport();
+    expect(await positions(panel)).toEqual(before);
+  });
+}
+
+test('translation keeps the offset field still as a slow read resolves', async ({
+  page,
+}) => {
+  const panel = await attach(page, '&delaySelection');
+  await panel.getByRole('button', { name: /#2 ·/ }).press('Enter');
+  await expect(panel.getByText('Reading reference…')).toBeVisible();
+  await panel.getByRole('button', { name: 'Options' }).click();
+  const input = panel.getByRole('textbox', {
+    name: 'Reference offset in milliseconds',
+  });
+  await expect(input).toBeInViewport();
+  const before = await input.boundingBox();
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event('vsf-test-release-selection')),
+  );
+  await expect(panel.getByText('Reading reference…')).toHaveCount(0);
+  expect(await input.boundingBox()).toEqual(before);
+});
