@@ -185,8 +185,8 @@ export class TimingGesture {
         draftDirty: false,
       });
       this.navigation.suspendFollowing();
-      await this.effects.command(plan.action, plan);
-      if (!this.alive) return;
+      const accepted = await this.effects.command(plan.action, plan);
+      if (!accepted || !this.alive) return;
       this.timeline.selectRange(marked, this.subtitles.selected);
       await this.navigation.revealSelection();
       if (!this.alive) return;

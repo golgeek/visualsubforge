@@ -771,6 +771,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             revision: args.revision,
           });
           host.dataset.clipboardCalls = String(++clipboardCalls);
+          const failure = new URLSearchParams(location.search).get(
+            'clipboardError',
+          );
+          if (command === 'copy_cues' && failure === 'outcomeUnknown')
+            throw { kind: failure, message: 'Lost clipboard reply' };
           if (command === 'copy_cues')
             return {
               loss: null,
@@ -778,9 +783,6 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               startMs: 1000,
               endMs: 12000,
             };
-          const failure = new URLSearchParams(location.search).get(
-            'clipboardError',
-          );
           if (failure === 'staleRevision')
             throw { kind: failure, message: 'Stale subtitle revision' };
           const start =

@@ -1,4 +1,10 @@
 import { flushSync } from 'svelte';
+import { TimingGesture } from '../../../src/lib/timing/timing-gesture.svelte';
+import { timingHoldThresholdMs } from '../../../src/lib/timing/hold-timing';
+import { defaultTiming } from '../../../src/lib/timing/magnetic-timing';
+import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
+import { MediaSession } from '../../../src/lib/media/media-session.svelte';
+import { Workspace } from '../../../src/lib/workspace/workspace.svelte';
 import { TimelineView } from '../../../src/lib/timeline/timeline-view.svelte';
 import {
   emptyStatus,
@@ -6,10 +12,91 @@ import {
   type WaveformView,
 } from '../../../src/lib/client';
 
+function assert(value: unknown, message: string) {
+  if (!value) throw new Error(message);
+}
+
+async function refusedHeldCreation(timeline: TimelineView) {
+  const subtitles = new DocumentSession();
+  const workspace = new Workspace();
+  let positionSeconds = 1;
+  const media = new MediaSession(
+    (error) => {
+      throw error;
+    },
+    async () => ({
+      ...emptyStatus,
+      loaded: true,
+      paused: false,
+      positionSeconds,
+    }),
+  );
+  let gesture!: TimingGesture;
+  let reveals = 0;
+  let focuses = 0;
+  const stopGesture = $effect.root(() => {
+    gesture = new TimingGesture(subtitles, media, timeline, workspace, {
+      cuts: () => [],
+      settings: () => defaultTiming,
+      operationContext: () => ({
+        cues: [],
+        selected: null,
+        loaded: false,
+        draftDirty: false,
+        positionSeconds: null,
+        range: null,
+      }),
+      command: async () => {
+        workspace.error = 'Subtitle document changed';
+        workspace.notice = 'Create refused';
+        return false;
+      },
+    });
+    gesture.connect(
+      {
+        suspendFollowing: () => {},
+        revealSelection: async () => {
+          reveals++;
+        },
+        focusWaveform: () => {
+          focuses++;
+        },
+      },
+      { context: null },
+    );
+  });
+  try {
+    await media.poll();
+    gesture.mode = true;
+    gesture.beginHeld();
+    positionSeconds++;
+    await media.poll();
+    await new Promise((resolve) =>
+      setTimeout(resolve, timingHoldThresholdMs + 10),
+    );
+    await gesture.releaseHeld();
+    assert(
+      workspace.error === 'Subtitle document changed' &&
+        workspace.notice === 'Create refused' &&
+        timeline.range === null &&
+        reveals === 0 &&
+        focuses === 0 &&
+        !gesture.active &&
+        !gesture.held,
+      'Refused held cue creation published success or retained gesture state',
+    );
+    gesture.beginHeld();
+    assert(gesture.held, 'Refusal blocked the next held gesture');
+  } finally {
+    gesture.dispose();
+    stopGesture();
+    media.dispose();
+    workspace.dispose();
+    subtitles.dispose();
+  }
+}
+
 export async function timelineCases(passed: (message: string) => void) {
-  const assert = (value: unknown, message: string) => {
-    if (!value) throw new Error(message);
-  };
   let status = $state<MediaStatus>({
     ...emptyStatus,
     loaded: true,
@@ -213,6 +300,8 @@ export async function timelineCases(passed: (message: string) => void) {
       'Navigation uses the longer playback duration and minimum zoom span',
     );
     passed('Timeline navigation and restore use the effective media duration');
+    await refusedHeldCreation(owner);
+    passed('Refused held cue creation preserves feedback, range and focus');
     owner.generation = 1;
     const old = owner.poll();
     owner.reset();

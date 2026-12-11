@@ -303,7 +303,17 @@ async function run() {
     media.positionSeconds = 6.25;
     await new Promise((resolve) => setTimeout(resolve, 450));
     key(canvas, ' ', {}, 'keyup');
-    await until(() => snapshot.cues.length === 3 && !editor.readOnly);
+    await until(
+      () =>
+        snapshot.cues.length === 3 &&
+        !editor.readOnly &&
+        !!host.querySelector('footer')?.textContent?.includes('Cue created ·'),
+    );
+    assert(
+      host.querySelector('.cue-row.selected')?.getAttribute('data-cue-id') ===
+        String(snapshot.cues[2]?.id),
+      'Held creation did not select the new cue',
+    );
     assert(
       snapshot.cues[2]?.startMs === 5000 &&
         snapshot.cues[2]?.endMs === 6250 &&

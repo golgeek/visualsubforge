@@ -288,13 +288,13 @@ async function fixesLifecycle() {
   }
   {
     const f = await fixture();
-    const input = {
+    let input = $state.raw<Input>({
       document: f.session.snapshot,
       canApply: true,
       cueId: 1,
       session: 1,
       context: 'current',
-    };
+    });
     const gate = deferred();
     let accepted = 0;
     let owner!: CueFixes;
@@ -328,6 +328,21 @@ async function fixesLifecycle() {
       );
     });
     await until(() => owner.count === 1);
+    const original = input;
+    for (const changed of [
+      { document: { ...original.document, generation: 2 } },
+      { document: { ...original.document, revision: 2 } },
+      { cueId: 2 },
+      { session: 2 },
+      { context: 'changed' },
+      { canApply: false },
+    ]) {
+      input = { ...original, ...changed };
+      // Click before the configuration effect runs.
+      const refused = owner.accept();
+      input = original;
+      assert(!(await refused) && accepted === 0, 'Stale fix was dispatched');
+    }
     const accepting = owner.accept();
     assert(
       !(await owner.accept()) && accepted === 1,
@@ -342,7 +357,7 @@ async function fixesLifecycle() {
     );
     f.dispose();
     passed(
-      'Cue fixes acceptance is single-flight while disposal retires owner continuations',
+      'Cue fixes refuse stale inputs, dispatch acceptance once and retire disposed continuations',
     );
   }
 }
