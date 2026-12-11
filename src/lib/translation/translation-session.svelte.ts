@@ -35,6 +35,14 @@ function same(a: TranslationKey, b: TranslationKey) {
 // accepted context; the latest desired query replaces obsolete interaction state.
 export class TranslationSession {
   page = $state.raw<Job['page']>(null);
+  // The panel unmounts when Issues takes its place. Keep only navigation
+  // state, never a hidden query or a copy of the reference rows.
+  browse = $state(false);
+  raw = $state(false);
+  offset = $state(0);
+  selected = $state<number | null>(null);
+  scrollTop = 0;
+  private viewKey = '';
   private actionError = $state('');
   private queryError = $state('');
   get error() {
@@ -55,13 +63,62 @@ export class TranslationSession {
     private send = translationAction,
     visible?: () => boolean,
   ) {
-    if (visible)
+    if (visible) {
+      let source = '';
       $effect(() => {
+        const { generation, translation } = this.document.snapshot;
+        const next = JSON.stringify([
+          generation,
+          translation?.reference?.path,
+          translation?.reference?.sha256,
+        ]);
+        if (source !== next) {
+          source = next;
+          this.browse = false;
+          this.raw = false;
+        }
         if (!visible())
           this.request(this.document.snapshot, null, 0, null, false);
       });
+    }
   }
 
+  moveToPage(offset: number) {
+    this.offset = offset;
+    this.selected = null;
+    this.scrollTop = 0;
+  }
+  show(document: DocumentSnapshot, cueId: number | null, enabled: boolean) {
+    const current = referenceKey(document);
+    const { generation, revision, epoch } = current;
+    const key = JSON.stringify([
+      generation,
+      epoch,
+      this.browse ? null : [revision, cueId],
+    ]);
+    if (key !== this.viewKey) {
+      this.viewKey = key;
+      this.moveToPage(0);
+    }
+    const target = this.browse ? null : cueId;
+    // Workspace commands can temporarily disable controls without changing
+    // the accepted data. Keep the current read, but never start one while busy.
+    if (
+      !enabled &&
+      this.desired &&
+      same(current, this.desired.key) &&
+      this.desired.targetCueId === target &&
+      this.desired.offset === this.offset
+    )
+      return;
+    this.request(
+      document,
+      target,
+      this.offset,
+      this.selected,
+      enabled && (this.browse || cueId !== null),
+    );
+  }
   request(
     document: DocumentSnapshot,
     targetCueId: number | null,
@@ -75,10 +132,22 @@ export class TranslationSession {
         : null;
     const name = input ? JSON.stringify(input) : '';
     if (name === this.desiredName) return;
+    // Selecting a row only requests its longer excerpts. Preserve the row
+    // buttons and keyboard focus until those details arrive.
+    if (
+      !input ||
+      !this.desired ||
+      !same(input.key, this.desired.key) ||
+      input.targetCueId !== this.desired.targetCueId ||
+      input.offset !== this.desired.offset
+    )
+      this.page = null;
+    // Re-query even if a quick hide/show returns to the same input while
+    // the preceding job is still retiring.
+    if (input) this.published = '';
     this.desiredName = name;
     this.desired = input;
     if (!this.mutation) ++this.serial;
-    this.page = null;
     this.queryError = '';
     this.startPump();
   }

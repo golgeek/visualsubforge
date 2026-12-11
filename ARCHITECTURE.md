@@ -360,8 +360,10 @@ restoring remaining occlusion and settling the answer. LegacyImportDecision keep
 publication/open continuation and return focus together; no external open-flag shim
 is needed. UnsavedChanges does not depend on ProjectWorkflow: callers explicitly
 supply the appropriate save continuation, including the project operation's own
-save context. TranslationSession clears hidden reference queries in its initialization
-scoped effect; TranslationReference handles user file operations and quality invalidation.
+save context. TranslationSession cancels hidden reference queries and drops
+their rows. It keeps the view, page offset, selected row index and scroll position
+across panel remounts for the same document and reference. TranslationReference
+handles user file operations and quality invalidation.
 
 In Issues and Timing, the primary cue button extends over its row. Checkboxes,
 disclosures, related cues and repair actions have independent hit targets and

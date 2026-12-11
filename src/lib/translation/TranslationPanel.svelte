@@ -23,34 +23,39 @@
   } = $props();
   const doc = $derived(subtitles.snapshot);
   const reference = $derived(doc.translation?.reference);
-  let browse = $state(false),
-    offset = $state(0),
-    selected = $state<number | null>(null);
+  let options = $state(false);
+  let slowQuery = $state(false);
+  $effect(() => {
+    // A quick selection should not flash a progress message over the count.
+    if (!session.querying) {
+      slowQuery = false;
+      return;
+    }
+    const timer = setTimeout(() => (slowQuery = true), 150);
+    return () => clearTimeout(timer);
+  });
   let offsetText = $state('0'),
     offsetError = $state('');
-  let identity = '',
-    offsetIdentity = '';
+  const context = $derived(`${doc.generation}/${doc.translation?.epoch ?? 0}`);
+  let previousContext = '';
   $effect(() => {
-    const next = `${doc.generation}/${browse ? '' : doc.revision}/${doc.translation?.epoch ?? 0}/${browse}/${browse ? '' : (subtitles.cue?.id ?? '')}`;
-    if (next !== identity) {
-      identity = next;
-      offset = 0;
-      selected = null;
-    }
-    const sourceOffset = `${reference?.path ?? ''}/${reference?.sha256 ?? ''}/${reference?.offsetMs ?? 0}`;
-    if (sourceOffset !== offsetIdentity) {
-      offsetIdentity = sourceOffset;
+    if (context !== previousContext) {
+      previousContext = context;
       offsetText = String(reference?.offsetMs ?? 0);
       offsetError = '';
+      options = false;
     }
-    session.request(
-      doc,
-      browse ? null : (subtitles.cue?.id ?? null),
-      offset,
-      selected,
-      !disabled && (browse || !!subtitles.cue),
-    );
+    session.show(doc, subtitles.cue?.id ?? null, !disabled);
   });
+  function restoreScroll(rows: HTMLElement) {
+    rows.scrollTop = session.scrollTop;
+  }
+  function close() {
+    session.browse = false;
+    session.raw = false;
+    session.moveToPage(0);
+    onclose();
+  }
   onMount(
     () => () => session.request(subtitles.snapshot, null, 0, null, false),
   );
@@ -61,166 +66,240 @@
       return;
     }
     offsetError = '';
-    onoffset(value);
+    if (value === reference?.offsetMs) options = false;
+    else onoffset(value);
   }
   const time = (ms: number) => (ms < 0 ? '−' : '') + formatTime(Math.abs(ms));
 </script>
 
-<section class="translation" aria-label="Translation reference">
-  <header>
-    <strong>Translation reference</strong><button {disabled} onclick={onclose}
-      >Close reference panel</button
-    >
-  </header>
+{#snippet files()}
   <div class="actions">
     <button disabled={disabled || !doc.loaded} onclick={() => onload(false)}
       >{reference ? 'Replace reference…' : 'Attach reference…'}</button
     >
     <button {disabled} onclick={() => onload(true)}>Start target copy…</button>
-    {#if reference}<button {disabled} onclick={ondetach}
-        >Detach reference</button
-      >{/if}
-    {#if session.loading || session.querying}<button
-        onclick={() => session.cancel()}>Cancel reference operation</button
-      >{/if}
+    {#if reference}
+      <button {disabled} onclick={ondetach}>Detach reference</button>
+    {/if}
   </div>
-  {#if session.error}<p role="alert">
-      {session.error}
-      <button {disabled} onclick={() => session.retry()}>Retry reading</button>
-    </p>{/if}
+{/snippet}
+
+<section class="translation" aria-label="Translation reference">
+  <header>
+    <strong>{reference ? 'Reference' : 'Translation reference'}</strong>
+    {#if reference}
+      <span class="source" title={reference.path}
+        >{reference.path.split(/[\\/]/).pop()}</span
+      >
+      <span class="offset"
+        >Offset {reference.offsetMs > 0 ? '+' : ''}{reference.offsetMs} ms</span
+      >
+      {#if doc.translation?.dirty}<span
+          class="warning"
+          title="Save a project to keep reference changes">Unsaved</span
+        >{/if}
+      <button
+        {disabled}
+        aria-expanded={options}
+        onclick={() => (options = !options)}>Options</button
+      >
+    {/if}
+    <button
+      class="close"
+      data-variant="quiet"
+      aria-label="Close reference panel"
+      title="Close reference panel"
+      {disabled}
+      onclick={close}><span class="sr-only">Close reference panel</span></button
+    >
+  </header>
+
+  {#if (!reference || options) && (session.loading || slowQuery)}
+    <div class="actions">
+      <span role="status"
+        >{session.loading ? 'Loading reference…' : 'Reading reference…'}</span
+      >
+      <button onclick={() => session.cancel()}
+        >Cancel reference operation</button
+      >
+    </div>
+  {/if}
   {#if !reference}
-    {#if session.loading}<p role="status">Loading reference…</p>{/if}
+    {@render files()}
     <p>
       Attach a read-only SRT, ASS, SSA or WebVTT reference to your target, or
       start an independent copy to translate. The reference file stays
       unchanged.
     </p>
-  {:else}
-    <p class="source" title={reference.path}>
-      {reference.path} · {reference.format.toUpperCase()} · {countLabel(
-        reference.cues,
-        'cue',
-      )}
-    </p>
-    <p class="hint">
-      Save a project to keep this reference and offset{doc.translation?.dirty
-        ? ' · reference changes unsaved'
-        : ''}.
-    </p>
-    <form
-      onsubmit={(event) => {
-        event.preventDefault();
-        applyOffset();
-      }}
-    >
-      <label
-        >Reference offset (ms) <input
-          aria-label="Reference offset in milliseconds"
-          inputmode="numeric"
-          bind:value={offsetText}
-          {disabled}
-        /></label
+  {:else if options}
+    <div class="settings">
+      <form
+        onsubmit={(event) => {
+          event.preventDefault();
+          applyOffset();
+        }}
       >
-      <button {disabled}>Apply offset</button>
-    </form>
-    <p class="hint">
-      Reference time + offset = target time. Subtitle timings are unchanged.
-    </p>
-    {#if offsetError}<p role="alert">{offsetError}</p>{/if}
-    <label
-      >Reference view <select
+        <label
+          >Reference offset (ms)
+          <input
+            aria-label="Reference offset in milliseconds"
+            inputmode="numeric"
+            bind:value={offsetText}
+            {disabled}
+          />
+        </label>
+        <button {disabled}>Apply offset</button>
+      </form>
+      {#if offsetError}<p role="alert">{offsetError}</p>{/if}
+      <p class="hint">
+        Reference time + offset = target time. Subtitle timings are unchanged.
+      </p>
+      {@render files()}
+      <p class="hint">Save a project to keep this reference and offset.</p>
+      <p>
+        {reference.path} · {reference.format.toUpperCase()} · {countLabel(
+          reference.cues,
+          'cue',
+        )}
+      </p>
+      <button
+        {disabled}
+        onclick={() => {
+          options = false;
+          session.retry();
+        }}>Refresh reference view</button
+      >
+      <p class="hint">
+        Matches overlap the selected target cue. Touching endpoints do not
+        match. Reading text omits styling and timed effects. Raw text preserves
+        markup.
+      </p>
+    </div>
+  {:else}
+    <div class="actions">
+      <select
         aria-label="Reference view"
-        bind:value={browse}
+        bind:value={session.browse}
         {disabled}
       >
-        <option value={false}>Matching cues</option><option value={true}
-          >Browse all</option
-        >
-      </select></label
-    >
-    <button {disabled} onclick={() => session.retry()}
-      >Refresh reference view</button
-    >
-    <p class="hint">
-      {subtitles.dirty
-        ? 'Matching uses accepted timing; the target has an unapplied draft.'
-        : 'Matches overlap the selected target cue; touching endpoints do not match.'}
-    </p>
-    <p class="hint">
-      Reading text omits styling and timed effects. Raw text preserves markup.
-    </p>
-    {#if session.loading || session.querying}<p role="status">
-        {session.loading ? 'Loading reference…' : 'Reading reference…'}
-      </p>
-    {:else if !browse && !subtitles.cue}<p role="status">
-        Select a target cue or browse all reference cues.
-      </p>
-    {:else if session.page}
-      <p role="status">
-        {session.page.total === 0
-          ? 'No matching reference cues.'
-          : countLabel(
-              session.page.total,
-              browse ? 'reference cue' : 'matching cue',
-            )}
-      </p>
-      <div class="reference-rows" aria-label="Reference cues">
-        {#each session.page.rows as row (row.index)}
-          <button
-            class:selected={selected === row.index}
-            aria-pressed={selected === row.index}
-            {disabled}
-            onclick={() => (selected = row.index)}
+        <option value={false}>Matching cues</option>
+        <option value={true}>Browse all</option>
+      </select>
+      <label
+        ><input type="checkbox" bind:checked={session.raw} {disabled} /> Raw text</label
+      >
+      <div class="summary">
+        {#if session.loading || slowQuery}
+          <span role="status"
+            >{session.loading
+              ? 'Loading reference…'
+              : 'Reading reference…'}</span
           >
-            <strong
-              >#{row.index + 1} · {time(row.startMs)} → {time(
-                row.endMs,
-              )}</strong
-            >
-            <span
-              >{row.reading ?? row.raw}{row.truncated
-                ? '… (excerpt)'
-                : ''}</span
-            >
-          </button>
-        {/each}
+          <button
+            aria-label="Cancel reference operation"
+            onclick={() => session.cancel()}>Cancel</button
+          >
+        {:else if !session.browse && subtitles.dirty}
+          <span class="warning" role="status"
+            >Uses accepted timing · unapplied draft</span
+          >
+        {:else if session.page && session.page.total > 0}
+          <span role="status" class="hint"
+            >{countLabel(
+              session.page.total,
+              session.browse ? 'reference cue' : 'matching cue',
+            )}</span
+          >
+        {/if}
       </div>
-      <div class="actions">
-        <button
-          disabled={disabled || offset === 0}
-          onclick={() => {
-            offset = Math.max(0, offset - 100);
-            selected = null;
-          }}>Previous reference page</button
+    </div>
+    {#if !session.browse && !subtitles.cue}
+      <p role="status">Select a target cue or browse all reference cues.</p>
+    {:else if session.page}
+      {#if session.page.total === 0}
+        <p role="status">
+          {session.browse
+            ? 'No reference cues.'
+            : 'No matching reference cues.'}
+        </p>
+      {:else}
+        <div
+          class="reference-rows"
+          aria-label="Reference cues"
+          use:restoreScroll
+          onscroll={(event) =>
+            (session.scrollTop = event.currentTarget.scrollTop)}
         >
-        <button
-          disabled={disabled || offset + 100 >= session.page.total}
-          onclick={() => {
-            offset += 100;
-            selected = null;
-          }}>Next reference page</button
-        >
-      </div>
-      {#if session.page.selected}{@const row = session.page.selected}
-        <section aria-label="Selected reference cue">
-          <h3>Reference cue #{row.index + 1}</h3>
-          {#if row.warning}<p>{row.warning}</p>{/if}
-          {#if row.timed || row.layout}<p class="hint">
-              Contains {row.timed ? 'timed effects' : ''}{row.timed &&
-              row.layout
-                ? ' and '
-                : ''}{row.layout ? 'layout markup' : ''}.
-            </p>{/if}
-          <h4>Reading text</h4>
-          <pre>{row.reading ?? 'Reading projection unavailable.'}</pre>
-          <h4>Raw text</h4>
-          <pre>{row.raw}</pre>
-          {#if row.truncated}<p>
-              Preview truncated; the complete reference remains preserved.
-            </p>{/if}
-        </section>
+          {#each session.page.rows as row (row.index)}
+            {@const selected = session.selected === row.index}
+            <button
+              aria-pressed={selected}
+              {disabled}
+              onclick={() => (session.selected = selected ? null : row.index)}
+            >
+              <strong
+                >#{row.index + 1} · {time(row.startMs)} → {time(
+                  row.endMs,
+                )}</strong
+              >
+              <span
+                >{session.raw
+                  ? row.raw
+                  : (row.reading ?? row.raw)}{row.truncated
+                  ? '… (excerpt)'
+                  : ''}</span
+              >
+            </button>
+            {#if selected && session.page.selected?.index === row.index}
+              {@const detail = session.page.selected}
+              <section aria-label="Selected reference cue">
+                <h3>Reference cue #{detail.index + 1}</h3>
+                {#if detail.warning}<p>{detail.warning}</p>{/if}
+                {#if detail.timed || detail.layout}
+                  <p class="hint">
+                    Contains {detail.timed
+                      ? 'timed effects'
+                      : ''}{detail.timed && detail.layout
+                      ? ' and '
+                      : ''}{detail.layout ? 'layout markup' : ''}.
+                  </p>
+                {/if}
+                <h4>Reading text</h4>
+                <pre>{detail.reading ?? 'Reading projection unavailable.'}</pre>
+                <h4>Raw text</h4>
+                <pre>{detail.raw}</pre>
+                {#if detail.truncated}<p>
+                    Preview truncated. The complete reference remains preserved.
+                  </p>{/if}
+              </section>
+            {/if}
+          {/each}
+        </div>
+        {#if session.page.total > 100}
+          <div class="actions">
+            <button
+              disabled={disabled || session.offset === 0}
+              onclick={() =>
+                session.moveToPage(Math.max(0, session.offset - 100))}
+              >Previous reference page</button
+            >
+            <button
+              disabled={disabled || session.offset + 100 >= session.page.total}
+              onclick={() => session.moveToPage(session.offset + 100)}
+              >Next reference page</button
+            >
+          </div>
+        {/if}
       {/if}
+    {:else if !disabled && !session.error && !session.loading && !session.querying}
+      <button onclick={() => session.retry()}>Refresh reference view</button>
     {/if}
+  {/if}
+  {#if session.error}
+    <div role="alert">
+      {session.error}
+      <button {disabled} onclick={() => session.retry()}>Retry reading</button>
+    </div>
   {/if}
 </section>
 
@@ -228,64 +307,128 @@
   .translation {
     width: min(46%, 620px);
     min-width: 280px;
-    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 5px 8px;
     overflow: auto;
+    overflow-wrap: anywhere;
     border-left: 1px solid var(--line-strong);
     background: var(--surface-raised);
-    font-size: 12px;
+    font-size: var(--font-size-sm);
   }
   header,
   .actions,
-  form {
+  form,
+  label {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
   }
-  header {
-    justify-content: space-between;
+  header,
+  .actions {
+    flex: none;
   }
-  .source,
-  pre {
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
+  /* Reserve the same space for draft, count and progress at every width. */
+  .summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 0 215px;
+    min-height: 24px;
+    font-size: var(--font-size-xs);
   }
-  .hint {
+  .summary button {
+    padding: 2px 6px;
+  }
+  .source {
+    flex: 1;
+    min-width: 40px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--text-muted);
-    font-size: 11px;
   }
-  input {
+  .offset {
+    white-space: nowrap;
+  }
+  .warning {
+    color: var(--warn);
+  }
+  .close {
+    margin-left: auto;
+    padding: 2px 6px;
+    font-size: var(--font-size-lg);
+  }
+  .close::before {
+    content: '×';
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  [aria-expanded='true'],
+  .reference-rows button[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--selection);
+  }
+  .hint,
+  .reference-rows strong {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+  p,
+  h3,
+  h4,
+  pre {
+    margin: 5px 0;
+  }
+  input[inputmode] {
     width: 110px;
   }
   [role='alert'] {
     color: var(--err);
   }
+  .settings,
   .reference-rows {
-    max-height: 230px;
     overflow: auto;
-    margin: 8px 0;
+    min-height: 58px;
+    background: var(--surface-panel);
+  }
+  .settings,
+  .reference-rows section {
+    padding: 6px;
   }
   .reference-rows button {
     display: flex;
     flex-direction: column;
     width: 100%;
     text-align: left;
-    gap: 4px;
-  }
-  .reference-rows span {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .selected {
-    outline: 1px solid var(--accent);
+    gap: 3px;
+    border-radius: 0;
+    background: var(--surface-panel);
+    border-color: transparent;
+    border-bottom-color: var(--line-strong);
+    white-space: normal;
     outline-offset: -2px;
   }
-  h3,
-  h4 {
-    margin-bottom: 4px;
+  .reference-rows strong {
+    font-family: var(--font-mono);
+    font-weight: 500;
+  }
+  .reference-rows span,
+  pre {
+    font-size: var(--font-size-lg);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-width: 100%;
   }
   pre {
-    margin-top: 4px;
     font-family: inherit;
   }
 </style>
