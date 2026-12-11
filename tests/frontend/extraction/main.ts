@@ -47,6 +47,25 @@ function passed(message: string) {
   item.textContent = `PASS: ${message}`;
   output.append(item);
 }
+// Hold one modeled response at a time, without relying on timer ordering.
+type Stage = 'ready' | 'accept' | 'committed' | 'cancel' | 'list' | 'focus';
+function pause(stage: Stage) {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => (release = resolve));
+  pauses.set(stage, pending);
+  return release;
+}
+const pauses = new Map<Stage, Promise<void>>();
+function waitAt(stage: Stage) {
+  const pending = pauses.get(stage);
+  if (pending) {
+    pauses.delete(stage);
+    host.dataset.stage = stage;
+  }
+  return pending;
+}
+let cancellations = 0;
+let accepts = 0;
 const callbacks = new Map<number, (value: unknown) => void>();
 let eventHandler = 0;
 let menuState: Parameters<typeof updateMenu>[0] | undefined;
@@ -172,6 +191,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             starts++;
             reply = {
               ...reply,
+              id: reply.id + 1,
               listing: null,
               status: hold ? 'running' : 'ready',
               cueCount: 1,
@@ -179,9 +199,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           if (action.kind === 'list')
             reply = { ...reply, id: reply.id + 1, listing, status: 'ready' };
-          if (action.kind === 'cancel')
-            reply = { ...reply, status: 'cancelled' };
+          if (action.kind === 'cancel') {
+            cancellations++;
+            if (action.id === reply.id)
+              reply = { ...reply, status: 'cancelled' };
+          }
           if (action.kind === 'accept') {
+            accepts++;
+            await waitAt('accept');
             snapshot = {
               ...emptyDocument,
               generation: snapshot.generation + 1,
@@ -194,7 +219,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
             reply = { ...reply, snapshot, status: 'accepted' };
           }
-          return structuredClone(reply);
+          const response = structuredClone(reply);
+          if (action.kind === 'accept') await waitAt('committed');
+          if (action.kind === 'start') await waitAt('ready');
+          if (action.kind === 'list' || action.kind === 'cancel')
+            await waitAt(action.kind);
+          return response;
         }
         case 'document_action': {
           const action = args.action as DocumentAction;
@@ -290,12 +320,40 @@ let reply: ExtractionReply = {
   fontCount: 1,
   repairedCues: [1],
 };
+async function delayAcceptance() {
+  staleSelection = false;
+  for (const stage of ['ready', 'accept', 'committed'] as const) {
+    window.addEventListener(stage, pause(stage), { once: true });
+  }
+  button('Extract').click();
+  await new Promise<void>((resolve) => {
+    window.addEventListener('committed', () => resolve(), { once: true });
+  });
+  await until(() => transport.includes('open'));
+  assert(cancellations === 0, 'Cancel raced acceptance');
+  assert(accepts === 1 && snapshot.generation === 1, 'Duplicate acceptance');
+  assert(
+    transport.filter((action) => action === 'open').length === 1,
+    'Duplicate media open',
+  );
+  assert(
+    host.querySelectorAll('footer .result[role="status"]').length === 1 &&
+      !host.querySelector('dialog[open]'),
+    'Missing or repeated extraction notice',
+  );
+  passed('acceptance retains ownership before and after the commit');
+}
 async function run() {
   const app = mount(App, { target: host });
   try {
     await until(() => !!menuState?.enabled.includes('extractSubtitles'));
     menuAction('extractSubtitles');
     await until(() => !!host.querySelector('dialog[open] input[type=radio]'));
+    if (new URLSearchParams(location.search).has('delayAcceptance')) {
+      await delayAcceptance();
+      heading.textContent = 'PASS: all 1 delayed extraction checks';
+      return;
+    }
     assert(
       host.textContent?.includes('Picture-based: needs OCR') === true,
       'Missing disabled reason',
@@ -311,7 +369,12 @@ async function run() {
     await until(() => host.textContent?.includes('refreshed list') === true);
     assert(!snapshot.loaded, 'Stale stream replaced the document');
     button('Extract').click();
-    await until(() => snapshot.loaded && !host.querySelector('dialog[open]'));
+    await until(
+      () =>
+        snapshot.loaded &&
+        !host.querySelector('dialog[open]') &&
+        !!host.querySelector('footer .result[role="status"]'),
+    );
     assert(
       snapshot.dirty && snapshot.requiresSaveAs && snapshot.path === null,
       'Extraction must require Save As',
@@ -397,14 +460,17 @@ async function run() {
       occlude: async () => {},
       remainingOcclusion: () => false,
       afterRender: async () => {},
-      captureFocus: () => () => {},
+      captureFocus: () => () => waitAt('focus'),
     });
+    let mediaOpens = 0;
     const session = new ExtractionSession(
       workspace,
       owner,
       modal,
       async () => true,
-      async () => {},
+      async () => {
+        mediaOpens++;
+      },
       async () => true,
       () => false,
     );
@@ -415,11 +481,85 @@ async function run() {
     assert(session.notice === null, 'Dismissed notice repeated');
     await session.observe('/synthetic/loaded.mkv', true);
     assert(session.notice === null, 'Notice shown with document open');
-    session.dispose();
-    owner.dispose();
     passed(
       'Media notice appears without a document and dismissal lasts for this session',
     );
+    hold = false;
+    const path = '/synthetic/video.mkv';
+    await session.open(path);
+    const acknowledge = pause('cancel');
+    const cancelling = session.cancel();
+    await until(() => !modal.active);
+    await session.open(path);
+    acknowledge();
+    await cancelling;
+    assert(modal.identity === 'extraction', 'Late cancel closed a new chooser');
+    passed('a delayed cancellation leaves the next chooser open');
+
+    staleSelection = true;
+    const refresh = pause('list');
+    const failed = session.extract();
+    await until(() => host.dataset.stage === 'list');
+    await session.cancel();
+    await session.open(path);
+    const listingId = session.view?.id;
+    refresh();
+    await failed;
+    assert(
+      modal.identity === 'extraction' &&
+        session.view?.id === listingId &&
+        !session.error &&
+        !session.busy,
+      'Retired failure changed a new chooser for the same video',
+    );
+    passed('stale refresh cannot publish a previous error');
+
+    const commit = pause('accept');
+    const closing = session.extract();
+    await until(() => host.dataset.stage === 'accept');
+    const restore = pause('focus');
+    commit();
+    await until(() => host.dataset.stage === 'focus');
+    await modal.open('settings');
+    restore();
+    await closing;
+    assert(
+      modal.identity === 'settings' && !session.result && !mediaOpens,
+      'A newer dialog lost ownership during focus restoration',
+    );
+    passed(
+      'opening another dialog during close suppresses notice and playback',
+    );
+
+    await modal.close();
+    await session.open(path);
+    const deliver = pause('committed');
+    const accepting = session.extract();
+    await until(() => host.dataset.stage === 'committed');
+    const previousCancellations = cancellations;
+    session.dispose();
+    await modal.close();
+    await modal.open('settings');
+    deliver();
+    await accepting;
+    assert(
+      owner.snapshot.generation === snapshot.generation &&
+        owner.snapshot.loaded,
+      'Live document owner missed the accepted extraction',
+    );
+    assert(
+      modal.identity === 'settings' &&
+        session.result === null &&
+        !mediaOpens &&
+        cancellations === previousCancellations,
+      'Disposed session cancelled acceptance or updated the workspace',
+    );
+    passed(
+      'disposal preserves the commit without notice, dialog or playback effects',
+    );
+    owner.dispose();
+    modal.dispose();
+    workspace.dispose();
     heading.textContent = `PASS: all ${output.children.length} extraction checks`;
   } finally {
     await unmount(app);

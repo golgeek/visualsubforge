@@ -1174,8 +1174,11 @@ and replaces the accepted editor once. Cancellation discards prepared content an
 terminates/reaps child work; shutdown joins off the UI thread. The frontend
 `ExtractionSession` owns chooser selection, polling identity and elapsed time,
 using WorkspaceModal/HideVideo and the existing unsaved-work decision before work.
-Results go through DocumentSession reconciliation. Media opens only after accepted
-extraction. An unavailable native player still permits headless document extraction.
+Dispatching acceptance retires the cancellable job ID. DocumentSession reconciles
+the reply even if the chooser is retired. Only the current extraction can publish
+a result, close its chooser and open the source video. Workspace admission stays
+closed through the project decision and acceptance, including when the chooser is
+hidden. An unavailable native player still permits headless document extraction.
 Recovery version 6 adds optional extraction provenance while reading versions 1–5;
 records without provenance retain their earlier version. Saving to a real path
 hides the extracted name. No document bytes cross the extraction IPC boundary.

@@ -51,13 +51,16 @@ separate desktop observation; headless tests do not establish those properties.
 Choose **File → Open Subtitles from Video…**, or search the command palette for
 extract, embedded, mkv or track. The chooser lists every subtitle stream and
 preselects a usable default. Save/Discard/Cancel protection runs before extraction.
-The elapsed-time busy indicator remains cancellable. Acceptance opens an untitled,
-dirty document requiring Save As, then opens the source video if playback is
-available. Existing media is unchanged on extraction failure or cancellation.
+Use **Cancel** or Escape while reading or extracting a track. Once **Opening
+subtitles…** appears, the app has submitted the track for acceptance and you can
+no longer cancel. Acceptance opens an untitled, dirty document requiring Save As,
+then opens the source video if playback is available. Existing media is unchanged
+on extraction failure or cancellation.
 With an attached project, accepting the extracted subtitles asks which project
 to use. Extracting from its own video offers **Use in project**, **Open without
 project** and **Cancel**. A different video offers **Open without project** and
-**Cancel**. See [project subtitle references](projects.md).
+**Cancel**. This choice is your last chance to cancel before acceptance.
+See [project subtitle references](projects.md).
 
 A dismissible result notice reports cue count, conversion, repaired durations and fonts.
 It stays with the document while the source video opens and scene detection runs.

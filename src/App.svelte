@@ -1169,6 +1169,7 @@
       updates.saving ||
       layout.active ||
       view.reviewBusy ||
+      extraction.busy ||
       workspaceModal.opening ||
       gestures.active ||
       cueMenu.active ||
