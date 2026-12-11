@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectStableUnderPointer } from './stable-under-pointer';
 
 const row = (page: Page, id: number) => page.locator(`[data-cue-id="${id}"]`);
 const filter = (page: Page) => page.getByLabel('Filter cues by text or number');
@@ -7,8 +8,10 @@ const keep = (page: Page) =>
 const editor = (page: Page) =>
   page.getByLabel('Subtitle text', { exact: true });
 
-async function openQualityList(page: Page) {
-  await page.goto('/tests/frontend/quality-checking/?editor=70');
+async function openQualityList(page: Page, large = false) {
+  await page.goto(
+    '/tests/frontend/quality-checking/?editor=70' + (large ? '&large' : ''),
+  );
   // The fixture opens the review panel through the command palette on startup.
   await expect(
     page.getByRole('complementary', { name: 'Review panel' }),
@@ -142,4 +145,40 @@ test('a group merge includes the hidden cue and undoes in one edit', async ({
   await expect(row(page, 2)).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(row(page, 2)).toBeVisible();
+});
+
+test('the header and clicked row stay put when a filtered selection shrinks, including at the end of 10k cues', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 880, height: 720 });
+  await openQualityList(page, true);
+  const header = page.getByRole('toolbar', { name: 'Cue column headers' });
+  const heading = await header.boundingBox();
+  for (const id of [10, 10000]) {
+    await filter(page).clear();
+    await row(page, 1).click();
+    await row(page, 1).press('Control+a');
+    await expect(row(page, 2)).toHaveAttribute('aria-pressed', 'true');
+    const controls = await filter(page).boundingBox();
+    await filter(page).fill('Cue 1');
+    await expect(keep(page)).toBeInViewport();
+    expect(await filter(page).boundingBox()).toEqual(controls);
+    expect(await header.boundingBox()).toEqual(heading);
+    if (id === 10000)
+      await page
+        .locator('.cue-list')
+        .evaluate((el) => (el.scrollTop = el.scrollHeight));
+    const target = row(page, id);
+    await expectStableUnderPointer(
+      page,
+      target,
+      () => target.click({ modifiers: ['Shift'] }),
+      async () => {
+        await expect(keep(page)).toHaveCount(0);
+        await expect(editor(page)).toHaveValue('Cue ' + id);
+      },
+    );
+    expect(await filter(page).boundingBox()).toEqual(controls);
+    expect(await header.boundingBox()).toEqual(heading);
+  }
 });

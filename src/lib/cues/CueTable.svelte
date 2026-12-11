@@ -119,6 +119,9 @@
   const deltas = $derived(new Map(ghosts.map((ghost) => [ghost.id, ghost])));
   const doc = $derived(subtitles.snapshot);
   const columns = $derived(tableView.visibleColumns);
+  const filtered = $derived(
+    tableView.filtered || (review.attached && review.tableFilter !== 'all'),
+  );
   const scope = $derived(tableView.selectionScope(subtitles.selectedIds));
   let filter: HTMLInputElement;
   const checkWidth = $derived.by(() => {
@@ -347,22 +350,29 @@
       >
     {/if}
     <span class="cue-count"
-      >{tableView.rows.length} / {doc.cues.length}{#if !scope}
+      >{tableView.rows.length} / {doc.cues.length}{#if !filtered}
         · {subtitles.selectedIds.size} selected{/if}</span
     >
     {@render controls?.()}
   </div>
-  {#if scope}
-    <div class="selection-scope">
-      <strong role="status">{scope.summary}</strong>
-      <span title={scope.numbers}>({scope.numbers})</span>
-      <button
-        disabled={!workspace.canAct}
-        onclick={async () => {
-          if ((await actions.keepVisibleOnly()) && subtitles.selected === null)
-            filter.focus();
-        }}>Keep visible only</button
-      >
+  {#if filtered}
+    <div class="selection-scope" class:warning={scope !== null}>
+      {#if scope}
+        <strong role="status">{scope.summary}</strong>
+        <span title={scope.numbers}>({scope.numbers})</span>
+        <button
+          disabled={!workspace.canAct}
+          onclick={async () => {
+            if (
+              (await actions.keepVisibleOnly()) &&
+              subtitles.selected === null
+            )
+              filter.focus();
+          }}>Keep visible only</button
+        >
+      {:else}
+        <span>{subtitles.selectedIds.size} selected</span>
+      {/if}
     </div>
   {/if}
   {#if review.attached}
@@ -872,15 +882,23 @@
     background: var(--surface-panel);
     font-size: 11px;
   }
+  /* Keep the action next to the filters in the tab order. A fixed footer
+     keeps even the last row stationary when the hidden count changes. */
   .selection-scope {
+    order: 1;
+    flex: 0 0 24px;
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
     gap: 4px;
-    padding: 3px 8px;
-    background: var(--warn-soft);
+    padding: 0 8px;
+    background: var(--surface-raised);
+    color: var(--text-muted);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
+  }
+  .selection-scope.warning {
+    background: var(--warn-soft);
+    color: var(--text);
   }
   .selection-scope strong {
     color: var(--warn);
