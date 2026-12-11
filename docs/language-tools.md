@@ -16,7 +16,9 @@ Dictionary/rule choices follow the effective workspace/project profile.
 
 Problems exposes advisory findings, original-source UTF-16 selections and explicit
 coverage gaps. Suggestions run only on request for one current spelling finding.
-Selecting a suggestion creates a before/after text preview; accepting changes one
+If a correction would leave a blank SRT line or create an invalid WebVTT
+payload, the preview reports the format error and preserves the accepted cue.
+Selecting a valid suggestion creates a before/after text preview; accepting changes one
 occurrence in one Undo step. Timing, order, metadata, tags and surrounding spelling
 stay intact. Tag-spanning words can be checked but require manual correction.
 Unknown/malformed overrides, karaoke, drawings and cues above 64KiB are skipped
