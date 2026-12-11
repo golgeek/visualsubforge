@@ -19,13 +19,14 @@ export type WorkspaceModalIdentity =
   | 'cueIssues'
   | 'text';
 
-type Effects = HideVideoEffects & { captureFocus: () => () => void };
+type RestoreFocus = () => void | Promise<void>;
+type Effects = HideVideoEffects & { captureFocus: () => RestoreFocus };
 
 /** Mount-scoped presentation only; feature sessions own acceptance and drafts. */
 export class WorkspaceModal {
   identity = $state.raw<WorkspaceModalIdentity | null>(null);
   private video: HideVideo;
-  private restoreFocus: (() => void) | null = null;
+  private restoreFocus: RestoreFocus | null = null;
   constructor(
     private workspace: Pick<Workspace, 'error'>,
     private effects: Effects,
@@ -67,7 +68,7 @@ export class WorkspaceModal {
       focus: () => {
         const restore = this.restoreFocus;
         this.restoreFocus = null;
-        restore?.();
+        return restore?.();
       },
     });
   }
