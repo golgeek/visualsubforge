@@ -1,12 +1,16 @@
 import { flushSync } from 'svelte';
 import { TimelineView } from '../../../src/lib/timeline/timeline-view.svelte';
-import { emptyStatus, type WaveformView } from '../../../src/lib/client';
+import {
+  emptyStatus,
+  type MediaStatus,
+  type WaveformView,
+} from '../../../src/lib/client';
 
 export async function timelineCases(passed: (message: string) => void) {
   const assert = (value: unknown, message: string) => {
     if (!value) throw new Error(message);
   };
-  let status = $state({
+  let status = $state<MediaStatus>({
     ...emptyStatus,
     loaded: true,
     paused: false,
@@ -163,6 +167,52 @@ export async function timelineCases(passed: (message: string) => void) {
       'Zoom in clamps to minimum span',
     );
     passed('Timeline owner clamps zoom at media and minimum span');
+    status.durationSeconds = null;
+    owner.restore(30, 5);
+    assert(
+      owner.start === 15 && owner.span === 5,
+      'Restore uses the twenty-second fallback before duration is known',
+    );
+    owner.wave = {
+      generation: 1,
+      running: false,
+      error: null,
+      durationSeconds: 80,
+      containerOriginSeconds: 0,
+      audioStreamIndex: 0,
+      startSeconds: 0,
+      secondsPerPeak: 1,
+      peaks: [],
+    };
+    owner.navigate({ start: 60, span: 10 });
+    flushSync();
+    assert(
+      owner.start === 60 && owner.span === 10,
+      'Panning with only waveform coverage preserves the requested start',
+    );
+    owner.zoom(0.5);
+    assert(
+      owner.start === 62.5 && owner.span === 5,
+      'Zoom stays centered on the waveform-only view',
+    );
+    status.durationSeconds = 40;
+    owner.restore(90, 10);
+    assert(
+      owner.start === 70 && owner.span === 10,
+      'Restore clamps at the waveform end when playback is shorter',
+    );
+    status.durationSeconds = 100;
+    flushSync();
+    assert(
+      owner.start === 70 && owner.span === 10,
+      'Longer playback duration preserves a valid viewport',
+    );
+    owner.navigate({ start: 110, span: 0.01 });
+    assert(
+      owner.start === 99.9 && owner.span === 0.1,
+      'Navigation uses the longer playback duration and minimum zoom span',
+    );
+    passed('Timeline navigation and restore use the effective media duration');
     owner.generation = 1;
     const old = owner.poll();
     owner.reset();
