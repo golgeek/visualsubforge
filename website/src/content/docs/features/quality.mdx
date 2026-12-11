@@ -32,6 +32,8 @@ Findings follow accepted subtitle edits. The editor can show draft metrics while
 
 ## Profiles for a team
 
+The twelve SW presets originated at [Subfactory](https://www.subfactory.fr/). Settings offers SW2, SW3 and SW4 for UK and US timing, each in French (FR) and English (EN).
+
 Open **Quality profile** in Settings. The default profile is a general authoring aid. Choose **Customize a copy** to give your team's rules a separate name, then export a version-2 `.vsfpreset` to share the thresholds and their provenance. With a project open, **Edit project rules** changes that project's active rules. Save the project to retain them separately from your global defaults.
 
 ## Fix timing issues
@@ -46,7 +48,7 @@ Read the <a href={sitePath("cli/check/")}>check reference</a> for quality gates 
 
 ## Limits
 
-- Settings includes SW2, SW3 and SW4 for UK and US timing, each in French (FR) and English (EN). All twelve VSS pack presets have partial coverage. A zero-finding result can still carry **Partial coverage**.
+- VSF checks a subset of each SW preset’s rules. A zero-finding result can still carry **Partial coverage**.
 - Scene checks need suitable cut evidence. The CLI's `check` command does not read video and reports unavailable coverage when rules need scene data.
 - Language checks are desktop tools with English and French support. The headless profile checker covers the authoring rules it reports.
 

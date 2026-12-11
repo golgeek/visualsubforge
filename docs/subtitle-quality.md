@@ -60,9 +60,10 @@ all rule switches/thresholds, gap and scene timing values, and unsupported
 semantics. Unknown versions, fields or algorithms fail before application.
 Version 1 remains timing-only and must not replace quality state.
 
-`vsf-default` supplies VSF's general authoring rules. Settings also offers the
-twelve SW2, SW3 and SW4 presets from the recovered `VisualSubSync.zip` FR/EN
-distribution. Each row below has both a French (FR) and an English (EN) variant.
+`vsf-default` supplies VSF's general authoring rules. The twelve SW2, SW3 and SW4
+presets originated at [Subfactory](https://www.subfactory.fr/). VSF uses the
+versions in the recovered `VisualSubSync.zip` FR/EN distribution.
+Each row below has both a French (FR) and an English (EN) variant.
 The CLI uses IDs such as `sw2-uk-en-subset` and `sw4-us-fr-subset`. About this
 profile identifies the source INI and the distribution's SHA-256.
 
