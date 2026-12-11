@@ -80,3 +80,18 @@ export function insertedSelection(ids: readonly number[]): CueSelection {
   const primary = ids[0] ?? null;
   return { ids: new Set(ids), primary, anchor: primary };
 }
+
+// File positions, not stable cue IDs or row numbers in a filtered view.
+export function cueNumberRanges(
+  cues: readonly { id: number }[],
+  selected: ReadonlySet<number>,
+): string {
+  const ranges: string[] = [];
+  for (let i = 0; i < cues.length; i++) {
+    if (!selected.has(cues[i]!.id)) continue;
+    const start = i + 1;
+    while (i + 1 < cues.length && selected.has(cues[i + 1]!.id)) i++;
+    ranges.push(start === i + 1 ? `#${start}` : `#${start}–${i + 1}`);
+  }
+  return ranges.join(', ');
+}
