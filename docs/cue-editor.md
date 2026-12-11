@@ -75,7 +75,10 @@ reflow, deterministic language replacements and timing repairs for this cue,
 without splitting or changing neighboring cues. Fix N runs the same timing engine as the dock with all three families ticked,
 Current cue scope and the saved priority, start tolerance and shot-edge policy.
 A text correction that changes counted length can be validated together with
-its timing adjustment. The planner checks neighbours when validating the result.
+its timing adjustment. Fix N skips a correction if it makes an already flagged
+line longer or turns a line-length advisory into a violation. Other safe
+corrections on the same cue can still apply. The planner checks neighbours when
+validating the result.
 A spacing trade-off follows the selected priority. With no video, shot checks
 are unavailable. With partial scene evidence, Fix N can still correct the selected cue and labels a proposed timing change as provisional.
 Ambiguous markup and spelling choices remain manual. Preparation considers up
