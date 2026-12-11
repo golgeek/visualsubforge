@@ -1591,7 +1591,11 @@
       projectPath={projects.path}
       onsave={() => projects.saveView()}
       onclose={async () => {
-        await videoLayout.flush();
+        try {
+          await videoLayout.flush();
+        } catch (error) {
+          if (!workspace.disposed) workspace.error = String(error);
+        }
         await workspaceModal.close();
       }}
     />

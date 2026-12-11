@@ -16,7 +16,7 @@ export async function modalCases(passed: (message: string) => void) {
     });
     return { promise, resolve, reject };
   }
-  function fixture() {
+  function fixture(restoreFocus?: () => Promise<void>) {
     const events: string[] = [];
     let hide: ReturnType<typeof deferred> | null = null;
     let restore: ReturnType<typeof deferred> | null = null;
@@ -34,9 +34,10 @@ export async function modalCases(passed: (message: string) => void) {
           events.push(`occlude:${value}`);
           await (value ? hide?.promise : restore?.promise);
         },
-        remainingOcclusion: () => diagnostics,
+        remainingOcclusion: (): boolean => modal.occluding || diagnostics,
         captureFocus: () => () => {
           events.push('focus');
+          return restoreFocus?.();
         },
         afterRender: async () => {
           events.push(`render:${modal.active}`);
@@ -128,6 +129,103 @@ export async function modalCases(passed: (message: string) => void) {
   passed(
     'Closing a delayed open waits for hide, prevents revival, permits reopening and preserves diagnostics occlusion',
   );
+  {
+    const f = fixture();
+    const hide = f.holdHide();
+    const opening = f.modal.open('styles');
+    const closing = f.modal.close();
+    hide.reject(new Error('pending hide failed'));
+    await Promise.all([opening, closing]);
+    assert(
+      !f.modal.active &&
+        !f.modal.occluding &&
+        !f.modal.identity &&
+        f.events.includes('pending hide failed') &&
+        f.events.includes('occlude:false'),
+      'Rejected opening hide left video hidden after close',
+    );
+    f.modal.dispose();
+  }
+  passed('Closing during a rejected hide releases the last video request');
+  for (const diagnosticsOpen of [false, true]) {
+    const f = fixture();
+    if (diagnosticsOpen) f.diagnostics();
+    await f.modal.open('settings');
+    f.events.length = 0;
+    const render = f.holdRender(true);
+    const closing = f.modal.close();
+    render.reject(new Error('layout failed'));
+    await closing;
+    assert(
+      !f.modal.active &&
+        !f.modal.occluding &&
+        f.events.join(',') ===
+          `render:true,occlude:${diagnosticsOpen},layout failed,render:false,focus`,
+      'Failed layout must release only the closing overlay and report the error',
+    );
+    f.modal.dispose();
+  }
+  passed('Failed close layout reconciles video against the remaining overlays');
+  {
+    const f = fixture();
+    await f.modal.open('settings');
+    const render = f.holdRender(false);
+    const closing = f.modal.close();
+    render.reject(new Error('focus render failed'));
+    await closing;
+    assert(
+      !f.modal.active &&
+        !f.modal.occluding &&
+        f.events.includes('focus render failed') &&
+        !f.events.includes('focus'),
+      'Failed focus render must report the error and leave the gate released',
+    );
+    f.modal.dispose();
+  }
+  passed(
+    'A rejected focus restoration render settles close and reports the failure',
+  );
+  {
+    const f = fixture(async () => {
+      throw new Error('focus callback failed');
+    });
+    await f.modal.open('settings');
+    await f.modal.close();
+    assert(
+      !f.modal.active &&
+        !f.modal.occluding &&
+        f.events.at(-1) === 'focus callback failed',
+      'The rejected focus callback must reach the workspace after closing',
+    );
+    await f.modal.open('fonts');
+    assert(f.modal.identity === 'fonts', 'Focus failure prevented reopening');
+    f.modal.dispose();
+  }
+  passed('A rejected focus callback is reported and another dialog can open');
+  {
+    const f = fixture();
+    await f.modal.open('settings');
+    const render = f.holdRender(false);
+    const closing = f.modal.close();
+    for (let turn = 0; turn < 20 && f.modal.active; turn++)
+      await Promise.resolve();
+    assert(
+      f.events.includes('render:false'),
+      'Close did not reach focus restoration',
+    );
+    await f.modal.open('fonts');
+    const count = f.events.length;
+    render.reject(new Error('obsolete focus render'));
+    await closing;
+    assert(
+      f.modal.identity === 'fonts' &&
+        f.modal.occluding &&
+        f.events.length === count,
+      'An obsolete close reported an error or changed the replacement dialog',
+    );
+    f.modal.dispose();
+  }
+  passed('A new dialog keeps focus and occlusion when an old close rejects');
   for (const active of [true, false]) {
     const f = fixture();
     await f.modal.open('text');
