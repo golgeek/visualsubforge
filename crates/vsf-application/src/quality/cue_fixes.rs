@@ -1,8 +1,8 @@
 //! Conservative, selected-cue repairs composed into one immutable candidate.
 //! No split, inferred spelling choice, media IO or accepted history lives here.
 use super::{
-    Error, Evaluation, Finding, Report, Result, Rule, evaluate_with_scenes, scene, timing_fix,
-    timing_validation,
+    Error, Evaluation, Finding, Report, Result, Rule, Severity, evaluate_with_scenes, scene,
+    timing_fix, timing_validation,
 };
 use crate::text::{self, Operation};
 use std::collections::HashMap;
@@ -122,6 +122,24 @@ fn selected_edit(document: &Document, id: CueId, edit: Edit) -> Result<Document>
     )
     .map_err(|e| Error::Invalid(e.to_string()))
 }
+
+// Only the selected cue can change text. The checker emits one LineLength
+// finding for its longest line, independent of the number of language findings.
+fn safe_line_length(before: &Report, after: &Report, id: CueId) -> bool {
+    let id = id.0.to_string();
+    let selected = |f: &&Finding| f.rule == Rule::LineLength && f.cue_id == id;
+    let Some(new) = after.findings.iter().find(selected) else {
+        return true;
+    };
+    let Some(old) = before.findings.iter().find(selected) else {
+        return false;
+    };
+    if old.severity == Severity::Advisory && new.severity == Severity::Violation {
+        return false;
+    }
+    matches!((old.measured, new.measured), (Some(before), Some(after)) if after <= before)
+}
+
 fn safe(before: &Report, after: &Report) -> bool {
     let old = timing_validation::timing_findings(before);
     if after
@@ -238,6 +256,10 @@ pub fn propose(
             continue;
         }
         let mut next_report = evaluate_with_scenes(&next, context, scenes, |_, _| checkpoint())?;
+        // Retiming can resolve a speed finding, but cannot shorten a line.
+        if !safe_line_length(&report, &next_report, id) {
+            continue;
+        }
         // A reflow can temporarily increase counted length. Validate a coupled
         // retime before deciding whether this text operation is safe.
         if !safe(&report, &next_report) {
