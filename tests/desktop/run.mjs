@@ -41,6 +41,7 @@ import {
   rescanBeforeQuit,
 } from './scene-quality.mjs';
 import { durationQuality } from './duration-quality.mjs';
+import { extractionWorkflow } from './extraction.mjs';
 import { editReconciliation } from './edit-reconciliation.mjs';
 import { statisticsWorkflow } from './statistics.mjs';
 import { assDocuments } from './ass-documents.mjs';
@@ -71,6 +72,7 @@ const { values } = parseArgs({
     binary: { type: 'string' },
     cli: { type: 'string' },
     performance: { type: 'boolean', default: false },
+    extraction: { type: 'string' },
     'extraction-performance': { type: 'boolean', default: false },
     scenes: { type: 'boolean', default: false },
     'scene-quit-save': { type: 'boolean', default: false },
@@ -103,6 +105,11 @@ const { values } = parseArgs({
     'ass-performance': { type: 'boolean', default: false },
   },
 });
+if (
+  values.extraction !== undefined &&
+  !['accept', 'cancel'].includes(values.extraction)
+)
+  throw new Error('Choose --extraction=accept or --extraction=cancel.');
 if (values.plugins && values['plugins-editor'])
   throw new Error('Choose --plugins or --plugins-editor, not both.');
 if (values['native-audio-capture-only'] && !values['native-audio'])
@@ -147,6 +154,7 @@ await writeFile(
 );
 const receipt = {
   binary,
+  args: process.argv.slice(2),
   platform: process.platform,
   architecture: process.arch,
   evidence,
@@ -290,6 +298,7 @@ async function launch(choices, dataRoot = root) {
       .then((value) => value === 'false'),
   );
   await record({ step: 'launch', pid: app.pid, port, mockedIpc: false });
+  return browser;
 }
 async function invoke(command, args = {}) {
   const result = await browser
@@ -395,6 +404,28 @@ async function quitNormally() {
 }
 
 async function runWorkflows() {
+  if (values.extraction) {
+    const extractionRoot = join(root, 'extraction');
+    await mkdir(extractionRoot);
+    const workingPath = join(extractionRoot, 'source.srt');
+    await writeFile(workingPath, original, { flag: 'wx' });
+    await extractionWorkflow({
+      mode: values.extraction,
+      root: extractionRoot,
+      source: workingPath,
+      launch: (choices) => launch(choices, extractionRoot),
+      menu,
+      documentIs,
+      samePath,
+      status,
+      invoke,
+      until,
+      record,
+    });
+    await quitNormally();
+    if (!Object.values(values).includes(true)) return;
+    await terminate();
+  }
   if (values.shift) {
     const path = join(root, 'review.ass');
     await launch([{ kind: 'subtitles', path }]);
