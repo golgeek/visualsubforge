@@ -98,19 +98,26 @@ test('drafts survive filters, Statistics, closing Changes and a rejected post wi
   await field.fill('Temporary');
   await button(panel, 'Unsent (1)').click();
   await expect(panel.locator('textarea[readonly]')).toBeVisible();
-  await field.clear();
-  await expect(button(panel, 'Unsent (0)')).toBeDisabled();
+  await field.scrollIntoViewIfNeeded();
   await field.focus();
+  await expect(field).toBeInViewport({ ratio: 1 });
   const before = await field.boundingBox();
   const filter = button(panel, 'All');
   const initialFilter = await filter.boundingBox();
-  for (const text of ['R', '', 'REJECT this comment']) {
+  for (const text of ['', 'R', '', 'REJECT this comment']) {
     await field.fill(text);
     await expect(field).toBeFocused();
-    await expect(panel.locator('textarea[readonly]')).toHaveCount(0);
+    const recovery = panel.locator('textarea[readonly]');
+    if (text) await expect(recovery).toHaveValue(text);
+    else {
+      await expect(recovery).toHaveCount(0);
+      await expect(panel.getByText(/No unsent comments/)).toBeVisible();
+    }
     expect(await field.boundingBox()).toEqual(before);
     expect(await filter.boundingBox()).toEqual(initialFilter);
   }
+  await button(panel, 'Unsent (1)').click();
+  await expect(panel.locator('textarea[readonly]')).toHaveCount(0);
   await row.locator('form input').fill('Robin');
   await button(row, 'Post').click();
   await expect(row.getByRole('alert')).toContainText('Refused comment');

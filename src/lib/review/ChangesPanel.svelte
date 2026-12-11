@@ -9,9 +9,11 @@
     frameRate = null,
   }: { review: ReviewSession; frameRate?: number | null } = $props();
   let showDrafts = $state(false);
-  $effect(() => {
+  // Clearing the last character must not collapse the list above the editor.
+  function discardDraft(target: string) {
+    review.drafts.delete(target);
     if (!review.drafts.size) showDrafts = false;
-  });
+  }
   const label = kindLabel;
   import { formatTime } from '../timeline/timeline';
   const filters = [
@@ -145,8 +147,8 @@
     {#if review.attached}
       <button
         class="drafts"
-        disabled={!review.drafts.size}
-        aria-expanded={showDrafts && !!review.drafts.size}
+        disabled={!showDrafts && !review.drafts.size}
+        aria-expanded={showDrafts}
         onclick={() => (showDrafts = !showDrafts)}
         >Unsent ({review.drafts.size})</button
       >
@@ -176,18 +178,22 @@
         >{/each}
     </nav>
   </div>
-  {#if showDrafts && review.drafts.size}
+  {#if review.attached && showDrafts}
     <section class="unsent" aria-label="Unsent comments">
       <p>
-        Reopen Comment or Reply to finish. If the cue or thread is gone, copy
-        the text here.
+        {#if review.drafts.size}
+          Reopen Comment or Reply to finish. If the cue or thread is gone, copy
+          the text here.
+        {:else}
+          No unsent comments. Choose Unsent to close this list.
+        {/if}
       </p>
       {#each review.drafts as [target, draft] (target)}
         <label
           >{draft.label}
           <textarea readonly value={draft.text}></textarea>
         </label>
-        <button onclick={() => review.drafts.delete(target)}>Discard</button>
+        <button onclick={() => discardDraft(target)}>Discard</button>
       {/each}
     </section>
   {/if}
@@ -335,6 +341,8 @@
     border-color: var(--accent);
   }
   .unsent {
+    height: 10rem;
+    overflow-y: auto;
     padding: 4px 8px;
   }
   .unsent textarea {
