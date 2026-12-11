@@ -47,6 +47,7 @@ async function refusedHeldCreation(timeline: TimelineView) {
         range: null,
       }),
       command: async () => {
+        workspace.error = 'Subtitle document changed';
         workspace.notice = 'Create refused';
         return false;
       },
@@ -75,7 +76,8 @@ async function refusedHeldCreation(timeline: TimelineView) {
     );
     await gesture.releaseHeld();
     assert(
-      workspace.notice === 'Create refused' &&
+      workspace.error === 'Subtitle document changed' &&
+        workspace.notice === 'Create refused' &&
         timeline.range === null &&
         reveals === 0 &&
         focuses === 0 &&
