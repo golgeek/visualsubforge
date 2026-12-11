@@ -6,6 +6,10 @@ fields first. IME composition holds commits until completion. Saving the subtitl
 file remains a separate action; “Unsaved changes” means accepted edits have not
 been saved to disk.
 
+You can keep typing or change an endpoint while a blur commit is pending. The
+editor keeps those fields and commits them after the typing pause. Commands
+such as Close Media wait for the pending edit before changing the workspace.
+
 If the working document or its unsaved context changes while **Open Subtitles**
 reads another file, VSF keeps the current work and asks you to open the file again.
 

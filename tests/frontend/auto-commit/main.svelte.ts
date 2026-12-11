@@ -618,6 +618,24 @@ async function run() {
     passed('Invalid time stays inline and Escape restores accepted fields');
     f.dispose();
   }
+  for (const mode of ['success', 'rejected']) {
+    const f = await fixture();
+    const gate = f.hold();
+    f.mode(mode);
+    f.session.text = 'first cue draft';
+    f.editing.blur();
+    const escaping = f.editing.escape();
+    f.session.select(2);
+    f.session.text = 'second cue draft';
+    gate.resolve();
+    await escaping;
+    assert(
+      f.session.text === 'second cue draft' && f.left() === 0,
+      'Escape discarded input or moved focus after the selection changed',
+    );
+    passed(`Escape preserves a newly selected cue after a ${mode} reply`);
+    f.dispose();
+  }
   for (const pending of [false, true]) {
     const f = await fixture();
     const gate = pending ? f.hold() : null;
