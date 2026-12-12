@@ -13,12 +13,19 @@ such as Close Media wait for the pending edit before changing the workspace.
 If the working document or its unsaved context changes while **Open Subtitles**
 reads another file, VSF keeps the current work and asks you to open the file again.
 
-Escape discards unsent fields, waits for any already dispatched commit, restores
-the latest confirmed accepted cue and returns focus to the waveform. It does not
-undo an accepted edit. A rejected edit stays visible with an outline and one-line
-reason. Retry never blindly replays an unknown outcome: it first refreshes Rust's
-state, then asks you to review before another mutation. If the target was removed
-or replaced, retained text remains available to copy without attaching to a new cue.
+Press **Escape** in the text, Start, End or Style field to commit the cue and return
+to the waveform. You can press it immediately after typing. If the pause already
+committed the edit, Escape returns to the waveform without adding another Undo step.
+
+To drop an uncommitted edit, click **Discard draft** beside Redo. From the keyboard,
+press Ctrl/Cmd+K and choose **Discard Uncommitted Edit**. Both restore the last
+confirmed cue. Once the edit has been recorded, use **Undo**.
+
+If the edit fails, Escape keeps focus in the field and shows the reason beside
+**Retry edit**. Correct the fields and press Escape again, or discard the draft.
+If VSF cannot confirm the outcome, Retry first refreshes the cue and asks you
+to review it before applying again. If the target was removed or replaced,
+retained text remains available to copy without attaching to a new cue.
 
 ## Waveform and list interaction
 

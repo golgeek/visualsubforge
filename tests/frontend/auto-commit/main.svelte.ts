@@ -474,6 +474,8 @@ async function run() {
     const f = await fixture();
     f.editing.composition(true);
     f.session.text = 'composition';
+    await f.editing.escape();
+    assert(f.left() === 0, 'Escape interrupted IME');
     await pause();
     assert(f.requests.length === 0, 'IME committed incomplete text');
     f.editing.blur();
@@ -491,28 +493,74 @@ async function run() {
   }
   {
     const f = await fixture();
-    f.session.text = 'unsent';
+    const identity = f.editing.textSession;
+    f.session.text = 'quick';
     await tick();
     await f.editing.escape();
-    await pause();
     assert(
-      f.session.text === 'base' && f.requests.length === 0 && f.left() === 1,
-      'Escape did not discard unsent draft',
+      f.session.cue?.text === 'quick' &&
+        f.requests.length === 1 &&
+        f.requests[0]!.session === identity &&
+        f.left() === 1,
+      'Escape lost the unsent draft or its history group',
     );
+    f.editing.focusText();
     const gate = f.hold();
     f.session.text = 'sent';
     await pause();
+    f.session.text = 'newer';
     const escaping = f.editing.escape();
     assert(f.left() === 1, 'Escape left before pending commit');
     gate.resolve();
     await escaping;
     await pause();
     assert(
-      f.session.text === 'sent' && f.requests.length === 1 && f.left() === 2,
-      'Escape lost confirmed commit',
+      f.session.cue?.text === 'newer' &&
+        f.requests.map((r) => r.text).join(',') === 'quick,sent,newer' &&
+        f.requests[1]!.session !== identity &&
+        f.requests[1]!.session === f.requests[2]!.session &&
+        f.left() === 2,
+      'Escape lost newer typing or split the focus history group',
+    );
+    f.editing.focusText();
+    f.session.text = 'paused';
+    await pause();
+    await f.editing.escape();
+    assert(
+      f.requests.length === 4 && f.left() === 3 && !f.session.dirty,
+      'Escape repeated the completed pause commit',
     );
     passed(
-      'Escape cancels unsent text and waits for an already dispatched commit',
+      'Escape settles quick, pending and already accepted edits once in their original history group',
+    );
+    f.dispose();
+  }
+  {
+    const f = await fixture();
+    const gate = f.hold();
+    f.session.text = 'submitted';
+    const escaping = f.editing.escape();
+    f.session.text = 'still typing';
+    await tick();
+    gate.resolve();
+    await escaping;
+    assert(
+      f.session.cue?.text === 'submitted' &&
+        f.session.text === 'still typing' &&
+        f.session.dirty &&
+        f.left() === 0,
+      'A late Escape reply took focus or overwrote newer typing',
+    );
+    await f.editing.escape();
+    assert(
+      f.session.cue?.text === 'still typing' &&
+        f.requests.length === 2 &&
+        f.requests[0]!.session === f.requests[1]!.session &&
+        f.left() === 1,
+      'Escape lost the newer draft or ended the focus session too early',
+    );
+    passed(
+      'Input during Escape stays in the editor with its original history group',
     );
     f.dispose();
   }
@@ -627,10 +675,18 @@ async function run() {
     );
     await f.editing.escape();
     assert(
-      !f.session.dirty && f.left() === 1,
-      'Escape did not restore accepted timing',
+      f.session.start === 'invalid' &&
+        f.session.text === 'keep me' &&
+        f.session.editError &&
+        f.left() === 0,
+      'Escape erased invalid timing or left the editor',
     );
-    passed('Invalid time stays inline and Escape restores accepted fields');
+    await f.editing.discard();
+    assert(
+      !f.session.dirty && f.left() === 1 && !f.session.editError,
+      'Discard did not restore accepted timing',
+    );
+    passed('Escape keeps invalid input until explicit discard');
     f.dispose();
   }
   for (const mode of ['success', 'rejected']) {

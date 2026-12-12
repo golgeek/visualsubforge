@@ -232,9 +232,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
 });
 async function discardUnsent() {
   const editor = field('Subtitle text');
-  editor.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-  );
+  button('Discard draft').click();
   await until(
     () =>
       editor.value === doc.cues[0]!.text &&
@@ -358,8 +356,13 @@ async function run() {
       doc.cues[0]!.style === 'Title' && host.textContent!.includes('Editing…'),
       'Style change bypassed the draft',
     );
+    field('Cue style').focus();
+    field('Cue style').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
     await until(
       () =>
+        document.activeElement?.tagName === 'CANVAS' &&
         edits.length === 1 &&
         !host.textContent!.includes('Editing…') &&
         !button('Undo').disabled,
@@ -371,7 +374,7 @@ async function run() {
       'Combined accepted reply not reconciled',
     );
     passed(
-      'Style, text and timing commit in one request and accepted ASS escapes replace the draft',
+      'Escape from Style commits text, style and timing in one request and accepted ASS escapes replace the draft',
     );
     button('Undo').click();
     await until(() => field('Cue style').value === 'Title');
@@ -407,10 +410,10 @@ async function run() {
     assert(
       field('Cue style').value === 'Default' &&
         !host.textContent!.includes('Editing…'),
-      'Escape did not restore accepted style',
+      'Discard did not restore accepted style',
     );
     passed(
-      'Rejected precision preserves the style/text draft and blocks navigation; Escape restores acceptance',
+      'Rejected precision preserves the style/text draft and blocks navigation; Discard restores acceptance',
     );
 
     input('Cue style', 'Title');

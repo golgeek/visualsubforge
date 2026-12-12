@@ -31,9 +31,9 @@ The waveform menu can suppress false detections.
 See [waveform drawing](../ARCHITECTURE.md#timeline-visual-projections) and
 [scene detection](scene-quality.md).
 
-[Cue editing](cue-editor.md) commits on pause/ordinary blur with Rust-owned text
-history grouping. Escape retains confirmed-state semantics; fixed-height issues,
-source-line counts, meters and combined safe fixes remain bounded projections.
+[Cue editing](cue-editor.md) commits on pause, ordinary blur or Escape with Rust-owned
+text history grouping. **Discard draft** restores the last confirmed cue.
+Fixed-height issues, source-line counts, meters and combined safe fixes remain bounded projections.
 The interaction defaults still require owner trial. Nominal frame nudges do not
 establish variable-rate frame-boundary accuracy.
 

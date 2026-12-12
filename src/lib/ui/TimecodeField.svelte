@@ -7,7 +7,7 @@
     readonly = false,
     frameRate = null,
     timeStepMs,
-    invalid = false,
+    errorId,
     onerror,
     onkeydown,
   }: {
@@ -17,7 +17,7 @@
     readonly?: boolean;
     frameRate?: number | null;
     timeStepMs: number;
-    invalid?: boolean;
+    errorId: string | undefined;
     onerror: (message: string) => void;
     onkeydown?: (event: KeyboardEvent) => void;
   } = $props();
@@ -38,7 +38,7 @@
 
 <label>
   <span>{label}</span>
-  <span class="field" class:invalid>
+  <span class="field" class:invalid={!!errorId}>
     <button
       type="button"
       aria-label={`${label} back one frame`}
@@ -53,7 +53,8 @@
       {disabled}
       {readonly}
       {onkeydown}
-      aria-invalid={invalid}
+      aria-invalid={!!errorId}
+      aria-describedby={errorId}
       spellcheck="false"
     />
     <button

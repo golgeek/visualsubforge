@@ -1088,15 +1088,16 @@ async function run() {
     await until(() => snapshot.cues[0]!.text === 'Blur commit');
     assert(editCount === 2, 'Blur duplicated commit');
     type('Discard unsent');
-    escape();
+    await until(() => !button('Discard draft').disabled);
+    button('Discard draft').click();
     await until(
       () =>
         editor().value === 'Blur commit' &&
         document.activeElement?.tagName === 'CANVAS',
     );
-    assert(editCount === 2, 'Escape sent an unsent draft');
+    assert(editCount === 2, 'Discard sent an unsent draft');
     passed(
-      'Editor has no Apply/Revert; pause and blur commit, Escape discards unsent text',
+      'Editor has no Apply/Revert; pause and blur commit, Discard draft restores accepted text',
     );
 
     type('Before selection');
@@ -1292,20 +1293,25 @@ async function run() {
     );
     rejectEdit = true;
     type('Retain rejected edit');
+    escape();
     await until(() => !!host.querySelector('#cue-commit-error'));
     assert(
       editor().value === 'Retain rejected edit' &&
-        editor().getAttribute('aria-invalid') === 'true',
+        document.activeElement === editor() &&
+        editor().getAttribute('aria-invalid') === 'true' &&
+        host
+          .querySelector('#cue-commit-error')!
+          .textContent!.includes('Modeled invalid timing'),
       'Rejection erased text or omitted error',
     );
     const rejectedCount = editCount;
     await new Promise((r) => setTimeout(r, 850));
     assert(editCount === rejectedCount, 'Rejected edit retried automatically');
-    escape();
+    button('Discard draft').click();
     await until(() => editor().value === snapshot.cues[2]!.text);
     rejectEdit = false;
     passed(
-      'Rejected commit remains inline without retry loop; Escape restores accepted text',
+      'Rejected Escape keeps focus and an inline reason until explicit discard',
     );
     await select(1);
     media.positionSeconds = 2;
