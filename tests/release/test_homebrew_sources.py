@@ -171,6 +171,35 @@ class HomebrewSources(unittest.TestCase):
                 self.assertEqual(sleep.call_args_list, [call(30), call(60)])
                 self.assertEqual(path.read_bytes(), b'complete')
 
+    def test_pinned_gnu_source_uses_official_archive_after_mirror_outage(self):
+        url = 'https://ftpmirror.gnu.org/gettext/gettext-1.0.tar.gz'
+        archive = 'https://ftp.gnu.org/gnu/gettext/gettext-1.0.tar.gz'
+        for error in (urllib.error.URLError(ssl.SSLCertVerificationError('mirror certificate')),
+                      urllib.error.HTTPError(url, 503, 'server failure', {}, None)):
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as directory, \
+                    patch('homebrew_sources.time.sleep'), \
+                    patch('homebrew_sources.urllib.request.urlopen', side_effect=[
+                        error, io.BytesIO(b'complete')]) as request:
+                path = Path(directory) / 'source'
+                expected = Path(directory) / 'expected'
+                expected.write_bytes(b'complete')
+                record = fetch(url, path, digest(expected))
+                self.assertEqual(request.call_args_list, [call(url, timeout=120), call(archive, timeout=120)])
+                self.assertEqual(record, {'url': url, 'download_url': archive, 'file': 'source',
+                                          'sha256': digest(expected)})
+
+    def test_gnu_fallback_checks_certificate_and_digest(self):
+        url = 'https://ftpmirror.gnu.org/gettext/gettext-1.0.tar.gz'
+        for response, reason in [(urllib.error.URLError(ssl.SSLCertVerificationError('certificate')),
+                                  'certificate'), (io.BytesIO(b'wrong'), 'checksum mismatch')]:
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as directory, \
+                    patch('homebrew_sources.time.sleep'), \
+                    patch('homebrew_sources.urllib.request.urlopen', side_effect=[
+                        ConnectionResetError('reset'), response]) as request:
+                with self.assertRaisesRegex((ValueError, RuntimeError), reason):
+                    fetch(url, Path(directory) / 'source', 'a' * 64)
+                self.assertEqual(request.call_count, 2)
+
     def test_certificate_failure_on_fixed_host_is_permanent(self):
         with tempfile.TemporaryDirectory() as directory, patch('homebrew_sources.time.sleep') as sleep, \
                 patch('homebrew_sources.urllib.request.urlopen', side_effect=urllib.error.URLError(

@@ -50,37 +50,47 @@ def without_bottle_metadata(text):
 def fetch(url, path, checksum=None):
     if path.exists():
         raise ValueError(f'Refusing to replace source evidence: {path}')
+    # A regional GNU mirror can keep returning the same bad certificate.
+    # Give the official archive the second attempt for pinned source bytes.
+    fallback = None
+    if checksum and re.fullmatch(r'[0-9a-f]{64}', checksum) and url.startswith('https://ftpmirror.gnu.org/'):
+        relative = url.removeprefix('https://ftpmirror.gnu.org/')
+        if re.fullmatch(r'[A-Za-z0-9._+/-]+', relative) and not {'', '.', '..'}.intersection(relative.split('/')):
+            fallback = 'https://ftp.gnu.org/gnu/' + relative
     stream = path.open('xb')
     try:
         with stream:
             for attempt in range(3):
+                source = fallback if attempt == 1 and fallback else url
                 try:
-                    with urllib.request.urlopen(url, timeout=120) as response:
+                    with urllib.request.urlopen(source, timeout=120) as response:
                         shutil.copyfileobj(response, stream)
                     break
                 except (urllib.error.URLError, ConnectionError, TimeoutError,
                         http.client.IncompleteRead) as error:
                     reason = error.reason if isinstance(error, urllib.error.URLError) else error
                     transient = isinstance(reason, (ConnectionError, TimeoutError, http.client.IncompleteRead))
-                    # Restart at the GNU redirector so it can choose another mirror.
                     if isinstance(reason, ssl.SSLCertVerificationError):
-                        transient = urllib.parse.urlsplit(url).hostname == 'ftpmirror.gnu.org'
+                        transient = urllib.parse.urlsplit(source).hostname == 'ftpmirror.gnu.org'
                     if isinstance(error, urllib.error.HTTPError):
                         transient = error.code in (429, 500, 502, 503, 504)
                         error.close()
                     if not transient or attempt == 2:
-                        raise RuntimeError(f'Homebrew source download failed: {url}: {error}') from error
+                        raise RuntimeError(f'Homebrew source download failed: {source}: {error}') from error
                     stream.seek(0)
                     stream.truncate()
-                    print(f'Retrying Homebrew source download: {url} ({error})', flush=True)
+                    print(f'Retrying Homebrew source download: {source} ({error})', flush=True)
                     time.sleep(30 * 2**attempt)
     except Exception:
         path.unlink()
         raise
     actual = digest(path)
     if checksum and actual != checksum:
-        raise ValueError(f'Homebrew source checksum mismatch: {url}')
-    return {'url': url, 'file': path.name, 'sha256': actual}
+        raise ValueError(f'Homebrew source checksum mismatch: {source}')
+    record = {'url': url, 'file': path.name, 'sha256': actual}
+    if source != url:
+        record['download_url'] = source
+    return record
 
 
 def matching_recipe(formula, directory):
