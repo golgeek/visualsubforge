@@ -257,3 +257,71 @@ test('a failed Save from the combined warning keeps the unsent comment', async (
   await expect(page.getByText(/Save refused/).first()).toBeVisible();
   await expect(first.locator('textarea')).toHaveValue('Keep me');
 });
+
+test('a compact comment keeps the message and actions in view through editing and a rejected post', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 680 });
+  const { rows } = await setup(page);
+  const card = rows.nth(1);
+  await button(card, 'Comment').click();
+  const form = card.getByRole('form');
+  const name = form.getByLabel('Your name');
+  const field = form.getByLabel('Comment', { exact: true });
+  const post = button(form, 'Post');
+  await expect(name).toBeFocused();
+  await expect(form).toBeInViewport({ ratio: 0.99 });
+  await expect(post).toBeDisabled();
+  await name.fill('Camille');
+  await name.press('Tab');
+  await expect(field).toBeFocused();
+  const bounds = await field.boundingBox();
+  expect(bounds!.width).toBeGreaterThan(
+    (await form.boundingBox())!.width * 0.95,
+  );
+  const actions = await post.boundingBox();
+  await field.pressSequentially('Hello');
+  await field.press('Enter');
+  await expect(field).toHaveValue('Hello\n');
+  await field.fill('A long comment\n'.repeat(12));
+  await field.fill('');
+  await expect(button(form, 'Cancel')).toBeVisible();
+  await field.fill('REJECT this comment');
+  await expect(button(form, 'Discard')).toBeVisible();
+  expect(await field.boundingBox()).toEqual(bounds);
+  expect(await post.boundingBox()).toEqual(actions);
+  await post.click();
+  await expect(form.getByRole('alert')).toBeInViewport();
+  await expect(field).toHaveValue('REJECT this comment');
+  expect(await field.boundingBox()).toEqual(bounds);
+  expect(await post.boundingBox()).toEqual(actions);
+});
+
+test('returning reviewers can type immediately and wide editors keep Post close to the message', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { rows } = await setup(page);
+  const card = rows.nth(1);
+  await button(card, 'Comment').click();
+  await card.getByLabel('Your name').fill('Camille');
+  await card.locator('textarea').fill('Check the pause.');
+  await card.locator('textarea').press('Tab');
+  await expect(button(card, 'Post')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card).toContainText('Check the pause.');
+  await button(card, 'Reply').click();
+  await expect(card.getByLabel('Reply', { exact: true })).toBeFocused();
+  await expect(card.locator('form')).toContainText('Camille');
+  await button(card, 'Cancel').click();
+  await expect(button(card, 'Reply')).toBeFocused();
+  await button(card, 'Select Text change').click();
+  const original = page.locator('.original[aria-label="Original"]');
+  await button(original, 'Comment').click();
+  const form = original.getByRole('form');
+  await expect(form.locator('textarea')).toBeFocused();
+  await expect(form).toBeInViewport({ ratio: 0.99 });
+  expect((await form.boundingBox())!.width).toBeLessThan(
+    (await original.boundingBox())!.width * 0.6,
+  );
+});

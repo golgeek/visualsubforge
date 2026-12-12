@@ -329,6 +329,9 @@
 </section>
 
 <style>
+  section[aria-label='Changes'] {
+    container: changes / size;
+  }
   section > .filters {
     flex-wrap: nowrap;
     align-items: center;
