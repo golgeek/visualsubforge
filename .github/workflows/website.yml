@@ -10,6 +10,7 @@ on:
       - crates/vsf-cli/**
       - .github/workflows/website.yml
   push:
+    branches: [main]
     paths:
       - website/**
       - src/lib/workspace/action-descriptions.json
@@ -18,6 +19,12 @@ on:
       - .github/workflows/website.yml
   release:
     types: [published]
+
+# Serialize production builds before they compete for the Pages queue. A
+# slow build for an earlier main commit must not displace a newer deployment.
+concurrency:
+  group: website-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

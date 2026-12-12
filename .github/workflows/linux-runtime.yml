@@ -2,6 +2,10 @@ name: Linux packaged playback diagnostics
 on:
   workflow_dispatch:
     inputs:
+      release_tag:
+        description: Version tag of the release artifact to replay
+        type: string
+        default: ''
       package_run:
         description: Package run containing both Linux architectures
         type: string
@@ -21,6 +25,10 @@ on:
         default: ''
   workflow_call:
     inputs:
+      release_tag:
+        description: Version tag of the release artifact to replay
+        type: string
+        default: ''
       package_run:
         type: string
         required: true
@@ -43,8 +51,8 @@ jobs:
       - name: Encode the synthetic media once for all decoders
         run: |
           (cd "$RUNNER_TEMP/fixtures" && sha256sum -c SHA256SUMS)
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" update --error-on=any
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" install -y --no-install-recommends ffmpeg
           python3 tests/release/codec-parity.py encode --ffmpeg /usr/bin/ffmpeg \
             --fixtures "$RUNNER_TEMP/fixtures" --output "$RUNNER_TEMP/packets"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -62,7 +70,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: version
         if: inputs.from_release
-        run: echo "version=$(python3 scripts/release_version.py)" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          version=$(python3 scripts/release_version.py --tag "$TAG")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         if: inputs.from_release
         with:
@@ -213,8 +225,8 @@ jobs:
       - name: Observe the installed media tools on native amd64
         run: |
           (cd candidate && sha256sum -c SHA256SUMS)
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ./candidate/*.deb
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" update --error-on=any
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" install -y --no-install-recommends ./candidate/*.deb
           cargo build --locked -p media-analysis --bin media-analysis --example scene-scan
           python3 tests/release/codec-parity.py observe --bundle /usr/lib/visualsubforge/bin --packets packets \
             --diagnostics target/debug --output observations --save-pcm
@@ -248,8 +260,8 @@ jobs:
       - name: Observe the installed media tools on native arm64
         run: |
           (cd candidate && sha256sum -c SHA256SUMS)
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ./candidate/*.deb
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" update --error-on=any
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" install -y --no-install-recommends ./candidate/*.deb
           cargo build --locked -p media-analysis --bin media-analysis --example scene-scan
           python3 tests/release/codec-parity.py observe --bundle /usr/lib/visualsubforge/bin --packets packets \
             --diagnostics target/debug --output observations --save-pcm --reference-observations reference/observations.json
@@ -293,8 +305,8 @@ jobs:
         run: |
           (cd "$RUNNER_TEMP/candidate" && sha256sum -c SHA256SUMS)
           (cd "$VSF_FIXTURES" && sha256sum -c SHA256SUMS)
-          sudo apt-get update
-          sudo apt-get install -y "$RUNNER_TEMP"/candidate/*.deb weston xwayland pulseaudio pulseaudio-utils mesa-utils
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" update --error-on=any
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" install -y "$RUNNER_TEMP"/candidate/*.deb weston xwayland pulseaudio pulseaudio-utils mesa-utils
           sudo install -d -m 1777 /tmp/.X11-unix
           mkdir -p "$VSF_EVIDENCE"
           export VSF_LIBRARY_AUDIT=1

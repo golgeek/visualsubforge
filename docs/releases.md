@@ -8,27 +8,125 @@ macOS signing/notarization. See [the Make build guide](build.md#shared-release-c
 
 ## Cutting a release
 
-Every release after v0.1.0 needs `docs/release-notes/<tag>.md` with two lines
-the website reads: `Windows signing: SignPath` or `Windows signing: Unsigned`,
-and `Tested Linux:` followed by the comma-separated distributions verified for
-that release (`ubuntu`, `debian`, `fedora`, `arch`). A production website build
-fails when the newest release lacks either line.
+Once [automatic publication is enabled](#owner-setup), pushing a new protected
+version tag authorizes a public release. Reserve main until publication. Choose
+a version newer than every published release. Wait for Checks, Native build
+contracts and every other triggered main push workflow to pass at this commit.
 
-The workspace version in `Cargo.toml` drives packaging. After changing it, run
-`python3 scripts/release_version.py --sync` with the pinned npm and Cargo tools.
-`python3 scripts/release_version.py` checks the synchronized manifests and locks.
+```sh
+TAG=v0.2.0
+git fetch origin main --tags
+git tag -a "$TAG" origin/main -m "VisualSubForge ${TAG#v}"
+git push origin "refs/tags/$TAG"
+```
 
-Set `VERSION` to the synchronized workspace version and `TAG=v$VERSION`. Merge
-the preparation PR and wait for every triggered check on its merge commit
-`M`. Reserve main from rehearsal through publication. If main moves, stop.
+Follow **Dispatch protected release** and **Release** in Actions. The listener
+requests a run on main. That run confirms the original tag object and commit,
+stamps disposable builds, signs both Mac packages, runs the platform gates
+and generates notes from the reviewed changes. It verifies the downloaded
+images and installed copies before uploading the same files to a draft.
+Publication requires matching notes, sizes, checksums and GitHub asset digests
+and a final main and tag check. The last job dispatches **Website** on main
+and checks the public release and [download page](https://visualsubforge.app/download/).
 
-1. **Rehearse.** Run `gh workflow run release.yml --ref main -f tag="$TAG" -f dry_run=true`. Verify the head SHA is `M`. The Linux runtime matrix must pass for the distributions in the notes. Both Mac architectures must pass signing on main, and `collect` must succeed.
-2. **Verify the rehearsal downloads.** Download `VisualSubForge-$TAG` into an empty directory. Run `shasum -a 256 -c SHA256SUMS` there. For v0.1.1 expect 19 versioned files and the manifest. Check the package filenames, Windows installer and executable versions, Linux archives and Debian package versions against the workflow receipts. Check both notarized Mac images and their copied apps as described below. Stop on any failure.
-3. **Tag the verified commit.** Confirm remote main still points to `M`. Run `git tag -a "$TAG" "$M" -m "VisualSubForge $VERSION"` and `git push origin "refs/tags/$TAG"`. Verify the annotated tag resolves to `M`.
-4. **Create the draft.** Run `gh workflow run release.yml --ref main -f tag="$TAG" -f dry_run=false` and verify its head SHA. The workflow checks the tag before building and again before drafting. For a confirmed hosted-runner acquisition failure or a third-party download failure recorded as HTTP 5xx or TLS, use `gh run rerun RUN_ID --failed` at the original commit. [PR #196](https://github.com/golgeek/visualsubforge/pull/196) preserves the publication decision so a successful real re-run creates the draft. Check that `draft` actually succeeded. A skipped or failed draft requires investigation. Rehearsals end after collection.
-5. **Verify the draft.** Find the draft in the authenticated releases API list. Verify that `draft` is true and `prerelease` is false. Check the tag, the title `VisualSubForge $VERSION`, both release-note markers and full asset set. Compare each payload's GitHub `digest` with its entry in the draft's `SHA256SUMS`. Hash the downloaded manifest itself and compare it with its API digest. Signing produces fresh bytes, so download both draft DMGs and repeat the image and copied-app checks. Leave the draft unpublished if verification fails.
-6. **Publish.** With main still at `M`, run `gh release edit "$TAG" --draft=false --prerelease=false --latest`.
-7. **Check the public release and website.** Confirm the published release and asset count with `gh release view "$TAG"`. Verify the latest-release API resolves to this tag. Download the public manifest and compare it byte for byte with the draft manifest. Verify the Website run for the published release built in release mode and deployed. Check the version, asset URLs, displayed sizes and SHA-256 values on the [download page](https://visualsubforge.app/download/). For an infrastructure failure, retry the deploy job or dispatch `website.yml` on main. Report any outstanding failure to the owner.
+### Recovery
+
+- **Before publication**, confirm the original tag and main commit are unchanged.
+  Resolve the failure or wait for a competing run to finish. Use
+  `gh run rerun "$RUN_ID" --failed` on the failed run. Retrying the draft
+  reuses its verified artifacts for 14 days and uploads only missing files.
+  Stop for a conflicting draft, incomplete server upload or expired artifacts.
+  Inspect the failed upload and the draft with the owner before removing any
+  incomplete asset. Never overwrite verified files or move a release tag.
+- **If publication timed out**, check `gh release view "$TAG" --json isDraft,url`
+  before retrying. For an already public release, use the website path below.
+- **For the latest public release**, retry deployment and public verification with
+  `gh workflow run release.yml --ref main -f tag="$TAG" -f website_only=true`.
+  This skips packaging, signing and publication. Check the Website run and
+  report any persistent mismatch to the owner.
+
+### Owner setup
+
+Automatic publication stays off until a reviewed main change adds
+`.github/release-ready`. Before enabling it, a repository administrator must
+restrict tag creation to administrators (repository role 5) and forbid
+updates and deletions even by administrators. Inspect existing rules first.
+Create only the missing rulesets.
+
+```sh
+repo=golgeek/visualsubforge
+gh api "repos/$repo/rulesets"
+gh api --method POST "repos/$repo/rulesets" --input - <<'JSON'
+{
+  "name": "Release tag creation", "target": "tag", "enforcement": "active",
+  "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+  "bypass_actors": [{"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "always"}],
+  "rules": [{"type": "creation"}]
+}
+JSON
+gh api --method POST "repos/$repo/rulesets" --input - <<'JSON'
+{
+  "name": "Immutable release tags", "target": "tag", "enforcement": "active",
+  "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+  "bypass_actors": [],
+  "rules": [{"type": "update"}, {"type": "deletion"}]
+}
+JSON
+gh api "repos/$repo/actions/permissions"
+gh api "repos/$repo/actions/permissions/workflow"
+gh api "repos/$repo/pages" --jq .build_type
+gh variable get VSF_WEBSITE_DEPLOY -R "$repo"
+```
+
+Review both active rulesets as an administrator. GitHub can hide bypasses
+from read-only tokens. Require the reviewed main workflow, Actions enabled,
+Pages source `workflow`, `VSF_WEBSITE_DEPLOY=enabled` and a successful production
+Website dispatch on main. Check that repository and organization policies
+permit the listener and website job to request Actions write, the draft job
+to request Contents write, and the admission and draft jobs to read Pages.
+The Website deploy job needs Pages write and OIDC. Keep default token
+permissions narrow. Resolve any denied permission before enabling publication.
+
+Run an unpublished rehearsal on green main for the prospective version.
+It needs no tag. Inspect the negative controls, signed platform results,
+`collect` summary and `verify-mac` job. Confirm `draft` and `website` were skipped.
+
+```sh
+gh workflow run release.yml --ref main -f tag="$TAG" -f dry_run=true
+gh run view "$RUN_ID"
+```
+
+After these checks pass, submit a separate PR recording the successful
+numeric Release run ID alone in `.github/release-ready`, with the usual
+change entry. Retain the run as rollout evidence. If it becomes unavailable,
+repeat the rehearsal and update the ID. Removing the marker disables automatic
+publication for subsequent runs.
+
+### Manual draft during rollout
+
+While the marker is absent, rehearse as above, tag the verified main commit,
+and run `gh workflow run release.yml --ref main -f tag="$TAG" -f dry_run=false`.
+Leave both listener inputs empty. This pins the existing tag object and stops
+at a verified draft even before the tag rules are configured.
+
+Before publishing manually, confirm `draft` passed, main and the tag object
+are unchanged, and the draft matches the run summary and `VisualSubForge-$TAG`
+artifact. Compare the downloaded manifest byte for byte and check each file
+against its GitHub SHA-256 digest. If anything differs, leave it unpublished.
+Otherwise run `gh release edit "$TAG" --draft=false --prerelease=false --latest`
+and use the website recovery command to verify the public release.
+
+### Reproducing the stamped inputs
+
+The committed manifests use `0.0.0` for development. In a clean, disposable
+checkout at the approved full commit SHA, the package workflows run
+`python3 scripts/release_version.py --stamp "$TAG" --commit "$SHA"`.
+This writes the approved version fields in Cargo.toml, Cargo.lock, package.json,
+package-lock.json and src-tauri/tauri.conf.json plus `build/.vsf-release`
+with the version, commit and input hashes. The application source archive
+preserves those inputs. Signing and collection reconstruct them from Git to
+detect any other edits. Never commit the stamped files. Use
+`python3 scripts/release_version.py --tag "$TAG"` for read-only validation.
 
 ### Automated Mac image checks
 
@@ -46,7 +144,7 @@ The Debian packages install the same payload as the per-architecture tarballs.
 The native Linux matrix checks package manifests, Debian control fields,
 installation and removal, portable installation and live GUI library bindings.
 To replay it against the combined rehearsal artifact, run
-`gh workflow run linux-runtime.yml --ref main -f package_run=RUN_ID -f from_release=true -f shared_fixture_run=RUN_ID`.
+`gh workflow run linux-runtime.yml --ref main -f package_run=RUN_ID -f release_tag="$TAG" -f from_release=true -f shared_fixture_run=RUN_ID`.
 The shared fixture artifact supplies the encoded parity inputs.
 
 The v0.1.0 Mac packages require macOS 15 on Apple Silicon and Intel. The

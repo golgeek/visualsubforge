@@ -83,7 +83,7 @@ def build(image, app):
                                     "background": str(background)})
 
 
-def verify(image, app, signed=False):
+def verify(image, app, signed=False, *, install_copy=False):
     subprocess.run(["hdiutil", "verify", image], check=True)
     info = plistlib.loads(subprocess.check_output(["hdiutil", "imageinfo", "-plist", image]))
     if info["Format"] != "UDZO":
@@ -98,6 +98,10 @@ def verify(image, app, signed=False):
             disk = plistlib.loads(subprocess.check_output(["diskutil", "info", "-plist", volume]))
             if disk["VolumeName"] != VOLUME or disk["WritableVolume"]:
                 raise ValueError("Unexpected volume name or writable mount")
+            if install_copy:
+                if app.exists() or app.is_symlink():
+                    raise ValueError("Use a fresh install directory")
+                subprocess.run(["ditto", volume / APP, app], check=True)
             result = check_contents(volume, app, background, ICON)
             if signed:
                 for command in (["codesign", "--verify", "--deep", "--strict"],

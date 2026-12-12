@@ -11,6 +11,15 @@ on:
       - src-tauri/icons/icon.icns
   workflow_call:
     inputs:
+      release_tag:
+        type: string
+        default: ''
+      previous_tag:
+        type: string
+        default: ''
+      tag_object:
+        type: string
+        default: ''
       architecture:
         type: string
         default: both
@@ -62,8 +71,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Encode the synthetic resync inputs
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" update --error-on=any
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" install -y --no-install-recommends ffmpeg
           python scripts/resync-fixtures.py
           cd tests/fixtures/generated/resync
           sha256sum source.mkv offset.mkv speed-ads.mkv > SHA256SUMS
@@ -127,6 +136,11 @@ jobs:
           fi
       - name: Check packaging controls before the native build
         run: python -m unittest discover -s tests/release -p 'test_*.py'
+      - name: Stamp the verified release version before building
+        if: inputs.release_tag != ''
+        env:
+          VSF_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python scripts/release_version.py --stamp "$VSF_RELEASE_TAG" --commit "$GITHUB_SHA"
       - name: Select Make toolchains and cache paths
         run: |
           make paths JOBS=3 PYTHON=python
@@ -175,8 +189,13 @@ jobs:
           name: macos-resync-inputs
           path: tests/fixtures/generated/resync
       - name: Exercise relocated packaged tools and failed-install behavior
+        env:
+          VSF_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           (cd tests/fixtures/generated/resync && shasum -a 256 -c SHA256SUMS)
+          if [[ -n "$VSF_RELEASE_TAG" ]]; then
+            test "$("$RUNNER_TEMP/package/VisualSubForge.app/Contents/MacOS/vsf" --version)" = "vsf ${VSF_RELEASE_TAG#v}"
+          fi
           python tests/release/packaged-cli.py --bundle "$RUNNER_TEMP/package/VisualSubForge.app" --bin Contents/MacOS --output "$RUNNER_TEMP/packaged-cli-check"
       - name: Install pinned disk image tools
         run: |
@@ -261,9 +280,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VSF_PACKAGE_RUN: ${{ inputs.unsigned_run_id || github.run_id }}
           VSF_PACKAGE_ARCH: ${{ matrix.arch }}
+          VSF_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
+          if [[ -n "$VSF_RELEASE_TAG" ]]; then
+            version=$(python scripts/release_version.py --tag "$VSF_RELEASE_TAG")
+          else
+            version=$(python scripts/release_version.py)
+          fi
           python scripts/macos_signing_input.py --run "$VSF_PACKAGE_RUN" --arch "$VSF_PACKAGE_ARCH" \
-            --version "$(python scripts/release_version.py)" --destination "$RUNNER_TEMP/signing-input"
+            --version "$version" --destination "$RUNNER_TEMP/signing-input"
       - name: Build the startup probe from the signing checkout
         run: |
           mpv_commit=$(jq -er '.upstream_commit' tests/native/mpv-render/series.json)
@@ -281,6 +306,14 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/dmg-venv"
           "$RUNNER_TEMP/dmg-venv/bin/python" -m pip install --require-hashes --only-binary=:all: -r src-tauri/dmg/requirements.txt
+      - name: Recheck the release target before exposing signing credentials
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          OBJECT: ${{ inputs.tag_object }}
+          PREVIOUS: ${{ inputs.previous_tag }}
+        run: python scripts/release_gate.py recheck "$TAG" "$OBJECT" "$PREVIOUS"
       - name: Sign, notarize, staple and verify
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -297,6 +330,7 @@ jobs:
           path: |
             ${{ runner.temp }}/signed/*.dmg
             ${{ runner.temp }}/signed/SHA256SUMS
+            ${{ runner.temp }}/signed/signing-receipt.json
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

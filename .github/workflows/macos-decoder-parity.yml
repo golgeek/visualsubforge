@@ -91,8 +91,8 @@ jobs:
       - name: Decode MP4s with the installed Linux FFmpeg
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ./baseline/*.deb
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" update --error-on=any
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" install -y --no-install-recommends ./baseline/*.deb
           mkdir results
           python tests/release/mp4-aac-parity.py decode --bundle /usr/lib/visualsubforge/bin --fixtures fixtures --output results/mp4-aac.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

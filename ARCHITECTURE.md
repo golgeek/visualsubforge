@@ -12,9 +12,13 @@ share application operations without requiring a running GUI. Native playback
 remains experimental; its implementation does not establish platform acceptance.
 
 The three platform package workflows own assembly, source capture and native
-checks. The release workflow calls them for one commit, verifies their checksum
-manifests and stages the public downloads. The Mac package workflow owns signing
-on main. Windows version resources identify the GUI, CLI/plugin runner and
+checks. The tag listener requests a dispatch on main without checking out tag code.
+The release workflow pins the tag object and its commit, verifies the package
+receipts and downloaded images, then checks the draft against that same
+collection. Only a protected tag dispatch can publish automatically after
+[rollout](docs/releases.md). A separate job refreshes and verifies the website
+and can be retried independently. The Mac package workflow owns signing on main.
+Windows version resources identify the GUI, CLI/plugin runner and
 installer as VSF. FFmpeg and ffprobe retain their upstream identity. Linux natively builds its private media SDKs on Ubuntu 22.04 for each architecture.
 One payload supplies both the portable archive and the Debian package. The assembler
 maps every direct system SONAME in the architecture’s ELF receipt to its distribution

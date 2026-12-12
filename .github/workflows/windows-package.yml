@@ -1,6 +1,10 @@
 name: Windows preview package
 on:
   workflow_call:
+    inputs:
+      release_tag:
+        type: string
+        default: ''
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,6 +36,11 @@ jobs:
           rustup show
           python -m pip install --only-binary=:all: --require-hashes -r tests/release/windows-requirements.txt
           python -m unittest discover -s tests/release -p 'test_*.py'
+      - name: Stamp the verified release version before building
+        if: inputs.release_tag != ''
+        env:
+          VSF_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python scripts/release_version.py --stamp "$env:VSF_RELEASE_TAG" --commit "$env:GITHUB_SHA"
       - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2
         id: msys
         with:
@@ -114,6 +123,15 @@ jobs:
           python scripts/windows-installer.py attach --build "$env:RUNNER_TEMP/installer" --package "$env:RUNNER_TEMP/package"
           npm run tauri -- bundle --bundles nsis --features media-prototype,bundled-tools --no-binary-patching --config "$env:RUNNER_TEMP/package/tauri.bundle.json"
           python scripts/windows-installer.py verify --build "$env:RUNNER_TEMP/installer" --installers "$env:CARGO_TARGET_DIR/release/bundle/nsis"
+      - name: Verify packaged CLI version
+        if: inputs.release_tag != ''
+        env:
+          VSF_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $actual = & "$env:RUNNER_TEMP/package/VisualSubForge/vsf.exe" --version
+          if ($LASTEXITCODE -ne 0 -or $actual -cne "vsf $($env:VSF_RELEASE_TAG.Substring(1))") {
+            throw 'Unexpected packaged CLI version'
+          }
       - name: Verify Windows executable metadata and preserve upstream identities
         run: ./tests/release/windows-metadata.ps1 -Package "$env:RUNNER_TEMP/package" -Installers "$env:CARGO_TARGET_DIR/release/bundle/nsis"
       # Keep the exact installer and sources available if a runtime check fails.
