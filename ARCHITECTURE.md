@@ -420,8 +420,18 @@ the cue list; it does not use HideVideo. WorkspaceView owns its tab, repair fami
 transient acceptance busy state. Acceptance gates competing workspace actions;
 read-only previews do not. Statistics verifies its captured document/media/quality/scene
 version before protected navigation; text navigation rechecks document identity and drafts
-before selecting a cue and restoring its UTF-16 selection. Settings persistence
-epochs and picker guards remain in the dialog. Legacy import and project decisions
+before selecting a cue and restoring its UTF-16 selection.
+
+FindBar stays in the cue list for one document generation. It debounces the
+query and reads bounded pages through TextSession, releasing the text worker
+for modal authoring. A step waits for DocumentSession to settle the draft.
+FindResults uses Rust’s match counts and source offsets. After an edit it
+locates the caret in the new results before CueNavigation selects the target.
+A read-only refresh at the same generation and revision preserves Find results.
+Replacement and repair acceptance still require the captured snapshot.
+
+Settings persistence epochs and picker guards remain in the dialog.
+Legacy import and project decisions
 share WorkspaceDecision presentation; publication and save/exit continuations
 remain separate. CueMenu retains its captured context and focus lifetime over the shared HideVideo lifecycle.
 

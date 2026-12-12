@@ -55,6 +55,7 @@
   );
   let dialog: HTMLDialogElement;
   let focus: HTMLSelectElement;
+  let query = $state<HTMLInputElement>();
   let matches = $state.raw<{
     cue: number;
     offset: number;
@@ -64,7 +65,10 @@
   let matchEpoch = 0;
   onMount(() => {
     dialog.showModal();
-    focus.focus();
+    if (query) {
+      query.focus();
+      query.select();
+    } else focus.focus();
     const timer = setInterval(() => void session.poll(), 400);
     return () => {
       clearInterval(timer);
@@ -151,6 +155,7 @@
           autocapitalize="off"
           spellcheck="false"
           aria-label="Find text"
+          bind:this={query}
           bind:value={session.query}
           disabled={session.pending || session.accepting}
         /></label

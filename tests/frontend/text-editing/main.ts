@@ -1,4 +1,4 @@
-import { fixtureIssueIndex } from '../empty-quality';
+import { emptyQuality, fixtureIssueIndex } from '../empty-quality';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { chooseCommand } from '../command-discovery';
 import { mount, unmount, tick } from 'svelte';
@@ -39,6 +39,15 @@ const original: DocumentSnapshot = {
 let doc = structuredClone(original),
   before = structuredClone(original);
 let view: TextView = structuredClone(sample);
+const find = new URLSearchParams(location.search).get('find');
+if (find === 'paging') {
+  doc.cues = Array.from({ length: 102 }, (_, index) => ({
+    id: index + 1,
+    startMs: 2000 * index,
+    endMs: 2000 * index + 1800,
+    text: index === 0 ? 'été '.repeat(101).trim() : 'été',
+  }));
+}
 const failurePhase = new URLSearchParams(location.search).get('acceptFailure');
 let starts = 0,
   accepts = 0,
@@ -124,6 +133,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         action?: DocumentAction;
         id?: number;
         offset?: number;
+        cueIndex?: number;
         limit?: number;
         operation?: TextOperation;
         target?: TextTarget;
@@ -144,13 +154,28 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'plugin:event|unlisten':
         case 'update_menu':
           return;
-        case 'preferences_get':
-          return structuredClone(defaultPreferences);
+        case 'preferences_get': {
+          const preferences = structuredClone(defaultPreferences);
+          if (find === 'hidden' || find === 'small') {
+            preferences.layout.custom = {
+              version: 1,
+              rows: [{ panels: ['editor'], weight: 100, split: 50 }],
+            };
+            if (find === 'small')
+              preferences.layout.custom.rows.unshift({
+                panels: ['cues', 'waveform'],
+                weight: 0,
+                split: 35,
+              });
+          }
+          return preferences;
+        }
         case 'recovery_status':
           return { entries: [], error: null };
         case 'media_action':
           return structuredClone(emptyStatus);
         case 'quality_read':
+          if (find) return emptyQuality(args);
           if (!languageEnabled)
             throw new Error('Quality disabled in this fixture');
           {
@@ -226,12 +251,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'text_start': {
           starts++;
-          const find = args.operation?.kind === 'find';
+          const isFind = args.operation?.kind === 'find';
           view = {
             ...structuredClone(sample),
             id: starts,
             operation: args.operation!,
-            changed: find ? 0 : sample.changed,
+            changed: isFind ? 0 : sample.changed,
             key: {
               ...sample.key,
               generation: doc.generation,
@@ -239,9 +264,52 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             },
             rows: sample.rows.map((r) => ({
               ...r,
-              after: find ? null : r.after,
+              after: isFind ? null : r.after,
             })),
           };
+          if (args.operation?.kind === 'find' && find) {
+            const { query, caseSensitive } = args.operation;
+            const rows = doc.cues.flatMap((cue, cueIndex) => {
+              const matches = [
+                ...cue.text.matchAll(caseSensitive ? /été/g : /été/gi),
+              ]
+                .filter(() => query === 'été')
+                .map(({ index }) => ({
+                  start: index,
+                  end: index + 3,
+                  skipped: null,
+                }));
+              return matches.length
+                ? [
+                    {
+                      cueIndex,
+                      cueId: cue.id,
+                      before: cue.text,
+                      after: null,
+                      skipped: null,
+                      matches,
+                      matchCount: matches.length,
+                    },
+                  ]
+                : [];
+            });
+            view = {
+              ...view,
+              rows,
+              total: rows.length,
+              matches: rows.reduce((n, r) => n + r.matchCount, 0),
+            };
+            if (query === 'slow') {
+              host.setAttribute('data-admission', String(view.id));
+              const id = view.id;
+              await new Promise((resolve) =>
+                host.addEventListener('release-search', resolve, {
+                  once: true,
+                }),
+              );
+              return id;
+            }
+          }
           if (args.operation?.kind === 'languageSuggestions') {
             view = {
               ...view,
@@ -279,10 +347,26 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           return heldStart ?? starts;
         }
-        case 'text_view':
-          return structuredClone(view);
+        case 'text_view': {
+          const limit = args.limit!;
+          const offset =
+            args.offset! < view.total
+              ? args.offset!
+              : Math.floor(Math.max(0, view.total - 1) / limit) * limit;
+          const rows = view.rows
+            .slice(offset, offset + limit)
+            .map((r) => ({ ...r, matches: r.matches.slice(0, 100) }));
+          return structuredClone({ ...view, offset, rows });
+        }
+        case 'text_matches':
+          return view.rows
+            .find((row) => row.cueIndex === args.cueIndex)!
+            .matches.slice(args.offset!, args.offset! + args.limit!);
+        case 'choose_file':
+          return '/other.srt';
         case 'text_cancel':
           cancelled.push(args.id!);
+          host.setAttribute('data-cancelled', cancelled.join(','));
           return;
         case 'text_accept': {
           if (failurePhase) {
@@ -327,8 +411,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             if (host.hasAttribute('data-offline'))
               throw new Error('Status offline');
           }
-          if (a.kind === 'edit') {
-            if (failApply)
+          if (a.kind === 'open') {
+            doc = {
+              ...original,
+              generation: doc.generation + 1,
+              path: a.path,
+              cues: [{ ...original.cues[0]!, text: 'Other file' }],
+            };
+          } else if (a.kind === 'edit') {
+            if (failApply || a.text === 'Reject this draft')
               throw { kind: 'rejected', message: 'Injected draft failure' };
             edits++;
             doc = {
@@ -519,13 +610,14 @@ async function run() {
         cancelable: true,
       }),
     );
-    await until(() => !!host.querySelector('dialog[open]'));
-    assert(
-      host.querySelector<HTMLSelectElement>('dialog[open] select')!.value ===
-        'find',
-      'Find shortcut opened wrong mode',
+    await until(
+      () => document.activeElement?.getAttribute('aria-label') === 'Find text',
     );
-    button('Close text tools').click();
+    assert(
+      !host.querySelector('dialog[open]'),
+      'Find must keep the editor available',
+    );
+    host.querySelector<HTMLButtonElement>('[aria-label="Close Find"]')!.click();
     await until(
       () => host.querySelector('main')?.getAttribute('aria-busy') === 'false',
     );
@@ -664,4 +756,4 @@ if (failurePhase) {
   input('Replace with', 'summer');
   await tick();
   button('Preview text changes').click();
-} else void run();
+} else if (!find) void run();

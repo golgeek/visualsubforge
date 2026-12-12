@@ -65,6 +65,7 @@
   import { openMediaPath } from './lib/media/media-actions';
   import { CueClipboard } from './lib/cues/cue-clipboard-session';
   import { CueMenu } from './lib/cues/cue-menu.svelte';
+  import FindBar from './lib/authoring/FindBar.svelte';
   import FontDiagnostics from './lib/authoring/FontDiagnostics.svelte';
   import PlaybackDiagnostics from './lib/media/PlaybackDiagnostics.svelte';
   import WorkspaceFooter from './lib/workspace/WorkspaceFooter.svelte';
@@ -523,6 +524,9 @@
         requestProblem: navigation.requestProblem,
         selectCue: navigation.selectCue,
         suspendFollowing: navigation.suspendFollowing,
+        hasCueList: () =>
+          !layout.custom ||
+          layout.custom.rows.some((row) => row.panels.includes('cues')),
         hasTextEditor: () => !!textEditor,
         selectText: (start, end) => {
           textEditor?.focus();
@@ -1438,6 +1442,7 @@
       >
         <div class="slot slot-cues" style={layout.panelStyle('cues')}>
           <CueTable
+            findMatch={dialogs.findMatch}
             {review}
             ghosts={reviewGhosts}
             {subtitles}
@@ -1478,6 +1483,18 @@
                 {preferences}
                 {navigation}
               />
+            {/snippet}
+            {#snippet search()}
+              {#if dialogs.finding}
+                <FindBar
+                  {workspace}
+                  {dialogs}
+                  {subtitles}
+                  {navigation}
+                  editor={textEditor}
+                  playing={media.status.runState === 'running'}
+                />
+              {/if}
             {/snippet}
           </CueTable>
         </div>

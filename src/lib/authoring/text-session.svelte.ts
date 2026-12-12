@@ -11,7 +11,7 @@ import {
 import type { DocumentSession } from '../document/document-session.svelte';
 const client = { textStart, textView, textCancel, textMatches };
 
-// Dialog lifetime and bounded projections only. Rust owns the immutable proposal;
+// Worker lifetime and bounded projections only. Rust owns the immutable proposal;
 // DocumentSession reconciles its accepted reply with ordinary document operations.
 export class TextSession {
   view = $state.raw<TextView | null>(null);
@@ -84,9 +84,17 @@ export class TextSession {
     );
   }
   get current() {
+    const current = this.subtitles.snapshot;
+    const captured = this.capture?.document;
+    // A status read may replace the projection without changing a source
+    // offset. Only read-only Find can continue across that refresh.
     return (
+      this.alive &&
       !!this.capture &&
-      this.capture.document === this.subtitles.snapshot &&
+      (captured === current ||
+        (this.mode === 'find' &&
+          captured?.generation === current.generation &&
+          captured.revision === current.revision)) &&
       !this.subtitles.dirty &&
       this.capture.operation === JSON.stringify(this.operation)
     );

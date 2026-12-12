@@ -1,12 +1,32 @@
 # Tag-aware text tools
 
-Open **Find / Replace…** above the cue list. Choose Find, Find and replace, Join
-lines or Reflow lines. Resolve an unapplied cue draft with Apply, Discard or
-Cancel before creating a preview. Searching and reviewing never change accepted
-subtitles. **Go to match** closes the dialog, selects its cue and highlights the
-original source range, including correct UTF-16 offsets for Unicode text.
-Ctrl/Cmd+F opens Find; Ctrl/Cmd+Shift+F opens replacement review. Cmd+H keeps
-its ordinary Mac behavior.
+## Find a recurring word
+
+Press Ctrl/Cmd+F to open **Find** above the cue list. The query is selected
+so you can type a new one. Press Enter or Shift+Enter in the query to step
+forward or back. Search wraps in document order, including repeated matches
+in the same cue. Stepping pauses cue following and keeps playback in place.
+Escape in Find closes the bar and restores focus. In a short list the bar
+temporarily replaces list controls. If a custom layout hides the entire list,
+Ctrl/Cmd+F opens the Find query in Text Tools.
+
+Click **Next match** or **Previous match** to select the source text in the
+editor for correction. The bar stays open. Use the arrows again to continue,
+or press Ctrl/Cmd+F to return to the query. A step waits for the current cue
+to commit. A rejected edit keeps its draft and stops navigation. Correct the
+fields or use **Discard draft**. When the source changes, Find uses fresh
+results from the caret. Selecting another cue resumes at that cue.
+
+**Replace…** carries the query and **Match case** into Text Tools for review.
+Ctrl/Cmd+Shift+F opens replacement review directly. Cmd+H keeps its ordinary
+Mac behavior.
+
+## Review replacements and repairs
+
+Choose **Edit → Text Tools…** for a paged preview of Find, Find and replace,
+Join lines or Reflow lines. Resolve an unapplied cue draft with Apply, Discard
+or Cancel before creating a preview. **Go to match** closes this dialog,
+selects its cue and highlights the original Unicode source range.
 
 Find is literal, across individual cues in document order, with optional case
 sensitivity. Case-insensitive search uses Unicode simple case folding. It does
@@ -114,7 +134,7 @@ Run pinned checks from CONTRIBUTING, plus:
 ```sh
 cargo test --locked -p subtitle-core -p vsf-application
 cargo test --locked -p visualsubforge document::texts
-npm run test:browser -- --grep 'workflow: text-editing'
+npm run test:browser -- --grep 'workflow: text-editing|find.spec.ts'
 cargo build --locked --release -p vsf-application --example text-benchmark
 python3 scripts/text-benchmark.py
 npm run build:desktop-test
