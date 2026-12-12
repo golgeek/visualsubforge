@@ -294,7 +294,7 @@
     "group": "View",
     "native": true,
     "shortcut": "CmdOrCtrl+3",
-    "aliases": [],
+    "aliases": ["translate"],
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 49
@@ -384,7 +384,7 @@
     "group": "Review",
     "native": true,
     "shortcut": "",
-    "aliases": [],
+    "aliases": ["sync", "match two videos"],
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 45
@@ -524,7 +524,7 @@
     "group": "Cue",
     "native": true,
     "shortcut": "CmdOrCtrl+D",
-    "aliases": [],
+    "aliases": ["delay", "fixed offset", "sync offset"],
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 25

@@ -387,11 +387,37 @@ async function run() {
       (b) => b.action === 'shiftCues' && b.mode === 'global',
     );
     assert(savedShift?.key === '', 'Clearing Shift saves an empty Custom slot');
+    const issuesBinding = host.querySelector<HTMLInputElement>(
+      '[aria-label="Issues — Everywhere"]',
+    )!;
+    issuesBinding.value = 'CmdOrCtrl+9';
+    issuesBinding.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() =>
+      preferences.shortcuts.bindings.some(
+        (b) => b.action === 'problems' && b.key === 'CmdOrCtrl+9',
+      ),
+    );
     passed(
       'Settings displays the shipped Shift shortcut, reports the Delete conflict and saves an explicit clear',
     );
     button('Close')!.click();
     await until(() => !host.querySelector('dialog[open]') && !occluded);
+    key(editor, 'k', { ctrlKey: true });
+    await until(() => !!browser());
+    await search('delay');
+    const shiftResult = browser()!.querySelector('[aria-current="true"]');
+    assert(
+      shiftResult?.getAttribute('data-action') === 'shiftCues' &&
+        !shiftResult.querySelector('kbd'),
+      'A cleared shortcut stays unassigned in the palette',
+    );
+    await search('issues');
+    assert(
+      browser()!.querySelector('[aria-current="true"] kbd')?.textContent ===
+        shortcutLabel('CmdOrCtrl+9', navigator.platform.startsWith('Mac')),
+      'The highlighted row shows the confirmed custom shortcut',
+    );
+    await close();
     editor.focus();
     key(editor, 'n');
     await tick();
