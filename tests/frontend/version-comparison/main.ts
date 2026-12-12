@@ -1094,9 +1094,7 @@ async function run() {
     inPanel('Comment')!.click();
     await tick();
     assert(
-      changes.textContent?.includes(
-        'Shown to everyone who receives your review files',
-      ),
+      changes.textContent?.includes('Name visible to recipients'),
       'Inline name disclosure',
     );
     fill('form input', 'Ana');
