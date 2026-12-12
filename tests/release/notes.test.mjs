@@ -209,6 +209,33 @@ test('the verified Markdown and GitHub assets pass the production website parser
   };
   write('draft.json', JSON.stringify(draft));
   assert.equal(render(...actual), body);
+  const temporary = 'untagged-53a8d05b4f03b640aa49';
+  const staged = {
+    ...draft,
+    html_url: `https://github.com/golgeek/visualsubforge/releases/tag/${temporary}`,
+    assets: assets.map((a) => ({
+      ...a,
+      browser_download_url: a.browser_download_url.replace(
+        `/${tag}/`,
+        `/${temporary}/`,
+      ),
+    })),
+  };
+  write('draft.json', JSON.stringify(staged));
+  assert.equal(render(...actual), body);
+  for (const invalid of [
+    { ...staged, draft: false },
+    { ...staged, html_url: staged.html_url.replace('golgeek', 'other') },
+    { ...staged, html_url: staged.html_url + '0' },
+    { ...staged, assets: [assets[0], ...staged.assets.slice(1)] },
+    {
+      ...staged,
+      assets: staged.assets.map((a) => ({ ...a, digest: 'sha256:wrong' })),
+    },
+  ]) {
+    write('draft.json', JSON.stringify(invalid));
+    reject(/Release assets differ/, ...actual);
+  }
   write(
     'draft.json',
     JSON.stringify({
