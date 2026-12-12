@@ -1,4 +1,5 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- Checked sets are replaced atomically. Navigation sets and the export timestamp are local snapshots. */
+import { SvelteMap } from 'svelte/reactivity';
 import {
   reviewRows,
   checkKey,
@@ -42,7 +43,29 @@ export type ExchangeAnswer =
   | 'cancel'
   | { kind: 'export' | 'readable'; author: string };
 export type BlockRow = NonNullable<ReviewReply['blocks']>[number];
+// Only the text changes while typing. Other rows subscribe to map membership.
+class CommentDraft {
+  text = $state('');
+  constructor(readonly label: string) {}
+}
 export class ReviewSession {
+  readonly drafts = new SvelteMap<string, CommentDraft>();
+  // A replacement may already have passed the unsaved-work decision.
+  get canCompose() {
+    return this.workspace.canAct;
+  }
+  writeDraft(target: string, label: string, text: string) {
+    if (!text) {
+      this.drafts.delete(target);
+      return;
+    }
+    let draft = this.drafts.get(target);
+    if (!draft) {
+      draft = new CommentDraft(label);
+      this.drafts.set(target, draft);
+    }
+    draft.text = text;
+  }
   page = $state.raw<ReviewReply | null>(null);
   bulkPage = $state.raw<{
     key: ReviewReply['key'];
@@ -269,10 +292,14 @@ export class ReviewSession {
       await run();
     });
   }
-  async comment(edit: CommentEdit, inlineName: string) {
-    if (!this.workspace.canAct)
-      return 'The workspace is busy. Try posting again.';
+  private projectionKey: ReviewReply['key'] | undefined;
+  async comment(edit: CommentEdit, inlineName: string, projection: boolean) {
+    if (!this.canCompose) return 'The workspace is busy. Try posting again.';
     const key = this.key();
+    // A previous page can remain visible while comparison is in progress.
+    const rendered = projection ? this.projectionKey : this.page?.key;
+    if (JSON.stringify(rendered) !== JSON.stringify(key))
+      return 'The review changed. Try posting again after comparison.';
     let posted = false;
     await this.task(async () => {
       if (!this.name() && edit.kind !== 'delete')
@@ -407,6 +434,7 @@ export class ReviewSession {
       const sequence = ++this.sequence;
       if (this.documentCapture !== documentCapture) {
         this.documentCapture = documentCapture;
+        this.drafts.clear();
         this.checked = new Set();
         this.summary = null;
         this.summaryCapture = '';
@@ -467,6 +495,7 @@ export class ReviewSession {
         endMs: Math.max(0, Math.round(input.endMs)),
       });
       if (!current()) return;
+      this.projectionKey = key;
       this.projection = reply.rows;
       this.visibleDiscussion = reply.discussion;
       const details = new Map<string, ReviewChange>();
@@ -902,7 +931,7 @@ export class ReviewSession {
     return confirmReviewChange(
       key,
       () => this.key(),
-      replaceDocument || losesReview
+      replaceDocument || losesReview || (!sameOriginal && this.drafts.size > 0)
         ? () => this.unsaved.decide(this.saveProject, losesReview)
         : null,
       () => this.subtitles.apply(),
@@ -1005,14 +1034,16 @@ export class ReviewSession {
           attachConsent = await consent();
           if (!attachConsent || !this.alive) return;
         }
-        await this.subtitles.changeReview(
-          {
-            kind: 'attach',
-            path: original,
-            ...attachConsent,
-          },
-          this.subtitles.snapshot,
-        );
+        try {
+          await this.subtitles.changeReview(
+            { kind: 'attach', path: original, ...attachConsent },
+            this.subtitles.snapshot,
+          );
+        } finally {
+          // Different original bytes can arrive under the same canonical path.
+          // An identical attachment keeps its epoch, as does a rejected change.
+          if (this.key().epoch !== attachConsent.key.epoch) this.drafts.clear();
+        }
       }
       if (this.alive) {
         this.view.openReview('changes');

@@ -305,6 +305,7 @@
       subtitleDecision,
       () => confirmation!.showModal(),
       (timing) => preferences.restoreTiming(timing),
+      () => review.drafts.size,
     ),
   );
 

@@ -8,6 +8,12 @@
     review,
     frameRate = null,
   }: { review: ReviewSession; frameRate?: number | null } = $props();
+  let showDrafts = $state(false);
+  // Clearing the last character must not collapse the list above the editor.
+  function discardDraft(target: string) {
+    review.drafts.delete(target);
+    if (!review.drafts.size) showDrafts = false;
+  }
   const label = kindLabel;
   import { formatTime } from '../timeline/timeline';
   const filters = [
@@ -137,31 +143,61 @@
         ? 'Comparing…'
         : 'Attach an original to review changes'}
     </p>{/if}
-  <nav aria-label="Change filters">
-    {#each filters as [value, label] (value)}<button
-        aria-label={label}
-        data-count={counts[value]}
-        style:--swatch={value
-          ? `var(--kind-${value === 'split' ? 'group' : value})`
-          : undefined}
-        aria-pressed={!review.threadFilter && (review.filter ?? '') === value}
-        onclick={() => {
-          review.threadFilter = null;
-          review.offset = 0;
-          review.filter = value || null;
-        }}
-        >{#if value}<i class="swatch"></i>{/if}{label}</button
-      >{/each}
-    {#each ['open', 'commented'] as const as f (f)}<button
-        aria-pressed={review.threadFilter === f}
-        onclick={() => {
-          review.threadFilter = f;
-          review.offset = 0;
-          review.filter = null;
-        }}>{f === 'open' ? 'Open threads' : 'Commented'}</button
-      >{/each}
-  </nav>
-  {#each review.page?.rows ?? [] as change, index (`${change.key}/${index}`)}{@const block =
+  <div class="filters">
+    {#if review.attached}
+      <button
+        class="drafts"
+        disabled={!showDrafts && !review.drafts.size}
+        aria-expanded={showDrafts}
+        onclick={() => (showDrafts = !showDrafts)}
+        >Unsent ({review.drafts.size})</button
+      >
+    {/if}
+    <nav aria-label="Change filters">
+      {#each filters as [value, label] (value)}<button
+          aria-label={label}
+          data-count={counts[value]}
+          style:--swatch={value
+            ? `var(--kind-${value === 'split' ? 'group' : value})`
+            : undefined}
+          aria-pressed={!review.threadFilter && (review.filter ?? '') === value}
+          onclick={() => {
+            review.threadFilter = null;
+            review.offset = 0;
+            review.filter = value || null;
+          }}
+          >{#if value}<i class="swatch"></i>{/if}{label}</button
+        >{/each}
+      {#each ['open', 'commented'] as const as f (f)}<button
+          aria-pressed={review.threadFilter === f}
+          onclick={() => {
+            review.threadFilter = f;
+            review.offset = 0;
+            review.filter = null;
+          }}>{f === 'open' ? 'Open threads' : 'Commented'}</button
+        >{/each}
+    </nav>
+  </div>
+  {#if review.attached && showDrafts}
+    <section class="unsent" aria-label="Unsent comments">
+      <p>
+        {#if review.drafts.size}
+          Reopen Comment or Reply to finish. If the cue or thread is gone, copy
+          the text here.
+        {:else}
+          No unsent comments. Choose Unsent to close this list.
+        {/if}
+      </p>
+      {#each review.drafts as [target, draft] (target)}
+        <label
+          >{draft.label}
+          <textarea readonly value={draft.text}></textarea>
+        </label>
+        <button onclick={() => discardDraft(target)}>Discard</button>
+      {/each}
+    </section>
+  {/if}
+  {#each review.page?.rows ?? [] as change, index (review.rowId(change))}{@const block =
       review.page?.blocks?.find((b) => b.row === index)}
     {@const summary = review.rowSummary(change)}
     <article class:selected={review.activeRowId === review.rowId(change)}>
@@ -293,6 +329,26 @@
 </section>
 
 <style>
+  section > .filters {
+    flex-wrap: nowrap;
+    align-items: center;
+    padding-left: 8px;
+  }
+  .drafts {
+    font-variant-numeric: tabular-nums;
+  }
+  .drafts:not(:disabled) {
+    border-color: var(--accent);
+  }
+  .unsent {
+    height: 10rem;
+    overflow-y: auto;
+    padding: 4px 8px;
+  }
+  .unsent textarea {
+    display: block;
+    width: 100%;
+  }
   .swatch {
     width: 7px;
     height: 7px;
@@ -302,7 +358,7 @@
     background: var(--swatch);
   }
   nav {
-    padding: 3px 8px;
+    padding: 3px 8px 3px 0;
   }
   .block-card {
     display: flex;
@@ -371,7 +427,7 @@
     flex-direction: column-reverse;
     background: var(--surface-pressed);
   }
-  nav button {
+  .filters button {
     flex: none;
     white-space: nowrap;
     padding: 1px 5px;

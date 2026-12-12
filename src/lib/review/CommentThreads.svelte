@@ -13,11 +13,28 @@
     detached?: ReviewThread;
     projection?: boolean;
   } = $props();
-  let composer = $state<string | null>(null);
-  let text = $state('');
+  type Intent = {
+    kind: 'post' | 'reply' | 'resolve' | 'reopen';
+    target: string;
+  };
+  let composer = $state.raw<Intent | null>(null);
   let error = $state('');
   let name = $state('');
-  let pendingStatus = $state<CommentEdit | null>(null);
+  // Distinguish identical content by the original occurrence and stable
+  // working cue IDs. Replies follow the immutable thread, even when detached.
+  const anchor = $derived(
+    change &&
+      JSON.stringify([
+        change.key,
+        change.original.map((q) => q.source_index),
+        change.revised.map((q) => q.cue_id),
+      ]),
+  );
+  const draft = $derived(
+    composer && (composer.kind === 'post' || composer.kind === 'reply')
+      ? review.drafts.get(composer.target)
+      : undefined,
+  );
   const threads = $derived(
     detached ? [detached] : change ? review.threads(change, projection) : [],
   );
@@ -31,48 +48,77 @@
       'resolve'
     );
   }
+  function choose(intent: Intent | null) {
+    error = '';
+    composer = intent;
+  }
   async function send(edit: CommentEdit) {
-    error = (await review.comment(edit, name)) ?? '';
-    if (!error) {
-      pendingStatus = null;
-      composer = null;
-      text = '';
+    const submitted = composer;
+    const result = await review.comment(edit, name, projection);
+    if (
+      !result &&
+      submitted &&
+      edit.kind !== 'delete' &&
+      edit.text !== null &&
+      review.drafts.get(submitted.target)?.text === edit.text
+    ) {
+      review.drafts.delete(submitted.target);
+    }
+    if (submitted !== composer) return;
+    error = result ?? '';
+    if (!result && edit.kind !== 'delete' && !draft) choose(null);
+  }
+  function post() {
+    if (!composer) return;
+    const { kind, target } = composer;
+    if (kind === 'post') {
+      if (!change || target !== anchor || !draft) return;
+      void send({
+        kind: 'post',
+        changeKey: change.key,
+        sourceIndex: (change.original[0] ?? change.revised[0])!.source_index,
+        text: draft.text,
+      });
+    } else {
+      if (kind === 'reply' && !draft) return;
+      void send({
+        kind: 'reply',
+        threadId: target,
+        event: kind === 'reply' ? 'comment' : kind,
+        text: draft?.text ?? null,
+      });
     }
   }
   function revealEditorForm(form: HTMLFormElement) {
     if (!projection) return;
     const pane = form.closest<HTMLElement>('[aria-label="Original"]');
-    if (pane) pane.scrollTop = pane.scrollHeight;
-  }
-  function post() {
-    if (pendingStatus) {
-      void send(pendingStatus);
-      return;
-    }
-    if (composer === 'new' && change)
-      void send({
-        kind: 'post',
-        changeKey: change.key,
-        sourceIndex: (change.original[0] ?? change.revised[0])!.source_index,
-        text,
-      });
-    else if (composer)
-      void send({ kind: 'reply', threadId: composer, event: 'comment', text });
+    if (pane)
+      pane.scrollTop +=
+        form.getBoundingClientRect().bottom -
+        pane.getBoundingClientRect().bottom;
   }
 </script>
 
-{#if change}
+{#if anchor}
   {#if threads.length}<span
       >{threads.length} {threads.length === 1 ? 'thread' : 'threads'}</span
     >{/if}
-  <button onclick={() => (composer = 'new')}>Comment</button>
+  <button
+    class:unsent={review.drafts.has(anchor)}
+    title={review.drafts.has(anchor) ? 'Resume unsent comment' : undefined}
+    onclick={() => choose({ kind: 'post', target: anchor })}>Comment</button
+  >
+  {#if composer?.kind === 'post' && composer.target === anchor}
+    {@render form(composer)}
+  {/if}
 {/if}
 {#each threads as t (t.id)}
+  {@const status = resolved(t) ? 'reopen' : 'resolve'}
   <section
     aria-label="Review thread"
     class:current={review.currentThread === t.id}
   >
-    <strong>{resolved(t) ? 'Resolved' : 'Open'}</strong>
+    <strong>{status === 'reopen' ? 'Resolved' : 'Open'}</strong>
     {#each t.messages as m (m.id)}
       <p>
         <b>{m.author}</b> · <time>{formatDateTime(m.at_ms!)}</time>
@@ -92,30 +138,28 @@
         >
       {/if}
     {/each}
-    <button onclick={() => (composer = t.id)}>Reply</button>
+    <button
+      class:unsent={review.drafts.has(t.id)}
+      title={review.drafts.has(t.id) ? 'Resume unsent reply' : undefined}
+      onclick={() => choose({ kind: 'reply', target: t.id })}>Reply</button
+    >
     <button
       onclick={() => {
         if (!review.name()) {
-          pendingStatus = {
-            kind: 'reply',
-            threadId: t.id,
-            event: resolved(t) ? 'reopen' : 'resolve',
-            text: null,
-          };
-          composer = t.id;
+          choose({ kind: status, target: t.id });
           return;
         }
-        void send({
-          kind: 'reply',
-          threadId: t.id,
-          event: resolved(t) ? 'reopen' : 'resolve',
-          text: null,
-        });
-      }}>{resolved(t) ? 'Reopen' : 'Resolve'}</button
+        choose(null);
+        void send({ kind: 'reply', threadId: t.id, event: status, text: null });
+      }}>{status === 'reopen' ? 'Reopen' : 'Resolve'}</button
     >
+    {#if composer && composer.target === t.id}
+      {@render form(composer)}
+    {/if}
   </section>
 {/each}
-{#if composer}
+{#snippet form(intent: Intent)}
+  {@const writing = intent.kind === 'post' || intent.kind === 'reply'}
   <form
     use:revealEditorForm
     onsubmit={(e) => {
@@ -129,29 +173,52 @@
           bind:value={name}
         /></label
       ><small>Shown to everyone who receives your review files</small>{/if}
-    {#if !pendingStatus}<label
-        >{composer === 'new' ? 'Comment' : 'Reply'}
-        <textarea required bind:value={text}></textarea></label
-      >{/if}
+    {#if writing}
+      {@const label = intent.kind === 'post' ? 'Comment' : 'Reply'}
+      {@const cue = change?.revised[0] ?? change?.original[0]}
+      {@const description = cue
+        ? `${label} on cue #${cue.source_index + 1}`
+        : 'Reply on detached thread'}
+      <label>
+        {label}
+        <textarea
+          required
+          readonly={!review.canCompose}
+          value={draft?.text ?? ''}
+          oninput={(e) =>
+            review.writeDraft(
+              intent.target,
+              description,
+              e.currentTarget.value,
+            )}></textarea>
+      </label>
+    {/if}
     <button
       type="submit"
-      disabled={(!pendingStatus && !text.trim()) ||
-        (!review.name() && !name.trim())}>Post</button
+      disabled={(writing && !draft?.text.trim()) ||
+        (!review.name() && !name.trim())}
+      >{writing
+        ? 'Post'
+        : intent.kind === 'resolve'
+          ? 'Resolve thread'
+          : 'Reopen thread'}</button
     >
     <button
       type="button"
       onclick={() => {
-        composer = null;
-        error = '';
-        pendingStatus = null;
-        text = '';
-      }}>Cancel</button
+        if (writing) review.drafts.delete(intent.target);
+        choose(null);
+      }}>{draft ? 'Discard' : 'Cancel'}</button
     >
   </form>
-{/if}
+{/snippet}
 {#if error}<p role="alert">{error}</p>{/if}
 
 <style>
+  .unsent {
+    border-color: var(--accent);
+    text-decoration: underline dotted;
+  }
   section,
   form {
     padding: 0.4rem;

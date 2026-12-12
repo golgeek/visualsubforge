@@ -1,0 +1,259 @@
+import { expect, test, type Page, type Locator } from '@playwright/test';
+
+const button = (root: Locator | Page, name: string) =>
+  root.getByRole('button', { name, exact: true });
+const host = (page: Page) => page.locator('#test');
+async function command(page: Page, action: string) {
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await host(page).evaluate(
+    (el, detail) =>
+      el.dispatchEvent(new CustomEvent('fixture-command', { detail })),
+    action,
+  );
+}
+async function setup(page: Page, threads = false) {
+  await page.goto(
+    '/tests/frontend/version-comparison/?draftSafety&reviewDrafts' +
+      (threads ? '&threads' : ''),
+  );
+  await page.getByRole('button', { name: /compared with/ }).click();
+  const panel = page.getByRole('region', { name: 'Changes', exact: true });
+  const rows = panel.getByRole('article');
+  await expect(rows).toHaveCount(3);
+  const thread = rows.first().getByRole('region', { name: 'Review thread' });
+  return {
+    panel,
+    rows,
+    first: rows.first(),
+    a: thread.first(),
+    b: thread.last(),
+  };
+}
+
+test('an unnamed Resolve can switch to a reply on another thread without losing other drafts', async ({
+  page,
+}) => {
+  const { first, a, b } = await setup(page, true);
+  await button(a, 'Reply').click();
+  await a.locator('textarea').fill('Reply for Ana');
+  await button(a, 'Resolve').click();
+  await expect(button(a, 'Resolve thread')).toBeVisible();
+  await button(b, 'Reply').click();
+  await expect(b.locator('textarea')).toHaveValue('');
+  await b.locator('textarea').fill('Reply for Sam');
+  await b.locator('form input').fill('Robin');
+  await button(b, 'Post').click();
+  await expect(b).toContainText('Reply for Sam');
+  await expect(host(page)).toHaveAttribute(
+    'data-edit',
+    JSON.stringify({
+      kind: 'reply',
+      threadId: 'threadB',
+      event: 'comment',
+      text: 'Reply for Sam',
+    }),
+  );
+  await expect(button(a, 'Resolve')).toBeVisible();
+  await button(a, 'Resolve').click();
+  await expect(button(a, 'Reopen')).toBeVisible();
+  await button(a, 'Reply').click();
+  await expect(first.locator('textarea')).toHaveValue('Reply for Ana');
+  await button(b, 'Reply').click();
+  await expect(first.locator('textarea')).toHaveValue('');
+});
+
+test('Reopen cancels cleanly and switching to Comment creates a new thread', async ({
+  page,
+}) => {
+  const { first, b } = await setup(page, true);
+  await button(b, 'Reopen').click();
+  await expect(button(b, 'Reopen thread')).toBeVisible();
+  await button(b, 'Cancel').click();
+  await expect(first.locator('form')).toHaveCount(0);
+  await expect(host(page)).not.toHaveAttribute('data-edit');
+  await button(b, 'Reopen').click();
+  await button(first, 'Comment').click();
+  await first.locator('form input').fill('Robin');
+  await first.locator('textarea').fill('New question');
+  await button(first, 'Post').click();
+  await expect(host(page)).toHaveAttribute(
+    'data-edit',
+    JSON.stringify({
+      kind: 'post',
+      changeKey: 'change1',
+      sourceIndex: 0,
+      text: 'New question',
+    }),
+  );
+  await expect(first.locator('form')).toHaveCount(0);
+});
+
+test('drafts survive filters, Statistics, closing Changes and a rejected post without moving the field', async ({
+  page,
+}) => {
+  const { panel, rows } = await setup(page);
+  const row = rows.nth(1);
+  await button(row, 'Comment').click();
+  const field = row.locator('textarea');
+  await field.fill('Temporary');
+  await button(panel, 'Unsent (1)').click();
+  await expect(panel.locator('textarea[readonly]')).toBeVisible();
+  await field.scrollIntoViewIfNeeded();
+  await field.focus();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  const before = await field.boundingBox();
+  const filter = button(panel, 'All');
+  const initialFilter = await filter.boundingBox();
+  for (const text of ['', 'R', '', 'REJECT this comment']) {
+    await field.fill(text);
+    await expect(field).toBeFocused();
+    const recovery = panel.locator('textarea[readonly]');
+    if (text) await expect(recovery).toHaveValue(text);
+    else {
+      await expect(recovery).toHaveCount(0);
+      await expect(panel.getByText(/No unsent comments/)).toBeVisible();
+    }
+    expect(await field.boundingBox()).toEqual(before);
+    expect(await filter.boundingBox()).toEqual(initialFilter);
+  }
+  await button(panel, 'Unsent (1)').click();
+  await expect(panel.locator('textarea[readonly]')).toHaveCount(0);
+  await row.locator('form input').fill('Robin');
+  await button(row, 'Post').click();
+  await expect(row.getByRole('alert')).toContainText('Refused comment');
+  await button(panel, 'Timing').click();
+  await expect(rows).toHaveCount(1);
+  await button(panel, 'All').click();
+  await button(rows.nth(2), 'Comment').click();
+  await expect(rows.nth(2).locator('textarea')).toHaveValue('');
+  await rows.nth(2).locator('textarea').fill('Separate duplicate');
+  const tabs = page.getByRole('navigation', { name: 'Review tools' });
+  await button(tabs, 'Statistics').click();
+  await expect(panel).toHaveCount(0);
+  await button(tabs, 'Changes').click();
+  await button(page, 'Close review panel').click();
+  await page.getByRole('button', { name: /compared with/ }).click();
+  await button(row, 'Comment').click();
+  await expect(field).toHaveValue('REJECT this comment');
+  await button(row, 'Discard').click();
+  await expect(button(panel, 'Unsent (1)')).toBeVisible();
+  await button(rows.nth(2), 'Comment').click();
+  await expect(rows.nth(2).locator('textarea')).toHaveValue(
+    'Separate duplicate',
+  );
+});
+
+test('only posted text can leave the review and losing an anchor allows copying the unsent text', async ({
+  page,
+}) => {
+  const { panel, first } = await setup(page);
+  await button(first, 'Comment').click();
+  await first.locator('textarea').fill('PRIVATE DRAFT');
+  for (const kind of ['report', 'package']) {
+    await command(
+      page,
+      kind === 'report' ? 'exportComparisonReport' : 'exportReviewPackage',
+    );
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Name on this export').fill('Robin');
+    await button(dialog, 'Export anyway').click();
+    await expect(host(page)).toHaveAttribute('data-export', kind);
+  }
+  await button(first, 'Revert').click();
+  await expect(panel.getByRole('article')).toHaveCount(2);
+  await expect(panel.locator('textarea')).toHaveCount(0);
+  await button(panel, 'Unsent (1)').click();
+  await expect(panel.locator('textarea[readonly]')).toHaveValue(
+    'PRIVATE DRAFT',
+  );
+  await button(panel, 'Discard').click();
+  await expect(panel.locator('textarea')).toHaveCount(0);
+  await expect(host(page)).not.toHaveAttribute('data-leak');
+});
+
+test('a clean saved review prompts once on loss, keeps drafts on failure and clears them on replacement', async ({
+  page,
+}) => {
+  const { panel, first } = await setup(page);
+  await button(first, 'Comment').click();
+  await first.locator('textarea').fill('Unsent');
+  const dialog = page.getByRole('dialog', { name: 'Unsent review comments' });
+  for (const action of ['quit', 'openSubtitles', 'endReview']) {
+    await command(page, action);
+    await button(dialog, 'Cancel').click();
+    await expect(first.locator('textarea')).toHaveValue('Unsent');
+  }
+  await host(page).evaluate((el) => (el.dataset.rejectAttach = 'true'));
+  await command(page, 'compareOriginal');
+  await button(dialog, 'Discard comments').click();
+  await expect(
+    page.getByText('Original unavailable', { exact: false }).first(),
+  ).toBeVisible();
+  await expect(first.locator('textarea')).toHaveValue('Unsent');
+  await host(page).evaluate((el) => {
+    delete el.dataset.rejectAttach;
+  });
+  await command(page, 'compareOriginal');
+  await button(dialog, 'Discard comments').click();
+  await expect(button(panel, 'Unsent (1)')).toHaveCount(0);
+  await button(first, 'Comment').click();
+  await expect(first.locator('textarea')).toHaveValue('');
+});
+
+test('the same field stays editable while recomputing, and a stale card cannot post', async ({
+  page,
+}) => {
+  const { panel, first } = await setup(page);
+  await button(first, 'Comment').click();
+  const field = first.locator('textarea');
+  await first.locator('form input').fill('Robin');
+  await field.fill('Before');
+  await host(page).evaluate((el) => (el.dataset.holdFilter = 'all'));
+  await panel.getByText('Comparison options').click();
+  await panel.getByLabel('Ignore tags').check();
+  await expect(host(page)).toHaveAttribute('data-waiting-filter', 'all');
+  await button(first, 'Post').click();
+  await expect(first.getByRole('alert')).toContainText('after comparison');
+  await expect(host(page)).not.toHaveAttribute('data-edit');
+  await field.fill('After');
+  const box = await field.boundingBox();
+  await host(page).dispatchEvent('release-all');
+  await expect(panel).toHaveAttribute('aria-busy', 'false');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('After');
+  expect(await field.boundingBox()).toEqual(box);
+});
+
+test('a new working document with the same rows never inherits a cue editor draft', async ({
+  page,
+}) => {
+  const { panel, first } = await setup(page);
+  await button(first, 'Select Timing change').click();
+  const editor = page.locator('.original[aria-label="Original"]');
+  await button(editor, 'Comment').click();
+  await editor.locator('textarea').fill('For this document');
+  await button(first, 'Comment').click();
+  await expect(first.locator('textarea')).toHaveValue('For this document');
+  await command(page, 'compareFiles');
+  await button(page.getByRole('dialog'), 'Discard comments').click();
+  await expect(button(panel, 'Unsent (0)')).toBeDisabled();
+  await button(first, 'Comment').click();
+  await expect(first.locator('textarea')).toHaveValue('');
+});
+
+test('a failed Save from the combined warning keeps the unsent comment', async ({
+  page,
+}) => {
+  const { first, rows } = await setup(page);
+  await button(first, 'Revert').click();
+  await expect(rows).toHaveCount(2);
+  await button(first, 'Comment').click();
+  await first.locator('textarea').fill('Keep me');
+  await host(page).evaluate((el) => (el.dataset.rejectSave = 'true'));
+  await command(page, 'openSubtitles');
+  const dialog = page.getByRole('dialog', { name: 'Unsaved subtitle changes' });
+  await expect(dialog).toContainText('1 unsent review comment');
+  await button(dialog, 'Save changes').click();
+  await expect(page.getByText(/Save refused/).first()).toBeVisible();
+  await expect(first.locator('textarea')).toHaveValue('Keep me');
+});
