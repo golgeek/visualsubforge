@@ -1,5 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import {
+    cueResultLimit,
+    matchingActions,
+    matchingCues,
+  } from './command-search';
   import Kbd from '../ui/Kbd.svelte';
   import { shortcutModes, presetNames } from './shortcut-settings';
   import {
@@ -32,35 +37,45 @@
   } = $props();
   let dialog: HTMLDialogElement;
   let input: HTMLInputElement;
+  let results: HTMLDivElement;
   let query = $state('');
+  let highlighted = $state('');
   let pending = $state(false);
   const mac = navigator.platform.startsWith('Mac');
-  const search = $derived(query.trim().toLocaleLowerCase());
+  const palette = $derived(mode === 'commands');
+  const search = $derived(query.trim().toLowerCase());
+  const actions = $derived(
+    actionsFor(shortcuts).filter((action) => !group || action.group === group),
+  );
   const filtered = $derived(
-    actionsFor(shortcuts).filter(
-      (action) =>
-        (!group || action.group === group) &&
-        [action.label, action.group, ...action.aliases].some((text) =>
-          text.toLocaleLowerCase().includes(search),
-        ),
-    ),
+    palette && (search.startsWith('#') || search.startsWith('text:'))
+      ? []
+      : matchingActions(actions, search, palette),
   );
-  const groups = $derived([...new Set(filtered.map((action) => action.group))]);
-  const matches = $derived(
-    mode === 'commands' && search
-      ? cues
-          .flatMap((cue, index) =>
-            (
-              search.startsWith('#')
-                ? String(index + 1) === search.slice(1)
-                : cue.text.toLocaleLowerCase().includes(search)
-            )
-              ? [{ cue, number: index + 1 }]
-              : [],
-          )
-          .slice(0, 50)
-      : [],
-  );
+  const groups = $derived.by(() => {
+    if (palette && search)
+      return filtered.length ? [{ name: 'Commands', items: filtered }] : [];
+    return [...new Set(filtered.map((action) => action.group))].map((name) => ({
+      name,
+      items: filtered.filter((action) => action.group === name),
+    }));
+  });
+  const matches = $derived(palette ? matchingCues(cues, search) : []);
+  const actionId = (id: ActionId) => 'palette-action-' + id;
+  const cueId = (id: number) => 'palette-cue-' + id;
+  const current = $derived.by(() => {
+    if (!palette) return;
+    // Never let an unavailable match silently run a different command.
+    const action = highlighted
+      ? filtered.find((item) => actionId(item.id) === highlighted)
+      : filtered[0];
+    if (action)
+      return unavailable(action.id, context) ? undefined : actionId(action.id);
+    const match = highlighted
+      ? matches.find((item) => cueId(item.cue.id) === highlighted)
+      : matches[0];
+    if (match) return cueId(match.cue.id);
+  });
   const title = $derived(
     mode === 'shortcuts'
       ? 'Keyboard shortcuts'
@@ -77,32 +92,43 @@
       pending = false;
     }
   }
+  function highlight(event: PointerEvent | FocusEvent) {
+    if (!palette) return;
+    const button = event.currentTarget as HTMLButtonElement;
+    if (button.disabled) return;
+    if (event.type === 'pointermove' && document.activeElement !== input)
+      return;
+    highlighted = button.id;
+  }
   function keydown(event: KeyboardEvent) {
     if (
-      event.key !== 'ArrowDown' &&
-      event.key !== 'ArrowUp' &&
-      event.key !== 'Enter'
+      event.isComposing ||
+      (event.key !== 'ArrowDown' &&
+        event.key !== 'ArrowUp' &&
+        event.key !== 'Enter')
     )
       return;
     const buttons = [
-      ...dialog.querySelectorAll<HTMLButtonElement>(
-        '[data-result]:not(:disabled)',
-      ),
+      ...results.querySelectorAll<HTMLButtonElement>('[data-result]:enabled'),
     ];
     if (!buttons.length) return;
-    const current = buttons.indexOf(
-      document.activeElement as HTMLButtonElement,
+    const fromSearch = document.activeElement === input;
+    const index = buttons.findIndex((button) =>
+      fromSearch ? button.id === current : button === document.activeElement,
     );
     if (event.key === 'Enter') {
-      if (document.activeElement !== input) return;
+      if (!fromSearch) return;
       event.preventDefault();
-      buttons[0]!.click();
+      buttons[palette ? index : 0]?.click();
     } else {
       event.preventDefault();
-      buttons[
-        (current + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) %
-          buttons.length
-      ]!.focus();
+      const next =
+        event.key === 'ArrowDown' ? index + 1 : Math.max(0, index) - 1;
+      const button = buttons[(next + buttons.length) % buttons.length]!;
+      if (palette && fromSearch) {
+        highlighted = button.id;
+        button.scrollIntoView({ block: 'nearest' });
+      } else button.focus();
     }
   }
   onMount(() => {
@@ -114,6 +140,7 @@
 <dialog
   bind:this={dialog}
   class:group-menu={!!group}
+  class:palette
   aria-labelledby="action-browser-title"
   onkeydown={keydown}
   oncancel={(event) => {
@@ -135,6 +162,13 @@
     spellcheck="false"
     bind:this={input}
     bind:value={query}
+    oninput={() => {
+      highlighted = '';
+      results.scrollTop = 0;
+    }}
+    aria-controls="action-results"
+    aria-activedescendant={current}
+    aria-describedby={palette ? 'palette-hints' : undefined}
     aria-label={mode === 'shortcuts'
       ? 'Search shortcuts'
       : 'Search actions or cues'}
@@ -142,19 +176,18 @@
       ? 'Search actions, cue text, or #21'
       : 'Search actions'}
   />
-  <div class="results">
-    {#if matches.length}<h3>Cues</h3>
-      {#each matches as { cue, number } (cue.id)}
-        <button
-          data-result
-          disabled={pending}
-          onclick={() => void run(() => oncue(cue.id))}
-          ><span>#{number} · {cue.text}</span></button
-        >
-      {/each}{/if}
-    {#each groups as group (group)}
-      <h3>{group}</h3>
-      {#each filtered.filter((action) => action.group === group) as action (action.id)}
+  {#if palette}
+    <div class="hints" id="palette-hints">
+      <span><kbd>↑↓</kbd> Select</span>
+      <span><kbd>Enter</kbd> Run</span>
+      <span><kbd>#12</kbd> Jump to cue</span>
+      <span><kbd>text:</kbd> Dialogue only</span>
+    </div>
+  {/if}
+  <div class="results" id="action-results" bind:this={results}>
+    {#each groups as { name, items } (name)}
+      <h3>{name}</h3>
+      {#each items as action (action.id)}
         {@const reason = unavailable(action.id, context)}
         {@const shortcut = mac
           ? (action.macShortcut ?? action.shortcut)
@@ -189,6 +222,10 @@
         {:else}
           <button
             data-result
+            id={actionId(action.id)}
+            aria-current={current === actionId(action.id) ? 'true' : undefined}
+            onfocus={highlight}
+            onpointermove={highlight}
             data-action={action.id}
             aria-pressed={context.checks?.[action.id]}
             disabled={pending || !!reason}
@@ -196,12 +233,41 @@
             ><span
               >{action.id === 'saveProject' && !context.projectAttached
                 ? 'Create Project…'
-                : action.label}{#if reason}<small>{reason}</small>{/if}</span
+                : action.label}
+              {#if palette && action.id === 'shiftCues'}
+                <small>Move cues by a fixed offset</small>
+              {:else if palette && action.id === 'resync'}
+                <small>Match scenes between two videos</small>
+              {/if}
+              {#if reason}<small>{reason}</small>{/if}</span
             ><Kbd {shortcut} /></button
           >
         {/if}
       {/each}
     {/each}
+    {#if matches.length}
+      <h3>
+        {#if search.startsWith('#')}Cue
+        {:else if matches.length === cueResultLimit}Cue text · First {cueResultLimit}
+          matches
+        {:else}Cue text · {matches.length}
+          {matches.length === 1 ? 'match' : 'matches'}
+        {/if}
+      </h3>
+      {#each matches as { cue, number } (cue.id)}
+        {@const id = cueId(cue.id)}
+        <button
+          data-result
+          {id}
+          aria-current={current === id ? 'true' : undefined}
+          onfocus={highlight}
+          onpointermove={highlight}
+          disabled={pending}
+          onclick={() => void run(() => oncue(cue.id))}
+          ><span>#{number} · {cue.text}</span></button
+        >
+      {/each}
+    {/if}
     {#if !filtered.length && !matches.length}<p>
         No matching actions or cues.
       </p>{/if}
@@ -219,6 +285,38 @@
     width: min(580px, calc(100vw - 40px));
     max-height: min(680px, calc(100vh - 48px));
     padding: 20px;
+  }
+  .palette {
+    margin: max(24px, calc(50vh - 315px)) auto auto;
+  }
+  .hints {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: space-between;
+    margin-top: 8px;
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+  }
+  .palette .results {
+    margin-top: 0;
+    scrollbar-gutter: stable;
+    overflow-anchor: none;
+  }
+  .palette .results button {
+    transition: none;
+  }
+  /* A stationary pointer can be over a different row after typing. */
+  .palette .results button:not([aria-current]) {
+    background: transparent;
+  }
+  .palette .results button[aria-current] {
+    background: var(--accent-soft);
+    box-shadow: inset 3px 0 var(--accent);
+  }
+  .palette .results button:disabled {
+    color: var(--text-muted);
+    opacity: 1;
   }
   .group-menu {
     margin: 44px auto 0 12px;
@@ -264,8 +362,9 @@
   .results button span {
     min-width: 0;
     overflow-wrap: anywhere;
+    white-space: normal;
   }
-  .results button:hover:not(:disabled),
+  dialog:not(.palette) .results button:hover:not(:disabled),
   .results button:focus-visible {
     background: var(--surface-hover);
   }

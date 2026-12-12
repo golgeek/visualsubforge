@@ -186,6 +186,23 @@ the same registry and checked-state projection. View's Theme and Density choices
 use the same confirmed preference save path as Settings. Unsupported operations,
 including WebVTT conversion, are not offered as working menu actions.
 
+## Command palette
+
+Open **Edit → Command Palette** with Cmd/Ctrl+K. Exact command names and
+aliases come first, followed by partial command matches and up to 50 cues in
+file order. Use ↑ and ↓ to choose a row, then press Enter or click the row.
+If the top result is unavailable, the palette explains why and waits for you
+to choose another result. Clear the search to browse commands by menu.
+
+| Type | Result |
+| --- | --- |
+| `issues` | **Issues** comes first even if the word also appears in dialogue |
+| `text: issues` | Only cues containing “issues” |
+| `#12` | Cue 12 in file order |
+| `delay` | **Shift / Align Cues…** moves cues by a fixed offset |
+| `sync` | **Resynchronize Subtitles…** matches scenes between two videos |
+| `translate` | **Translation Reference** opens the read-only reference panel |
+
 ## Version updates
 
 On first launch you can enable automatic checks, decline them, or choose
