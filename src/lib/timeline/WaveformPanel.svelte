@@ -9,7 +9,7 @@
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { MediaSession } from '../media/media-session.svelte';
   import type { Workspace } from '../workspace/workspace.svelte';
-  import type { ComponentProps } from 'svelte';
+  import type { ComponentProps, Snippet } from 'svelte';
   import Waveform from './Waveform.svelte';
   import SceneControls from './SceneControls.svelte';
   import CueTiming from '../timing/CueTiming.svelte';
@@ -31,6 +31,7 @@
     gestures,
     subtitles,
     media,
+    mediaPrompt,
     workspace,
     preferences,
     timingSettings,
@@ -56,6 +57,7 @@
     gestures: TimingGesture;
     subtitles: DocumentSession;
     media: MediaSession;
+    mediaPrompt: Snippet<[boolean]>;
     workspace: Workspace;
     preferences: Preferences;
     timingSettings: TimingSettings;
@@ -178,15 +180,19 @@
 <section class="wave panel" aria-label="Waveform">
   <div class="panelbar">
     <strong>Audio waveform</strong><span class="spacer"></span>
-    <!-- Keep zoom controls and the waveform still when playback resumes. -->
-    <button
-      class="jump"
-      class:inactive={!follow || !timeline.suspended}
-      aria-label="Jump to waveform playhead"
-      title="Jump to waveform playhead"
-      onclick={() => timeline.resumeFollowing()}
-      >Jump <span>to waveform playhead</span></button
-    >
+    {#if !status.loaded}
+      {@render mediaPrompt(false)}
+    {:else}
+      <!-- Keep zoom controls and the waveform still when playback resumes. -->
+      <button
+        class="jump"
+        class:inactive={!follow || !timeline.suspended}
+        aria-label="Jump to waveform playhead"
+        title="Jump to waveform playhead"
+        onclick={() => timeline.resumeFollowing()}
+        >Jump <span>to waveform playhead</span></button
+      >
+    {/if}
     <label class="follow"
       ><input
         type="checkbox"
@@ -441,14 +447,12 @@
         onfinish={(commit) => void gestures.finish(commit)}
       />
     {/if}
-    {#if !wave?.peaks.length}<div class="wave-message">
+    {#if status.loaded && !wave?.peaks.length}<div class="wave-message">
         {waveError ||
           wave?.error ||
           (wave?.running || waveGeneration !== null
             ? 'Analyzing audio…'
-            : status.loaded
-              ? 'No mapped audio track'
-              : 'Open media to display its audio waveform')}
+            : 'No mapped audio track')}
       </div>{/if}
   </div>
 </section>

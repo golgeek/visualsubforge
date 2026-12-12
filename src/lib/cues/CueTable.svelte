@@ -41,6 +41,7 @@
     list = $bindable(),
     actions,
     controls,
+    empty,
   }: {
     review: ReviewSession;
     ghosts?: TimingGhost[];
@@ -51,6 +52,7 @@
     layout: WorkspaceLayout;
     list: HTMLDivElement | undefined;
     controls?: Snippet;
+    empty: Snippet;
     actions: {
       listScrolled: (top: number) => void;
       columns: () => void;
@@ -461,12 +463,8 @@
       actions.listScrolled(event.currentTarget.scrollTop);
     }}
   >
-    {#if !doc.loaded}<p class="empty">
-        Create a cue to start new subtitles, or open SRT, ASS, SSA or WebVTT.
-      </p>
-    {:else if doc.cues.length === 0}<p class="empty">
-        No cues yet. Create a cue to start editing.
-      </p>
+    {#if doc.cues.length === 0}
+      {@render empty()}
     {:else if tableView.rows.length === 0}<p class="empty">
         {tableView.issuesOnly && !quality.issueIndexComplete
           ? 'Waiting for issue results…'

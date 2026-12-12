@@ -53,7 +53,7 @@
       }}>Dismiss</button
     >
   {/if}
-  {#if showExtraction && extraction?.notice}
+  {#if showExtraction && extraction?.notice?.count}
     <span role="status"
       >This video contains {extraction.notice.count} subtitle track{extraction
         .notice.count === 1

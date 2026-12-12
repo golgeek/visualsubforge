@@ -3,7 +3,12 @@
   import { ExtractionSession } from './lib/extraction/extraction-session.svelte';
   import ExtractionDialog from './lib/extraction/ExtractionDialog.svelte';
   import { WindowChrome } from './lib/workspace/window-chrome.svelte';
-  import type { ActionGroup } from './lib/workspace/action-registry';
+  import {
+    platformKey,
+    type ActionGroup,
+  } from './lib/workspace/action-registry';
+  import { timingHoldThresholdMs } from './lib/timing/hold-timing';
+  import FirstCue from './lib/cues/FirstCue.svelte';
   let commandGroup = $state<ActionGroup | null>(null);
   import { Appearance } from './lib/ui/appearance';
   import { timingFamily } from './lib/quality/quality-display';
@@ -911,6 +916,24 @@
       () => tooltips.hide(),
     ),
   );
+  const waveformVisible = $derived(
+    !layout.custom ||
+      layout.custom.rows.some((row) => row.panels.includes('waveform')),
+  );
+  const transportVisible = $derived(
+    !layout.custom ||
+      layout.custom.rows.some((row) => row.panels.includes('transport')),
+  );
+  const timingHint = $derived(
+    preferences.preferences.shortcuts.bindings.some(
+      (binding) =>
+        binding.action === 'play' &&
+        binding.mode === 'workspace' &&
+        platformKey(binding) === 'Space',
+    )
+      ? `With Timing on, hold Space for at least ${timingHoldThresholdMs} ms during playback. Release to create a cue.`
+      : 'Assign Space to Play in workspace shortcuts to time cues live.',
+  );
   const startVisible = $derived(!doc.loaded && !status.loaded);
   const recent = disposeWithComponent(new RecentWork());
   let recentSavedIdentity = '';
@@ -1218,6 +1241,25 @@
   onpaste={(event) => workspaceClipboardEvent(event, keys)}
   onkeydown={(event) => workspaceKeydown(event, keys)}
 />
+{#snippet mediaPrompt(video: boolean)}
+  {#if !status.available}
+    Video playback unavailable
+  {:else if projects.path}
+    {#if video}
+      If the project video moved, reopen the project to relink it.
+    {:else}
+      No media loaded
+    {/if}
+  {:else}
+    {#if video && nativeMenus}<span>Drop video here</span>{/if}
+    <button
+      class="open-media"
+      class:compact={!video}
+      disabled={!workspace.canAct || media.pending}
+      onclick={() => void workspace.run('openMedia')}>Open media…</button
+    >
+  {/if}
+{/snippet}
 <main
   aria-busy={!workspace.canAct}
   class:start-visible={startVisible}
@@ -1289,13 +1331,12 @@
     <div class="top" style:--wave-width={`${layout.wavePct}%`}>
       <div
         class="slot slot-waveform"
-        class:concealed={!!layout.custom &&
-          !layout.custom.rows.some((row) => row.panels.includes('waveform'))}
+        class:concealed={!waveformVisible}
         style={layout.panelStyle('waveform')}
-        inert={!!layout.custom &&
-          !layout.custom.rows.some((row) => row.panels.includes('waveform'))}
+        inert={!waveformVisible}
       >
         <WaveformPanel
+          {mediaPrompt}
           ghosts={[...reviewGhosts, ...originalGhosts]}
           issues={quality.displayedIssues}
           qualityTiming={quality.view?.profile.timing ??
@@ -1344,6 +1385,7 @@
           !layout.custom.rows.some((row) => row.panels.includes('video'))}
       >
         <VideoPreview
+          {mediaPrompt}
           {media}
           bind:video
           {timeline}
@@ -1370,13 +1412,12 @@
     />
     <div
       class="slot slot-transport"
-      class:concealed={!!layout.custom &&
-        !layout.custom.rows.some((row) => row.panels.includes('transport'))}
+      class:concealed={!transportVisible}
       style={layout.panelStyle('transport')}
-      inert={!!layout.custom &&
-        !layout.custom.rows.some((row) => row.panels.includes('transport'))}
+      inert={!transportVisible}
     >
       <TransportBar
+        {timingHint}
         context={actionContext}
         {workspace}
         {media}
@@ -1420,6 +1461,16 @@
               activateCue: (id) => navigation.activateCue(id, true),
             }}
           >
+            {#snippet empty()}
+              <FirstCue
+                {workspace}
+                editing={cueEditing}
+                mediaLoaded={status.loaded}
+                {waveformVisible}
+                timingHint={transportVisible ? timingHint : ''}
+                {extraction}
+              />
+            {/snippet}
             {#snippet controls()}
               <SubtitleToolbar
                 {workspace}
@@ -1645,7 +1696,9 @@
     {extraction}
     documentGeneration={subtitles.snapshot.generation}
     saveWarning={subtitles.snapshot.saveWarning ?? null}
-    showExtraction={!subtitles.snapshot.loaded}
+    showExtraction={!subtitles.snapshot.loaded &&
+      !!layout.custom &&
+      !layout.custom.rows.some((row) => row.panels.includes('cues'))}
   />
   {#if workspace.ready}
     <UpdateNotice
@@ -1749,6 +1802,13 @@
   />{/if}
 
 <style>
+  .open-media {
+    font-size: var(--font-size-sm);
+    color: var(--text);
+  }
+  .open-media.compact {
+    padding: 1px 8px;
+  }
   main {
     height: 100dvh;
     min-height: 610px;
