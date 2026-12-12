@@ -1,5 +1,5 @@
 export const sources = {
-  preview: 'Development preview · Sample data',
+  preview: 'Editor example · Sample data',
   packaged: 'VSF 0.1.0 · macOS',
   earlier: 'Earlier layout',
 };

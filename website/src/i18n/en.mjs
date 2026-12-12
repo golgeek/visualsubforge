@@ -41,10 +41,10 @@ export const site = {
   themes: { auto: 'System', light: 'Light', dark: 'Dark' },
   alertFixture: 'Preview data · Downloads are disabled.',
   sampleUnavailable:
-    'The sample pack is available from the release when it is attached.',
+    'The guide sample pack is currently unavailable. The test media ZIP contains different files.',
   checkedWith: 'Sample walkthrough checked with',
   previewNote:
-    'Development previews show newer controls that may be missing from your release.',
+    'Editor examples show newer controls that may differ from the original walkthrough.',
 };
 
 export const releaseLabels = {
