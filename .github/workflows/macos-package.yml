@@ -47,6 +47,10 @@ on:
 permissions:
   contents: read
   actions: read
+env:
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+  HOMEBREW_NO_INSTALL_UPGRADE: '1'
+  HOMEBREW_CURL_RETRIES: '4'
 concurrency:
   group: macos-preview-${{ github.ref }}-${{ inputs.architecture }}
   cancel-in-progress: false
@@ -98,11 +102,8 @@ jobs:
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
           rustup show
-          if [[ "$RUNNER_ARCH" == X64 ]]; then
-            # The Intel image shares /usr/local between framework Python and Homebrew.
-            # Let only the Homebrew Python formula replace its conflicting prefix links.
-            brew install --overwrite python
-          fi
+          # setup-python supplies the build interpreter. Installing Homebrew's
+          # latest Python can rebuild its entire dependency tree on Intel.
           brew install libass little-cms2 shaderc xxhash xz nasm pkg-config
           test "$(command -v python3)" -ef "$pythonLocation/bin/python3"
           if brew list --formula | grep -E '^ffmpeg(@.*)?$'; then
