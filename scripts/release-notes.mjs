@@ -138,6 +138,14 @@ async function complete(options, notes) {
     actual.body?.replaceAll('\r\n', '\n').trimEnd() !== body
   )
     throw new Error('Release tag or body differs from the generated draft.');
+  // GitHub assigns a private untagged-… path even for an existing tag.
+  // Validate that exact draft before projecting its future public links.
+  const draftPrefix = `${repository}/releases/tag/`;
+  const temporary =
+    actual.draft === true && actual.html_url?.startsWith(draftPrefix)
+      ? actual.html_url.slice(draftPrefix.length)
+      : '';
+  const downloadTag = /^untagged-[a-f0-9]+$/.test(temporary) ? temporary : tag;
   if (
     actual.assets.length !== files.length ||
     files.some((expected) => {
@@ -146,7 +154,7 @@ async function complete(options, notes) {
         !found ||
         found.size !== expected.size ||
         found.digest !== expected.digest ||
-        found.browser_download_url !== expected.browser_download_url
+        found.browser_download_url !== releaseUrl(downloadTag, expected.name)
       );
     })
   )
@@ -154,6 +162,10 @@ async function complete(options, notes) {
   const website = materialize(
     {
       ...actual,
+      assets: actual.assets.map((asset) => ({
+        ...asset,
+        browser_download_url: releaseUrl(tag, asset.name),
+      })),
       published_at: actual.draft ? '1970-01-01T00:00:00Z' : actual.published_at,
     },
     checksums,
