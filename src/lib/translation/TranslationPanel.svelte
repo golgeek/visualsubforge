@@ -409,7 +409,9 @@
     flex-direction: column;
     width: 100%;
     text-align: left;
-    gap: 3px;
+    /* Keep two short matches visible above the expanded cue diagnostics. */
+    padding-block: calc(var(--control-pad-y) - 2px);
+    gap: 2px;
     border-radius: 0;
     background: var(--surface-panel);
     border-color: transparent;

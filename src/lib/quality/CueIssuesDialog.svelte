@@ -1,5 +1,6 @@
 <script lang="ts">
   import { countLabel } from '../ui/count-label';
+  import { measurement } from './cue-issue-detail';
   import { onMount } from 'svelte';
   import type { QualitySession } from './quality-session.svelte';
   import { qualityRules, qualityText, sceneCoverage } from './quality-display';
@@ -50,8 +51,8 @@
           >
           {#each issue.findings as finding, findingIndex (findingIndex)}
             <p>
-              {qualityText(finding.explanation)}
-              {qualityText(finding.expected)}
+              {measurement(finding)} · {qualityText(finding.expected)}
+              <br />{qualityText(finding.explanation)}
             </p>
           {/each}
         </li>

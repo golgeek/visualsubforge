@@ -25,6 +25,7 @@ test('Issues inspects cut evidence, applies a prepared cue fix after a status re
   ).toBeEnabled();
   const fix = panel.getByRole('button', { name: 'Fix cue · 1 issue group' });
   await expect(fix).toBeEnabled();
+  await expect(scene.locator('..')).toContainText('Start 255 ms later');
   // Recovering a lost Copy reply reads status at the same document revision.
   await page
     .locator('#test')

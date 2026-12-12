@@ -34,7 +34,9 @@ See [waveform drawing](../ARCHITECTURE.md#timeline-visual-projections) and
 The empty cue list previews [first cue timing](cue-editor.md#create-the-first-cue) and offers the [track chooser](subtitle-extraction.md#desktop-workflow) for embedded subtitles.
 [Cue editing](cue-editor.md) commits on pause, ordinary blur or Escape with Rust-owned
 text history grouping. **Discard draft** restores the last confirmed cue.
-Fixed-height issues, source-line counts, meters and combined safe fixes remain bounded projections.
+The fixed-height issue strip explains the selected finding. The editor and
+Issues show the prepared cue’s text corrections, timing changes and remaining
+issue count before applying the plan in one Undo step.
 The interaction defaults still require owner trial. Nominal frame nudges do not
 establish variable-rate frame-boundary accuracy.
 

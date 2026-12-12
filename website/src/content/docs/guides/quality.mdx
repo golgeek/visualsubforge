@@ -33,6 +33,10 @@ A profile sets the limits against which the app measures each cue. Use the proje
 
 Choose <Action id="scanScenes" mode="menu" /> and wait for the scan. Open <Action id="problems" mode="menu" />. Select the reading-speed finding for cue 4. The issue shows the measured value and the profile's limit. The sample deliberately shortens this French line so that the viewer has less time to finish reading it.
 
+In the cue editor, select **Too fast**. CPS means characters per second. Reading speed (RS) sets aside 500 ms before counting reading time. If both are high, they share one button. Select another issue to see its own measurement and suggested action.
+
+The summary beside **Fix** covers the whole cue. For example, **Reflow + End 120 ms later** means VSF will change the line breaks and extend the cue together. One Undo restores both. Neighbouring cues stay in place. Leave **Fix** untouched for now so you can review the timing proposal in the next step.
+
 ## Review and apply a repair
 
 Choose **Review timing fixes…** from Issues. The review shows the proposed changes, the before and after finding counts, and work that still needs manual attention. Find cue 4, expand its row and check how the new end time affects its reading speed. Follow the cue into the waveform to see the proposed endpoint against the neighbouring cues.

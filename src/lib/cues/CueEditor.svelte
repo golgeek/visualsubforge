@@ -554,11 +554,15 @@
 
   /* Wide editors can show both readouts without taking a cue row from the list. */
   @container (min-width: 68rem) {
-    .quality-readout:has(.metric-slot) {
+    .quality-readout {
+      --quality-columns: minmax(0, 1fr) minmax(34rem, 1fr);
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(34rem, 1fr);
-      align-items: center;
+      grid-template-columns: var(--quality-columns);
       column-gap: 12px;
+    }
+    .metric-slot {
+      grid-area: 1 / 2;
+      align-self: start;
     }
   }
 

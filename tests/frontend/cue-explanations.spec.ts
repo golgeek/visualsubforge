@@ -53,7 +53,7 @@ for (const delay of [0, 120]) {
     );
     await page.locator('[data-cue-id="35"]').click();
     const strip = page.locator('.issue-strip');
-    const fix = strip.getByRole('button', { name: 'Fix 1', exact: true });
+    const fix = strip.getByRole('button', { name: 'Fix 1 issue', exact: true });
     await expect(fix).toBeEnabled();
     const editor = page.getByRole('textbox', { name: 'Subtitle text' });
     await editor.focus();
@@ -118,7 +118,7 @@ for (const delay of [0, 120]) {
     // Avoid a focus change here: the draft and the read must still guard Fix.
     await strip.evaluate((el) =>
       [...el.querySelectorAll('button')]
-        .find((b) => b.textContent?.trim() === 'Fix 1')
+        .find((b) => b.textContent?.trim() === 'Fix 1 issue')
         ?.click(),
     );
     await expect(page.locator('#test')).toHaveAttribute(
@@ -142,8 +142,27 @@ test('a provisional cue fix and pending scene counts share the Quick capture', a
   await page.locator('[data-cue-id="35"]').click();
   const strip = page.locator('.issue-strip');
   await expect(
-    strip.getByRole('button', { name: 'Fix 1 (provisional timing)' }),
+    strip.getByRole('button', { name: 'Fix 1 issue' }),
   ).toBeEnabled();
+  await expect(strip.locator('.plan')).toContainText(
+    'Provisional timing · Reflow + End 100 ms later',
+  );
+  for (const width of [400, 1120]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect
+      .poll(() =>
+        strip
+          .locator('.chips, .plan span')
+          .evaluateAll((nodes) =>
+            nodes.every(
+              (el) =>
+                el.scrollWidth <= el.clientWidth &&
+                el.scrollHeight <= el.clientHeight,
+            ),
+          ),
+      )
+      .toBe(true);
+  }
   await expect(strip.getByText('Scene check pending')).toHaveAttribute(
     'title',
     /Quick results/,
@@ -158,4 +177,152 @@ test('a provisional cue fix and pending scene counts share the Quick capture', a
   await expect(
     page.getByRole('region', { name: 'Subtitle issues' }),
   ).toContainText('3 cues pending a full scene check');
+});
+
+test('the selected rule changes guidance and review, while Fix keeps its cue-wide scope', async ({
+  page,
+}) => {
+  await page.goto(
+    '/tests/frontend/cue-editor/?explanations&coupled&readDelay=0',
+  );
+  const strip = page.locator('.issue-strip');
+  const detail = strip.locator('.detail');
+  const plan = strip.locator('.plan');
+  const duringLoad = await plan.evaluateHandle((el) => {
+    const seen: string[] = [];
+    const observer = new MutationObserver(() =>
+      seen.push(el.textContent ?? ''),
+    );
+    observer.observe(el, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    return () => {
+      observer.disconnect();
+      return seen.join(' ');
+    };
+  });
+  await page.locator('[data-cue-id="35"]').click();
+  const editor = page.getByLabel('Subtitle text', { exact: true });
+  await expect(detail).toContainText('22.96 characters/s (at most 20)');
+  await expect(detail).toContainText('Reading speed 28.18 (below 27)');
+  await expect(detail).toContainText('Shorten text or add time.');
+  await expect(
+    strip.getByRole('button', { name: 'Review timing…' }),
+  ).toBeEnabled();
+  const baseline = await editor.boundingBox();
+  await strip.getByRole('button', { name: 'Line too long' }).click();
+  await expect(detail).toContainText(
+    'At most 40 characters per line · Reflow or shorten the text.',
+  );
+  await expect(detail).not.toContainText('characters/s');
+  await expect(
+    strip.getByRole('button', { name: 'Review reflow…' }),
+  ).toBeEnabled();
+  await expect(plan).toContainText(
+    'Reflow + End 500 ms later · 1 left to review',
+  );
+  const fix = plan.getByRole('button', { name: 'Fix 2 issues' });
+  await expect(fix).toBeEnabled();
+  expect(await duringLoad.evaluate((stop) => stop())).not.toContain(
+    'Checking fixes…',
+  );
+  await duringLoad.dispose();
+  await strip.getByRole('button', { name: 'Spelling' }).click();
+  await expect(detail).toContainText(
+    '“Rivenwolde” · Review spelling · Choose a suggestion',
+  );
+  await expect(
+    strip.getByRole('button', { name: 'Show in Issues…' }),
+  ).toBeEnabled();
+  await expect(plan).toContainText('Reflow + End 500 ms later');
+  expect(await editor.boundingBox()).toEqual(baseline);
+
+  const host = page.locator('#test');
+  const original = await editor.inputValue();
+  const end = page.getByLabel('Cue end', { exact: true });
+  await host.evaluate((el) => {
+    el.dataset.holdRecheck = 'true';
+  });
+  await fix.click();
+  await expect(host).toHaveAttribute('data-rechecking', 'true');
+  await expect(fix).toHaveCount(0);
+  await expect(strip).not.toContainText('500 ms later');
+  await expect(editor).toHaveValue(original.replace('early we', 'early\nwe'));
+  await expect(end).toHaveValue('00:00:12,200');
+  await host.dispatchEvent('release-recheck');
+  await expect(strip.locator('[aria-pressed]')).toHaveCount(1);
+  await expect(strip.locator('[aria-pressed=true]')).toHaveText('Spelling');
+  await expect(plan).toHaveText('Review manually');
+  expect(await editor.boundingBox()).toEqual(baseline);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(editor).toHaveValue(original);
+  await expect(end).toHaveValue('00:00:11,700');
+  await expect(strip.locator('[aria-pressed]')).toHaveCount(3);
+  await expect(strip.locator('[aria-pressed=true]')).toHaveText('Spelling');
+  await expect(fix).toBeEnabled();
+});
+
+test('the third chip follows its finding, falls back on removal and resets across cues', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?explanations&coupled');
+  await page.locator('[data-cue-id="35"]').click();
+  const strip = page.locator('.issue-strip');
+  const active = strip.locator('[aria-pressed=true]');
+  const editor = page.getByLabel('Subtitle text', { exact: true });
+  await strip.getByRole('button', { name: 'Spelling' }).click();
+  await editor.fill(
+    'If the train leaves early\nwe will miss the stop at Rivenwolde.',
+  );
+  await editor.press('Escape');
+  await expect(strip.locator('[aria-pressed]')).toHaveCount(2);
+  await expect(active).toHaveText('Spelling');
+  await expect(
+    strip.getByRole('button', { name: 'Show in Issues…' }),
+  ).toBeEnabled();
+  await editor.fill(
+    'If the train leaves early\nwe will miss the stop at Rivendell.',
+  );
+  await editor.press('Escape');
+  await expect(strip.locator('[aria-pressed]')).toHaveCount(1);
+  await expect(active).toHaveText('Too fast');
+  await expect(
+    strip.getByRole('button', { name: 'Review timing…' }),
+  ).toBeEnabled();
+  await page.locator('[data-cue-id="2"]').click();
+  await strip.getByRole('button', { name: 'Line too long' }).click();
+  await expect(active).toHaveText('Line too long');
+  await page.locator('[data-cue-id="35"]').click();
+  await expect(active).toHaveText('Too fast');
+  await strip.getByRole('button', { name: 'Fix 1 issue' }).click();
+  await expect(strip).toContainText('No issues');
+  await expect(active).toHaveCount(0);
+  await expect(strip.locator('.actions button')).toHaveCount(0);
+});
+
+test('an expired preview cannot advertise a change, and Retry reads a new plan', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?explanations&coupled');
+  const host = page.locator('#test');
+  await host.evaluate((el) => {
+    el.dataset.planEpoch = '99';
+  });
+  await page.locator('[data-cue-id="35"]').click();
+  const plan = page.locator('.issue-strip .plan');
+  await expect(plan).toContainText('Cue fixes expired');
+  await expect(plan).not.toContainText('500 ms later');
+  await expect(plan.getByRole('button', { name: 'Fix 2 issues' })).toHaveCount(
+    0,
+  );
+  await host.evaluate((el) => {
+    delete el.dataset.planEpoch;
+  });
+  await plan.getByRole('button', { name: 'Retry fixes' }).click();
+  await expect(plan).toContainText('Reflow + End 500 ms later');
+  await expect(
+    plan.getByRole('button', { name: 'Fix 2 issues' }),
+  ).toBeEnabled();
 });

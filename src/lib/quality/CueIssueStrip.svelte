@@ -2,9 +2,16 @@
   import type { QualityRule } from '../client';
   import type { CueFixes } from './cue-fixes.svelte';
   import { settled } from '../ui/settled.svelte';
+  import { countLabel } from '../ui/count-label';
   import Chip from '../ui/Chip.svelte';
   import type { QualitySession } from './quality-session.svelte';
-  import { qualityRules, qualityText, sceneCoverage } from './quality-display';
+  import { qualityRules, sceneCoverage } from './quality-display';
+  import {
+    fixSummary,
+    issueDetail,
+    issueKey,
+    reviewLabel,
+  } from './cue-issue-detail';
   let {
     quality,
     fixes,
@@ -42,26 +49,41 @@
       !!projection &&
       (!quality.retainingIndex || quality.checkingCue(cueId)),
   );
-  let selected = $state(0);
-  let identity = '';
-  $effect(() => {
-    const next = JSON.stringify([quality.displayedList?.key.generation, cueId]);
-    if (next !== identity) {
-      identity = next;
-      selected = 0;
-    }
+  let selected = $state('');
+  const issues = $derived.by(() => {
+    if (projection?.offset !== 0) return [];
+    const occurrences: Record<string, number> = {};
+    return projection.issues.slice(0, 3).map((issue) => {
+      const key = issueKey(issue);
+      const occurrence = occurrences[key] ?? 0;
+      occurrences[key] = occurrence + 1;
+      return {
+        ...issue,
+        key: JSON.stringify([
+          quality.displayedList?.key.generation,
+          cueId,
+          key,
+          occurrence,
+        ]),
+      };
+    });
   });
-  const issues = $derived(
-    projection?.offset === 0 ? projection.issues.slice(0, 3) : [],
+  const current = $derived(
+    issues.find((issue) => issue.key === selected) ?? issues[0],
   );
-  const current = $derived(issues[selected]);
-  const explanations = $derived(
-    projection?.issues
-      .flatMap((issue) =>
-        issue.findings.map((finding) => qualityText(finding.explanation)),
-      )
-      .join(' · ') ?? '',
+  // Adopt the fallback too, so a resolved issue cannot steal selection later.
+  // Paged explanations temporarily replace the strip's first page.
+  $effect(() => {
+    if (!projection?.offset) selected = current?.key ?? '';
+  });
+  const detail = $derived(current ? issueDetail(current) : '');
+  const plan = $derived(fixes.plan);
+  const summary = $derived(plan?.fixed ? fixSummary(plan) : '');
+  const fixLabel = $derived(
+    plan ? `Fix ${countLabel(plan.fixed, 'issue')}` : '',
   );
+  const canApply = $derived(fresh && fixes.canApply);
+  const checking = settled(() => fixes.preparing);
   function explain(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
     event.currentTarget.focus({ preventScroll: true });
     onexplanations();
@@ -83,16 +105,18 @@
   aria-busy={updating.showUpdating}
 >
   <div class="chips">
-    {#each issues as issue, index (index)}
+    {#each issues as issue (issue.key)}
       <span
+        class="issue"
+        title={label(issue.rule)}
         class:error={issue.findings.some(
           (finding) => finding.severity === 'violation',
         )}
       >
         <Chip
-          active={selected === index}
+          active={issue === current}
           {disabled}
-          onclick={() => (selected = index)}>{label(issue.rule)}</Chip
+          onclick={() => (selected = issue.key)}>{label(issue.rule)}</Chip
         >
       </span>
     {/each}
@@ -125,39 +149,42 @@
         )}>Scene check pending</span
       >{/if}
     <span class="spacer"></span>
-    {#if fixes.count}<button
-        disabled={disabled || updating.showUpdating || fixes.accepting}
-        onclick={() => fresh && onfix()}
-        title="Apply safe fixes as one Undo step; never split a cue"
-        >Fix {fixes.count}{fixes.view?.provisional
-          ? ' (provisional timing)'
-          : ''}</button
-      >
-    {:else if fixes.error}<span class="fix-reason" title={fixes.error}
-        >{fixes.error}</span
-      >{#if !fixes.waitingForReview}<button
-          disabled={disabled || updating.showUpdating}
-          onclick={() => fresh && fixes.retry()}
-          title={fixes.error}>Retry fixes</button
-        >{/if}
-    {:else if fixes.preparing}<span>Checking fixes…</span>
-    {:else if projection?.count}<span
-        title="Some issues need manual editing, a spelling choice, or current scene data"
-        >Review manually</span
-      >{/if}
-  </div>
-  <div class="detail" title={explanations}>
-    <span>{explanations || '\u00a0'}</span>
     {#if projection?.count}<button {disabled} onclick={explain}
         >All explanations…</button
       >{/if}
+  </div>
+  <div class="detail">
+    <span title={detail}>{detail}</span>
+  </div>
+  <div class="actions">
     {#if current}<button
         disabled={disabled || updating.showUpdating}
         onclick={() => fresh && current && onreview(current.rule)}
-        >{current.rule === 'scene_start' || current.rule === 'scene_end'
-          ? 'Snap to shot change…'
-          : 'Review fix…'}</button
+        >{reviewLabel(current.rule)}</button
       >{/if}
+    <div class="plan">
+      {#if summary && plan}
+        <span id="cue-fix-summary" title={summary}>{summary}</span>
+        <button
+          disabled={disabled || updating.showUpdating || fixes.accepting}
+          aria-disabled={!canApply || disabled}
+          aria-describedby="cue-fix-summary"
+          onclick={() => canApply && onfix()}
+          title={canApply
+            ? `${summary}. Only this cue changes, in one Undo step.`
+            : 'Waiting for the current cue to be checked'}>{fixLabel}</button
+        >
+      {:else if fixes.error}<span class="fix-reason" title={fixes.error}
+          >{fixes.error}</span
+        >{#if !fixes.waitingForReview}<button
+            disabled={disabled || updating.showUpdating}
+            onclick={() => fresh && fixes.retry()}
+            title={fixes.error}>Retry fixes</button
+          >{/if}
+      {:else if checking.showUpdating}<span>Checking fixes…</span>
+      {:else if plan && projection?.count}<span>Review manually</span>
+      {/if}
+    </div>
   </div>
 </div>
 
@@ -165,56 +192,120 @@
   .issue-strip[aria-busy='true'] {
     opacity: 0.65;
   }
-  .fix-reason {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .spacer {
     flex: 1;
   }
   .issue-strip {
-    height: 44px;
-    min-height: 44px;
+    height: 64px;
+    min-height: 64px;
     font-size: 11px;
     overflow: hidden;
   }
-  .chips {
+  .chips,
+  .actions,
+  .plan,
+  .detail {
     display: flex;
     align-items: center;
     gap: 5px;
-    height: 24px;
+    height: 20px;
     white-space: nowrap;
+  }
+  .chips {
+    height: 24px;
   }
   .detail {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    height: 20px;
-    line-height: 20px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--text-muted);
   }
-  .detail span {
+  .issue {
+    min-width: 0;
+  }
+  .issue :global(button) {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+  }
+  .plan {
+    flex: 1;
+    min-width: 0;
+    text-align: right;
+  }
+  .actions {
+    gap: 12px;
+  }
+  .detail span,
+  .plan span {
     flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .detail button {
-    height: 18px;
-    min-height: 0;
-    padding: 0 6px;
-    font-size: 10px;
-    flex-shrink: 0;
   }
   .error :global(button) {
     border-color: var(--err);
   }
   button {
-    padding: 1px 8px;
+    height: 18px;
+    min-height: 0;
+    padding: 0 6px;
+    font-size: 10px;
+    flex-shrink: 0;
     border-radius: 12px;
+  }
+  /* The editor places its optional meters in the empty upper right cell. */
+  @container (min-width: 68rem) {
+    .issue-strip {
+      grid-area: 1 / 1 / 2 / -1;
+      display: grid;
+      grid-template-columns: var(--quality-columns);
+      column-gap: 12px;
+      height: 48px;
+      min-height: 48px;
+    }
+    .chips {
+      height: 28px;
+    }
+    .detail {
+      grid-row: 2;
+    }
+    .actions {
+      grid-area: 2 / 2;
+    }
+  }
+  /* Reserve two lines even while a narrow editor waits for its plan. */
+  @container (max-width: 33rem) {
+    .issue-strip {
+      height: 68px;
+      min-height: 68px;
+    }
+    .detail,
+    .actions,
+    .plan {
+      height: 22px;
+    }
+    .detail span,
+    .plan span {
+      white-space: normal;
+      font-size: 10px;
+      line-height: 11px;
+      max-height: 22px;
+      text-wrap: balance;
+    }
+    .chips {
+      font-size: 10px;
+      gap: 3px;
+    }
+    .issue :global(button),
+    button {
+      padding-inline: 4px;
+    }
+    .actions {
+      gap: 5px;
+    }
+  }
+  button[aria-disabled='true']:not(:disabled) {
+    opacity: 1;
+    cursor: default;
+    color: var(--text-muted);
   }
 </style>

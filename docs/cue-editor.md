@@ -72,7 +72,11 @@ SRT/WebVTT, 10 ms for ASS/SSA). Nudges are disabled when cadence is unavailable.
 This is not a variable-frame-rate boundary guarantee; review timing against video.
 
 The selected cue's issue strip stays the same height for one or many issues.
-Errors come first and CPS/reading-speed findings share a chip.
+Errors come first. Select a chip to see its measurement, limit, next step
+and review action. CPS (characters per second) and reading speed (RS, which
+allows 500 ms before reading starts) share a chip when both are high or both
+are low. After a check the same finding stays selected if it is still visible.
+Otherwise the first remaining chip becomes active.
 Start near shot change and End near shot change identify the affected endpoint.
 Both +N and All explanations… open the selected cue’s accepted findings. Close returns
 focus to the button that opened the dialog. Show all issues in file opens the Issues dock. Meters and per-source-line character
@@ -85,17 +89,22 @@ explanation controls remain available while typing. With the issues filter
 on, a selected cue whose last issue resolves stays in place with a check mark
 until you select another cue.
 
-“Fix N” applies an immutable Rust plan as one Undo step. It combines available
-reflow, deterministic language replacements and timing repairs for this cue,
-without splitting or changing neighboring cues. Fix N runs the same timing engine as the dock with all three families ticked,
+The **Fix** count covers issue groups across the selected cue. Read the
+summary beside the button for line reflow, language corrections, exact start
+and end changes and any issues left to review. Choosing another chip changes
+the review action and leaves that plan intact. **Fix 2 issues**, for example,
+applies the whole plan in one Undo step. It keeps neighboring cues intact
+and never splits the cue.
+
+The planner uses the same timing engine as the dock with all three families ticked,
 Current cue scope and the saved priority, start tolerance and shot-edge policy.
 A text correction that changes counted length can be validated together with
-its timing adjustment. Fix N skips a correction if it makes an already flagged
+its timing adjustment. The planner skips a correction if it makes an already flagged
 line longer or turns a line-length advisory into a violation. Other safe
 corrections on the same cue can still apply. The planner checks neighbours when
 validating the result.
 A spacing trade-off follows the selected priority. With no video, shot checks
-are unavailable. With partial scene evidence, Fix N can still correct the selected cue and labels a proposed timing change as provisional.
+are unavailable. With partial scene evidence, the summary labels any timing change as provisional.
 Ambiguous markup and spelling choices remain manual. Preparation considers up
 to 200 deterministic language replacements. [Timing policy](timing-repair-all.md)
 

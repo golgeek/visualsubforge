@@ -8,7 +8,18 @@ use crate::text::{self, Operation};
 use std::collections::HashMap;
 use subtitle_core::{Cue, CueId, Document, Edit};
 
+/// Only operations retained in the validated candidate. A single timing
+/// change can resolve several findings, so counts cannot describe the edit.
+#[derive(Default, Debug, PartialEq, Eq)]
+pub struct Changes {
+    pub reflowed: bool,
+    pub language_corrections: u32,
+    pub start_delta_ms: i64,
+    pub end_delta_ms: i64,
+}
+
 pub struct Proposal {
+    pub changes: Changes,
     before: Document,
     after: Document,
     pub cue_id: CueId,
@@ -22,6 +33,7 @@ impl Proposal {
     pub fn same_outcome(&self, other: &Self) -> bool {
         self.cue_id == other.cue_id
             && self.after == other.after
+            && self.changes == other.changes
             && self.original_issues == other.original_issues
             && self.remaining_issues == other.remaining_issues
     }
@@ -200,9 +212,12 @@ pub fn propose(
     options: timing_fix::Options,
     mut checkpoint: impl FnMut() -> Result<()>,
 ) -> Result<Proposal> {
-    if !document.cues().iter().any(|cue| cue.id() == id) {
-        return Err(Error::Invalid("Selected cue no longer exists".into()));
-    }
+    let index = document
+        .cues()
+        .iter()
+        .position(|cue| cue.id() == id)
+        .ok_or_else(|| Error::Invalid("Selected cue no longer exists".into()))?;
+    let mut changes = Changes::default();
     let mut report = evaluate_with_scenes(&document, context, scenes, |_, _| checkpoint())?;
     let original = issue_counts(&report, id);
     let mut candidate = document.clone();
@@ -270,6 +285,11 @@ pub fn propose(
             && issue_counts(&next_report, id).values().sum::<u32>()
                 < issue_counts(&report, id).values().sum()
         {
+            if matches!(operation, Operation::Reflow) {
+                changes.reflowed = true;
+            } else {
+                changes.language_corrections += 1;
+            }
             candidate = next;
             report = next_report;
         }
@@ -285,13 +305,14 @@ pub fn propose(
         .iter()
         .map(|(rule, count)| count.saturating_sub(*left.get(rule).unwrap_or(&0)))
         .sum();
+    let before = &document.cues()[index];
+    let after = &candidate.cues()[index];
+    changes.start_delta_ms = after.start().get() as i64 - before.start().get() as i64;
+    changes.end_delta_ms = after.end().get() as i64 - before.end().get() as i64;
     let provisional = report.scene_coverage.provisional()
-        && document
-            .cues()
-            .iter()
-            .zip(candidate.cues())
-            .any(|(old, new)| old.start() != new.start() || old.end() != new.end());
+        && (changes.start_delta_ms != 0 || changes.end_delta_ms != 0);
     Ok(Proposal {
+        changes,
         provisional,
         before: document,
         after: candidate,
