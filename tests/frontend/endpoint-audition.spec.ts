@@ -184,3 +184,156 @@ for (const looping of [false, true]) {
     },
   );
 }
+
+test('narrow transport keeps the resume clock, edit cursor and restart target separate', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.goto('/tests/frontend/cue-editor/?groupMenu&assAudition&tracks');
+  const host = page.locator('#test');
+  const strip = page.locator('.transport');
+  const button = (name: string) =>
+    strip.getByRole('button', { name, exact: true });
+  await expect(button('Play')).toBeEnabled();
+  await page.evaluate(() => document.fonts.ready);
+  const positions = () =>
+    strip.evaluate((bar) => {
+      const bounds = bar.getBoundingClientRect();
+      return [...bar.querySelectorAll('button, output, input, select')].map(
+        (el) => {
+          const box = el.getBoundingClientRect();
+          if (
+            box.left < bounds.left ||
+            box.right > bounds.right ||
+            box.bottom > bounds.bottom
+          )
+            throw new Error('Transport control outside strip');
+          if (el.matches('.controls button') && el.scrollWidth > el.clientWidth)
+            throw new Error('Clipped label: ' + el.textContent);
+          return [box.left, box.top - bounds.top, box.width, box.height];
+        },
+      );
+    });
+  await expect(strip.getByLabel('Audio track')).toHaveValue('1');
+  const initial = await positions();
+  await expect(button('First 500 ms')).toBeDisabled();
+  await expect(button('Last 500 ms')).toHaveAccessibleDescription(
+    'Select a time range',
+  );
+  await button('First 500 ms').focus();
+  await expect(page.getByRole('tooltip')).toContainText('Select a time range');
+  await page.locator('[data-cue-id="1"]').dblclick();
+  await button('Play cue').click();
+  const editor = page.getByLabel('Subtitle text', { exact: true });
+  await expect(editor).toBeFocused();
+  await host.evaluate((el) => (el.dataset.hold = 'pause'));
+  await editor.press('Alt+Space');
+  await expect(host).toHaveAttribute('data-waiting-for', 'pause');
+  expect(await positions()).toEqual(initial);
+  await host.evaluate((el) => delete el.dataset.hold);
+  await host.dispatchEvent('release-pause');
+  await expect(button('Resume')).toBeEnabled();
+  await expect(editor).toBeFocused();
+  const canvas = page.getByLabel(/^Audio waveform:/);
+  await canvas.click({ position: { x: 20, y: 10 }, modifiers: ['Alt'] });
+  await expect(button('Play from cursor')).toBeEnabled();
+  await expect(strip.locator('output')).toHaveText('00:00:01,000');
+  const cursor = strip.locator('.clocks b');
+  await expect(cursor).not.toHaveText('00:00:01,000');
+  const point = await cursor.innerText();
+  await button('Resume').focus();
+  await page.keyboard.press('Enter');
+  await expect(button('Pause')).toBeFocused();
+  await expect(strip.locator('output')).toHaveText('00:00:01,000');
+  await button('Play from cursor').click();
+  await expect(strip.locator('output')).toHaveText(point);
+  await button('Loop to end').click();
+  await expect(button('Clear loop')).toHaveAttribute('aria-pressed', 'true');
+  await expect(host).toHaveAttribute(
+    'data-audition',
+    /"end":null,"looping":true/,
+  );
+  expect(await positions()).toEqual(initial);
+  await button('Clear loop').click();
+  await expect(button('Loop to end')).toHaveAttribute('aria-pressed', 'false');
+  await button('Stop').click();
+  await expect(button('Play')).toBeEnabled();
+  expect(await positions()).toEqual(initial);
+});
+
+test('free range auditions reuse endpoint and playhead replay commands', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?groupMenu&assAudition');
+  const host = page.locator('#test');
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  await expect(button('Play')).toBeEnabled();
+  const canvas = page.getByLabel(/^Audio waveform:/);
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.06, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.48, box.y + 10);
+  await page.mouse.up();
+  await expect(page.locator('footer')).toContainText('Free');
+  await button('Play range').click();
+  await expect(host).toHaveAttribute('data-audition', /"audition":"whole"/);
+  const range = JSON.parse((await host.getAttribute('data-audition'))!);
+  for (const [label, audition] of [
+    ['First 500 ms', 'start'],
+    ['Last 500 ms', 'end'],
+  ] as const) {
+    await button(label).click();
+    await expect(host).toHaveAttribute(
+      'data-audition',
+      JSON.stringify({ ...range, audition }),
+    );
+  }
+  await expect(page.locator('.transport output')).toHaveText('00:00:03,800');
+  await button('Replay 2 s').click();
+  await expect(host).toHaveAttribute(
+    'data-audition',
+    JSON.stringify({
+      kind: 'startRun',
+      start: 3.8 - 2,
+      end: null,
+      looping: false,
+      audition: 'whole',
+    }),
+  );
+});
+
+test('replay explains a pending seek and becomes available when the playhead settles', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/cue-editor/?groupMenu&assAudition&seeking');
+  const replay = page.getByRole('button', { name: 'Replay 2 s' });
+  await expect(replay).toBeDisabled();
+  await expect(replay).toHaveAccessibleDescription(
+    'Wait for the playhead to settle',
+  );
+  await page.locator('#test').evaluate((el) => (el.dataset.settled = '4'));
+  await expect(replay).toBeEnabled();
+});
+
+test('resuming follow preserves the waveform and zoom controls at laptop width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 800 });
+  await page.goto('/tests/frontend/cue-editor/?groupMenu&assAudition');
+  const wave = page.getByRole('region', { name: 'Waveform' });
+  const jump = wave.getByRole('button', { name: 'Jump to waveform playhead' });
+  const canvas = wave.getByLabel(/^Audio waveform:/);
+  const zoom = wave.getByRole('button', { name: 'Zoom in waveform' });
+  const geometry = async () => [
+    await canvas.boundingBox(),
+    await zoom.boundingBox(),
+  ];
+  await page.locator('[data-cue-id="1"]').dblclick();
+  await expect(jump).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const before = await geometry();
+  await jump.click();
+  await expect(jump).toBeHidden();
+  expect(await geometry()).toEqual(before);
+});

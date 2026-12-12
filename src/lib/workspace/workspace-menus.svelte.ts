@@ -1,5 +1,4 @@
-import { actions, unavailable } from './action-registry';
-import type { WorkspaceCommands } from './workspace-commands';
+import { actions, unavailable, type ActionContext } from './action-registry';
 import { workspaceActions, updateMenu } from '../client';
 import type { Workspace } from './workspace.svelte';
 export class WorkspaceMenus {
@@ -8,11 +7,11 @@ export class WorkspaceMenus {
   private unlisten = () => {};
   constructor(
     private workspace: Workspace,
-    private commands: WorkspaceCommands,
+    getContext: () => ActionContext,
   ) {
     $effect(() => {
       if (!this.alive) return;
-      const context = this.commands.context;
+      const context = getContext();
       const state = {
         splitInHalfReason: unavailable('splitInHalf', context),
         enabled: actions

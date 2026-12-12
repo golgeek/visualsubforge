@@ -1143,7 +1143,10 @@
       : null,
   );
 
-  const menus = disposeWithComponent(new WorkspaceMenus(workspace, commands));
+  const actionContext = $derived(commands.context);
+  const menus = disposeWithComponent(
+    new WorkspaceMenus(workspace, () => actionContext),
+  );
 
   const startup = disposeWithComponent(
     new WorkspaceStartup(workspace, subtitles, preferences),
@@ -1371,6 +1374,7 @@
         !layout.custom.rows.some((row) => row.panels.includes('transport'))}
     >
       <TransportBar
+        context={actionContext}
         {workspace}
         {media}
         {timeline}
@@ -1572,7 +1576,7 @@
     </div>
   </div>
   <FontDiagnostics {media} />
-  <TooltipLayer owner={tooltips} />
+  <TooltipLayer owner={tooltips} context={actionContext} />
   {#if workspaceModal.identity === 'cueIssues'}<CueIssuesDialog
       {quality}
       cueId={subtitles.selected}
@@ -1618,7 +1622,7 @@
       shortcuts={preferences.preferences.shortcuts}
       mode={commandMode}
       group={commandMode === 'actionMenu' ? commandGroup : null}
-      context={commands.context}
+      context={actionContext}
       cues={doc.cues}
       onaction={(id) => commands.run(id)}
       oncue={(id) => commands.selectCue(id)}

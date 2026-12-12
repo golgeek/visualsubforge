@@ -1,18 +1,26 @@
 <script lang="ts">
   import Kbd from './Kbd.svelte';
   import type { Tooltips } from './tooltips.svelte';
-  let { owner }: { owner: Tooltips } = $props();
+  import {
+    unavailable,
+    type ActionContext,
+  } from '../workspace/action-registry';
+  let { owner, context }: { owner: Tooltips; context: ActionContext } =
+    $props();
 </script>
 
 {#if owner.content}
   {@const description = owner.description(owner.content.id)}
+  {@const reason = unavailable(owner.content.id, context)}
   <div
     role="tooltip"
     id="workspace-tooltip"
     style:left={`${owner.content.x}px`}
     style:top={`${owner.content.y}px`}
   >
-    <span>{description.label}</span><Kbd shortcut={description.shortcut} />
+    <span
+      >{description.label}{#if reason}<br />{reason}{/if}</span
+    ><Kbd shortcut={description.shortcut} />
   </div>
 {/if}
 

@@ -7,12 +7,18 @@
   import type { WorkspaceScenes } from '../timeline/workspace-scenes.svelte';
   import { setTimingMode } from '../workspace/view-actions';
   import Tooltip from '../ui/Tooltip.svelte';
+  import type { WorkspaceAction } from '../client';
+  import {
+    unavailable,
+    type ActionContext,
+  } from '../workspace/action-registry';
   import type { Workspace } from '../workspace/workspace.svelte';
   import type { MediaSession } from './media-session.svelte';
   import type { TimelineView } from '../timeline/timeline-view.svelte';
   import type { WorkspaceLayout } from '../layout/workspace-layout.svelte';
   let {
     workspace,
+    context,
     media,
     timeline,
     layout,
@@ -29,6 +35,7 @@
     preferences: WorkspacePreferences;
     scenes: WorkspaceScenes;
     workspace: Workspace;
+    context: ActionContext;
     media: MediaSession;
     timeline: TimelineView;
     layout: WorkspaceLayout;
@@ -38,165 +45,201 @@
   import { formatTime } from '../timeline/timeline';
   import { measurePaneControl } from '../layout/measure-pane-control';
   const status = $derived(media.status);
+  const playLabel = $derived(
+    status.runState === 'idle'
+      ? 'Play'
+      : status.runState === 'paused'
+        ? 'Resume'
+        : 'Pause',
+  );
+  const restartLabel = $derived(
+    !timeline.hasRange
+      ? 'Play from cursor'
+      : timeline.boundCueId === null
+        ? 'Play range'
+        : 'Play cue',
+  );
+  const loopLabel = $derived(
+    status.loopActive
+      ? 'Clear loop'
+      : timeline.hasRange
+        ? 'Loop range'
+        : 'Loop to end',
+  );
 </script>
 
-<div
-  class="transport"
-  use:measurePaneControl={(height) => (layout.transportHeight = height)}
->
-  <Tooltip action="restartPlayback"
-    ><button
-      class="transport-icon"
-      aria-label="Play"
-      aria-describedby="workspace-tooltip"
-      disabled={!status.loaded || workspace.busy}
-      onclick={() => void workspace.run('restartPlayback')}
+{#snippet control(
+  action: WorkspaceAction,
+  label: string,
+  width: number,
+  pressed?: boolean,
+)}
+  {@const reason = unavailable(action, context)}
+  <Tooltip {action}>
+    <button
+      style:width={`${width}px`}
+      aria-label={label}
+      aria-pressed={pressed}
+      aria-describedby={reason ? `transport-${action}` : 'workspace-tooltip'}
+      disabled={!status.loaded ||
+        (action === 'stopPlayback' && status.runState === 'idle')}
+      aria-disabled={!!reason}
+      onmousedown={(event) => event.preventDefault()}
+      onclick={() => !reason && workspace.run(action)}>{label}</button
     >
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"
-        ><path fill="currentColor" d="M4 2l9 6-9 6z" /></svg
+    {#if reason}<span id={`transport-${action}`} hidden>{reason}</span>{/if}
+  </Tooltip>
+{/snippet}
+
+<div class="transport">
+  <div
+    class="strip"
+    use:measurePaneControl={(height) => (layout.transportHeight = height)}
+  >
+    <div class="controls" role="group" aria-label="Playback">
+      {@render control('play', playLabel, 56)}
+      {@render control('restartPlayback', restartLabel, 98)}
+      {@render control('stopPlayback', 'Stop', 37)}
+      {@render control(
+        status.loopActive ? 'clearLoop' : 'playRange',
+        loopLabel,
+        72,
+        status.loopActive,
+      )}
+    </div>
+    <div class="controls" role="group" aria-label="Auditions">
+      {@render control('playSelectionStart', 'First 500 ms', 73)}
+      {@render control('playSelectionEnd', 'Last 500 ms', 73)}
+      {@render control('replay', 'Replay 2 s', 65)}
+    </div>
+    <div class="clocks">
+      <span
+        >{status.runState === 'paused'
+          ? 'Paused'
+          : status.runState === 'running'
+            ? 'Playing'
+            : 'Stopped'}</span
       >
-    </button></Tooltip
-  >
-  <Tooltip action="play"
-    ><button
-      class="transport-icon"
-      aria-label={status.runState === 'paused' ? 'Resume' : 'Pause'}
-      aria-describedby="workspace-tooltip"
-      disabled={!status.loaded || workspace.busy}
-      onclick={() => void workspace.run('play')}
-    >
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"
-        ><path
-          fill="currentColor"
-          d={status.runState === 'paused'
-            ? 'M3 2h2v12H3z M6 2l8 6-8 6z'
-            : 'M3 2h4v12H3z M9 2h4v12H9z'}
-        /></svg
+      <output aria-live="off"
+        >{status.positionSeconds === null
+          ? '—'
+          : formatTime(status.positionSeconds * 1000)}</output
       >
-    </button></Tooltip
-  >
-  <Tooltip action="stopPlayback"
-    ><button
-      class="transport-icon"
-      aria-label="Stop"
-      aria-describedby="workspace-tooltip"
-      disabled={!status.loaded || workspace.busy || status.runState === 'idle'}
-      onclick={() => void workspace.run('stopPlayback')}
-    >
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"
-        ><path fill="currentColor" d="M3 3h10v10H3z" /></svg
+      <span>Cursor</span>
+      <b>{status.loaded ? formatTime(media.editCursorSeconds * 1000) : '—'}</b>
+    </div>
+    {#if status.audioTracks.length > 1}
+      <select
+        aria-label="Audio track"
+        value={status.audioTrack ?? ''}
+        disabled={!status.loaded || workspace.busy}
+        onchange={(e) =>
+          void selectAudioTrack(mediaActions, Number(e.currentTarget.value))}
       >
-    </button></Tooltip
-  >
-  <Tooltip action={status.loopActive ? 'clearLoop' : 'playRange'}
-    ><button
-      class="transport-icon"
-      aria-label={status.loopActive ? 'Clear loop' : 'Loop range'}
-      aria-pressed={status.loopActive}
-      aria-describedby="workspace-tooltip"
-      disabled={!status.loaded || workspace.busy}
-      onclick={() =>
-        void workspace.run(status.loopActive ? 'clearLoop' : 'playRange')}
+        {#each status.audioTracks as track (track.id)}<option value={track.id}
+            >{track.title}</option
+          >{/each}
+      </select>
+    {/if}
+    <span class="range" aria-label="Selection start, end and length">
+      <span
+        >In <b>{timeline.range ? formatTime(timeline.range[0] * 1000) : '—'}</b
+        ></span
+      >
+      <span
+        >Out <b>{timeline.range ? formatTime(timeline.range[1] * 1000) : '—'}</b
+        ></span
+      >
+      <span
+        >Length <b
+          >{timeline.range
+            ? formatTime((timeline.range[1] - timeline.range[0]) * 1000)
+            : '—'}</b
+        ></span
+      >
+    </span>
+    <label
+      ><input
+        aria-label="Tap-to-time · hold Space"
+        type="checkbox"
+        checked={gestures.mode}
+        disabled={workspace.busy || workspace.confirming}
+        onchange={(e) =>
+          setTimingMode(gestures, navigation, e.currentTarget.checked)}
+      />Timing<span class="sr-only"> · Tap-to-time · hold Space</span></label
     >
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
-        <path
-          d="M12 5a5 5 0 1 0 1 5M9 5h4V1"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-        />
-      </svg>
-    </button></Tooltip
-  >
-  <output
-    >{status.positionSeconds === null
-      ? '—'
-      : formatTime(status.positionSeconds * 1000)}</output
-  >
-  {#if status.audioTracks.length > 1}
-    <select
-      aria-label="Audio track"
-      value={status.audioTrack ?? ''}
-      disabled={!status.loaded || workspace.busy}
-      onchange={(e) =>
-        void selectAudioTrack(mediaActions, Number(e.currentTarget.value))}
+    <label
+      ><input type="checkbox" bind:checked={scenes.showScenes} />Scene changes</label
     >
-      {#each status.audioTracks as track (track.id)}<option value={track.id}
-          >{track.title}</option
-        >{/each}
-    </select>
-  {/if}
-  <span class="range" aria-label="Selection start, end and length">
-    <span
-      >In <b>{timeline.range ? formatTime(timeline.range[0] * 1000) : '—'}</b
-      ></span
+    <label
+      ><input
+        type="checkbox"
+        checked={preferences.timingSettings.enabled}
+        disabled={!workspace.canAct}
+        onchange={(e) => preferences.setSnapping(e.currentTarget.checked)}
+      />Snap</label
     >
-    <span
-      >Out <b>{timeline.range ? formatTime(timeline.range[1] * 1000) : '—'}</b
-      ></span
-    >
-    <span
-      >Length <b
-        >{timeline.range
-          ? formatTime((timeline.range[1] - timeline.range[0]) * 1000)
-          : '—'}</b
-      ></span
-    >
-  </span>
-  <label
-    ><input
-      aria-label="Tap-to-time · hold Space"
-      type="checkbox"
-      checked={gestures.mode}
-      disabled={workspace.busy || workspace.confirming}
-      onchange={(e) =>
-        setTimingMode(gestures, navigation, e.currentTarget.checked)}
-    />Timing<span class="sr-only"> · Tap-to-time · hold Space</span></label
-  >
-  <label
-    ><input type="checkbox" bind:checked={scenes.showScenes} />Scene changes</label
-  >
-  <label
-    ><input
-      type="checkbox"
-      checked={preferences.timingSettings.enabled}
-      disabled={!workspace.canAct}
-      onchange={(e) => preferences.setSnapping(e.currentTarget.checked)}
-    />Snap</label
-  >
-  <span class="spacer"></span>
-  <CueOperationsBar {workspace} {cueEditing} />
+    <span class="spacer"></span>
+    <CueOperationsBar {workspace} {cueEditing} />
+  </div>
 </div>
 
 <style>
   .transport {
     position: relative;
     z-index: 2;
+    background: var(--surface-raised);
+    min-width: 0;
+    container-type: inline-size;
+  }
+  /* Measure the contents independently of the allocated grid row. */
+  .strip {
     display: flex;
     align-items: center;
     gap: 5px;
     padding: 5px 8px;
-    background: var(--surface-raised);
     flex-wrap: wrap;
-    flex-shrink: 0;
   }
 
-  .transport-icon {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 27px;
-    flex: none;
-    padding: 0;
+  .controls {
+    display: flex;
+    gap: 3px;
   }
-  .transport-icon[aria-pressed='true'] {
+  .controls button {
+    height: 27px;
+    padding: 0;
+    font-size: 11px;
+  }
+  /* Acknowledgements usually arrive before the workspace activity indicator.
+     Gate input immediately without flashing dimmed controls for short commands. */
+  .controls button[aria-disabled='true'] {
+    transition: opacity 0s 150ms;
+  }
+  button[aria-pressed='true'] {
     color: var(--accent);
     border-color: currentColor;
   }
-  .transport output {
-    font-variant-numeric: tabular-nums;
-    min-width: 116px;
-    font: 500 18px var(--font-mono);
+  .clocks {
+    display: grid;
+    grid-template-columns: 48px 88px;
+    align-items: center;
+    font-size: 11px;
+    line-height: 13px;
+    color: var(--text-muted);
+  }
+  .clocks output,
+  .clocks b {
+    font: 500 11px/13px var(--font-mono);
+    color: var(--text);
+  }
+
+  .clocks output {
+    color: var(--accent-text);
+  }
+  @container (max-width: 540px) {
+    .clocks {
+      order: -1;
+    }
   }
 
   .transport label {
@@ -205,8 +248,14 @@
     align-items: center;
   }
 
+  .transport input {
+    margin: 0;
+  }
+
   .transport select {
-    max-width: 90px;
+    width: 90px;
+    height: 27px;
+    padding-block: 0;
   }
 
   .transport label {
@@ -215,7 +264,7 @@
   }
   .range {
     display: flex;
-    gap: 8px;
+    gap: 5px;
     font-size: 9px;
     color: var(--text-muted);
   }
@@ -226,7 +275,7 @@
   .range b {
     font: 500 10px var(--font-mono);
     color: var(--text);
-    min-width: 76px;
+    width: 74px;
   }
   .sr-only {
     position: absolute;

@@ -37,7 +37,9 @@ Fixed-height issues, source-line counts, meters and combined safe fixes remain b
 The interaction defaults still require owner trial. Nominal frame nudges do not
 establish variable-rate frame-boundary accuracy.
 
-The transport bar provides Play, Pause/Resume, Stop and Loop. The Playback menu includes frame stepping and first/last 500 ms auditions. On macOS, ⌘⌥↑/↓ jumps to the previous or next cue from cue
+The [transport bar](settings-shortcuts.md#playback-and-auditions) shows the
+playback and edit positions, names the restart source and offers looping,
+500 ms edge auditions and two-second replay. The Playback menu includes frame stepping. On macOS, ⌘⌥↑/↓ jumps to the previous or next cue from cue
 text. ⌥↑/↓ retains paragraph navigation in text fields and jumps cues from the
 list or waveform. **Single-key editing** is an opt-in preset. See
 [Settings and shortcuts](settings-shortcuts.md#shortcut-presets).
