@@ -178,6 +178,15 @@
 <section class="wave panel" aria-label="Waveform">
   <div class="panelbar">
     <strong>Audio waveform</strong><span class="spacer"></span>
+    <!-- Keep zoom controls and the waveform still when playback resumes. -->
+    <button
+      class="jump"
+      class:inactive={!follow || !timeline.suspended}
+      aria-label="Jump to waveform playhead"
+      title="Jump to waveform playhead"
+      onclick={() => timeline.resumeFollowing()}
+      >Jump <span>to waveform playhead</span></button
+    >
     <label class="follow"
       ><input
         type="checkbox"
@@ -185,10 +194,6 @@
         onchange={() => timeline.resumeFollowing()}
       /> Follow playhead</label
     >
-    {#if follow && timeline.suspended}<button
-        onclick={() => timeline.resumeFollowing()}
-        >Jump to waveform playhead</button
-      >{/if}
     <SceneControls
       bind:this={sceneControls}
       autoScan={preferences.autoScanScenes}
@@ -469,9 +474,20 @@
   }
 
   .wave .panelbar {
+    container-type: inline-size;
     flex-wrap: wrap;
     height: auto;
     min-height: 32px;
+  }
+
+  .jump.inactive {
+    visibility: hidden;
+  }
+
+  @container (width < 570px) {
+    .jump span {
+      display: none;
+    }
   }
 
   .panelbar strong {

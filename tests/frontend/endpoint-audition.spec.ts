@@ -315,3 +315,25 @@ test('replay explains a pending seek and becomes available when the playhead set
   await page.locator('#test').evaluate((el) => (el.dataset.settled = '4'));
   await expect(replay).toBeEnabled();
 });
+
+test('resuming follow preserves the waveform and zoom controls at laptop width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 800 });
+  await page.goto('/tests/frontend/cue-editor/?groupMenu&assAudition');
+  const wave = page.getByRole('region', { name: 'Waveform' });
+  const jump = wave.getByRole('button', { name: 'Jump to waveform playhead' });
+  const canvas = wave.getByLabel(/^Audio waveform:/);
+  const zoom = wave.getByRole('button', { name: 'Zoom in waveform' });
+  const geometry = async () => [
+    await canvas.boundingBox(),
+    await zoom.boundingBox(),
+  ];
+  await page.locator('[data-cue-id="1"]').dblclick();
+  await expect(jump).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const before = await geometry();
+  await jump.click();
+  await expect(jump).toBeHidden();
+  expect(await geometry()).toEqual(before);
+});
