@@ -252,6 +252,26 @@
     flex-shrink: 0;
     border-radius: 12px;
   }
+  /* The editor places its optional meters in the empty upper right cell. */
+  @container (min-width: 68rem) {
+    .issue-strip {
+      grid-area: 1 / 1 / 2 / -1;
+      display: grid;
+      grid-template-columns: var(--quality-columns);
+      column-gap: 12px;
+      height: 48px;
+      min-height: 48px;
+    }
+    .chips {
+      height: 28px;
+    }
+    .detail {
+      grid-row: 2;
+    }
+    .actions {
+      grid-area: 2 / 2;
+    }
+  }
   /* Reserve two lines even while a narrow editor waits for its plan. */
   @container (max-width: 33rem) {
     .issue-strip {
