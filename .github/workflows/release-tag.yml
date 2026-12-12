@@ -1,0 +1,38 @@
+name: Dispatch protected release
+run-name: Protected release ${{ github.ref_name }}
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+  actions: write
+jobs:
+  dispatch:
+    runs-on: ubuntu-24.04
+    if: github.event.created && !github.event.deleted && !github.event.forced
+    steps:
+      # No checkout, package code or signing credentials in the tag context.
+      - name: Dispatch the trusted workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          AFTER: ${{ github.event.after }}
+          PROTECTED: ${{ github.ref_protected }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}$ ]]
+          ready=$(gh api "$repo/contents/.github?ref=main" --jq '.[] | select(.name == "release-ready") | .type')
+          if [[ "$ready" != file ]]; then
+            echo "Automatic publication is not armed. Use the manual draft workflow."
+            exit 0
+          fi
+          test "$PROTECTED" = true
+          test "$(gh api "$repo/collaborators/$GITHUB_ACTOR/permission" --jq .permission)" = admin
+          object=$(gh api "$repo/git/ref/tags/$TAG" --jq .object.sha)
+          commit=$(gh api "$repo/commits/refs/tags/$TAG" --jq .sha)
+          # An annotated push can report the peeled commit instead of the tag object.
+          [[ "$AFTER" == "$object" || "$AFTER" == "$commit" ]]
+          test "$commit" = "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)"
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f tag="$TAG" -f tag_object="$object" -f listener_run="$GITHUB_RUN_ID" -f dry_run=false

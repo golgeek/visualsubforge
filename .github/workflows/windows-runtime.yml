@@ -53,7 +53,7 @@ jobs:
         shell: python
         run: |
           from pathlib import Path
-          import hashlib, json, os
+          import hashlib, json, os, re
           root = Path(os.environ['RUNNER_TEMP'])
           context = {'package_run': os.environ['PACKAGE_RUN'], 'fixture_run': os.environ['FIXTURE_RUN'],
                      'validation_commit': os.environ['GITHUB_SHA'], 'downloads': {}}
@@ -73,11 +73,16 @@ jobs:
               if not files:
                   raise ValueError(f'Empty checksum manifest: {folder}')
               context['downloads'][folder] = files
+          # A tagged package can be replayed from an unstamped checkout.
+          archive, = [name for name in context['downloads']['candidate']
+                      if re.fullmatch(r'VisualSubForge_[0-9]+\.[0-9]+\.[0-9]+_x64_windows\.zip', name)]
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as out:
+              print(f'CANDIDATE_ARCHIVE={archive}', file=out)
           (root / 'context.json').write_text(json.dumps(context, indent=2) + '\n')
       - name: Unpack the assembled reference beside its installer
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          Expand-Archive "$env:RUNNER_TEMP/candidate/VisualSubForge_$(python scripts/release_version.py)_x64_windows.zip" "$env:RUNNER_TEMP/candidate"
+          Expand-Archive "$env:RUNNER_TEMP/candidate/$env:CANDIDATE_ARCHIVE" "$env:RUNNER_TEMP/candidate"
           Copy-Item "$env:RUNNER_TEMP/candidate/VisualSubForge/native-runtime.json" "$env:RUNNER_TEMP/candidate/assembly-receipt.json"
       # The original unload hazard modifies libc++'s process-wide terminate
       # handler. An MSVC-linked probe would observe a different runtime.

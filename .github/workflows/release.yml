@@ -3,143 +3,232 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing version tag for publication (prospective tag for a rehearsal)
+        description: Existing vX.Y.Z tag (a prospective version for an unpublished rehearsal)
         type: string
         required: true
       dry_run:
-        description: Rehearse packaging and retain downloads as an Actions artifact
+        description: Verify signed downloads without creating a draft
         type: boolean
         default: true
-  # A new dispatch workflow cannot be selected until it reaches the default branch.
+      tag_object:
+        description: Reserved for the protected tag listener. Leave empty for manual drafts.
+        type: string
+        default: ''
+      listener_run:
+        description: Reserved for the protected tag listener. Leave empty for manual drafts.
+        type: string
+        default: ''
+      website_only:
+        description: Redeploy and verify the latest public tag without packaging or publishing
+        type: boolean
+        default: false
   pull_request:
     paths:
-      - .github/workflows/release.yml
+      - .github/workflows/release*.yml
+      - scripts/release*.py
+      - tests/release/test_release*.py
+
 permissions:
   contents: read
   actions: read
+
 jobs:
-  version:
+  controls:
     runs-on: ubuntu-24.04
-    outputs:
-      tag: ${{ steps.check.outputs.tag }}
-      publish: ${{ steps.check.outputs.publish }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
+      - run: python3 -m unittest discover -s tests/release -p 'test_release*.py'
+  version:
+    needs: controls
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.website_only != 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      pages: read
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
+      tag_object: ${{ steps.check.outputs.tag_object }}
+      previous_tag: ${{ steps.check.outputs.previous_tag }}
+      mode: ${{ steps.check.outputs.mode }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: check
         env:
-          TAG: ${{ inputs.tag }}
-          REAL: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'false' }}
-        run: |
-          set -eu
-          version=$(python3 scripts/release_version.py)
-          tag=${TAG:-v$version}
-          test "$tag" = "v$version"
-          test -s "docs/release-notes/$tag.md"
-          if [[ "$REAL" == true ]]; then
-            test "$GITHUB_REF" = refs/heads/main
-            test "$(git rev-parse --verify "refs/tags/$tag^{commit}")" = "$GITHUB_SHA"
-          fi
-          echo "publish=$REAL" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY: ${{ vars.VSF_WEBSITE_DEPLOY }}
+        run: python3 scripts/release_gate.py prepare
   linux:
     needs: version
     uses: ./.github/workflows/linux-package.yml
+    with:
+      release_tag: ${{ needs.version.outputs.tag }}
   linux-runtime:
-    needs: linux
+    needs: [version, linux]
     uses: ./.github/workflows/linux-runtime.yml
     with:
       package_run: ${{ format('{0}', github.run_id) }}
+      release_tag: ${{ needs.version.outputs.tag }}
   windows:
     needs: version
     uses: ./.github/workflows/windows-package.yml
-  mac-unsigned:
-    if: github.ref != 'refs/heads/main'
-    needs: version
-    uses: ./.github/workflows/macos-package.yml
+    with:
+      release_tag: ${{ needs.version.outputs.tag }}
   mac-signed:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: version
     uses: ./.github/workflows/macos-package.yml
     with:
       sign: true
+      release_tag: ${{ needs.version.outputs.tag }}
+      tag_object: ${{ needs.version.outputs.tag_object }}
+      previous_tag: ${{ needs.version.outputs.previous_tag }}
     secrets: inherit
   collect:
-    needs: [version, linux-runtime, windows, mac-signed, mac-unsigned]
+    needs: [version, linux-runtime, windows, mac-signed]
     if: >-
-      ${{ !cancelled() && needs.linux-runtime.result == 'success' && needs.windows.result == 'success' &&
-          (needs.mac-signed.result == 'success' || needs.mac-unsigned.result == 'success') }}
+      ${{ !cancelled() && needs.version.result == 'success' && needs.linux-runtime.result == 'success' &&
+          needs.windows.result == 'success' && needs.mac-signed.result == 'success' }}
     runs-on: ubuntu-24.04
+    outputs:
+      downloads_id: ${{ steps.downloads.outputs.artifact-id }}
+      review_id: ${{ steps.review.outputs.artifact-id }}
+      manifest_sha: ${{ steps.files.outputs.manifest }}
+      notes_sha: ${{ steps.files.outputs.notes }}
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      TAG_OBJECT: ${{ needs.version.outputs.tag_object }}
+      PREVIOUS_TAG: ${{ needs.version.outputs.previous_tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Download and verify each package artifact
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: Recheck main and download this run’s authenticated artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          artifacts=(linux-preview-amd64 linux-preview-arm64 windows-preview-x64
-                     macos-unsigned-aarch64 macos-unsigned-x86_64 preview-acceptance-fixtures)
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            artifacts+=(macos-notarized-aarch64 macos-notarized-x86_64)
-          fi
-          api="repos/$GITHUB_REPOSITORY/actions"
-          gh api --paginate --slurp "$api/runs/$GITHUB_RUN_ID/artifacts" > "$RUNNER_TEMP/artifacts.json"
-          archive="$RUNNER_TEMP/package.zip"
-          mkdir inputs
-          for name in "${artifacts[@]}"; do
-            # A rerun may upload a newer ID under the same artifact name.
-            metadata=$(jq -er --arg name "$name" '
-              [.[].artifacts[] | select(.name == $name)]
-              | max_by(.id) | select(.expired == false) | [.id, .digest] | @tsv' "$RUNNER_TEMP/artifacts.json")
-            read -r id digest <<< "$metadata"
-            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-            for attempt in 1 2 3; do
-              if gh api "$api/artifacts/$id/zip" > "$archive" &&
-                 echo "${digest#sha256:}  $archive" | sha256sum --check --status; then
-                break
-              fi
-              echo "Failed to download or verify $name (attempt $attempt)" >&2
-              if (( attempt == 3 )); then exit 1; fi
-              sleep "$((5 * attempt))"
-            done
-            unzip -q "$archive" -d "inputs/$name"
-            rm "$archive"
-            echo "Verified $name ($digest)"
-          done
-      - name: Verify inner manifests and generate release checksums
+          python3 scripts/release_gate.py recheck "$TAG" "$TAG_OBJECT" "$PREVIOUS_TAG"
+          python3 scripts/release_artifacts.py packages
+      - name: Check platform receipts and stage the release files and notes
+        id: files
+        env:
+          WINDOWS: ${{ needs.windows.result }}
+          LINUX: ${{ needs.linux-runtime.result }}
+          MAC: ${{ needs.mac-signed.result }}
         run: |
-          args=()
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then args+=(--signed); fi
-          python3 scripts/release-assets.py inputs downloads "${args[@]}"
-          (cd downloads && sha256sum -c SHA256SUMS)
+          python3 scripts/release-assets.py inputs downloads --signed --tag "$TAG" --commit "$GITHUB_SHA"
+          (cd downloads && sha256sum --strict -c SHA256SUMS)
+          mkdir -p review/downloads review/receipts
+          cp downloads/*.dmg downloads/SHA256SUMS review/downloads/
+          for arch in aarch64 x86_64; do
+            cp "inputs/macos-notarized-$arch/signing-receipt.json" "review/receipts/$arch.json"
+          done
+          jq -n '{windows: env.WINDOWS, linuxRuntime: env.LINUX, macSigned: env.MAC, macUnsigned: "skipped"}' > review/evidence.json
+          node scripts/release-notes.mjs --base "refs/tags/$PREVIOUS_TAG" --head "$GITHUB_SHA" --tag "$TAG" \
+            --downloads downloads --evidence review/evidence.json > review/release.md
+          test -s review/release.md
+          cat review/release.md >> "$GITHUB_STEP_SUMMARY"
+          echo "manifest=$(sha256sum downloads/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "notes=$(sha256sum review/release.md | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: downloads
         with:
-          name: VisualSubForge-${{ needs.version.outputs.tag }}
+          name: VisualSubForge-${{ env.TAG }}
           path: downloads/
           compression-level: 0
           if-no-files-found: error
           retention-days: 14
-  draft:
-    if: >-
-      ${{ !cancelled() && needs.version.result == 'success' && needs.collect.result == 'success' &&
-          needs.version.outputs.publish == 'true' }}
+          overwrite: true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: review
+        with:
+          name: verification-${{ env.TAG }}
+          path: review/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+  verify-mac:
     needs: [version, collect]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.collect.result == 'success' }}
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
-          name: VisualSubForge-${{ needs.version.outputs.tag }}
-          path: downloads
-      - name: Create draft for the verified existing tag
+          python-version: '3.14.7'
+      - name: Verify the downloaded disk images and installed applications
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+          REVIEW_ID: ${{ needs.collect.outputs.review_id }}
+          MANIFEST_SHA: ${{ needs.collect.outputs.manifest_sha }}
         run: |
-          git fetch --no-tags origin "refs/tags/$TAG"
-          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
-          (cd downloads && sha256sum -c SHA256SUMS)
-          gh release create "$TAG" downloads/* --draft --verify-tag \
-            --title "VisualSubForge ${TAG#v}" --notes-file "docs/release-notes/$TAG.md"
+          python scripts/release_artifacts.py review
+          echo "$MANIFEST_SHA  review/downloads/SHA256SUMS" | shasum -a 256 -c -
+          python scripts/verify-release-macos.py review/downloads "$VERSION"
+  draft:
+    needs: [version, collect, verify-mac]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.version.result == 'success' &&
+          needs.collect.result == 'success' && needs.verify-mac.result == 'success' &&
+          (needs.version.outputs.mode == 'draft' || needs.version.outputs.mode == 'publish') }}
+    concurrency:
+      group: release-publication
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+      pages: read
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: Download the exact reviewed candidate
+        env:
+          REVIEW_ID: ${{ needs.collect.outputs.review_id }}
+          DOWNLOADS_ID: ${{ needs.collect.outputs.downloads_id }}
+        run: python3 scripts/release_artifacts.py draft
+      - name: Resume or create the draft and publish only for an armed tag dispatch
+        env:
+          TAG_OBJECT: ${{ needs.version.outputs.tag_object }}
+          PREVIOUS_TAG: ${{ needs.version.outputs.previous_tag }}
+          MODE: ${{ needs.version.outputs.mode }}
+          MANIFEST_SHA: ${{ needs.collect.outputs.manifest_sha }}
+          NOTES_SHA: ${{ needs.collect.outputs.notes_sha }}
+          DEPLOY: ${{ vars.VSF_WEBSITE_DEPLOY }}
+        run: python3 scripts/release_publish.py
+  website:
+    needs: [controls, version, draft]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+          needs.controls.result == 'success' && (github.event.inputs.website_only == 'true' ||
+          (needs.version.outputs.mode == 'publish' && needs.draft.result == 'success')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Refresh Pages and verify the latest public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          python3 scripts/release_version.py --tag "$TAG"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          gh workflow run website.yml --ref main
+          python3 scripts/verify-release-site.py "$TAG"

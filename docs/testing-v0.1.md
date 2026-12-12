@@ -4,15 +4,16 @@ This 15-minute walkthrough uses short, synthetic clips. Please report what happe
 
 ## Download and install
 
-Open the [v0.1.1 release](https://github.com/golgeek/visualsubforge/releases/tag/v0.1.1). Download **VisualSubForge-0.1.1-test-media.zip** (about 46 MiB) and extract it into a writable folder. Keep a separate folder for your edited files. The release includes a SHA-256 checksum for each download and the pack includes its own checksums and provenance.
+Open [GitHub Releases](https://github.com/golgeek/visualsubforge/releases) and choose the version you are testing. Use its install table to pick a package. Download the **test-media.zip** asset from that same release and extract it into a writable folder. Keep edited files in a separate folder. Check both downloads against **SHA256SUMS**. The media pack has its own checksums and provenance inside.
 
-| Your computer | What to do |
+The [Getting started guide](https://visualsubforge.app/guides/getting-started/) introduces the editor. Its optional guide samples are separate from the synthetic clips used here.
+
+| Platform | Installation |
 | --- | --- |
-| Apple Silicon Mac, macOS 15 or newer | Open **VisualSubForge_0.1.1_aarch64_macos.dmg**. Drag VisualSubForge onto the Applications shortcut, eject the image, then open the installed app from Applications. |
-| Intel Mac, macOS 15 or newer | Use **VisualSubForge_0.1.1_x86_64_macos.dmg** and the same steps. |
-| Windows x64 | Run **VisualSubForge_0.1.1_x64-setup.exe**. This build is unsigned. If SmartScreen shows “Windows protected your PC”, choose **More info → Run anyway** after verifying the download. A later version will be signed. For a portable installation, extract the entire Windows ZIP and open **visualsubforge.exe**. Both use WebView2. Record your Windows version. |
-| Ubuntu 22.04, 24.04 or 26.04 and Debian 12 or 13 | Run `sudo apt install ./VisualSubForge_0.1.1_amd64.deb` on amd64 or use `VisualSubForge_0.1.1_arm64.deb` on arm64. Remove with `sudo apt remove visualsubforge`. |
-| Fedora 45 (amd64 or arm64), Arch Linux (amd64), or a per-user Linux install | Download `VisualSubForge_0.1.1_x86_64_linux.tar.gz` or `VisualSubForge_0.1.1_aarch64_linux.tar.gz`. Extract it, enter the extracted directory and run `./install.sh`. Open VisualSubForge from Applications. |
+| macOS | Choose the disk image for Apple Silicon or Intel. Drag VisualSubForge onto the Applications shortcut, eject the image and open the installed app from Applications. |
+| Windows x64 | Run the setup executable or extract the entire portable ZIP and open **visualsubforge.exe**. Both use WebView2. Check the release notes for signing status and record any SmartScreen warning. |
+| Ubuntu or Debian | Download the matching amd64 or arm64 package. In its directory, type `sudo apt install ./` followed by the exact filename. Remove with `sudo apt remove visualsubforge`. |
+| Other supported Linux systems or a per-user install | Extract the Linux tarball for your architecture, enter the extracted directory and run `./install.sh`. Open VisualSubForge from Applications. |
 
 The per-user installer creates an Applications launcher pointing directly to
 the executable in `~/.local/opt/visualsubforge/bin`. It works even when the
@@ -31,15 +32,15 @@ Run that command and open the app again.
 4. **Preview subtitles.** Pause around two seconds. The first cue appears on the video. Around seven seconds the second cue appears.
 5. **Use the waveform.** Wait for the waveform, then click an empty part between the two cues. The playhead and picture should follow.
 6. **Scan for shot changes.** Choose **Review → Scan Scene Changes**. Enable **Scene changes** if needed. Look for a marker near the colour change at six seconds.
-7. **Edit one cue.** Select the first cue and change “Café” to “Coffee”. Pause typing, then click another cue. The list should retain the edit.
+7. **Edit one cue.** Select the first cue and change “Café” to “Coffee”. Press **Escape**. Check that the edit stays in the list and focus returns to the waveform.
 8. **Split a cue.** Select the first cue, place the playhead inside it around two seconds and choose **Cue → Split at Playhead**. Two adjacent cues should replace it.
 9. **Merge the parts.** Select the earlier part and choose **Cue → Merge with Next**. The two parts should become one cue.
 10. **Undo.** Choose **Edit → Undo**. The split cues should return.
 11. **Save and reopen.** Choose **File → Save Subtitles As…** and save a new SRT outside the sample folder. Quit and reopen VSF, then open your saved SRT. Check the edited text and cue times.
 12. **Switch audio tracks.** Open `vfr-offset.mkv`. In **Audio track**, try each of the two tracks from the beginning. Listen for a short impulse around 1.25 seconds on one and 2 seconds on the other.
 13. **Resynchronize.** Open `resync/offset.mkv` and `resync/source.srt`. Choose **Review → Resynchronize Subtitles…** and select `resync/source.mkv` as the source video. Choose **Analyze videos** and review the proposed timings. Compare them to `resync/offset.expected.srt` (the first cue starts at six seconds). Choose **Close** to return to the editor.
-14. **Export a copy.** With an SRT open, choose **File → Export As…**, choose ASS, then **Review conversion → Choose new output file…**. When **Export complete** appears, close the dialog and open that file and check the text and times. The pack also includes `subtitles/styles.ass` to try.
-15. **Check for updates.** Choose **Help → Check for Updates…**. Expect a current-version message, a newer release link, or an explanation if GitHub cannot be reached. Automatic checks are optional in **Settings → Advanced**.
+14. **Export a copy.** With an SRT open, choose **File → Export Converted Copy…**, choose ASS, then **Review conversion → Choose new output file…**. When **Export complete** appears, close the dialog and open that file and check the text and times. The pack also includes `subtitles/styles.ass` to try.
+15. **Check for updates.** Choose **Help → Check for Updates…**. Expect a current-version message, a newer release link, or an explanation if GitHub cannot be reached. Development builds identify themselves and skip live checks. Automatic checks are optional in **Settings → Advanced**.
 
 ## Send your results
 

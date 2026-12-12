@@ -1,4 +1,4 @@
-name: v0.1 test report
+name: Test report
 description: Share how VisualSubForge ran on your machine.
 labels: [test-report]
 body:
@@ -9,7 +9,7 @@ body:
     id: version
     attributes:
       label: 'VSF version'
-      placeholder: '0.1.1'
+      description: 'Copy the version from About or Playback Diagnostics.'
     validations:
       required: true
   - type: input
