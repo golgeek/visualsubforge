@@ -49,3 +49,19 @@ Source ranges use each film's clock.
 The sample pack does not live in this repository. Attach it to the release
 before publishing, so the published-release build can include its link,
 download size and SHA-256.
+
+## Development previews
+
+The `ui-*.webp` close-ups show the VisualSubForge frontend at revision
+`63a10129f48583f0b7bb4fd49df6b74be4d5817d`. Playwright captured both app
+themes in Chromium 156.0.8078.79 on Linux using the repository's frontend
+test pages. These render the actual editor with modeled desktop responses,
+including the waveform, track metadata and quality measurements. The names,
+paths, interview dialogue and comment are fictional. These previews use no
+film footage, audio or third-party subtitle text.
+
+The [scene recipes](scenes.md#development-previews) identify the inputs and
+interactions. Each file is a direct WebP encoding of a 1× or 2× browser
+capture of the indicated area. The packaged macOS walkthroughs remain at
+0.1.0. The previews document individual controls and do not establish native
+playback, file operations or packaged release verification.

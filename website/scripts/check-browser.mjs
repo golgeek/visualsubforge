@@ -124,6 +124,21 @@ async function sumImages(paths) {
 // Runs in the page. Returns layout defects that screenshots alone would hide.
 function layoutProblems() {
   const problems = [];
+  for (const figure of document.querySelectorAll('figure.preview')) {
+    const images = [...figure.querySelectorAll('img')].filter(
+      (image) => image.getClientRects().length,
+    );
+    const image = images[0];
+    if (images.length !== 1 || !image.naturalWidth || !image.alt.trim()) {
+      problems.push('Expected one visible, decoded preview with alt text');
+      continue;
+    }
+    if (image.parentElement.clientHeight !== image.clientHeight)
+      problems.push('Unexpected spacing around preview: ' + image.currentSrc);
+    const ratio = image.naturalWidth / image.naturalHeight;
+    if (Math.abs(image.clientWidth / ratio - image.clientHeight) > 2)
+      problems.push('Distorted preview: ' + image.currentSrc);
+  }
   for (const pre of document.querySelectorAll('.sums pre')) {
     if (pre.scrollWidth > pre.clientWidth + 1)
       problems.push(

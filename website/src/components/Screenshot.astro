@@ -1,12 +1,15 @@
 ---
 import SceneImage from './SceneImage.astro';
-import type { alt } from '../i18n/en-media';
-import type { imageSizes } from '../lib/media';
+import { sources, type alt } from '../i18n/en-media';
+import { scenes, type imageSizes } from '../lib/media';
 const { scene, caption, variant } = Astro.props as {
   scene: keyof typeof alt; caption?: string; variant?: keyof typeof imageSizes;
 };
+const { source, widths } = scenes[scene];
+const preview = source === 'preview';
+const label = scene === 'r2' ? undefined : sources[source ?? 'earlier'];
 ---
-<figure class:list={{ tall: scene === 'x1' }}>
+<figure class:list={{ tall: scene === 'x1', preview }} style={preview ? { maxWidth: widths[0] + 'px' } : undefined}>
   <div class="shot"><SceneImage scene={scene} variant={variant} /></div>
-  {caption && <figcaption>{caption}</figcaption>}
+  {caption && <figcaption>{label && <strong>{label} · </strong>}{caption}</figcaption>}
 </figure>

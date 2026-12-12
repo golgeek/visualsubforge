@@ -5,6 +5,7 @@ type Scene = {
   widths: number[];
   height: number;
   sizes?: string;
+  source?: 'preview' | 'packaged';
 };
 
 const full = [800, 1200, 1600, 2400];
@@ -12,7 +13,31 @@ const defaultWindow = [800, 1200, 1600, 2194];
 const both: Theme[] = ['light', 'dark'];
 const dark: Theme[] = ['dark'];
 
+function packaged(stem: string, widths = full, height = 1511): Scene {
+  return { stem, source: 'packaged', themes: both, widths, height };
+}
+
+function preview(stem: string, width: number, height: number): Scene {
+  return {
+    stem: 'ui-' + stem,
+    source: 'preview',
+    themes: both,
+    widths: [width, width * 2],
+    height: height * 2,
+  };
+}
+
 export const scenes: Record<string, Scene> = {
+  firstCue: preview('first-cue', 941, 363),
+  tracks: preview('tracks', 556, 222),
+  palette: preview('palette', 580, 314),
+  playback: preview('playback', 646, 38),
+  find: preview('find', 824, 106),
+  fix: preview('fix', 768, 64),
+  comment: preview('comment', 591, 128),
+  project: preview('project', 440, 292),
+  reference: preview('reference', 582, 167),
+  selection: preview('selection', 710, 160),
   h0: {
     stem: 'h0',
     themes: ['frame'],
@@ -50,13 +75,13 @@ export const scenes: Record<string, Scene> = {
   r2: { stem: 'r2', themes: ['light'], widths: full, height: 1507 },
   r3: { stem: 'r3', themes: both, widths: defaultWindow, height: 1444 },
   g1: { stem: 'g1-start', themes: both, widths: defaultWindow, height: 1438 },
-  g2: { stem: 'g2', themes: both, widths: full, height: 1511 },
-  g3: { stem: 'g3', themes: both, widths: full, height: 1511 },
-  g5: { stem: 'g5', themes: both, widths: full, height: 1511 },
-  g6: { stem: 'g6', themes: both, widths: full, height: 1511 },
-  g7: { stem: 'g7', themes: both, widths: defaultWindow, height: 1444 },
-  g8: { stem: 'g8', themes: both, widths: full, height: 1511 },
-  g9: { stem: 'g9', themes: both, widths: full, height: 1511 },
+  g2: packaged('g2'),
+  g3: packaged('g3'),
+  g5: packaged('g5'),
+  g6: packaged('g6'),
+  g7: packaged('g7', defaultWindow, 1444),
+  g8: packaged('g8'),
+  g9: packaged('g9'),
 };
 
 export const imageSizes = {
