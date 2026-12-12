@@ -35,15 +35,13 @@ invalid manifest fails the build.
 internally. The displayed version, dates, sizes and digests are fake. Preview
 downloads are disabled. A production build rejects fixture mode explicitly.
 
-Release notes for v0.1.0 describe its unsigned Windows build and Linux package
-matrix. For a newer release, record Windows signing on a line of its GitHub
-release body as `Windows signing: SignPath` or `Windows signing: Unsigned`.
-For the Linux matrix, list the tested distributions on a line such as
-`Tested Linux: ubuntu, debian, fedora, arch`. Include only the distributions
-and versions verified for that release. A production build fails when a
-release after v0.1.0 lacks either line. Update the website's row labels if
-the supported versions change. The site does not infer signing from a version
-number. The macOS asset names distinguish notarized and unsigned builds.
+[Release entries](../CONTRIBUTING.md#release-notes) feed the GitHub changelog.
+The release workflow supplies package results to `scripts/release-notes.mjs`.
+The site reads the generated `Windows signing` and `Tested Linux` declarations
+from the GitHub body. Missing declarations fail the build after v0.1.0.
+If the Linux matrix changes, update the version lists in `src/i18n/en-download.ts`.
+The release check verifies every advertised Linux version and architecture
+against the matrix. Mac package names distinguish notarized and unsigned images.
 
 ## Add a page or guide
 
@@ -67,12 +65,12 @@ in the description, then add the guide to the Guides sidebar in
 After walking through the guide on the packaged app, record that version in
 the guide's `checkedWith` front matter.
 
-The guide sample ZIP is a release asset named
-`VisualSubForge-guide-samples.zip`. Its clips, subtitle sidecars and archive stay
-outside the repository. Attach it to the same GitHub release as the app, before
-publishing. The website uses the SHA-256 in the manifest or the digest GitHub
-records for the asset. If the asset is attached after publication, rerun the
-website workflow.
+The optional `VisualSubForge-guide-samples.zip` contains the films and
+subtitles used in these guides. The generated test media ZIP serves a
+different testing workflow. If the newest release lacks the guide ZIP, the
+site links to the most recent published copy with its own GitHub SHA-256,
+size and versioned download URL. If no copy exists, the guides say so.
+After attaching the ZIP to a published release, rerun the website workflow.
 
 ## Regenerate the CLI reference
 

@@ -46,6 +46,13 @@ dependency on the application code. GitHub release data
 is fetched only during a production build, and the browser serves local
 styles, scripts, fonts and media. See the [website guide](website/README.md).
 
+The notes generator reads immutable Git blobs from the previous published
+tag through the candidate. PR review checks one prospective squash. The full
+audit also covers first-parent commits made outside PRs. The generator checks
+the staged files and platform job results, renders the GitHub body, and runs
+the website's release parser on the candidate and the uploaded draft.
+The site can reuse an earlier guide ZIP verified by its own GitHub digest.
+
 ## Desktop update checks
 
 The first application network request is an optional Rust-owned query to the

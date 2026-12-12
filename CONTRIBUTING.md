@@ -16,6 +16,27 @@ See the [website contributor guide](website/README.md) for public site changes.
 
 Use short-lived branches and focused commits. A review description should explain the resulting behavior, significant tradeoffs, and exact validation commands/results. Keep decision records, task histories and legacy research local; do not add them to the public repository. Put validation results and evidence in PR descriptions only; keep public guides focused on current behavior, runnable checks and their limits.
 
+## Release notes
+
+Add a new `changes/<slug>.md` file for each user-facing change. Use a unique
+issue number or a short lowercase name with hyphens. Write one line naming
+the task and what someone can do, for example
+`Editing: Press **Escape** to keep an edit and return to the waveform.`
+Choose `Timing`, `Editing`, `Checking`, `Files` or `Review`. For an internal
+change, write a reason such as `Internal: Update the Linux build cache.`
+Internal entries stay out of the public notes. Leave merged entries in place.
+
+**Release notes** checks a PR as one squash. Run that workflow manually to
+audit every first-parent commit since the most recent published tag, including
+direct pushes. To cover a missed change, add an entry with a separate first
+line containing `Covers: ` and its full commit SHA. A GitHub squash ending in
+`(#123)` or a merge titled `Merge pull request #123 …` also accepts
+`Covers: #123`.
+
+Preview committed changes locally using the last published tag as the base.
+For example, after v0.1.1 run `node scripts/release-notes.mjs --base v0.1.1`.
+Run `node --test tests/release/notes.test.mjs` to check the generator.
+
 ## Definition of done
 
 - Acceptance criteria met or explicitly revised with a reason.
