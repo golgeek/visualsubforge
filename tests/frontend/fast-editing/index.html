@@ -5,9 +5,11 @@
     <title>New subtitles and waveform navigation</title>
   </head>
   <body>
+    <!-- Appending results above the editor scrolls the page as focus changes.
+         Keep the app at the viewport origin when measuring transport controls. -->
+    <div id="test"></div>
     <h1 id="result">Running new subtitle and navigation checks…</h1>
     <ol id="checks"></ol>
-    <div id="test"></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>
