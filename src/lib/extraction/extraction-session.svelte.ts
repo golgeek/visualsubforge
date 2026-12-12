@@ -10,6 +10,7 @@ export class ExtractionSession {
   view = $state.raw<ExtractionReply | null>(null);
   selected = $state<number | null>(null);
   busy = $state(false);
+  accepting = $state(false);
   extracting = $state<number | null>(null);
   result = $state.raw<{ generation: number; message: string } | null>(null);
   error = $state('');
@@ -30,9 +31,12 @@ export class ExtractionSession {
     private confirmAcceptance: (path: string) => Promise<boolean>,
     private projectAttached: () => boolean,
   ) {}
+  private current(epoch: number) {
+    return this.alive && epoch === this.epoch;
+  }
   async open(path?: string) {
     const chosen = path ?? (await chooseFile('extractSubtitles', null));
-    if (!chosen || !this.alive) return;
+    if (!chosen || !this.alive || this.busy || this.modal.active) return;
     this.path = chosen;
     this.notice = null;
     this.seen.add(chosen);
@@ -45,7 +49,7 @@ export class ExtractionSession {
     epoch: number,
   ) {
     let reply = await extractionAction(action);
-    if (!this.alive || epoch !== this.epoch) {
+    if (!this.current(epoch)) {
       await extractionAction({ kind: 'cancel', id: reply.id });
       return null;
     }
@@ -53,15 +57,15 @@ export class ExtractionSession {
     const started = Date.now();
     while (reply.status === 'running') {
       await new Promise((resolve) => setTimeout(resolve, 100));
-      if (!this.alive || epoch !== this.epoch) return null;
+      if (!this.current(epoch)) return null;
       this.elapsed = Math.floor((Date.now() - started) / 1000);
       reply = await extractionAction({ kind: 'view', id: reply.id });
     }
-    if (!this.alive || epoch !== this.epoch) return null;
+    if (!this.current(epoch)) return null;
     if (reply.error) throw new Error(reply.error);
     return reply.status === 'cancelled' ? null : reply;
   }
-  private async load(path: string) {
+  private async load(path: string, message = '') {
     const epoch = ++this.epoch;
     this.busy = true;
     this.error = '';
@@ -72,36 +76,51 @@ export class ExtractionSession {
       const reply = await this.job({ kind: 'list', path }, epoch);
       if (!reply) return;
       this.view = reply;
+      this.error = message;
       const usable = reply.listing?.tracks.filter((t) => !t.unavailable) ?? [];
       this.selected =
         (usable.find((t) => t.default) ?? usable[0])?.index ?? null;
     } catch (error) {
-      if (this.alive && epoch === this.epoch) {
+      if (this.current(epoch)) {
         this.error = String(error);
         if (this.modal.identity !== 'extraction')
           this.workspace.error = this.error;
       }
     } finally {
-      if (this.alive && epoch === this.epoch) this.busy = false;
+      if (this.current(epoch)) this.busy = false;
     }
   }
   async extract() {
-    if (this.busy || this.selected === null || !this.view?.listing) return;
+    if (
+      !this.alive ||
+      this.busy ||
+      this.selected === null ||
+      !this.view?.listing ||
+      this.modal.identity !== 'extraction'
+    )
+      return;
     const listingId = this.view.id;
     const path = this.path,
       index = this.selected;
-    // Close chooser before the shared HideVideo decision is presented.
-    await this.modal.close();
-    if (!this.alive || !(await this.protect()) || !this.alive) return;
-    const expected = this.subtitles.snapshot;
-    await this.modal.open('extraction');
-    if (this.modal.identity !== 'extraction') return;
     const epoch = ++this.epoch;
     this.busy = true;
-    this.error = '';
-    this.elapsed = 0;
-    this.extracting = index;
+    let chooserOpen = false;
+    const ownsView = () =>
+      this.current(epoch) &&
+      (chooserOpen ? this.modal.identity === 'extraction' : !this.modal.active);
+    let accepted = false;
     try {
+      // Close chooser before the shared HideVideo decision is presented.
+      await this.modal.close();
+      if (!ownsView() || !(await this.protect()) || !ownsView()) return;
+      const expected = this.subtitles.snapshot;
+      await this.modal.open('extraction');
+      chooserOpen = true;
+      if (!ownsView()) return;
+      this.error = '';
+      this.elapsed = 0;
+      this.extracting = index;
+      this.id = null;
       const reply = await this.job(
         {
           kind: 'start',
@@ -113,18 +132,32 @@ export class ExtractionSession {
         },
         epoch,
       );
-      if (!reply || !this.alive || epoch !== this.epoch) return;
+      if (!reply || !ownsView()) return;
       if (this.projectAttached()) {
+        chooserOpen = false;
         await this.modal.close();
-        if (!(await this.confirmAcceptance(path))) {
-          await this.cancel();
-          return;
-        }
-        if (!this.alive || epoch !== this.epoch) return;
+        if (!ownsView()) return;
+        const confirmed = await this.confirmAcceptance(path);
+        if (!ownsView()) return;
+        if (!confirmed) return await this.cancel();
       }
-      if (!(await this.subtitles.acceptExtraction(reply.id, expected))) return;
+      // Rust may commit before the reply arrives. Retire the cancellable job
+      // at dispatch and let DocumentSession reconcile the reply exactly once.
+      this.accepting = true;
+      this.id = null;
+      accepted = await this.workspace.activity.track(
+        this.subtitles.acceptExtraction(reply.id, expected),
+      );
+      if (!accepted || !ownsView()) return;
+      const { generation } = this.subtitles.snapshot;
+      if (chooserOpen) {
+        chooserOpen = false;
+        await this.modal.close();
+        if (!ownsView() || generation !== this.subtitles.snapshot.generation)
+          return;
+      }
       this.result = {
-        generation: this.subtitles.snapshot.generation,
+        generation,
         message:
           `Extracted ${reply.cueCount} cue${reply.cueCount === 1 ? '' : 's'} from track ${index} (${languageName(reply.provenance?.language)}).` +
           (reply.provenance?.codec === 'mov_text'
@@ -137,36 +170,41 @@ export class ExtractionSession {
             ? ` Repaired missing durations for cues ${reply.repairedCues.join(', ')}.`
             : ''),
       };
-      await this.modal.close();
-      if (this.alive) await this.openMedia(path);
+      await this.openMedia(path);
     } catch (error) {
-      if (this.alive && epoch === this.epoch) {
-        const message = String(error);
-        if (this.modal.identity !== 'extraction')
-          await this.modal.open('extraction');
-        if (
-          !this.alive ||
-          epoch !== this.epoch ||
-          this.modal.identity !== 'extraction'
-        )
-          return;
-        await this.load(path);
-        if (this.alive && this.path === path && !this.error)
-          this.error = message;
+      if (!ownsView()) return;
+      if (accepted || this.extracting === null) {
+        this.workspace.error = String(error);
+        return;
       }
+      this.accepting = false;
+      if (!chooserOpen) {
+        await this.modal.open('extraction');
+        chooserOpen = true;
+        if (!ownsView()) return;
+      }
+      await this.load(path, String(error));
     } finally {
-      if (this.alive && epoch === this.epoch) this.busy = false;
+      if (this.current(epoch)) {
+        this.busy = false;
+        this.accepting = false;
+        this.extracting = null;
+      }
     }
   }
   async cancel() {
+    if (!this.alive || this.accepting) return;
     this.extracting = null;
     ++this.epoch;
     const id = this.id;
     this.id = null;
     this.busy = false;
+    // Release only this chooser, before waiting for the worker acknowledgement.
+    const closing =
+      this.modal.identity === 'extraction' ? this.modal.close() : undefined;
     if (id !== null)
       await extractionAction({ kind: 'cancel', id }).catch(() => {});
-    await this.modal.close();
+    await closing;
   }
   async observe(path: string, loaded: boolean) {
     this.notice = null;
