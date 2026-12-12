@@ -448,12 +448,8 @@ async function run() {
       'Draft did not protect preview',
     );
     button('Close').click();
-    await until(() => !applyButton());
-    const editor = field('Subtitle text');
-    editor.focus();
-    editor.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-    );
+    await until(() => !applyButton() && !button('Discard draft').disabled);
+    button('Discard draft').click();
     await until(() => field('Subtitle text').value !== 'unapplied');
     failEdit = false;
     await open();

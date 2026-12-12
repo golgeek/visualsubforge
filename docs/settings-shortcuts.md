@@ -80,7 +80,7 @@ Cmd/Ctrl+Shift+F, resolving its former macOS collision with Merge with Previous.
 **Single-key editing** is opt-in. With the list or waveform focused, N creates,
 S splits, M/Shift+M merges next/previous, Backspace deletes, Space plays, and
 brackets set start/end at the playhead. In cue text, ordinary keys type, Tab plays
-and Shift+Tab replays from two seconds earlier. Escape returns to the waveform.
+and Shift+Tab replays from two seconds earlier. Escape commits the cue and returns to the waveform.
 Other fields keep Tab navigation; other buttons keep Enter/Space activation.
 Modified variants remain available. Edge edits commit through Rust and reject
 nonpositive intervals; source-format precision controls rounding.

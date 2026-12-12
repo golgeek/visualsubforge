@@ -526,9 +526,11 @@ planning. They introduce no registry or second accepted-state owner.
 Each accepted edit returns the full document projection, including every cue. If large-document measurements show that projection costs dominate, a response containing only the changed range is one option.
 
 `CueEditing` commits after a 700 ms typing pause, ordinary blur, protected cue
-navigation or a cue command. IME composition defers pause/blur; Escape cancels an
-unsent timer, waits for a dispatched commit and restores the latest confirmed
-accepted fields. Modal/decision focus transfers keep their existing draft
+navigation or a cue command. IME composition defers pause and blur. Escape uses
+the same explicit flush as navigation, keeping the text session through the
+last commit. Only a successful flush with unchanged focus returns to the
+waveform. Discard draft restores the latest confirmed fields.
+Modal/decision focus transfers keep their existing draft
 protection: blur cannot mutate underneath a newly mounted review or Save/Discard
 choice, and returning to an available workspace starts a fresh pause interval.
 Pause and blur accept the submitted edit and leave newer fields for the next

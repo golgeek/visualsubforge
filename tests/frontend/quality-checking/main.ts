@@ -559,11 +559,7 @@ async function run() {
       'Invalid draft time was not labeled',
     );
     assert(edits === 1, 'Invalid draft changed accepted state');
-    host
-      .querySelector('[aria-label="Subtitle text"]')!
-      .dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-      );
+    button('Discard draft').click();
     await tick();
     await tick();
     passed(
@@ -642,11 +638,7 @@ async function run() {
     );
     heldRead = null;
     release();
-    host
-      .querySelector('[aria-label="Subtitle text"]')!
-      .dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-      );
+    button('Discard draft').click();
     await tick();
     await tick();
     passed(

@@ -83,6 +83,9 @@
   const cue = $derived(subtitles.cue);
   const selected = $derived(subtitles.selected);
   const draftDirty = $derived(subtitles.dirty);
+  const errorId = $derived(
+    subtitles.editError ? 'cue-commit-error' : undefined,
+  );
   const timeStepMs = $derived(doc.format?.timeStepMs ?? 1);
 
   const report = $derived(quality.displayedList);
@@ -127,10 +130,15 @@
         (draftDirty && (!draftMetric || !!quality.view?.draftChecking))),
   );
   function editorKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && !e.isComposing) {
+    if (e.defaultPrevented || e.isComposing) return;
+    if (editing.composing) {
+      e.stopPropagation();
+      return;
+    }
+    if (e.key === 'Escape' && workspace.canAct) {
       e.preventDefault();
       e.stopPropagation();
-      void editing.escape();
+      if (!e.repeat) void editing.escape();
       return;
     }
     if (!(e.target instanceof HTMLTextAreaElement)) return;
@@ -139,7 +147,6 @@
       !e.altKey &&
       !e.shiftKey &&
       !e.repeat &&
-      !e.isComposing &&
       ['b', 'i', 'u'].includes(e.key.toLowerCase())
     ) {
       e.preventDefault();
@@ -154,7 +161,6 @@
     }
     if (
       !e.repeat &&
-      !e.isComposing &&
       (shortcuts
         ? shortcuts.bindings.some(
             (binding) =>
@@ -211,10 +217,10 @@
       label="Start"
       bind:value={subtitles.start}
       disabled={!cue}
-      readonly={busy || editing.escaping}
+      readonly={busy || editing.discarding}
       {timeStepMs}
       frameRate={status.loaded ? (status.nominalFrameRate ?? null) : null}
-      invalid={!!subtitles.editError}
+      {errorId}
       onerror={(message) => (subtitles.editError = message)}
       onkeydown={editorKeydown}
     />
@@ -222,10 +228,10 @@
       label="End"
       bind:value={subtitles.end}
       disabled={!cue}
-      readonly={busy || editing.escaping}
+      readonly={busy || editing.discarding}
       {timeStepMs}
       frameRate={status.loaded ? (status.nominalFrameRate ?? null) : null}
-      invalid={!!subtitles.editError}
+      {errorId}
       onerror={(message) => (subtitles.editError = message)}
       onkeydown={editorKeydown}
     />
@@ -261,8 +267,10 @@
         >Style <select
           onkeydown={editorKeydown}
           aria-label="Cue style"
+          aria-invalid={!!subtitles.editError}
+          aria-describedby={errorId}
           bind:value={subtitles.style}
-          disabled={!cue || busy || confirming}
+          disabled={!cue || busy || confirming || editing.discarding}
         >
           {#if cue && !doc.format.styles.some((style) => style.name === subtitles.style)}<option
               value={subtitles.style}>{subtitles.style} (undefined)</option
@@ -347,12 +355,12 @@
       bind:this={textEditor}
       bind:value={subtitles.text}
       disabled={!cue && !draftDirty}
-      readonly={busy || editing.escaping || !cue}
+      readonly={busy || editing.discarding || !cue}
       placeholder="Select a subtitle to edit its text."
       spellcheck="false"
       class:commit-error={!!subtitles.editError}
       aria-invalid={!!subtitles.editError}
-      aria-describedby={subtitles.editError ? 'cue-commit-error' : undefined}
+      aria-describedby={errorId}
       oncompositionstart={() => editing.composition(true)}
       oncompositionend={() => editing.composition(false)}></textarea>
     {#if showQualityMetrics && cue}<aside
@@ -446,20 +454,41 @@
       disabled={!doc.canRedo || draftDirty || busy}
       onclick={(e) => void workspace.run('redo', e)}
       title="Redo the last undone document change">Redo</button
-    ><span class="spacer"></span><span
-      >{draftDirty
-        ? subtitles.committing
-          ? 'Recording…'
-          : 'Editing…'
-        : doc.dirty
-          ? 'Unsaved changes'
-          : 'Saved'}</span
     >
-    {#if subtitles.editError}<button
-        disabled={busy || subtitles.committing}
-        onclick={() => void editing.flush().catch(() => {})}>Retry edit</button
-      ><span id="cue-commit-error" role="alert">{subtitles.editError}</span
-      >{/if}
+    <button
+      disabled={!draftDirty ||
+        !cue ||
+        !workspace.canAct ||
+        !subtitles.stateConfirmed ||
+        subtitles.committing ||
+        editing.composing}
+      title="Discard uncommitted changes to this cue. Use Undo for recorded edits."
+      onmousedown={(e) => e.preventDefault()}
+      onclick={() => void editing.discard()}>Discard draft</button
+    >
+    <div class="edit-status">
+      {#if subtitles.editError}
+        <span id={errorId} role="alert" title={subtitles.editError}
+          >{subtitles.editError}</span
+        >
+        <button
+          disabled={busy || subtitles.committing}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={() => void editing.flush().catch(() => {})}
+          >Retry edit</button
+        >
+      {:else}
+        <span
+          >{draftDirty
+            ? subtitles.committing
+              ? 'Recording…'
+              : 'Editing…'
+            : doc.dirty
+              ? 'Unsaved changes'
+              : 'Saved'}</span
+        >
+      {/if}
+    </div>
   </div>
 </section>
 
@@ -491,8 +520,18 @@
     overflow: hidden;
   }
 
-  .spacer {
-    flex: 1;
+  .edit-status {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex: 1 1 11rem;
+    min-width: 0;
+    min-height: var(--control-height);
+  }
+
+  .edit-status button {
+    height: var(--control-height);
   }
 
   .original {
@@ -550,6 +589,15 @@
     gap: 8px;
     flex-wrap: wrap;
     flex-shrink: 0;
+  }
+
+  @container (max-width: 42rem) {
+    .editorfooter {
+      gap: 4px;
+    }
+    .editorfooter button {
+      padding-inline: 5px;
+    }
   }
 
   .editorbar label {

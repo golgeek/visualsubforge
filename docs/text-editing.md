@@ -40,8 +40,9 @@ and resynchronization Save As protections remain in force.
 Cue edits now commit on pause, ordinary blur, navigation or a cue command.
 A stale-version refusal or unknown outcome refreshes accepted state once and
 retains current fields without replay. A failed refresh requires a read-only retry
-and review before another mutation. Escape restores confirmed accepted fields;
-a missing/replaced target retains text without attaching it to another cue.
+and review before another mutation. Escape commits valid fields and focuses
+the waveform. **Discard draft** restores confirmed fields. A missing or
+replaced target retains text without attaching it to another cue.
 See [cue editing](cue-editor.md) for IME, modal focus, history and retry behavior.
 
 ## Formatting and line repairs
