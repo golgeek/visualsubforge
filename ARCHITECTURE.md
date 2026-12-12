@@ -35,6 +35,15 @@ pending frame until GTK paints it or the surface becomes unmapped, at which poin
 it acknowledges a skipped frame. GTK can discard a queued draw during
 close/reopen or occlusion. The mpv control worker remains independent of painting.
 
+## Release notes
+
+The notes generator reads immutable Git blobs from the previous published
+tag through the candidate. PR review checks one prospective squash. The full
+audit also covers first-parent commits made outside PRs. The generator checks
+the staged files and platform job results, renders the GitHub body, and runs
+the website's release parser on the candidate and the uploaded draft.
+The site can reuse an earlier guide ZIP verified by its own GitHub digest.
+
 ## Public website
 
 `website/` is a static Astro and Starlight project with its own npm manifest

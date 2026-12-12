@@ -1,3 +1,11 @@
+// Linux versions named by the website's release markers. The release
+// generator checks these against the successful package test matrix.
+export const linuxVersions = {
+  ubuntu: ['22.04', '24.04', '26.04'],
+  debian: ['12', '13'],
+  fedora: ['45'],
+};
+
 export const download = {
   title: 'Download VisualSubForge',
   description:
@@ -18,9 +26,9 @@ export const download = {
   },
   testedOn: 'Tested on',
   platformVersions: {
-    ubuntu: 'Ubuntu 22.04–26.04',
-    debian: 'Debian 12 and 13',
-    fedora: 'Fedora 45',
+    ubuntu: `Ubuntu ${linuxVersions.ubuntu.join(', ')}`,
+    debian: `Debian ${linuxVersions.debian.join(' and ')}`,
+    fedora: `Fedora ${linuxVersions.fedora.join(', ')}`,
     arch: 'Arch Linux (x86-64)',
   },
   requirements: {
@@ -94,9 +102,21 @@ export const download = {
     macApple: ['macOS, Apple silicon', '15 or later', '.dmg'],
     macIntel: ['macOS, Intel', '15 or later', '.dmg'],
     windows: ['Windows x64', '10 or 11', 'setup .exe · .zip'],
-    ubuntu: ['Ubuntu, x86-64 and ARM', '22.04, 24.04, 26.04', '.deb · tarball'],
-    debian: ['Debian, x86-64 and ARM', '12, 13', '.deb · tarball'],
-    fedora: ['Fedora, x86-64 and ARM', '45', 'tarball'],
+    ubuntu: [
+      'Ubuntu, x86-64 and ARM',
+      linuxVersions.ubuntu.join(', '),
+      '.deb · tarball',
+    ],
+    debian: [
+      'Debian, x86-64 and ARM',
+      linuxVersions.debian.join(', '),
+      '.deb · tarball',
+    ],
+    fedora: [
+      'Fedora, x86-64 and ARM',
+      linuxVersions.fedora.join(', '),
+      'tarball',
+    ],
     arch: ['Arch Linux, x86-64', 'Rolling', 'tarball'],
     other: [
       'Other distributions with WebKitGTK 4.1 and glibc 2.35 or later',

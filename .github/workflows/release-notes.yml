@@ -1,0 +1,33 @@
+name: Release notes
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  notes:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: Test release notes and website compatibility
+        run: node --test tests/release/notes.test.mjs
+      - name: Check the proposed squash
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/release-notes.mjs --review --base "$BASE" --head "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Audit every change since publication, including direct pushes
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          previous=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -er '[.[][] | select(.draft == false and .published_at)] | max_by(.published_at).tag_name')
+          node scripts/release-notes.mjs --base "refs/tags/$previous" --head "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

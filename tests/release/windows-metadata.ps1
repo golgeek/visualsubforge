@@ -18,6 +18,8 @@ $results = foreach ($file in $files) {
               $info.LegalCopyright -ne $config.bundle.copyright -or $info.FileVersion -ne $version -or
               $info.ProductVersion -ne $version) {
         throw "Incorrect VSF version resource: $file, $info"
+    } elseif ((Get-AuthenticodeSignature -LiteralPath $file.FullName).Status -ne 'NotSigned') {
+        throw "Expected an unsigned VSF executable for this release channel: $file"
     }
     [ordered]@{file=$file.Name; product=$info.ProductName; version=$info.ProductVersion;
                fileVersion=$info.FileVersion; company=$info.CompanyName; copyright=$info.LegalCopyright}
