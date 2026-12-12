@@ -6,12 +6,14 @@ on:
       - docs/release-notes/**
       - website/**
       - src/lib/workspace/action-descriptions.json
+      - src/lib/workspace/shortcut-presets.json
       - crates/vsf-cli/**
       - .github/workflows/website.yml
   push:
     paths:
       - website/**
       - src/lib/workspace/action-descriptions.json
+      - src/lib/workspace/shortcut-presets.json
       - crates/vsf-cli/**
       - .github/workflows/website.yml
   release:

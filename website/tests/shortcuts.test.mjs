@@ -67,3 +67,15 @@ test('uses a macOS override and a requested alternate without changing default s
   });
   assert.deepEqual(overridden.mac.keys, ['⌥', 'K']);
 });
+
+test('cue navigation uses the text binding only inside the editor', () => {
+  for (const [action, arrow] of [
+    ['nextCue', '↓'],
+    ['previousCue', '↑'],
+  ]) {
+    const editor = actionView(action, { cueText: true });
+    assert.deepEqual(editor.mac.keys, ['⌥', '⌘', arrow]);
+    assert.deepEqual(editor.other.keys, ['Alt', arrow]);
+    assert.deepEqual(actionView(action).mac.keys, ['⌥', arrow]);
+  }
+});

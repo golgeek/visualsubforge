@@ -48,8 +48,8 @@ With focus outside the text editor, press <Action id="play" mode="keys" alternat
 <ol class="steps">
   <li><strong>Select cue 12 in the list</strong><div><span>It has a typo on purpose.</span></div></li>
   <li><strong>Edit its text</strong><div><span>Press <Action id="focusText" mode="keys" /> (<Action id="focusText" mode="label" />), change <code>dwon</code> to <code>down</code>, then press <Action id="apply" mode="keys" /> (<Action id="apply" mode="label" />).</span></div></li>
-  <li><strong>Move between cues</strong><div><span>From the list or waveform, use <Action id="previousCue" mode="keys" /> (<Action id="previousCue" mode="label" />) to go back one cue, then <Action id="nextCue" mode="keys" /> (<Action id="nextCue" mode="label" />) to return to cue 12.</span></div></li>
-  <li><strong>Changed your mind?</strong><div><span><Action id="undo" mode="keys" /> <Action id="undo" mode="label" /> · <Action id="redo" mode="keys" /> <Action id="redo" mode="label" /></span></div></li>
+  <li><strong>Move between cues</strong><div><span>With focus in cue text, press <Action id="previousCue" mode="keys" cueText /> to edit cue 11, then <Action id="nextCue" mode="keys" cueText /> to return to cue 12. The cursor stays in the editor.</span></div></li>
+  <li><strong>Changed your mind?</strong><div><span>Use the editor’s <Action id="undo" mode="label" /> and <Action id="redo" mode="label" /> buttons to step through committed edits.</span></div></li>
 </ol>
 
 <Screenshot scene="g3" caption="The intentional typo in cue 12 is ready to edit." />

@@ -56,7 +56,7 @@ origin and base path change uses the single URL in `location.mjs`.
 Use `Action.astro` for a menu path or shortcut, choosing the action ID from
 `src/lib/workspace/action-descriptions.json` in the app. The site renders the
 default keys during the build and adapts them to macOS in the browser without
-another request.
+another request. Use `cueText` on `Action` when a shortcut starts in the cue text field. This checks the Current VSF bindings for an editor-specific override.
 
 ## Add or refresh a guide
 
