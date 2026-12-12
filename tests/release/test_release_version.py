@@ -187,7 +187,13 @@ class ReleaseVersion(unittest.TestCase):
         linked = root.parent / "linked"
         git(root, "worktree", "add", "-q", "--detach", str(linked), "HEAD")
         self.assertEqual(run(linked), "0.2.0")
+        # A Windows checkout may not expose a newer directory mtime after
+        # deleting a loose tag. Reproduce this even on other filesystems.
+        refs = root / ".git/refs"
+        times = {path: path.stat().st_mtime_ns for path in (refs, refs / "tags")}
         git(root, "tag", "-d", "v0.2.0")
+        for path, timestamp in times.items():
+            os.utime(path, ns=(timestamp, timestamp))
         self.assertEqual(run(linked), development)
         git(root, "tag", "v0.3.0")
         git(root, "pack-refs", "--all")
