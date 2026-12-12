@@ -184,8 +184,9 @@ The pure workspace router resolves those bindings while retaining composition,
 repeat, text-history and Windows fallback rules. `WorkspaceCommands` derives discovery eligibility and delegates commands
 to existing owners after modal close; it owns no accepted state or background
 work. Cue jumps recheck the captured document before entering ordinary protected
-selection. Native menus use registry groups/order and the same eligibility and checked-state
-projection as discovery. Nested Layout, Theme and Density items participate in
+selection. App shares one reactive command context across native menus, discovery, transport
+controls and tooltips. The registry supplies eligibility and disabled reasons.
+Native menus also use registry groups, order and the same check marks as discovery. Nested Layout, Theme and Density items participate in
 recursive accelerator publication. Theme/density commands borrow a temporary
 SettingsSession and dispose it after one confirmed save; failures are reported
 without replaying writes.

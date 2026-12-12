@@ -39,11 +39,29 @@ be overwritten by a stale dialog. Quality-rule counts represent distinct cues in
 the accepted report, including related cues, and are unavailable while checking
 or stale. They do not count findings or unsaved cue text.
 
-**Play from Start** starts the selected range at its beginning, or plays from
-the edit cursor through the end of the media. **Loop** repeats that same interval.
-**Pause / Resume** holds or continues an existing run and starts playback when
-idle. **Stop** ends the run and retains the edit cursor for replay. The Playback
-menu also offers the first and last 500 ms of a range (the whole range if shorter).
+## Playback and auditions
+
+**Play**, **Pause** and **Resume** share the first transport button. Pause, then
+click elsewhere on the waveform. **Paused** shows where Resume will continue.
+**Cursor** shows the edit point. **Stop** ends the run and retains the cursor.
+
+The second button always starts a new run. The Playback menu calls it **Play
+Range or Play from Cursor**. The button names its current source.
+
+| Button | What you'll hear |
+| --- | --- |
+| **Play from cursor** | From the edit cursor to the end of the media when no range is selected |
+| **Play range** | The free interval marked by dragging on the waveform |
+| **Play cue** | The interval bound to a cue by double-clicking it |
+
+**Play** uses that same source when stopped. **Loop range** repeats the selected
+interval. Without a selection, **Loop to end** repeats from the edit cursor to
+the end of the media. **Clear loop** releases the loop. The Playback menu's
+Loop command and its shortcut restart the loop.
+
+**First 500 ms** and **Last 500 ms** play the corresponding edge of a free
+range or bound cue, or the whole interval if shorter. **Replay 2 s** starts
+two seconds before the playhead (zero at the earliest) and continues playing.
 Starting playback resumes paging when the project's Follow Playhead option is on.
 
 A point click places the edit cursor. When stopped it previews the frame containing the final edit position after snapping.
@@ -52,7 +70,9 @@ point click keeps an active interval loop’s range and clears the editing range
 captures the clicked millisecond for menu actions. A replacement range retargets
 selection-based playback. Inside the new interval playback continues; outside it
 a one-shot ends and a loop moves to its new start. A cursor-to-EOF run keeps
-its original bounds. Click the pressed **Clear loop** button to release looping. The Playback menu and the Loop shortcut restart the loop. Frame stepping uses the displayed timestamp on a player with frame-preview support and a video stream. Audio-only media and other players use the changed, settled play position. A slow decode can still move the edit cursor when the frame arrives. The cursor stays in place after 400 ms of paused, non-seeking status without a result, or after five seconds if the player never settles.
+its original bounds.
+
+Frame stepping uses the displayed timestamp on a player with frame-preview support and a video stream. Audio-only media and other players use the changed, settled play position. A slow decode can still move the edit cursor when the frame arrives. The cursor stays in place after 400 ms of paused, non-seeking status without a result, or after five seconds if the player never settles.
 
 Previous Frame and
 Next Frame are available in the Playback menu. With Current VSF bindings, comma
@@ -85,7 +105,7 @@ Other fields keep Tab navigation; other buttons keep Enter/Space activation.
 Modified variants remain available. Edge edits commit through Rust and reject
 nonpositive intervals; source-format precision controls rounding.
 
-A newly selected **VisualSubSync classic** preset assigns F1 to Play from Start
+A newly selected **VisualSubSync classic** preset assigns F1 to Play Range or Play from Cursor
 and F2 to Loop. Previously saved F1 assignments retain their action. Other classic bindings include
 Cmd/Ctrl+O open project, Cmd/Ctrl+D shift and Cmd/Ctrl+Y redo. Other VSF bindings
 remain. This is not complete legacy emulation; F4 remains issue navigation.

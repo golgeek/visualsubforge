@@ -557,7 +557,7 @@ async function run() {
   check(
     [...host.querySelectorAll('.shortcut-row')].some(
       (row) =>
-        row.textContent?.includes('Play from Start') &&
+        row.textContent?.includes('Play Range or Play from Cursor') &&
         row.textContent?.includes('F1'),
     ),
     'Shortcut sheet displays the selected preset',

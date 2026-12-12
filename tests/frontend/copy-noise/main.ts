@@ -124,7 +124,9 @@ async function run() {
       'Playhead timing actions hidden without media',
     );
     assert(
-      button('Play')?.disabled && button('Pause')?.disabled,
+      button('Play')?.disabled &&
+        !button('Pause') &&
+        button('Play from cursor')?.disabled,
       'Unloaded transport does not say Pause',
     );
     assert(
@@ -165,7 +167,7 @@ async function run() {
     await until(
       () => !!button('Start here') && !!button('End here') && !!button('Pause'),
     );
-    const loop = button('Loop range')!;
+    const loop = button('Loop to end')!;
     assert(
       !loop.disabled,
       'An empty range can loop from the edit cursor to EOF',

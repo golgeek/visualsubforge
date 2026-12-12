@@ -12,7 +12,7 @@ seeking, waveform cue menu keyboard cancellation, short-Space pause, paused-Spac
 consecutive holds with retained waveform focus, and explicit Enter/text/Escape
 transitions. The waveform pages on viewport exit during a held cue. A point
 during a run keeps the focused row and the playback clock. A point during a
-paused loop clears the edit range and preserves the loop and resume position.
+paused range loop preserves the edit range, loop and resume position.
 Stop leaves the edit cursor available to replay or loop to EOF. A single list
 click focuses a row; a double-click activates its range.
 

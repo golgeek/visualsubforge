@@ -150,11 +150,11 @@
     "order": 22
   },
   "restartPlayback": {
-    "label": "Play from Start",
+    "label": "Play Range or Play from Cursor",
     "group": "Playback",
     "native": true,
     "shortcut": "",
-    "aliases": [],
+    "aliases": ["Play from Start", "Play cue"],
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 27
@@ -210,7 +210,7 @@
     "order": 37
   },
   "play": {
-    "label": "Pause / Resume",
+    "label": "Play / Pause / Resume",
     "group": "Playback",
     "native": true,
     "shortcut": "CmdOrCtrl+Alt+Return",

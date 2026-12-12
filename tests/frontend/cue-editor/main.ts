@@ -177,6 +177,7 @@ let selectedForChecks = 1;
 let menuState: Parameters<typeof updateMenu>[0] | undefined;
 const callbacks = new Map<number, (value: unknown) => void>();
 let handler = 0;
+const multipleTracks = new URLSearchParams(location.search).has('tracks');
 const media = {
   ...emptyStatus,
   session: 1,
@@ -184,6 +185,13 @@ const media = {
   surfaceAboveWebview: true,
   loaded: !new URLSearchParams(location.search).has('noMedia'),
   seeking: new URLSearchParams(location.search).has('seeking'),
+  audioTrack: multipleTracks ? 1 : null,
+  audioTracks: multipleTracks
+    ? [
+        { id: 1, audioOrdinal: 0, title: 'Original soundtrack' },
+        { id: 2, audioOrdinal: 1, title: 'Commentary' },
+      ]
+    : [],
   paused: !new URLSearchParams(location.search).has('playing'),
   runState: new URLSearchParams(location.search).has('playing')
     ? 'running'
@@ -653,6 +661,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             host.dataset.run = media.runState;
             if (
               (action.kind === 'retargetRun' ||
+                action.kind === 'pause' ||
                 action.kind === 'previewPoint') &&
               host.dataset.hold === action.kind
             ) {

@@ -123,6 +123,7 @@ export class WorkspaceCommands {
           !status.loopActive && { clearLoop: 'No active loop' }),
         ...(status.loaded &&
           media.settledPosition === null && {
+            replay: 'Wait for the playhead to settle',
             setStart: 'Wait for the playhead to settle',
             setEnd: 'Wait for the playhead to settle',
           }),

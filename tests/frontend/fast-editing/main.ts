@@ -264,7 +264,10 @@ async function run() {
       'Create applies previous text draft before creating and focusing the next cue',
     );
     const playingGeometry = transportGeometry();
-    assert(button('Pause').textContent?.trim() === '', 'Pause must be an icon');
+    assert(
+      button('Pause').textContent?.trim() === 'Pause',
+      'Pause must be visible',
+    );
     key(editor, ' ', { altKey: true });
     await until(
       () =>
@@ -797,7 +800,7 @@ async function run() {
         !menuState!.enabled.includes('clearLoop') &&
         menuState!.enabled.includes('play') &&
         button('Stop').disabled &&
-        !button('Pause').disabled,
+        !button('Play').disabled,
       'Idle menu and toolbar must agree on Stop, Clear Loop and Pause / Resume',
     );
     const loopsBefore = loops.length;
