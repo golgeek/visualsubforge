@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { buildIdentity } from '../client';
   import type { Workspace } from '../workspace/workspace.svelte';
   import type { MediaSession } from './media-session.svelte';
   import type { TimelineView } from '../timeline/timeline-view.svelte';
@@ -16,6 +17,11 @@
     hardware: boolean;
   } = $props();
   const status = $derived(media.status);
+  const identity = $derived(
+    diagnostics
+      ? buildIdentity().catch(() => 'Build information unavailable')
+      : null,
+  );
 </script>
 
 {#if diagnostics}<aside
@@ -28,6 +34,7 @@
         >Close diagnostics</button
       >
     </div>
+    <p>VisualSubForge {#await identity}…{:then value}{value}{/await}</p>
     <label
       >Decode on next Open <select bind:value={hardware}
         ><option value={true}>Prefer hardware (software fallback)</option

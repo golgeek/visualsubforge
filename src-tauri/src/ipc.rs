@@ -20,6 +20,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             document::recovery_discard,
             desktop::choose_file,
             desktop::region::system_region,
+            desktop::build_identity,
             desktop::update_menu,
             crate::updates::update_check,
             crate::updates::update_consent,

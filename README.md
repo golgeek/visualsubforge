@@ -6,7 +6,7 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 
 [![Latest release](https://img.shields.io/github/v/release/golgeek/visualsubforge?include_prereleases)](https://github.com/golgeek/visualsubforge/releases) [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE) [![CI checks](https://github.com/golgeek/visualsubforge/actions/workflows/checks.yml/badge.svg)](https://github.com/golgeek/visualsubforge/actions/workflows/checks.yml)
 
-[Website](https://visualsubforge.app/) · [Download](https://visualsubforge.app/download/) ([GitHub release](https://github.com/golgeek/visualsubforge/releases/tag/v0.1.1)) · [Guides](https://visualsubforge.app/guides/getting-started/)
+[Website](https://visualsubforge.app/) · [Download](https://visualsubforge.app/download/) ([GitHub releases](https://github.com/golgeek/visualsubforge/releases)) · [Guides](https://visualsubforge.app/guides/getting-started/)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/public/media/h1-dark-1600.webp">
@@ -43,7 +43,7 @@ See the [command line guide](https://visualsubforge.app/cli/) for more commands 
 
 ## Try it and send feedback
 
-[Download VisualSubForge](https://visualsubforge.app/download/) and follow the [15-minute guide](docs/testing-v0.1.md) with its [sample media pack](https://github.com/golgeek/visualsubforge/releases/download/v0.1.1/VisualSubForge-0.1.1-test-media.zip).
+[Download VisualSubForge](https://visualsubforge.app/download/) and follow the [15-minute guide](docs/testing-v0.1.md) with the **VisualSubForge-…-test-media.zip** asset for your version on [GitHub Releases](https://github.com/golgeek/visualsubforge/releases).
 Found a problem? [Send a test report](https://github.com/golgeek/visualsubforge/issues/new?template=test-report.yml).
 
 ## Build and contribute

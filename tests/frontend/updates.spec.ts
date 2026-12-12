@@ -46,6 +46,7 @@ test('manual check after declining, including rate limiting and a newer release'
   await page.getByRole('button', { name: "Don't check" }).click();
   for (const [answer, expected] of [
     ['current', 'VisualSubForge is up to date.'],
+    ['development', 'Development build. Update checks apply to releases only.'],
     [
       'failed',
       "Couldn't check for updates. GitHub’s request limit was reached.",

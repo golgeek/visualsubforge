@@ -154,6 +154,12 @@ fn action_descriptions() -> tauri::Result<std::collections::BTreeMap<String, Act
     .map_err(|error| tauri::Error::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, error)))
 }
 
+#[tauri::command]
+#[specta::specta]
+pub fn build_identity() -> &'static str {
+    env!("VSF_BUILD_IDENTITY")
+}
+
 pub fn install(app: &tauri::App) -> tauri::Result<()> {
     app.manage(shortcuts::Runtime::default());
     let descriptions = action_descriptions()?;
@@ -178,9 +184,16 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
         };
         builder.build(app)
     };
+    let about = tauri::menu::AboutMetadata {
+        name: Some("VisualSubForge".into()),
+        version: Some(build_identity().into()),
+        // Suppress the numeric CFBundleVersion fallback in the native About panel.
+        short_version: cfg!(target_os = "macos").then(String::new),
+        ..Default::default()
+    };
     #[cfg(target_os = "macos")]
     let application = SubmenuBuilder::new(app, "VisualSubForge")
-        .about(None)
+        .about(Some(about))
         .separator()
         .item(&item("settings")?)
         .separator()
@@ -289,6 +302,10 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 }
                 group = group.item(&submenu.build()?);
             }
+        }
+        #[cfg(not(target_os = "macos"))]
+        if name == "Help" {
+            group = group.separator().about(Some(about.clone()));
         }
         let group = group.build()?;
         groups.push(group);

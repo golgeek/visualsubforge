@@ -47,6 +47,10 @@ on:
 permissions:
   contents: read
   actions: read
+env:
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+  HOMEBREW_NO_INSTALL_UPGRADE: '1'
+  HOMEBREW_CURL_RETRIES: '4'
 concurrency:
   group: macos-preview-${{ github.ref }}-${{ inputs.architecture }}
   cancel-in-progress: false
@@ -98,12 +102,24 @@ jobs:
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
           rustup show
+          # setup-python supplies the build interpreter. Installing Homebrew's
+          # latest Python can rebuild its entire dependency tree on Intel.
+          options=()
           if [[ "$RUNNER_ARCH" == X64 ]]; then
-            # The Intel image shares /usr/local between framework Python and Homebrew.
-            # Let only the Homebrew Python formula replace its conflicting prefix links.
-            brew install --overwrite python
+            # Intel bottles have been retired upstream. Use the homebrew/core
+            # commit recorded by the published Intel libass and shaderc receipts.
+            core=a18de1aa60a07cc0b90be90c00ffffa6a7a787bb
+            tap="$(brew --repository)/Library/Taps/homebrew/homebrew-core"
+            git init -q "$tap"
+            if ! git -C "$tap" remote get-url origin >/dev/null 2>&1; then
+              git -C "$tap" remote add origin https://github.com/Homebrew/homebrew-core.git
+            fi
+            git -C "$tap" fetch --no-tags --depth=1 https://github.com/Homebrew/homebrew-core.git "$core"
+            git -C "$tap" checkout --detach "$core"
+            export HOMEBREW_NO_INSTALL_FROM_API=1
+            options+=(--force-bottle)
           fi
-          brew install libass little-cms2 shaderc xxhash xz nasm pkg-config
+          brew install "${options[@]}" libass little-cms2 shaderc xxhash xz nasm pkg-config
           test "$(command -v python3)" -ef "$pythonLocation/bin/python3"
           if brew list --formula | grep -E '^ffmpeg(@.*)?$'; then
             echo 'The release runner has a Homebrew FFmpeg installed' >&2

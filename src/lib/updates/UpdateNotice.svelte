@@ -29,6 +29,11 @@
         >View release</button
       >
       <button {disabled} onclick={() => void session.dismiss()}>Not now</button>
+    {:else if session.result?.kind === 'development'}
+      <span role="status"
+        >Development build. Update checks apply to releases only.</span
+      >
+      <button {disabled} onclick={() => void session.dismiss()}>Dismiss</button>
     {:else if session.result?.kind === 'current' || session.result?.kind === 'failed'}
       <span role="status"
         >{session.result.kind === 'current'

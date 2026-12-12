@@ -24,6 +24,7 @@ for (const run of ['idle', 'playing', 'pausedRun']) {
     const diagnostics = page.getByRole('complementary', {
       name: 'Playback diagnostics',
     });
+    await expect(diagnostics).toContainText('Development · 1a15ed9 · modified');
     await expect(diagnostics).toContainText('Edit cursor 2.100 s');
     if (run === 'idle') {
       await expect(fixture).toHaveAttribute('data-last-seek', '2.1');

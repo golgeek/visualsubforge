@@ -9,6 +9,9 @@ import subprocess
 def verify(root, deb):
     directory = root / "share/doc/visualsubforge"
     receipt = json.loads((directory / "native-runtime.json").read_text())
+    version = subprocess.check_output(["dpkg-deb", "-f", deb, "Version"], text=True).strip()
+    if version != receipt["version"]:
+        raise ValueError("Debian package and portable runtime versions differ")
     private = {p.name for p in (root / "lib").iterdir()}
     needed = {name for record in receipt["files"] for name in record["needed"]} - private
     rows = [line.split("\t") for line in (directory / "runtime-packages.tsv").read_text().splitlines()]

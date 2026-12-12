@@ -3,6 +3,8 @@ $ErrorActionPreference = 'Stop'
 $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
 $config = Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json
 $bundle = Join-Path $Package 'VisualSubForge'
+$runtime = Get-Content -Raw (Join-Path $bundle 'native-runtime.json') | ConvertFrom-Json
+if ($runtime.version -ne $version -or $config.version -ne $version) { throw 'Package and manifest versions differ' }
 $installer = @(Get-ChildItem $Installers -Filter '*.exe')
 if ($installer.Count -ne 1) { throw 'Expected one NSIS installer' }
 $files = @(Get-ChildItem $bundle -Recurse -Filter '*.exe') + $installer

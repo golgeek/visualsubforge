@@ -55,6 +55,22 @@ dependency on the application code. GitHub release data
 is fetched only during a production build, and the browser serves local
 styles, scripts, fonts and media. See the [website guide](website/README.md).
 
+## Build identity
+
+The desktop and CLI Cargo build scripts share `build/identity.rs`. It reads
+local Git refs, worktree state and the commit date at build time. About,
+playback diagnostics, the CLI and update comparisons use that single display
+identity. A development build has no release comparison baseline and skips
+live update checks. The website CLI reference stores command help separately
+from the version printed during generation.
+
+For a release, `scripts/release_version.py` derives the workspace and package
+versions from the approved tag without resolving dependencies. It records
+the commit and manifest blob IDs in `build/.vsf-release`. The application
+source inventory includes SHA-256 digests of these inputs and the source
+archive. The signer reconstructs the edits from its trusted Git commit and
+checks the shipped source tree before accepting an artifact.
+
 ## Desktop update checks
 
 The first application network request is an optional Rust-owned query to the
