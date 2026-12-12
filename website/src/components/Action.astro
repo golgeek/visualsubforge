@@ -4,11 +4,12 @@ import { actionView } from '../lib/actions.mjs';
 interface Props {
   id: string;
   mode?: 'shortcut' | 'menu' | 'label' | 'keys';
+  cueText?: boolean;
   alternate?: boolean | number;
   registry?: Parameters<typeof actionView>[1]['registry'];
 }
-const { id, mode = 'shortcut', alternate, registry } = Astro.props;
-const action = actionView(id, { alternate, registry });
+const { id, mode = 'shortcut', alternate, cueText, registry } = Astro.props;
+const action = actionView(id, { alternate, cueText, registry });
 ---
 {mode === 'label' ? action.label : (
   <span class="shortcut not-content">

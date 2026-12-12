@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import registry from '../../../src/lib/workspace/action-descriptions.json' with { type: 'json' };
+import presets from '../../../src/lib/workspace/shortcut-presets.json' with { type: 'json' };
 
 const fixture =
   process.env.VSF_BUILD_TARGET === 'fixture' && process.env.VSF_ACTION_FIXTURE;
@@ -32,7 +33,10 @@ const keyLabels = {
   esc: ['Esc', 'Escape'],
 };
 
-export function actionView(id, { alternate, registry = actions } = {}) {
+export function actionView(
+  id,
+  { alternate, cueText = false, registry = actions } = {},
+) {
   const action = registry[id];
   if (!action) throw new Error(`Unknown workspace action: ${id}`);
   const override = alternate
@@ -40,12 +44,20 @@ export function actionView(id, { alternate, registry = actions } = {}) {
     : undefined;
   if (alternate && !override)
     throw new Error(`No alternate shortcut ${alternate} for ${id}`);
+  const textBinding = cueText
+    ? presets.current.find((b) => b.action === id && b.mode === 'text')
+    : undefined;
   function keys(platform) {
+    const scoped =
+      platform === 'mac'
+        ? (textBinding?.macKey ?? textBinding?.key)
+        : textBinding?.key;
     const shortcut =
       override ??
-      (platform === 'mac'
-        ? (action.macShortcut ?? action.shortcut)
-        : action.shortcut);
+      (scoped ||
+        (platform === 'mac'
+          ? (action.macShortcut ?? action.shortcut)
+          : action.shortcut));
     if (!shortcut) return undefined;
     const mac = platform === 'mac';
     const parts = shortcut.split('+').map((part) => {

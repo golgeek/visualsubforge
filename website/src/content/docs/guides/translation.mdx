@@ -29,7 +29,7 @@ Open `tos-guide.mp4` and `tos-translation.fr.srt`. The French subtitle file is y
 
 ## Attach the English reference
 
-Choose **Attach reference…** and select `tos-reference.en.srt`. Keep the reference offset at 0 and choose **Matching cues** under **Reference view**. Select cue 4 in the French cue list. The panel shows the English line that overlaps the selected cue in time.
+Choose **Attach reference…** and select `tos-reference.en.srt`. Leave the offset at 0 ms and use **Matching cues**. Select cue 4 in the French cue list. The panel shows the English line that overlaps the selected cue in time.
 
 <Callout kind="tip" title="Find a different reference line">
   Switch to **Browse all** to read the English file independently. Select **Matching cues** again to return to the lines that overlap the chosen target cue.
@@ -39,7 +39,11 @@ Choose **Attach reference…** and select `tos-reference.en.srt`. Keep the refer
 
 ## Finish the French cue
 
-Cue 4 has its first line. Press <Action id="focusText" mode="keys" /> and add the second line, `que t'as peur de ma main robotique ?`, below it. You can shorten the French wording if the reading speed or line length is too high for your profile. Press <Action id="apply" mode="keys" /> to commit the edit and play the cue back to read the result on the video.
+From the cue list, press <Action id="focusText" mode="keys" /> to edit cue 4. Place the cursor at the end of the first line. Press <Action id="focusText" mode="keys" /> again to insert a line break and type `que t'as peur de ma main robotique ?`. Shorten the wording if the reading speed or line length is too high for your profile.
+
+## Continue from the keyboard
+
+With the cursor still in the text, press <Action id="nextCue" mode="keys" cueText /> to commit the edit and move to cue 5. **Matching cues** follows the new target. Press <Action id="previousCue" mode="keys" cueText /> to return to cue 4 and check both French lines. Moving between cues this way leaves the playback position alone. Double-click cue 4 in the list to frame it on the waveform, then play it back.
 
 ## Save the target and the reference relationship
 

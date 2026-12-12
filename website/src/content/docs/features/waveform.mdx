@@ -20,6 +20,12 @@ Click the waveform to place the edit cursor. Drag to mark a range, or double-cli
 
 Drag either cue edge to see the changing duration, CPS and reading speed before committing the new endpoint. Use <Action id="setStart" mode="menu" /> or <Action id="setEnd" mode="menu" /> to use the playhead. <Action id="fitCueEnd" mode="label" /> is also available by double-clicking the cue's end. It keeps the start and neighbors fixed and moves the end toward RS 20 within the allowed timing.
 
+## Return to timing after typing
+
+In builds with **Discard draft**, press <Action id="focusWaveform" mode="keys" /> in cue text to commit a valid edit and return to the waveform. If a field needs correcting, it stays active. To drop an uncommitted change, choose **Discard draft**. For a committed edit, choose **Undo** in the editor.
+
+During a drag, press <Action id="focusWaveform" mode="keys" /> before releasing the mouse to cancel the drag. Check the original end time in the cue list.
+
 ## How scene changes are used
 
 VSF scans the video in the background. <Action id="scanScenes" mode="menu" /> starts a scan, and <Action id="showScenes" mode="menu" /> controls marker visibility. Waveform snapping, scene navigation and checks use effective cuts even when their markers are hidden. Cue edge placement also respects the format's time grid.
