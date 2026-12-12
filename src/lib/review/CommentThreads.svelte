@@ -267,18 +267,18 @@
         <span id={hintId}>Name visible to recipients</span>
       {/if}
       <button
+        type="submit"
+        data-variant="primary"
+        disabled={(writing && !draft?.text.trim()) ||
+          (!review.name() && !name.trim())}>{writing ? 'Post' : action}</button
+      >
+      <button
         type="button"
         data-variant="quiet"
         onclick={() => {
           if (writing) review.drafts.delete(intent.target);
           void dismiss();
         }}>{draft ? 'Discard' : 'Cancel'}</button
-      >
-      <button
-        type="submit"
-        data-variant="primary"
-        disabled={(writing && !draft?.text.trim()) ||
-          (!review.name() && !name.trim())}>{writing ? 'Post' : action}</button
       >
     </div>
   </form>
@@ -408,6 +408,10 @@
   }
   .actions [role='alert'] {
     color: var(--err);
+  }
+  /* Keep Post first in the tab sequence and at the right edge of the form. */
+  .actions button[type='submit'] {
+    order: 1;
   }
   .actions button {
     min-width: 62px;

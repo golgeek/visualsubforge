@@ -306,7 +306,10 @@ test('returning reviewers can type immediately and wide editors keep Post close 
   await button(card, 'Comment').click();
   await card.getByLabel('Your name').fill('Camille');
   await card.locator('textarea').fill('Check the pause.');
-  await button(card, 'Post').click();
+  await card.locator('textarea').press('Tab');
+  await expect(button(card, 'Post')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card).toContainText('Check the pause.');
   await button(card, 'Reply').click();
   await expect(card.getByLabel('Reply', { exact: true })).toBeFocused();
   await expect(card.locator('form')).toContainText('Camille');
