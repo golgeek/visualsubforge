@@ -18,6 +18,7 @@ interface Input {
   cueId: number;
   session: number;
   context: string;
+  epoch: number;
 }
 function proposalIdentity(input: Input) {
   return JSON.stringify([
@@ -26,6 +27,7 @@ function proposalIdentity(input: Input) {
     input.cueId,
     input.session,
     input.context,
+    input.epoch,
   ]);
 }
 const api = {
@@ -79,7 +81,8 @@ export class CueFixes {
     this.view = null;
     this.error = '';
     this.waitingForReview = false;
-    this.preparing = !!input;
+    // The automatic debounce is idle time, not worker progress.
+    this.preparing = false;
     if (input) this.schedule(350);
   }
   private cancelWait() {
@@ -118,6 +121,7 @@ export class CueFixes {
     if (!this.alive || !input || this.pending || this.accepting) return;
     const sequence = this.sequence;
     this.pending = true;
+    this.preparing = true;
     try {
       if (this.id === null) {
         const id = await this.client.start(
@@ -140,6 +144,16 @@ export class CueFixes {
       this.preparing = view.phase === 'preparing';
       this.error = view.error ?? '';
       if (this.preparing) this.schedule(200);
+      else if (
+        !this.error &&
+        (view.phase !== 'reviewing' ||
+          view.id !== this.id ||
+          view.cueId !== String(input.cueId) ||
+          view.key.generation !== input.document.generation ||
+          view.key.revision !== input.document.revision ||
+          view.key.epoch !== input.epoch)
+      )
+        this.error = 'Cue fixes expired. Check again.';
     } catch (error) {
       const refusal = timingStartError(error);
       const waitId = refusal?.waitId;
@@ -180,10 +194,20 @@ export class CueFixes {
     this.origin = 'user';
     this.schedule(350);
   }
+  // A new selection, modal or revision can render before configure runs.
+  // Never describe the previous plan against that new context.
+  get plan() {
+    if (this.view?.phase !== 'reviewing' || this.error) return null;
+    const current = this.read();
+    return current && proposalIdentity(current) === this.identity
+      ? this.view
+      : null;
+  }
   get count() {
-    return this.view?.phase === 'reviewing' && !this.error
-      ? this.view.fixed
-      : 0;
+    return this.plan?.fixed ?? 0;
+  }
+  get canApply() {
+    return !!this.count && !this.accepting && !!this.read()?.canApply;
   }
   async accept() {
     if (!this.alive || !this.count || this.id === null || this.accepting)

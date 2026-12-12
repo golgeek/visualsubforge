@@ -539,7 +539,9 @@ format precision and clamps zero. Missing cadence disables nudges, not typing.
 `CueMetrics` renders Rust/profile-backed meters. The adjacent bounded source-line
 counts explicitly distinguish source lines from wrapped display lines.
 
-`CueIssueStrip` renders three chips and one fixed detail row. `QualitySession`
+`CueIssueStrip` renders up to three chips, the selected group's details and
+a separate cue-wide plan in a fixed space. The selected chip follows the rule,
+cue pair and occurrence of the affected word as earlier edits shift its offsets. `QualitySession`
 requests independent selected-cue issue pages, including related findings; Rust
 merges speed findings and orders errors first. `CueIssuesDialog` uses
 WorkspaceModal/HideVideo and 200-issue pages. No frontend quality rule is evaluated.

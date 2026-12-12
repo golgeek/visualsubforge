@@ -139,6 +139,7 @@ async function fixesLifecycle() {
     cueId: number;
     session: number;
     context: string;
+    epoch: number;
   };
   for (const phase of ['start', 'view', 'refusal', 'wait']) {
     const f = await fixture();
@@ -148,6 +149,7 @@ async function fixesLifecycle() {
       cueId: 1,
       session: 1,
       context: 'first',
+      epoch: 1,
     });
     let started = 0;
     let reads = 0;
@@ -180,6 +182,10 @@ async function fixesLifecycle() {
               phase: 'reviewing',
               sceneSnapshot: sceneSnapshot('noMedia'),
               provisional: false,
+              reflowed: false,
+              languageCorrections: 0,
+              startDeltaMs: 0,
+              endDeltaMs: 100,
               fixed: 2,
               remaining: 0,
               error: null,
@@ -225,6 +231,7 @@ async function fixesLifecycle() {
       cueId: 1,
       session: 1,
       context: 'first',
+      epoch: 1,
     });
     let started = 0;
     const cancelled: number[] = [];
@@ -254,6 +261,10 @@ async function fixesLifecycle() {
             phase: 'reviewing',
             sceneSnapshot: sceneSnapshot('noMedia'),
             provisional: false,
+            reflowed: false,
+            languageCorrections: 0,
+            startDeltaMs: 0,
+            endDeltaMs: 100,
             fixed: id,
             remaining: 0,
             error: null,
@@ -294,6 +305,7 @@ async function fixesLifecycle() {
       cueId: 1,
       session: 1,
       context: 'current',
+      epoch: 1,
     });
     const gate = deferred();
     let accepted = 0;
@@ -319,6 +331,10 @@ async function fixesLifecycle() {
             phase: 'reviewing',
             sceneSnapshot: sceneSnapshot('noMedia'),
             provisional: false,
+            reflowed: false,
+            languageCorrections: 0,
+            startDeltaMs: 0,
+            endDeltaMs: 100,
             fixed: 1,
             remaining: 0,
             error: null,
@@ -335,6 +351,7 @@ async function fixesLifecycle() {
       { cueId: 2 },
       { session: 2 },
       { context: 'changed' },
+      { epoch: 2 },
       { canApply: false },
     ]) {
       input = { ...original, ...changed };

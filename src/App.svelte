@@ -777,7 +777,8 @@
         canApply: !subtitles.dirty && !quality.stale,
         cueId: subtitles.cue.id,
         session: media.status.session,
-        context: `${preferences.qualityContext}/${scenes.sceneState.qualityKey}/${quality.view?.key.epoch}`,
+        context: `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`,
+        epoch: quality.view.key.epoch,
       };
     }, subtitles),
   );

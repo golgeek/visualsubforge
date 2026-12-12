@@ -482,12 +482,22 @@ impl Documents {
             cue_id: None,
             fixed: 0,
             remaining: 0,
+            reflowed: false,
+            language_corrections: 0,
+            start_delta_ms: 0_i64.try_into()?,
+            end_delta_ms: 0_i64.try_into()?,
         };
-        if let Some(Proposal::CueFixes(plan)) = job.proposal.as_deref() {
+        if view.phase == Phase::Reviewing
+            && let Some(Proposal::CueFixes(plan)) = job.proposal.as_deref()
+        {
             view.cue_id = Some(plan.cue_id.0.to_string());
             view.provisional = plan.provisional;
             view.fixed = plan.fixed;
             view.remaining = plan.remaining;
+            view.reflowed = plan.changes.reflowed;
+            view.language_corrections = plan.changes.language_corrections;
+            view.start_delta_ms = plan.changes.start_delta_ms.try_into()?;
+            view.end_delta_ms = plan.changes.end_delta_ms.try_into()?;
         }
         Ok(view)
     }

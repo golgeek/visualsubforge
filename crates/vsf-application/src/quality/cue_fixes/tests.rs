@@ -56,6 +56,19 @@ fn combined_reflow_and_timing_are_one_exact_undo_without_changing_neighbors() {
     let accepted = editor.document().clone();
     assert!(accepted.cues()[0].text().contains('\n'));
     assert!(accepted.cues()[0].end() > document.cues()[0].end());
+    assert_eq!(
+        plan.changes,
+        Changes {
+            reflowed: true,
+            end_delta_ms: accepted.cues()[0].end().get() as i64 - 1500,
+            ..Default::default()
+        }
+    );
+    let checked = crate::quality::evaluate(&accepted, &profile, |_, _| Ok(())).unwrap();
+    assert_eq!(
+        plan.remaining,
+        issue_counts(&checked, CueId(1)).values().sum::<u32>()
+    );
     assert_eq!(accepted.cues()[1], document.cues()[1]);
     assert_eq!(accepted.cues().len(), document.cues().len());
     editor.undo(1).unwrap();
@@ -128,6 +141,7 @@ fn safe_fix_after_typing_retains_one_cue_and_separate_undo() {
 fn safe_fix_rejects_missing_selection_and_neighbor_changes() {
     let before = document("original");
     let mut plan = Proposal {
+        changes: Changes::default(),
         provisional: false,
         before: before.clone(),
         after: Document::new(vec![before.cues()[1].clone()]).unwrap(),
@@ -188,6 +202,8 @@ fn no_media_and_provisional_fixes_match_the_selected_cue() {
     .unwrap();
     assert!(provisional.edit(&document).is_ok());
     assert_eq!(provisional.after, plan.after);
+    assert!(provisional.provisional);
+    assert_eq!(provisional.changes, plan.changes);
 }
 #[test]
 fn cancellation_and_format_validation_publish_no_partial_changes() {
@@ -293,6 +309,7 @@ fn equal_totals_with_different_rules_are_different_outcomes() {
     let proposal = |fixed_rule, remaining_rule| {
         let before = document("Test");
         Proposal {
+            changes: Changes::default(),
             after: before.clone(),
             before,
             cue_id: CueId(1),
@@ -338,6 +355,7 @@ fn punctuation_spacing_cannot_lengthen_an_advisory_or_a_violation() {
         .unwrap();
         assert_eq!(plan.after, before, "{text}");
         assert_eq!((plan.fixed, plan.remaining), (0, 2));
+        assert_eq!(plan.changes, Changes::default());
         assert!(plan.edit(&before).is_err());
     }
 }
@@ -359,6 +377,13 @@ fn safe_typography_survives_a_withheld_space_and_shifting_offsets() {
     assert_eq!(plan.after.cues()[0].text(), "J’ai…vu!");
     assert_eq!(plan.after.cues()[1], before.cues()[1]);
     assert_eq!((plan.fixed, plan.remaining), (2, 2));
+    assert_eq!(
+        plan.changes,
+        Changes {
+            language_corrections: 2,
+            ..Default::default()
+        }
+    );
     assert!(plan.edit(&before).is_ok());
 }
 

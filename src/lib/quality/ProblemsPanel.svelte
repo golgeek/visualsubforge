@@ -1,6 +1,7 @@
 <script lang="ts">
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { onMount, tick } from 'svelte';
+  import { fixSummary } from './cue-issue-detail';
   import type { CueFixes } from './cue-fixes.svelte';
   import { settled } from '../ui/settled.svelte';
   import { countLabel } from '../ui/count-label';
@@ -476,17 +477,18 @@
                 >Review cue timing…</button
               >
             {/if}
-            {#if fixes?.view?.cueId === finding.cueId && onfixcue && fixes.count}
+            {#if fixes?.plan?.cueId === finding.cueId && onfixcue && fixes.count}
+              <span>{fixSummary(fixes.plan)}</span>
               <button
                 disabled={!usable ||
                   session.stale ||
-                  fixes.accepting ||
+                  !fixes.canApply ||
                   blockFix}
-                title="Apply the prepared safe fixes for this cue in one Undo step"
+                title={`${fixSummary(fixes.plan)}. Only this cue changes, in one Undo step.`}
                 onclick={onfixcue}
                 >Fix cue · {countLabel(fixes.count, 'issue group')}</button
               >
-            {:else if fixes?.view?.cueId === finding.cueId && fixes.view.phase === 'reviewing' && !finding.language}
+            {:else if fixes?.plan?.cueId === finding.cueId && !finding.language}
               <small>Requires manual editing or a joint repair.</small>
             {/if}
           {/if}

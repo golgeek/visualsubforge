@@ -88,7 +88,7 @@ Rust validates the subset and each claimed fix against the captured document, pr
 then applies one undoable retime. If the same video and stream have published new cuts before Apply, Rust checks the reviewed selection against the new evidence. A changed outcome requires a fresh review. Checkbox clicks belong to the scene evidence visible when they were made. If that evidence changes before Rust receives a click, Refresh scene review or Retry preview clears those clicks and loads the new defaults. Use **Refresh scene review** to see the new capture and its default selection. If a newer publication arrives during the final commit check, Apply rechecks the same subset on the next click. An unavailable proposal keeps its clicks for Retry. A progress update leaves the original checkboxes and proposal usable. Saving remains a separate action. Recovery and
 resync documents keep their Save As protection.
 
-The cue editor’s **Fix N** uses all families and the saved policy for the current cue. With incomplete scene data, the button labels a timing move as provisional. Clicking it accepts the proposed full repairs for that cue. A safe text correction can share the same Undo step.
+The cue editor’s **Fix** button uses all families and the saved policy for the current cue. The summary beside the button shows how far each endpoint moves. With incomplete scene data, it labels timing changes as provisional. Clicking it accepts the proposed full repairs for that cue. A safe text correction can share the same Undo step.
 
 ## Differences from the previous tools
 

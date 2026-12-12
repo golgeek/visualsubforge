@@ -1719,6 +1719,10 @@ export type visualsubforge_cue_fixes_CueFixesView_Deserialize = {
   provisional: boolean;
   fixed: number;
   remaining: number;
+  reflowed: boolean;
+  languageCorrections: number;
+  startDeltaMs: number;
+  endDeltaMs: number;
 };
 
 export type visualsubforge_cue_fixes_CueFixesView_Serialize = {
@@ -1731,6 +1735,10 @@ export type visualsubforge_cue_fixes_CueFixesView_Serialize = {
   provisional: boolean;
   fixed: number;
   remaining: number;
+  reflowed: boolean;
+  languageCorrections: number;
+  startDeltaMs: number;
+  endDeltaMs: number;
 };
 
 /**

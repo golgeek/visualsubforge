@@ -569,9 +569,10 @@ ungrouped command. Rust remains the sole formatting/validation/history owner.
 
 Selected-cue issue pages are independent of Problems filters and bounded to 200.
 They include related-cue findings, group CPS/RS findings and sort violations first.
-The fixed-height strip renders three chips; overflow reveals the existing Issues
-dock without changing the preset. Meters and source-line counts use Rust projections
-and default to visible. A saved visibility preference takes precedence. Wide
+The fixed-height strip keeps the selected group by identity and displays its
+measurement, rule and review action. Overflow opens all cue explanations,
+which can also reveal the Issues dock without changing the preset. Meters and
+source-line counts use Rust projections and default to visible. A saved visibility preference takes precedence. Wide
 editors put the meters beside the issue strip to preserve cue-list capacity.
 
 Rust checks the origin of a selected-cue preview under the document lock. A
@@ -585,10 +586,11 @@ Safe cue fixes reuse the existing single timing-proposal worker, cancellation,
 10-second deadline and media → scenes → document acceptance lock order. The pure
 application planner composes deterministic text and timing operations, keeps only
 the selected cue, and validates whole-document non-worsening before publishing an
-immutable plan. Coupled text/duration changes are checked together. One validated
-`UpdateBatch` is one Undo entry. No split, inferred spelling choice or missing-scene
-acknowledgment is automatic; at most 200 deterministic language corrections are
-considered per preparation. Opening another modal retires the transient plan.
+immutable plan. Coupled text/duration changes are checked together. Rust projects
+retained text operations and signed endpoint changes from the reviewed plan for
+both the cue editor and Issues. One validated cue edit is one Undo entry. Each
+preparation considers at most 200 deterministic language corrections. Splitting,
+spelling choices and missing-scene acknowledgment stay manual. Opening another modal retires the transient plan.
 Failed acceptance refreshes authoritative state and is never blindly replayed.
 
 Nominal frame cadence is read by the existing native control worker, without new
@@ -1275,7 +1277,7 @@ units, comparing grid-aligned candidates using the selected families and
 priority. A unit can include the following cue’s delayed start. Whole-document
 checking covers coupled reading starts, including cues outside the scope.
 The same capture validates a selection before returning one domain retime edit.
-ReviewDock presents the saved policy, family ticks, Rust counts, changes and manual work within Issues. The Shift command opens a dedicated WorkspaceModal dialog for batch review. The Fix operation replaces the dedicated gap worker and the scene and duration operations. Fix N composes text and language corrections with this engine using the selected cue as its entire scope. It captures the session’s timing policy on the same worker. A policy change retires the old Fix or Fix N proposal.
+ReviewDock presents the saved policy, family ticks, Rust counts, changes and manual work within Issues. The Shift command opens a dedicated WorkspaceModal dialog for batch review. The Fix operation replaces the dedicated gap worker and the scene and duration operations. The Rust cue planner composes text and language corrections with this engine using the selected cue as its entire scope. It captures the session’s timing policy on the same worker. A policy change retires the old dock or cue proposal.
 
 The `vsf fix timing` adapter captures bounded subtitle, preset and scene inputs and calls the shared review projection. Its reviewed output uses the same file identity, path protection, lease and atomic new-file publication code as plugin review. The SHA-256 review ID covers the planned result bytes and canonical schema-1 review.
 
