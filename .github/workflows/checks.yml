@@ -85,6 +85,9 @@ jobs:
           python-version: '3.14.7'
       - name: Install pinned Rust
         run: rustup show
+      - name: Check incremental Windows build identity and package versions
+        if: runner.os == 'Windows'
+        run: python -m unittest discover -s tests/release -p 'test_release_version.py'
       - name: Compile and run Rust transport policy controls (no media runtime)
         shell: bash
         run: |

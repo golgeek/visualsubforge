@@ -106,15 +106,23 @@ fn identity(root: &Path, version: &str) -> Option<String> {
     }
     let detail = if changes.is_empty() {
         let tags = git(root, &["tag", "--points-at", "HEAD"])?;
-        let mut releases = tags
+        let releases: Vec<_> = tags
             .lines()
-            .filter_map(|s| s.strip_prefix('v'))
-            .filter(|s| valid(s));
-        if let Some(tag) = releases.next()
-            && releases.next().is_none()
+            .filter_map(|tag| {
+                let version = tag.strip_prefix('v').filter(|s| valid(s))?;
+                // Directory timestamps can stay unchanged on Windows when Git
+                // removes a tag. Cargo also invalidates a watched file if it vanishes.
+                let loose = common.join("refs/tags").join(tag);
+                if loose.is_file() {
+                    watch(&loose);
+                }
+                Some(version)
+            })
+            .collect();
+        if let [tag] = releases.as_slice()
             && version == "0.0.0"
         {
-            return Some(tag.into());
+            return Some((*tag).into());
         }
         git(root, &["log", "-1", "--format=%cs"])?
     } else {
