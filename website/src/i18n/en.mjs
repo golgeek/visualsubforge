@@ -41,7 +41,7 @@ export const site = {
   themes: { auto: 'System', light: 'Light', dark: 'Dark' },
   alertFixture: 'Preview data · Downloads are disabled.',
   sampleUnavailable:
-    'The guide sample pack is currently unavailable. The test media ZIP contains different files.',
+    'The sample pack is available from the release when it is attached.',
   checkedWith: 'Checked with',
 };
 
