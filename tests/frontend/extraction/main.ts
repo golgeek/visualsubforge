@@ -1,4 +1,4 @@
-import { sceneView } from '../ipc-contract-samples';
+import { sceneView, waveformView } from '../ipc-contract-samples';
 import { ExtractionSession } from '../../../src/lib/extraction/extraction-session.svelte';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
 import { Workspace } from '../../../src/lib/workspace/workspace.svelte';
@@ -25,7 +25,13 @@ if (isTauri()) throw new Error('Run this fixture in an ordinary browser.');
 const host = document.getElementById('test')!;
 const heading = document.getElementById('result')!;
 const output = document.getElementById('checks')!;
+const firstCue = new URLSearchParams(location.search).get('firstCue');
 let snapshot: DocumentSnapshot = structuredClone(emptyDocument);
+if (firstCue === 'subtitles') {
+  snapshot.loaded = true;
+  snapshot.path = '/synthetic/video.srt';
+  snapshot.cues = [{ id: 1, startMs: 2000, endMs: 3000, text: 'Keep me' }];
+}
 const destination: string | null = null;
 const failSave = false;
 let pickers = 0;
@@ -33,10 +39,13 @@ let saves = 0;
 const media = {
   ...emptyStatus,
   available: true,
-  loaded: true,
+  loaded: !firstCue,
+  seeking: firstCue === 'pending',
+  audioTrack: 1,
+  audioTracks: [{ id: 1, title: 'Audio', audioOrdinal: 0 }],
   session: 1,
   durationSeconds: 100,
-  positionSeconds: 5,
+  positionSeconds: firstCue ? null : 5,
 };
 const transport: string[] = [];
 function assert(condition: boolean, message: string): void {
@@ -162,11 +171,32 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'recovery_status':
           return { entries: [], error: null };
+        case 'waveform_start':
+          return 1;
+        case 'waveform_view':
+          return {
+            ...waveformView,
+            generation: 1,
+            durationSeconds: 100,
+            peaks: Array.from({ length: 2000 }, (_, i) => {
+              const peak = Math.abs(Math.sin(i / 91) * Math.cos(i * 83));
+              return [-peak, peak];
+            }),
+          };
         case 'media_action':
+          if (firstCue && args.action?.kind === 'open') {
+            media.loaded = true;
+            media.positionSeconds = 5;
+            media.session++;
+          }
           if (args.action?.kind !== 'status' && args.action?.kind !== 'layout')
             transport.push(args.action!.kind);
           return structuredClone(media);
         case 'choose_file':
+          if (firstCue && (args.kind === 'workspace' || args.kind === 'media'))
+            return '/synthetic/Interview.mkv';
+          if (firstCue && args.kind === 'subtitles')
+            return '/synthetic/Interview.srt';
           if (args.kind === 'extractSubtitles') return '/synthetic/video.mkv';
           assert(args.kind === 'saveSubtitles', 'Unexpected picker');
           assert(
@@ -249,6 +279,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   text: action.text,
                 },
               ],
+            };
+          } else if (firstCue && action.kind === 'open') {
+            snapshot = {
+              ...snapshot,
+              loaded: true,
+              path: action.path,
+              generation: 1,
             };
           } else if (action.kind === 'save') {
             saves++;
@@ -345,6 +382,17 @@ async function delayAcceptance() {
 }
 async function run() {
   const app = mount(App, { target: host });
+  if (firstCue) {
+    heading.remove();
+    output.remove();
+    if (firstCue === 'delayed')
+      window.addEventListener('show-tracks', pause('list'), { once: true });
+    if (firstCue === 'none') listing.tracks.length = 0;
+    if (firstCue === 'picture') listing.tracks.shift();
+    staleSelection = false;
+    hold = true;
+    return;
+  }
   try {
     await until(() => !!menuState?.enabled.includes('extractSubtitles'));
     menuAction('extractSubtitles');

@@ -38,7 +38,6 @@ export class ExtractionSession {
     const chosen = path ?? (await chooseFile('extractSubtitles', null));
     if (!chosen || !this.alive || this.busy || this.modal.active) return;
     this.path = chosen;
-    this.notice = null;
     this.seen.add(chosen);
     await this.modal.open('extraction');
     if (this.modal.identity !== 'extraction' || !this.alive) return;
@@ -78,6 +77,11 @@ export class ExtractionSession {
       this.view = reply;
       this.error = message;
       const usable = reply.listing?.tracks.filter((t) => !t.unavailable) ?? [];
+      // Keep the offer available after Cancel, using the chooser's fresh listing.
+      if (this.notice?.path === path)
+        this.notice = reply.listing?.tracks.length
+          ? { path, count: usable.length }
+          : null;
       this.selected =
         (usable.find((t) => t.default) ?? usable[0])?.index ?? null;
     } catch (error) {
@@ -222,9 +226,12 @@ export class ExtractionSession {
     try {
       const reply = await this.job({ kind: 'list', path }, epoch);
       if (!reply || this.subtitles.snapshot.loaded) return;
-      const count =
-        reply.listing?.tracks.filter((t) => !t.unavailable).length ?? 0;
-      if (count) this.notice = { path, count };
+      const tracks = reply.listing?.tracks;
+      if (tracks?.length)
+        this.notice = {
+          path,
+          count: tracks.filter((t) => !t.unavailable).length,
+        };
     } catch {
       /* Optional notice must never interrupt media opening. */
     }

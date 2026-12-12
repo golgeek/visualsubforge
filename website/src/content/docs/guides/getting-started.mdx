@@ -37,6 +37,14 @@ Unzip the samples and start VSF. Drop `tos-guide.mp4` and `tos-guide.en.srt` on 
   <Action id="commandPalette" mode="keys" /> opens the command palette. Type a few letters of any command to find it and see its shortcut.
 </Callout>
 
+### Starting with just one file
+
+If you opened subtitles first, choose **Open media…** in the empty video preview or the waveform header. If a project video moved, reopen the project and use **Choose Media…** to relink it.
+
+In builds with **Create cue from range**, you can start with just the video. Drag across the waveform from the first word to the last. Check the two times in the empty cue list, choose **Create cue from range** and start typing. Without a marked range, **Create cue at playhead** gives you two seconds from the settled playhead. If the video contains a text track, **Choose track…** opens the <a href={sitePath('/features/extract/')}>track chooser</a>.
+
+To time cues as you listen, turn on **Timing** and start playback. With the waveform focused, hold **Space** for at least 400 ms and release to create a cue. A shorter tap pauses playback. In the text editor, **Space** types a space.
+
 ## Play and listen
 
 With focus outside the text editor, press <Action id="play" mode="keys" alternate={2} /> to play and pause. <Action id="replay" mode="keys" /> replays the last two seconds. With <Action id="followPlayhead" mode="label" /> on, the cue list keeps the current line in view.

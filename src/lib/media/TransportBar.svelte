@@ -24,12 +24,14 @@
     layout,
     mediaActions,
     gestures,
+    timingHint,
     navigation,
     cueEditing,
     preferences,
     scenes,
   }: {
     gestures: TimingGesture;
+    timingHint: string;
     navigation: CueNavigation;
     cueEditing: CueEditing;
     preferences: WorkspacePreferences;
@@ -158,15 +160,16 @@
         ></span
       >
     </span>
-    <label
+    <label title={timingHint}
       ><input
         aria-label="Tap-to-time · hold Space"
+        aria-describedby="timing-hint"
         type="checkbox"
         checked={gestures.mode}
         disabled={workspace.busy || workspace.confirming}
         onchange={(e) =>
           setTimingMode(gestures, navigation, e.currentTarget.checked)}
-      />Timing<span class="sr-only"> · Tap-to-time · hold Space</span></label
+      />Timing<span id="timing-hint" class="sr-only">{timingHint}</span></label
     >
     <label
       ><input type="checkbox" bind:checked={scenes.showScenes} />Scene changes</label

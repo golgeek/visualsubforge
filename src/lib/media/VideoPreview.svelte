@@ -1,10 +1,12 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import TimelineStrip from '../timeline/TimelineStrip.svelte';
   import type { TimelineView } from '../timeline/timeline-view.svelte';
   import type { Cue } from '../client';
   import type { MediaSession } from './media-session.svelte';
   let {
     media,
+    mediaPrompt,
     timeline,
     cues = [],
     selected = null,
@@ -17,6 +19,7 @@
     video = $bindable(),
   }: {
     media: MediaSession;
+    mediaPrompt: Snippet<[boolean]>;
     video: HTMLDivElement | undefined;
     timeline?: TimelineView;
     cues?: Cue[];
@@ -44,9 +47,7 @@
     aria-label="Native video surface"
   >
     {#if !status.loaded}<p>
-        {status.available
-          ? 'Open media to preview video'
-          : 'Video playback unavailable'}
+        {@render mediaPrompt(true)}
       </p>{/if}
   </div>
   {#if timeline}<div class="scrubber">
@@ -150,6 +151,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-direction: column;
+    gap: 4px;
     font-size: 11px;
     line-height: 14px;
     overflow: hidden;
