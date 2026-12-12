@@ -1,5 +1,7 @@
 # Website screenshot scenes
 
+## Film and desktop screenshots
+
 Use the release build and a fresh temporary profile. Use only the named open-film samples, clear container title
 metadata, and dismiss the update prompt with **Don't check**. Capture just the app window and trim its shadow.
 The existing full-size app shots use an 1800×1130 logical window at 2×. G1 and L1 use the default window, about
@@ -18,9 +20,9 @@ uses `s1-shift-`.
 | M2 | Home: many cues | Screenshot (crop) | Shift / Align Cues on the same five cues, 400 ms, each cue's old and new times, Apply 5 changes | Dark | "The Shift / Align Cues dialog previewing a 400 ms shift of five cues." |
 | Q1 | Home: quality | Screenshot (crop of the Review dock) | Issues tab on the French track: 60 findings on 38 cues, **Review timing fixes…** visible, the cue 4 finding selected with **Review cue timing…** and **Fix cue** | Light + dark | "The Issues tab: findings with rule, measured value and limit; the selected finding offers to review or fix that cue." |
 | Q2 | Feature: Timing repairs | Screenshot | The timing review inside Issues on the same track: **Back to Issues**, scope, the three rules ticked with before → after counts, proposed changes with CPS and RS before and after, dashed chips in the cue list, dashed outlines on the waveform, **Apply 32 changes** | Light + dark | "The timing review lists proposed repairs with checkboxes; the waveform and cue list show the new timings before they're applied." |
-| L1 | Home: translate | Screenshot (a still; **no loop**, owner 2026-12-08). The ID keeps its L prefix so scene references stay stable | French track of Tears of Steel in the Translation layout, English track attached as the reference: cue 4 selected, the matching English cue in the reference panel, the French line half typed in the cue editor with RS, CPS and line lengths showing. Default window size (about 1100×720), the reference panel scrolled so its file path is out of view. `l1-translate-dark-<width>.webp` | Dark | "Cue 4 of the French track is typed under the matching English reference; reading speed and line lengths update as you type." |
+| L1 | Feature: Translation | Screenshot (a still; **no loop**, owner 2026-12-08). The ID keeps its L prefix so scene references stay stable | French track of Tears of Steel in the Translation layout, English track attached as the reference: cue 4 selected, the matching English cue in the reference panel, the French line half typed in the cue editor with RS, CPS and line lengths showing. Default window size (about 1100×720), the reference panel scrolled so its file path is out of view. `l1-translate-dark-<width>.webp` | Dark | "Cue 4 of the French track is typed under the matching English reference; reading speed and line lengths update as you type." |
 | C1 | Home: compare | Live HTML | Mini change list (no image needed) | both | n/a |
-| X1 | Home: extract, Feature: Extract | Screenshot (crop) | Open Subtitles from Video on *Tears of Steel*: all 20 SubRip tracks, Track 8: French selected | Dark | "Open Subtitles from Video lists the film's 20 subtitle tracks by language; French is selected." |
+| X1 | Feature: Extract | Screenshot (crop) | Open Subtitles from Video on *Tears of Steel*: all 20 SubRip tracks, Track 8: French selected | Dark | "Open Subtitles from Video lists the film's 20 subtitle tracks by language; French is selected." |
 | R1 | Feature: Review | Screenshot | Review of the English track of Tears of Steel (Review layout, full window): three changes (two text fixes and cue 4 split at its line break), the Changes tab filtered to open threads, the split entry with its open thread from a placeholder reviewer ("Sam (QC)"), the video on the split cue. The top pane is dragged shorter so the thread fits. `r1-changes-<theme>-<width>.webp` | Light + dark | "A review of the English track: the Changes tab shows cue 4 split in two and an open comment asking whether the cut feels right." |
 | R2 | Feature: Review | Browser screenshot, 1800×1130 at 2× | Actual VSF comparison report from the guide review samples, scrolled to the split cue at 00:00:30.800–00:00:34.000 with an open comment from Sam (QC). `r2-light-<width>.webp`. | Light | A comparison report listing changes and the split's comment from Sam (QC). |
 | R3 | Feature: Resync | App screenshot, default window (about 1100×720) at 2×, 2194×1444 | Default layout with `sintel-original.en.srt` and `sintel-other-cut.mp4` loaded. Analyze using `sintel-original.mp4`. Show the result summary, 11 of 11 cues mapped, with source paths scrolled out. `r3-<theme>-<width>.webp`. | Light + dark | The resync summary showing matched scene changes and the number of cues moved to the other cut. |
@@ -49,8 +51,8 @@ uses `s1-shift-`.
 
 These scenes use `VisualSubForge-guide-samples.zip` and the packaged macOS
 VisualSubForge 0.1.0 build. The WebP variants retain the source-window aspect
-ratio. Native menus are drawn outside the recordable app window, so the Save step
-in Getting started has no screenshot and gives the menu path in text.
+ratio. Native menus are drawn outside the recordable app window, so Getting started gives the Save menu path in text. The new project dialog
+example below uses a separate development build.
 
 | Scene | Where | Input and timecode | Window and layout | Theme | What to show and alt text |
 | --- | --- | --- | --- | --- | --- |
@@ -61,3 +63,27 @@ in Getting started has no screenshot and gives the menu path in text.
 | G7 | Translating with a reference | `tos-guide.mp4`, `tos-translation.fr.srt`, `tos-reference.en.srt`, cue 4 at 00:00:32.250 | Default window at 2× (2194×1444), Translation layout, reference file path out of view | Light and dark | The selected French cue and its matching English reference before the translator adds the second line. |
 | G8 | Comparing versions and reviewing changes, reviewer | `tos-guide.mp4`, `tos-review-original.en.srt`, `tos-review-revised.en.srt`, second part of the split (cue 5, starts 00:00:32.434) selected at 00:00:32.292 | Full window, 1379×868 logical at 2× (2758×1736), Review layout | Light and dark | The reopened first-round package shows the split cue with an open thread from Sam (QC). |
 | G9 | Comparing versions and reviewing changes, author | Same inputs as G8, round 1 review package; second part of the split (cue 5) selected at 00:00:32.292 | Full window, 1379×868 logical at 2× (2758×1736), Review layout | Light and dark | The author has opened the reviewer’s package and resolved the discussion on the split cue. |
+
+## Development previews
+
+Use the frontend at the [recorded revision](PROVENANCE.md#development-previews).
+Start Vite and open each route under `/tests/frontend/` in a fresh Playwright
+context with device scale factor 2. Hide the harness output (`#result` and
+`#checks`), set the root element's `data-theme` to `light` or `dark` and wait for
+fonts and layout. Move the pointer off the controls. Capture the region at
+both CSS and device scale, then encode WebP at quality 84, method 6. File names
+use `ui-<name>-<theme>-<width>.webp`. The table gives logical viewport sizes.
+The two dialogue overrides supply text through the fixture data before render.
+
+| Name | Route and viewport | Interaction and framing |
+| --- | --- | --- |
+| first-cue | `extraction/?firstCue=tracks`, 1560×720 | Open the video, wait for the waveform and drag from 2.4 to 6.4 seconds. Include the ruler, marked range, playback controls through Timing and empty list actions. |
+| tracks | Same as first-cue | Choose track and capture the dialog with French SRT selected and English PGS disabled. |
+| playback | `cue-editor/?groupMenu&assAudition`, 1280×755 | Double-click cue 1, play the cue and pause. Capture Resume through the Paused and Cursor times. |
+| palette | `cue-editor/?groupMenu`, 1150×755 | Open the command palette and enter `issues`. Capture the dialog with the Issues command selected. |
+| find | `text-editing/?find=basic`, 840×720 | Supply “Été après été, la gare se vide.” and “L’été dernier.” as the two cue texts. Find `été` and press Enter twice. Include the search bar and both rows. |
+| fix | `cue-editor/?explanations&coupled&readDelay=0`, 800×760 | Select cue 3 (ID 35), then Too fast. Capture the issue buttons, explanation and proposed fixes. |
+| comment | `version-comparison/?draftSafety&reviewDrafts&threads`, 1440×940 | Open Changes, choose Comment on cue 2 and fill the form with Sam (QC) and “Could we keep the pause before the second line?” Capture only the unposted form. |
+| project | `start-screen/?preview&createProject=srt`, 1280×800 | New subtitles, then Create project. Capture the dialog showing Interview.fr.srt. |
+| reference | `projects/?referenceTrial=translation`, 1280×840 | Attach Interview.en.srt at zero offset. Supply “Can you hear it?” (0.5–1.5 s) and “That’s the last train.” (1.5–2.5 s) in the modeled reference response. Capture the reference header, controls and matching lines. |
+| selection | `quality-checking/?editor=70`, 1240×722 | Select cues 2 and 3 together and filter to `#2`. Include the warning that cue 3 is hidden. |

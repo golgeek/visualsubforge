@@ -42,7 +42,9 @@ export const site = {
   alertFixture: 'Preview data · Downloads are disabled.',
   sampleUnavailable:
     'The sample pack is available from the release when it is attached.',
-  checkedWith: 'Checked with',
+  checkedWith: 'Sample walkthrough checked with',
+  previewNote:
+    'Development previews show newer controls that may be missing from your release.',
 };
 
 export const releaseLabels = {

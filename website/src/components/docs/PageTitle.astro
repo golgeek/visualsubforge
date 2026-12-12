@@ -31,6 +31,6 @@ const titleMarkup = command && title.startsWith("vsf,") ? (
     {titleMarkup.mono && <code class="h1code">{titleMarkup.mono}</code>}{titleMarkup.text}
   </h1>
   {description && <p class="lede">{description}</p>}
-  {checkedWith && <p><span class="status ok">{site.checkedWith} {checkedWith}</span></p>}
+  {checkedWith && <p><span class="status ok">{site.checkedWith} {checkedWith}</span> {site.previewNote}</p>}
   {hasSidebar && toc && <div class="docs-mobile-toc"><MobileTableOfContents /></div>}
 </div>

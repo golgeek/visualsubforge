@@ -99,6 +99,16 @@ keep any private paths out of the data.
 
 ## Refresh screenshots
 
+The guide version covers the packaged walkthrough. Before a release, you can
+add a development preview alongside it to explain a changed control. Follow
+the [preview recipes](media/scenes.md#development-previews) with the current
+app and fictional inputs. Capture both themes at 1× and 2×, record the
+revision and data source and use the `preview` helper in `src/lib/media.ts`.
+Include a caption so the development label appears. Leave `checkedWith`
+unchanged until you verify the guide on the packaged app.
+
+### Packaged screenshots
+
 Use [the scene list](media/scenes.md) and record the source in
 [media provenance](media/PROVENANCE.md). Start with a release build and a
 fresh temporary app profile. Capture the app window at 2×, with the theme,
