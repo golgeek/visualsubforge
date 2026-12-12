@@ -194,7 +194,9 @@
             disabled={pending || !!reason}
             onclick={() => void run(() => onaction(action.id))}
             ><span
-              >{action.label}{#if reason}<small>{reason}</small>{/if}</span
+              >{action.id === 'saveProject' && !context.projectAttached
+                ? 'Create Project…'
+                : action.label}{#if reason}<small>{reason}</small>{/if}</span
             ><Kbd {shortcut} /></button
           >
         {/if}

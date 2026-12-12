@@ -1,3 +1,4 @@
+import { hasProjectExtension } from '../start/file-kinds';
 import { projectDefaults, type CreateProjectPrompt } from './create-project';
 import {
   chooseFile,
@@ -25,7 +26,10 @@ import type {
   MediaSession,
   MarkerDiscard,
 } from '../media/media-session.svelte';
-import type { ProjectExitChoice } from './ProjectSaveFailureDialog.svelte';
+import type {
+  ProjectExitChoice,
+  ProjectSaveFailure,
+} from './ProjectSaveFailureDialog.svelte';
 
 const client = {
   chooseFile,
@@ -49,6 +53,10 @@ export type ReferencePrompt = {
   canKeep: boolean;
   omitMarkers?: boolean;
   differentMedia?: string | null;
+  writesSubtitles?: boolean;
+  copy?: boolean;
+  sharesSubtitle?: boolean;
+  savedSubtitles?: string;
 };
 export type ReferenceChoice = 'keep' | 'detach' | 'quit' | 'cancel';
 export interface ProjectWorkspace {
@@ -72,9 +80,8 @@ export interface ProjectWorkspace {
   referenceIssue?(
     issue: ProjectReferenceIssue,
   ): Promise<'cancel' | 'choose' | 'reload' | 'skip'>;
-  saveSubtitles(): Promise<boolean>;
   createProject(prompt: CreateProjectPrompt): Promise<boolean>;
-  saveFailed(error: unknown): Promise<ProjectExitChoice>;
+  saveFailed(failure: ProjectSaveFailure): Promise<ProjectExitChoice>;
   notify(message: string): void;
 }
 
@@ -82,6 +89,14 @@ export interface ProjectWorkspace {
 // a complete restore/save. A failed open cannot autosave the old project path.
 export class ProjectWorkflow {
   private attachment = $state.raw<ProjectAttachment | null>(null);
+  private savedSubtitle = $state<string | null>(null);
+  get referenceChanged() {
+    return (
+      !!this.attachment &&
+      (this.document.snapshot.path !== this.savedSubtitle ||
+        (this.token === this.unconfirmedSaveToken && this.media.status.loaded))
+    );
+  }
   private alive = true;
   private operation = 0;
   private unconfirmedSaveToken: number | null = null;
@@ -456,6 +471,7 @@ export class ProjectWorkflow {
         this.check(operation, session),
       );
       this.check(operation, session);
+      this.savedSubtitle = project.subtitlePath;
       this.attachment = attached;
       completed = true;
       this.workspace.notify(
@@ -515,16 +531,20 @@ export class ProjectWorkflow {
     };
   }
   private async createAt(operation: number) {
+    if (this.document.committing) await this.waitForCueCommit();
+    this.check(operation);
     const opening = this.document.snapshot;
+    let expected = opening;
     const session = this.media.status.session;
     if (!this.media.status.loaded && !opening.loaded) return false;
     let partial: { path: string; revision: number } | null = null;
     let omitted = false;
     const created = await this.workspace.createProject({
       ...projectDefaults(opening, this.workspace.read().mediaPath),
+      writesSubtitles: opening.dirty || this.document.dirty,
       submit: async (names, omitMarkersFor) => {
         this.check(operation, session);
-        if (opening.generation !== this.document.snapshot.generation)
+        if (expected !== this.document.snapshot || this.attachment)
           throw new Error(
             'The subtitle document changed; reopen Create Project.',
           );
@@ -541,6 +561,7 @@ export class ProjectWorkflow {
           throw new Error(
             'The subtitle document changed; reopen Create Project.',
           );
+        expected = version;
         const outcome = await this.client.createProject({
           ...names,
           generation: opening.generation,
@@ -555,14 +576,17 @@ export class ProjectWorkflow {
         if (outcome.kind === 'markerMediaChanged') return outcome;
         omitted = !!omitMarkersFor && outcome.kind === 'created';
         if (outcome.kind !== 'nothingWritten') {
-          if (outcome.kind === 'created') this.attachment = outcome.attachment;
-          else
+          if (outcome.kind === 'created') {
+            this.attachment = outcome.attachment;
+          } else
             partial = {
               path: outcome.subtitlePath,
               revision: version.revision,
             };
           try {
             await this.document.command({ kind: 'status' });
+            expected = this.document.snapshot;
+            if (outcome.kind === 'created') this.savedSubtitle = expected.path;
             const markers = await this.workspace.refreshMarkers?.();
             if (markers && !markers.dirty) omitted = false;
           } catch (error) {
@@ -599,17 +623,16 @@ export class ProjectWorkflow {
     if (this.document.committing) await this.waitForCueCommit();
     this.check(operation);
     const session = this.media.status.session;
-    const doc = this.document.snapshot;
-    if (!this.path && !this.media.status.loaded && !doc.loaded) return false;
-    if (
-      saveSubtitles &&
-      doc.loaded &&
-      (doc.dirty || this.document.dirty || doc.requiresSaveAs)
-    ) {
-      const saved = await this.workspace.saveSubtitles();
+    const token = this.token;
+    let doc = this.document.snapshot;
+    const check = () => {
       this.check(operation, session);
-      if (!saved) return false;
-    }
+      if (token !== this.token || this.document.snapshot !== doc)
+        throw new Error(
+          'The workspace changed. Choose the destinations again.',
+        );
+    };
+    if (!this.path && !this.media.status.loaded && !doc.loaded) return false;
     const path =
       as || !this.path
         ? await this.client.chooseFile(
@@ -617,44 +640,152 @@ export class ProjectWorkflow {
             this.path ??
               (this.media.status.loaded
                 ? this.workspace.read().mediaPath
-                : (this.document.snapshot.path ?? 'subtitles')
+                : (doc.path ?? 'subtitles')
               ).replace(/\.[^/.\\]+$/, '') + '.vsfproject',
           )
         : this.path;
-    this.check(operation, session);
+    check();
     if (!path) return false;
+    if (!hasProjectExtension(path))
+      throw new Error('Project filename must end in .vsfproject');
+
+    const write =
+      saveSubtitles &&
+      doc.loaded &&
+      (doc.dirty || this.document.dirty || doc.requiresSaveAs);
+    const plan = write ? await this.document.prepareSave(false) : null;
+    if (write && !plan) return false;
+    if (plan) doc = plan.document; // Applying the draft may advance the revision.
+    check();
+    const subtitle = plan?.destination ?? doc.path;
+    if (subtitle && (path === subtitle || (plan && subtitle === this.path)))
+      throw new Error('Choose different files for the project and subtitles.');
+    const copy = as && path !== this.path;
+    const reference =
+      token !== null && (plan || (copy && subtitle))
+        ? await this.client.projectSubtitleReference(token, subtitle, null)
+        : null;
+    check();
+    const updateSubtitleReference = !!reference?.changed;
+    const confirm =
+      (copy && subtitle) ||
+      (plan &&
+        (updateSubtitleReference ||
+          doc.requiresSaveAs ||
+          purpose === 'quit' ||
+          !this.path));
+    if (confirm) {
+      const answer = await this.workspace.confirmReference({
+        project: path,
+        from: reference?.from ?? null,
+        to: subtitle,
+        action: purpose === 'quit' ? 'quit' : 'save',
+        canKeep: true,
+        writesSubtitles: !!plan,
+        copy,
+        sharesSubtitle: copy && !!reference && !reference.changed,
+      });
+      check();
+      if (answer === 'quit' && purpose === 'quit') {
+        onQuitWithoutSaving?.();
+        return true;
+      }
+      if (answer !== 'keep') return false;
+    }
+    let savedSubtitles: string | undefined;
+    if (plan) {
+      // The native picker and confirmation both yield. Verify Rust still owns
+      // this attachment before sending the version-checked subtitle write.
+      if (confirm && token !== null) {
+        const current = await this.client.projectSubtitleReference(
+          token,
+          subtitle,
+          null,
+        );
+        if (
+          current.changed !== reference?.changed ||
+          current.from !== reference.from
+        )
+          throw new Error(
+            'Project reference changed. Choose the destinations again.',
+          );
+        check();
+      }
+      if (!(await plan.publish())) return false;
+      doc = this.document.snapshot;
+      check();
+      savedSubtitles = doc.path ?? undefined;
+    }
+    const partial = () => {
+      if (savedSubtitles)
+        this.workspace.notify(
+          `Subtitles saved to ${savedSubtitles}. Project not saved.`,
+        );
+      return false;
+    };
     const request: SaveProjectRequest = {
       ...this.workspaceInput(session),
       path,
-      token: this.token,
+      token,
+      updateSubtitleReference,
     };
-    let outcome = await this.client.saveProject(request);
-    this.check(operation, session);
-    while (outcome.kind !== 'saved') {
+    while (true) {
+      check();
+      let outcome;
+      try {
+        outcome = await this.client.saveProject(request);
+      } catch (error) {
+        check();
+        if (!savedSubtitles) throw error;
+        const choice = await this.workspace.saveFailed({
+          error: String(error),
+          savedSubtitles,
+          project: path,
+        });
+        if (choice !== 'retry') return partial();
+        continue;
+      }
+      check();
+      if (outcome.kind === 'saved') {
+        this.savedSubtitle = request.subtitlePath;
+        this.attachment = outcome.attachment;
+        break;
+      }
       if (purpose === 'discard') return true;
       const answer = await this.workspace.confirmReference({
         project: path,
         action: purpose,
         canKeep: true,
+        ...(savedSubtitles ? { savedSubtitles } : {}),
         ...(outcome.kind === 'markerMediaChanged'
           ? { from: null, to: null, omitMarkers: true }
           : { from: outcome.from, to: outcome.to }),
       });
-      this.check(operation, session);
+      check();
       if (purpose === 'quit' && answer === 'quit') {
         onQuitWithoutSaving?.();
         return true;
       }
-      if (answer !== 'keep') return false;
+      if (answer !== 'keep') return partial();
       if (outcome.kind === 'markerMediaChanged')
         request.omitMarkersFor = outcome.identity;
       else request.updateSubtitleReference = true;
-      outcome = await this.client.saveProject(request);
-      this.check(operation, session);
     }
-    this.attachment = outcome.attachment;
-    const markers = await this.workspace.refreshMarkers?.();
-    if (!(await this.document.command({ kind: 'status' }))) return false;
+    const notice = savedSubtitles
+      ? 'Subtitles and project saved'
+      : 'Project saved';
+    let markers;
+    try {
+      markers = await this.workspace.refreshMarkers?.();
+      this.check(operation, session);
+      if (!(await this.document.command({ kind: 'status' }))) return false;
+    } catch (error) {
+      this.check(operation, session);
+      this.workspace.notify(
+        `${notice}. Unable to refresh the workspace. ${String(error)}`,
+      );
+      return false;
+    }
     this.check(operation, session);
     if (request.omitMarkersFor && markers?.dirty !== false) {
       this.workspace.notify(
@@ -662,7 +793,7 @@ export class ProjectWorkflow {
       );
       return false; // Keep the workspace open after a partial save.
     }
-    this.workspace.notify('Project saved');
+    this.workspace.notify(notice);
     return true;
   }
   async quit() {
@@ -714,7 +845,9 @@ export class ProjectWorkflow {
           break;
         } catch (error) {
           this.check(operation);
-          const choice = await this.workspace.saveFailed(error);
+          const choice = await this.workspace.saveFailed({
+            error: String(error),
+          });
           this.check(operation);
           if (choice === 'cancel') return;
           if (choice === 'quit') {

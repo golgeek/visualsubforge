@@ -434,7 +434,9 @@ async function run() {
     const createForm =
       host.querySelector<HTMLFormElement>('dialog[open] form')!;
     assert(
-      createForm.textContent?.includes('References: /captions.srt') === true &&
+      createForm.textContent
+        ?.replace(/\s+/g, ' ')
+        .includes('Uses the existing subtitles at /captions.srt') === true &&
         !createForm.elements.namedItem('companionName'),
       'A saved document is a read-only project reference',
     );

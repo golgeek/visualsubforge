@@ -31,7 +31,7 @@ const imports: string[] = [];
 const revertReason =
   'Revert needs the same format (working: SRT, original: WebVTT).';
 const importReason =
-  'Use Their Version needs the same format (working: SRT, revised: ASS). Use File → Export As…';
+  'Use Their Version needs the same format (working: SRT, revised: ASS). Use File → Export Converted Copy…';
 let mixedOriginal = false;
 let mixedPackage = false;
 let previousCues: typeof doc.cues | null = null;

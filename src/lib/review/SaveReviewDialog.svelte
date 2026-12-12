@@ -17,7 +17,7 @@
     The subtitle file contains only subtitles. Save a project to keep its
     original and comparison options.
   </p>
-  <button onclick={() => onchoose('save')}>Save Project…</button><button
+  <button onclick={() => onchoose('save')}>Create Project…</button><button
     onclick={() => onchoose('later')}>Later</button
   >
 </dialog>

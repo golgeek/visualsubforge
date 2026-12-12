@@ -221,7 +221,10 @@ export async function webvttWorkflow({
       await browser.$('[aria-label="Cue style"]').isExisting(),
       false,
     );
-    assert.equal(await browser.$('button=Export As…').isExisting(), false);
+    assert.equal(
+      await browser.$('button=Export converted copy…').isExisting(),
+      false,
+    );
     await preview('webvtt-css-voice', 1.5);
     await preview('webvtt-timed-ruby', 4.5);
     await preview('webvtt-literal-ass', 6);

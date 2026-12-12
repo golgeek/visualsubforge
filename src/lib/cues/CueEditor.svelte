@@ -305,7 +305,7 @@
         type="button"
         disabled={busy || confirming || !ready}
         onclick={() => void workspace.run('convertSubtitles')}
-        >Export As…</button
+        >Export converted copy…</button
       >
     {/if}
   </div>
@@ -479,13 +479,15 @@
         >
       {:else}
         <span
-          >{draftDirty
+          >Subtitles · {draftDirty
             ? subtitles.committing
               ? 'Recording…'
               : 'Editing…'
-            : doc.dirty
+            : doc.dirty || doc.requiresSaveAs
               ? 'Unsaved changes'
-              : 'Saved'}</span
+              : doc.loaded
+                ? 'Saved'
+                : 'None'}</span
         >
       {/if}
     </div>

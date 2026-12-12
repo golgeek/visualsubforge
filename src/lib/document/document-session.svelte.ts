@@ -712,17 +712,29 @@ export class DocumentSession {
       throw failure;
     }
   }
-  async save(as: boolean): Promise<boolean> {
-    if (!(await this.apply())) return false;
-    as = as || this.accepted.requiresSaveAs;
-    const path = as
+  // Picking a path grants no permission to write a later document. Keep the
+  // accepted projection across the chooser, including same-revision Save As.
+  async prepareSave(as: boolean) {
+    if (!(await this.apply())) return null;
+    const document = this.accepted;
+    const choose = as || document.requiresSaveAs;
+    const path = choose
       ? await this.client.chooseFile(
           'saveSubtitles',
-          this.accepted.path ?? this.accepted.suggestedSavePath ?? null,
+          document.path ?? document.suggestedSavePath ?? null,
         )
       : null;
-    if (!this.alive || (as && !path)) return false;
-    return this.command({ kind: 'save', path });
+    if (!this.alive || (choose && !path)) return null;
+    const publish = () => {
+      if (this.accepted !== document || this.dirty)
+        throw new Error('Subtitles changed. Choose the destination again.');
+      return this.command({ kind: 'save', path }, { version: document });
+    };
+    return { document, destination: path ?? document.path, publish };
+  }
+  async save(as: boolean): Promise<boolean> {
+    const prepared = await this.prepareSave(as);
+    return prepared ? prepared.publish() : false;
   }
   dispose() {
     // An already accepted Rust edit is not rolled back. Ignore its late reply

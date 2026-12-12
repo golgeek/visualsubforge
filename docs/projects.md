@@ -1,9 +1,36 @@
 # Working with projects
 
 A `.vsfproject` stores references to your media and working subtitle file, along
-with workspace settings. The extension is case-insensitive. Saving an attached project preserves its filename. Choose **File → Save Project** to create one. Keep the
+with workspace settings. The extension is case-insensitive. Saving an attached project preserves its filename. Choose **File → Create Project…** to create one. Keep the
 project and its files together when moving a folder between machines. References
 inside the project folder use relative paths with forward slashes.
+
+## Which file will change?
+
+The toolbar shows subtitle and project status separately. Unsaved project
+changes can include rules, review discussions, translation, media or subtitle
+references and manual scene changes. In a narrow window, open **Save…** to see the same
+save actions.
+
+- **Save subtitles** (Ctrl+S or ⌘S) writes only the working subtitles in their
+  current format. **Save as → Save Subtitles As…** makes the chosen file the
+  working file.
+- **Create project…** shows the project name and destination. It lists any
+  existing subtitles it will save in place or asks for a companion filename.
+- **Save project** writes the attached project. If subtitles also need saving,
+  the toolbar says **Save both**. The File menu's **Save Project** does the same.
+- **Save as → Save Project As…** makes the copy your active project. Check
+  the paths before confirming. When both projects share one subtitle file,
+  edits saved there affect both. For independent copies, save subtitles under a
+  new name first, then save the project copy.
+- **Export converted copy…** reviews a different format and leaves the working
+  file open. See [conversion](format-conversion.md) for supported formats.
+
+Cancelling while choosing destinations writes neither file. Once confirmed,
+subtitles are saved first. If the project write fails, **Retry project** uses
+the saved subtitles without writing them again.
+
+## Restoring and changing references
 
 Saving records the edit cursor in the existing position field, including during playback. Opening restores that position with the player paused. Waveform and list follow settings and the saved viewport are restored independently.
 
@@ -20,8 +47,8 @@ to keep working. If the video is the project's own media you can also choose
 **Close without project** leaves the saved project available to reopen.
 
 Saving the subtitles under another name changes the working file. On the next
-project save, including Save Project As or saving the layout, **Update project**
-writes the displayed subtitle reference. **Cancel** leaves the project file as
+project save, check the displayed subtitle reference before confirming.
+**Update project** changes the reference even when saving only the layout. **Cancel** leaves the project file as
 saved. During quit, **Quit without updating the project** exits with the previous
 reference. Choosing **Discard changes** at the unsaved-work prompt also leaves
 the saved relationship intact.

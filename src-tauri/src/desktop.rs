@@ -238,6 +238,9 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
             if id == "settings" {
                 continue;
             }
+            if matches!(id.as_str(), "save" | "saveAs" | "convertSubtitles") {
+                group = group.separator();
+            }
             if checked_ids.contains(&id.as_str()) {
                 let (label, key) = shortcuts::native_binding(
                     id,
@@ -348,6 +351,21 @@ fn sync_menu(
                     .any(|(id, _, _)| *id == item.id().as_ref())
                 {
                     continue;
+                }
+                if enabled && item.id().as_ref() == "saveProject" {
+                    // Save Project As is available only with an attachment. Leave
+                    // the current title alone while all commands are disabled.
+                    let label = if state.enabled.iter().any(|id| id == "saveProjectAs") {
+                        "Save Project"
+                    } else {
+                        "Create Project…"
+                    };
+                    let current = item.text().map_err(|e| e.to_string())?;
+                    let hint = current.find(" (").map_or("", |index| &current[index..]);
+                    let title = format!("{label}{hint}");
+                    if title != current {
+                        item.set_text(&title).map_err(|e| e.to_string())?;
+                    }
                 }
                 if item.id().as_ref() == "splitInHalf" {
                     // Keep any key hint published by the shortcut owner.
@@ -628,5 +646,8 @@ fn shared_action_descriptions_preserve_native_labels_and_accelerators() {
     assert_eq!(descriptions["save"].shortcut, "CmdOrCtrl+S");
     assert_eq!(descriptions["splitCue"].shortcut, "CmdOrCtrl+Shift+K");
     assert_eq!(descriptions["play"].shortcut, "CmdOrCtrl+Alt+Return");
-    assert_eq!(descriptions["convertSubtitles"].label, "Export As…");
+    assert_eq!(
+        descriptions["convertSubtitles"].label,
+        "Export Converted Copy…"
+    );
 }

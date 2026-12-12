@@ -69,7 +69,7 @@ export async function conversionWorkflow({
       browser.execute(() => {
         const convert = [
           ...document.querySelectorAll('button:not(dialog:not([open]) button)'),
-        ].find((b) => b.textContent.trim() === 'Export As…');
+        ].find((b) => b.textContent.trim() === 'Export converted copy…');
         return (
           document.querySelector('main')?.getAttribute('aria-busy') ===
             'false' &&

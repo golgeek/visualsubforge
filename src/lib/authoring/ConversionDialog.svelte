@@ -46,7 +46,7 @@
   }}
 >
   <header>
-    <h2 id="conversion-dialog-title">Export As</h2>
+    <h2 id="conversion-dialog-title">Export Converted Copy</h2>
     <button disabled={!session.canClose} onclick={close}>Cancel</button>
   </header>
   <p>

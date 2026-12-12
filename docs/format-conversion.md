@@ -6,7 +6,7 @@ actual macOS chooser and desktop 10k acceptance. Ordinary Save keeps its
 same-format restriction. Windows/Linux feature execution and physical-device
 acceptance remain separate gates.
 
-Open **File → Export As…** or use **Export As…** in the cue editor.
+Open **File → Export Converted Copy…** or use **Export converted copy…** in the cue editor.
 Apply or discard an unapplied cue draft, choose a different output format, then
 select **Review conversion**. Exact timing is the default. Read the loss and
 blocking findings before choosing a new output filename; blocked reviews cannot
@@ -54,7 +54,7 @@ same conservative markup analysis as other timing operations.
 
 ### ASS/SSA clipboard exchange
 
-Copy Cues uses the same fansub SRT text mapping as Export As, with the selected dialogue in document order and the platform clipboard line ending. It skips selected events with empty converted text, keeps drawing-only cues, and refuses an empty result, a complete SRT timing line in dialogue or any result that cannot be read back exactly. The existing clipboard survives a refusal. A successful copy reports discarded fields and nonzero WrapStyle in the footer without opening the file-export review.
+Copy Cues uses the same fansub SRT text mapping as Export Converted Copy, with the selected dialogue in document order and the platform clipboard line ending. It skips selected events with empty converted text, keeps drawing-only cues, and refuses an empty result, a complete SRT timing line in dialogue or any result that cannot be read back exactly. The existing clipboard survives a refusal. A successful copy reports discarded fields and nonzero WrapStyle in the footer without opening the file-export review.
 
 Pasting external ASS/SSA into SRT uses the same mapping and also counts skipped Comment records in the clipboard input. The clipboard reader accepts complete scripts, declared Events fragments and canonical bare Dialogue records. A numbered SRT stream keeps its own grammar, including literal `Dialogue:` caption lines.
 

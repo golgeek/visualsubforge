@@ -19,7 +19,7 @@ test('New subtitles opens one Create Project dialog and cancellation writes noth
     /./,
   );
   await expect(
-    page.getByText('Unsaved changes', { exact: true }),
+    page.getByText('Subtitles · Unsaved changes', { exact: true }),
   ).toBeVisible();
 });
 
@@ -51,7 +51,9 @@ test('ASS creation keeps an edited companion name, reports partial publication a
   );
   await expect(dialog.getByRole('alert')).toHaveText('Project write failed');
   await expect(page.locator('footer')).not.toContainText('Project created');
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Subtitles · Saved', { exact: true }),
+  ).toBeVisible();
   await name.fill('Finished');
   await dialog.getByRole('button', { name: 'Retry project' }).click();
   await expect(dialog).toHaveCount(0);

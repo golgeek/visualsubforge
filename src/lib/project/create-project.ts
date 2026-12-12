@@ -12,6 +12,7 @@ export interface ProjectNames {
 
 export interface CreateProjectPrompt extends ProjectNames {
   reference: string | null;
+  writesSubtitles: boolean;
   suffix: string;
   submit: (
     names: ProjectNames,

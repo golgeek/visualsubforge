@@ -117,7 +117,10 @@
   } from './lib/client';
   import CueContextMenu from './lib/cues/CueContextMenu.svelte';
   import Splitter from './lib/layout/Splitter.svelte';
-  import type { ProjectExitChoice } from './lib/project/ProjectSaveFailureDialog.svelte';
+  import type {
+    ProjectExitChoice,
+    ProjectSaveFailure,
+  } from './lib/project/ProjectSaveFailureDialog.svelte';
   import { disposeWithComponent } from './lib/workspace/component-owner';
   import { captureFocus } from './lib/dialogs/capture-focus';
   import { NativeVideoLayout } from './lib/media/native-video-layout';
@@ -277,7 +280,7 @@
     ),
   );
   const projectExitDecision = disposeWithComponent(
-    new WorkspaceDecision<ProjectExitChoice, string>(
+    new WorkspaceDecision<ProjectExitChoice, ProjectSaveFailure>(
       'cancel',
       workspace,
       decisionEffects(media, videoOccluded),
@@ -550,9 +553,8 @@
         scenes.restore(session, generation),
       refreshMarkers: (attaching) => markers.refresh(attaching),
       protect: unsaved.protect,
-      saveSubtitles: () => unsaved.save(false),
       createProject: (prompt) => createDecision.request(prompt),
-      saveFailed: (failure) => projectExitDecision.request(String(failure)),
+      saveFailed: (failure) => projectExitDecision.request(failure),
       confirmReference: (prompt) => subtitleReferenceDecision.request(prompt),
       referenceIssue: (issue) => projectReferenceDecision.request(issue),
       notify: (message) => {
@@ -1242,6 +1244,7 @@
     diagnostics={view.diagnostics}
     bind:showScenes={scenes.showScenes}
     sceneState={scenes.sceneState}
+    markersDirty={!!markers.status?.dirty}
   />
   {#if startVisible}
     <StartScreen
