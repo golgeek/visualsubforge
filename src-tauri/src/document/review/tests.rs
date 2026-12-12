@@ -1247,7 +1247,10 @@ fn cross_format_reverts_preserve_history_and_review_context() {
                 .err()
                 .expect("mixed formats must be rejected");
             assert!(reason.contains("same format"), "{reason}");
-            assert_eq!(reason.contains("Export As"), original_ext != "vtt");
+            assert_eq!(
+                reason.contains("Export Converted Copy"),
+                original_ext != "vtt"
+            );
             assert_eq!(before["review"]["revertDisabledReason"], reason);
             assert_eq!(serde_json::to_value(snapshot(&d)).unwrap(), before);
         }
@@ -1295,7 +1298,7 @@ fn package_format_mismatch_prevents_use_theirs_before_mutation() {
         .err()
         .expect("mixed formats must be rejected");
     assert!(
-        error.contains("same format") && error.contains("Export As"),
+        error.contains("same format") && error.contains("Export Converted Copy"),
         "{error}"
     );
     assert_eq!(

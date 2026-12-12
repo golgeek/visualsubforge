@@ -34,6 +34,10 @@ const referenceTrial = new URLSearchParams(location.search).get(
   'referenceTrial',
 );
 let dropHandler = 0;
+const saving = referenceTrial === 'destinations';
+let subtitleWrites = 0;
+let projectWrites = 0;
+let referenceChecks = 0;
 let detachedMarkers = false;
 let savedSubtitle: string | null = '/captions.srt';
 let media = { ...emptyStatus, available: true, surfaceAboveWebview: true };
@@ -237,6 +241,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return { entries: [], error: null };
         case 'choose_file':
           if (
+            saving &&
+            (args.kind === 'saveSubtitles' || args.kind === 'saveProject')
+          ) {
+            document.body.dataset.picker = args.kind;
+            return query.has('cancel-' + args.kind)
+              ? null
+              : args.kind === 'saveProject' || query.has('collision')
+                ? '/copy.vsfproject'
+                : '/copy.srt';
+          }
+          if (
             referenceTrial === 'translation' &&
             args.kind === 'subtitles' &&
             doc.translation?.reference
@@ -316,6 +331,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           currentAttachment = { path: '/work.vsfproject', token: 41 };
           return currentAttachment;
         case 'project_subtitle_reference':
+          if (saving && query.has('stale') && ++referenceChecks === 2)
+            throw new Error('Attachment changed');
           return {
             from: savedSubtitle,
             changed: savedSubtitle !== args.subtitle,
@@ -328,6 +345,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           currentAttachment = null;
           return true;
         case 'project_save':
+          if (saving) {
+            document.body.dataset.projectWrites = String(++projectWrites);
+            if (query.has('partial') && projectWrites === 1)
+              throw new Error('No project write access');
+          }
           if (
             referenceTrial === 'changedMarkerMedia' ||
             referenceTrial === 'quitChangedMarkerMedia'
@@ -362,6 +384,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             ]);
           }
           if (doc.translation) doc.translation.dirty = false;
+          if (doc.review) doc.review.dirty = false;
+          doc.projectRulesDirty = false;
           return {
             kind: 'saved',
             attachment: (currentAttachment = {
@@ -596,6 +620,29 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               ],
             };
           }
+          if (saving && action.kind === 'open') {
+            doc.dirty = true;
+            doc.requiresSaveAs = query.has('protected');
+            doc.projectRulesDirty = query.has('rules');
+            if (query.has('review'))
+              doc.review = {
+                epoch: 2,
+                path: null,
+                dirty: true,
+                options: {
+                  tolerance_ms: 100,
+                  ignore_tags: false,
+                  ignore_line_breaks: false,
+                  ignore_whitespace: false,
+                },
+              };
+          }
+          if (saving && action.kind === 'save') {
+            document.body.dataset.subtitleWrites = String(++subtitleWrites);
+            if (query.has('conflict'))
+              throw new Error('Subtitle file changed on disk');
+            doc.requiresSaveAs = doc.dirty = false;
+          }
           if (referenceTrial === 'translation' && action.kind === 'edit') {
             doc.revision++;
             doc.dirty = true;
@@ -660,7 +707,7 @@ async function run() {
   function button(text: string) {
     const button = [
       ...host.querySelectorAll<HTMLButtonElement>(
-        'button:not(dialog:not([open]) button)',
+        'button:not(dialog:not([open]) button):not(:disabled)',
       ),
     ].find((button) => button.textContent?.trim() === text);
     if (!button) throw new Error(`Missing button: ${text}`);
@@ -719,6 +766,8 @@ async function run() {
       referenceTrial === 'skipSaveOnly'
     )
       project.subtitlePath = null;
+    if (saving && query.has('windows'))
+      project.subtitlePath = 'C:\\Temp\\' + 'Interview'.repeat(15) + '.srt';
     if (referenceTrial === 'closeOnly' || referenceTrial === 'extractEmpty') {
       project.mediaPath = null;
       project.mediaIdentity = null;
@@ -730,6 +779,11 @@ async function run() {
     if (referenceTrial) {
       chosenPath = '/other.srt';
       switch (referenceTrial) {
+        case 'skipRelink':
+        case 'destinations':
+          document.querySelector('#result')!.remove();
+          document.querySelector('#checks')!.remove();
+          break;
         case 'translation':
           document.querySelector('#result')!.remove();
           document.querySelector('#checks')!.remove();
@@ -1038,6 +1092,11 @@ async function run() {
     chosenPath = '/copy.vsfproject';
     menuAction('saveProjectAs');
     await until(
+      () =>
+        !!host.querySelector('dialog[open][aria-label="Project subtitles"]'),
+    );
+    button('Save project copy');
+    await until(
       () => saves.length === 2 && !!menuState?.enabled.includes('settings'),
     );
     assert(
@@ -1139,6 +1198,11 @@ async function run() {
     projectSaveError = null;
     chosenPath = '/quit-copy.vsfproject';
     button('Save Project As…');
+    await until(
+      () =>
+        !!host.querySelector('dialog[open][aria-label="Project subtitles"]'),
+    );
+    button('Save project copy');
     await until(() => calls.includes('finish_exit'));
     assert(
       saves[0]?.path === chosenPath,

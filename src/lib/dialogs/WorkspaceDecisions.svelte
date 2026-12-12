@@ -17,7 +17,10 @@
     mediaLoaded: boolean;
     subtitles: DocumentSession;
     subtitleDecision: WorkspaceDecision<UnsavedChoice, UnsavedScope>;
-    projectExitDecision: WorkspaceDecision<ProjectExitChoice, string>;
+    projectExitDecision: WorkspaceDecision<
+      ProjectExitChoice,
+      ProjectSaveFailure
+    >;
     projectReferenceDecision: WorkspaceDecision<
       'cancel' | 'choose' | 'reload' | 'skip',
       ProjectReferenceIssue
@@ -26,6 +29,7 @@
   } = $props();
   import ProjectSaveFailureDialog, {
     type ProjectExitChoice,
+    type ProjectSaveFailure,
   } from '../project/ProjectSaveFailureDialog.svelte';
   import ProjectReferenceDialog from '../project/ProjectReferenceDialog.svelte';
   const unsentOnly = $derived(subtitleDecision.payload?.unsentOnly);
@@ -126,7 +130,7 @@
 </dialog>
 {#if projectExitDecision.payload !== null}
   <ProjectSaveFailureDialog
-    error={projectExitDecision.payload}
+    failure={projectExitDecision.payload}
     onchoose={(choice) => void projectExitDecision.answer(choice)}
   />
 {/if}

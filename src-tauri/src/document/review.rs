@@ -350,7 +350,7 @@ impl ReviewSource {
         );
         if working != Format::WebVtt && other != Format::WebVtt {
             reason.push_str(&format!(
-                " Use File → Export As… to make a copy in {}, open it, then {retry}.",
+                " Use File → Export Converted Copy… to make a copy in {}, open it, then {retry}.",
                 label(other)
             ));
         }

@@ -294,7 +294,7 @@ async function run() {
       'Existing styles and original fields are inspectable without changing the cue',
     );
 
-    const convert = button('Export As…');
+    const convert = button('Export converted copy…');
     convert.focus();
     convert.click();
     await until(() => !!host.querySelector('#conversion-dialog-title'));
@@ -508,7 +508,7 @@ async function run() {
     assert(
       !host.querySelector('[aria-label="Cue style"]') &&
         !host.textContent!.includes('Inspect styles…') &&
-        !host.textContent!.includes('Export As…'),
+        !host.textContent!.includes('Export converted copy…'),
       'WebVTT exposed ASS controls or conversion',
     );
     assert(

@@ -118,7 +118,12 @@
             required
           /></label
         >
-      {:else if prompt.reference}<p>References: {prompt.reference}</p>{/if}
+      {:else if prompt.reference}<p>
+          {prompt.writesSubtitles
+            ? 'Also saves changes to'
+            : 'Uses the existing subtitles at'}
+          {prompt.reference}
+        </p>{/if}
       {#if error}<p role="alert">{error}</p>{/if}
       <div class="actions">
         <button type="button" onclick={() => onclose(false)}

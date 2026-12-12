@@ -108,7 +108,9 @@ export async function conversionPerformance({
                   'button:not(dialog:not([open]) button)',
                 ),
               ].some(
-                (b) => b.textContent.trim() === 'Export As…' && !b.disabled,
+                (b) =>
+                  b.textContent.trim() === 'Export converted copy…' &&
+                  !b.disabled,
               ),
             select: (label, value) => {
               const field = document.querySelector(`[aria-label="${label}"]`);
@@ -151,7 +153,7 @@ export async function conversionPerformance({
               await b.wait(b.ready);
               const before = await b.state(),
                 opening = performance.now();
-              b.button('Export As…').click();
+              b.button('Export converted copy…').click();
               await b.wait(() =>
                 document.querySelector('[aria-label="Conversion format"]'),
               );

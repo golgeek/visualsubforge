@@ -111,7 +111,7 @@ desktop and CLI callers. It delegates SRT syntax and writing to `subtitle-format
 and performs no clipboard or file IO. The editor allocates identities and owns
 history when a caller applies the replacement plan.
 
-The pure `ass_transfer` module converts selected ASS/SSA events in accepted document order using the Export As text encoder. It validates canonical bytes through the SRT transfer reader and returns typed losses before the desktop writes its clipboard. The desktop captures selected cues and the shared source under the version lock, then converts and writes on the blocking worker.
+The pure `ass_transfer` module converts selected ASS/SSA events in accepted document order using the conversion text encoder. It validates canonical bytes through the SRT transfer reader and returns typed losses before the desktop writes its clipboard. The desktop captures selected cues and the shared source under the version lock, then converts and writes on the blocking worker.
 
 The pure `ass_transfer_input` reader selects one grammar at the leading record and checks external ASS/SSA transfer budgets before cloning event text. Full scripts use the format parser. Fragments resolve a declared schema or validate canonical positional Dialogue records. All inputs reach the same SRT paste plan and version-checked editor operation.
 
@@ -722,8 +722,7 @@ Leases coordinate participating VSF writers. They do not prevent arbitrary
 external editors from racing a save. Recovery and protected source-copy workflows
 require explicit Save As; their protection is separate from undo history.
 
-For a workspace without a project, File → Save Project opens one Create Project
-dialog. The frontend owns the names, folder and pending decision. It commits the
+For a workspace without a project, File → Create Project opens one dialog. The frontend owns the names, folder and pending decision. It commits the
 cue draft on submission. Rust validates both new filenames before writing and
 uses atomic no-clobber publication for each. A blocking worker checks the media
 session and document generation, revision and saved path, then holds the
@@ -735,7 +734,16 @@ The typed result records what reached disk. `Created` carries the attachment.
 `NothingWritten` keeps the dialog editable. `SubtitleSavedProjectFailed` carries
 the actual saved subtitle path and the project error. The frontend refreshes
 the editor's saved state and offers a project-only retry in the same dialog.
-Existing project saves, layout saves and exit decisions retain their own flows.
+For attached projects, ProjectWorkflow selects the project path before
+DocumentSession prepares any required subtitle save. The prepared write is
+bound to its accepted projection, including same-revision path changes. The
+workflow checks the operation, media session, attachment and projection after
+pickers and confirmations. Rust checks the active token during reference
+comparison, the document version at subtitle save and the token and saved path
+at project publication. The two files remain separate atomic writes. Retry
+resubmits only the project request. Layout saves skip subtitle publication.
+The toolbar compares the displayed working path with the last attached or
+published path. Rust remains authoritative for canonical reference changes.
 
 The project store owns the canonical saved subtitle and media paths. On a blocking
 worker it compares proposed replacements against the active attachment token.

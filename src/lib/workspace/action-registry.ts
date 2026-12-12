@@ -121,8 +121,9 @@ export function unavailable(id: ActionId, state: ActionContext): string | null {
       return null;
     case 'openMedia':
       return state.available ? null : 'Video playback is unavailable';
-    case 'saveProject':
     case 'saveProjectAs':
+      return state.projectAttached ? null : 'Create a project first';
+    case 'saveProject':
       return state.projectAttached || state.document || state.media
         ? null
         : 'Open subtitles or media';

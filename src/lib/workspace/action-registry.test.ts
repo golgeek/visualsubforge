@@ -162,3 +162,22 @@ test('menu title case preserves short words and scene-change search aliases', ()
     assert.ok(actionDescription(id).aliases.includes('cut'));
   }
 });
+
+test('File keeps the subtitle shortcut and groups both Save As commands before conversion', () => {
+  assert.deepEqual(
+    actions
+      .filter((action) => action.group === 'File')
+      .slice(5, 10)
+      .map((action) => action.id),
+    ['save', 'saveProject', 'saveAs', 'saveProjectAs', 'convertSubtitles'],
+  );
+  assert.equal(actionDescription('save').shortcut, 'CmdOrCtrl+S');
+  assert.equal(
+    unavailable('saveProjectAs', { ...empty, document: true }),
+    'Create a project first',
+  );
+  assert.equal(
+    unavailable('saveProjectAs', { ...empty, projectAttached: true }),
+    null,
+  );
+});

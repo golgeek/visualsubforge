@@ -47,7 +47,7 @@
     "aliases": [],
     "alternateShortcuts": [],
     "macShortcut": null,
-    "order": 5
+    "order": 6
   },
   "undo": {
     "label": "Undo",
@@ -244,10 +244,10 @@
     "group": "File",
     "native": true,
     "shortcut": "",
-    "aliases": [],
+    "aliases": ["Create Project"],
     "alternateShortcuts": [],
     "macShortcut": null,
-    "order": 7
+    "order": 5
   },
   "saveProjectAs": {
     "label": "Save Project As\u2026",
@@ -257,17 +257,17 @@
     "aliases": [],
     "alternateShortcuts": [],
     "macShortcut": null,
-    "order": 8
+    "order": 7
   },
   "convertSubtitles": {
-    "label": "Export As\u2026",
+    "label": "Export Converted Copy\u2026",
     "group": "File",
     "native": true,
     "shortcut": "",
-    "aliases": ["Convert subtitles"],
+    "aliases": ["Convert subtitles", "Export As"],
     "alternateShortcuts": [],
     "macShortcut": null,
-    "order": 6
+    "order": 8
   },
   "closeMedia": {
     "label": "Close Media",

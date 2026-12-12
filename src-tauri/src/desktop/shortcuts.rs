@@ -94,6 +94,18 @@ fn publish(app: &tauri::AppHandle, shortcuts: &Shortcuts) -> Result<(), String> 
         set(item, None)?;
     }
     for (id, label, item) in &items {
+        // Preserve the attachment-specific title when changing its shortcut.
+        let label = if id == "saveProject"
+            && let MenuItemKind::MenuItem(item) = item
+            && item
+                .text()
+                .map_err(|e| e.to_string())?
+                .starts_with("Create Project")
+        {
+            "Create Project…"
+        } else {
+            label.as_str()
+        };
         let (text, key) = native_binding(id, label, shortcuts, cfg!(target_os = "macos"));
         match item {
             MenuItemKind::MenuItem(item) => item.set_text(&text),

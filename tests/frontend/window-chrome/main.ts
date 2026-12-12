@@ -174,7 +174,7 @@ async function run() {
       workspace: f.workspace,
       subtitles,
       media,
-      projects: { path: null },
+      projects: { path: null, referenceChanged: false },
       nativeMenus: true,
       diagnostics: false,
       showScenes: false,
