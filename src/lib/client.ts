@@ -702,6 +702,7 @@ export const defaultPreferences: Preferences = {
   },
   personalWords: { englishUs: [], french: [] },
 };
+export const buildIdentity = () => commands.buildIdentity();
 export type UpdateOutcome = Awaited<ReturnType<typeof commands.updateCheck>>;
 export const checkUpdates = (manual: boolean) => commands.updateCheck(manual);
 export const setUpdateConsent = (enabled: boolean) =>

@@ -364,6 +364,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'recent_capture':
         case 'recent_forget':
           return [];
+        case 'build_identity':
+          return 'Development · 1a15ed9 · modified';
         case 'preferences_get': {
           const preferences = structuredClone(defaultPreferences);
           if (metricLayoutTrial === 'narrow')

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(
     name = "vsf",
-    version,
+    version = env!("VSF_BUILD_IDENTITY"),
     about = "VisualSubForge headless subtitle operations"
 )]
 pub struct Cli {

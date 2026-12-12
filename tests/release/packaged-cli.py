@@ -8,12 +8,31 @@ import argparse
 import hashlib
 import json
 import os
+import plistlib
 from pathlib import Path
 import shutil
 import subprocess
 
 
 SRT = "7\n00:00:03,000 --> 00:00:04,000\n<i>世界</i>\n\n9\n00:00:04,100 --> 00:00:05,000\nAfter 100 ms\n\n"
+
+
+def check_version(bundle, cli):
+    # Read the installed files so a development checkout can test any release.
+    paths = [bundle, bundle / "Contents/Resources", bundle / "share/doc/visualsubforge"]
+    location, = [p for p in paths if (p / "native-runtime.json").is_file()]
+    runtime = json.loads((location / "native-runtime.json").read_bytes())
+    version = runtime["version"]
+    if version == "0.0.0":
+        if not cli.startswith("vsf Development · "):
+            raise ValueError(f"Expected development identity, got {cli!r}")
+    elif cli != "vsf " + version:
+        raise ValueError(f"Bundled CLI {cli!r} disagrees with package {version}")
+    if location == bundle / "Contents/Resources":
+        info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+        if any(info.get(k) != version for k in ("CFBundleVersion", "CFBundleShortVersionString", "VSFReleaseVersion")):
+            raise ValueError("Bundle metadata differs from the packaged version")
+    return version
 
 
 def check(args):
@@ -51,8 +70,9 @@ def check(args):
                 "status": "incomplete", "commands": records}
     try:
         vsf = binaries / ("vsf" + suffix)
-        for name in ["vsf", "ffmpeg", "ffprobe"]:
-            run([binaries / (name + suffix), "--version" if name == "vsf" else "-version"], 0)
+        evidence["version"] = check_version(bundle, run([vsf, "--version"], 0).stdout.strip())
+        for name in ["ffmpeg", "ffprobe"]:
+            run([binaries / (name + suffix), "-version"], 0)
         original = output / "original.srt"
         original.write_text(SRT, encoding="utf-8")
         fixture = args.fixtures.resolve(strict=True)

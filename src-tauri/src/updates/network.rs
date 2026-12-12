@@ -10,7 +10,7 @@ pub(super) fn client(timeout: Duration, https_only: bool) -> Result<Client, Fail
         .https_only(https_only)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(timeout)
-        .user_agent(concat!("VisualSubForge/", env!("CARGO_PKG_VERSION")))
+        .user_agent("VisualSubForge")
         .build()
         .map_err(|_| Failure::Connection)
 }

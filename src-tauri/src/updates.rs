@@ -35,6 +35,7 @@ pub enum Failure {
 pub enum Outcome {
     Quiet,
     Current,
+    Development,
     Available { version: String },
     Failed { reason: Failure },
 }
@@ -153,11 +154,30 @@ fn read_fixture(path: &Path) -> Result<Vec<u8>, Failure> {
     Ok(bytes)
 }
 
+fn release_version(identity: &str) -> Option<Version> {
+    Version::parse(identity)
+        .ok()
+        .filter(|v| *v != Version::new(0, 0, 0))
+}
+
 async fn check(
     app: tauri::AppHandle,
     manual: bool,
     token: CancellationToken,
 ) -> Result<Outcome, Failure> {
+    // A diagnostic override belongs to a local fixture, never a live request.
+    let fixture = std::env::var_os("VSF_UPDATE_TEST_FIXTURE");
+    let version = fixture
+        .as_ref()
+        .and_then(|_| std::env::var("VSF_UPDATE_TEST_VERSION").ok())
+        .unwrap_or_else(|| crate::desktop::build_identity().into());
+    let Some(current) = release_version(&version) else {
+        return Ok(if manual {
+            Outcome::Development
+        } else {
+            Outcome::Quiet
+        });
+    };
     let admitted = tauri::async_runtime::spawn_blocking(move || {
         let path = preferences::settings_path(&app).map_err(|_| Failure::Storage)?;
         let enabled = preferences::read(&path)
@@ -187,10 +207,7 @@ async fn check(
     let Some(state) = admitted else {
         return Ok(Outcome::Quiet);
     };
-    let version = std::env::var("VSF_UPDATE_TEST_VERSION")
-        .unwrap_or_else(|_| env!("CARGO_PKG_VERSION").into());
-    let current = Version::parse(&version).map_err(|_| Failure::Invalid)?;
-    let bytes = if let Some(path) = std::env::var_os("VSF_UPDATE_TEST_FIXTURE") {
+    let bytes = if let Some(path) = fixture {
         tauri::async_runtime::spawn_blocking(move || read_fixture(Path::new(&path)))
             .await
             .map_err(|_| Failure::Storage)??
@@ -289,6 +306,19 @@ pub async fn update_open(version: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_release_builds_have_an_update_baseline() {
+        for identity in [
+            "Development · f70d206 · modified",
+            "Development · f70d206 · 2026-12-12",
+            "Development · source archive",
+            "0.0.0",
+        ] {
+            assert_eq!(release_version(identity), None);
+        }
+        assert_eq!(release_version("0.2.0"), Some(Version::new(0, 2, 0)));
+    }
+
     #[test]
     fn fixture_input_is_a_bounded_regular_file() {
         let dir = tempfile::tempdir().unwrap();

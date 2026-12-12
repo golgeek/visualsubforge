@@ -78,6 +78,7 @@ export const commands = {
     current: string | null,
   ) => __TAURI_INVOKE<string | null>('choose_file', { kind, current }),
   systemRegion: () => __TAURI_INVOKE<string | null>('system_region'),
+  buildIdentity: () => __TAURI_INVOKE<string>('build_identity'),
   updateMenu: (state: visualsubforge_desktop_MenuState) =>
     __TAURI_INVOKE<null>('update_menu', { state }),
   updateCheck: (manual: boolean) =>
@@ -2872,6 +2873,7 @@ export type visualsubforge_cue_fixes_Origin = 'automatic' | 'user';
 export type visualsubforge_updates_Outcome =
   | { kind: 'quiet' }
   | { kind: 'current' }
+  | { kind: 'development' }
   | { kind: 'available'; version: string }
   | { kind: 'failed'; reason: visualsubforge_updates_Failure };
 

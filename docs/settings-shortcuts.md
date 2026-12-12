@@ -205,6 +205,9 @@ to choose another result. Clear the search to browse commands by menu.
 
 ## Version updates
 
+Development builds skip network checks. **Check for Updates…** explains that
+updates apply to releases only.
+
 On first launch you can enable automatic checks, decline them, or choose
 **Ask next launch**. Change the choice under **Settings → Advanced → Version
 updates**. Automatic checks run a few seconds after startup, at most once in 24
@@ -217,5 +220,5 @@ until a manual check or a newer version.
 For packaged-build diagnostics, `VSF_UPDATE_DIAGNOSTICS=1` prints a single
 stderr line when a live request starts. `VSF_UPDATE_TEST_FIXTURE` selects a
 local JSON release list and `VSF_UPDATE_TEST_VERSION` overrides the comparison
-version for that process. Neither setting accepts a server address. The ordinary
+version only when that local fixture is set. Neither setting accepts a server address. The ordinary
 request always targets the public GitHub release list.

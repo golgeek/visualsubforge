@@ -112,6 +112,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           );
           if (!args.manual) return { kind: 'available', version: '0.2.0' };
           switch (new URLSearchParams(location.search).get('answer')) {
+            case 'development':
+              return { kind: 'development' };
             case 'failed':
               return { kind: 'failed', reason: 'rateLimit' };
             case 'newer':
