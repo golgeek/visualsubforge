@@ -47,6 +47,8 @@ test('pointer preview measures the newest snapped edge only and Escape drops the
   const row = page.locator('[data-cue-id="1"]');
   await row.dblclick();
   await expect(page.locator('footer')).toContainText('Range 1.000–4.000 s');
+  const editor = page.getByLabel('Subtitle text', { exact: true });
+  await expect(editor).toBeFocused();
   await host.evaluate((element) => (element.dataset.holdMetric = 'true'));
   const canvas = page.getByLabel(/^Audio waveform:/);
   const bounds = (await canvas.boundingBox())!;
@@ -94,10 +96,16 @@ test('pointer preview measures the newest snapped edge only and Escape drops the
   await host.evaluate((element) => (element.dataset.holdMetric = 'true'));
   await page.mouse.move(x(4.5), y);
   await expect(host).toHaveAttribute('data-metric-requests', '4');
+  // The editor retains focus during the drag. Escape belongs to the pointer
+  // gesture until it ends, even while the final metric request is pending.
+  await expect(editor).toBeFocused();
   await page.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0);
   await page.mouse.up();
   await page.keyboard.up('Shift');
   await host.dispatchEvent('release-timing-metric');
+  // A mistaken commit hides the preview before the delayed edit reply.
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
   await expect(preview).toHaveCount(0);
   await expect(host).not.toHaveAttribute('data-accepted-edits', /.+/);
   await expect(row).toContainText('00:00:04,000');
