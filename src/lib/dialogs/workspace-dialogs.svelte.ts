@@ -1,4 +1,6 @@
 import { tick } from 'svelte';
+import type { FindMatch } from '../authoring/find-results';
+import { captureFocus } from './capture-focus';
 import { orderedGroupIds } from '../cues/cue-operations';
 import type { ShiftTarget } from '../timing/batch-timing';
 import { getQualitySettings } from '../client';
@@ -30,10 +32,29 @@ interface Effects {
     expected: DocumentSnapshot,
   ) => Promise<boolean>;
   suspendFollowing: () => void;
+  hasCueList: () => boolean;
   hasTextEditor: () => boolean;
   selectText: (start: number, end: number) => void;
 }
 export class WorkspaceDialogsState {
+  findInputs = $state({ query: '', caseSensitive: false });
+  findFocus = $state(0);
+  findMatch = $state.raw<FindMatch | null>(null);
+  private findGeneration = $state<number | null>(null);
+  private restoreFind: (() => void) | null = null;
+  get finding() {
+    return (
+      this.findGeneration === this.subtitles.snapshot.generation &&
+      this.effects.hasCueList()
+    );
+  }
+  async closeFind() {
+    this.findGeneration = null;
+    const restore = this.restoreFind;
+    this.restoreFind = null;
+    await tick();
+    if (this.alive && !this.finding) restore?.();
+  }
   shiftTarget = $state.raw<ShiftTarget | null>(null);
   textOperation = $state<TextOperation>({
     kind: 'find',
@@ -212,36 +233,37 @@ export class WorkspaceDialogsState {
     )
       return;
     this.workspace.error = '';
-    if (typeof mode === 'object') {
-      this.textOperation = mode;
-    } else if (mode) {
-      const old = this.textOperation;
-      const query =
-        old.kind === 'find' || old.kind === 'replace' ? old.query : '';
-      const caseSensitive =
-        old.kind === 'find' || old.kind === 'replace'
-          ? old.caseSensitive
-          : false;
-      this.textOperation =
-        mode === 'find'
-          ? { kind: mode, query, caseSensitive }
-          : {
-              kind: mode,
-              query,
-              caseSensitive,
-              replacement: old.kind === 'replace' ? old.replacement : '',
-            };
-    } else if (
-      this.textOperation.kind === 'languageSuggestions' ||
-      this.textOperation.kind === 'languageCorrection'
-    ) {
-      this.textOperation = { kind: 'find', query: '', caseSensitive: false };
+    if (mode === 'find' && this.effects.hasCueList()) {
+      if (!this.finding || !document.activeElement?.closest('.find-bar'))
+        this.restoreFind = captureFocus();
+      this.findGeneration = this.subtitles.snapshot.generation;
+      this.findFocus++;
+      return;
     }
+    const old = this.textOperation;
+    if (mode === 'find') {
+      // A custom arrangement may have no cue list to host the bar.
+      this.findGeneration = null;
+      this.restoreFind = null;
+      this.textOperation = { kind: 'find', ...this.findInputs };
+    } else if (typeof mode === 'object') this.textOperation = mode;
+    else if (mode === 'replace' || old.kind === 'replace')
+      this.textOperation = {
+        kind: 'replace',
+        ...this.findInputs,
+        replacement: old.kind === 'replace' ? old.replacement : '',
+      };
+    else if (old.kind !== 'joinLines' && old.kind !== 'reflow')
+      this.textOperation = { kind: 'find', ...this.findInputs };
     await this.modal.open('text');
   }
   async closeText(operation: TextOperation, accepted = false) {
     if (!this.alive || this.modal.identity !== 'text') return;
     this.textOperation = operation;
+    if (operation.kind === 'find' || operation.kind === 'replace') {
+      this.findInputs.query = operation.query;
+      this.findInputs.caseSensitive = operation.caseSensitive;
+    }
     if (accepted) {
       this.workspace.notice =
         'Text changes accepted. Undo restores the whole change.';

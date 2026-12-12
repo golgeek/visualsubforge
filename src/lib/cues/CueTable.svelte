@@ -29,9 +29,12 @@
     type CueRow,
   } from './cue-columns';
   import type { SelectionMode } from './cue-selection';
+  import type { FindMatch } from '../authoring/find-results';
   import type { CueTableView } from './cue-table-view.svelte';
   let {
     review,
+    search,
+    findMatch,
     ghosts = [],
     subtitles,
     quality,
@@ -43,6 +46,8 @@
     controls,
   }: {
     review: ReviewSession;
+    search?: Snippet;
+    findMatch?: FindMatch | null;
     ghosts?: TimingGhost[];
     subtitles: DocumentSession;
     quality: QualitySession;
@@ -318,6 +323,7 @@
   style:--row-height={`${tableView.rowHeight}px`}
 >
   <span hidden id="editing-cue-description">Editing cue</span>
+  {@render search?.()}
   <div class="list-controls">
     <button disabled={!workspace.canAct} onclick={actions.columns}
       >Columns ▾</button
@@ -676,7 +682,15 @@
                           words={cueWords(change, 'revised', part)}
                           side="revised"
                           singleLine
-                        />{:else}{cell(
+                        />{:else if column.id === 'text' && findMatch?.cueId === item.id}{item.text
+                          .slice(0, findMatch.start)
+                          .replaceAll('\n', ' ↵ ')}<mark
+                          >{item.text
+                            .slice(findMatch.start, findMatch.end)
+                            .replaceAll('\n', ' ↵ ')}</mark
+                        >{item.text
+                          .slice(findMatch.end)
+                          .replaceAll('\n', ' ↵ ')}{:else}{cell(
                           row,
                           column.id,
                           metric,
@@ -872,6 +886,21 @@
     flex: 1;
     min-width: 0;
     min-height: 64px;
+  }
+  /* At minimum height, swap the toolbar for Find so a complete cue
+     remains visible, including under filters and comparison controls. */
+  .cue-table:has(:global(.find-bar)) {
+    container-type: size;
+  }
+  @container cue-table (max-height: 205px) {
+    :global(.find-bar) ~ .list-controls,
+    :global(.find-bar) ~ .review-controls {
+      display: none;
+    }
+  }
+  mark {
+    background: var(--warn);
+    color: var(--surface-panel);
   }
   .list-controls {
     display: flex;
