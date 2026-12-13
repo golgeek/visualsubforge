@@ -433,7 +433,7 @@ export class MediaSession {
   startPolling() {
     if (!this.alive || this.timer !== null) return;
     this.timer = setInterval(() => void this.poll(), 100);
-    void this.poll();
+    return this.poll();
   }
   async waitUntilLoaded(session: number, timeout = 15_000) {
     // loadfile ACK precedes FILE_LOADED. Normal polling advances readiness;
@@ -446,11 +446,11 @@ export class MediaSession {
       !this.value.error
     ) {
       if (performance.now() >= deadline)
-        throw new Error('Timed out waiting for project video to load');
+        throw new Error('Timed out waiting for media to load');
       await new Promise<void>((resolve) => setTimeout(resolve, 50));
     }
     if (!this.alive || this.value.session !== session)
-      throw new Error('Media changed while opening project');
+      throw new Error('Media changed while loading');
     if (this.value.error) throw new Error(this.value.error);
   }
   async occlude(occluded: boolean) {

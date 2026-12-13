@@ -75,6 +75,14 @@ let translationJob: TranslationReply['job'] = null;
 let translationId = 0;
 let holdReferenceLoad = false;
 const query = new URLSearchParams(location.search);
+const launch = query.getAll('launch');
+const launchOpens: string[] = [];
+function recordOpen(path: string) {
+  if (launch.length) {
+    launchOpens.push(path);
+    document.body.dataset.launchOpens = JSON.stringify(launchOpens);
+  }
+}
 let delaySelection = query.has('delaySelection');
 let delayRevision = query.has('delayRevision');
 window.addEventListener('vsf-test-release-selection', () => {
@@ -175,6 +183,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       if (command === 'preferences_get')
         return structuredClone(defaultPreferences);
       switch (command) {
+        case 'take_launch_files':
+          if (query.has('launchError')) throw new Error('Invalid launch path');
+          return launch;
         case 'recent_list':
         case 'recent_capture':
         case 'recent_forget':
@@ -241,6 +252,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (referenceTrial === 'recover') return structuredClone(recovery);
           return { entries: [], error: null };
         case 'choose_file':
+          if (launch.length) throw new Error('Unexpected picker at launch');
           if (
             saving &&
             (args.kind === 'saveSubtitles' || args.kind === 'saveProject')
@@ -263,6 +275,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return chosenPath;
         case 'project_open':
           openedPath = args.path;
+          recordOpen(openedPath!);
           if (failOpen) throw new Error('Project media has changed');
           if (testMediaRelink) {
             const choice = typeof args.media === 'object' ? args.media : null;
@@ -545,12 +558,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return 99;
         case 'media_action': {
           const action = args.action as MediaAction;
-          if (action.kind === 'status') statusPolls++;
+          if (action.kind === 'status') {
+            statusPolls++;
+            if (statusPolls === 1 && query.has('holdMedia')) {
+              document.body.dataset.waitingForMedia = 'true';
+              await new Promise((resolve) =>
+                window.addEventListener('release-media', resolve, {
+                  once: true,
+                }),
+              );
+            }
+          }
           if (action.kind === 'occlude') {
             if (action.occluded) await hideReply;
             occluded = action.occluded;
           }
           if (action.kind === 'open') {
+            recordOpen(action.path);
             document.body.dataset.openMedia = action.path;
             if (
               referenceTrial === 'recentRefused' &&
@@ -602,12 +626,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               throw new Error('Injected seek failure');
             if (!media.loaded) throw new Error('Seek before video loaded');
             media.positionSeconds = action.seconds;
+            if (launch.length)
+              document.body.dataset.seek = String(action.seconds);
           }
           return structuredClone(media);
         }
         case 'document_action': {
           const action = args.action as DocumentAction;
           if (action.kind === 'open') {
+            recordOpen(action.path);
             if (restoreFailure === 'subtitles')
               throw new Error('Injected subtitles failure');
             doc = {
@@ -1693,4 +1720,10 @@ async function run() {
       Reflect.deleteProperty(window, key);
   }
 }
-void run();
+if (launch.length) {
+  // Exercise the real pre-mount IPC handshake rather than passing props by hand.
+  document.querySelector('#result')!.remove();
+  document.querySelector('#checks')!.remove();
+  host.id = 'app';
+  void import('../../../src/main');
+} else void run();

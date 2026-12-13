@@ -838,6 +838,10 @@ export function cueFixesAccept(id: number): Promise<DocumentSnapshot> {
   return commands.cueFixesAccept(id).catch(sceneReviewFailure);
 }
 
+export async function takeLaunchFiles(): Promise<string[]> {
+  return isTauri() ? commands.takeLaunchFiles() : [];
+}
+
 /** Native drop paths are metadata only; opening still enters protected owners. */
 export function listenFileDrop(receive: (paths: string[]) => void) {
   return listen<{ paths: string[] }>('tauri://drag-drop', (event) =>

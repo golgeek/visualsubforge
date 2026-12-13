@@ -178,7 +178,7 @@ zero-size video placeholder retains the window backdrop. New subtitles uses the
 existing accepted Create operation (an untitled SRT with its first empty cue).
 RecoveryCard reuses Recovery; loaded work reaches it through a HideVideo modal.
 
-WorkspaceOpen owns picker/drop admission and a disposable native drop listener.
+WorkspaceOpen owns picker, drop and launch admission and a disposable native drop listener.
 Classification rejects ambiguous groups before mutation. A video/subtitle pair
 opens subtitles first so cancellation of unsaved-work protection stops the pair;
 these are sequential operations, not a cross-file transaction. Subtitle/media
@@ -186,6 +186,18 @@ paths reuse the picker continuations, projects use guarded ProjectWorkflow.openP
 and legacy paths preselect the existing explicit import review. Late picker and
 listener replies cannot reopen work after disposal. client.ts owns the native
 subscription boundary.
+
+Each desktop process owns one workspace. Before Tauri setup, LaunchFiles
+holds one group of absolute argument paths or a startup error. A cold Finder
+event can fill an empty group. The frontend takes the group once through typed
+IPC before mount. On macOS, later Finder opens ask Launch Services for a fresh
+instance of the same bundle, with paths passed as arguments. This keeps edits,
+undo history and the native player independent in each window.
+
+When files are pending, WorkspaceStartup waits for the initial media poll as
+well as document status and preferences. App then hands the group to
+WorkspaceOpen once the workspace can act. Start stays hidden until the request
+settles, including the first loaded status after a media open acknowledgement.
 
 App dates use the UI language for words and the OS formatting region for date order and hour cycle, with a fixed English day–month–year, 24-hour fallback.
 
