@@ -7,8 +7,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tempfile
 import tarfile
+import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -81,16 +82,20 @@ class LinuxAssembly(unittest.TestCase):
         for command in ("bin/vsf", "bin/visualsubforge"):
             path = distribution / command
             path.parent.mkdir(exist_ok=True, parents=True)
-            path.write_text("#!/bin/sh\nexit 0\n")
+            if command == "bin/visualsubforge":
+                path.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/opened"\n')
+            else:
+                path.write_text("#!/bin/sh\nexit 0\n")
             path.chmod(0o755)
         for file in ("share/doc/visualsubforge/native-runtime.json",
                      "share/applications/visualsubforge.desktop",
+                     "share/mime/packages/visualsubforge.xml",
                      "share/icons/hicolor/512x512/apps/visualsubforge.png"):
             path = distribution / file
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
-        (distribution / "share/applications/visualsubforge.desktop").write_text(
-            "[Desktop Entry]\nType=Application\nName=VSF\nExec=visualsubforge\n")
+        for relative in ("applications/visualsubforge.desktop", "mime/packages/visualsubforge.xml"):
+            shutil.copy2(ROOT / "scripts/linux-portable" / Path(relative).name, distribution / "share" / relative)
         for script in ("install.sh", "uninstall.sh"):
             shutil.copy2(ROOT / "scripts/linux-portable" / script, distribution / script)
         members = sorted(p for p in distribution.rglob("*") if p.is_file())
@@ -110,7 +115,7 @@ class LinuxAssembly(unittest.TestCase):
             escape = {chr(92): chr(92) * 4, '"': chr(92) * 2 + '"',
                       '$': chr(92) * 2 + '$', '`': chr(92) * 2 + '`', '%': '%%'}
             quoted = ''.join(escape.get(c, c) for c in str(executable))
-            self.assertIn(f'Exec="{quoted}"', public.read_text().splitlines())
+            self.assertIn(f'Exec="{quoted}" -- %F', public.read_text().splitlines())
             self.assertIn('Exec=visualsubforge', (package / 'share/applications/visualsubforge.desktop').read_text())
             subprocess.run([install], env=env, check=True)
             held = public.rename(public.with_suffix(".held"))
@@ -121,10 +126,52 @@ class LinuxAssembly(unittest.TestCase):
             public.unlink()
             held.rename(public)
             unrelated = public.with_name("another.desktop")
-            unrelated.write_text("keep")
+            other = "[Desktop Entry]\nType=Application\nName=Other\nExec=/bin/true\n"
+            unrelated.write_text(other)
             subprocess.run([package / "uninstall.sh"], env=env, check=True)
             self.assertFalse(public.exists() or public.is_symlink())
-            self.assertEqual(unrelated.read_text(), "keep")
+            self.assertEqual(unrelated.read_text(), other)
+
+    @unittest.skipUnless(all(shutil.which(command) for command in
+                             ("gio", "update-mime-database", "update-desktop-database")),
+                         "Requires desktop MIME utilities")
+    def test_project_opens_from_file_manager_and_preserves_video_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home, package = self.portable_fixture(Path(directory))
+            data = home / ".local/share"
+            config = home / ".config"
+            config.mkdir()
+            env = {**os.environ, "HOME": str(home), "XDG_DATA_HOME": str(data),
+                   "XDG_CONFIG_HOME": str(config), "LC_ALL": "C.UTF-8"}
+            # Keep the association check independent of a running desktop session.
+            env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+            applications = data / "applications"
+            applications.mkdir(parents=True)
+            (applications / "movie.desktop").write_text(
+                "[Desktop Entry]\nType=Application\nName=Movie\nExec=/bin/true %f\nMimeType=video/x-matroska;\n")
+            defaults = config / "mimeapps.list"
+            defaults.write_text("[Default Applications]\nvideo/x-matroska=movie.desktop\n")
+            subprocess.run([package / "install.sh"], env=env, check=True)
+
+            def handlers(mime):
+                return subprocess.check_output(["gio", "mime", mime], env=env, text=True)
+
+            self.assertIn("movie.desktop", handlers("video/x-matroska").splitlines()[0])
+            self.assertIn("visualsubforge.desktop", handlers("video/x-matroska"))
+            self.assertIn("visualsubforge.desktop", handlers("application/x-visualsubforge-project").splitlines()[0])
+            project = home / "Épisode 01.vsfproject"
+            project.write_text("{}")
+            subprocess.run(["gio", "open", project], env=env, check=True, timeout=10)
+            opened = home / "opened"
+            for _ in range(100):
+                if opened.is_file() and opened.read_text().splitlines() == ["--", str(project)]:
+                    break
+                time.sleep(0.02)
+            self.assertEqual(opened.read_text().splitlines(), ["--", str(project)])
+            subprocess.run([package / "uninstall.sh"], env=env, check=True)
+            self.assertNotIn("visualsubforge.desktop", handlers("video/x-matroska"))
+            self.assertIn("movie.desktop", handlers("video/x-matroska").splitlines()[0])
+            self.assertFalse((data / "mime/packages/visualsubforge.xml").is_symlink())
 
     def test_system_launcher_links_the_verified_desktop_entry(self):
         # Exercise the real fixed system paths only inside a private mount namespace.
@@ -284,7 +331,10 @@ class LinuxAssembly(unittest.TestCase):
             (installed / "my file").unlink()
             subprocess.run([installed / "uninstall.sh"], env=install_env, check=True)
             self.assertFalse(installed.exists())
-            self.assertEqual(list(home.iterdir()), [])
+            # Shared MIME and desktop databases may remain after removal.
+            self.assertFalse((home / ".local/bin").exists())
+            self.assertFalse((home / ".local/opt").exists())
+            self.assertFalse(any("visualsubforge" in p.name for p in home.rglob("*")))
             unrelated = home / ".local/bin/visualsubforge"
             unrelated.parent.mkdir(parents=True)
             unrelated.write_text("existing program")

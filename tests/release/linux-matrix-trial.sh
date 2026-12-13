@@ -33,7 +33,7 @@ fi
 if [[ $format == tar ]]; then
     "${run[@]}" "$installed/uninstall.sh"
     test ! -e "$installed"
-    for entry in bin/{visualsubforge,vsf} share/applications/visualsubforge.desktop share/icons/hicolor/512x512/apps/visualsubforge.png; do
+    for entry in bin/{visualsubforge,vsf} share/applications/visualsubforge.desktop share/mime/packages/visualsubforge.xml share/icons/hicolor/512x512/apps/visualsubforge.png; do
         test ! -e "/home/preview/.local/$entry" && test ! -L "/home/preview/.local/$entry"
     done
 else
