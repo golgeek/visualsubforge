@@ -200,6 +200,7 @@ pub fn prepare(
             })
             .collect(),
         changes: Report::changes(&proposal),
+        general: proposal.general().cloned(),
         logs: proposal.logs().to_vec(),
         output_sha256: output.as_ref().map(|b| digest(b)),
     };

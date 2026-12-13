@@ -40,6 +40,7 @@ async function until(check: () => boolean) {
 }
 let pickerPath = '/fixtures/plugin/manifest.json';
 let batchMode = false;
+let generalMode = false;
 const requests: { id: number; input: PluginInput; path: string }[] = [];
 let doc: DocumentSnapshot = structuredClone(styledDocument);
 let input: PluginInput | null = null;
@@ -97,6 +98,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           id: starts,
           mode: input.mode,
           phase: 'reviewing',
+          general: generalMode
+            ? {
+                status: '<b>Selected</b>',
+                columns: [['Duration', '1234']],
+                cueIndex: 1,
+                actions: { Trim: 'Trim lines' },
+              }
+            : null,
           settings: { flag: true, name: 'Été', number: 3.5 },
           logs: ['<b>literal log</b>'],
           findingsTotal: 51,
@@ -291,6 +300,33 @@ async function run() {
     );
     passed('Accepted fixes flow through DocumentSession and retire the review');
     details.open = false;
+    generalMode = true;
+    button('Run checker').click();
+    await until(
+      () => !!host.querySelector('[aria-label="VSS selection tools"]'),
+    );
+    assert(
+      !host.querySelector('b') &&
+        host.textContent!.includes('1234') &&
+        button('Preview action').disabled,
+      'Selection details or action activation incorrect',
+    );
+    const action = host.querySelector<HTMLSelectElement>(
+      '[aria-label="VSS action"]',
+    )!;
+    action.value = 'Trim';
+    action.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    button('Preview action').click();
+    await until(() => host.textContent!.includes('Preview · Trim lines'));
+    assert(
+      (input as PluginInput | null)?.settings.Action === 'Trim' &&
+        !button('Accept plugin changes').disabled,
+      'Action did not enter preview',
+    );
+    button('Accept plugin changes').click();
+    await until(() => accepted === 2);
+    generalMode = false;
     batchMode = true;
     doc = {
       ...doc,
@@ -350,6 +386,7 @@ async function run() {
       requests.every(
         ({ input }, index) =>
           input.mode === 'check' &&
+          !Object.hasOwn(input.settings, 'Action') &&
           input.previousCheck === (requests[index - 1]?.id ?? null),
       ),
       'Non-checking run or broken worker chain',

@@ -41,6 +41,10 @@
   const multi = $derived(list.items.length > 1);
   const enabled = $derived(list.items.filter((item) => item.enabled).length);
   const view = $derived(session.view);
+  const general = $derived(
+    view?.general && session.current ? view.general : null,
+  );
+  let picked = $state('');
   let dialog: HTMLDialogElement;
   onMount(() => {
     dialog.showModal();
@@ -71,7 +75,7 @@
   </header>
   <p>
     Choose trusted local packages. Checks are read-only. Preview and accept
-    fixes one plugin at a time.
+    fixes one plugin at a time. Use Run checker to list VSS actions.
   </p>
   <div class="actions">
     {#if !multi}
@@ -262,9 +266,6 @@
       disabled={!session.canRun}
       onclick={() => void session.start('check')}>Run checker</button
     >
-    <button disabled={!session.canRun} onclick={() => void session.start('fix')}
-      >Preview plugin fixes</button
-    >
     <button
       disabled={session.batch?.running
         ? session.batch.cancelled
@@ -273,6 +274,29 @@
         session.batch?.running ? session.batch.cancel() : void session.cancel()}
       >{session.batch ? 'Cancel checks' : 'Cancel plugin'}</button
     >
+    {#if !general}
+      <button
+        disabled={!session.canRun}
+        onclick={() => void session.start('fix')}>Preview plugin fixes</button
+      >
+    {:else if Object.keys(general.actions).length}
+      <select
+        class="action-picker"
+        aria-label="VSS action"
+        bind:value={picked}
+        disabled={!session.canRun}
+      >
+        <option value="">Choose an action…</option>
+        {#each Object.entries(general.actions) as [id, caption] (id)}
+          <option value={id}>{caption}</option>
+        {/each}
+      </select>
+      <button
+        data-variant="primary"
+        disabled={!session.canRun || !Object.hasOwn(general.actions, picked)}
+        onclick={() => void session.start('fix', picked)}>Preview action</button
+      >
+    {/if}
   </div>
   {#if session.pending}<p role="status">Preparing plugin review…</p>{/if}
   {#if session.accepting}<p role="status">Accepting plugin changes…</p>{/if}
@@ -296,18 +320,27 @@
       />{/key}
   {/if}
   {#if view}
-    <p role="status">Plugin: {view.phase}</p>
-    {#if view.name}<h3>{view.name}</h3>{/if}
+    {#if !general}
+      <p role="status">Plugin: {view.phase}</p>
+      {#if view.name}<h3>{view.name}</h3>{/if}
+    {/if}
     {#if !session.current}<p role="alert">
         Context changed; run the plugin again before accepting.
       </p>{/if}
     {#if view.phase === 'reviewing' && session.current}
-      <p>
-        {countLabel(view.scopeCount, 'cue')} in scope; {view.selectionCount} selected.
-        Scene coverage:
-        {view.sceneCoverage}. <OlderSceneScan /> Cursor: {view.cursorMs === null
-          ? 'unavailable'
-          : formatTime(view.cursorMs)}.
+      <p class="note">
+        {#if general}<strong>{view.name}</strong> ·
+        {/if}
+        {countLabel(view.scopeCount, 'cue')} in scope · {view.selectionCount} selected
+        ·
+        {view.sceneCoverage === 'noMedia'
+          ? 'No media'
+          : view.sceneCoverage === 'notRequired'
+            ? 'Scenes not required'
+            : 'Scene coverage · ' + view.sceneCoverage}
+        <OlderSceneScan />
+        {#if view.cursorMs !== null}
+          · Cursor {formatTime(view.cursorMs)}{/if}
       </p>
       <details>
         <summary>Effective preferences and package</summary>
@@ -335,128 +368,163 @@
             <dd>{String(value)}</dd>{/each}
         </dl>
       </details>
-      <section aria-label="Plugin findings">
-        <h3>Findings ({view.findingsTotal})</h3>
-        {#if !view.findingsTotal}<p>No findings.</p>{:else}
-          <ol start={view.findingsOffset + 1}>
-            {#each view.findings as finding, index (index)}<li>
-                Cue ID {finding.cueId}: {finding.message}
-              </li>{/each}
-          </ol>
-          <div class="actions">
-            <button
-              disabled={!session.canStart || view.findingsOffset === 0}
-              onclick={() =>
-                void session.page(
-                  Math.max(0, view.findingsOffset - 50),
-                  view.changesOffset,
-                )}>Previous findings</button
-            >
-            <span
-              >{view.findingsOffset + 1}–{view.findingsOffset +
-                view.findings.length} of {view.findingsTotal}</span
-            >
-            <button
-              disabled={!session.canStart ||
-                view.findingsOffset + view.findings.length >=
-                  view.findingsTotal}
-              onclick={() =>
-                void session.page(view.findingsOffset + 50, view.changesOffset)}
-              >Next findings</button
-            >
-          </div>
-        {/if}
-      </section>
-      <section aria-label="Plugin changes">
-        <h3>Proposed changes ({view.changesTotal})</h3>
-        {#if view.mode === 'check'}<p>
-            Checking does not change subtitles. Preview fixes to review any
-            proposed changes.
-          </p>{:else if !view.changesTotal}<p>No changes to accept.</p>{/if}
-        {#each view.rows as row, index (row.cueId)}<article>
-            <h4>
-              Cue {row.cueIndex + 1} · ID {row.cueId}{row.outsideScope
-                ? ' · Outside selected scope'
-                : ''}
+      {#if general}
+        <section aria-label="VSS selection tools" class="general">
+          {#if session.action}<h4>
+              Preview · {general.actions[session.action]}
             </h4>
-            {#if row.warning}<p role="note">{row.warning}</p>{/if}
-            <div class="comparison">
-              {#each [false, true] as after (after)}{@const value = after
-                  ? row.after
-                  : row.before}
+          {:else if general.cueIndex !== null}<h4>
+              Cue {general.cueIndex} · First selected
+            </h4>
+          {:else}<p>Select a cue in the editor for selection details.</p>{/if}
+          {#if general.status}<p class="status-text">{general.status}</p>{/if}
+          {#if general.columns.length}
+            <dl class="values">
+              {#each general.columns as [title, value], i (i)}
                 <div>
-                  <strong>{after ? 'After' : 'Before'}</strong>
-                  <p>{formatTime(value.startMs)} → {formatTime(value.endMs)}</p>
-                  <pre>{value.text.text}</pre>
-                  {#if value.text.truncated}<p>
-                      Preview truncated ({value.text.totalBytes} bytes total).
-                    </p>
-                    <button
-                      disabled={!session.canStart}
-                      onclick={() =>
-                        void session.text(view.changesOffset + index, after)}
-                      >Read full {after ? 'after' : 'before'} text for cue {row.cueIndex +
-                        1}</button
-                    >{/if}
-                </div>{/each}
+                  <dt>{title}</dt>
+                  <dd>{value || '—'}</dd>
+                </div>
+              {/each}
+            </dl>
+          {/if}
+        </section>
+      {:else}
+        <section aria-label="Plugin findings">
+          <h3>Findings ({view.findingsTotal})</h3>
+          {#if !view.findingsTotal}<p>No findings.</p>{:else}
+            <ol start={view.findingsOffset + 1}>
+              {#each view.findings as finding, index (index)}<li>
+                  Cue ID {finding.cueId}: {finding.message}
+                </li>{/each}
+            </ol>
+            <div class="actions">
+              <button
+                disabled={!session.canStart || view.findingsOffset === 0}
+                onclick={() =>
+                  void session.page(
+                    Math.max(0, view.findingsOffset - 50),
+                    view.changesOffset,
+                  )}>Previous findings</button
+              >
+              <span
+                >{view.findingsOffset + 1}–{view.findingsOffset +
+                  view.findings.length} of {view.findingsTotal}</span
+              >
+              <button
+                disabled={!session.canStart ||
+                  view.findingsOffset + view.findings.length >=
+                    view.findingsTotal}
+                onclick={() =>
+                  void session.page(
+                    view.findingsOffset + 50,
+                    view.changesOffset,
+                  )}>Next findings</button
+              >
             </div>
-          </article>{/each}
-        {#if view.changesTotal}<div class="actions">
-            <button
-              disabled={!session.canStart || view.changesOffset === 0}
-              onclick={() =>
-                void session.page(
-                  view.findingsOffset,
-                  Math.max(0, view.changesOffset - 50),
-                )}>Previous changes</button
-            >
-            <span
-              >{view.changesOffset + 1}–{view.changesOffset + view.rows.length} of
-              {view.changesTotal}</span
-            >
-            <button
-              disabled={!session.canStart ||
-                view.changesOffset + view.rows.length >= view.changesTotal}
-              onclick={() =>
-                void session.page(view.findingsOffset, view.changesOffset + 50)}
-              >Next changes</button
-            >
-          </div>{/if}
-        {#if session.detail}{@const detail = session.detail}
-          <section aria-label="Full plugin text">
-            <h4>
-              {detail.after ? 'After' : 'Before'} text · change {detail.row + 1}
-            </h4>
-            <p>
-              Bytes {detail.chunk.offset}–{detail.chunk.nextOffset} of {detail
-                .chunk.totalBytes}
+          {/if}
+        </section>
+      {/if}
+      {#if !general || view.mode === 'fix'}
+        <section aria-label="Plugin changes">
+          <h3>Proposed changes ({view.changesTotal})</h3>
+          {#if view.mode === 'check'}<p>
+              Checking does not change subtitles. Preview fixes to review any
+              proposed changes.
+            </p>{:else if !view.changesTotal}<p>No changes to accept.</p>{/if}
+          {#each view.rows as row, index (row.cueId)}<article>
+              <h4>
+                Cue {row.cueIndex + 1} · ID {row.cueId}{row.outsideScope
+                  ? ' · Outside selected scope'
+                  : ''}
+              </h4>
+              {#if row.warning}<p role="note">{row.warning}</p>{/if}
+              <div class="comparison">
+                {#each [false, true] as after (after)}{@const value = after
+                    ? row.after
+                    : row.before}
+                  <div>
+                    <strong>{after ? 'After' : 'Before'}</strong>
+                    <p>
+                      {formatTime(value.startMs)} → {formatTime(value.endMs)}
+                    </p>
+                    <pre>{value.text.text}</pre>
+                    {#if value.text.truncated}<p>
+                        Preview truncated ({value.text.totalBytes} bytes total).
+                      </p>
+                      <button
+                        disabled={!session.canStart}
+                        onclick={() =>
+                          void session.text(view.changesOffset + index, after)}
+                        >Read full {after ? 'after' : 'before'} text for cue {row.cueIndex +
+                          1}</button
+                      >{/if}
+                  </div>{/each}
+              </div>
+            </article>{/each}
+          {#if view.changesTotal}<div class="actions">
+              <button
+                disabled={!session.canStart || view.changesOffset === 0}
+                onclick={() =>
+                  void session.page(
+                    view.findingsOffset,
+                    Math.max(0, view.changesOffset - 50),
+                  )}>Previous changes</button
+              >
+              <span
+                >{view.changesOffset + 1}–{view.changesOffset +
+                  view.rows.length} of
+                {view.changesTotal}</span
+              >
+              <button
+                disabled={!session.canStart ||
+                  view.changesOffset + view.rows.length >= view.changesTotal}
+                onclick={() =>
+                  void session.page(
+                    view.findingsOffset,
+                    view.changesOffset + 50,
+                  )}>Next changes</button
+              >
+            </div>{/if}
+          {#if session.detail}{@const detail = session.detail}
+            <section aria-label="Full plugin text">
+              <h4>
+                {detail.after ? 'After' : 'Before'} text · change {detail.row +
+                  1}
+              </h4>
+              <p>
+                Bytes {detail.chunk.offset}–{detail.chunk.nextOffset} of {detail
+                  .chunk.totalBytes}
+              </p>
+              <pre>{detail.chunk.text}</pre>
+              <button
+                disabled={!session.canStart || detail.chunk.offset === 0}
+                onclick={() => void session.text(detail.row, detail.after)}
+                >First text chunk</button
+              >
+              <button
+                disabled={!session.canStart ||
+                  detail.chunk.nextOffset >= detail.chunk.totalBytes}
+                onclick={() =>
+                  void session.text(
+                    detail.row,
+                    detail.after,
+                    detail.chunk.nextOffset,
+                  )}>Next text chunk</button
+              >
+            </section>{/if}
+          {#if view.mode === 'fix' && view.changesTotal}<p>
+              Accept includes every proposed change across all pages, including
+              changes outside the selected scope.
             </p>
-            <pre>{detail.chunk.text}</pre>
-            <button
-              disabled={!session.canStart || detail.chunk.offset === 0}
-              onclick={() => void session.text(detail.row, detail.after)}
-              >First text chunk</button
-            >
-            <button
-              disabled={!session.canStart ||
-                detail.chunk.nextOffset >= detail.chunk.totalBytes}
-              onclick={() =>
-                void session.text(
-                  detail.row,
-                  detail.after,
-                  detail.chunk.nextOffset,
-                )}>Next text chunk</button
-            >
-          </section>{/if}
-        {#if view.mode === 'fix' && view.changesTotal}<p>
-            Accept includes every proposed change across all pages, including
-            changes outside the selected scope.
-          </p>
-          <button disabled={!session.canAccept} onclick={() => void accept()}
-            >Accept plugin changes</button
-          >{/if}
-      </section>
-      {#if view.logs.length}<details>
+            <button disabled={!session.canAccept} onclick={() => void accept()}
+              >Accept plugin changes</button
+            >{/if}
+        </section>
+      {/if}
+      {#if view.logs.length}<details
+          open={!!general && view.mode === 'fix' && !view.changesTotal}
+        >
           <summary>Plugin log ({view.logs.length})</summary>
           <pre>{view.logs.join('\n')}</pre>
         </details>{/if}
@@ -472,12 +540,36 @@
     border-radius: 8px;
     padding: 18px;
     width: min(900px, 92vw);
-    max-height: 85vh;
-    overflow: auto;
-  }
-  dialog.multi {
     height: min(820px, 85vh);
     scrollbar-gutter: stable;
+    overflow: auto;
+  }
+  .general {
+    border-block: 1px solid var(--line-strong);
+    padding-block: 12px;
+    overflow-wrap: anywhere;
+  }
+  .action-picker {
+    max-width: 100%;
+    width: min(242px, 100%);
+  }
+  .general .status-text {
+    white-space: pre-wrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .general .values {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+    gap: 12px;
+    margin: 0;
+  }
+  .general .values dt {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .general .values dd {
+    font-variant-numeric: tabular-nums;
+    margin: 4px 0 0;
   }
   fieldset {
     min-width: 0;
@@ -491,7 +583,8 @@
       gap: 10px;
     }
   }
-  .multi [aria-label='Plugin path'] {
+  [aria-label='Plugin path'] {
+    min-width: 0;
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -598,10 +691,6 @@
   .note {
     color: var(--text-muted);
     font-size: 12px;
-  }
-  [aria-label='Plugin path'] {
-    overflow-wrap: anywhere;
-    min-width: 0;
   }
   @media (max-width: 600px) {
     .comparison {

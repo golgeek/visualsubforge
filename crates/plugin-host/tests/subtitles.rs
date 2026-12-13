@@ -885,3 +885,112 @@ fn unchanged_archived_overlap_rule_and_fix_run_locally() {
             .contains("exact supported integer")
     );
 }
+
+fn general(script: &str) -> Package {
+    let mut pkg = package(Api::Vss1, script);
+    pkg.manifest.requires.push("vss-general".to_owned());
+    pkg
+}
+
+#[test]
+fn general_check_discovers_actions_and_previews_one_undo_for_the_selection() {
+    let p = fixture();
+    let pkg = Package {
+        manifest: serde_json::from_str(include_str!(
+            "../../../examples/plugins/vss-general/manifest.json"
+        ))
+        .unwrap(),
+        files: BTreeMap::from([
+            (
+                "general_plugin.js".into(),
+                include_str!("../../../examples/plugins/vss-general/general_plugin.js").into(),
+            ),
+            (
+                "action_trim.js".into(),
+                include_str!("../../../examples/plugins/vss-general/action_trim.js").into(),
+            ),
+            (
+                "unrelated/action_trap.js".into(),
+                "throw new Error('not a sibling')".into(),
+            ),
+        ]),
+    };
+    let mut r = request(&p, Mode::Check);
+    r.context.selection.reverse();
+    let report = invoke(&p, pkg.clone(), &r).unwrap();
+    let summary = report.general().unwrap();
+    assert_eq!(summary.cue_index, Some(1));
+    assert_eq!(summary.status, "Selected cues: 2");
+    assert_eq!(summary.columns, [("Duration (ms)".into(), "900".into())]);
+    assert_eq!(summary.actions["TrimLines"], "Trim selected lines");
+    assert!(report.rows().is_empty() && report.findings().is_empty());
+    r.mode = Mode::Fix;
+    assert!(invoke(&p, pkg.clone(), &r).is_err());
+    r.settings.insert("Action".into(), json!("TrimLines"));
+    let preview = invoke(&p, pkg, &r).unwrap();
+    assert_eq!(preview.rows().len(), 2);
+    let mut editor = Editor::with_properties(p.document.clone(), p.source.clone());
+    apply(&mut editor, &preview, &r);
+    assert_eq!(editor.document().cues()[1], p.document.cues()[1]);
+    assert_eq!(editor.document().cues()[2].text(), "世界");
+    editor.undo(1).unwrap();
+    assert_eq!(editor.document(), &p.document);
+    assert!(!editor.can_undo());
+}
+
+#[test]
+fn general_actions_are_explicit_bounded_and_do_not_leak_between_runs() {
+    let p = fixture();
+    let mut r = request(&p, Mode::Check);
+    for script in [
+        "VSSPlugin={OnSelectedSubtitle(c){c.Text='changed'}}",
+        "VSSPlugin={OnSplitSubtitle(){}}",
+        "VSSPlugin={GetExtraColumnsCount(){return 33}}",
+        "VSSCore.RegisterJavascriptAction('absent','Missing','')",
+        "LoadScript('../action_*.js')",
+        "VSSPlugin={OnSelectedSubtitle(){SetStatusBarText('x'.repeat(1025))}}",
+    ] {
+        assert!(invoke(&p, general(script), &r).is_err(), "{script}");
+    }
+    let mut pkg = general(
+        "VSSPlugin={OnSelectedSubtitle(c,p,n){SetStatusBarText([c.Index,p,n.Index,VSSCore.IsUnicode,SceneChange.Visible,VSSCore.MeasureStringWidth('Arial',18,true,'Hi')>0].join(','))},OnRangeStartDblClick(c){c.start+=1001/24}}",
+    );
+    assert!(invoke(&p, pkg.clone(), &r).is_err());
+    pkg.manifest.requires.push("approximate-text-width".into());
+    let c = capture(&p, pkg.clone(), &r).unwrap();
+    let mut reply = output(&c).unwrap();
+    assert_eq!(reply["general"]["status"], "1,,2,true,true,true");
+    reply["general"]["cueIndex"] = json!(2);
+    assert!(c.validate(reply, || Ok(())).is_err());
+    r.mode = Mode::Fix;
+    r.settings
+        .insert("Action".into(), json!("OnRangeStartDblClick"));
+    let proposal = invoke(&p, pkg.clone(), &r).unwrap();
+    assert_eq!(proposal.rows()[0].after.start.get(), 1042);
+    r.settings.insert("Action".into(), json!("TrimLines"));
+    assert!(invoke(&p, pkg, &r).is_err());
+}
+
+#[test]
+fn runaway_general_hook_is_stopped_and_the_next_check_is_clean() {
+    let p = fixture();
+    let r = request(&p, Mode::Check);
+    let pkg = general("VSSPlugin={OnSelectedSubtitle(){while(true){}}}");
+    let execution = capture(&p, pkg, &r).unwrap().execution(|| Ok(())).unwrap();
+    let mut invocation = vsf_plugin_host::Request::new(execution.script, execution.input);
+    invocation.limits.timeout_ms = 150;
+    assert_eq!(
+        vsf_plugin_host::run(
+            Path::new(env!("CARGO_BIN_EXE_vsf-plugin-worker")),
+            &[],
+            &invocation,
+            &AtomicBool::new(false)
+        ),
+        Err(vsf_plugin_host::Failure::Timeout)
+    );
+    let safe = general("VSSPlugin={OnSelectedSubtitle(){SetStatusBarText('Ready')}}");
+    assert_eq!(
+        invoke(&p, safe, &r).unwrap().general().unwrap().status,
+        "Ready"
+    );
+}

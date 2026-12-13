@@ -1,6 +1,10 @@
+/* global vssGeneral */
 // Evaluated inside the bounded helper. Rust appends the single invocation.
 function pluginAdapter(input) {
   const evaluate = (0, eval);
+  const manifest = input.package.manifest;
+  const isLegacy = manifest.api === 'vss-1';
+  const general = manifest.requires.includes('vss-general');
   const original = input.cues;
   const state = original.map((cue) => ({ ...cue }));
   const byId = new Map(state.map((cue, index) => [cue.id, index]));
@@ -33,6 +37,16 @@ function pluginAdapter(input) {
   };
   const set = (index, field, value) => {
     if (!writable) fail('Checker and initialization code cannot change cues');
+    // General actions often add a fractional frame duration (e.g. 1001/24).
+    // Only round in-range, finite endpoint writes, never coerce or clamp.
+    if (
+      general &&
+      field !== 'text' &&
+      Number.isFinite(value) &&
+      value >= 0 &&
+      value <= 2147483647
+    )
+      value = Math.round(value);
     if (field === 'text') checkedString(value, 16 * 1024 * 1024, 'Cue text');
     else if (
       !Number.isSafeInteger(value) ||
@@ -114,6 +128,14 @@ function pluginAdapter(input) {
       },
     },
   });
+  if (general) {
+    // Some historical actions use lower-case spellings of the endpoints.
+    for (const name of ['Start', 'Stop', 'Text'])
+      legacyProperties[name.toLowerCase()] = {
+        ...legacyProperties[name],
+        enumerable: false,
+      };
+  }
   const legacy = (index) => {
     if (index < 0 || index >= state.length) return null;
     if (wrappers[index]) return wrappers[index];
@@ -165,6 +187,7 @@ function pluginAdapter(input) {
     return previous ? index - 1 : index;
   };
   const scene = {
+    Visible: input.context.scenes != null,
     GetCount: () => sceneData().cutsMs.length,
     GetAt: (index) =>
       Number.isInteger(index)
@@ -190,6 +213,7 @@ function pluginAdapter(input) {
   };
   const prefs = input.context.preferences;
   const core = {
+    IsUnicode: true,
     GetSubCount: () => state.length,
     GetSubAt: (index) =>
       Number.isInteger(index) ? legacy(index) : fail('Invalid subtitle index'),
@@ -214,7 +238,31 @@ function pluginAdapter(input) {
       return prefs.rsTargetIndex ?? fail('RS target index is unavailable');
     },
   };
-  expose('VSSCore', supported('VSSCore', core));
+  if (manifest.requires.includes('approximate-text-width')) {
+    // Opt-in only. Legacy packs calibrate their own tables with a reference
+    // sentence. A portable estimate cannot reproduce a machine's GDI metrics.
+    core.MeasureStringWidth = (font, size, bold, text) => {
+      if (
+        typeof font !== 'string' ||
+        !Number.isFinite(size) ||
+        size <= 0 ||
+        size > 1000 ||
+        typeof text !== 'string'
+      )
+        fail('Invalid text measurement');
+      let em = 0;
+      for (const c of text) {
+        if (/[\p{Mark}\p{Control}\p{Format}]/u.test(c)) continue;
+        if (/[ilI.,!':;| ]/.test(c)) em += 0.28;
+        else if (/[mwMW@]/.test(c)) em += 0.86;
+        else if (/\p{Uppercase_Letter}/u.test(c)) em += 0.67;
+        else if (c.codePointAt(0) >= 0x2e80) em += 1;
+        else em += 0.53;
+      }
+      return Math.round((em * size * 96 * (bold ? 1.06 : 1)) / 72);
+    };
+  }
+
   expose('SceneChange', supported('SceneChange', scene));
   const log = (message) => {
     checkedString(message, 1024, 'Log message');
@@ -224,10 +272,38 @@ function pluginAdapter(input) {
     logs.push(message);
   };
   expose('ScriptLog', log);
+  if (manifest.requires.includes('approximate-text-width'))
+    log(
+      'Text widths use a portable estimate. Review pixel-based findings before accepting.',
+    );
+  const runGeneral = general
+    ? vssGeneral({
+        core,
+        expose,
+        legacy,
+        selection: selectedPositions,
+        fail,
+        checkedString,
+        log,
+      })
+    : null;
+  expose('VSSCore', supported('VSSCore', core));
   let stack = [];
   const load = (name) => {
     checkedString(name, 255, 'Script path');
     name = name.replace(/\\/g, '/');
+    // Only the conventional VSS action mask, and only already captured siblings.
+    if (general && name === 'action_*.js') {
+      const current = stack.at(-1) ?? manifest.entry;
+      const dir = current.slice(0, current.lastIndexOf('/') + 1);
+      const files = Object.keys(input.package.files).filter(
+        (path) =>
+          path.startsWith(dir) &&
+          /^action_[^/]*\.js$/.test(path.slice(dir.length)),
+      );
+      for (const path of files.sort()) load(path.slice(dir.length));
+      return true;
+    }
     if (name.startsWith('/') || /[:*?\0]/.test(name))
       fail('Only explicit package-local script paths are supported');
     const base = (stack.at(-1) ?? input.package.manifest.entry)
@@ -315,14 +391,22 @@ function pluginAdapter(input) {
   stack = [input.package.manifest.entry];
   evaluate(input.package.files[input.package.manifest.entry]);
   stack = [];
-  const isLegacy = input.package.manifest.api === 'vss-1';
-  const plugin = isLegacy ? globalThis.VSSPlugin : globalThis.VSFPlugin;
+  const plugin = general
+    ? (globalThis.VSSPlugin ?? {})
+    : isLegacy
+      ? globalThis.VSSPlugin
+      : globalThis.VSFPlugin;
   if (!plugin || typeof plugin !== 'object')
     fail('Plugin did not register its rule object');
   const check = plugin[isLegacy ? 'HasError' : 'check'];
   const fix = plugin[isLegacy ? 'FixError' : 'fix'];
-  if (typeof check !== 'function') fail('Plugin must provide a checker');
-  if (input.mode === 'fix' && typeof fix !== 'function')
+  if (!general && typeof check !== 'function')
+    fail(
+      isLegacy
+        ? 'Missing HasError. For general_plugin.js add vss-general to manifest requires.'
+        : 'Plugin must provide a checker',
+    );
+  if (!general && input.mode === 'fix' && typeof fix !== 'function')
     fail('Plugin has no reversible fix callback');
   if (isLegacy) {
     settings = {};
@@ -336,6 +420,7 @@ function pluginAdapter(input) {
   }
   for (const overrides of [input.package.manifest.settings, input.settings]) {
     for (const [key, value] of Object.entries(overrides)) {
+      if (general && key === 'Action' && overrides === input.settings) continue;
       if (
         !Object.hasOwn(settings, key) ||
         !scalar(value) ||
@@ -348,36 +433,55 @@ function pluginAdapter(input) {
   }
   if (Object.keys(settings).length > 64)
     fail('Plugin has more than 64 parameters');
-  const name = isLegacy ? plugin.Name : input.package.manifest.name;
+  const name = isLegacy && !general ? plugin.Name : manifest.name;
   checkedString(name, 256, 'Plugin name');
-  for (let index = 0; index < state.length; ++index) {
-    if (!scope.has(state[index].id)) continue;
-    writable = false;
-    const args = isLegacy
-      ? [legacy(index), legacy(index - 1), legacy(index + 1)]
-      : [modern(index), vsf];
-    const message = check.apply(plugin, args);
-    if (message !== null && typeof message !== 'string')
-      fail('Checker must return a string or null');
-    if (message) {
-      checkedString(message, 1024, 'Finding');
-      findings.push({ cueId: state[index].id, message });
-      if (input.mode === 'fix') {
-        writable = true;
-        const result = fix.apply(plugin, args);
+  let summary = null;
+  if (general) {
+    const action = input.settings.Action ?? null;
+    if (input.mode === 'fix' ? typeof action !== 'string' : action !== null)
+      fail(
+        'Check to list available VSS actions, then preview with the Action setting.',
+      );
+    summary = runGeneral(plugin, action, (execute) => {
+      writable = true;
+      try {
+        execute();
+      } finally {
         writable = false;
-        if (result && typeof result.then === 'function')
-          fail('Async fix callbacks are unsupported');
+      }
+    });
+  } else
+    for (let index = 0; index < state.length; ++index) {
+      if (!scope.has(state[index].id)) continue;
+      writable = false;
+      const args = isLegacy
+        ? [legacy(index), legacy(index - 1), legacy(index + 1)]
+        : [modern(index), vsf];
+      const message = check.apply(plugin, args);
+      if (message !== null && typeof message !== 'string')
+        fail('Checker must return a string or null');
+      if (message) {
+        checkedString(message, 1024, 'Finding');
+        findings.push({ cueId: state[index].id, message });
+        if (input.mode === 'fix') {
+          writable = true;
+          const result = fix.apply(plugin, args);
+          writable = false;
+          if (result && typeof result.then === 'function')
+            fail('Async fix callbacks are unsupported');
+        }
       }
     }
-  }
   if (poison) throw new Error(poison);
   return {
     version: 1,
     key: input.key,
     fingerprint: input.fingerprint,
     name,
-    canFix: typeof fix === 'function',
+    canFix: general
+      ? Object.keys(summary.actions).length > 0
+      : typeof fix === 'function',
+    general: summary,
     settings,
     findings,
     logs,

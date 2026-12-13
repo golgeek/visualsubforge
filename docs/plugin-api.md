@@ -7,6 +7,65 @@ historical-host comparison below. This is not a claim
 of complete VisualSubSync compatibility. The [host guide](plugin-host.md) records
 runtime limits and remaining physical-platform and broader compatibility gates.
 
+## VSS general plugins
+
+Choose a trusted package explicitly. General plugins run on demand with the
+current selection. Try [Selection tools](../examples/plugins/vss-general/manifest.json)
+to inspect one cue and trim the selected lines in a single undoable edit.
+
+For the [public VSS pack](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin),
+put this manifest in a dedicated local `jsplugin` directory alongside `common/`
+and `general/`. Preserve those paths and the JavaScript files unchanged.
+
+```json
+{
+  "version": 1,
+  "id": "local.general",
+  "name": "VSS selection tools",
+  "api": "vss-1",
+  "entry": "general/general_plugin.js",
+  "requires": ["vss-general", "approximate-text-width"]
+}
+```
+
+For a rule such as `duration.js`, make a separate JSON manifest in that directory
+with its own ID, name and entry. Omit `vss-general`. Opt in to
+`approximate-text-width` only for scripts that need it. It adds
+`VSSCore.MeasureStringWidth` using a portable character-width estimate at
+96 dpi. The estimate uses the point size and bold flag and ignores font family,
+shaping and kerning. The pack can then use its own calibrated widths. Check
+pixel-dependent results against the video before accepting. A completed scene
+scan and an explicit RS target index are required for some operations.
+
+| General API | Manual review behavior |
+| --- | --- |
+| `OnSelectedSubtitle(current, previous, next)`, `SetStatusBarText` | Check shows the first selected cue in file order. Without a selection it still lists actions. |
+| `GetExtraColumnsCount`, `GetColumnTitle`, `GetColumnText` | Up to 32 extra values for that cue. Core index, start, stop, style, text and VO columns use indices 0 through 5. No list repaint, custom sizing or cell colors. |
+| `VSSCore.RegisterJavascriptAction(id, caption, shortcut)` | Up to 64 actions including hooks. The named global object's `onExecute()` runs once on explicit preview. The editor keeps its own shortcuts. |
+| `OnSubtitleModification`, `OnRangeStartDblClick`, `OnRangeStopDblClick` | Manual actions on the first selected cue and its neighbors. Changes are proposed for review. |
+| `LoadScript("action_*.js")` | Only in general mode. Loads captured siblings in sorted order. No other glob or extra filesystem access. |
+| `OnSplitSubtitle`, caret and sub-cue selections | Unsupported. The helper logs the split limitation. Optional text-selection functions are undefined so scripts can use whole-cue operations. |
+| General action writes | `Start`, `Stop`, `Text` also accept lowercase spelling. Fractional frame adjustments within the signed range round to the nearest millisecond, halves up. Rule and fix callbacks retain strict integer semantics. |
+
+There is no background subscription to typing, playback or selection. Refresh
+with another check. Each run starts a fresh helper and loses its globals on
+completion. The reserved invocation setting `Action` selects a preview by ID.
+Checks stay read-only. Cancel or close the dialog to stop a run. Errors, invalid
+edits, changed context and timeouts cannot publish a partial proposal.
+
+The pinned public scripts were tested locally with the CLI helper against seven
+original SRT cues, eleven scene cuts, an RS target index of 2 and a two-cue
+selection. All 15 rules reported findings and 12 fixers produced reviewed output
+files. All 15 checks and 12 previews also passed on a 1,500-cue SRT. The
+10,000-cue typography preview exceeded the default execution limit locally.
+It passed with the CLI option `--execution-ms 3000`. The unchanged general entry loaded seven action files and returned status
+and eight extra values. Eighteen registered actions and three manual hooks ran
+through preview. Some produced only diagnostics or no edits for that selection.
+A Linux desktop run under Xvfb also opened the unchanged general entry
+through the installed helper, displayed all eight values and previewed Toggle
+case without committing any edits. This checks interoperability on the fixture. Exact parity with every historical
+host, pack variant or private script remains unverified.
+
 ## Captured packages
 
 `vsf-application::plugins::Package` contains a manifest and a sorted map of relative
@@ -26,7 +85,8 @@ are rejected. Source content, filenames, API, requirements and settings all ente
 the deterministic SHA256 package fingerprint.
 
 Requirements are exact, unique names: `rules`, `fixes`, `core-read`, `scene-data`,
-`package-scripts`, `stripped-text-write`. Unknown requirements fail before running.
+`package-scripts`, `stripped-text-write`, and VSS-only `vss-general` and
+`approximate-text-width`. Unknown requirements fail before running.
 `scene-data` also requires available completed, mapped scene metadata. These are
 host capabilities, not inferred compatibility with a dated historical VSS pack.
 
@@ -43,7 +103,7 @@ during a run but is discarded afterward.
 During loading, paths resolve relative to the current file, including `..` within
 the package; callback-time loads resolve relative to the entry directory.
 Backslashes in load requests normalize to `/`. Missing files, root escape,
-absolute/wildcard paths, cycles and nesting beyond 16 fail the whole invocation.
+absolute paths and wildcards except the general action mask, cycles and nesting beyond 16 fail the whole invocation.
 Repeated noncyclic loads evaluate again. There is no fallback search, downloaded
 dependency, filesystem or native module access.
 
@@ -89,7 +149,7 @@ within an invocation and always read the latest transaction values, including
 earlier callbacks' writes. Nothing survives the next helper invocation.
 `Name` supplies the report name. Legacy `Description`, `Color`, `Message` and
 parameter `Unit`/`Description` metadata do not currently affect execution or
-presentation. General-plugin hooks are not called by this rule/fix host.
+presentation. Use [general mode](#vss-general-plugins) for selection callbacks and actions.
 
 | VSS surface | Implemented behavior |
 | --- | --- |
@@ -106,12 +166,12 @@ presentation. General-plugin hooks are not called by this rule/fix host.
 | `GetNext`, `GetPrevious`, `Contains` | Inclusive next/previous and inclusive range containment; no cut returns -1 |
 | `StartOffset`, `StopOffset`, `FilterOffset` | Captured mapped scene offsets, including zero |
 | `ScriptLog`, `LoadScript`, `Param*.Value` | Bounded diagnostics, captured dependency loading, scalar settings |
-| Actions, columns, UI/selection mutation, split hooks, GDI text measurement, filesystem/native access | Unsupported; unknown `VSSCore`/`SceneChange` members fail explicitly |
+| `VSSCore.IsUnicode`, `SceneChange.Visible` | Unicode text, availability of captured scene data |
+| UI/selection mutation, split hooks, GDI text measurement, filesystem/native access | Unsupported; unknown `VSSCore`/`SceneChange` members fail explicitly |
 
 Unavailable scene data differs from an available empty cut list. Only the latter
 returns a zero count and no-cut sentinels. VSS captures also reject cursor,
-preference and scene times outside signed 32-bit range. There is no silent clamp
-or guessed Delphi fractional-number coercion; use the modern API for longer times.
+preference and scene times outside signed 32-bit range. Use the modern API for longer times. Only general actions round fractional frame offsets.
 
 The stripped getter independently recreates the pinned Pascal scanner's observed
 source contract: remove closed `<...>` and recognized `{\...}` blocks, retain

@@ -7,6 +7,8 @@ pub const MAX_FILES: usize = 64;
 pub const MAX_PACKAGE_BYTES: usize = 1024 * 1024;
 pub const CAPABILITIES: &[&str] = &[
     "rules",
+    "vss-general",
+    "approximate-text-width",
     "fixes",
     "core-read",
     "scene-data",
@@ -88,6 +90,13 @@ impl Package {
         }
         let mut required = HashSet::new();
         for capability in &m.requires {
+            if matches!(
+                capability.as_str(),
+                "vss-general" | "approximate-text-width"
+            ) && m.api != Api::Vss1
+            {
+                return Err(format!("{capability} requires the vss-1 API"));
+            }
             if !CAPABILITIES.contains(&capability.as_str()) || !required.insert(capability) {
                 return Err(format!(
                     "Unsupported or repeated plugin requirement: {capability}"

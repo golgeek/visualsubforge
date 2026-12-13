@@ -18,6 +18,10 @@ Use a local manifest and subtitle file. `check` reports findings, `preview` prop
 
 Scope is controlled with one-based positions. A separate list of positions can appear to the script as the selection. Provide explicit context if a script needs scene times, cursor time or a reading-speed preset index. Worker execution is bounded and exposes no filesystem or network bindings. Use local packages you trust.
 
+## VSS actions
+
+For a trusted VSS general package, run `check` with `--select 1,3` to see the first selected cue’s status, extra values and available actions. In `preview`, pass the chosen ID as a JSON string, for example `--setting 'Action="TrimLines"'` in a POSIX shell. Use the same selection and setting when accepting a reviewed result. See the [package example and supported hooks](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-api.md#vss-general-plugins).
+
 ## Usage
 
 <CliHelp command="plugin" part="usage" />

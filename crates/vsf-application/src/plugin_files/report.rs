@@ -23,6 +23,8 @@ pub struct Report {
     pub settings: BTreeMap<String, Value>,
     pub findings: Vec<Finding>,
     pub changes: Vec<Change>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub general: Option<crate::plugins::General>,
     pub logs: Vec<String>,
     pub output_sha256: Option<String>,
 }

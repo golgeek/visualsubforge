@@ -1668,6 +1668,7 @@ export const pluginReview = {
   findingsTotal: 2,
   fingerprint:
     '4fb36d69f1f03116c4f621521fd8db9088824d0e979cac092cf01c84106217ed',
+  general: null,
   id: 1,
   key: {
     epoch: 0,

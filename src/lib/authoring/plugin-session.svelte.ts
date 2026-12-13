@@ -52,6 +52,9 @@ export class PluginSession {
   }
   scope = $state<'all' | 'selected'>('all');
   includeCursor = $state(true);
+  // A preview choice belongs to the current invocation, never to the saved
+  // package settings or the next combined check.
+  action = $state('');
   mode = $state<PluginInput['mode']>('check');
   view = $state.raw<PluginReview | null>(null);
   detail = $state.raw<{
@@ -138,6 +141,11 @@ export class PluginSession {
       sceneFilterOffsetMs: uint(plugin.filter, 'Scene filter offset'),
     };
   }
+  private invocation(): PluginInput {
+    const input = this.input();
+    if (this.action) input.settings.Action = this.action;
+    return input;
+  }
   get validation() {
     try {
       this.input();
@@ -154,7 +162,7 @@ export class PluginSession {
       this.capture.path === this.path &&
       this.capture.session === ctx.session &&
       this.capture.quality === ctx.quality &&
-      this.capture.input === JSON.stringify(this.input())
+      this.capture.input === JSON.stringify(this.invocation())
     );
   }
   get running() {
@@ -307,11 +315,20 @@ export class PluginSession {
     });
     await this.batch.run(session, document, requests);
   }
-  async start(mode: PluginInput['mode']) {
+  async start(mode: PluginInput['mode'], action = '') {
     if (!this.canRun) return;
     this.retireBatch();
+    if (
+      action &&
+      (mode !== 'fix' ||
+        !this.current ||
+        !this.view?.general ||
+        !Object.hasOwn(this.view.general.actions, action))
+    )
+      return;
     this.mode = mode;
-    const input = this.input();
+    this.action = action;
+    const input = this.invocation();
     const ctx = this.context();
     const capture: Capture = {
       document: this.subtitles.snapshot,
@@ -472,7 +489,7 @@ export class PluginSession {
       const accepted = await this.subtitles.acceptPlugin(
         this.id,
         this.capture.document,
-        this.input(),
+        this.invocation(),
       );
       if (this.alive) this.retire();
       return this.alive && accepted;

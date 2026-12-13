@@ -142,6 +142,17 @@ pub fn run(command: PluginCommand, cancel: &AtomicBool) -> plugin_files::Result<
             serde_json::to_string(&report.settings).map_err(|e| Error::Invalid(e.to_string()))?
         )
         .map_err(io_error)?;
+        if let Some(general) = &report.general {
+            if let Some(index) = general.cue_index {
+                writeln!(stdout, "Selected cue {index}  {}", general.status).map_err(io_error)?;
+            }
+            for (title, value) in &general.columns {
+                writeln!(stdout, "{title}  {value}").map_err(io_error)?;
+            }
+            for (id, label) in &general.actions {
+                writeln!(stdout, "{label}  ({id})").map_err(io_error)?;
+            }
+        }
         for finding in &report.findings {
             writeln!(stdout, "Cue {}: {}", finding.cue_id, finding.message).map_err(io_error)?;
         }

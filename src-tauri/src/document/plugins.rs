@@ -662,6 +662,12 @@ fn project(
         .transpose()?
         .unwrap_or_default();
     Ok(view::View {
+        general: proposal.and_then(|p| p.general()).map(|g| view::General {
+            actions: g.actions.clone(),
+            status: g.status.clone(),
+            columns: g.columns.clone(),
+            cue_index: g.cue_index,
+        }),
         id: job.id.try_into()?,
         key: job.key,
         session: job.scenes.session.try_into()?,
