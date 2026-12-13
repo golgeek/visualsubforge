@@ -50,6 +50,7 @@ async fn analysis(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
         session,
         scenes::Mode::Visual,
         None,
+        Some(false),
     )
     .await?;
     loop {

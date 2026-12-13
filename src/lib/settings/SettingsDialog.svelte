@@ -456,9 +456,10 @@
             >
           </fieldset>
           <p>
-            Reduced detail uses smaller images and may miss subtle cuts. Changes
-            affect the next scan; completed project results are reused. Existing
-            cue timings stay unchanged.
+            Automatic scans reuse matching results when available. Saved project
+            results take priority. Use Scan scene changes to run detection
+            again. Reduced detail may miss subtle cuts. Changing detail leaves
+            cue timings unchanged.
           </p>
         </section>
         <div hidden={!shown('shortcuts')}>

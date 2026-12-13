@@ -692,6 +692,24 @@ a bounded channel. The coordinator stages accepted times and emits a typed compl
 
 The media owner samples the project file identity before native Open and confirms it after decoder readiness. It records the identity with the successful session under the selection lock. Both reads occur outside that lock. Before decoding any scenes and before accepting the result, the scene worker verifies the path against this open-time identity. Replacement requires reopening the video. The mpv worker supplies the absolute FFmpeg index of its selected video track. The scene worker uses this index for probing, verification and full decoding. Completed project caches record the index alongside file identity. A legacy cache verifies against the first non-artwork video stream. During a rescan the scene job retains the completed cuts for the same stream and session. Stop cancels the job, advances its generation, and checks file identity outside the job mutex on a blocking worker. Only the matching generation and session can restore coverage. An unreadable or changed media identity clears the timeline and makes scene coverage unavailable. Only project save can still read the completed cache, after verifying the media identity. Late worker updates still require the current generation and session.
 
+When a project supplies a scene cache, its restore still takes precedence.
+Otherwise an automatic scan first looks for a completed scan in the app cache
+directory, under `scene-scans-v1`. Desktop tests use their own data root.
+Before admission, a blocking worker hashes the canonical path, open-time
+media identity (size, modification time and sampled bytes), selected video
+stream and current detail-specific analysis version into the filename.
+A record contains only a checksum bound to that key and up to 100,000
+detector timestamps. The worker checks file identity before and after a hit.
+A matching result is published under the scene lock before the first poll
+can display scan progress. Missing or invalid records trigger normal
+detection. A manual rescan always runs detection.
+
+Only a successful scan accepted for the current session and generation can
+replace a record. The worker copies raw cuts under the job lock, then releases
+it before atomic publication and pruning to the 32 most recently written
+records. Cache failures leave the editing session intact. Manual corrections
+remain project data. Reusing the cache never creates or updates a project.
+
 The scene job publishes editing evidence independently of its worker generation. Its snapshot carries the media session, identified file, selected video stream, analysis version, evidence revision and coverage. A first scan publishes its stable Quick cuts on transition to Full. A matching completed capture remains the editing baseline while its replacement runs. Quality and statistics workers retain the snapshot they evaluated. A ready checker report supplies historical evidence to Recent Work. Project detector-cache persistence and plugin input require completed scans.
 
 Unsaved-work prompts carry the scope of the operation so a media-only replacement reports only the project state it drops. Marker dirty state follows the media session even after a player error clears playback readiness. The scene job keeps manual additions and detector suppressions separate from its replaceable detector cache. Project persistence binds those corrections to the file’s SHA-256 and selected video stream, or a confirmed audio-only timeline. The first edit obtains the digest on a blocking worker. Save reuses the session digest when size, mtime and sampled bytes match. A same-mtime change outside those samples is detected on reopen rather than at save. A changed identity triggers a full hash. Explicit consent to a partial save is bound to the replacement identity. Under its publication lock, the project store copies the attached baseline’s marker record with its original SHA-256. The scene owner keeps its saved checkpoint, so outstanding edits stay dirty and Undo can return to the published set. Reopen checks the saved digest before staging corrections for a video. Save snapshots the corrections and advances the saved baseline after atomic publication. Comparing against the published snapshot preserves dirtiness when another edit intervenes. Marker changes advance the same evidence revision as detector publications. A marker edit also advances command freshness. A timing review with the same accepted subtitle inputs carries forward its command version and retains its original scene snapshot. Apply revalidates its checked selection against the current effective cuts before committing. Waveform reads and quality capture share the effective cuts cached for that revision. Pointer targets use a bounded ffprobe read of decoded presentation timestamps, converted from container time to microseconds. The fallback retains an explicit unmeasured flag.

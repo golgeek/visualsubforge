@@ -57,7 +57,9 @@ test('ASS creation keeps an edited companion name, reports partial publication a
   await name.fill('Finished');
   await dialog.getByRole('button', { name: 'Retry project' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator('footer')).toContainText('Project created');
+  await expect(page.locator('footer')).toContainText(
+    'Project created · /destination/Finished.vsfproject',
+  );
   const payload = JSON.parse(
     (await page.locator('#test').getAttribute('data-create-request'))!,
   );
