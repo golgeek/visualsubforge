@@ -16,9 +16,19 @@ case "$#:${1:-}" in
 esac
 die() { printf '%s\n' "$*" >&2; exit 1; }
 # Relative names keep the ownership record valid when HOME contains spaces.
-parents='bin share share/applications share/icons share/icons/hicolor share/icons/hicolor/512x512 share/icons/hicolor/512x512/apps'
-files='bin/visualsubforge bin/vsf share/applications/visualsubforge.desktop share/icons/hicolor/512x512/apps/visualsubforge.png'
+parents='bin share share/mime share/mime/packages share/applications share/icons share/icons/hicolor share/icons/hicolor/512x512 share/icons/hicolor/512x512/apps'
+files='bin/visualsubforge bin/vsf share/mime/packages/visualsubforge.xml share/applications/visualsubforge.desktop share/icons/hicolor/512x512/apps/visualsubforge.png'
 desktop=share/applications/visualsubforge.desktop
+# Refresh shared desktop caches without writing user defaults. Minimal
+# installations may have neither tool. Never delete caches owned by the OS.
+refresh_desktop() {
+    if command -v update-mime-database >/dev/null 2>&1; then
+        update-mime-database "$prefix/share/mime" || echo "Could not refresh MIME types" >&2
+    fi
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$prefix/share/applications" || echo "Could not refresh file handlers" >&2
+    fi
+}
 link_target() {
     if [ "$1" = "$desktop" ] && [ "$prefix" != /usr/local ]; then
         printf '%s\n' "$app/.install-desktop"
@@ -44,7 +54,7 @@ user_desktop() {
                 else if (c == "\t") printf "\\t"
                 else printf "%s", c
             }
-            print "\""
+            print "\" -- %F"
             next
         }
         { print }
@@ -116,6 +126,7 @@ if [ "$mode" = uninstall ]; then
         if [ -L "$prefix/$file" ]; then rm -- "$prefix/$file"; fi
     done
     if [ -d "$app" ]; then
+        refresh_desktop
         # Remove only manifest members. Preserve directories containing user files.
         (cd "$app" && cut -c67- FILES.sha256 | while IFS= read -r file; do rm -- "$file"; done)
         created=$(cat "$app/.install-dirs")
@@ -168,3 +179,4 @@ for file in $files; do
     mkdir -p "$(dirname "$prefix/$file")"
     if [ ! -L "$prefix/$file" ]; then ln -sT -- "$(link_target "$file")" "$prefix/$file"; fi
 done
+refresh_desktop

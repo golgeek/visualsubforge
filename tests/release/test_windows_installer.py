@@ -9,10 +9,25 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 from windows_installer import verify
+from windows_bundle import write_config
 from windows_notices import compact
 
 
 class InstallerProvenance(unittest.TestCase):
+    def test_only_the_installer_registers_file_handlers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory)
+            config = package / "tauri.bundle.json"
+            write_config(package)
+            self.assertNotIn("installerHooks", json.loads(config.read_text())["bundle"]["windows"]["nsis"])
+            scripts = Path(__file__).resolve().parents[2] / "scripts"
+            write_config(package, scripts / "installer.nsi")
+            nsis = json.loads(config.read_text())["bundle"]["windows"]["nsis"]
+            self.assertEqual(nsis["installMode"], "currentUser")
+            hooks = Path(nsis["installerHooks"]).read_text()
+            for phase in ("POSTINSTALL", "POSTUNINSTALL"):
+                self.assertIn(f"!macro NSIS_HOOK_{phase}", hooks)
+
     def test_long_notice_paths_keep_every_owner_and_original_bytes(self):
         with tempfile.TemporaryDirectory() as directory:
             bundle = Path(directory)

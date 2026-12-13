@@ -17,6 +17,20 @@ PACKAGER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PACKAGER)
 
 
+class FinderDocuments(unittest.TestCase):
+    def test_project_ownership_and_optional_open_with_types(self):
+        info = {}
+        PACKAGER.register_document_types(info)
+        declaration, = info["UTExportedTypeDeclarations"]
+        self.assertEqual(declaration["UTTypeTagSpecification"]["public.filename-extension"], ["vsfproject"])
+        owner, subtitles, media = info["CFBundleDocumentTypes"]
+        self.assertEqual(owner["LSItemContentTypes"], [declaration["UTTypeIdentifier"]])
+        self.assertEqual(owner["LSHandlerRank"], "Owner")
+        for entry, extension in ((subtitles, "srt"), (media, "mkv")):
+            self.assertEqual(entry["LSHandlerRank"], "Alternate")
+            self.assertIn(extension, entry["CFBundleTypeExtensions"])
+
+
 @unittest.skipUnless(sys.platform == "darwin", "Requires macOS Mach-O and codesign tools")
 class MacOSAssembly(unittest.TestCase):
     def test_unsigned_helpers_are_relocated_and_sealed_without_changing_inputs(self):
@@ -58,6 +72,8 @@ class MacOSAssembly(unittest.TestCase):
             PACKAGER.assemble(argparse.Namespace(app=source, output=destination,
                                                  library_dir=[], release_floors=True, ffmpeg_sdk=root / "sdk", **tools))
 
+            info = plistlib.loads((destination / "Contents/Info.plist").read_bytes())
+            self.assertEqual(info["CFBundleDocumentTypes"][0]["LSHandlerRank"], "Owner")
             subprocess.run(["codesign", "--verify", "--deep", "--strict",
                             str(destination)], check=True)
             for name in ["visualsubforge", *tools]:

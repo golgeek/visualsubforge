@@ -15,6 +15,31 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def association(key, name=""):
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, key) as handle:
+            return winreg.QueryValueEx(handle, name)[0]
+    except FileNotFoundError:
+        return None
+
+
+def check_associations(installed, previous):
+    expected = f'"{installed / "visualsubforge.exe"}" -- "%1"'
+    if association(".vsfproject") != (previous[".vsfproject"] or "VisualSubForge.Project"):
+        raise ValueError("Missing or overwritten project association")
+    for key in ("VisualSubForge.Project", "VisualSubForge.File"):
+        if association(key + r"\shell\open\command") != expected:
+            raise ValueError(f"Incorrect open command for {key}")
+    for ext in (".mkv", ".srt"):
+        if association(ext) != previous[ext]:
+            raise ValueError(f"Installer replaced the default for {ext}")
+        if association(ext + r"\OpenWithProgids", "VisualSubForge.File") is None:
+            raise ValueError(f"Missing Open with registration for {ext}")
+        if association(rf"SystemFileAssociations\{ext}\shell\VisualSubForge\command") != expected:
+            raise ValueError(f"Incorrect context menu command for {ext}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("package", "installer-dir", "probe", "output"):
@@ -29,9 +54,26 @@ def main():
     # NSIS requires /D last and without quotes, even when the directory has spaces.
     # Pass the exact Windows command line rather than subprocess's argv quoting.
     command = f'"{installers[0].resolve()}" /S /D={installed}'
-    result = subprocess.run(command, timeout=300)
-    if result.returncode:
-        raise ValueError(f"Installer exited {result.returncode}")
+    # The standalone runtime workflow also accepts historical installers
+    # without associations. Only a fresh build has the installer recipe.
+    config = args.package / "tauri.bundle.json"
+    if config.exists():
+        previous = {ext: association(ext) for ext in (".vsfproject", ".mkv", ".srt")}
+        subprocess.run(command, timeout=300, check=True)
+        check_associations(installed, previous)
+        # Keep the uninstaller in-process so the registry checks cannot race
+        # a detached temporary copy. NSIS requires _?= last and unquoted.
+        subprocess.run(f'"{installed / "uninstall.exe"}" /S _?={installed}', timeout=300, check=True)
+        for ext, original in previous.items():
+            if association(ext) != original:
+                raise ValueError(f"Uninstaller changed the default for {ext}")
+        for key in (r"VisualSubForge.Project\shell\open\command", r"VisualSubForge.File\shell\open\command",
+                    r"SystemFileAssociations\.mkv\shell\VisualSubForge\command"):
+            if association(key) is not None:
+                raise ValueError(f"Uninstaller left a stale registration for {key}")
+    subprocess.run(command, timeout=300, check=True)
+    if config.exists():
+        check_associations(installed, previous)
     receipt = json.loads((args.package / "assembly-receipt.json").read_text())
     for item in receipt["files"]:
         actual = hashlib.sha256((installed / item["path"]).read_bytes()).hexdigest()

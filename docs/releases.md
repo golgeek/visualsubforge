@@ -128,6 +128,23 @@ preserves those inputs. Signing and collection reconstruct them from Git to
 detect any other edits. Never commit the stamped files. Use
 `python3 scripts/release_version.py --tag "$TAG"` for read-only validation.
 
+### File manager checks
+
+Install the Windows setup package, the Mac application or the Linux Debian
+package. For a Linux archive, use `install.sh` on a desktop with
+`shared-mime-info` and `desktop-file-utils`. On Linux, uninstall an older
+archive installation with its own `uninstall.sh` before upgrading.
+
+1. With the app closed, double-click a saved `.vsfproject` whose path contains
+   spaces and accents. Confirm the OS choice if asked. Check the restored video,
+   subtitle file and position against **File → Open Project**.
+2. Start a cue edit and open a different project from the file manager.
+   Check the second window and return to the first to verify the draft and Undo.
+3. Choose VSF under **Open with** for an MKV and an SRT. Confirm that the
+   usual video player still opens an MKV by default.
+4. Check the associations again after upgrade. Uninstall and verify that
+   the VSF entries disappear and existing handler choices are preserved.
+
 ### Automated Mac image checks
 
 Use both `VisualSubForge_${VERSION}_aarch64_macos.dmg` and
