@@ -197,6 +197,11 @@ async function run() {
     });
     await tick();
     assert(button('Run checker').disabled, 'Running without a package enabled');
+    const cps = host.querySelector<HTMLInputElement>(
+      '[aria-label="Plugin CPS target"]',
+    )!;
+    cps.value = '20';
+    cps.dispatchEvent(new Event('input', { bubbles: true }));
     button('Choose plugin…').click();
     await until(() => !button('Choose plugin…').disabled);
     assert(
@@ -220,6 +225,10 @@ async function run() {
       !host.textContent!.includes('Accept plugin changes') &&
         !host.querySelector('b'),
       'Checker mutated or injected markup',
+    );
+    assert(
+      (input as PluginInput | null)?.cpsTarget === 20,
+      'Initial CPS target lost after cancelled and completed choosers',
     );
     assert(host.textContent!.includes('1–50 of 51'), 'Findings were not paged');
     button('Next findings').click();
@@ -346,7 +355,9 @@ async function run() {
       'Non-checking run or broken worker chain',
     );
     assert(
-      requests[0]!.input.settings.name === 'Été' &&
+      requests[0]!.input.cpsTarget === 20 &&
+        requests[1]!.input.cpsTarget === null &&
+        requests[0]!.input.settings.name === 'Été' &&
         !Object.keys(requests[1]!.input.settings).length,
       'Settings leaked between plugins',
     );

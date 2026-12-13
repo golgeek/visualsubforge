@@ -43,8 +43,10 @@ export class PluginList {
   choose(path: string, append: boolean) {
     const existing = this.items.findIndex((item) => item.path === path);
     if (existing >= 0) this.active = existing;
-    else if (!append || !this.current.path)
-      this.items[this.active] = checker(path);
+    // Options entered before the first file picker belong to that package.
+    // Replacing a named package still starts with clean settings.
+    else if (!this.current.path) this.current.path = path;
+    else if (!append) this.items[this.active] = checker(path);
     else if (!this.full) this.active = this.items.push(checker(path)) - 1;
   }
   earlier(index: number) {
