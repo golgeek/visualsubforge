@@ -936,3 +936,43 @@ fn legacy_plugin_reads_only_completed_cuts_including_during_a_rescan() {
     f.scenes.test_quick(7, vec![2.]);
     assert_eq!(cuts(&f.scenes), Some(vec![1500, 3500]));
 }
+
+#[test]
+fn general_action_ids_survive_transport_and_require_a_matching_preview() {
+    let f = Fixture::new("srt", true);
+    fs::write(&f.path,r#"{"version":1,"id":"test.general","name":"Selection","api":"vss-1","entry":"main.js","requires":["vss-general"]}"#).unwrap();
+    f.script(
+        r#"
+        VSSPlugin={OnSelectedSubtitle(c){SetStatusBarText('Cue '+c.Index)}};
+        Mark={onExecute(){VSSCore.GetFirstSelected().Text+='!'}};
+        VSSCore.RegisterJavascriptAction('Mark','Mark cue','');
+    "#,
+    );
+    let mut run = input();
+    run.mode = Mode::Check;
+    run.selection = vec!["2".into()];
+    let before = value(&f.docs);
+    let info = ready(&f.docs, f.start(run.clone())).general.unwrap();
+    assert_eq!(info.status, "Cue 2");
+    assert_eq!(info.actions["Mark"], "Mark cue");
+    run.mode = Mode::Fix;
+    run.settings
+        .insert("Action".into(), view::Scalar::Text("Mark".into()));
+    let id = f.start(run.clone());
+    let preview = ready(&f.docs, id);
+    assert_eq!(preview.changes_total, 1);
+    assert_eq!(preview.rows[0].cue_id, "2");
+    assert_eq!(value(&f.docs), before);
+    let mut changed = run.clone();
+    changed.settings.clear();
+    assert!(f.docs.plugin_begin_accept(id, &changed).is_err());
+    let id = f.start(run.clone());
+    ready(&f.docs, id);
+    assert!(accepted(&f, id, &run).can_undo);
+    let undone = f.docs.apply(Action::Undo, 1, 1).unwrap();
+    assert_eq!(
+        serde_json::to_value(&undone).unwrap()["cues"],
+        before["cues"]
+    );
+    assert!(!undone.can_undo);
+}

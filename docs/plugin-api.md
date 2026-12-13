@@ -56,7 +56,9 @@ edits, changed context and timeouts cannot publish a partial proposal.
 The pinned public scripts were tested locally with the CLI helper against seven
 original SRT cues, eleven scene cuts, an RS target index of 2 and a two-cue
 selection. All 15 rules reported findings and 12 fixers produced reviewed output
-files. The unchanged general entry loaded seven action files and returned status
+files. All 15 checks and 12 previews also passed on a 1,500-cue SRT. The
+10,000-cue typography preview exceeded the default execution limit locally.
+It passed with the CLI option `--execution-ms 3000`. The unchanged general entry loaded seven action files and returned status
 and eight extra values. Eighteen registered actions and three manual hooks ran
 through preview. Some produced only diagnostics or no edits for that selection.
 This checks interoperability on the fixture. Exact parity with every historical

@@ -970,3 +970,27 @@ fn general_actions_are_explicit_bounded_and_do_not_leak_between_runs() {
     r.settings.insert("Action".into(), json!("TrimLines"));
     assert!(invoke(&p, pkg, &r).is_err());
 }
+
+#[test]
+fn runaway_general_hook_is_stopped_and_the_next_check_is_clean() {
+    let p = fixture();
+    let r = request(&p, Mode::Check);
+    let pkg = general("VSSPlugin={OnSelectedSubtitle(){while(true){}}}");
+    let execution = capture(&p, pkg, &r).unwrap().execution(|| Ok(())).unwrap();
+    let mut invocation = vsf_plugin_host::Request::new(execution.script, execution.input);
+    invocation.limits.timeout_ms = 150;
+    assert_eq!(
+        vsf_plugin_host::run(
+            Path::new(env!("CARGO_BIN_EXE_vsf-plugin-worker")),
+            &[],
+            &invocation,
+            &AtomicBool::new(false)
+        ),
+        Err(vsf_plugin_host::Failure::Timeout)
+    );
+    let safe = general("VSSPlugin={OnSelectedSubtitle(){SetStatusBarText('Ready')}}");
+    assert_eq!(
+        invoke(&p, safe, &r).unwrap().general().unwrap().status,
+        "Ready"
+    );
+}

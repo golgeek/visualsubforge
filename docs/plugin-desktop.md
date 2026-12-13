@@ -40,6 +40,19 @@ report findings. To bound memory, the list keeps at most 50,000 findings and
 4,194,304 UTF-16 code units of message text. If it reaches either limit, the
 dialog warns you. Choose fewer checkers or a smaller selection to see more detail.
 
+### Use VSS actions
+
+Select cues in the editor, choose a [general package](plugin-api.md#vss-general-plugins)
+and use **Run checker**. The first selected cue’s status and extra values appear
+in the dialog. Choose a **VSS action** and **Preview action**. Read the log for
+statistics or review the proposed edits before accepting. A script can change
+neighbors too. The action ID belongs only to that preview. Another check clears
+it. Close the dialog to stop a pending request.
+
+Only individual checks show general tools. **Run enabled** collects rule
+findings and never runs actions. Automatic callbacks while editing, split events
+and VSS shortcut overrides are unavailable.
+
 ### Review a single plugin
 
 Select the package name in the list to adjust its settings, **Run checker** or
