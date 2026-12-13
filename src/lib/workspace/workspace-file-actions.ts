@@ -24,7 +24,7 @@ interface Owners {
   tableView: CueTableView;
   legacyDecision: LegacyImportDecision;
   protect: () => Promise<boolean>;
-  save: (as: boolean) => Promise<boolean>;
+  saveAs: () => Promise<boolean>;
   resetScroll: () => void;
 }
 
@@ -36,7 +36,7 @@ export async function runFileAction(action: FileAction, owners: Owners) {
     gestures,
     legacyDecision,
     protect,
-    save,
+    saveAs,
   } = owners;
   gestures.cancelHeld();
   workspace.notice = '';
@@ -64,10 +64,10 @@ export async function runFileAction(action: FileAction, owners: Owners) {
           await subtitles.command({ kind: 'close', discard: true });
         break;
       case 'save':
-        if (subtitles.snapshot.loaded) await save(false);
+        await projects.saveWorkspace();
         break;
       case 'saveAs':
-        if (subtitles.snapshot.loaded) await save(true);
+        if (subtitles.snapshot.loaded) await saveAs();
         break;
       case 'quit':
         await projects.quit();

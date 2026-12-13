@@ -10,6 +10,7 @@
           "permissions": [
             "core:event:allow-listen",
             "core:event:allow-unlisten",
+            "core:path:allow-resolve-directory",
             "core:event:allow-emit",
             "wdio-webdriver:default",
             "core:window:allow-start-dragging",

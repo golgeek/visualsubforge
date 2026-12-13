@@ -3,6 +3,7 @@ import type { Workspace } from '../workspace/workspace.svelte';
 import type { DocumentSession } from './document-session.svelte';
 import type { WorkspaceDecision } from '../dialogs/workspace-decision.svelte';
 export type UnsavedChoice = 'save' | 'saveSubtitles' | 'discard' | 'cancel';
+export type ReplacementScope = 'media' | 'replace' | 'quit';
 export type UnsavedScope = {
   review: boolean;
   markers: boolean;
@@ -24,8 +25,8 @@ export class UnsavedChanges {
     private restoreTiming: (timing: TimingSettings) => void,
     private countUnsent: () => number,
   ) {}
-  save = async (as: boolean) => {
-    const saved = await this.subtitles.save(as);
+  private saveSubtitles = async () => {
+    const saved = await this.subtitles.save(false);
     if (saved) this.workspace.notice = 'Subtitles saved';
     return saved;
   };
@@ -33,9 +34,10 @@ export class UnsavedChanges {
     saveContext: () => Promise<boolean>,
     review = false,
     markers = false,
-    mediaOnly = false,
+    scope: ReplacementScope = 'replace',
   ): Promise<UnsavedDecision> => {
     if (!this.alive) return 'cancel';
+    const mediaOnly = scope === 'media';
     const unsent = mediaOnly ? 0 : this.countUnsent();
     const hasChanges =
       review ||
@@ -64,7 +66,7 @@ export class UnsavedChanges {
     });
     if (!this.alive) return 'cancel';
     if (choice === 'saveSubtitles') {
-      await this.save(false);
+      await this.saveSubtitles();
       return 'cancel'; // Saving subtitles alone never authorizes replacement or quit.
     }
     if (choice === 'discard' && rules?.savedProjectRules) {
@@ -81,20 +83,21 @@ export class UnsavedChanges {
     }
     if (choice !== 'save') return choice;
     const project =
+      scope === 'quit' ||
       review ||
       markers ||
       this.subtitles.snapshot.projectRulesDirty ||
       this.subtitles.snapshot.translation?.dirty ||
       this.subtitles.snapshot.review?.dirty;
-    return { save: project ? saveContext : () => this.save(false) };
+    return { save: project ? saveContext : this.saveSubtitles };
   };
   protect = async (
     saveContext: () => Promise<boolean>,
     onDiscard?: () => void,
     markers = false,
-    mediaOnly = false,
+    scope: ReplacementScope = 'replace',
   ): Promise<boolean> => {
-    const decision = await this.decide(saveContext, false, markers, mediaOnly);
+    const decision = await this.decide(saveContext, false, markers, scope);
     if (decision === 'discard') onDiscard?.();
     return typeof decision === 'object'
       ? decision.save()

@@ -52,7 +52,7 @@ export class Recovery {
         if (!this.alive) return;
         this.effects.suspendFollowing();
         this.workspace.notice =
-          'Recovered as an unsaved copy. Save As chooses its destination; the recovery snapshot is retained.';
+          'Recovered as an unsaved copy. Save will ask for a new file. The recovery snapshot is retained.';
       } else {
         ++this.request;
         await discardRecovery(id);

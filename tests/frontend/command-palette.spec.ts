@@ -132,3 +132,23 @@ test('A disabled exact alias explains why and cannot dispatch a different comman
     page.getByRole('dialog', { name: 'Shift / Align Cues' }),
   ).toBeVisible();
 });
+
+test('one Save command and explicit working file and export actions', async ({
+  page,
+}) => {
+  const { search, current, dialog } = await openPalette(page);
+  await search.fill('save');
+  await expect(current).toHaveAttribute('data-action', 'save');
+  await expect(dialog.locator('[data-action="saveProject"]')).toHaveCount(0);
+  await expect(dialog.locator('[data-action="saveAs"]')).toContainText(
+    'working file',
+  );
+  await search.fill('export converted copy');
+  await expect(current).toHaveAttribute('data-action', 'convertSubtitles');
+  await expect(current).toContainText('Export Subtitles');
+  await search.fill('save');
+  await search.press('Enter');
+  await expect(
+    page.getByRole('dialog', { name: 'Create Project' }),
+  ).toBeVisible();
+});

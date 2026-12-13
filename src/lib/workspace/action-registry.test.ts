@@ -163,18 +163,28 @@ test('menu title case preserves short words and scene-change search aliases', ()
   }
 });
 
-test('File keeps the subtitle shortcut and groups both Save As commands before conversion', () => {
+test('Save works for video alone and destination changes remain explicit', () => {
   assert.deepEqual(
     actions
       .filter((action) => action.group === 'File')
       .slice(5, 10)
       .map((action) => action.id),
-    ['save', 'saveProject', 'saveAs', 'saveProjectAs', 'convertSubtitles'],
+    ['save', 'saveProject', 'saveProjectAs', 'saveAs', 'convertSubtitles'],
   );
   assert.equal(actionDescription('save').shortcut, 'CmdOrCtrl+S');
+  assert.equal(actionDescription('save').label, 'Save');
+  assert.equal(
+    actionDescription('convertSubtitles').label,
+    'Export Subtitles…',
+  );
+  assert.equal(unavailable('save', { ...empty, media: true }), null);
+  assert.equal(
+    unavailable('saveAs', { ...empty, media: true }),
+    'Open subtitles first',
+  );
   assert.equal(
     unavailable('saveProjectAs', { ...empty, document: true }),
-    'Create a project first',
+    null,
   );
   assert.equal(
     unavailable('saveProjectAs', { ...empty, projectAttached: true }),

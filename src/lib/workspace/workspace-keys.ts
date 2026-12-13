@@ -153,6 +153,8 @@ export function routeWorkspaceKey(
     // Primary native accelerators dispatch from menus on macOS/Linux. WebView2
     // needs the existing unconsumed-key fallback; scoped keys live in the DOM.
     if (
+      // The old Save Project ID has no menu item. Keep its user bindings.
+      action !== 'saveProject' &&
       binding.mode === 'global' &&
       !textNavigation &&
       (!context.windows || e.metaKey)

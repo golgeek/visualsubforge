@@ -241,6 +241,8 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 || id.starts_with("theme")
                 || id.starts_with("density")
                 || id.starts_with("layout")
+                // Still accepted for old bindings through WebView key routing.
+                || id == "saveProject"
                 || id == "quit"
                 || id == "arrangePanels"
                 || id == "resetLayout"
@@ -251,7 +253,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
             if id == "settings" {
                 continue;
             }
-            if matches!(id.as_str(), "save" | "saveAs" | "convertSubtitles") {
+            if matches!(id.as_str(), "save" | "convertSubtitles") {
                 group = group.separator();
             }
             if checked_ids.contains(&id.as_str()) {
@@ -368,21 +370,6 @@ fn sync_menu(
                     .any(|(id, _, _)| *id == item.id().as_ref())
                 {
                     continue;
-                }
-                if enabled && item.id().as_ref() == "saveProject" {
-                    // Save Project As is available only with an attachment. Leave
-                    // the current title alone while all commands are disabled.
-                    let label = if state.enabled.iter().any(|id| id == "saveProjectAs") {
-                        "Save Project"
-                    } else {
-                        "Create Project…"
-                    };
-                    let current = item.text().map_err(|e| e.to_string())?;
-                    let hint = current.find(" (").map_or("", |index| &current[index..]);
-                    let title = format!("{label}{hint}");
-                    if title != current {
-                        item.set_text(&title).map_err(|e| e.to_string())?;
-                    }
                 }
                 if item.id().as_ref() == "splitInHalf" {
                     // Keep any key hint published by the shortcut owner.
@@ -660,11 +647,9 @@ fn shared_action_descriptions_preserve_native_labels_and_accelerators() {
         let id = value.as_str().unwrap();
         assert!(!descriptions[id].label.is_empty(), "{id}");
     }
+    assert_eq!(descriptions["save"].label, "Save");
     assert_eq!(descriptions["save"].shortcut, "CmdOrCtrl+S");
     assert_eq!(descriptions["splitCue"].shortcut, "CmdOrCtrl+Shift+K");
     assert_eq!(descriptions["play"].shortcut, "CmdOrCtrl+Alt+Return");
-    assert_eq!(
-        descriptions["convertSubtitles"].label,
-        "Export Converted Copy…"
-    );
+    assert_eq!(descriptions["convertSubtitles"].label, "Export Subtitles…");
 }

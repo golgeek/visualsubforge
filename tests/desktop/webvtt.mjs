@@ -222,7 +222,7 @@ export async function webvttWorkflow({
       false,
     );
     assert.equal(
-      await browser.$('button=Export converted copy…').isExisting(),
+      await browser.$('button=Export subtitles…').isExisting(),
       false,
     );
     await preview('webvtt-css-voice', 1.5);

@@ -43,7 +43,7 @@ export class TranslationReference {
         if (await this.translation.load(path, operation === 'copy')) {
           this.workspace.notice =
             operation === 'copy'
-              ? 'Independent translation target created · Save As required'
+              ? 'Translation target created · Save will ask for a new file'
               : 'Reference attached';
           this.preferences.invalidateQuality();
         }

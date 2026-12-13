@@ -97,7 +97,7 @@ export class WorkspaceDialogsState {
     }
     this.preferences.restoreTiming(timing);
     this.workspace.notice = this.subtitles.snapshot.projectRulesDirty
-      ? 'Rules applied · Save Project to keep these changes'
+      ? 'Rules applied · Choose Save to keep these changes'
       : 'Project rules match the saved project';
   }
   acceptSettings(value: Preferences, projectOwned: boolean) {
@@ -115,7 +115,7 @@ export class WorkspaceDialogsState {
     if (!this.alive || this.modal.identity !== 'resync') return;
     if (accepted)
       this.workspace.notice =
-        'Timings accepted. Use Save As to preserve the original subtitles.';
+        'Timings accepted. Save will ask for a new subtitle file.';
     await this.modal.close();
   }
 

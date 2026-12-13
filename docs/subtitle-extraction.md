@@ -53,7 +53,7 @@ extract, embedded, mkv or track. The chooser lists every subtitle stream and
 preselects a usable default. Save/Discard/Cancel protection runs before extraction.
 Use **Cancel** or Escape while reading or extracting a track. Once **Opening
 subtitles…** appears, the app has submitted the track for acceptance and you can
-no longer cancel. Acceptance opens an untitled, dirty document requiring Save As,
+no longer cancel. Acceptance opens unsaved subtitles that need a new filename,
 then opens the source video if playback is available. Existing media is unchanged
 on extraction failure or cancellation.
 With an attached project, accepting the extracted subtitles asks which project
@@ -68,7 +68,9 @@ With a video open and no subtitle document, the empty cue list offers **Choose t
 
 The recovery list identifies an unsaved extraction by its suggested subtitle name
 and source video filename.
-Save As starts in the source video's folder. Saving hides provenance in the working title; it does not write anything into the
+Choose **Save** to create a project and working subtitle file together.
+The suggested destination is the source video's folder. Choose **Save subtitles only…**
+if you just need a separate subtitle file. Saving hides provenance in the working title; it does not write anything into the
 video. Embedded default subtitles are disabled before media load so only accepted
 editor subtitles appear in the preview.
 

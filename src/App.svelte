@@ -27,7 +27,10 @@
   import ActionBrowser from './lib/workspace/ActionBrowser.svelte';
   import { WorkspaceCommands } from './lib/workspace/workspace-commands';
   import CreateProjectDialog from './lib/project/CreateProjectDialog.svelte';
-  import type { CreateProjectPrompt } from './lib/project/create-project';
+  import type {
+    CreateProjectPrompt,
+    CreateChoice,
+  } from './lib/project/create-project';
   import WorkspaceDecisions from './lib/dialogs/WorkspaceDecisions.svelte';
   import WorkspaceLegacyImport from './lib/project/WorkspaceLegacyImport.svelte';
   import VideoPreview from './lib/media/VideoPreview.svelte';
@@ -280,8 +283,8 @@
   );
 
   const createDecision = disposeWithComponent(
-    new WorkspaceDecision<boolean, CreateProjectPrompt>(
-      false,
+    new WorkspaceDecision<CreateChoice, CreateProjectPrompt>(
+      'cancel',
       workspace,
       decisionEffects(media, videoOccluded),
     ),
@@ -561,6 +564,7 @@
       },
       restoreScenes: (session, generation) =>
         scenes.restore(session, generation),
+      markersDirty: () => !!markers.status?.dirty,
       refreshMarkers: (attaching) => markers.refresh(attaching),
       protect: unsaved.protect,
       createProject: (prompt) => createDecision.request(prompt),
@@ -844,8 +848,8 @@
     tableView,
     legacyDecision,
     protect: () => unsaved.protect(() => projects.save(false)),
-    save: async (as: boolean) => {
-      const saved = await unsaved.save(as);
+    saveAs: async () => {
+      const saved = await projects.saveSubtitles(true);
       if (saved) await review.afterSave();
       return saved;
     },
@@ -1764,7 +1768,7 @@
   />
   {#if createDecision.visible && createDecision.payload}<CreateProjectDialog
       prompt={createDecision.payload}
-      onclose={(created) => void createDecision.answer(created)}
+      onclose={(choice) => void createDecision.answer(choice)}
     />{/if}
   {#if subtitleReferenceDecision.payload}
     <SubtitleReferenceDialog

@@ -22,7 +22,7 @@ for (const choice of ['Cancel', 'Save both']) {
   test(`quit with subtitle and review edits offers no project-only discard and honors ${choice}`, async ({
     page,
   }) => {
-    await page.goto(destinations + '&review&quit');
+    await page.goto(destinations + '&review&quit&protected');
     const body = page.locator('body');
     await page
       .getByRole('dialog')
@@ -40,7 +40,9 @@ for (const choice of ['Cancel', 'Save both']) {
       await expect(body).not.toHaveAttribute('data-exited', 'yes');
       await expect(body).not.toHaveAttribute('data-subtitle-writes', /.+/);
       await expect(body).not.toHaveAttribute('data-project-writes', /.+/);
-      await expect(page.locator('.document-line')).toContainText('Unsaved');
+      await expect(page.locator('.document-line')).toContainText(
+        'New file needed',
+      );
       await expect(page.locator('.project-state')).toContainText(
         'Unsaved review',
       );
@@ -124,9 +126,31 @@ test('a protected Save As reports the exact partial result and retries only the 
   await expect(page.locator('.project-state')).toContainText('Project · Saved');
 });
 
-test('Save both stops on an external subtitle change', async ({ page }) => {
+for (const context of ['', '&review']) {
+  test(
+    'quit Save uses established paths once without a second confirmation ' +
+      context,
+    async ({ page }) => {
+      await page.goto(destinations + '&quit' + context);
+      const body = page.locator('body');
+      await page
+        .getByRole('dialog')
+        .getByRole('button', {
+          name: context ? 'Save project' : 'Save changes',
+          exact: true,
+        })
+        .click();
+      await expect(body).toHaveAttribute('data-quit-discard', 'false');
+      await expect(body).toHaveAttribute('data-subtitle-writes', '1');
+      await expect(body).toHaveAttribute('data-project-writes', '1');
+      await expect(body).not.toHaveAttribute('data-picker', /.+/);
+    },
+  );
+}
+
+test('Save stops on an external subtitle change', async ({ page }) => {
   await page.goto(destinations + '&conflict');
-  await page.getByRole('button', { name: 'Save both' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('footer')).toContainText(
     'Subtitle file changed on disk',
   );
@@ -137,24 +161,28 @@ test('Save both stops on an external subtitle change', async ({ page }) => {
   await expect(page.locator('.document-line')).toContainText('Unsaved');
 });
 
-test('Save subtitles leaves project changes visible and save controls in place', async ({
+test('Save writes the project with edited subtitles, keeps controls steady and skips clean subtitles', async ({
   page,
 }) => {
   await page.goto(destinations + '&review');
   const bar = page.locator('.save-actions');
-  await expect(bar.getByRole('button', { name: 'Save both' })).toBeEnabled();
+  const save = bar.getByRole('button', { name: 'Save', exact: true });
+  await expect(save).toBeEnabled();
   await page.evaluate(() => document.fonts.ready);
   const bounds = await bar.boundingBox();
-  await bar.getByRole('button', { name: 'Save subtitles' }).click();
+  await save.click();
   await expect(page.locator('.document-line')).toContainText('Saved');
-  await expect(page.locator('.project-state')).toContainText('Unsaved review');
-  await expect(page.locator('body')).not.toHaveAttribute(
+  await expect(page.locator('.project-state')).toContainText('Project · Saved');
+  await expect(page.locator('body')).toHaveAttribute(
     'data-project-writes',
-    /.+/,
+    '1',
   );
   expect(await bar.boundingBox()).toEqual(bounds);
-  await bar.getByRole('button', { name: 'Save project' }).click();
-  await expect(page.locator('.project-state')).toContainText('Project · Saved');
+  await save.click();
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-project-writes',
+    '2',
+  );
   await expect(page.locator('body')).toHaveAttribute(
     'data-subtitle-writes',
     '1',
@@ -169,7 +197,9 @@ test('a long Windows filename truncates before the save state at narrow width', 
   const name = page.locator('.document-line .name');
   await expect(name).toHaveText('Interview'.repeat(15) + '.srt');
   await expect(page.locator('.project-state')).toContainText('Unsaved rules');
-  await expect(page.getByLabel('Save', { exact: true })).toBeInViewport({
+  await expect(
+    page.getByRole('button', { name: 'Save', exact: true }),
+  ).toBeInViewport({
     ratio: 1,
   });
   expect(
@@ -184,20 +214,20 @@ test('at 1024px the toolbar keeps regular and Save As actions together', async (
 }) => {
   await page.setViewportSize({ width: 1024, height: 720 });
   await page.goto(destinations + '&rules');
-  const save = page.getByRole('combobox', { name: 'Save', exact: true });
+  const save = page.getByRole('button', { name: 'Save', exact: true });
   await expect(save).toBeEnabled();
   await expect(save).toBeInViewport({ ratio: 1 });
-  await expect(save.locator('option')).toHaveText([
-    'Save…',
-    'Save subtitles',
-    'Save both',
-    'Save Subtitles As…',
+  await expect(
+    page
+      .getByRole('combobox', { name: 'Save as', exact: true })
+      .locator('option'),
+  ).toHaveText([
+    '',
     'Save Project As…',
+    'Save Subtitles As…',
+    'Export Subtitles…',
   ]);
-  await save.selectOption('save');
-  await expect(page.locator('.project-state')).toContainText('Unsaved rules');
-  await expect(save.locator('option').nth(2)).toHaveText('Save project');
-  await save.selectOption('saveProject');
+  await save.click();
   await expect(page.locator('.project-state')).toContainText('Project · Saved');
   await expect(page.locator('body')).toHaveAttribute(
     'data-subtitle-writes',
@@ -214,6 +244,6 @@ test('a confirmed media relink remains an unsaved reference until project public
   await expect(page.locator('.project-state')).toContainText(
     'Unsaved reference',
   );
-  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('.project-state')).toContainText('Project · Saved');
 });

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { MediaQuery } from 'svelte/reactivity';
   import { countLabel } from '../ui/count-label';
   import type { WindowChrome } from './window-chrome.svelte';
   import type { ActionGroup } from './action-registry';
@@ -39,7 +38,10 @@
     ongroup?: (group: ActionGroup) => void;
     media: MediaSession;
     subtitles: DocumentSession;
-    projects: Pick<ProjectWorkflow, 'path' | 'referenceChanged'>;
+    projects: Pick<
+      ProjectWorkflow,
+      'path' | 'referenceChanged' | 'standaloneSave'
+    >;
     nativeMenus: boolean;
     diagnostics: boolean;
     showScenes: boolean;
@@ -51,7 +53,6 @@
     markersDirty?: boolean;
     sceneState: { pending: boolean; running: boolean };
   } = $props();
-  const compactSave = new MediaQuery('(max-width: 1060px)');
   const doc = $derived(subtitles.snapshot);
   const status = $derived(media.status);
   const draftDirty = $derived(subtitles.dirty);
@@ -59,7 +60,7 @@
     !doc.loaded
       ? ''
       : doc.requiresSaveAs
-        ? 'Save As required'
+        ? 'New file needed'
         : draftDirty || doc.dirty
           ? 'Unsaved'
           : 'Saved',
@@ -75,24 +76,25 @@
       .join(', '),
   );
   const projectState = $derived(
-    changes ? 'Unsaved ' + changes : projects.path ? 'Saved' : 'No project',
+    changes
+      ? 'Unsaved ' + changes
+      : projects.path
+        ? 'Saved'
+        : projects.standaloneSave
+          ? 'Subtitles only'
+          : 'No project',
   );
   const writesSubtitles = $derived(
     doc.loaded && (draftDirty || doc.dirty || doc.requiresSaveAs),
   );
-  const projectAction = $derived(
-    !projects.path
-      ? 'Create project…'
-      : writesSubtitles
-        ? 'Save both'
-        : 'Save project',
-  );
   const projectTitle = $derived(
-    !projects.path
-      ? 'Create a .vsfproject to keep file references, completed scans and manual scene changes'
-      : writesSubtitles
-        ? `Save ${doc.requiresSaveAs ? 'subtitles to a new destination' : doc.path} and ${projects.path}`
-        : `Save only ${projects.path}`,
+    projects.standaloneSave
+      ? `Save only ${doc.path}`
+      : !projects.path
+        ? 'Choose where to save your project and working subtitles'
+        : writesSubtitles
+          ? `Save ${doc.requiresSaveAs ? 'subtitles to a new destination' : doc.path} and ${projects.path}`
+          : `Save only ${projects.path}`,
   );
 </script>
 
@@ -181,46 +183,38 @@
   {/if}
   {#if doc.loaded || status.loaded || projects.path}
     <div class="save-actions">
-      {#if !compactSave.current}
-        <button
-          disabled={!workspace.canAct || !doc.loaded}
-          onclick={() => void workspace.run('save')}>Save subtitles</button
-        >
-        <button
-          class="project-action"
-          disabled={!workspace.canAct}
-          title={projectTitle}
-          onclick={() => void workspace.run('saveProject')}
-          >{projectAction}</button
-        >
-      {/if}
+      <button
+        disabled={!workspace.canAct}
+        data-variant="primary"
+        title={projectTitle}
+        onclick={() => void workspace.run('save')}>Save</button
+      >
       <select
-        aria-label={compactSave.current ? 'Save' : 'Save as'}
+        aria-label="Save as"
+        title="Save as or export subtitles"
         disabled={!workspace.canAct}
         onchange={(event) => {
           const select = event.currentTarget;
           const action = select.value;
           select.selectedIndex = 0;
           if (
-            action === 'save' ||
-            action === 'saveProject' ||
+            action === 'convertSubtitles' ||
             action === 'saveAs' ||
             action === 'saveProjectAs'
           )
             void workspace.run(action);
         }}
       >
-        <option value="" disabled selected
-          >{compactSave.current ? 'Save…' : 'Save as'}</option
+        <option value="" disabled selected></option>
+        <option value="saveProjectAs"
+          >{projects.path ? 'Save Project As…' : 'Create Project…'}</option
         >
-        {#if compactSave.current}
-          <option value="save" disabled={!doc.loaded}>Save subtitles</option>
-          <option value="saveProject">{projectAction}</option>
-        {/if}
         <option value="saveAs" disabled={!doc.loaded}>Save Subtitles As…</option
         >
-        <option value="saveProjectAs" disabled={!projects.path}
-          >Save Project As…</option
+        <option
+          value="convertSubtitles"
+          disabled={!doc.loaded || doc.format?.name === 'vtt'}
+          >Export Subtitles…</option
         >
       </select>
     </div>
@@ -363,11 +357,9 @@
     gap: 4px;
     flex-shrink: 0;
   }
-  .project-action {
-    width: 126px;
-  }
   .save-actions select {
-    width: 88px;
+    width: 28px;
+    cursor: pointer;
   }
   .document-line {
     display: flex;
@@ -424,9 +416,6 @@
     .save-actions button {
       padding-inline: 5px;
       font-size: 12px;
-    }
-    .project-action {
-      width: 108px;
     }
     .comparison {
       max-width: 8vw;

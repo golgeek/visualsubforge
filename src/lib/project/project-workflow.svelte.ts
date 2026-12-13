@@ -1,7 +1,12 @@
 import { hasProjectExtension } from '../start/file-kinds';
-import { projectDefaults, type CreateProjectPrompt } from './create-project';
+import {
+  projectDefaults,
+  type CreateChoice,
+  type CreateProjectPrompt,
+} from './create-project';
 import {
   chooseFile,
+  defaultProjectFolder,
   createProject,
   openProject,
   attachProject,
@@ -21,6 +26,7 @@ import {
   type ProjectMediaChoice,
   type ProjectReferenceOverride,
 } from '../client';
+import type { ReplacementScope } from '../document/unsaved-changes';
 import type { DocumentSession } from '../document/document-session.svelte';
 import type {
   MediaSession,
@@ -70,17 +76,18 @@ export interface ProjectWorkspace {
   restoreScenes(session: number, generation: number): void;
   detachLayout?(check: () => void): Promise<void>;
   refreshMarkers?(attaching?: boolean): Promise<MarkerStatus | null>;
+  markersDirty?(): boolean;
   protect(
     saveContext: () => Promise<boolean>,
     onDiscard?: () => void,
     markers?: boolean,
-    mediaOnly?: boolean,
+    scope?: ReplacementScope,
   ): Promise<boolean>;
   confirmReference(prompt: ReferencePrompt): Promise<ReferenceChoice>;
   referenceIssue?(
     issue: ProjectReferenceIssue,
   ): Promise<'cancel' | 'choose' | 'reload' | 'skip'>;
-  createProject(prompt: CreateProjectPrompt): Promise<boolean>;
+  createProject(prompt: CreateProjectPrompt): Promise<CreateChoice>;
   saveFailed(failure: ProjectSaveFailure): Promise<ProjectExitChoice>;
   notify(message: string): void;
 }
@@ -156,7 +163,7 @@ export class ProjectWorkflow {
         if (markers?.dirty) discard = { session, revision: markers.revision };
       },
       markers?.dirty,
-      !saveProjectToReplace,
+      saveProjectToReplace ? 'replace' : 'media',
     );
     return proceed ? { discard } : false;
   }
@@ -520,6 +527,50 @@ export class ProjectWorkflow {
     if (!this.path) return this.createAt(operation);
     return this.saveAt(operation, as, true);
   }
+  // The standalone choice belongs to the open file in this window. A new
+  // generation (including reopening the same path) gets its own choice.
+  private standalone = $state.raw<{ generation: number; path: string } | null>(
+    null,
+  );
+  private needsProject(markers = this.workspace.markersDirty?.()) {
+    const doc = this.document.snapshot;
+    return !!(
+      markers ||
+      doc.projectRulesDirty ||
+      doc.translation?.dirty ||
+      doc.review?.dirty
+    );
+  }
+  get standaloneSave() {
+    const doc = this.document.snapshot;
+    return (
+      !this.path &&
+      this.standalone?.generation === doc.generation &&
+      this.standalone.path === doc.path &&
+      !doc.requiresSaveAs &&
+      !this.needsProject()
+    );
+  }
+  async saveSubtitles(as: boolean) {
+    if (!(await this.document.save(as))) return false;
+    const { generation, path } = this.document.snapshot;
+    if (!this.path && path) this.standalone = { generation, path };
+    this.workspace.notify('Subtitles saved');
+    return true;
+  }
+  saveWorkspace() {
+    return this.saveWorkspaceAt(++this.operation, this.needsProject());
+  }
+  private async saveWorkspaceAt(
+    operation: number,
+    needsProject: boolean,
+    quit?: () => void,
+  ) {
+    if (this.path)
+      return this.saveAt(operation, false, true, quit ? 'quit' : 'save', quit);
+    if (!needsProject && this.standaloneSave) return this.saveSubtitles(false);
+    return this.createAt(operation, !needsProject);
+  }
   private workspaceInput(session: number) {
     const current = this.workspace.read();
     return {
@@ -530,17 +581,26 @@ export class ProjectWorkflow {
       options: current.options,
     };
   }
-  private async createAt(operation: number) {
+  private async createAt(operation: number, allowStandalone = false) {
     if (this.document.committing) await this.waitForCueCommit();
     this.check(operation);
     const opening = this.document.snapshot;
     let expected = opening;
     const session = this.media.status.session;
     if (!this.media.status.loaded && !opening.loaded) return false;
+    const defaults = projectDefaults(opening, this.workspace.read().mediaPath);
+    if (!defaults.folder) {
+      defaults.folder = await defaultProjectFolder();
+      this.check(operation, session);
+      if (opening !== this.document.snapshot)
+        throw new Error('The workspace changed. Try Save again.');
+    }
     let partial: { path: string; revision: number } | null = null;
     let omitted = false;
-    const created = await this.workspace.createProject({
-      ...projectDefaults(opening, this.workspace.read().mediaPath),
+    const choice = await this.workspace.createProject({
+      allowStandalone:
+        allowStandalone && opening.loaded && !this.needsProject(),
+      ...defaults,
       writesSubtitles: opening.dirty || this.document.dirty,
       submit: async (names, omitMarkersFor) => {
         this.check(operation, session);
@@ -578,6 +638,7 @@ export class ProjectWorkflow {
         if (outcome.kind !== 'nothingWritten') {
           if (outcome.kind === 'created') {
             this.attachment = outcome.attachment;
+            this.standalone = null;
           } else
             partial = {
               path: outcome.subtitlePath,
@@ -611,7 +672,19 @@ export class ProjectWorkflow {
         return outcome;
       },
     });
-    return created && !omitted;
+    this.check(operation, session);
+    if (choice === 'standalone') {
+      if (
+        !allowStandalone ||
+        partial ||
+        this.attachment ||
+        this.needsProject() ||
+        expected !== this.document.snapshot
+      )
+        throw new Error('The workspace changed. Try Save again.');
+      return this.saveSubtitles(!expected.path);
+    }
+    return choice === 'created' && !omitted;
   }
   private async saveAt(
     operation: number,
@@ -669,11 +742,7 @@ export class ProjectWorkflow {
     const updateSubtitleReference = !!reference?.changed;
     const confirm =
       (copy && subtitle) ||
-      (plan &&
-        (updateSubtitleReference ||
-          doc.requiresSaveAs ||
-          purpose === 'quit' ||
-          !this.path));
+      (plan && (updateSubtitleReference || doc.requiresSaveAs || !this.path));
     if (confirm) {
       const answer = await this.workspace.confirmReference({
         project: path,
@@ -799,28 +868,34 @@ export class ProjectWorkflow {
     if (this.document.committing) await this.waitForCueCommit();
     this.check(operation);
     const markers = await this.workspace.refreshMarkers?.();
-    const contextWasDirty =
-      markers?.dirty ||
-      this.document.snapshot.projectRulesDirty ||
-      this.document.snapshot.translation?.dirty === true ||
-      this.document.snapshot.review?.dirty === true;
+    const contextWasDirty = this.needsProject(markers?.dirty);
+    let saved = false;
     const promptedDocument = this.document.snapshot;
     let discardVersion: DocumentSnapshot | null = null;
     const confirmDiscard = () => {
       discardVersion = this.document.snapshot;
     };
     const proceed = await this.workspace.protect(
-      () => this.saveAt(operation, false, true, 'quit', confirmDiscard),
+      async () => {
+        saved = await this.saveWorkspaceAt(
+          operation,
+          contextWasDirty,
+          confirmDiscard,
+        );
+        return saved;
+      },
       () => {
         discardVersion = promptedDocument;
       },
       markers?.dirty,
+      'quit',
     );
     this.check(operation);
     if (!proceed) return;
     // Context Save already wrote the project; Discard must leave its previous
     // reference relationship intact rather than autosaving the discarded choice.
     if (
+      !saved &&
       !contextWasDirty &&
       this.token !== this.unconfirmedSaveToken &&
       this.path &&

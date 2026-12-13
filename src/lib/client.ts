@@ -1,3 +1,4 @@
+import { documentDir } from '@tauri-apps/api/path';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { shortcutPreset } from './workspace/shortcut-settings';
 import { defaultLayout } from './layout/layout-presets';
@@ -467,6 +468,9 @@ export async function workspaceActions(
   if (!isTauri()) return () => {};
   return events.workspaceAction.listen((event) => callback(event.payload));
 }
+// Some Linux desktops have no configured Documents directory. The folder
+// field and picker stay available if a system default cannot be resolved.
+export const defaultProjectFolder = () => documentDir().catch(() => '');
 export function chooseFile(
   kind: FileChoice,
   current: string | null = null,

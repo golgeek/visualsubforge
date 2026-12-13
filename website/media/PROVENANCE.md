@@ -52,7 +52,11 @@ download size and SHA-256.
 
 ## Development previews
 
-The `ui-*.webp` close-ups show the VisualSubForge frontend at revision
+The `ui-save-menu-*` and `ui-project-*` close-ups show the Save controls
+from the 0.2.2 development build. Their source components are
+`WorkspaceToolbar.svelte` (Git blob `12cd24081e37c8d8e81aaf84c059f79b8c4288ae`)
+and `CreateProjectDialog.svelte` (Git blob `a3b609206d4fa0b869612756b49772cb0ee21f81`).
+The other `ui-*.webp` close-ups show the VisualSubForge frontend at revision
 `63a10129f48583f0b7bb4fd49df6b74be4d5817d`. Playwright captured both app
 themes in Chromium 156.0.8078.79 on Linux using the repository's frontend
 test pages. These render the actual editor with modeled desktop responses,

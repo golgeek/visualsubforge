@@ -175,8 +175,9 @@ Project references validate before the save/discard decision. Starting replaceme
 clears the frontend attachment; only a complete media/subtitle/scene/seek restore
 adopts the new token. Later failures leave a usable, unattached workspace instead
 of making quit overwrite the previous project. Ordinary media open/close detaches
-the project explicitly. Project save failures during quit retain the separate
-subtitle decision and offer retry, Save As, cancellation, or explicit exit.
+the project explicitly. Quit delegates Save to ProjectWorkflow. A failed
+project write after saving subtitles offers project-only retry and keeps the
+workspace open on cancellation. See [save ownership](../../ARCHITECTURE.md#persistence-and-recovery).
 
 The four workspace decisions share `WorkspaceDecision`: it hides native
 video before presenting content, removes content before restoring diagnostics
