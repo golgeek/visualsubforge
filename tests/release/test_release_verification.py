@@ -87,6 +87,18 @@ class PublicDownloads(unittest.TestCase):
                 self.sums += f"{digest}  {name}\n".encode()
         self.html += f'<pre data-copy-text="{self.sums.decode().strip()}"></pre>'
 
+    def test_deployment_can_outlast_the_old_poll_window_but_must_converge(self):
+        main = site["main"]
+        with (patch("subprocess.check_output", return_value=json.dumps(self.data)),
+              patch("time.sleep"), patch("time.monotonic", side_effect=[0, 540, 0, 901]),
+              patch("builtins.print"),
+              patch.dict(main.__globals__, fetch=lambda url: self.sums if url.endswith("SHA256SUMS")
+                         else next(pages))):
+            pages = iter([b"old version", self.html.encode(), b"old version"])
+            main("v1.2.3")
+            with self.assertRaises(ValueError):
+                main("v1.2.3")
+
     def test_site_matches_release(self):
         verify = site["verify"]
         verify("v1.2.3", self.data, self.sums, self.html)
