@@ -590,7 +590,15 @@ export const commands = {
     session: number,
     mode: visualsubforge_scenes_Mode,
     detail: 'standard' | 'reduced' | null,
-  ) => __TAURI_INVOKE<number>('scenes_start', { path, session, mode, detail }),
+    automatic: boolean | null,
+  ) =>
+    __TAURI_INVOKE<number>('scenes_start', {
+      path,
+      session,
+      mode,
+      detail,
+      automatic,
+    }),
   scenesView: (
     generation: number,
     start: number,

@@ -12,6 +12,7 @@ use std::{
     time::Duration,
 };
 use tauri::Manager;
+mod cache;
 mod context;
 pub(crate) mod markers;
 #[cfg(test)]
@@ -293,6 +294,12 @@ pub struct Saved {
     cuts: Vec<f64>,
     pub identity: crate::project::MediaIdentity,
 }
+const MAX_CUTS: usize = 100_000;
+fn valid_cuts(cuts: &[f64]) -> bool {
+    cuts.len() <= MAX_CUTS
+        && cuts.iter().all(|t| (0.0..=14_400.0).contains(t))
+        && cuts.windows(2).all(|p| p[0] < p[1])
+}
 impl Saved {
     fn matches_video(
         &mut self,
@@ -310,13 +317,7 @@ impl Saved {
         if Detail::from_analysis_version(self.version).is_none() {
             return Err("Unsupported scene analysis version; rescan media".into());
         }
-        if self.cuts.len() > 100_000
-            || self
-                .cuts
-                .iter()
-                .any(|t| !t.is_finite() || *t < 0. || *t > 14_400.)
-            || self.cuts.windows(2).any(|p| p[0] >= p[1])
-        {
+        if !valid_cuts(&self.cuts) {
             return Err("Invalid project scene timestamps".into());
         }
         Ok(())
@@ -520,6 +521,7 @@ impl Scenes {
         session: u64,
         mode: Mode,
         detail: Detail,
+        automatic: bool,
     ) -> Result<u64> {
         let SceneSource {
             path,
@@ -553,7 +555,15 @@ impl Scenes {
         let state = self.clone();
         worker
             .replace(cancellation.clone(), move || {
+                let mut cache = cache::root(&app).and_then(|root| {
+                    cache::Entry::new(&root, &path, &opened_identity, video_stream, detail)
+                });
                 let result = verify_source(&path, &opened_identity).and_then(|()| {
+                    if let Some(cuts) = cache.as_ref().and_then(|entry| entry.load(automatic)) {
+                        verify_source(&path, &opened_identity)?;
+                        cache = None; // A hit never needs to rewrite the cache.
+                        return Ok(cuts);
+                    }
                     let detection = Tools::discover()
                         .and_then(|tools| {
                             media_analysis::scenes::scan_video(
@@ -600,14 +610,13 @@ impl Scenes {
                     verify_source(&path, &opened_identity)?;
                     detection.map_err(ScanFailure::Analysis)
                 });
-                if let Ok(mut job) = state.job.lock() {
-                    job.finish(
-                        generation,
-                        session,
-                        app.state::<crate::media::Media>().current_session(),
-                        result,
-                    );
-                }
+                state.finish_scan(
+                    &app.state::<crate::media::Media>(),
+                    generation,
+                    session,
+                    result,
+                    cache.as_ref(),
+                );
             })
             .inspect_err(|e| {
                 if let Ok(mut job) = self.job.lock() {
@@ -620,6 +629,27 @@ impl Scenes {
                 }
             })?;
         Ok(generation)
+    }
+    fn finish_scan(
+        &self,
+        media: &crate::media::Media,
+        generation: u64,
+        session: u64,
+        result: std::result::Result<Vec<f64>, ScanFailure>,
+        cache: Option<&cache::Entry>,
+    ) {
+        let Ok(mut job) = self.job.lock() else { return };
+        let success = result.is_ok();
+        if job.finish(generation, session, media.current_session(), result)
+            && success
+            && let Some(cache) = cache
+        {
+            // Capture only the accepted detector result. The effective
+            // timeline may also include private, unsaved corrections.
+            let cuts = job.cuts.clone();
+            drop(job);
+            cache.store(&cuts);
+        }
     }
     fn view(&self, generation: u64, start: f64, end: f64, position: f64) -> Result<SceneView> {
         if ![start, end, position].iter().all(|n| n.is_finite()) || start < 0.0 || end <= start {
@@ -670,6 +700,7 @@ pub async fn scenes_start(
     session: crate::ipc_number::SafeU64,
     mode: Mode,
     detail: Option<Detail>,
+    automatic: Option<bool>,
 ) -> Result<crate::ipc_number::SafeU64> {
     tauri::async_runtime::spawn_blocking(move || {
         let media = app.state::<crate::media::Media>();
@@ -694,6 +725,7 @@ pub async fn scenes_start(
                     session.get(),
                     mode,
                     detail.unwrap_or_default(),
+                    automatic.unwrap_or(false),
                 )
             })?;
             Ok(crate::ipc_number::SafeU64::try_from(generation)?)
