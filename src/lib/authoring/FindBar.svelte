@@ -67,10 +67,11 @@
     field.select();
   });
 
-  // Inputs reset the cursor. An accepted edit keeps the cue as a landmark
+  // Inputs reset the cursor and count. An accepted edit keeps the cue as a landmark
   // until the next step can resolve the new caret against fresh matches.
   $effect(() => {
     void queryKey;
+    total = null;
     moving = null;
     anchor = null;
   });

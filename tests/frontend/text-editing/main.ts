@@ -419,6 +419,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               cues: [{ ...original.cues[0]!, text: 'Other file' }],
             };
           } else if (a.kind === 'edit') {
+            if (find === 'pending') {
+              host.setAttribute('data-edit-pending', 'true');
+              await new Promise((resolve) =>
+                host.addEventListener('release-edit', resolve, { once: true }),
+              );
+            }
             if (failApply || a.text === 'Reject this draft')
               throw { kind: 'rejected', message: 'Injected draft failure' };
             edits++;

@@ -132,6 +132,30 @@ test('Find wraps and pages both cues and matches inside one cue', async ({
   await expect(page.locator('[data-cue-id="2"] mark')).toHaveText('été');
 });
 
+for (const change of ['query', 'case']) {
+  test(`Find clears the count only when the ${change} changes during a pending edit`, async ({
+    page,
+  }) => {
+    const { field, editor, bar, status, next } = await open(page, 'pending');
+    const host = page.locator('#test');
+    await expect(status).toHaveText('3 matches');
+    const bounds = await next.boundingBox();
+    await editor.fill((await editor.inputValue()) + '!');
+    await field.focus();
+    await expect(host).toHaveAttribute('data-edit-pending', 'true');
+    await expect(status).toHaveText('3 matches');
+    if (change === 'query') await field.fill('absent');
+    else await bar.getByLabel('Match case').check();
+    await expect(status).toBeEmpty();
+    expect(await next.boundingBox()).toEqual(bounds);
+    await host.dispatchEvent('release-edit');
+    await expect(status).toHaveText(
+      change === 'query' ? 'No matches' : '2 matches',
+    );
+    expect(await next.boundingBox()).toEqual(bounds);
+  });
+}
+
 test('Find retires late reads, keeps controls still and closes on document replacement', async ({
   page,
 }) => {
