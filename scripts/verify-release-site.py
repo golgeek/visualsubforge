@@ -103,7 +103,9 @@ def fetch(url):
 def main(tag):
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
         raise ValueError("Expected a stable version tag")
-    for attempt in range(20):
+    # The website build and Pages deployment can themselves take 9+ minutes.
+    deadline = time.monotonic() + 15 * 60
+    while True:
         try:
             release = json.loads(subprocess.check_output(
                 ["gh", "api", f"repos/{REPO}/releases/latest"], timeout=45))
@@ -112,7 +114,7 @@ def main(tag):
             print(f"Verified the published {tag} downloads, sizes and checksums")
             return
         except (ValueError, OSError, subprocess.SubprocessError) as error:
-            if attempt == 19:
+            if time.monotonic() >= deadline:
                 raise
             print(f"Waiting for {tag} deployment: {error}", flush=True)
             time.sleep(20)
