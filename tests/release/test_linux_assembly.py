@@ -103,6 +103,26 @@ class LinuxAssembly(unittest.TestCase):
             f"{PACKAGER.digest(p)}  {p.relative_to(distribution)}\n" for p in members))
         return home, distribution
 
+    def test_matrix_checks_a_fresh_home_after_portable_removal(self):
+        check = ROOT / "tests/release/linux-matrix-install.sh"
+        with tempfile.TemporaryDirectory() as directory:
+            home, package = self.portable_fixture(Path(directory))
+            command = ["bash", check, "check-removal", home]
+            for script in ("install.sh", "install.sh", "uninstall.sh"):
+                subprocess.run([package / script], env={**os.environ, "HOME": str(home)}, check=True)
+            subprocess.run(command, check=True)
+            mime = home / ".local/share/mime"
+            mime.mkdir(parents=True, exist_ok=True)
+            (mime / "mime.cache").write_bytes(b"shared database")
+            subprocess.run(command, check=True)
+            for entry in (home / "unexpected", mime / "types", mime / "dangling"):
+                if entry.name == "dangling":
+                    entry.symlink_to(home / "missing")
+                else:
+                    entry.write_text("application/x-visualsubforge-project" if entry.name == "types" else "data")
+                self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+                entry.unlink()
+
     def test_user_launcher_uses_installed_executable_and_checks_ownership(self):
         with tempfile.TemporaryDirectory() as directory:
             home, package = self.portable_fixture(Path(directory))
