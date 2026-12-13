@@ -147,6 +147,18 @@ export class WorkspaceDialogsState {
     this.workspace.error = '';
     await this.modal.open(kind);
   }
+  async openPluginCue(id: number) {
+    if (
+      !this.alive ||
+      this.modal.identity !== 'plugins' ||
+      this.subtitles.dirty
+    )
+      return;
+    const snapshot = this.subtitles.snapshot;
+    await this.closeAuthoring();
+    if (this.alive && !this.subtitles.dirty)
+      await this.effects.selectCue(id, 'focus', snapshot);
+  }
   async closeAuthoring(accepted = false, outputPath?: string) {
     if (!this.alive) return;
     const kind =

@@ -29,6 +29,8 @@ pub(crate) enum Mode {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Input {
     pub mode: Mode,
+    /// Continue a read-only series only on the exact same captured context.
+    pub previous_check: Option<SafeU64>,
     /// Empty scope means the whole accepted document. These are stable cue IDs.
     pub scope: Vec<String>,
     pub selection: Vec<String>,

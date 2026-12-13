@@ -1,6 +1,7 @@
 <script lang="ts">
   import ResyncDialog from '../timing/ResyncDialog.svelte';
   import FontDialog from '../authoring/FontDialog.svelte';
+  import { PluginList } from '../authoring/plugin-batch.svelte';
   import PluginDialog from '../authoring/PluginDialog.svelte';
   import ConversionDialog from '../authoring/ConversionDialog.svelte';
   import StyleInspector from '../authoring/StyleInspector.svelte';
@@ -33,6 +34,7 @@
     preferences: Preferences;
     updates: UpdateSession;
   } = $props();
+  const plugins = new PluginList();
   const workspaceModal = $derived(dialogs.modal);
   const doc = $derived(subtitles.snapshot);
   const status = $derived(media.status);
@@ -57,6 +59,8 @@
 {/if}
 {#if workspaceModal.identity === 'plugins'}
   <PluginDialog
+    list={plugins}
+    oncue={(id) => void dialogs.openPluginCue(id)}
     {subtitles}
     {media}
     context={() => `${qualityContext}/${sceneState.qualityKey}`}

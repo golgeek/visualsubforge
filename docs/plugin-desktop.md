@@ -21,6 +21,31 @@ Choose all cues or the current multi-cue selection. **Run checker** is read-only
 The dialog shows the plugin's name, effective preferences/settings, scene coverage,
 findings and logs. All script text is rendered literally, never as HTML.
 
+### Run several checkers
+
+Choose **Add checker…** to add another trusted VSF or supported `vss-1` package.
+The list holds up to 16 packages in this window. Reopening the dialog retains
+their order, checkboxes and individual preferences and settings. Opening a
+project never adds a package or runs a script. Closing the window clears the list.
+
+Tick the checkers to include and use **Move up** to set their order. Choose
+**Run enabled** to check the same cues in sequence. **Cancel checks** stops
+the current job and skips the rest. Filter the combined findings by checker or
+selected cues. Choose a cue number to return to the editor at that cue.
+After an edit or a change to the selection, settings, profile or scene evidence,
+run the checks again.
+
+**Incomplete results** identifies failed packages. Other checkers can still
+report findings. To bound memory, the list keeps at most 50,000 findings and
+4,194,304 UTF-16 code units of message text. If it reaches either limit, the
+dialog warns you. Choose fewer checkers or a smaller selection to see more detail.
+
+### Review a single plugin
+
+Select the package name in the list to adjust its settings, **Run checker** or
+**Preview plugin fixes** for that package alone. A combined check never proposes
+or accepts changes.
+
 Review raw before/after text and timing. Findings and changes have independent
 50-row pages. Long text has a visibly truncated preview and a full-text reader
 with bounded UTF-8 chunks. Changes outside the requested scope are labeled:
@@ -55,7 +80,11 @@ resubmits the fix. Confirm actual accepted text/history after a lost reply.
 
 ## Ownership and validation
 
-`PluginSession` owns form drafts, the job ID and bounded report projections.
+`PluginList` keeps the window's explicit package choices. `PluginSession` owns
+the active review. `PluginBatch` reads up to 200 findings per request and
+renders 50 at a time. It passes the preceding job ID to Rust so a changed
+document, profile, scene key, scope, selection or cursor cannot bridge jobs.
+A failed check can serve as the predecessor. Cancelled or stale jobs cannot.
 Request epochs reject late poll/page/text replies and cancel late starts. It
 compares the captured accepted snapshot and explicit invocation context before
 adopting results or accepting. `DocumentSession.acceptPlugin` is the sole frontend

@@ -38,6 +38,9 @@ async function until(check: () => boolean) {
   await tick();
   await visualCheckpoint();
 }
+let pickerPath = '/fixtures/plugin/manifest.json';
+let batchMode = false;
+const requests: { id: number; input: PluginInput; path: string }[] = [];
 let doc: DocumentSnapshot = structuredClone(styledDocument);
 let input: PluginInput | null = null;
 let view: PluginReview = structuredClone(pluginReview);
@@ -54,6 +57,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       command: string,
       args: {
         kind?: string;
+        path?: string;
+        limit?: number;
         input?: PluginInput;
         findingsOffset?: number;
         changesOffset?: number;
@@ -62,12 +67,31 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     ) => {
       if (command === 'choose_file') {
         assert(args.kind === 'plugin', 'Wrong chooser');
-        return pickerCancel ? null : '/fixtures/plugin/manifest.json';
+        return pickerCancel ? null : pickerPath;
       }
       if (command === 'plugin_start') {
         starts++;
         input = structuredClone(args.input!);
         cancelled = false;
+        if (batchMode) {
+          const path = args.path!;
+          requests.push({ id: starts, input, path });
+          const failed = path.includes('broken');
+          view = {
+            ...pluginReview,
+            id: starts,
+            path,
+            mode: input.mode,
+            phase: failed ? 'failed' : 'reviewing',
+            name: path.split('/')[2]!,
+            error: failed ? 'Missing script' : null,
+            findingsTotal: failed ? 0 : 10000,
+            findings: [],
+            changesTotal: 0,
+            rows: [],
+          };
+          return starts;
+        }
         view = {
           ...structuredClone(pluginReview),
           id: starts,
@@ -93,6 +117,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           view.rows[1]!.warning = 'Markup is preserved in the raw text.';
         }
         return starts;
+      }
+      if (command === 'plugin_view' && batchMode) {
+        const offset = args.findingsOffset!;
+        assert(
+          args.limit === 200 && offset % 200 === 0,
+          'Unbounded or out-of-order page',
+        );
+        return {
+          ...view,
+          findingsOffset: offset,
+          findings: view.error
+            ? []
+            : Array.from({ length: 200 }, (_, i) => ({
+                cueId: String(offset + i + 1),
+                message: '<b>literal</b> ' + (offset + i + 1),
+              })),
+        };
       }
       if (command === 'plugin_view')
         return {
@@ -148,6 +189,7 @@ async function run() {
         media: { status: emptyStatus, pausedCursorMs: null },
         context: () => 'profile/scene',
         onclose: () => {},
+        oncue: (id) => subtitles.inspectCue(id),
         onaccepted: () => {
           accepted++;
         },
@@ -239,6 +281,105 @@ async function run() {
       'Accepted snapshot or review retirement missing',
     );
     passed('Accepted fixes flow through DocumentSession and retire the review');
+    details.open = false;
+    batchMode = true;
+    doc = {
+      ...doc,
+      cues: Array.from({ length: 10000 }, (_, i) => ({
+        ...doc.cues[0]!,
+        id: i + 1,
+      })),
+    };
+    await subtitles.command({ kind: 'status' });
+    for (const name of [
+      'broken',
+      'vss-one',
+      'disabled',
+      'vss-two',
+      'vss-two',
+    ]) {
+      pickerPath = '/fixtures/' + name + '/manifest.json';
+      button('Add checker…').click();
+      await until(() => !button('Add checker…').disabled);
+    }
+    function click(label: string) {
+      host
+        .querySelector<HTMLButtonElement>('[aria-label="' + label + '"]')!
+        .click();
+    }
+    click('Enable /fixtures/disabled/manifest.json');
+    click('Move /fixtures/vss-one/manifest.json up');
+    await tick();
+    assert(
+      requests.length === 0 && host.querySelectorAll('.checker').length === 5,
+      'Choosing packages executed scripts or added duplicates',
+    );
+    const runEnabled = button('Run enabled (4)');
+    const top = runEnabled.getBoundingClientRect().top;
+    runEnabled.click();
+    await until(() => requests.length > 0);
+    assert(
+      runEnabled.disabled && !button('Cancel checks').disabled,
+      'Batch did not reserve controls',
+    );
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    assert(
+      runEnabled.disabled && runEnabled.getBoundingClientRect().top === top,
+      'Worker pages blocked rendering or moved actions',
+    );
+    await until(() => host.textContent!.includes('Findings (30000)'));
+    assert(
+      runEnabled.getBoundingClientRect().top === top,
+      'Completion moved actions',
+    );
+    assert(
+      requests.map((r) => r.path.split('/')[2]).join(',') ===
+        'plugin,vss-one,broken,vss-two',
+      'Order, disabled package or failure handling',
+    );
+    assert(
+      requests.every(
+        ({ input }, index) =>
+          input.mode === 'check' &&
+          input.previousCheck === (requests[index - 1]?.id ?? null),
+      ),
+      'Non-checking run or broken worker chain',
+    );
+    assert(
+      requests[0]!.input.settings.name === 'Été' &&
+        !Object.keys(requests[1]!.input.settings).length,
+      'Settings leaked between plugins',
+    );
+    const results = host.querySelector('[aria-label="Combined findings"]')!;
+    assert(
+      results.querySelectorAll('li').length === 50 &&
+        !results.querySelector('b') &&
+        results.textContent?.includes('Incomplete results') &&
+        results.textContent.includes('broken/manifest.json') &&
+        results.textContent.includes('Missing script'),
+      'Failed package missing or list unbounded',
+    );
+    const filter = results.querySelector('select')!;
+    filter.selectedIndex = 4;
+    filter.dispatchEvent(new Event('change'));
+    await tick();
+    assert(
+      results.querySelector('li')!.textContent!.includes('vss-two') &&
+        results.textContent!.includes('1–50 of 10000'),
+      'Checker filter or attribution missing',
+    );
+    button('Next findings').click();
+    await tick();
+    button('Cue 51').click();
+    await tick();
+    assert(
+      subtitles.selected === 51 &&
+        !host.querySelector('[aria-label="Combined findings"]'),
+      'Selecting a result did not navigate or retire stale evidence',
+    );
+    passed(
+      '10,000 cues, 3 checks, disabled and failed packages, per-plugin overrides, bounded rendering, filtering and cue navigation',
+    );
     await unmount(app);
     app = null;
     await lifecycle(passed);

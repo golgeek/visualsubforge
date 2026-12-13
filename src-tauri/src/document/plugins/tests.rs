@@ -114,6 +114,7 @@ impl Fixture {
 fn input() -> Input {
     Input {
         mode: Mode::Fix,
+        previous_check: None,
         scope: vec![],
         selection: vec![],
         cursor_ms: Some(1234.try_into().unwrap()),
@@ -392,6 +393,65 @@ fn long_unicode_changes_are_paged_with_exact_full_text_chunks() {
     assert!(f.docs.plugin_text(id, 0, true, 0, 65537).is_err());
     f.docs.plugin_cancel(id).unwrap();
     assert!(f.docs.plugin_text(id, 0, true, 0, 4096).is_err());
+}
+
+#[test]
+fn consecutive_checks_require_one_unchanged_context_even_after_a_failed_checker() {
+    let a = Fixture::new("srt", true);
+    let b = Fixture::new("srt", true);
+    let c = Fixture::new("srt", false);
+    let broken = Fixture::new("srt", false);
+    broken.script("throw new Error('test failure')");
+    let before = value(&a.docs);
+    let mut check = Input {
+        mode: Mode::Check,
+        ..input()
+    };
+    let run = |package: &Fixture, check: Input| {
+        a.docs.plugin_start_with(
+            1,
+            0,
+            a.scenes.capture_quality(7, true).unwrap(),
+            package.path.clone(),
+            check,
+            local_engine,
+        )
+    };
+    for package in [&a, &broken, &b, &c] {
+        let id = run(package, check.clone()).unwrap();
+        let result = finished(&a.docs, id);
+        if package.path == broken.path {
+            assert_eq!(result.phase, Phase::Failed);
+        } else {
+            assert_eq!(result.phase, Phase::Reviewing);
+            assert_eq!(result.findings_total, 2);
+            assert_eq!(result.changes_total, 0);
+        }
+        check.previous_check = Some(id.try_into().unwrap());
+    }
+    assert_eq!(before, value(&a.docs));
+    for changed in [
+        Input {
+            mode: Mode::Fix,
+            ..check.clone()
+        },
+        Input {
+            scope: vec!["1".into()],
+            ..check.clone()
+        },
+        Input {
+            cursor_ms: None,
+            ..check.clone()
+        },
+        Input {
+            previous_check: Some(1.try_into().unwrap()),
+            ..check.clone()
+        },
+    ] {
+        assert!(run(&a, changed).is_err());
+    }
+    a.scenes.test_completed(7, vec![2.0], false);
+    assert!(run(&a, check).is_err());
 }
 
 #[test]
@@ -741,6 +801,62 @@ fn failed_engine_invalid_proposal_or_worker_panic_preserves_redo_and_all_state()
         assert!(f.docs.plugin_begin_accept(id, &input()).is_err());
         assert_eq!(value(&f.docs), before);
     }
+}
+
+#[test]
+#[ignore = "Requires a freshly built desktop/CLI pair in VSF_PLUGIN_DESKTOP_EXECUTABLE"]
+fn installed_cli_helper_checks_ten_thousand_cues_in_sequence() {
+    let executable = std::env::var_os("VSF_PLUGIN_DESKTOP_EXECUTABLE").unwrap();
+    let a = Fixture::new("srt", true);
+    let b = Fixture::new("srt", true);
+    let c = Fixture::new("srt", false);
+    let path = a.root.path().join("large.srt");
+    let source = (1..=10_000)
+        .map(|id| format!("{id}\n00:00:01,000 --> 00:00:02,000\nLine {id}\n\n"))
+        .collect::<String>();
+    fs::write(&path, source).unwrap();
+    let doc = a
+        .docs
+        .apply(
+            Action::Open {
+                path: path.to_string_lossy().into(),
+                discard: false,
+            },
+            1,
+            0,
+        )
+        .unwrap();
+    let mut check = Input {
+        mode: Mode::Check,
+        ..input()
+    };
+    for package in [&a, &b, &c] {
+        let desktop = PathBuf::from(&executable);
+        let id = a
+            .docs
+            .plugin_start_with(
+                doc.generation,
+                doc.revision,
+                a.scenes.capture_quality(7, true).unwrap(),
+                package.path.clone(),
+                check.clone(),
+                move |e, c, t| execute_from(&desktop, e, c, t),
+            )
+            .unwrap();
+        let view = ready(&a.docs, id);
+        assert_eq!(view.findings_total, 10_000);
+        assert_eq!(view.changes_total, 0);
+        for offset in (0..10_000).step_by(200) {
+            let page = a.docs.plugin_view(id, offset, 0, 200).unwrap();
+            assert_eq!(page.findings.len(), 200);
+            assert_eq!(
+                page.findings[0].cue_id,
+                doc.cues[offset as usize].id.to_string()
+            );
+        }
+        check.previous_check = Some(id.try_into().unwrap());
+    }
+    assert_eq!(value(&a.docs), serde_json::to_value(doc).unwrap());
 }
 
 #[test]

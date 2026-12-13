@@ -1,0 +1,187 @@
+import type {
+  DocumentSnapshot,
+  PluginInput,
+  PluginReview,
+  pluginCancel,
+  pluginStart,
+  pluginView,
+} from '../client';
+
+type Setting = {
+  key: string;
+  type: 'text' | 'number' | 'boolean';
+  value: string;
+};
+
+function checker(path: string) {
+  return {
+    path,
+    enabled: true,
+    settings: [] as Setting[],
+    cps: '',
+    rs: '',
+    filter: '0',
+  };
+}
+export type Checker = ReturnType<typeof checker>;
+export function checkerLabel(path: string) {
+  return path.split(/[\\/]/).slice(-2).join('/');
+}
+
+// The window owns these choices. Neither a project nor a plugin can add paths.
+export class PluginList {
+  items = $state([checker('')]);
+  signature = $derived(JSON.stringify(this.items));
+  active = $state(0);
+  get current() {
+    return this.items[this.active]!;
+  }
+  get full() {
+    return this.items.length >= 16;
+  }
+
+  choose(path: string, append: boolean) {
+    const existing = this.items.findIndex((item) => item.path === path);
+    if (existing >= 0) this.active = existing;
+    else if (!append || !this.current.path)
+      this.items[this.active] = checker(path);
+    else if (!this.full) this.active = this.items.push(checker(path)) - 1;
+  }
+  earlier(index: number) {
+    if (index <= 0) return;
+    const active = this.current;
+    const [item] = this.items.splice(index, 1);
+    this.items.splice(index - 1, 0, item!);
+    this.active = this.items.indexOf(active);
+  }
+  remove(index: number) {
+    this.items.splice(index, 1);
+    if (!this.items.length) this.items.push(checker(''));
+    if (this.active > index || this.active === this.items.length) this.active--;
+  }
+}
+
+type Api = {
+  pluginStart: typeof pluginStart;
+  pluginView: typeof pluginView;
+  pluginCancel: typeof pluginCancel;
+};
+type Request = { number: number; path: string; input: PluginInput };
+type Report = Pick<
+  PluginReview,
+  'path' | 'name' | 'error' | 'findingsTotal' | 'sceneCoverage' | 'settings'
+> & { number: number };
+type Finding = PluginReview['findings'][number] & { checker: number };
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Rust retains one proposal at a time. Drain only the findings before the
+// next admission, yielding between bounded pages even with very fast IPC.
+export class PluginBatch {
+  running = $state(false);
+  cancelled = $state(false);
+  progress = $state('');
+  reports = $state.raw<Report[]>([]);
+  findings = $state.raw<Finding[]>([]);
+  truncated = $state(false);
+  error = $state('');
+  private id: number | null = null;
+  private cancellation: Promise<void> | null = null;
+  constructor(
+    private api: Api,
+    readonly current: () => boolean,
+  ) {}
+
+  cancel() {
+    this.cancelled = true;
+    if (this.id !== null && !this.cancellation)
+      this.cancellation = this.stop(this.id).catch((e) => {
+        this.error = String(e);
+      });
+  }
+  private async stop(id: number) {
+    await this.api.pluginCancel(id);
+    // Admission stays closed while Rust is reaping the previous helper.
+    while (
+      this.running &&
+      this.current() &&
+      (await this.api.pluginView(id, 0, 0, 1)).phase === 'cancelling'
+    ) {
+      await pause(80);
+    }
+  }
+  private checking() {
+    if (!this.current()) throw new Error('Checker inputs changed. Run again.');
+    return !this.cancelled;
+  }
+  async run(session: number, document: DocumentSnapshot, requests: Request[]) {
+    this.running = true;
+    const findings: Finding[] = [];
+    let remaining = 4 * 1024 * 1024;
+    try {
+      for (const [index, { number, path, input }] of requests.entries()) {
+        this.progress = `Checking ${index + 1} of ${requests.length} · ${checkerLabel(path)}`;
+        await pause(0);
+        if (!this.checking()) return;
+        const previousCheck = this.id;
+        this.id = null;
+        this.id = await this.api.pluginStart(session, document, path, {
+          ...input,
+          previousCheck,
+        });
+        if (!this.checking()) {
+          this.cancel(); // Cancel even when the job ID arrived after dismissal.
+          return;
+        }
+        let offset = 0;
+        while (this.checking()) {
+          const view = await this.api.pluginView(this.id, offset, 0, 200);
+          if (!this.checking()) return;
+          if (view.phase === 'preparing') {
+            await pause(80);
+            continue;
+          }
+          if (view.phase !== 'reviewing' && view.phase !== 'failed')
+            throw new Error(
+              view.error || `Checker is ${view.phase}. Run again.`,
+            );
+          for (const finding of view.findings) {
+            remaining -= finding.message.length;
+            if (findings.length >= 50000 || remaining < 0) {
+              this.truncated = true;
+              break;
+            }
+            findings.push({ ...finding, checker: index });
+          }
+          offset += view.findings.length;
+          if (this.truncated || offset >= view.findingsTotal) {
+            const { name, findingsTotal, settings, sceneCoverage } = view;
+            const error =
+              view.phase === 'failed' ? view.error || 'Checker failed' : null;
+            this.reports = [
+              ...this.reports,
+              {
+                number,
+                path,
+                name,
+                findingsTotal,
+                settings,
+                sceneCoverage,
+                error,
+              },
+            ];
+            break;
+          }
+          if (!view.findings.length) throw new Error('Missing findings page.');
+          if (offset % 1000 === 0) await pause(0);
+        }
+      }
+      if (this.checking()) this.findings = findings;
+    } catch (e) {
+      this.error = `${this.progress} · ${String(e)}`;
+      this.cancel();
+    } finally {
+      if (this.cancellation) await this.cancellation;
+      this.running = false;
+    }
+  }
+}

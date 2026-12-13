@@ -254,8 +254,100 @@ export async function lifecycle(passed: (message: string) => void) {
     cancelled.includes(999) && !session.view,
     'Late start leaked after close',
   );
-  owner.dispose();
   passed(
     'Closing during delayed startup cancels its eventual job without restoring the dialog',
+  );
+  heldStart = null;
+  let entered!: () => void;
+  let started = new Promise<void>((resolve) => (entered = resolve));
+  const batch = new PluginSession(owner, () => context, {
+    ...api,
+    pluginStart: async () => {
+      if (heldStart) entered();
+      return api.pluginStart();
+    },
+    pluginView: async () => {
+      entered();
+      return api.pluginView();
+    },
+  });
+  batch.path = '/first/manifest.json';
+  batch.list.choose('/second/manifest.json', true);
+  heldView = new Promise((resolve) => (releaseView = resolve));
+  const first = batch.runEnabled();
+  await started;
+  const id = nextId;
+  batch.batch!.cancel();
+  releaseView(structuredClone(view));
+  await first;
+  assert(
+    cancelled.includes(id) &&
+      nextId === id &&
+      !batch.batch?.findings.length &&
+      batch.canStart,
+    'Cancel advanced the checker queue',
+  );
+
+  started = new Promise<void>((resolve) => (entered = resolve));
+  heldView = new Promise((resolve) => (releaseView = resolve));
+  const second = batch.runEnabled();
+  await started;
+  context = { ...context, quality: 'newer profile' };
+  releaseView(structuredClone(view));
+  await second;
+  await batch.poll();
+  assert(
+    cancelled.includes(id + 1) && nextId === id + 1 && !batch.batch,
+    'Stale checker continued or published evidence',
+  );
+  heldView = null;
+  started = new Promise<void>((resolve) => (entered = resolve));
+  heldStart = new Promise((resolve) => (releaseStart = resolve));
+  const third = batch.runEnabled();
+  await started;
+  batch.dispose();
+  releaseStart(777);
+  await third;
+  assert(
+    cancelled.includes(777) && nextId === id + 2,
+    'Dismissed checker startup leaked',
+  );
+  passed(
+    'Cancelled, stale and dismissed batches stop before the next package and cancel late starts',
+  );
+  heldStart = null;
+  let pages = 0;
+  const limited = new PluginSession(
+    owner,
+    () => context,
+    {
+      ...api,
+      pluginView: async () => {
+        pages++;
+        return {
+          ...view,
+          phase: 'reviewing',
+          findingsTotal: 10_000,
+          findings: Array.from({ length: 200 }, () => ({
+            cueId: '1',
+            message: 'a'.repeat(4096),
+          })),
+        };
+      },
+    },
+    batch.list,
+  );
+  await limited.runEnabled();
+  assert(
+    limited.batch?.truncated &&
+      limited.batch.findings.length === 1024 &&
+      pages === 7 &&
+      limited.batch.reports.length === 2,
+    'Long messages defeated the memory or page limit',
+  );
+  limited.dispose();
+  owner.dispose();
+  passed(
+    'Reopening preserves packages and a dense report stops loading messages at its memory limit',
   );
 }
