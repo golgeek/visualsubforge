@@ -84,6 +84,7 @@ The two dialogue overrides supply text through the fixture data before render.
 | find | `text-editing/?find=basic`, 840×720 | Supply “Été après été, la gare se vide.” and “L’été dernier.” as the two cue texts. Find `été` and press Enter twice. Include the search bar and both rows. |
 | fix | `cue-editor/?explanations&coupled&readDelay=0`, 800×760 | Select cue 3 (ID 35), then Too fast. Capture the issue buttons, explanation and proposed fixes. |
 | comment | `version-comparison/?draftSafety&reviewDrafts&threads`, 1440×940 | Open Changes, choose Comment on cue 2 and fill the form with Sam (QC) and “Could we keep the pause before the second line?” Capture only the unposted form. |
-| project | `start-screen/?preview&createProject=srt`, 1280×800 | New subtitles, then Create project. Capture the dialog showing Interview.fr.srt. |
+| save-menu | `start-screen/?preview&createProject=srt`, 800×800 | Choose New subtitles. Capture the toolbar from the issue count through the arrow beside Save. |
+| project | Same as save-menu | Choose Save. Capture the Create Project dialog with Interview.fr.srt and the option to save subtitles only. |
 | reference | `projects/?referenceTrial=translation`, 1280×840 | Attach Interview.en.srt at zero offset. Supply “Can you hear it?” (0.5–1.5 s) and “That’s the last train.” (1.5–2.5 s) in the modeled reference response. Capture the reference header, controls and matching lines. |
 | selection | `quality-checking/?editor=70`, 1240×722 | Select cues 2 and 3 together and filter to `#2`. Include the warning that cue 3 is hidden. |

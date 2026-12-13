@@ -35,7 +35,8 @@ export const scenes: Record<string, Scene> = {
   find: preview('find', 824, 106),
   fix: preview('fix', 768, 64),
   comment: preview('comment', 591, 128),
-  project: preview('project', 440, 292),
+  saveMenu: preview('save-menu', 377, 40),
+  project: preview('project', 496, 398),
   reference: preview('reference', 582, 167),
   selection: preview('selection', 710, 160),
   h0: {

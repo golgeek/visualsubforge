@@ -17,8 +17,10 @@ export const alt = {
   fix: 'Too fast shows 22.96 characters per second against a limit of 20. Fix 2 issues proposes reflow and a 500 ms extension.',
   comment:
     'A draft comment on cue 2 shows the name recipients will see, the message and the Discard and Post buttons.',
+  saveMenu:
+    'The toolbar shows unsaved subtitles and no project. An arrow beside Save opens more options.',
   project:
-    'Create Project shows the project name Interview, the destination folder and companion file Interview.fr.srt.',
+    'Create Project offers to save Interview.vsfproject and Interview.fr.srt together or save subtitles only.',
   reference:
     'The read-only English reference panel shows two matching cues, zero offset and an unsaved reference.',
   selection:
