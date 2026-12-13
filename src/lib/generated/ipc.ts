@@ -2297,6 +2297,13 @@ export type visualsubforge_text_review_FormattingContext = {
   styleName: string;
 };
 
+export type visualsubforge_plugin_review_General = {
+  actions: { [key in string]: string };
+  status: string;
+  columns: [string, string][];
+  cueIndex: number | null;
+};
+
 export type vsf_application_quality_timing_fix_review_Ghost = {
   cueId: string;
   before: vsf_application_quality_timing_fix_Endpoints;
@@ -4532,6 +4539,7 @@ export type vsf_application_quality_timing_fix_Unit = {
 };
 
 export type visualsubforge_plugin_review_View = {
+  general: visualsubforge_plugin_review_General | null;
   id: number;
   key: visualsubforge_quality_check_Key;
   session: number;

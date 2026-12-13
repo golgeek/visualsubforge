@@ -95,7 +95,16 @@ pub(crate) struct Preferences {
 }
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct General {
+    pub actions: BTreeMap<String, String>,
+    pub status: String,
+    pub columns: Vec<(String, String)>,
+    pub cue_index: Option<u32>,
+}
+#[derive(Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct View {
+    pub general: Option<General>,
     pub id: SafeU64,
     pub key: Key,
     pub session: SafeU64,

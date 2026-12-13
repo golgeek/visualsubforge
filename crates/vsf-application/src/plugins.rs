@@ -90,6 +90,7 @@ struct WireEdit {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Reply {
+    general: Option<General>,
     version: u32,
     key: Value,
     fingerprint: String,
@@ -99,6 +100,52 @@ struct Reply {
     findings: Vec<Finding>,
     edits: Vec<WireEdit>,
     logs: Vec<String>,
+}
+/// Bounded, plain data from a single manual VSS general invocation.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct General {
+    pub actions: BTreeMap<String, String>,
+    pub status: String,
+    pub columns: Vec<(String, String)>,
+    pub cue_index: Option<u32>,
+}
+impl General {
+    fn validate(&self, capture: &Capture) -> Result<(), String> {
+        let selected: HashSet<_> = capture.request.context.selection.iter().copied().collect();
+        let first = capture
+            .document
+            .cues()
+            .iter()
+            .position(|cue| selected.contains(&cue.id()))
+            .map(|i| i as u32 + 1);
+        if self.cue_index != first
+            || self.status.len() > 4096
+            || self.columns.len() > 32
+            || self
+                .columns
+                .iter()
+                .any(|(title, value)| title.len() > 512 || value.len() > 4096)
+            || self.actions.len() > 64
+            || self.actions.iter().any(|(id, caption)| {
+                id.is_empty()
+                    || id.len() > 128
+                    || !id
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$'))
+                    || caption.trim().is_empty()
+                    || caption.len() > 1024
+            })
+        {
+            return Err("Invalid VSS general result".into());
+        }
+        let action = capture.request.settings.get("Action");
+        match (capture.request.mode, action) {
+            (Mode::Check, None) => Ok(()),
+            (Mode::Fix, Some(Value::String(id))) if self.actions.contains_key(id) => Ok(()),
+            _ => Err("Choose a registered VSS action for preview".into()),
+        }
+    }
 }
 #[derive(Clone, Debug)]
 pub struct Row {
@@ -110,6 +157,7 @@ pub struct Row {
 }
 /// Validated review. Callers can inspect rows but cannot replace validated edits.
 pub struct Proposal {
+    general: Option<General>,
     capture: Capture,
     name: String,
     can_fix: bool,
@@ -234,7 +282,18 @@ impl Capture {
         let ctx = &self.request.context;
         let execution = Execution {
             script: format!(
-                "{}\nreturn pluginAdapter(input);",
+                "{}\n{}\nreturn pluginAdapter(input);",
+                if self
+                    .package
+                    .manifest
+                    .requires
+                    .iter()
+                    .any(|r| r == "vss-general")
+                {
+                    include_str!("plugins/general.js")
+                } else {
+                    ""
+                },
                 include_str!("plugins/adapter.js")
             ),
             input: json!({"package":self.package,"fingerprint":self.fingerprint,"key":self.request.key.wire(),"mode":self.request.mode,"format":self.source.format().extension(),"cues":cues,"scope":self.request.scope.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"settings":self.request.settings,
@@ -264,6 +323,18 @@ impl Capture {
             || reply.logs.iter().map(String::len).sum::<usize>() > 16384
         {
             return Err("Plugin result exceeds name/log limits".into());
+        }
+        let general = self
+            .package
+            .manifest
+            .requires
+            .iter()
+            .any(|r| r == "vss-general");
+        if general != reply.general.is_some() {
+            return Err("VSS general result does not match the manifest".into());
+        }
+        if let Some(summary) = &reply.general {
+            summary.validate(&self)?;
         }
         package::validate_settings(&reply.settings)?;
         let scope: HashSet<_> = self
@@ -377,6 +448,7 @@ impl Capture {
             findings: reply.findings,
             rows,
             logs: reply.logs,
+            general: reply.general,
         })
     }
 }
@@ -414,6 +486,9 @@ impl Proposal {
     }
     pub fn rows(&self) -> &[Row] {
         &self.rows
+    }
+    pub fn general(&self) -> Option<&General> {
+        self.general.as_ref()
     }
     pub fn logs(&self) -> &[String] {
         &self.logs
