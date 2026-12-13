@@ -12,7 +12,7 @@ check_portable_removal() (
             case "$entry" in
                 .local|.local/share|.local/share/applications|.local/share/mime|.local/share/mime/application)
                     if [[ -d $entry ]]; then continue; fi ;;
-                .local/share/applications/mimeinfo.cache|.local/share/mime/*)
+                .local/share/applications/*.cache|.local/share/mime/*)
                     if [[ -f $entry && $entry != *.xml && $entry != *visualsubforge* ]]; then
                         status=0
                         grep -aiq visualsubforge "$entry" || status=$?

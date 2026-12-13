@@ -114,8 +114,13 @@ class LinuxAssembly(unittest.TestCase):
             mime = home / ".local/share/mime"
             mime.mkdir(parents=True, exist_ok=True)
             (mime / "mime.cache").write_bytes(b"shared database")
+            applications = home / ".local/share/applications"
+            applications.mkdir(parents=True, exist_ok=True)
+            # Newer desktop-file-utils on Arch also writes this second index.
+            (applications / "intent.cache").write_bytes(b"shared database")
             subprocess.run(command, check=True)
-            for entry in (home / "unexpected", mime / "types", mime / "dangling"):
+            for entry in (home / "unexpected", mime / "types", mime / "dangling",
+                          applications / "visualsubforge.desktop"):
                 if entry.name == "dangling":
                     entry.symlink_to(home / "missing")
                 else:
