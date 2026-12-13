@@ -337,6 +337,26 @@ impl Documents {
             return Err("Subtitles changed before plugin capture; run again".into());
         }
         store.plugins.idle()?;
+        // Each call still owns one helper and one report. The predecessor
+        // guards the gap between the last page read and the next admission.
+        if let Some(previous) = input.previous_check
+            && !store.plugins.job.as_ref().is_some_and(|job| {
+                job.id == previous.get()
+                    && matches!(
+                        job.phase(false),
+                        view::Phase::Reviewing | view::Phase::Failed
+                    )
+                    && job.key == key
+                    && job.scenes == scenes.key
+                    && job.input.mode == view::Mode::Check
+                    && input.mode == view::Mode::Check
+                    && job.input.scope == input.scope
+                    && job.input.selection == input.selection
+                    && job.input.cursor_ms == input.cursor_ms
+            })
+        {
+            return Err("Checker context changed. Run the enabled checkers again.".into());
+        }
         let request = request(&store, key, &input, &scenes.data)?;
         let coverage = match scenes.data {
             Scenes::NoMedia => SceneCoverage::NoMedia,

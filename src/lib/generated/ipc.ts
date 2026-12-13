@@ -2322,6 +2322,8 @@ export type visualsubforge_timing_preset_Imported = {
 
 export type visualsubforge_plugin_review_Input = {
   mode: visualsubforge_plugin_review_Mode;
+  /**  Continue a read-only series only on the exact same captured context. */
+  previousCheck: number | null;
   /**  Empty scope means the whole accepted document. These are stable cue IDs. */
   scope: string[];
   selection: string[];

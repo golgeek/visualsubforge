@@ -422,8 +422,10 @@ the picker/publication, and unmount cancels an eventual late job ID. Export neve
 changes accepted state, saved identity or history. See
 [conversion](../../docs/format-conversion.md) for policies and validation scope.
 
-`PluginDialog`/`PluginSession` keeps explicit package/scope/preferences/settings
-drafts and bounded report projections. Rust's plugin owner retains the proposal.
+`WorkspaceDialogs` retains a window-local `PluginList` with package paths,
+order, enablement and individual options. `PluginSession` manages a single
+review or a sequential, read-only `PluginBatch` with bounded combined findings.
+Rust's plugin owner retains only the current proposal.
 The session serializes page/chunk reads, invalidates old epochs, cancels late starts,
 and compares the current accepted snapshot plus transient invocation context.
 `DocumentSession.acceptPlugin` shares the ordinary snapshot/history adoption path.

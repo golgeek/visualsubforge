@@ -749,6 +749,12 @@ Conversion publication also uses a weak reference: after preparing output it mus
 obtain the still-live owner and revalidate context before committing. Other workers
 own captured inputs/job state, not an independent accepted document.
 
+The desktop keeps explicit checker choices and overrides in a window-local
+`PluginList`. A user-started `PluginBatch` reads bounded pages of findings
+before starting the next checker. The Rust owner admits a continuation only
+when the previous check finished on the same document, profile, scene key,
+scope, selection and cursor. Fix previews remain separate single jobs.
+
 The plugin host creates a fresh helper process/runtime for each invocation.
 JavaScript values stay on that helper's execution thread. The adapter indexes the
 captured selection by file position once per invocation. Modern accessors copy
