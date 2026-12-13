@@ -605,7 +605,7 @@ export class ProjectWorkflow {
             this.workspace.notify(
               omitted
                 ? 'Project created without scene changes. The current scene changes remain unsaved.'
-                : 'Project created',
+                : `Project created · ${outcome.attachment.path}`,
             );
         }
         return outcome;

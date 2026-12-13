@@ -13,6 +13,7 @@ let scanning: 'keyframes' | 'visual' | null = null;
 let cuts: number[] = [];
 const starts: string[] = [];
 const details: string[] = [];
+const automatic: (boolean | undefined)[] = [];
 let phase = 'candidates';
 let progress = 0;
 let cancelled = 0;
@@ -30,6 +31,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         mode?: 'keyframes' | 'visual';
         generation?: number;
         detail?: string;
+        automatic?: boolean;
       },
     ) {
       if (command === 'scenes_start') {
@@ -41,6 +43,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         note = null;
         starts.push(args.mode!);
         details.push(args.detail!);
+        automatic.push(args.automatic);
         scanning = args.mode!;
         running = true;
         return ++generation;
@@ -116,8 +119,10 @@ async function run() {
     await new Promise((r) => setTimeout(r, 200));
     await until(() => starts.length === 1);
     assert(
-      starts[0] === 'visual' && details[0] === 'standard',
-      'Opening media starts the visual pipeline once',
+      starts[0] === 'visual' &&
+        details[0] === 'standard' &&
+        automatic[0] === true,
+      'Opening media requests reuse of a matching completed visual scan',
     );
     mode = 'visual';
     phase = 'full';
@@ -224,8 +229,9 @@ async function run() {
     button('Rescan scenes').click();
     await until(() => !!host.textContent?.includes('Full scan'));
     assert(
-      host.querySelector('#cuts')?.textContent === '[1,2]',
-      'Rescan keeps completed scene changes visible',
+      automatic.at(-1) === false &&
+        host.querySelector('#cuts')?.textContent === '[1,2]',
+      'Rescan bypasses the cache and keeps completed scene changes visible',
     );
     assert(
       host.querySelector('#quality-key')!.textContent === baseline &&
@@ -338,8 +344,8 @@ async function run() {
     button('Rescan scenes').click();
     await until(() => starts.length === beforeOpen + 1);
     assert(
-      true,
-      'Manual scan remains available with automatic scanning disabled',
+      automatic.at(-1) === false,
+      'Manual scan requests fresh detection with automatic scanning disabled',
     );
     document.querySelector('#result')!.textContent =
       `PASS: all ${document.querySelector('#checks')!.children.length} scene checks`;

@@ -515,8 +515,9 @@ export function scenesStart(
   session: number,
   mode: SceneMode,
   detail: SceneDetail = 'standard',
+  automatic = false,
 ): Promise<number> {
-  return commands.scenesStart(path, session, mode, detail);
+  return commands.scenesStart(path, session, mode, detail, automatic);
 }
 export function scenesCancel(session: number): Promise<number> {
   return commands.scenesCancel(session);

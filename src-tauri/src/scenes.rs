@@ -83,7 +83,8 @@ enum ScanFailure {
 struct SceneSource {
     path: std::path::PathBuf,
     opened_identity: crate::project::MediaIdentity,
-    verified: std::result::Result<(), ScanFailure>,
+    verified: std::result::Result<Option<Vec<f64>>, ScanFailure>,
+    cache: Option<cache::Entry>,
     video_stream: u32,
 }
 
@@ -521,12 +522,12 @@ impl Scenes {
         session: u64,
         mode: Mode,
         detail: Detail,
-        automatic: bool,
     ) -> Result<u64> {
         let SceneSource {
             path,
             opened_identity,
             verified,
+            cache,
             video_stream,
         } = source;
         if mode != Mode::Visual {
@@ -545,9 +546,11 @@ impl Scenes {
             let mut job = self.job.lock().map_err(|_| "Scene state unavailable")?;
             job.begin_scan(session, opened_identity.clone(), video_stream, detail);
             let generation = job.generation;
-            if let Err(error) = verified {
+            // Publish a cache hit before exposing the new generation. The
+            // first poll sees completed cuts without flashing scan progress.
+            if let Some(result) = verified.transpose() {
                 worker.cancel();
-                job.finish(generation, session, session, Err(error));
+                job.finish(generation, session, session, result);
                 return Ok(generation);
             }
             (generation, job.cancellation.clone())
@@ -555,15 +558,7 @@ impl Scenes {
         let state = self.clone();
         worker
             .replace(cancellation.clone(), move || {
-                let mut cache = cache::root(&app).and_then(|root| {
-                    cache::Entry::new(&root, &path, &opened_identity, video_stream, detail)
-                });
                 let result = verify_source(&path, &opened_identity).and_then(|()| {
-                    if let Some(cuts) = cache.as_ref().and_then(|entry| entry.load(automatic)) {
-                        verify_source(&path, &opened_identity)?;
-                        cache = None; // A hit never needs to rewrite the cache.
-                        return Ok(cuts);
-                    }
                     let detection = Tools::discover()
                         .and_then(|tools| {
                             media_analysis::scenes::scan_video(
@@ -708,24 +703,37 @@ pub async fn scenes_start(
         let (selected, opened_identity) = media.scene_source(session.get())?;
         // Check the selected file before admitting a rescan against its saved
         // baseline. The worker rechecks when scheduled and at both publications.
+        let detail = detail.unwrap_or_default();
         let verified = verify_source(&selected, &opened_identity);
         if verified.is_ok() {
             same_media(&selected, Path::new(&path))?;
         }
+        // Keep disk access on this blocking thread, outside media and scene locks.
+        let cache = cache::root(&app)
+            .and_then(|root| cache::Entry::new(&root, &selected, &opened_identity, stream, detail));
+        let verified = verified.and_then(|()| {
+            let cuts = cache
+                .as_ref()
+                .and_then(|entry| entry.load(automatic.unwrap_or(false)));
+            if cuts.is_some() {
+                verify_source(&selected, &opened_identity)?;
+            }
+            Ok(cuts)
+        });
         media.with_current(session.get(), |_| {
             let generation = app.state::<crate::resync::Resync>().admit_scene(|| {
                 app.state::<Scenes>().inner().clone().start(
                     app.clone(),
                     SceneSource {
-                        path: path.into(),
+                        path: selected,
                         opened_identity,
                         verified,
+                        cache,
                         video_stream: stream,
                     },
                     session.get(),
                     mode,
-                    detail.unwrap_or_default(),
-                    automatic.unwrap_or(false),
+                    detail,
                 )
             })?;
             Ok(crate::ipc_number::SafeU64::try_from(generation)?)

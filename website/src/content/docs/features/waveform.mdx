@@ -40,6 +40,8 @@ During a drag, press <Action id="focusWaveform" mode="keys" /> before releasing 
 
 VSF scans the video in the background. <Action id="scanScenes" mode="menu" /> starts a scan, and <Action id="showScenes" mode="menu" /> controls marker visibility. Waveform snapping, scene navigation and checks use effective cuts even when their markers are hidden. Cue edge placement also respects the format's time grid.
 
+With **Scan when opening video** enabled, VSF 0.2.2 and later can reuse a recent completed scan on this computer when you reopen the same video with the same track and scan detail. Choose <Action id="scanScenes" mode="menu" /> to scan again. To keep the results with your work, let the scan finish, save a project and reopen the `.vsfproject` next time.
+
 The waveform menu lets you add or remove a manual cut or suppress a detected one. A measured manual cut takes precedence over a nearby detection. Save the project to retain additions and suppressions with the video. Cue edits and marker edits can be undone in order.
 
 ## From the command line

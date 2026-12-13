@@ -695,13 +695,14 @@ The media owner samples the project file identity before native Open and confirm
 When a project supplies a scene cache, its restore still takes precedence.
 Otherwise an automatic scan first looks for a completed scan in the app cache
 directory, under `scene-scans-v1`. Desktop tests use their own data root.
-The scene worker hashes the canonical path, open-time media identity (size,
-modification time and sampled bytes), selected video stream and current
-detail-specific analysis version into the filename. A record contains only
-a checksum bound to that key and up to 100,000 detector timestamps. The worker
-checks file identity before and after a lookup and applies the same timestamp
-and publication checks as for a new scan. Missing or invalid records trigger
-normal detection. A manual rescan always runs detection.
+Before admission, a blocking worker hashes the canonical path, open-time
+media identity (size, modification time and sampled bytes), selected video
+stream and current detail-specific analysis version into the filename.
+A record contains only a checksum bound to that key and up to 100,000
+detector timestamps. The worker checks file identity before and after a hit.
+A matching result is published under the scene lock before the first poll
+can display scan progress. Missing or invalid records trigger normal
+detection. A manual rescan always runs detection.
 
 Only a successful scan accepted for the current session and generation can
 replace a record. The worker copies raw cuts under the job lock, then releases

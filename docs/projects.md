@@ -53,6 +53,13 @@ with both sets of edits.
 
 Saving records the edit cursor in the existing position field, including during playback. Opening restores that position with the player paused. Waveform and list follow settings and the saved viewport are restored independently.
 
+**Keep scene changes across restarts.** Let the scan finish, choose
+**Create project…** or **Save project**, then reopen the `.vsfproject`.
+Saving subtitles alone does not create a project. With **Scan when opening
+video** enabled, opening a video directly can reuse a recent completed scan
+on this computer. The local cache can be cleared or replaced. Save a project
+to keep the results with your work, including any manual corrections.
+
 When you open different subtitles, recover or extract a copy, start a review or
 choose a revised file for comparison, the dialog shows the project's saved
 subtitle reference. **Use in project** keeps the project attached. **Open without

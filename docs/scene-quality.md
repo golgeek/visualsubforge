@@ -58,6 +58,15 @@ cargo test --locked -p visualsubforge scenes::scan_tests -- --ignored --test-thr
 
 Desktop scans use the video stream selected by mpv, including when a later video track is the container default. Project caches record the absolute FFmpeg stream index. A cache from an older project can restore only when the first non-artwork stream matches playback. If the first stream cannot be checked or differs from playback, the project opens with empty scene data and a note to rescan. Saving the project omits that unverified cache.
 
+When **Scan when opening video** is enabled, VSF can reuse the last completed
+detection for the same file path, media identity, video stream, detail and
+analysis version. The local app cache keeps up to 32 completed scans. It
+contains detector timestamps and checksums, with hashed filenames. It holds
+no video frames, subtitles or manual edits. A missing or unreadable cache
+falls back to detection. **Scan scene changes** always starts fresh, and a
+cancelled or failed scan leaves any completed result intact. A matching scan
+saved in a project takes priority when the project opens.
+
 Both detail levels decode every picture in the selected video stream. Standard
 scores at a width of up to 640 pixels. Reduced uses bilinear scaling to a height
 of up to 64 pixels. A detail score of 10 or more marks a cut. Full also looks

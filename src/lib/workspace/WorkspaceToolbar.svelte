@@ -89,7 +89,7 @@
   );
   const projectTitle = $derived(
     !projects.path
-      ? 'Choose project and subtitle destinations'
+      ? 'Create a .vsfproject to keep file references, completed scans and manual scene changes'
       : writesSubtitles
         ? `Save ${doc.requiresSaveAs ? 'subtitles to a new destination' : doc.path} and ${projects.path}`
         : `Save only ${projects.path}`,
