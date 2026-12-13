@@ -161,6 +161,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         event?: string;
         generation?: number;
         originalGeneration?: number | null;
+        discard?: boolean;
         state?: Parameters<typeof updateMenu>[0];
         request?: Record<string, unknown>;
         path?: string;
@@ -666,6 +667,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return structuredClone(doc);
         }
         case 'finish_exit':
+          document.body.dataset.quitDiscard = String(args.discard);
           document.body.dataset.exited = 'yes';
           return;
         default:
@@ -783,6 +785,7 @@ async function run() {
         case 'destinations':
           document.querySelector('#result')!.remove();
           document.querySelector('#checks')!.remove();
+          if (query.has('quit')) menuAction('quit');
           break;
         case 'translation':
           document.querySelector('#result')!.remove();

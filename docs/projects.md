@@ -30,6 +30,10 @@ Cancelling while choosing destinations writes neither file. Once confirmed,
 subtitles are saved first. If the project write fails, **Retry project** uses
 the saved subtitles without writing them again.
 
+When quitting with changes to both files, choose **Save project**, check the
+two paths, then choose **Save both**. **Cancel** keeps the workspace open
+with both sets of edits.
+
 ## Restoring and changing references
 
 Saving records the edit cursor in the existing position field, including during playback. Opening restores that position with the player paused. Waveform and list follow settings and the saved viewport are restored independently.
@@ -49,8 +53,8 @@ to keep working. If the video is the project's own media you can also choose
 Saving the subtitles under another name changes the working file. On the next
 project save, check the displayed subtitle reference before confirming.
 **Update project** changes the reference even when saving only the layout. **Cancel** leaves the project file as
-saved. During quit, **Quit without updating the project** exits with the previous
-reference. Choosing **Discard changes** at the unsaved-work prompt also leaves
+saved. When only the project update remains, **Quit without updating the project**
+exits with the previous reference. Choosing **Discard changes** at the unsaved-work prompt also leaves
 the saved relationship intact.
 
 When the saved video is missing or changed, choose **Choose Media…** to inspect a
