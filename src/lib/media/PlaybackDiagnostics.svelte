@@ -50,6 +50,7 @@
         : 'legacy'}
     </p>
     {#if status.loaded}
+      {#if status.videoColorWarning}<p>{status.videoColorWarning}</p>{/if}
       <p>
         Edit cursor {media.editCursorSeconds.toFixed(3)} s · Transport {status.runState}
         · Paused frame PTS {media.displayedFrameSeconds === null

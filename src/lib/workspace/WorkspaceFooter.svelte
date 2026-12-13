@@ -32,6 +32,7 @@
   const primaryError = $derived(
     workspace.error || status.error || status.subtitlePreviewError,
   );
+  const colorWarning = $derived(status.loaded && status.videoColorWarning);
   const qualityError = $derived(
     checkError && !primaryError ? 'Checks unavailable: ' + checkError : '',
   );
@@ -82,6 +83,8 @@
         >Scene evidence is incomplete · {gestures.fitPreview.message}</span
       >{:else if workspace.notice}<span title={workspace.notice}
         >{workspace.notice}</span
+      >{:else if colorWarning}<span class="color-warning" title={colorWarning}
+        >{colorWarning}</span
       >{:else}Ready{/if}</span
   >{#if gestures.fitPreview}
     <button
@@ -177,7 +180,8 @@
       white-space: normal;
       overflow-wrap: anywhere;
     }
-    .message.check-error {
+    .message.check-error,
+    .color-warning {
       white-space: nowrap;
     }
   }

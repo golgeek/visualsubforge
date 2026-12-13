@@ -4185,6 +4185,7 @@ export type visualsubforge_media_Status_Deserialize = {
   videoOutputConfigured: boolean;
   surfaceAboveWebview: boolean;
   hardwareDecoder: string | null;
+  videoColorWarning: string | null;
   decoderDrops: number | null;
   outputDrops: number | null;
   error: string | null;
@@ -4221,6 +4222,7 @@ export type visualsubforge_media_Status_Serialize = {
   videoOutputConfigured: boolean;
   surfaceAboveWebview: boolean;
   hardwareDecoder: string | null;
+  videoColorWarning: string | null;
   decoderDrops: number | null;
   outputDrops: number | null;
   error: string | null;

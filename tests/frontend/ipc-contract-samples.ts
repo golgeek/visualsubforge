@@ -3100,6 +3100,7 @@ export const mediaStatus = {
   subtitlePreviewError: null,
   surfaceAboveWebview: false,
   swapCounterAvailable: false,
+  videoColorWarning: null,
   videoOutputConfigured: false,
   videoStream: null,
 } satisfies MediaStatus;

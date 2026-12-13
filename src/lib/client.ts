@@ -405,6 +405,7 @@ export const emptyStatus: MediaStatus = {
   videoOutputConfigured: false,
   surfaceAboveWebview: false,
   hardwareDecoder: null,
+  videoColorWarning: null,
   decoderDrops: null,
   outputDrops: null,
   error: null,
