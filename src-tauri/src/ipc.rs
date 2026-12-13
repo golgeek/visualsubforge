@@ -18,6 +18,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             document::review::review_action,
             document::recovery_status,
             document::recovery_discard,
+            crate::launch::take_launch_files,
             desktop::choose_file,
             desktop::region::system_region,
             desktop::build_identity,

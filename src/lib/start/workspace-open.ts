@@ -32,6 +32,12 @@ export class WorkspaceOpen {
       if (this.alive && path) await this.openFiles(classifyFiles([path]));
     });
   }
+  // No tooltip to dismiss at launch. Claim the workspace synchronously
+  // while the readiness check still holds.
+  async launch(paths: string[]) {
+    if (!this.alive || !this.workspace.canAct) return;
+    await this.workspace.task(() => this.openFiles(classifyFiles(paths)));
+  }
   paths(paths: string[]) {
     return this.dispatch(() => classifyFiles(paths));
   }

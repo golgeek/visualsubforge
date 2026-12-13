@@ -22,6 +22,7 @@ mod font_review;
 mod ipc;
 mod ipc_number;
 mod language_tools;
+mod launch;
 #[cfg(all(target_os = "linux", not(feature = "desktop-e2e")))]
 mod linux_dialog;
 #[cfg(all(feature = "media-prototype", target_os = "linux"))]
@@ -110,7 +111,7 @@ fn main() {
         eprintln!("Cannot start desktop test: {error}");
         std::process::exit(1);
     });
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().manage(launch::LaunchFiles::from_environment());
     #[cfg(feature = "desktop-e2e")]
     let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
     #[cfg(not(target_os = "linux"))]
@@ -214,6 +215,11 @@ fn main() {
         .build(tauri::generate_context!());
     match app {
         Ok(app) => app.run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = event {
+                launch::opened(app, urls);
+                return;
+            }
             // Linux can deliver runtime events before setup installs media.
             // No native surface exists to protect at that point; querying
             // required state would panic before the window can finish setup.

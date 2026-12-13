@@ -5,6 +5,21 @@ with workspace settings. The extension is case-insensitive. Saving an attached p
 project and its files together when moving a folder between machines. References
 inside the project folder use relative paths with forward slashes.
 
+## Launching the editor with files
+
+Pass a project path to the desktop executable to open the workspace directly.
+You can also pass a video, audio or subtitle file, or pair one media file with
+one subtitle file in either order. Quote paths that contain spaces.
+
+```sh
+visualsubforge "Film 01.vsfproject"
+visualsubforge "Film 01.mkv" "Film 01.fr.srt"
+```
+
+Use the path to the executable if it isn't on your PATH. Each launch opens a
+separate window with its own undo history. If you open the same subtitle file
+in two windows, both still refer to the same file on disk.
+
 ## Which file will change?
 
 The toolbar shows subtitle and project status separately. Unsaved project

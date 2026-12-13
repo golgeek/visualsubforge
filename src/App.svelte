@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { settled } from './lib/ui/settled.svelte';
   import { ExtractionSession } from './lib/extraction/extraction-session.svelte';
   import ExtractionDialog from './lib/extraction/ExtractionDialog.svelte';
   import { WindowChrome } from './lib/workspace/window-chrome.svelte';
@@ -893,6 +894,16 @@
     });
   });
 
+  let {
+    launchFiles = [],
+    launchError = '',
+  }: {
+    launchFiles?: string[];
+    launchError?: string;
+  } = $props();
+  let launching = $state(untrack(() => launchFiles.length > 0));
+  const launchProgress = settled(() => launching);
+  let launchClaimed = false;
   const opener = disposeWithComponent(
     new WorkspaceOpen(
       workspace,
@@ -912,8 +923,13 @@
           }
           return opened;
         }
-        if (file.kind === 'media')
-          return openMediaPath(mediaActions, file.path);
+        if (file.kind === 'media') {
+          const opened = await openMediaPath(mediaActions, file.path);
+          // The open acknowledgment can precede the first loaded status.
+          if (opened && launching)
+            await media.waitUntilLoaded(media.status.session);
+          return opened;
+        }
         if (file.kind === 'project') await projects.openPath(file.path);
         else await legacyDecision.openImport(file.path);
         return false; // Projects/imports are exclusive; never continue a file pair.
@@ -921,6 +937,15 @@
       () => tooltips.hide(),
     ),
   );
+  $effect(() => {
+    if (!launching || launchClaimed || !workspace.canAct) return;
+    launchClaimed = true;
+    untrack(() => {
+      void opener.launch(launchFiles).finally(() => {
+        if (!workspace.disposed) launching = false;
+      });
+    });
+  });
   const waveformVisible = $derived(
     !layout.custom ||
       layout.custom.rows.some((row) => row.panels.includes('waveform')),
@@ -1224,14 +1249,15 @@
     run,
   });
   onMount(() => {
-    startup.start();
+    if (launchError) workspace.error = launchError;
+    const initialMedia = media.startPolling();
+    startup.start(launching ? initialMedia : undefined);
     void recent.load();
     menus.startListening();
     if (nativeMenus) void opener.startListening();
     timeline.startPolling();
     videoLayout.mount(video!);
     recovery.startPolling();
-    media.startPolling();
   });
 </script>
 
@@ -1296,7 +1322,11 @@
     sceneState={scenes.sceneState}
     markersDirty={!!markers.status?.dirty}
   />
-  {#if startVisible}
+  {#if startVisible && launching}
+    <div class="opening" role="status">
+      {launchProgress.showUpdating ? 'Opening…' : ''}
+    </div>
+  {:else if startVisible}
     <StartScreen
       {workspace}
       {recovery}
@@ -1721,7 +1751,7 @@
   {#if workspace.ready}
     <UpdateNotice
       session={updates}
-      askForConsent={startVisible && automaticUpdates == null}
+      askForConsent={startVisible && !launching && automaticUpdates == null}
       disabled={!workspace.canAct}
     />
   {/if}
@@ -1836,6 +1866,11 @@
     overflow: auto;
   }
 
+  .opening {
+    align-self: center;
+    text-align: center;
+    color: var(--text-muted);
+  }
   main.start-visible {
     grid-template-rows: 40px minmax(0, 1fr) 20px auto;
   }

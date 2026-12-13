@@ -224,10 +224,10 @@ async function freePort() {
   );
   return port;
 }
-async function launch(choices, dataRoot = root) {
+async function launch(choices, dataRoot = root, args = []) {
   const port = await freePort();
   log = await open(join(evidence, `app-${++launchCount}.log`), 'wx');
-  app = spawn(binary, [], {
+  app = spawn(binary, args, {
     env: {
       ...process.env,
       VSF_E2E_ROOT: dataRoot,
@@ -441,7 +441,7 @@ async function runWorkflows() {
   }
   let pausedMetricsStale = true;
   if (values['uppercase-project']) {
-    const file = join(root, 'Episode.VSFPROJECT');
+    const file = join(root, 'Épisode 1.VSFPROJECT');
     const choices = [{ kind: 'project', path: file }];
     await launch(choices);
     const { layout } = await invoke('preferences_get');
@@ -490,10 +490,10 @@ async function runWorkflows() {
     await quitNormally();
     await terminate();
     assert.equal(await savedLayout(), 'translation');
-    await launch(choices);
-    await menu('openProject');
-    await documentIs('reopened uppercase project', (doc) =>
-      samePath(doc.path, source),
+    await launch([], root, ['--', file]);
+    await documentIs(
+      'reopened uppercase project from launch arguments',
+      (doc) => samePath(doc.path, source),
     );
     await until('restored quit-saved layout', () => layoutIs('translation'));
     await record({
