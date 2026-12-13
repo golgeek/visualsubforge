@@ -18,6 +18,40 @@ test('quit with replaced marker media can leave the saved project untouched', as
 
 const destinations = '/tests/frontend/projects/?referenceTrial=destinations';
 
+for (const choice of ['Cancel', 'Save both']) {
+  test(`quit with subtitle and review edits offers no project-only discard and honors ${choice}`, async ({
+    page,
+  }) => {
+    await page.goto(destinations + '&review&quit');
+    const body = page.locator('body');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Save project', exact: true })
+      .click();
+    const prompt = page.getByRole('dialog', { name: 'Project subtitles' });
+    await expect(prompt).toContainText('Save subtitles and project?');
+    await expect(prompt.getByRole('button')).toHaveText([
+      'Cancel',
+      'Save both',
+    ]);
+    await prompt.getByRole('button', { name: choice }).click();
+    if (choice === 'Cancel') {
+      await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+      await expect(body).not.toHaveAttribute('data-exited', 'yes');
+      await expect(body).not.toHaveAttribute('data-subtitle-writes', /.+/);
+      await expect(body).not.toHaveAttribute('data-project-writes', /.+/);
+      await expect(page.locator('.document-line')).toContainText('Unsaved');
+      await expect(page.locator('.project-state')).toContainText(
+        'Unsaved review',
+      );
+    } else {
+      await expect(body).toHaveAttribute('data-quit-discard', 'false');
+      await expect(body).toHaveAttribute('data-subtitle-writes', '1');
+      await expect(body).toHaveAttribute('data-project-writes', '1');
+    }
+  });
+}
+
 for (const trial of [
   'cancel-saveProject',
   'protected&cancel-saveSubtitles',

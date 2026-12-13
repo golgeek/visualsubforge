@@ -679,17 +679,15 @@ export class ProjectWorkflow {
         project: path,
         from: reference?.from ?? null,
         to: subtitle,
-        action: purpose === 'quit' ? 'quit' : 'save',
+        // Even during quit, skipping the project is safe only after any
+        // pending subtitle write has succeeded.
+        action: 'save',
         canKeep: true,
         writesSubtitles: !!plan,
         copy,
         sharesSubtitle: copy && !!reference && !reference.changed,
       });
       check();
-      if (answer === 'quit' && purpose === 'quit') {
-        onQuitWithoutSaving?.();
-        return true;
-      }
       if (answer !== 'keep') return false;
     }
     let savedSubtitles: string | undefined;
