@@ -887,6 +887,12 @@ uses a dedicated render worker, Linux GLArea rendering belongs to GTK's main
 context, and Windows delegates rendering to mpv's video output. Native rendering
 on a platform UI thread does not permit blocking analysis or file IO there.
 
+On Windows the worker selects mpv's libplacebo-backed `gpu-next` output on
+D3D11 with classic `gpu` fallback. It checks [Profile 5 mapping](docs/native-runtime.md#windows-dolby-vision-playback)
+once per configured playback session or decoder change. Only the warning
+enters media status. The packaged smoke can request captures on the worker
+through an internal action excluded from IPC.
+
 On macOS the surface owns a condition variable shared by AppKit layout, mpv update notifications and the render worker. Layout, redraw and shutdown publish their flags before signalling. The renderer releases the wake mutex before acquiring the drawable and unregisters its callback before freeing the render context.
 
 Teardown releases the render context/resources before destroying the player core,

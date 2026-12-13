@@ -245,6 +245,42 @@ npm run tauri -- build --debug --no-bundle --features media-prototype -- --locke
 
 The imported libmpv DLL and all its dependencies must resolve when launching the executable. Historical ARM64 VM trials used specifically recorded private runtimes. Do not assume an old eight-patch artifact matches the current ten-patch baseline or thirteen-patch candidate. Use process-local dependency PATH and [record loaded binary identity](native-runtime.md#identify-the-runtime-actually-loaded); this is not portable packaging. GGML unload is a separate experiment, not part of the selected mpv recipe. Do not mix architectures or silently substitute another runtime. `VSF_MEDIA_SMOKE` runs the common media sequence; `VSF_DIAGNOSTIC_EXIT=1` requests normal ordered teardown afterward. Windows checks video-output configuration rather than GPU swaps, which this adapter does not measure. Visible video and interactive layout/focus/modal acceptance remain separate checks.
 
+### Windows Dolby Vision playback
+
+Profile 5 has no HDR10-compatible base layer. Interpreting its IPT-PQ samples
+as ordinary YCbCr can turn the picture purple and green. Windows prefers
+mpv’s `gpu-next` renderer on D3D11. It passes FFmpeg’s per-frame mapping to
+libplacebo for reshaping and color conversion. Hardware decoding still uses
+`auto-copy` by default. If `gpu-next` cannot start, mpv can use the classic
+`gpu` output for ordinary playback.
+
+For a track marked Profile 5, VSF checks the selected renderer and initial
+video output matrix. If either is unsuitable, the footer and **Help → Playback
+Diagnostics** warn about colors. Timing remains available. When hardware
+decode loses the mapping, set **Decode on next Open** to **Software** and
+reopen the video. For a renderer fallback, update the graphics driver. If
+the warning persists, use a correctly converted SDR copy. Untagged tracks
+and metadata loss later in the stream may escape this check.
+
+The [Windows package workflow](../.github/workflows/windows-package.yml)
+runs `tests/release/packaged-gui.py --windows-colors` with the usual VFR
+fixture, installed executable, environment and output arguments. After
+the VFR checks it opens [synthetic HEVC bars](../tests/fixtures/video-color)
+for Profile 5 (automatic and forced software decode), Profile 8.1, HDR10 and
+SDR. It samples the renderer’s sRGB captures at the first paused frame and
+after playback and a seek. The receipt includes RGB patch centers. Logs
+record the actual output, graphics context, profile, matrix and decoder.
+Automatic decode can select software on a hosted machine.
+
+This checks the color cast at the renderer. Physical GPU presentation, HDR
+display negotiation, full-stream metadata and playback performance still
+need device checks. Compare the same authorized clip in VSF and a trusted
+Dolby Vision player on the same display, paused, playing and after seeks.
+Record Windows build, GPU and driver, display HDR setting, VSF version,
+`ffprobe -show_streams` output, actual decoder and dropped frames for each
+decode preference. The macOS and Linux render-API paths are unchanged and
+have no Profile 5 coverage here.
+
 ## Linux native playback experiment
 
 Run from the repository root after [common setup](../CONTRIBUTING.md#prerequisites)

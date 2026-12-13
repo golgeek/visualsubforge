@@ -8,7 +8,18 @@ limits. Task-numbered sections below retain dated experiments; links into local
 untracked research may be unavailable in a fresh checkout. Fixture generation
 and the tracked scripts do not require those notes.
 
-All signals and images are generated from FFmpeg lavfi expressions in `scripts/media-fixtures.py`. No source material, fonts, or legacy assets are imported. Generated files are ignored by Git. FFV1/PCM in Matroska avoids encoder delay in the offset experiment; this does not demonstrate compressed-codec delay handling.
+[Windows color controls](video-color/) are original two-second HEVC clips
+under the project license. Rebuild with `python3 tests/fixtures/video-color/generate.py`
+using FFmpeg 7.1.5 with libx265 and dovi_tool 2.3.3 on PATH. The inputs are
+uniform red, green and blue bars with linear BT.709 primary luminances of 104
+and 4 cd/m². The generator carries the corresponding 10-bit plane values for
+SDR, PQ BT.2020 and Dolby Vision Profile 5. For Profile 5, invert the BT.2020
+LMS-to-RGB and RPU linear matrices, apply ST 2084, then invert the RPU
+nonlinear matrix and add the chroma offsets. The generated RPU has identity
+reshaping. The Profile 8.1 control adds an RPU to the HDR10 base signal.
+No fixture generator is needed during a Windows package build.
+
+The remaining signals and images are generated from FFmpeg lavfi expressions in `scripts/media-fixtures.py`. No source material, fonts, or legacy assets are imported. Generated files are ignored by Git. FFV1/PCM in Matroska avoids encoder delay in the offset experiment; this does not demonstrate compressed-codec delay handling.
 
 `subtitles/fixture-font.ttf`, `fixture-font-cff.otf`, `fixture-font-cff2.otf` and
 `embedded-font.ass` are original synthetic font

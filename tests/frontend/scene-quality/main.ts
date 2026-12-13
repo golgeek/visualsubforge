@@ -242,6 +242,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               session: 1,
               positionSeconds: Number(host.dataset.position ?? 0),
               durationSeconds: 340,
+              videoColorWarning: host.dataset.colorWarning ?? null,
             };
           }
           return structuredClone(emptyStatus);

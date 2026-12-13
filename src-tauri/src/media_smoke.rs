@@ -214,6 +214,60 @@ fn waveform_transport(media: &Media, session: u64) -> Result<(), String> {
     );
     Ok(())
 }
+// Exercise the installed adapter after the timed VFR/loop checks.
+// Only the worker accesses mpv. No pixels or file commands cross frontend IPC.
+#[cfg(target_os = "windows")]
+fn windows_color(media: &Media, root: &std::path::Path) -> Result<(), String> {
+    let output = root.join("rendered");
+    std::fs::create_dir(&output).map_err(|error| error.to_string())?;
+    for (name, hardware) in [
+        ("profile5", true),
+        ("profile5", false),
+        ("profile81", true),
+        ("hdr10", true),
+        ("sdr", true),
+    ] {
+        let path = root.join(format!("{name}.mp4"));
+        let opened = media.request(
+            Action::Open {
+                path: path.to_str().ok_or("Invalid color fixture path")?.into(),
+                hardware,
+            },
+            0,
+        )?;
+        if let Some(error) = opened.error {
+            return Err(error);
+        }
+        let session = opened.session;
+        let mode = if hardware { "auto" } else { "software" };
+        for second in 0..=1 {
+            if second == 1 {
+                media.request(Action::Pause { paused: false }, session)?;
+                wait(media, |s| s.position_seconds.is_some_and(|t| t > 0.1))?;
+                media.request(Action::Pause { paused: true }, session)?;
+                media.request(Action::Seek { seconds: 1.0 }, session)?;
+            }
+            let frame = wait(media, |s| {
+                s.session == session
+                    && video_ready(s)
+                    && s.displayed_frame_seconds == Some(f64::from(second))
+            })?;
+            if let Some(warning) = frame.video_color_warning {
+                return Err(warning);
+            }
+            let capture = output.join(format!("{name}-{mode}-{second}.jpg"));
+            media.request(
+                Action::CaptureColor {
+                    path: capture.to_str().ok_or("Invalid capture path")?.into(),
+                },
+                session,
+            )?;
+        }
+        media.request(Action::Close, session)?;
+    }
+    Ok(())
+}
+
 fn run(media: &Media, path: &str) -> Result<(), String> {
     #[cfg(all(target_os = "macos", feature = "macos-angle"))]
     if std::env::var_os("VSF_RENDER_FAILURE_SMOKE").is_some() {
@@ -391,6 +445,10 @@ fn run(media: &Media, path: &str) -> Result<(), String> {
                 .is_err(),
             "Closed engine accepted a playback command",
         )?;
+    }
+    #[cfg(target_os = "windows")]
+    if let Some(root) = std::env::var_os("VSF_MEDIA_SMOKE_COLOR") {
+        windows_color(media, std::path::Path::new(&root))?;
     }
     require(
         media
