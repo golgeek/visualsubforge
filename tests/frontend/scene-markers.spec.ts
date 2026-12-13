@@ -158,7 +158,16 @@ test('media-only marker history and failed quit save retain changes', async ({
     prompt.getByText(/added and removed scene changes/),
   ).toBeVisible();
   await prompt.getByRole('button', { name: 'Save project' }).click();
-  await expect(page.getByText(/Modeled project save failure/)).toBeVisible();
+  const creation = page.getByRole('dialog', { name: 'Create Project' });
+  await expect(
+    creation.getByRole('button', { name: /subtitles only/ }),
+  ).toHaveCount(0);
+  await creation.getByLabel('Destination folder').fill('/work');
+  await creation.getByRole('button', { name: 'Create Project' }).click();
+  await expect(creation.getByRole('alert')).toContainText(
+    'Modeled project save failure',
+  );
+  await creation.getByRole('button', { name: 'Cancel' }).click();
   await expect(dirty).toBeVisible();
   await expect(host).not.toHaveAttribute('data-quit-discard', /.+/);
   await native('quit');

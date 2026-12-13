@@ -39,6 +39,43 @@ function route(
   );
 }
 
+test('Save works in cue text and custom Save Project shortcuts still dispatch without a menu item', () => {
+  assert.deepEqual(
+    route(
+      's',
+      { ctrlKey: true },
+      { windows: true, editing: true, cueText: true },
+    ),
+    { kind: 'action', action: 'save' },
+  );
+  for (const mac of [true, false]) {
+    const event = {
+      key: 'p',
+      code: 'KeyP',
+      ctrlKey: !mac,
+      metaKey: mac,
+      altKey: true,
+      shiftKey: false,
+      repeat: false,
+      isComposing: false,
+      defaultPrevented: false,
+    };
+    assert.deepEqual(
+      routeWorkspaceKey(
+        event,
+        { ...context, mac },
+        {
+          preset: 'custom',
+          bindings: [
+            { action: 'saveProject', mode: 'global', key: 'CmdOrCtrl+Alt+P' },
+          ],
+        },
+      ),
+      { kind: 'action', action: 'saveProject' },
+    );
+  }
+});
+
 test('Shift / Align and Delete use distinct native commands and leave plain D to text', () => {
   // Windows also routes a primary accelerator when WebView2 delivers the key.
   const fallback = { windows: true };

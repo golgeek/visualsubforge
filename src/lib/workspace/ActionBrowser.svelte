@@ -45,7 +45,12 @@
   const palette = $derived(mode === 'commands');
   const search = $derived(query.trim().toLowerCase());
   const actions = $derived(
-    actionsFor(shortcuts).filter((action) => !group || action.group === group),
+    actionsFor(shortcuts).filter(
+      (action) =>
+        (!group || action.group === group) &&
+        (action.id !== 'saveProject' ||
+          (mode === 'shortcuts' && !!action.shortcut)),
+    ),
   );
   const filtered = $derived(
     palette && (search.startsWith('#') || search.startsWith('text:'))
@@ -231,10 +236,16 @@
             disabled={pending || !!reason}
             onclick={() => void run(() => onaction(action.id))}
             ><span
-              >{action.id === 'saveProject' && !context.projectAttached
+              >{action.id === 'saveProjectAs' && !context.projectAttached
                 ? 'Create Project…'
                 : action.label}
-              {#if palette && action.id === 'shiftCues'}
+              {#if palette && action.id === 'save'}
+                <small>Save your workspace and edited subtitles</small>
+              {:else if palette && action.id === 'saveAs'}
+                <small>Change the working file and keep its format</small>
+              {:else if palette && action.id === 'convertSubtitles'}
+                <small>Review a copy in a different format</small>
+              {:else if palette && action.id === 'shiftCues'}
                 <small>Move cues by a fixed offset</small>
               {:else if palette && action.id === 'resync'}
                 <small>Match scenes between two videos</small>

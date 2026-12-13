@@ -193,6 +193,10 @@ async function run() {
     passed('media without SRT can create an untitled cue at the playhead');
     menuAction('save');
     await until(
+      () => !!host.querySelector('dialog[open] [name="projectName"]'),
+    );
+    button('Save subtitles only…').click();
+    await until(
       () =>
         pickers === 1 &&
         !(
@@ -206,11 +210,15 @@ async function run() {
       'Cancelled save changed document',
     );
     passed(
-      'first Save opens destination picker; cancellation preserves unsaved cues',
+      'first Save offers standalone destination picker; cancellation preserves unsaved cues',
     );
     destination = '/disposable/new.srt';
     failSave = true;
     menuAction('save');
+    await until(
+      () => !!host.querySelector('dialog[open] [name="projectName"]'),
+    );
+    button('Save subtitles only…').click();
     await until(
       () =>
         saves === 1 &&
@@ -229,6 +237,10 @@ async function run() {
     passed('failed first save retains untitled state and reports failure');
     failSave = false;
     menuAction('save');
+    await until(
+      () => !!host.querySelector('dialog[open] [name="projectName"]'),
+    );
+    button('Save subtitles only…').click();
     await until(
       () =>
         saves === 2 &&

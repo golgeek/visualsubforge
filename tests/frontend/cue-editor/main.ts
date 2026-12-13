@@ -662,6 +662,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return '/temp/markers.vsfproject';
         case 'project_detach':
           return false;
+        case 'create_project':
         case 'project_save':
           throw new Error('Modeled project save failure');
         case 'finish_exit':

@@ -51,7 +51,9 @@ No match is explicit; rows are never paired solely by position or silently
 replaced by a nearest cue. Users can browse the reference independently.
 Matching follows accepted target timing; an unapplied target draft is labeled.
 
-Ordinary subtitle saves contain only the target's original format. A VSF project
+Choose **Save** to keep the project and edited target together. Check the
+destination of the target file when creating the project. The subtitle file
+keeps the target's original format. A VSF project
 persists reference location, expected content identity and matching offset.
 Missing or changed references require explicit relocation/reload; project restore
 must validate references before discarding current work. Accepted-state recovery

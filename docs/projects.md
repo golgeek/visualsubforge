@@ -1,7 +1,7 @@
 # Working with projects
 
 A `.vsfproject` stores references to your media and working subtitle file, along
-with workspace settings. The extension is case-insensitive. Saving an attached project preserves its filename. Choose **File → Create Project…** to create one. Keep the
+with workspace settings. The extension is case-insensitive. Saving an attached project preserves its filename. Choose **File → Save** to create one. Keep the
 project and its files together when moving a folder between machines. References
 inside the project folder use relative paths with forward slashes.
 
@@ -22,39 +22,53 @@ in two windows, both still refer to the same file on disk.
 
 ## Which file will change?
 
-The toolbar shows subtitle and project status separately. Unsaved project
-changes can include rules, review discussions, translation, media or subtitle
-references and manual scene changes. In a narrow window, open **Save…** to see the same
-save actions.
+Choose **Save** in the toolbar or File menu, or press Ctrl+S (⌘S on Mac).
+The toolbar shows the subtitle and project status separately.
 
-- **Save subtitles** (Ctrl+S or ⌘S) writes only the working subtitles in their
-  current format. **Save as → Save Subtitles As…** makes the chosen file the
-  working file.
-- **Create project…** shows the project name and destination. It lists any
-  existing subtitles it will save in place or asks for a companion filename.
-- **Save project** writes the attached project. If subtitles also need saving,
-  the toolbar says **Save both**. The File menu's **Save Project** does the same.
-- **Save as → Save Project As…** makes the copy your active project. Check
-  the paths before confirming. When both projects share one subtitle file,
-  edits saved there affect both. For independent copies, save subtitles under a
-  new name first, then save the project copy.
-- **Export converted copy…** reviews a different format and leaves the working
-  file open. See [conversion](format-conversion.md) for supported formats.
+- **First save.** Check the proposed name and destination in **Create Project**.
+  VSF suggests the working file’s folder, the video’s folder or your Documents folder when available. With
+  video alone, it creates just the project. With new, recovered or extracted
+  subtitles, check **Subtitle filename**. For existing subtitles, the dialog
+  shows which file will be updated or used unchanged.
+- **Working in a project.** Save writes the project and any edited subtitles
+  together, keeping the subtitle format. You only need to confirm new or changed
+  destinations. Reopen the `.vsfproject` to restore rules, translation references,
+  posted review comments and scene changes.
+- **Quick subtitle edits.** Choose **Save subtitles only** to keep working
+  without a project. Save remembers your choice for that open file in this window.
+  The arrow next to Save offers **Create Project…** if you change your mind.
+  When you have unsaved work that needs a project, such as manual scene changes
+  or a translation reference, Save asks you to create one.
 
-Cancelling while choosing destinations writes neither file. Once confirmed,
-subtitles are saved first. If the project write fails, **Retry project** uses
+### Change destinations or export
+
+Use the arrow next to **Save** or the File menu.
+
+- **Save Project As…** makes the copy your active project. When both projects
+  share one subtitle file, edits saved there affect both.
+- **Save Subtitles As…** (Ctrl+Shift+S or ⌘⇧S) changes your working subtitle
+  file, keeping its format. Use this first for an independent project copy.
+  Without a project this also chooses standalone saving for the new file.
+- **Export Subtitles…** creates a delivery copy in a different format after a
+  [conversion review](format-conversion.md). It leaves the working paths,
+  unsaved changes and Undo history intact.
+
+Cancelling while choosing destinations writes neither file. After confirmation,
+VSF saves subtitles first. If the project write fails, **Retry project** uses
 the saved subtitles without writing them again.
 
-When quitting with changes to both files, choose **Save project**, check the
-two paths, then choose **Save both**. **Cancel** keeps the workspace open
-with both sets of edits.
+### When quitting
+
+Choose **Save changes** or **Save project** to use the same save workflow.
+**Cancel** keeps your edits open. Post or copy unsent review comments before
+leaving. Opening and closing a video alone never creates a project.
 
 ## Restoring and changing references
 
 Saving records the edit cursor in the existing position field, including during playback. Opening restores that position with the player paused. Waveform and list follow settings and the saved viewport are restored independently.
 
 **Keep scene changes across restarts.** Let the scan finish, choose
-**Create project…** or **Save project**, then reopen the `.vsfproject`.
+**Save**, create the project if prompted, then reopen the `.vsfproject`.
 Saving subtitles alone does not create a project. With **Scan when opening
 video** enabled, opening a video directly can reuse a recent completed scan
 on this computer. The local cache can be cleared or replaced. Save a project
@@ -84,7 +98,7 @@ replacement, **Use This Media** to confirm the displayed file, or **Open Without
 Media** to restore the rest of the project. Matching size and sampled bytes only
 suggest a candidate. A changed timestamp or sampled identity invalidates the
 saved automatic scan. Run a new visual scan to replace it. Relinking takes effect in the
-workspace immediately. Save Project writes the new reference to disk.
+workspace immediately. Save writes the new reference to disk.
 
 An attached project keeps its last saved video path, identity, playback position and scene cuts while the video is offline. This applies when you choose **Open Without Media** and when the decoder cannot reopen the project's video. You can save the project with the video offline. Its saved cuts become available again only when the matching media is restored. Saving with media loaded records the current video, position and cuts. While a seek is pending, the project stores the requested playhead position. Once the seek settles, it stores the displayed position. To use a different video, confirm a relink or open it outside the project. Quitting immediately after **Open Without Media** leaves the project file untouched.
 
@@ -96,7 +110,7 @@ the selected video track and retain their times across visual scans. Audio-only
 media keeps an explicit audio-only correction set. A project
 with manual changes uses format version 6. Projects with an empty correction set
 use the earliest format that can represent their other features. Unsaved manual
-scene changes are lost after a crash. Use **Save Project** to keep them.
+scene changes are lost after a crash. Use **Save** to keep them.
 
 On reopen, VSF compares the entire video with the SHA-256 digest saved with
 the corrections. Touching the file preserves the corrections. When video

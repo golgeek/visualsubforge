@@ -46,12 +46,12 @@
   }}
 >
   <header>
-    <h2 id="conversion-dialog-title">Export Converted Copy</h2>
+    <h2 id="conversion-dialog-title">Export Subtitles</h2>
     <button disabled={!session.canClose} onclick={close}>Cancel</button>
   </header>
   <p>
-    Review changes and losses before exporting a new file. Your open subtitles,
-    saved state and Undo history stay unchanged.
+    Review changes and losses before exporting a copy in a different format.
+    Your working file, project, saved state and Undo history stay unchanged.
   </p>
   {#if subtitles.dirty}
     <section aria-label="Unapplied cue draft">

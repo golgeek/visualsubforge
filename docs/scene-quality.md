@@ -292,11 +292,11 @@ The quit prompt lists unsaved subtitle and project changes. Replacing only media
 
 After a playback error, unsaved scene changes remain visible. Close, open and quit offer Cancel or Discard while the video is unavailable. If quitting or opening a project would also discard subtitle edits, **Save subtitles** writes them and leaves the workspace open with the scene changes still unsaved.
 
-Use **Save Project** to keep additions and suppressions with the video. Undo
+Use **Save** to keep additions and suppressions with the video. Undo
 and Redo follow cue edits and marker edits in order, including when no
 subtitles are open. Saving the subtitle file only writes subtitle content.
 Crash recovery does not restore unsaved manual scene changes. After a crash,
-only the additions and suppressions kept with **Save Project** survive.
+only the additions and suppressions kept with **Save** survive.
 
 The Rust marker tests cover detector collisions, project identity, failed saves
 and Undo order. The browser tests cover menu admission and focus in Chromium

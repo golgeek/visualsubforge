@@ -36,10 +36,10 @@ Run that command and open the app again.
 8. **Split a cue.** Select the first cue, place the playhead inside it around two seconds and choose **Cue → Split at Playhead**. Two adjacent cues should replace it.
 9. **Merge the parts.** Select the earlier part and choose **Cue → Merge with Next**. The two parts should become one cue.
 10. **Undo.** Choose **Edit → Undo**. The split cues should return.
-11. **Save and reopen.** Choose **File → Save Subtitles As…** and save a new SRT outside the sample folder. Quit and reopen VSF, then open your saved SRT. Check the edited text and cue times.
+11. **Save and reopen.** Choose **File → Save Subtitles As…** and save a new SRT outside the sample folder. Use the arrow next to **Save** to choose **Create Project…** and confirm the project name and folder. Quit and reopen the saved `.vsfproject`. Check the edited text and cue times.
 12. **Switch audio tracks.** Open `vfr-offset.mkv`. In **Audio track**, try each of the two tracks from the beginning. Listen for a short impulse around 1.25 seconds on one and 2 seconds on the other.
 13. **Resynchronize.** Open `resync/offset.mkv` and `resync/source.srt`. Choose **Review → Resynchronize Subtitles…** and select `resync/source.mkv` as the source video. Choose **Analyze videos** and review the proposed timings. Compare them to `resync/offset.expected.srt` (the first cue starts at six seconds). Choose **Close** to return to the editor.
-14. **Export a copy.** With an SRT open, choose **File → Export Converted Copy…**, choose ASS, then **Review conversion → Choose new output file…**. When **Export complete** appears, close the dialog and open that file and check the text and times. The pack also includes `subtitles/styles.ass` to try.
+14. **Export a copy.** With an SRT open, choose **File → Export Subtitles…**, choose ASS, then **Review conversion → Choose new output file…**. When **Export complete** appears, close the dialog and open that file and check the text and times. The pack also includes `subtitles/styles.ass` to try.
 15. **Check for updates.** Choose **Help → Check for Updates…**. Expect a current-version message, a newer release link, or an explanation if GitHub cannot be reached. Development builds identify themselves and skip live checks. Automatic checks are optional in **Settings → Advanced**.
 
 ## Send your results

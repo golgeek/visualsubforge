@@ -457,6 +457,15 @@ async function run() {
       'media switched and scene scan finished with all extraction details visible',
     );
     menuAction('save');
+    await until(
+      () => !!host.querySelector('dialog[open] [name="projectName"]'),
+    );
+    assert(
+      host.querySelector<HTMLInputElement>('[name="companionName"]')?.value ===
+        'video.fr.srt',
+      'Expected extracted companion suggestion',
+    );
+    button('Save subtitles only…').click();
     await until(() => pickers === 1);
     assert(saves === 0, 'Cancelled Save As wrote the document');
     passed(

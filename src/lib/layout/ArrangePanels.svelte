@@ -226,7 +226,7 @@
   <p class="hint">
     {projectPath
       ? layout.remembered
-        ? 'Project layout changes stay in this workspace until Save project layout or Save Project. Turning this off restores your user layout; save to remove the project override.'
+        ? 'Choose Save to keep the project layout with your edits, or Save project layout for the layout alone. Turn this off and save to restore your user layout.'
         : 'Changes save as your user default. Save project layout also removes a previously saved project override.'
       : 'Save a project first to enable a project-specific layout.'}
   </p>

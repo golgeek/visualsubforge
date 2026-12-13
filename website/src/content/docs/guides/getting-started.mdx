@@ -88,20 +88,20 @@ If your layout hides the cue list, Find opens in **Text Tools**. Switch to a lay
 
 ## Save
 
-<Action id="save" mode="menu" /> writes the file in its own format. To keep the sample intact, choose <Action id="saveAs" mode="menu" /> and save a new file named `tos-guide-edited.en.srt` in a working folder. Reopen that copy and check cue 12 for the corrected word.
+In VSF 0.2.2 and later, **Save** (<Action id="save" mode="keys" />) keeps your project and edited subtitles together. The toolbar shows the status of each file.
 
-The toolbar shows subtitle and project changes separately. <Action id="save" mode="keys" /> saves subtitles only. Use **Create project…** to keep review comments, references and rules together. In an existing project, **Save both** also writes any changed subtitles.
+<Screenshot scene="saveMenu" caption="Use Save for everyday edits. The arrow beside it opens the options for changing files or exporting." />
 
-To keep scene changes, wait for the scan to finish, then choose **Create project…** or **Save project**. Reopen the `.vsfproject` next time to restore the scan and any manual corrections. Saving a subtitle file alone does not create a project.
+To leave the sample intact, choose <Action id="saveAs" mode="menu" /> first. Save a working copy named `tos-guide-edited.en.srt`. Wait for the scene scan to finish. Open the arrow next to **Save**, choose **Create Project…**, then check the name and destination. The dialog shows the subtitle file that the project will use.
 
-If you quit with changes to both files, choose **Save project**, check both paths, then choose **Save both**. **Cancel** keeps your edits open.
+<Screenshot scene="project" caption="When you start with new subtitles, check Subtitle filename too. Here VSF will create Interview.fr.srt alongside Interview.vsfproject." />
 
-In **Create Project**, enter a name and destination. If the subtitles need their own file, check **Companion filename** before creating the project. For a file already on disk, check the path and whether VSF will save changes there.
+Choose **Create Project**. Reopen the `.vsfproject` and check cue 12 for the corrected word. The project keeps the completed scan, manual scene changes, references and posted review comments. Future saves use the same paths. Saving on quit follows the same steps.
 
-<Screenshot scene="project" caption="This new French track will be saved as Interview.fr.srt alongside the project." />
+For a quick edit to a file outside a project, choose **Save subtitles only** on the first save. VSF remembers that choice for the open file. If you add work that needs a project, such as manual scene changes, **Save** will offer to create one.
 
-<Action id="saveProjectAs" mode="menu" /> can leave two projects sharing the same subtitle file. For independent copies, save the subtitles under a new name first. Choose <Action id="convertSubtitles" mode="menu" /> to export another format while keeping the current file open.
+<Action id="saveProjectAs" mode="menu" /> can leave two projects sharing one subtitle file. For independent copies, save the subtitles under a new name first. <Action id="convertSubtitles" mode="menu" /> lets you review conversion losses and export another format without changing your working files or marking edits saved.
 
 <Callout kind="caution" title="If VSF closes unexpectedly">
-  Next time it starts, VSF offers to recover your last accepted changes. Uncommitted text is excluded from recovery. Use <Action id="saveAs" mode="label" /> to save recovered work.
+  Next time it starts, VSF offers to recover your last accepted changes. Uncommitted text is excluded from recovery. Choose <Action id="save" mode="label" /> and give recovered subtitles a new filename.
 </Callout>

@@ -109,8 +109,7 @@ export async function conversionPerformance({
                 ),
               ].some(
                 (b) =>
-                  b.textContent.trim() === 'Export converted copy…' &&
-                  !b.disabled,
+                  b.textContent.trim() === 'Export subtitles…' && !b.disabled,
               ),
             select: (label, value) => {
               const field = document.querySelector(`[aria-label="${label}"]`);
@@ -153,7 +152,7 @@ export async function conversionPerformance({
               await b.wait(b.ready);
               const before = await b.state(),
                 opening = performance.now();
-              b.button('Export converted copy…').click();
+              b.button('Export subtitles…').click();
               await b.wait(() =>
                 document.querySelector('[aria-label="Conversion format"]'),
               );

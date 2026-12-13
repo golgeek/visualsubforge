@@ -457,9 +457,7 @@ async function run() {
     await until(
       () =>
         !remember.disabled &&
-        host.textContent!.includes(
-          'Project layout changes stay in this workspace',
-        ),
+        host.textContent!.includes('Choose Save to keep the project layout'),
     );
     // WebKit can deliver the remounted workspace's resize after the scope
     // control is ready. Exercise the swap at the measured, visible size.

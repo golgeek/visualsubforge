@@ -793,7 +793,16 @@ Leases coordinate participating VSF writers. They do not prevent arbitrary
 external editors from racing a save. Recovery and protected source-copy workflows
 require explicit Save As; their protection is separate from undo history.
 
-For a workspace without a project, File → Create Project opens one dialog. The frontend owns the names, folder and pending decision. It commits the
+Toolbar, File, palette and Ctrl/⌘S dispatch the same Save action. ProjectWorkflow
+also supplies that continuation to the quit guard, skipping the automatic view save
+after a successful explicit save. The older Save Project shortcut ID remains
+routable in the WebView for existing user bindings without a duplicate menu item.
+
+For a workspace without a project, Save opens one creation dialog. A successful
+standalone save or subtitle Save As records the document generation and path in
+that window only. Project-only changes require project saving again. With no source
+folder, the client asks Tauri for the system Documents path before showing
+the form. This directory lookup grants no filesystem access. The frontend owns the names, folder and pending decision. It commits the
 cue draft on submission. Rust validates both new filenames before writing and
 uses atomic no-clobber publication for each. A blocking worker checks the media
 session and document generation, revision and saved path, then holds the
@@ -805,7 +814,7 @@ The typed result records what reached disk. `Created` carries the attachment.
 `NothingWritten` keeps the dialog editable. `SubtitleSavedProjectFailed` carries
 the actual saved subtitle path and the project error. The frontend refreshes
 the editor's saved state and offers a project-only retry in the same dialog.
-For attached projects, ProjectWorkflow selects the project path before
+For attached projects, ProjectWorkflow reuses established destinations and confirms new paths and changed references. It selects the project path before
 DocumentSession prepares any required subtitle save. The prepared write is
 bound to its accepted projection, including same-revision path changes. The
 workflow checks the operation, media session, attachment and projection after

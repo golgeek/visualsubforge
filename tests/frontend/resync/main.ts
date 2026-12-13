@@ -786,7 +786,7 @@ async function appCases() {
       'Acceptance changed source or missed a cue',
     );
     assert(
-      host.textContent?.includes('Save As required'),
+      host.textContent?.includes('New file needed'),
       'Save protection is not visible',
     );
     passed(
@@ -807,7 +807,7 @@ async function appCases() {
     );
     savePath = null;
     const saves = calls.filter((call) => call === 'document_action').length;
-    dispatch('save');
+    dispatch('saveAs');
     await until(() => !!menu!.enabled.includes('settings'));
     assert(
       calls.filter((call) => call === 'document_action').length === saves &&
@@ -815,7 +815,7 @@ async function appCases() {
       'Cancelled Save As wrote a file',
     );
     savePath = '/original.srt';
-    dispatch('save');
+    dispatch('saveAs');
     await until(
       () =>
         !!menu!.enabled.includes('settings') &&
@@ -823,7 +823,7 @@ async function appCases() {
     );
     savePath = '/target.srt';
     failSave = true;
-    dispatch('saveProject');
+    dispatch('save');
     await until(() => !!host.querySelector('dialog[open] form'));
     const form = host.querySelector<HTMLFormElement>('dialog[open] form')!;
     const companion = form.querySelector<HTMLInputElement>(

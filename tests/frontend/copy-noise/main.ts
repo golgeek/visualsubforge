@@ -157,7 +157,7 @@ async function run() {
         !host.querySelector('dialog[open]') &&
         host.querySelector('main')?.getAttribute('aria-busy') === 'false',
     );
-    assert(button('Export converted copy…'), 'Export name remains visible');
+    assert(button('Export subtitles…'), 'Export name remains visible');
     passed('Tool discovery uses the subtitler-facing names');
     media.loaded = true;
     media.session = 1;

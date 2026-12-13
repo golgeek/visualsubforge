@@ -478,7 +478,7 @@ async function runWorkflows() {
     );
     await menu('layoutEditorAbove');
     await until('changed project layout', () => layoutIs('editorAbove'));
-    await menu('saveProject');
+    await menu('save');
     const savedLayout = async () =>
       JSON.parse(await readFile(file, 'utf8')).options.layout.active;
     await until(
@@ -621,7 +621,7 @@ async function runWorkflows() {
   const savedBytes = await readFile(copy, 'utf8');
   assert.equal(savedBytes, original.replace('<i>世界</i>', 'Edited 世界'));
   const subtitleProject = join(root, 'copy.vsfproject');
-  await menu('saveProject');
+  await menu('saveProjectAs');
   await submitCreateProject(browser, subtitleProject);
   await until('subtitle-only project attached', () =>
     browser
@@ -786,12 +786,13 @@ async function runWorkflows() {
     'recovered unsaved copy',
     (doc) => doc.requiresSaveAs && doc.cues[0]?.text === 'Recovery 世界',
   );
-  await menu('saveProject');
+  await menu('save');
   const createDialog = browser.$(
     'dialog[open][aria-labelledby="create-project-title"]',
   );
   await createDialog.waitForExist();
   assert.ok(await createDialog.$('[name="companionName"]').isExisting());
+  assert.ok(await createDialog.$('button=Save subtitles only…').isExisting());
   await createDialog.$('button=Cancel').click();
   await createDialog.waitForExist({ reverse: true });
   await documentIs(

@@ -488,19 +488,18 @@ export async function translationPerformance({
               throw new Error('Translation Redo lost cues');
             const saveAt = performance.now();
             await b.menu('save');
+            if (firstProject) await window.__submitCreateProject(firstProject);
             await b.wait(async () => !(await b.state()).dirty && b.ready());
             await b.frame();
             const saveMs = performance.now() - saveAt;
             const projectAt = performance.now();
-            await b.menu('saveProject');
-            if (firstProject) await window.__submitCreateProject(firstProject);
+            await b.menu('save');
             await b.wait(
               async () =>
                 !(await b.state()).translation.dirty &&
                 b.ready() &&
                 document.querySelector('footer [role="status"]')
-                  ?.textContent ===
-                  (firstProject ? 'Project created' : 'Project saved'),
+                  ?.textContent === 'Project saved',
             );
             await b.frame();
             const projectSaveMs = performance.now() - projectAt;

@@ -305,7 +305,7 @@
         type="button"
         disabled={busy || confirming || !ready}
         onclick={() => void workspace.run('convertSubtitles')}
-        >Export converted copy…</button
+        >Export subtitles…</button
       >
     {/if}
   </div>

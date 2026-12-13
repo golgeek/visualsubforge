@@ -30,11 +30,11 @@
     "order": 0
   },
   "save": {
-    "label": "Save Subtitles",
+    "label": "Save",
     "group": "File",
     "native": true,
     "shortcut": "CmdOrCtrl+S",
-    "aliases": [],
+    "aliases": ["Save Project", "Save Subtitles", "Save both"],
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 4
@@ -47,7 +47,7 @@
     "aliases": [],
     "alternateShortcuts": [],
     "macShortcut": null,
-    "order": 6
+    "order": 7
   },
   "undo": {
     "label": "Undo",
@@ -244,7 +244,7 @@
     "group": "File",
     "native": true,
     "shortcut": "",
-    "aliases": ["Create Project"],
+    "aliases": [],
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 5
@@ -254,17 +254,17 @@
     "group": "File",
     "native": true,
     "shortcut": "",
-    "aliases": [],
+    "aliases": ["Create Project"],
     "alternateShortcuts": [],
     "macShortcut": null,
-    "order": 7
+    "order": 6
   },
   "convertSubtitles": {
-    "label": "Export Converted Copy\u2026",
+    "label": "Export Subtitles\u2026",
     "group": "File",
     "native": true,
     "shortcut": "",
-    "aliases": ["Convert subtitles", "Export As"],
+    "aliases": ["Convert subtitles", "Export As", "Export Converted Copy"],
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 8
