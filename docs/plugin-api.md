@@ -61,7 +61,9 @@ files. All 15 checks and 12 previews also passed on a 1,500-cue SRT. The
 It passed with the CLI option `--execution-ms 3000`. The unchanged general entry loaded seven action files and returned status
 and eight extra values. Eighteen registered actions and three manual hooks ran
 through preview. Some produced only diagnostics or no edits for that selection.
-This checks interoperability on the fixture. Exact parity with every historical
+A Linux desktop run under Xvfb also opened the unchanged general entry
+through the installed helper, displayed all eight values and previewed Toggle
+case without committing any edits. This checks interoperability on the fixture. Exact parity with every historical
 host, pack variant or private script remains unverified.
 
 ## Captured packages

@@ -266,12 +266,6 @@
       disabled={!session.canRun}
       onclick={() => void session.start('check')}>Run checker</button
     >
-    {#if !general}
-      <button
-        disabled={!session.canRun}
-        onclick={() => void session.start('fix')}>Preview plugin fixes</button
-      >
-    {/if}
     <button
       disabled={session.batch?.running
         ? session.batch.cancelled
@@ -280,6 +274,29 @@
         session.batch?.running ? session.batch.cancel() : void session.cancel()}
       >{session.batch ? 'Cancel checks' : 'Cancel plugin'}</button
     >
+    {#if !general}
+      <button
+        disabled={!session.canRun}
+        onclick={() => void session.start('fix')}>Preview plugin fixes</button
+      >
+    {:else if Object.keys(general.actions).length}
+      <select
+        class="action-picker"
+        aria-label="VSS action"
+        bind:value={picked}
+        disabled={!session.canRun}
+      >
+        <option value="">Choose an action…</option>
+        {#each Object.entries(general.actions) as [id, caption] (id)}
+          <option value={id}>{caption}</option>
+        {/each}
+      </select>
+      <button
+        data-variant="primary"
+        disabled={!session.canRun || !Object.hasOwn(general.actions, picked)}
+        onclick={() => void session.start('fix', picked)}>Preview action</button
+      >
+    {/if}
   </div>
   {#if session.pending}<p role="status">Preparing plugin review…</p>{/if}
   {#if session.accepting}<p role="status">Accepting plugin changes…</p>{/if}
@@ -303,18 +320,27 @@
       />{/key}
   {/if}
   {#if view}
-    <p role="status">Plugin: {view.phase}</p>
-    {#if view.name}<h3>{view.name}</h3>{/if}
+    {#if !general}
+      <p role="status">Plugin: {view.phase}</p>
+      {#if view.name}<h3>{view.name}</h3>{/if}
+    {/if}
     {#if !session.current}<p role="alert">
         Context changed; run the plugin again before accepting.
       </p>{/if}
     {#if view.phase === 'reviewing' && session.current}
-      <p>
-        {countLabel(view.scopeCount, 'cue')} in scope; {view.selectionCount} selected.
-        Scene coverage:
-        {view.sceneCoverage}. <OlderSceneScan /> Cursor: {view.cursorMs === null
-          ? 'unavailable'
-          : formatTime(view.cursorMs)}.
+      <p class="note">
+        {#if general}<strong>{view.name}</strong> ·
+        {/if}
+        {countLabel(view.scopeCount, 'cue')} in scope · {view.selectionCount} selected
+        ·
+        {view.sceneCoverage === 'noMedia'
+          ? 'No media'
+          : view.sceneCoverage === 'notRequired'
+            ? 'Scenes not required'
+            : 'Scene coverage · ' + view.sceneCoverage}
+        <OlderSceneScan />
+        {#if view.cursorMs !== null}
+          · Cursor {formatTime(view.cursorMs)}{/if}
       </p>
       <details>
         <summary>Effective preferences and package</summary>
@@ -344,27 +370,6 @@
       </details>
       {#if general}
         <section aria-label="VSS selection tools" class="general">
-          {#if Object.keys(general.actions).length}
-            <div class="actions">
-              <select
-                aria-label="VSS action"
-                bind:value={picked}
-                disabled={!session.canRun}
-              >
-                <option value="">Choose an action…</option>
-                {#each Object.entries(general.actions) as [id, caption] (id)}
-                  <option value={id}>{caption}</option>
-                {/each}
-              </select>
-              <button
-                data-variant="primary"
-                disabled={!session.canRun ||
-                  !Object.hasOwn(general.actions, picked)}
-                onclick={() => void session.start('fix', picked)}
-                >Preview action</button
-              >
-            </div>
-          {/if}
           {#if session.action}<h4>
               Preview · {general.actions[session.action]}
             </h4>
@@ -544,9 +549,9 @@
     padding-block: 12px;
     overflow-wrap: anywhere;
   }
-  .general select {
+  .action-picker {
     max-width: 100%;
-    width: min(320px, 100%);
+    width: min(242px, 100%);
   }
   .general .status-text {
     white-space: pre-wrap;
@@ -578,7 +583,8 @@
       gap: 10px;
     }
   }
-  .multi [aria-label='Plugin path'] {
+  [aria-label='Plugin path'] {
+    min-width: 0;
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -685,10 +691,6 @@
   .note {
     color: var(--text-muted);
     font-size: 12px;
-  }
-  [aria-label='Plugin path'] {
-    overflow-wrap: anywhere;
-    min-width: 0;
   }
   @media (max-width: 600px) {
     .comparison {
