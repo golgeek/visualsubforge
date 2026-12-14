@@ -25,7 +25,8 @@ export async function testLive(
     phase: 'reviewing',
     general: {
       status: 'ready',
-      actions: {}, suggestions: {},
+      actions: {},
+      suggestions: {},
       columns: [],
       widths: [],
       grid: [],
@@ -56,7 +57,8 @@ export async function testLive(
           error: fail ? 'Timed out' : null,
           general: {
             status: 'result ' + id,
-            actions: {}, suggestions: {},
+            actions: {},
+            suggestions: {},
             columns: [],
             widths: [],
             grid: [],

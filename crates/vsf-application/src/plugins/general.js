@@ -106,7 +106,7 @@ function vssGeneral({
           : 'OnSelectedSubtitle';
       if (plugin[method]) call(plugin, method, args);
       if (!rows.length)
-        return { actions, status, columns, cueIndex: index + 1 };
+        return { actions, suggestions, status, columns, cueIndex: index + 1 };
     }
     const count = plugin.GetExtraColumnsCount
       ? call(plugin, 'GetExtraColumnsCount', [])
@@ -141,7 +141,14 @@ function vssGeneral({
           }),
         ];
       });
-      return { actions, status, columns, grid, cueIndex: index + 1 };
+      return {
+        actions,
+        suggestions,
+        status,
+        columns,
+        grid,
+        cueIndex: index + 1,
+      };
     }
     if (!count && !plugin.OnSelectedSubtitle && !Object.keys(actions).length)
       fail(

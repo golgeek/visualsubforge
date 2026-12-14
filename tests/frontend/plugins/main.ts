@@ -161,7 +161,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   ['Pixels', '454'],
                   ['Balance', '90%'],
                 ],
-                widths: [80,80,80],
+                widths: [80, 80, 80],
                 grid: [],
                 cueIndex: 1,
                 actions: {
