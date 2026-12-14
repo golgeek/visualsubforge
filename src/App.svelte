@@ -1091,6 +1091,10 @@
     const tooltipClosed = tooltips.hide();
     if (tooltipActive) await tooltipClosed;
     if (!workspace.canAct || cueMenu.context || timeline.interacting) return;
+    if (action === 'splitCue') {
+      const handler = plugins.handler('OnSplitSubtitle');
+      if (handler) return previewPlugin(handler);
+    }
     switch (action) {
       case 'copyCues':
       case 'pasteCues':
@@ -1186,6 +1190,18 @@
     }
   }
 
+  function previewEdge(boundary: 'start' | 'end', id: number) {
+    const handler = plugins.handler(
+      boundary === 'start' ? 'OnRangeStartDblClick' : 'OnRangeStopDblClick',
+    );
+    if (!handler) return;
+    if (subtitles.selected !== id || subtitles.selectedIds.size !== 1) {
+      workspace.notice =
+        'Select only this cue before using the VSS edge gesture.';
+      return;
+    }
+    void previewPlugin(handler);
+  }
   async function previewPlugin(action: PluginAction) {
     if (!plugins.actions.includes(action)) return;
     gestures.cancelHeld();
@@ -1477,6 +1493,11 @@
             scenes.sceneState = value;
           }}
           ongesture={(active) => (timeline.interacting = active)}
+          edgeActions={{
+            start: plugins.handler('OnRangeStartDblClick')?.source,
+            end: plugins.handler('OnRangeStopDblClick')?.source,
+            preview: previewEdge,
+          }}
           actions={{
             seek: (time: number) => seekMedia(mediaActions, time),
             selectCue: navigation.activateCue,

@@ -106,6 +106,21 @@ each window. Opening another document, disabling the checker or choosing
 **Retry**. If the code changed, run a manual check and enable the new version
 after reviewing it.
 
+### Choose a timing gesture
+
+Run a trusted general script with **Run checker**. If it provides supported timing
+callbacks, expand **Timing gestures**. Choose a source separately for **Split at
+playhead**, **Double-click start** and **Double-click end**. Each gesture uses one
+handler in this window. A fresh check of the chosen package clears its assignments.
+
+Select just the affected cue. For a split, pause the playhead inside the cue.
+For a boundary adjustment, double-click the selected cue’s corresponding edge
+on the waveform. Accept only after reviewing all proposed changes. Close a
+preview to keep the gesture, or use **Cancel and restore VSF for this gesture**
+to try the native operation next time. Choosing **VSF** in the list does the same.
+Native behavior remains the default. Split at Cursor and Split in Half keep
+their existing behavior.
+
 ### Review a single plugin
 
 Select the package name in the list to adjust its settings, **Run checker** or
