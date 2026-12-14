@@ -50,8 +50,7 @@ neighbors too. The action ID belongs only to that preview. Another check clears
 it. Close the dialog to stop a pending request.
 
 Only individual checks show general tools. **Run enabled** collects rule
-findings and never runs actions. Automatic callbacks while editing, split events
-and VSS shortcut overrides are unavailable.
+findings and never runs actions. An individual check also lists actions in the [command palette and shortcut settings](settings-shortcuts.md#vss-action-shortcuts).
 
 ### Review a single plugin
 

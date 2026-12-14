@@ -1,3 +1,4 @@
+import type { PluginAction } from '../authoring/plugin-actions';
 import { tick } from 'svelte';
 import type { FindMatch } from '../authoring/find-results';
 import { captureFocus } from './capture-focus';
@@ -131,6 +132,31 @@ export class WorkspaceDialogsState {
     this.view.openReview('statistics');
   }
 
+  pluginPreview = $state.raw<{
+    action: PluginAction;
+    current: () => boolean;
+  } | null>(null);
+  async previewPlugin(action: PluginAction) {
+    const { snapshot, selectedIds } = this.subtitles;
+    if (
+      !this.alive ||
+      !snapshot.loaded ||
+      this.timeline.interacting ||
+      this.cueMenu.context
+    )
+      return;
+    this.effects.suspendFollowing();
+    this.pluginPreview = {
+      action,
+      current: () =>
+        this.alive &&
+        this.subtitles.snapshot === snapshot &&
+        selectedIds === this.subtitles.selectedIds,
+    };
+    if (this.modal.identity === 'commands') this.modal.previewFromPalette();
+    else await this.modal.open('plugins');
+    if (this.modal.identity !== 'plugins') this.pluginPreview = null;
+  }
   async openAuthoring(kind: AuthoringModal) {
     if (
       !this.workspace.canAct ||
@@ -174,6 +200,7 @@ export class WorkspaceDialogsState {
       this.quality.restart();
     }
     await this.modal.close();
+    this.pluginPreview = null;
   }
   async openShift(contextIds?: number[]) {
     const doc = this.subtitles.snapshot;

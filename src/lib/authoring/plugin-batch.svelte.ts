@@ -1,3 +1,5 @@
+import { SvelteMap } from 'svelte/reactivity';
+import type { PluginAction } from './plugin-actions';
 import type {
   DocumentSnapshot,
   PluginInput,
@@ -17,6 +19,7 @@ function checker(path: string) {
   return {
     path,
     enabled: true,
+    shortcuts: {} as Record<string, string>,
     settings: [] as Setting[],
     cps: '',
     rs: '',
@@ -30,6 +33,55 @@ export function checkerLabel(path: string) {
 
 // The window owns these choices. Neither a project nor a plugin can add paths.
 export class PluginList {
+  // Object identity keeps duplicate pack names and action IDs independent.
+  private registrations = new SvelteMap<
+    Checker,
+    {
+      signature: string;
+      fingerprint: string;
+      source: string;
+      general: NonNullable<PluginReview['general']>;
+    }
+  >();
+  register(plugin: Checker, view: PluginReview) {
+    if (!view.general || !view.fingerprint || !plugin.enabled) return;
+    for (const previous of this.registrations.keys())
+      if (!this.items.includes(previous)) this.forgetActions(previous);
+    this.registrations.set(plugin, {
+      signature: this.registrationKey(plugin),
+      fingerprint: view.fingerprint,
+      source: view.name || checkerLabel(plugin.path),
+      general: view.general,
+    });
+  }
+  forgetActions(plugin: Checker) {
+    this.registrations.delete(plugin);
+  }
+  private registrationKey(plugin: Checker) {
+    return JSON.stringify({ ...plugin, shortcuts: undefined });
+  }
+  actions = $derived.by(() =>
+    this.items.flatMap((plugin, index): PluginAction[] => {
+      const registration = this.registrations.get(plugin);
+      if (
+        !plugin.enabled ||
+        !registration ||
+        registration.signature !== this.registrationKey(plugin)
+      )
+        return [];
+      const { general, fingerprint, source } = registration;
+      return Object.entries(general.actions).map(([id, label]) => ({
+        id,
+        label,
+        plugin,
+        fingerprint,
+        source: index + 1 + '. ' + source,
+        suggestion: general.suggestions[id] ?? '',
+        key: Object.hasOwn(plugin.shortcuts, id) ? plugin.shortcuts[id]! : '',
+      }));
+    }),
+  );
+
   items = $state([checker('')]);
   signature = $derived(JSON.stringify(this.items));
   active = $state(0);
@@ -46,8 +98,10 @@ export class PluginList {
     // Options entered before the first file picker belong to that package.
     // Replacing a named package still starts with clean settings.
     else if (!this.current.path) this.current.path = path;
-    else if (!append) this.items[this.active] = checker(path);
-    else if (!this.full) this.active = this.items.push(checker(path)) - 1;
+    else if (!append) {
+      this.forgetActions(this.current);
+      this.items[this.active] = checker(path);
+    } else if (!this.full) this.active = this.items.push(checker(path)) - 1;
   }
   earlier(index: number) {
     if (index <= 0) return;
@@ -57,6 +111,7 @@ export class PluginList {
     this.active = this.items.indexOf(active);
   }
   remove(index: number) {
+    this.forgetActions(this.items[index]!);
     this.items.splice(index, 1);
     if (!this.items.length) this.items.push(checker(''));
     if (this.active > index || this.active === this.items.length) this.active--;

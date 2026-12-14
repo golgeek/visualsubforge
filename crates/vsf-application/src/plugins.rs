@@ -106,6 +106,7 @@ struct Reply {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct General {
     pub actions: BTreeMap<String, String>,
+    pub suggestions: BTreeMap<String, String>,
     pub status: String,
     pub columns: Vec<(String, String)>,
     pub cue_index: Option<u32>,
@@ -127,6 +128,10 @@ impl General {
                 .iter()
                 .any(|(title, value)| title.len() > 512 || value.len() > 4096)
             || self.actions.len() > 64
+            || self
+                .suggestions
+                .iter()
+                .any(|(id, key)| !self.actions.contains_key(id) || key.len() > 256)
             || self.actions.iter().any(|(id, caption)| {
                 id.is_empty()
                     || id.len() > 128

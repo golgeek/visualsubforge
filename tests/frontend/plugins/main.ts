@@ -1,5 +1,6 @@
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, unmount, tick } from 'svelte';
+import { PluginList } from '../../../src/lib/authoring/plugin-batch.svelte';
 import PluginDialog from '../../../src/lib/authoring/PluginDialog.svelte';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
 import {
@@ -104,6 +105,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 columns: [['Duration', '1234']],
                 cueIndex: 1,
                 actions: { Trim: 'Trim lines' },
+                suggestions: { Trim: 'Shift+Ctrl+U' },
               }
             : null,
           settings: { flag: true, name: 'Été', number: 3.5 },
@@ -191,9 +193,11 @@ let app: ReturnType<typeof mount> | null = null;
 async function run() {
   try {
     await subtitles.command({ kind: 'status' });
+    const list = new PluginList();
     app = mount(PluginDialog, {
       target: host,
       props: {
+        list,
         subtitles,
         media: { status: emptyStatus, pausedCursorMs: null },
         context: () => 'profile/scene',
@@ -326,6 +330,62 @@ async function run() {
     );
     button('Accept plugin changes').click();
     await until(() => accepted === 2);
+    const command = list.actions[0]!;
+    assert(
+      command.label === 'Trim lines' &&
+        !command.key &&
+        command.suggestion === 'Shift+Ctrl+U',
+      'Suggestion installed without approval',
+    );
+    await unmount(app);
+    const beforePreview = starts;
+    app = mount(PluginDialog, {
+      target: host,
+      props: {
+        list,
+        subtitles,
+        preview: { action: command, current: () => true },
+        media: { status: emptyStatus, pausedCursorMs: null },
+        context: () => 'profile/scene',
+        onclose: () => {},
+        oncue: () => {},
+        onaccepted: () => {},
+      },
+    });
+    await until(() => host.textContent!.includes('Preview · Trim lines'));
+    assert(
+      starts === beforePreview + 1 &&
+        (input as PluginInput | null)?.expectedFingerprint ===
+          pluginReview.fingerprint &&
+        !host.querySelector('[aria-label="VSS action"]') &&
+        !button('Accept plugin changes').disabled,
+      'Direct action reran discovery or skipped version pin',
+    );
+    await unmount(app);
+    list.current.enabled = false;
+    assert(!list.actions.length, 'Disabled action remained visible');
+    list.forgetActions(list.current);
+    list.current.enabled = true;
+    assert(
+      !list.actions.length && !new PluginList().actions.length,
+      'Re-enabling or opening another window revived a stale action',
+    );
+    passed(
+      'Direct VSS preview pins code and keeps registrations local to the enabled package',
+    );
+    app = mount(PluginDialog, {
+      target: host,
+      props: {
+        list,
+        subtitles,
+        media: { status: emptyStatus, pausedCursorMs: null },
+        context: () => 'profile/scene',
+        onclose: () => {},
+        oncue: (id) => subtitles.inspectCue(id),
+        onaccepted: () => {},
+      },
+    });
+    await tick();
     generalMode = false;
     batchMode = true;
     doc = {

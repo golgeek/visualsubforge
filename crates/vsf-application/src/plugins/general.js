@@ -10,6 +10,7 @@ function vssGeneral({
   log,
 }) {
   const actions = Object.create(null);
+  const suggestions = Object.create(null);
   const hooks = new Map([
     ['OnRangeStartDblClick', 'Adjust selection start'],
     ['OnRangeStopDblClick', 'Adjust selection end'],
@@ -43,9 +44,16 @@ function vssGeneral({
     // captures whole cues only and has no insertion point within text.
     GetTextSelectionStart: undefined,
     GetTextSelectionLength: undefined,
-    RegisterJavascriptAction(id, caption) {
+    RegisterJavascriptAction(id, caption, shortcut) {
       if (hooks.has(id)) fail('Reserved VSS hook name: ' + id);
       register(id, caption);
+      // Display only. The caller never installs plugin-provided bindings.
+      if (
+        typeof shortcut === 'string' &&
+        shortcut.length &&
+        shortcut.length <= 64
+      )
+        suggestions[id] = shortcut;
     },
   });
   expose('SetStatusBarText', (text) => {
@@ -122,6 +130,7 @@ function vssGeneral({
     }
     return {
       actions,
+      suggestions,
       status,
       columns,
       cueIndex: index === undefined ? null : index + 1,

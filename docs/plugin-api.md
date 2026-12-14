@@ -41,7 +41,7 @@ scan and an explicit RS target index are required for some operations.
 | --- | --- |
 | `OnSelectedSubtitle(current, previous, next)`, `SetStatusBarText` | Check shows the first selected cue in file order. Without a selection it still lists actions. |
 | `GetExtraColumnsCount`, `GetColumnTitle`, `GetColumnText` | Up to 32 extra values for that cue. Core index, start, stop, style, text and VO columns use indices 0 through 5. No list repaint, custom sizing or cell colors. |
-| `VSSCore.RegisterJavascriptAction(id, caption, shortcut)` | Up to 64 actions including hooks. The named global object's `onExecute()` runs once on explicit preview. The editor keeps its own shortcuts. |
+| `VSSCore.RegisterJavascriptAction(id, caption, shortcut)` | Up to 64 actions including hooks. The named global object's `onExecute()` runs once on explicit preview. The editor displays shortcut suggestions. [Bind an action explicitly](settings-shortcuts.md#vss-action-shortcuts). |
 | `OnSubtitleModification`, `OnRangeStartDblClick`, `OnRangeStopDblClick` | Manual actions on the first selected cue and its neighbors. Changes are proposed for review. |
 | `LoadScript("action_*.js")` | Only in general mode. Loads captured siblings in sorted order. No other glob or extra filesystem access. |
 | `OnSplitSubtitle`, caret and sub-cue selections | Unsupported. The helper logs the split limitation. Optional text-selection functions are undefined so scripts can use whole-cue operations. |

@@ -31,6 +31,7 @@ pub(crate) struct Input {
     pub mode: Mode,
     /// Continue a read-only series only on the exact same captured context.
     pub previous_check: Option<SafeU64>,
+    pub expected_fingerprint: Option<String>,
     /// Empty scope means the whole accepted document. These are stable cue IDs.
     pub scope: Vec<String>,
     pub selection: Vec<String>,
@@ -97,6 +98,7 @@ pub(crate) struct Preferences {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct General {
     pub actions: BTreeMap<String, String>,
+    pub suggestions: BTreeMap<String, String>,
     pub status: String,
     pub columns: Vec<(String, String)>,
     pub cue_index: Option<u32>,

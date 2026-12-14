@@ -755,6 +755,13 @@ before starting the next checker. The Rust owner admits a continuation only
 when the previous check finished on the same document, profile, scene key,
 scope, selection and cursor. Fix previews remain separate single jobs.
 
+A window caches the action descriptions returned by a successful individual
+general check. The palette and shortcut settings query those descriptions.
+Shortcuts are explicit per-package choices, checked against the current preset
+on dispatch. A preview keeps the original modal focus and reuses the same
+plugin review owner. The Rust worker checks the discovered package fingerprint
+before starting the helper, in addition to the ordinary acceptance check.
+
 The plugin host creates a fresh helper process/runtime for each invocation.
 JavaScript values stay on that helper's execution thread. The adapter indexes the
 captured selection by file position once per invocation. Modern accessors copy

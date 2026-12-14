@@ -1,3 +1,4 @@
+import type { PluginAction } from './plugin-actions';
 import {
   chooseFile,
   pluginStart,
@@ -55,6 +56,7 @@ export class PluginSession {
   // A preview choice belongs to the current invocation, never to the saved
   // package settings or the next combined check.
   action = $state('');
+  private registration = $state.raw<PluginAction | null>(null);
   mode = $state<PluginInput['mode']>('check');
   view = $state.raw<PluginReview | null>(null);
   detail = $state.raw<{
@@ -131,6 +133,7 @@ export class PluginSession {
     return {
       mode: this.mode,
       previousCheck: null,
+      expectedFingerprint: null,
       scope: this.scope === 'selected' ? selection : [],
       selection,
       cursorMs: this.includeCursor ? this.context().cursorMs : null,
@@ -143,7 +146,10 @@ export class PluginSession {
   }
   private invocation(): PluginInput {
     const input = this.input();
-    if (this.action) input.settings.Action = this.action;
+    if (this.action) {
+      input.settings.Action = this.action;
+      input.expectedFingerprint = this.registration?.fingerprint ?? null;
+    }
     return input;
   }
   get validation() {
@@ -158,6 +164,7 @@ export class PluginSession {
     if (!this.capture || this.subtitles.dirty || this.validation) return false;
     const ctx = this.context();
     return (
+      (!this.registration || this.list.actions.includes(this.registration)) &&
       this.capture.document === this.subtitles.snapshot &&
       this.capture.path === this.path &&
       this.capture.session === ctx.session &&
@@ -315,17 +322,37 @@ export class PluginSession {
     });
     await this.batch.run(session, document, requests);
   }
-  async start(mode: PluginInput['mode'], action = '') {
+  async preview(command: PluginAction) {
+    if (!this.list.actions.includes(command)) {
+      this.error = 'Action unavailable. Run the general checker again.';
+      return;
+    }
+    this.list.active = this.list.items.indexOf(command.plugin);
+    if (!this.canRun) {
+      this.error = this.validation || 'Apply the cue draft first.';
+      return;
+    }
+    await this.start('fix', command.id, command);
+  }
+  async start(mode: PluginInput['mode'], action = '', command?: PluginAction) {
     if (!this.canRun) return;
     this.retireBatch();
     if (
       action &&
+      !command &&
       (mode !== 'fix' ||
         !this.current ||
         !this.view?.general ||
         !Object.hasOwn(this.view.general.actions, action))
     )
       return;
+    if (mode === 'check') this.list.forgetActions(this.list.current);
+    this.registration =
+      command ??
+      this.list.actions.find(
+        (item) => item.plugin === this.list.current && item.id === action,
+      ) ??
+      null;
     this.mode = mode;
     this.action = action;
     const input = this.invocation();
@@ -379,8 +406,20 @@ export class PluginSession {
       this.fail('Subtitles, selection or plugin context changed; run again.');
       return;
     }
+    if (
+      view.phase === 'reviewing' &&
+      this.view?.phase !== 'reviewing' &&
+      view.mode === 'check'
+    )
+      this.list.register(this.list.current, view);
     this.view = view;
-    if (view.error) this.error = view.error;
+    if (view.error) {
+      if (view.error.includes('Plugin changed'))
+        this.list.forgetActions(this.list.current);
+      this.error = view.error.includes('Audio cursor is unavailable')
+        ? 'Open media and pause playback at the desired time, then preview again.'
+        : view.error;
+    }
   }
   async poll() {
     if (this.batch && !this.batch.current()) {
