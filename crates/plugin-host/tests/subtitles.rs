@@ -1362,6 +1362,31 @@ fn split_hook_sees_the_provisional_pair_and_commits_one_undo() {
 }
 
 #[test]
+fn split_reports_the_affected_boundary_even_for_existing_overlaps() {
+    for (a, b, script, reason) in [
+        ("00:00:01,100", "00:00:02,200", "", "previous cue"),
+        ("00:00:00,950", "00:00:01,850", "", "next cue"),
+        ("00:00:00,950", "00:00:02,200", "n.Stop=2250", "next cue"),
+        (
+            "00:00:00,950",
+            "00:00:02,200",
+            "c.Stop=n.Start+1",
+            "two parts",
+        ),
+    ] {
+        let p = parse(&format!("1\n00:00:00,000 --> {a}\nBefore\n\n2\n00:00:01,000 --> 00:00:01,900\nText\n\n3\n{b} --> 00:00:03,000\nAfter\n"),Some(Format::Srt)).unwrap();
+        let mut r = request(&p, Mode::Fix);
+        r.context.selection = vec![p.document.cues()[1].id()];
+        r.settings.insert("Action".into(), json!("OnSplitSubtitle"));
+        let pkg = general(&format!(
+            "VSSPlugin={{OnSplitSubtitle(c,p,n){{c.Text='Left'; n.Text='Right'; {script}}}}}"
+        ));
+        let error = invoke(&p, pkg, &r).err().expect("overlap rejected");
+        assert!(error.contains(reason), "{error}");
+    }
+}
+
+#[test]
 fn live_columns_in_a_gap_do_not_invent_a_selected_cue() {
     let p = fixture();
     let pkg = general(

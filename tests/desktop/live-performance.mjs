@@ -319,22 +319,27 @@ export async function livePerformance({
   );
   await click('Close plugins');
   await ready();
-  await settled(0);
+  // WebView storage can retain column choices between benchmark runs even
+  // when the application data directory is new. Set both layouts via the UI.
+  const showColumns = async (visible) => {
+    await click('Columns ▾');
+    await until('select columns', () =>
+      browser.execute((visible) => {
+        const columns = document.querySelectorAll(
+          'input[aria-label^="Show VSS "]',
+        );
+        if (columns.length !== 8) return false;
+        for (const box of columns) if (box.checked !== visible) box.click();
+        return true;
+      }, visible),
+    );
+    await click('Done');
+    await ready();
+    await settled(visible ? 8 : 0);
+  };
+  await showColumns(false);
   await trial('status', 0);
-  await click('Columns ▾');
-  await until('select columns', () =>
-    browser.execute(() => {
-      const columns = document.querySelectorAll(
-        'input[aria-label^="Show VSS "]',
-      );
-      if (columns.length !== 8) return false;
-      for (const box of columns) if (!box.checked) box.click();
-      return true;
-    }),
-  );
-  await click('Done');
-  await ready();
-  await settled(8);
+  await showColumns(true);
   await trial('columns', 8);
   for (const theme of ['dark', 'light']) {
     await menu(theme === 'dark' ? 'themeDark' : 'themeLight');

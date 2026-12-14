@@ -187,6 +187,9 @@ export async function openClip({ browser, invoke, menu, until, ready }) {
     // trips can take longer than the remainder of cue 2 on a software GPU.
     const followed = await browser.execute(async (session) => {
       const start = performance.now();
+      // Preserve diagnostics across WebKit's script error boundary, which
+      // can otherwise reduce an exception to a single "@" in the receipt.
+      const samples = [];
       while (performance.now() - start < 8000) {
         await new Promise((resolve) => setTimeout(resolve, 75));
         const m = await window.__TAURI__.core.invoke('media_action', {
@@ -198,17 +201,25 @@ export async function openClip({ browser, invoke, menu, until, ready }) {
             m.error || m.subtitlePreviewError || 'Media replaced',
           );
         if (m.paused || m.seeking || m.positionSeconds === null) continue;
-        if (m.positionSeconds >= 4.71)
-          throw new Error('Playback passed cue 2 without following it');
-        if (m.positionSeconds < 3.4) continue;
         const row = document.querySelector('.cue-row.selected.active');
-        if (
-          !row ||
-          document.querySelector('[aria-label="Subtitle text"]').value !==
-            'Je suis là. 2'
-        )
-          continue;
+        const secondCue =
+          document.querySelector('[aria-label="Subtitle text"]')?.value ===
+          'Je suis là. 2';
+        samples.push({
+          elapsedMs: Math.round(performance.now() - start),
+          position: m.positionSeconds,
+          activeSelection: Boolean(row),
+          secondCue,
+          focus: document.activeElement?.tagName,
+        });
+        if (m.positionSeconds >= 4.71)
+          return {
+            failure: 'Playback passed cue 2 without following it',
+            samples,
+          };
+        if (m.positionSeconds < 3.4 || !row || !secondCue) continue;
         const observed = {
+          samples,
           positionSeconds: m.positionSeconds,
           status:
             document
@@ -221,8 +232,15 @@ export async function openClip({ browser, invoke, menu, until, ready }) {
         await window.__TAURI__.event.emit('workspace-action', 'play');
         return observed;
       }
-      throw new Error('Timed out waiting for playback to follow cue 2');
+      return {
+        failure: 'Timed out waiting for playback to follow cue 2',
+        samples,
+      };
     }, session);
+    if (followed.failure)
+      assert.fail(
+        `${mode}: ${followed.failure} ${JSON.stringify(followed.samples)}`,
+      );
     if (followed.status && followed.status !== '…')
       assert.match(followed.status, /CPS:\s+8\.1\s/);
     if (columns || (followed.cps && followed.cps !== '…'))

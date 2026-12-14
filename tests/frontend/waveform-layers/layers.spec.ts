@@ -130,3 +130,35 @@ test('new cues and viewport retire unfinished dense painting', async ({
     0,
   );
 });
+
+test('waveform instructions include assigned handlers and native gestures', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/waveform-layers/');
+  const canvas = page.locator('main canvas');
+  for (const [start, end] of [
+    [false, false],
+    [true, false],
+    [true, true],
+    [false, true],
+    [false, false],
+  ]) {
+    await page.evaluate(
+      ([start, end]) =>
+        window.waveLayers.setHandlers(
+          start ? 'VSS start' : undefined,
+          end ? 'VSS end' : undefined,
+        ),
+      [start, end],
+    );
+    for (const attribute of ['title', 'aria-label']) {
+      const hint = await canvas.getAttribute(attribute);
+      expect(hint).toMatch(
+        /click to place.*cue body to edit.*Drag to mark.*pan.*zoom.*amplitude/i,
+      );
+      expect(hint?.includes('VSS start')).toBe(start);
+      expect(hint?.includes('VSS end')).toBe(end);
+      expect(hint?.includes('fit reading speed')).toBe(!end);
+    }
+  }
+});
