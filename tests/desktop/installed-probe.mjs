@@ -100,6 +100,8 @@ async function close() {
   page = null;
 }
 async function plugins() {
+  await page.locator('main[aria-busy="false"]').waitFor();
+  await text().focus();
   await page.keyboard.press('Control+k');
   await page.locator('#palette-action-plugins').click();
   await button('Close plugins').waitFor();
@@ -216,6 +218,18 @@ public static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr para
   assert.ok((await readFile(source, 'utf8')).includes(expected));
   await close();
   await launch(9326, expected, [clip]);
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('footer')
+        ?.innerText.includes('Completed Standard scan') ||
+      document.body.innerText.includes('Completed Standard scan'),
+    null,
+    { timeout: 45000 },
+  );
+  await page
+    .locator('.video-panel canvas[role=slider][aria-disabled="false"]')
+    .waitFor();
   await shot('04-reopened');
   const wave = page.locator('canvas[aria-label^="Audio waveform:"]');
   await wave.waitFor({ timeout: 45000 });
