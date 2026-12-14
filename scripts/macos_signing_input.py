@@ -92,6 +92,8 @@ def verify_sources(archive, inventory, commit, version, root):
 
 
 def prepare(run_id, arch, destination, version):
+    from release_gate import job_history
+
     env = os.environ
     if env["GITHUB_REF"] != "refs/heads/main" or env["GITHUB_EVENT_NAME"] != "workflow_dispatch":
         raise ValueError("Only main dispatches may prepare signing inputs")
@@ -110,7 +112,7 @@ def prepare(run_id, arch, destination, version):
     prefix = check_run(get(endpoint), run_id, int(env["GITHUB_RUN_ID"]), repository_id, commit)
     job_name = f"{prefix}Native package ({arch})"
     if not any(job["name"] == job_name and job["conclusion"] == "success"
-               for job in pages(endpoint + "/jobs?filter=all&per_page=100", "jobs")):
+               for job in job_history(run_id)):
         raise ValueError(f"No successful {job_name} in the selected run")
     artifact = select_artifact(pages(endpoint + "/artifacts?per_page=100", "artifacts"),
                                f"macos-unsigned-{arch}", run_id, repository_id, commit)
