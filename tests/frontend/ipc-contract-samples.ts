@@ -1638,7 +1638,6 @@ export const pluginInput = {
   cursorMs: 1234,
   mode: 'fix',
   previousCheck: null,
-  trust: null,
   rsTargetIndex: null,
   sceneFilterOffsetMs: 0,
   scope: [],
@@ -1648,6 +1647,7 @@ export const pluginInput = {
     name: 'Été',
     number: 3.5,
   },
+  trust: null,
 } satisfies PluginInput;
 export const pluginReview = {
   canFix: true,
