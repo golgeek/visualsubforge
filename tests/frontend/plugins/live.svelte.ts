@@ -22,7 +22,7 @@ export async function testLive(
     path: list.current.path,
     mode: 'check',
     phase: 'reviewing',
-    general: { status: 'ready', actions: {}, columns: [], cueIndex: 1 },
+    general: { status: 'ready', actions: {}, suggestions: {}, columns: [], cueIndex: 1 },
   };
   let context = $state('profile/scene');
   const stop = $effect.root(() => {
@@ -48,7 +48,7 @@ export async function testLive(
           error: fail ? 'Timed out' : null,
           general: {
             status: 'result ' + id,
-            actions: {},
+            actions: {}, suggestions: {},
             columns: [],
             cueIndex: 1,
           },
