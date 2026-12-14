@@ -30,6 +30,7 @@ pub(crate) enum Mode {
 pub(crate) struct LiveFeedback {
     pub fingerprint: String,
     pub modified: bool,
+    pub columns: bool,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -106,6 +107,8 @@ pub(crate) struct General {
     pub actions: BTreeMap<String, String>,
     pub status: String,
     pub columns: Vec<(String, String)>,
+    pub widths: Vec<u16>,
+    pub grid: Vec<vsf_application::plugins::ColumnRow>,
     pub cue_index: Option<u32>,
 }
 #[derive(Serialize, specta::Type)]

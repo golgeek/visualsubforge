@@ -283,6 +283,9 @@ function pluginAdapter(input) {
         legacy,
         selection: selectedPositions,
         feedback: input.feedback,
+        rows: input.feedback?.columns
+          ? input.scope.map((id) => [id, indexOf(id)])
+          : [],
         fail,
         checkedString,
         log,

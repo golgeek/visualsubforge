@@ -1,0 +1,100 @@
+import { SvelteMap } from 'svelte/reactivity';
+import type { PluginReview } from '../client';
+
+type Summary = NonNullable<PluginReview['general']>;
+type Column = {
+  title: string;
+  label: string;
+  index: number;
+  visible: boolean;
+  width: number;
+};
+const bounded = (value: number) =>
+  Math.max(56, Math.min(360, Math.round(value)));
+const key = 'vsf-live-columns-v1';
+
+// Only display choices live here. Loading them can never authorize a script.
+function preferences(): unknown[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(value) ? value.slice(0, 16) : [];
+  } catch {
+    return [];
+  }
+}
+
+export class LiveColumns {
+  readonly items = $state<Column[]>([]);
+  readonly visible = $derived(this.items.filter((c) => c.visible));
+  readonly active = $derived(this.visible.length > 0);
+  readonly cells = new SvelteMap<string, Summary['grid'][number][1]>();
+  private timer?: ReturnType<typeof setTimeout>;
+  constructor(
+    private fingerprint: string,
+    summary: Summary,
+  ) {
+    const saved = preferences().find(
+      (entry) => Array.isArray(entry) && entry[0] === fingerprint,
+    );
+    const choices: unknown[] =
+      Array.isArray(saved) && Array.isArray(saved[1]) ? saved[1] : [];
+    this.items = summary.columns.map(([title], index) => {
+      const choice = choices[index];
+      const same = Array.isArray(choice) && choice[0] === title;
+      const name = title || 'Column ' + (index + 1);
+      const suffix =
+        summary.columns.filter(([t]) => t === title).length > 1
+          ? ' #' + (index + 1)
+          : '';
+      const estimate = /pixels?|balance/i.test(title) ? ' ≈' : '';
+      return {
+        title,
+        index,
+        label: name + suffix + estimate,
+        visible: same && choice[1] === true,
+        width: bounded(
+          same && Number.isFinite(choice[2])
+            ? Number(choice[2])
+            : (summary.widths[index] || 72) + 20,
+        ),
+      };
+    });
+  }
+  private save() {
+    const saved = preferences().filter(
+      (entry) => Array.isArray(entry) && entry[0] !== this.fingerprint,
+    );
+    saved.unshift([
+      this.fingerprint,
+      this.items.map((c) => [c.title, c.visible, c.width]),
+    ]);
+    try {
+      localStorage.setItem(key, JSON.stringify(saved.slice(0, 16)));
+    } catch {
+      /* A read-only profile still allows session changes. */
+    }
+  }
+  toggle(index: number, visible: boolean) {
+    this.items[index]!.visible = visible;
+    this.save();
+  }
+  resize(index: number, width: number) {
+    if (!Number.isFinite(width) || !this.items[index]) return;
+    this.items[index]!.width = bounded(width);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.save(), 150);
+  }
+  update(summary: Summary, requested: string[]) {
+    if (
+      summary.grid.length !== requested.length ||
+      summary.grid.some(
+        ([id, cells], index) =>
+          id !== requested[index] || cells.length !== this.items.length,
+      )
+    )
+      throw new Error('Plugin columns changed. Run the checker again.');
+    for (const [id, cells] of summary.grid) this.cells.set(id, cells);
+    while (this.cells.size > 256)
+      this.cells.delete(this.cells.keys().next().value!);
+  }
+}

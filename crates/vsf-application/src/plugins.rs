@@ -101,13 +101,18 @@ struct Reply {
     edits: Vec<WireEdit>,
     logs: Vec<String>,
 }
-/// Bounded, plain data from a single manual VSS general invocation.
+pub type ColumnRow = (String, Vec<(String, Option<u32>)>);
+/// Bounded, plain data from a VSS general invocation.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct General {
     pub actions: BTreeMap<String, String>,
     pub status: String,
     pub columns: Vec<(String, String)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub widths: Vec<u16>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grid: Vec<ColumnRow>,
     pub cue_index: Option<u32>,
 }
 impl General {
@@ -119,6 +124,22 @@ impl General {
             .iter()
             .position(|cue| selected.contains(&cue.id()))
             .map(|i| i as u32 + 1);
+        let scope = &capture.request.scope;
+        if self.grid.len() > 64
+            || (!self.grid.is_empty()
+                && (self.grid.len() != scope.len() || capture.request.mode != Mode::Check))
+            || self.grid.iter().zip(scope).any(|((id, cells), expected)| {
+                *id != expected.0.to_string()
+                    || cells.len() > 32
+                    || cells.iter().any(|(value, color)| {
+                        value.len() > 1024 || color.is_some_and(|c| c > 0xffffff)
+                    })
+            })
+            || self.widths.len() > self.columns.len()
+            || self.widths.iter().any(|width| *width > 360)
+        {
+            return Err("Invalid VSS column projection".into());
+        }
         if self.cue_index != first
             || self.status.len() > 4096
             || self.columns.len() > 32
@@ -275,6 +296,7 @@ impl Capture {
         &self,
         approved: &str,
         modified: bool,
+        columns: bool,
         checkpoint: impl FnMut() -> Result<(), String>,
     ) -> Result<Execution, String> {
         if self.fingerprint != approved {
@@ -293,7 +315,10 @@ impl Capture {
             return Err("Live feedback requires a read-only general check on one cue.".into());
         }
         let mut execution = self.execution(checkpoint)?;
-        execution.input["feedback"] = json!({"modified": modified});
+        if columns && self.request.scope.len() > 64 {
+            return Err("Request at most 64 visible cues at once.".into());
+        }
+        execution.input["feedback"] = json!({"modified": modified, "columns": columns});
         Ok(execution)
     }
 

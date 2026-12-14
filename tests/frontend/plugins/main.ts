@@ -103,6 +103,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             ? {
                 status: '<b>Selected</b>',
                 columns: [['Duration', '1234']],
+                widths: [80],
+                grid: [],
                 cueIndex: 1,
                 actions: { Trim: 'Trim lines' },
               }
@@ -431,7 +433,14 @@ async function run() {
     );
     await unmount(app);
     app = null;
-    await testLive(subtitles, until);
+    await testLive(
+      subtitles,
+      async () => {
+        doc = { ...doc, revision: doc.revision + 1 };
+        await subtitles.command({ kind: 'status' });
+      },
+      until,
+    );
     passed(
       'Live feedback coalesces navigation and retires stale, failed and disabled work',
     );

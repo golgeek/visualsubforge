@@ -1,3 +1,5 @@
+import { untrack } from 'svelte';
+import { LiveColumns } from './live-columns.svelte';
 import {
   pluginStart,
   pluginCancel,
@@ -16,6 +18,7 @@ type Subscription = {
   generation: number;
   fingerprint: string;
   name: string;
+  columns: LiveColumns;
 };
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 40));
@@ -26,6 +29,10 @@ export class LiveFeedback {
   private grant = $state.raw<Subscription | null>(null);
   private failure = $state('');
   private result = $state.raw<PluginReview['general']>(null);
+  viewport = $state('');
+  get columns() {
+    return this.grant?.columns;
+  }
   private busy = false;
   private latest: (() => void) | null = null;
   private last: { plugin: Checker; cue: number; revision: number } | null =
@@ -44,6 +51,19 @@ export class LiveFeedback {
     const profile = $derived(quality());
     const generation = $derived(subtitles.snapshot.generation);
     const revision = $derived(subtitles.snapshot.revision);
+    const inputs = $derived.by(() => {
+      if (!this.grant) return null;
+      return {
+        session: media,
+        quality: profile,
+        cursorMs: null,
+        revision,
+        cue: subtitles.selected,
+        signature: this.grant.list.signature,
+        grant: this.grant,
+      };
+    });
+    let previous: typeof inputs = null;
     $effect(() => {
       const current = this.grant;
       if (!current) return;
@@ -57,12 +77,24 @@ export class LiveFeedback {
         this.disable();
         return;
       }
-      this.result = null;
-      if (this.failure || blocked()) return;
-      const cue = subtitles.selected;
-      if (cue === null) return;
-      const context = { session: media, quality: profile, cursorMs: null };
-      const signature = list.signature;
+      const context = inputs;
+      if (!context) return;
+      const { cue, signature, revision } = context;
+      const { columns } = current;
+      if (previous !== context) {
+        this.result = null;
+        untrack(() => columns.cells.clear());
+        previous = context;
+      }
+      if (this.failure || blocked() || cue === null) return;
+      const viewport = columns.active ? this.viewport : '';
+      const rows = viewport
+        ? viewport
+            .split(',')
+            .slice(0, 256)
+            .filter((id) => untrack(() => !columns.cells.has(id)))
+        : [];
+      if (untrack(() => this.result) && !rows.length) return;
       const abort = new AbortController();
       const schedule = () => {
         if (
@@ -86,15 +118,21 @@ export class LiveFeedback {
           undefined,
           list,
         );
-        void this.read(
-          current,
-          input,
-          context.session,
-          revision,
-          cue,
-          modified,
-          abort.signal,
-        )
+        const refresh = async () => {
+          do {
+            await this.read(
+              current,
+              input,
+              context.session,
+              revision,
+              cue,
+              modified,
+              abort.signal,
+              rows.splice(0, 64),
+            );
+          } while (!abort.signal.aborted && rows.length);
+        };
+        void refresh()
           .catch((error) => {
             if (!abort.signal.aborted) this.failure = String(error);
           })
@@ -122,11 +160,12 @@ export class LiveFeedback {
     cue: number,
     modified: boolean,
     signal: AbortSignal,
+    rows: string[],
   ) {
     const { plugin, fingerprint, path, generation } = current;
     const input = form.input(plugin, [String(cue)]);
-    input.scope = input.selection;
-    input.feedback = { fingerprint, modified };
+    input.scope = rows.length ? rows : input.selection;
+    input.feedback = { fingerprint, modified, columns: !!rows.length };
     const id = await this.api.pluginStart(
       session,
       { generation, revision },
@@ -150,8 +189,9 @@ export class LiveFeedback {
           throw new Error(
             view.error || 'Live feedback unavailable. Check this plugin again.',
           );
+        if (rows.length) current.columns.update(view.general, rows);
         this.last = { plugin, cue, revision };
-        this.result = view.general;
+        this.result ??= view.general;
         return;
       }
     } finally {
@@ -192,11 +232,13 @@ export class LiveFeedback {
       path: plugin.path,
       generation: this.subtitles.snapshot.generation,
       fingerprint: view.fingerprint,
+      columns: new LiveColumns(view.fingerprint, view.general),
       name: view.name || 'VSS',
     };
   }
 
   retry() {
+    this.result = null;
     this.failure = '';
   }
   disable() {

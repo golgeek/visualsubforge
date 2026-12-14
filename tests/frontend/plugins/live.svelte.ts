@@ -7,6 +7,7 @@ import { pluginReview } from '../ipc-contract-samples';
 
 export async function testLive(
   subtitles: DocumentSession,
+  edit: () => Promise<void>,
   until: (check: () => boolean) => Promise<void>,
 ) {
   const starts: PluginInput[] = [];
@@ -22,7 +23,14 @@ export async function testLive(
     path: list.current.path,
     mode: 'check',
     phase: 'reviewing',
-    general: { status: 'ready', actions: {}, columns: [], cueIndex: 1 },
+    general: {
+      status: 'ready',
+      actions: {},
+      columns: [],
+      widths: [],
+      grid: [],
+      cueIndex: 1,
+    },
   };
   let context = $state('profile/scene');
   const stop = $effect.root(() => {
@@ -50,6 +58,8 @@ export async function testLive(
             status: 'result ' + id,
             actions: {},
             columns: [],
+            widths: [],
+            grid: [],
             cueIndex: 1,
           },
         }),
@@ -91,6 +101,10 @@ export async function testLive(
     fail = false;
     live.retry();
     await until(() => live.status === 'result 4');
+    await edit();
+    await until(() => live.status === 'result 5');
+    if (!starts[4]?.feedback?.modified)
+      throw new Error('Missing modification event');
     list.current.enabled = false;
     await tick();
     if (live.enabled || live.status)
