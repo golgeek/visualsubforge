@@ -5,6 +5,13 @@ function pluginAdapter(input) {
   const manifest = input.package.manifest;
   const isLegacy = manifest.api === 'vss-1';
   const general = manifest.requires.includes('vss-general');
+  // The Windows editor expands ASS/SSA hard breaks before the split hook.
+  // CRLF and the raw escape both occupy two UTF-16 units. Keep the document
+  // and all non-split actions in their existing raw representation.
+  const splitAss =
+    general &&
+    input.settings.Action === 'OnSplitSubtitle' &&
+    (input.format === 'ass' || input.format === 'ssa');
   const original = input.cues;
   // Keep the original for comparison. Copy a cue only on its first write.
   // Both APIs still read through state, including edits to neighbours.
@@ -96,6 +103,7 @@ function pluginAdapter(input) {
         const index = identity.get(this);
         if (field !== 'text') return state[index][field];
         const text = state[index].text;
+        if (splitAss) return text.replace(/\\N/g, '\r\n');
         // Most cues are one line. Avoid constructing/running a RegExp when
         // there is no newline to normalize; literal ASS escapes stay literal.
         return text.includes('\n') ? text.replace(/\r?\n/g, '\r\n') : text;
@@ -107,7 +115,7 @@ function pluginAdapter(input) {
           field === 'text' &&
             typeof value === 'string' &&
             value.includes('\r\n')
-            ? value.replace(/\r\n/g, '\n')
+            ? value.replace(/\r\n/g, splitAss ? '\\N' : '\n')
             : value,
         );
       },
