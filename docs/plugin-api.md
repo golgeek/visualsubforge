@@ -33,8 +33,11 @@ For a rule such as `duration.js`, make a separate JSON manifest in that director
 with its own ID, name and entry. Omit `vss-general`. Opt in to
 `approximate-text-width` only for scripts that need it. It adds
 `VSSCore.MeasureStringWidth` using a portable character-width estimate at
-96 dpi. The estimate uses the point size and bold flag and ignores font family,
-shaping and kerning. The pack can then use its own calibrated widths. Check
+96 dpi. For 18 pt bold it uses [fixed advances measured with Windows GDI](../tests/fixtures/plugins/vss-reference/README.md#widths-and-line-breaks)
+with Arial and linked fonts. The pinned pack uses the measurement directly
+when its calibration phrase reaches 465 pixels. Other sizes, weights and
+unlisted characters use a general estimate. All measurements ignore the
+requested font family, contextual shaping and kerning. Check
 pixel-dependent results against the video before accepting. A completed scene
 scan and an explicit RS target index are required for some operations.
 

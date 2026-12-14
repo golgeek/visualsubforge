@@ -116,33 +116,40 @@ observation.
 | Widths | Approximate. [pack-widths.json](pack-widths.json) records Linux VSF decisions and exact proposed line breaks. Windows VSS and macOS results remain unverified ([#356](https://github.com/golgeek/visualsubforge/issues/356)). |
 | Other or private packs | Untested. |
 
-The default pack table measures cues 6–8 at 453/454/455 pixels, then cues
-9–11 at 499/500/501 pixels. Pixel mode flags 8 and 11. The missing-font case
-also flags 6, 7, 9 and 10. The portable estimate ignores family and shaping.
-A different requested family changes the pack's own calibration path.
-The Japanese line exercises glyphs outside the table. On Windows,
-`python scripts/vss-gdi.py` reports independent raw GDI widths, effective
-font faces and DPI for diagnosis. Only execution in the actual host tests its
-plugin decisions.
+### Widths and line breaks
 
-The [Windows Server 2022 control](https://github.com/golgeek/visualsubforge/actions/runs/49253382158/job/151528929844)
-reported 96 DPI and substituted Arial for the absent font. The actual
-GDI maxima for both faces, at 18 pt bold, were as follows.
+The [independent GDI probe](https://github.com/golgeek/visualsubforge/actions/runs/49260633220/job/151553418915)
+on Windows Server 2022 reported 96 DPI, Arial Bold at 18 pt and Arial
+substitution for the missing face. The sum of isolated advances matched
+`GetTextExtentPoint32W` for all 15 lines. GDI reported missing glyphs
+in the selected face for the Japanese text. Linked fonts affect the result.
 
-| Cue | GDI | VSF raw estimate | VSF with default pack table |
+Run `python scripts/vss-gdi.py` on Windows to inspect actual widths, effective
+faces, DPI and substitutions. The `--profile` option prints the measured
+advances grouped by width for comparison with
+[VSF’s fixed profile](../../../../crates/vsf-application/src/plugins/arial-18-bold.json).
+The probe measures original inputs via GDI. No font files or plugin tables
+are included. The profile covers Windows-1250 through 1258, common punctuation
+and kana. VSF estimates Han characters at one em. This portable approximation
+uses the same fallback face for every family requested at 18 pt bold.
+It ignores contextual shaping, kerning and display scaling.
+
+| Cue | Windows GDI maximum | Previous Linux VSF pack | Updated Linux VSF pack |
 | --- | ---: | ---: | ---: |
-| 1 (calibration) | 465 | 475 | 465 |
-| 2 | 181 | 180 | 181 |
-| 3 | 161 | 168 | 161 |
-| 4 (Japanese and French) | 438 | 508 | 497 |
+| 1 (calibration) | 465 | 465 | 465 |
+| 2 | 181 | 181 | 181 |
+| 3 | 161 | 161 | 161 |
+| 4 (Japanese and French) | 438 | 497 | 438 |
 | 5 | 428 | 428 | 428 |
-| 6–8 | 453 / 454 / 455 | 484 / 484 / 489 | 453 / 454 / 455 |
-| 9–11 | 499 / 500 / 501 | 526 / 540 / 531 | 499 / 500 / 501 |
+| 6–8 | 453 / 454 / 455 | 453 / 454 / 455 | 453 / 454 / 455 |
+| 9–11 | 499 / 500 / 501 | 499 / 500 / 501 | 499 / 500 / 501 |
 
-The difference on cue 4 crosses the 454 px threshold. VSF proposes a
-break before “À demain, Sami !”. Inspect the actual video and verify
-the original host's warning and proposed text before accepting that edit.
-Installed fonts, fallback glyphs and DPI affect the GDI result.
+The calibration phrase now measures 465 instead of 475 raw pixels, so
+the public pack uses the helper directly. Pixel mode flags 1, 8 and 11
+with both requested faces. It no longer inserts a break on cue 4 or adds
+warnings for 6, 7, 9 and 10 with the absent face. Combined mode still
+flags long character counts. See [the exact edits](pack-widths.json).
+Only execution in the actual Windows VSS host can verify its plugin decisions.
 
 The Linux helper separates both speakers at the hard break in
 `split.ass`. The pinned pack keeps both positions but moves the opening

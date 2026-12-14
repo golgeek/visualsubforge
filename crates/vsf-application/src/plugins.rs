@@ -395,7 +395,22 @@ impl Capture {
         let text_selection = vss_selection(&self.document, ctx)?;
         let mut execution = Execution {
             script: format!(
-                "{}\n{}\nreturn pluginAdapter(input);",
+                "{}\n{}\n{}\nreturn pluginAdapter(input);",
+                if self
+                    .package
+                    .manifest
+                    .requires
+                    .iter()
+                    .any(|r| r == "approximate-text-width")
+                {
+                    concat!(
+                        "const vssAdvances = ",
+                        include_str!("plugins/arial-18-bold.json"),
+                        ";"
+                    )
+                } else {
+                    ""
+                },
                 if self
                     .package
                     .manifest

@@ -986,6 +986,31 @@ fn general_actions_are_explicit_bounded_and_do_not_leak_between_runs() {
 }
 
 #[test]
+fn vss_width_profile_uses_fixed_advances_and_preserves_generic_fallback() {
+    let p = fixture();
+    let mut pkg = general(
+        r#"VSSPlugin={OnSelectedSubtitle(){
+            const width=VSSCore.MeasureStringWidth;
+            SetStatusBarText([
+                width('Arial',18,true,'Αθήνα — Київ'),
+                width('Missing',18,true,'Merci…'.repeat(1000)),
+                width('Arial',18,true,'東京の駅で会いましょう。 À demain, Sami !'),
+                width('Arial',18,false,'Hi'),
+                width('Arial',12,true,'Hi'),
+                width('Arial',18,true,'😀'),
+                width('Arial',18,true,'')
+            ].join(','))
+        }}"#,
+    );
+    pkg.manifest.requires.push("approximate-text-width".into());
+    let proposal = invoke(&p, pkg, &request(&p, Mode::Check)).unwrap();
+    assert_eq!(
+        proposal.general().unwrap().status,
+        "163,87000,438,23,16,25,0"
+    );
+}
+
+#[test]
 fn runaway_general_hook_is_stopped_and_the_next_check_is_clean() {
     let p = fixture();
     let r = request(&p, Mode::Check);

@@ -1,4 +1,4 @@
-/* global vssGeneral */
+/* global vssGeneral, vssAdvances */
 // Evaluated inside the bounded helper. Rust appends the single invocation.
 function pluginAdapter(input) {
   const evaluate = (0, eval);
@@ -252,8 +252,12 @@ function pluginAdapter(input) {
     },
   };
   if (manifest.requires.includes('approximate-text-width')) {
-    // Opt-in only. Legacy packs calibrate their own tables with a reference
-    // sentence. A portable estimate cannot reproduce a machine's GDI metrics.
+    // A fixed 96 DPI profile keeps the helper independent of installed fonts.
+    // Measured via scripts/vss-gdi.py --profile, including linked fonts.
+    // Keep only per-character data, never user strings or unbounded caches.
+    const advances = new Map();
+    for (const [width, chars] of Object.entries(vssAdvances))
+      for (const char of chars) advances.set(char, Number(width));
     core.MeasureStringWidth = (font, size, bold, text) => {
       if (
         typeof font !== 'string' ||
@@ -263,8 +267,21 @@ function pluginAdapter(input) {
         typeof text !== 'string'
       )
         fail('Invalid text measurement');
+      const measured = size === 18 && bold;
+      let pixels = 0;
       let em = 0;
       for (const c of text) {
+        if (measured) {
+          const width = advances.get(c);
+          if (width !== undefined) {
+            pixels += width;
+            continue;
+          }
+          if (c >= '\u4e00' && c <= '\u9fff') {
+            pixels += 24;
+            continue;
+          }
+        }
         if (/[\p{Mark}\p{Control}\p{Format}]/u.test(c)) continue;
         if (/[ilI.,!':;| ]/.test(c)) em += 0.28;
         else if (/[mwMW@]/.test(c)) em += 0.86;
@@ -272,7 +289,7 @@ function pluginAdapter(input) {
         else if (c.codePointAt(0) >= 0x2e80) em += 1;
         else em += 0.53;
       }
-      return Math.round((em * size * 96 * (bold ? 1.06 : 1)) / 72);
+      return pixels + Math.round((em * size * 96 * (bold ? 1.06 : 1)) / 72);
     };
   }
 
