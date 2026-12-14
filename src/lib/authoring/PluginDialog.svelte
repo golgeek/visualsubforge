@@ -159,15 +159,29 @@
   }}
 >
   <header>
-    <h2 id="plugin-title">
-      {preview ? preview.action.label : 'Subtitle plugins'}
-    </h2>
-    <button disabled={!session.canClose} onclick={onclose}
-      >{preview ? 'Cancel' : 'Close plugins'}</button
-    >
+    {#if preview}
+      <h2 id="plugin-title" title={preview.action.label}>
+        Preview · {preview.action.label}
+      </h2>
+      <div class="actions">
+        <button disabled={!session.canClose} onclick={onclose}>Cancel</button>
+        <button
+          data-variant="primary"
+          disabled={!session.canAccept}
+          onclick={() => void accept()}>Apply all changes</button
+        >
+      </div>
+    {:else}
+      <h2 id="plugin-title">Subtitle plugins</h2>
+      <button disabled={!session.canClose} onclick={onclose}
+        >Close plugins</button
+      >
+    {/if}
   </header>
   {#if preview}
-    <p class="note">{preview.action.source} · {preview.action.plugin.path}</p>
+    <p class="note source" title={preview.action.plugin.path}>
+      {preview.action.source} · {preview.action.plugin.path}
+    </p>
     {#if list.handler(preview.action.id)}
       <button
         disabled={!session.canClose}
@@ -606,7 +620,7 @@
       </p>{/if}
     {#if view.phase === 'reviewing' && session.current}
       <p class="note">
-        {#if general}<strong>{view.name}</strong> ·
+        {#if general && !preview}<strong>{view.name}</strong> ·
         {/if}
         {countLabel(view.scopeCount, 'cue')} in scope · {view.selectionCount} selected
         ·
@@ -622,7 +636,7 @@
         {#if view.cursorMs !== null}
           · Cursor {formatTime(view.cursorMs)}{/if}
       </p>
-      <details>
+      <details hidden={!!preview}>
         <summary>Effective preferences and package</summary>
         <dl>
           <dt>Minimum gap</dt>
@@ -648,7 +662,9 @@
             <dd>{String(value)}</dd>{/each}
         </dl>
       </details>
-      {#if general}
+      {#if general && preview}
+        {#if general.status}<p class="note">{general.status}</p>{/if}
+      {:else if general}
         <section aria-label="VSS selection tools" class="general">
           {#if feedback && view.mode === 'check' && view.fingerprint}
             <label>
@@ -731,6 +747,11 @@
       {#if !general || view.mode === 'fix'}
         <section aria-label="Plugin changes">
           <h3>Proposed changes ({view.changesTotal})</h3>
+          {#if preview && view.changesTotal > view.rows.length}
+            <p class="note">
+              Apply includes every page and any changes outside the selection.
+            </p>
+          {/if}
           {#if view.mode === 'fix' && view.changesTotal && view.approximateTextWidth}
             <p class="note">
               Pixel widths are estimates. Check line breaks against the video
@@ -771,7 +792,9 @@
                   </div>{/each}
               </div>
             </article>{/each}
-          {#if view.changesTotal}<div class="actions">
+          {#if view.changesTotal && (!preview || view.changesTotal > view.rows.length)}<div
+              class="actions"
+            >
               <button
                 disabled={!session.canStart || view.changesOffset === 0}
                 onclick={() =>
@@ -822,7 +845,7 @@
                   )}>Next text chunk</button
               >
             </section>{/if}
-          {#if view.mode === 'fix' && view.changesTotal}<p>
+          {#if view.mode === 'fix' && view.changesTotal && !preview}<p>
               Accept includes every proposed change across all pages, including
               changes outside the selected scope.
             </p>
@@ -879,9 +902,41 @@
   }
   dialog.compact {
     width: min(660px, 92vw);
-    height: auto;
-    max-height: 78vh;
+    height: min(460px, 78vh);
     overflow-wrap: anywhere;
+    padding-top: 0;
+    scroll-padding-top: 72px;
+  }
+  .compact header {
+    position: sticky;
+    top: 0;
+    padding-block: 14px;
+    background: var(--surface-panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .compact h2 {
+    flex: 1 1 160px;
+  }
+  .compact h2,
+  .compact .source {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .compact .note,
+  .compact .comparison p,
+  .compact pre {
+    margin: 6px 0;
+  }
+  .compact article {
+    border-top: 1px solid var(--line);
+  }
+  .compact .comparison > div:last-child strong {
+    color: var(--ok);
+  }
+  .compact h3 {
+    margin: 12px 0;
+    font-size: 14px;
   }
   .handlers select {
     max-width: min(240px, 55vw);
