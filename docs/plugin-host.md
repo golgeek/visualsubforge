@@ -146,8 +146,11 @@ claim about Boa. No Boa dependency was added to the workspace.
 
 The experimental protocol accepts one JSON request and returns one versioned JSON
 reply, then exits. Version1 contains source, copied input and explicit limits.
-Source is a synchronous function body receiving `input`; this is a low-level test
-contract, not the final public plugin API. Unknown request/limit fields, invalid
+Source is a synchronous strict function body receiving `input`. The worker
+captures a hoisted declaration before any plugin statement runs and checks
+its complete source with the engine’s intrinsic function stringifier. This
+rejects an early end to the function even if the remaining text parses.
+The low-level worker contract is separate from the public plugin API. Unknown request/limit fields, invalid
 versions and invalid limits are rejected. A failed invocation returns no result.
 
 | Resource | Default | Enforced range/limit |
