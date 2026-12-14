@@ -1,0 +1,63 @@
+name: Confirm VSS playback on 10k cues
+on:
+  push:
+    branches: [v030-playback-run]
+permissions:
+  contents: read
+jobs:
+  playback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: 14747cc7a6d805cd2edd6d5712b2302b13c0a547
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: ./.github/actions/install-apt
+        with:
+          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus ffmpeg libavdevice-dev libavfilter-dev libass-dev libplacebo-dev libasound2-dev libpulse-dev liblcms2-dev libegl-dev libgl-dev meson ninja-build
+      - name: Build test-only mpv 0.40 for the hosted desktop
+        run: |
+          set -eu
+          curl --retry 3 -fLsS https://deb.debian.org/debian/pool/main/m/mpv/mpv_0.40.0.orig.tar.gz -o "$RUNNER_TEMP/mpv.tar.gz"
+          echo "10a0f4654f62140a6dd4d380dcf0bbdbdcf6e697556863dc499c296182f081a3  $RUNNER_TEMP/mpv.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/mpv"
+          tar -xf "$RUNNER_TEMP/mpv.tar.gz" -C "$RUNNER_TEMP/mpv" --strip-components=1
+          meson setup "$RUNNER_TEMP/build" "$RUNNER_TEMP/mpv" --wrap-mode=nodownload --prefix="$RUNNER_TEMP/sdk" --libdir=lib --buildtype=release -Dlibmpv=true -Dmanpage-build=disabled -Dvapoursynth=disabled -Dauto_features=disabled -Dlua=disabled -Dgl=enabled -Dplain-gl=enabled -Degl=enabled -Dlibavdevice=enabled -Dalsa=enabled -Dpulse=enabled -Dlcms2=enabled -Dzlib=enabled
+          meson install -C "$RUNNER_TEMP/build"
+          echo "PKG_CONFIG_PATH=$RUNNER_TEMP/sdk/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/sdk/lib" >> "$GITHUB_ENV"
+      - name: Build release profile with desktop test transport
+        run: |
+          git rev-parse HEAD
+          npm ci
+          npm run tauri -- build --no-bundle --features desktop-e2e,media-prototype --config tests/desktop/tauri.test.json -- --locked
+          cargo build --locked --release -p vsf-cli
+      - name: Exercise automatic following, live columns, scroll and split
+        env:
+          GDK_BACKEND: x11
+          VSF_LIVE_PLAYBACK: '1'
+        run: |
+          set -eu
+          git init "$RUNNER_TEMP/pack"
+          git -C "$RUNNER_TEMP/pack" fetch --depth 1 https://github.com/hiddenspirit/vss-plugins.git 4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf
+          git -C "$RUNNER_TEMP/pack" -c core.autocrlf=false checkout --detach FETCH_HEAD
+          export VSF_PUBLIC_JSPLUGIN="$RUNNER_TEMP/pack/jsplugin"
+          export ALSA_CONFIG_PATH="$RUNNER_TEMP/alsa.conf"
+          printf '</usr/share/alsa/alsa.conf>\npcm.!default { type null }\n' > "$ALSA_CONFIG_PATH"
+          for trial in 1 2 3; do
+            xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --live-performance --binary "$PWD/target/release/visualsubforge" --cli "$PWD/target/release/vsf"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: playback-evidence
+          path: |
+            test-results/desktop-*/*.png
+            test-results/desktop-*/*.log
+            test-results/desktop-*/*.json
+          retention-days: 7
