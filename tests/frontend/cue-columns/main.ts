@@ -440,14 +440,24 @@ async function run() {
     button('Done')!.click();
     await until(() => !occluded && !!host.querySelector('.plugin-value'));
     const editor = host.querySelector('textarea[aria-label="Subtitle text"]')!;
-    const before = editor.getBoundingClientRect();
+    const geometry = () =>
+      [
+        editor,
+        host.querySelector('.wave')!,
+        host.querySelector('.video-panel')!,
+        list,
+      ].map((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return [x, y, width, height];
+      });
+    const before = geometry();
     await until(
       () => host.querySelector('.plugin-value')?.textContent?.trim() === 'Good',
     );
-    const after = editor.getBoundingClientRect();
+    const after = geometry();
     assert(
-      before.y === after.y && before.height === after.height,
-      'Feedback shifted editor layout',
+      JSON.stringify(before) === JSON.stringify(after),
+      'Feedback shifted editor layout ' + JSON.stringify({ before, after }),
     );
     list.scrollTop = 5000;
     list.dispatchEvent(new Event('scroll'));
