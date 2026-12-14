@@ -23,6 +23,8 @@ export const alt = {
     'Create Project offers to save Interview.vsfproject and Interview.fr.srt together or save subtitles only.',
   reference:
     'The read-only English reference panel shows two matching cues, zero offset and an unsaved reference.',
+  vssImport:
+    'Review VSS folder lists four selected scripts, one shared file and the Trust and import button.',
   selection:
     'The filter shows cue 2. The selection includes hidden cue 3 and offers Keep visible only.',
   h0: '',

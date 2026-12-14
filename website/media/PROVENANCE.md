@@ -52,6 +52,10 @@ download size and SHA-256.
 
 ## Development previews
 
+The `ui-vss-import-*` close-ups show `PluginDialog.svelte` (Git blob
+`da9b63d06c8bd917407a298405a73c7df173230c`) on Linux in Chromium 156.0.8078.79.
+The frontend fixture supplies a fictional folder and modeled scan results.
+
 The `ui-save-menu-*` and `ui-project-*` close-ups show the Save controls
 from the 0.2.2 development build. Their source components are
 `WorkspaceToolbar.svelte` (Git blob `12cd24081e37c8d8e81aaf84c059f79b8c4288ae`)

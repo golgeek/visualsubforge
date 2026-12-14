@@ -696,6 +696,9 @@
   dialog > .review ~ :global(*) {
     display: none !important;
   }
+  .actions + .actions {
+    margin-top: 8px;
+  }
   .review,
   .parameter {
     overflow-wrap: anywhere;
