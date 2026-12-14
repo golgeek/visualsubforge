@@ -112,6 +112,9 @@ test('dense overlapping labels paint in document order across bounded frames', a
   expect(result.complete).toBe(true);
   expect(result.maximum).toBeLessThanOrEqual(128);
   expect(result.firstFrame).toEqual([1, 9998, 9999]);
+  expect(result.previewRects).toBeGreaterThan(0);
+  expect(result.previewRects).toBeLessThan(150);
+  expect(result.overlapLabels).toBe(1);
 });
 
 test('new cues and viewport retire unfinished dense painting', async ({
