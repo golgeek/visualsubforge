@@ -127,3 +127,10 @@ italic tag after “Tu” on the first cue and leaves the closing tag on the
 second. Its [tag postprocessing](https://github.com/hiddenspirit/vss-plugins/blob/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin/common/difflib.js#L518-L523)
 can move adjacent tags. Both rows flag formatting loss. Record the Windows
 result independently and compare both raw texts before accepting.
+
+The **Public VSS pack on VSF** workflow performs the external pack check in
+optimized VSF builds on Windows, macOS and Linux. It compares all three
+captures, including findings, pixel decisions and exact edits, and retains
+the JSON for 14 days. The pack itself stays outside the artifacts. The
+ordinary **Checks** workflow uses only offline probes. A matching Windows
+VSF capture does not establish a match with the historical VSS application.
