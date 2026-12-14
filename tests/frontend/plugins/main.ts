@@ -137,6 +137,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             path,
             mode: input.mode,
             phase: failed ? 'failed' : 'reviewing',
+            approximateTextWidth: path.includes('vss-'),
             name: path.split('/')[2]!,
             error: failed ? 'Missing script' : null,
             findingsTotal: failed ? 0 : 10000,
@@ -151,10 +152,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           id: starts,
           mode: input.mode,
           phase: 'reviewing',
+          approximateTextWidth: generalMode,
           general: generalMode
             ? {
                 status: '<b>Selected</b>',
-                columns: [['Duration', '1234']],
+                columns: [
+                  ['Duration', '1234'],
+                  ['Pixels', '454'],
+                  ['Balance', '90%'],
+                ],
                 cueIndex: 1,
                 actions: {
                   Trim: 'Trim lines',
@@ -406,6 +412,15 @@ async function run() {
     assert(
       !host.querySelector('b') &&
         host.textContent!.includes('1234') &&
+        host.textContent!.includes('Pixel widths are estimates.') &&
+        host
+          .querySelectorAll('.values dd')[1]
+          ?.textContent?.trim()
+          .startsWith('≈') &&
+        host
+          .querySelectorAll('.values dd')[2]
+          ?.textContent?.trim()
+          .startsWith('≈') &&
         button('Preview action').disabled,
       'Selection details or action activation incorrect',
     );
@@ -439,6 +454,7 @@ async function run() {
     await until(() => host.textContent!.includes('Preview · Trim lines'));
     assert(
       (input as PluginInput | null)?.settings.Action === 'Trim' &&
+        host.textContent!.includes('Check line breaks against the video') &&
         (input as PluginInput | null)?.textSelection?.join() === '1,3' &&
         !button('Accept plugin changes').disabled,
       'Action did not enter preview',
@@ -571,6 +587,10 @@ async function run() {
       'Worker pages blocked rendering or moved actions',
     );
     await until(() => host.textContent!.includes('Findings (30000)'));
+    assert(
+      host.textContent!.includes('Pixel widths are estimates.'),
+      'Batch hid width uncertainty',
+    );
     assert(
       runEnabled.getBoundingClientRect().top === top,
       'Completion moved actions',

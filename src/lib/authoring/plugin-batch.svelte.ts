@@ -295,7 +295,13 @@ type Api = {
 type Request = { number: number; path: string; input: PluginInput };
 type Report = Pick<
   PluginReview,
-  'path' | 'name' | 'error' | 'findingsTotal' | 'sceneCoverage' | 'settings'
+  | 'path'
+  | 'name'
+  | 'error'
+  | 'findingsTotal'
+  | 'sceneCoverage'
+  | 'settings'
+  | 'approximateTextWidth'
 > & { number: number };
 type Finding = PluginReview['findings'][number] & { checker: number };
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -392,6 +398,7 @@ export class PluginBatch {
                 findingsTotal,
                 settings,
                 sceneCoverage,
+                approximateTextWidth: view.approximateTextWidth,
                 error,
               },
             ];

@@ -4604,6 +4604,7 @@ export type visualsubforge_plugin_review_View = {
   fingerprint: string | null;
   name: string | null;
   canFix: boolean;
+  approximateTextWidth: boolean;
   canRetryPreview: boolean;
   error: string | null;
   scopeCount: number;

@@ -1006,7 +1006,9 @@ fn imported_dependency_changes_prevent_acceptance_and_repeat_execution() {
     });
     let before = value(&f.docs);
     let id = f.start(request.clone());
-    assert_eq!(ready(&f.docs, id).changes_total, 2);
+    let preview = ready(&f.docs, id);
+    assert_eq!(preview.changes_total, 2);
+    assert!(preview.approximate_text_width);
     fs::write(&shared, "// replaced").unwrap();
     let pending = f.docs.plugin_begin_accept(id, &request).unwrap();
     assert!(pending.verify().is_err());

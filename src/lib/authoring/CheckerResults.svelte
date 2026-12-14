@@ -84,6 +84,9 @@
     <p class="note">
       Scene coverage · {batch.reports[0]?.sceneCoverage}. Choose a cue to return
       to the editor.
+      {#if checker < 0 ? batch.reports.some((report) => report.approximateTextWidth) : batch.reports[checker]?.approximateTextWidth}
+        Pixel widths are estimates.
+      {/if}
     </p>
     {#if matches.length}
       {#if matches.length > 50}

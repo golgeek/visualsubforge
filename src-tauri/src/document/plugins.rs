@@ -762,6 +762,14 @@ fn project(
         fingerprint: prepared.map(|p| p.package.fingerprint().into()),
         name: proposal.map(|p| p.name().into()),
         can_fix: proposal.is_some_and(|p| p.can_fix()),
+        approximate_text_width: prepared.is_some_and(|p| {
+            p.package
+                .package()
+                .manifest
+                .requires
+                .iter()
+                .any(|requirement| requirement == "approximate-text-width")
+        }),
         can_retry_preview: job.phase(closed) == view::Phase::Failed
             && job.retry_fingerprint().is_some(),
         error: job.error.as_ref().map(|e| match e {
