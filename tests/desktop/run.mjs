@@ -419,6 +419,7 @@ async function runWorkflows() {
   if (values['live-performance']) {
     await livePerformance({
       launch,
+      invoke,
       root,
       evidence,
       binary,

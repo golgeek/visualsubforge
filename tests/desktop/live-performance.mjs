@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, dirname, sep } from 'node:path';
+import { makeClip, openClip } from './live-playback.mjs';
 import { sampleMemory } from './plugin-performance.mjs';
 
 const revision = '4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf';
@@ -64,13 +65,17 @@ export async function livePerformance({
   record,
   until,
   getPid,
+  invoke,
 }) {
   const pack = join(root, 'Règles VSS');
   await stagePack(pack);
   const source = join(root, 'dialogue.srt');
   const contents = subtitleFile();
   await writeFile(source, contents, { flag: 'wx' });
+  const clip =
+    process.env.VSF_LIVE_PLAYBACK === '1' ? await makeClip(root) : null;
   const browser = await launch([
+    ...(clip ? [{ kind: 'media', path: clip }] : []),
     { kind: 'subtitles', path: source },
     { kind: 'pluginFolder', path: pack },
   ]);
@@ -83,6 +88,7 @@ export async function livePerformance({
       ),
     ),
     sourceSha256: hash(contents),
+    clipSha256: clip ? hash(await readFile(clip)) : null,
     trials: [],
   };
   const save = () =>
@@ -135,6 +141,9 @@ export async function livePerformance({
       }, columns),
     );
 
+  const playTrial = clip
+    ? await openClip({ browser, invoke, menu, until, ready })
+    : null;
   await menu('openSubtitles');
   await until('10k loaded', () =>
     browser.execute(
@@ -272,6 +281,14 @@ export async function livePerformance({
         if (columns) assert.deepEqual(data.cells, report.manual.cells);
         result.live = data;
       }
+      if (playTrial)
+        result.playback = await playTrial({
+          mode,
+          columns,
+          settled,
+          manual: report.manual,
+          click,
+        });
     } finally {
       await memory.stop();
       result.memory = memory.report;

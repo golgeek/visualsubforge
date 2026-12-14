@@ -343,8 +343,20 @@ and input identities, individual samples, median and p95. Each pass measures
 dispatch to the next animation frame with the expected editor value. Peak
 RSS samples include the app and its plugin helper and exclude WebKit
 processes. Review `live-dark.png` and `live-light.png` alongside the numbers.
-The lane uses generated input without media. It cannot measure physical input
-latency, display presentation, playback or parity with Windows VSS.
+By default this uses generated input without media. For a second run with
+playback, use the native media build above with FFmpeg and add
+`VSF_LIVE_PLAYBACK=1` to the same command. A mapped audio track is required
+for waveform decoding. Report whether you used an audio device or a null sink.
+
+Each mode then exercises a 12-second 640×360 24 fps test pattern with PCM audio
+loaded alongside the same subtitles. The lane double-clicks two waveform cue
+bodies, checks preview acknowledgment, clears the range and plays from cue 1
+into cue 2. It checks automatic following, rejects old values while feedback
+is pending and verifies the new values after pausing. The report includes
+native renderer and drop counts where available. Linux counts successful
+renderer calls and macOS counts buffer swaps. Neither these counters nor the
+WebView screenshots establish physical presentation, speaker output, physical
+input latency or parity with Windows VSS.
 
 ## ASS/SSA documents and tagged SRT
 
