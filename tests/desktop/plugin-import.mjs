@@ -90,7 +90,11 @@ export async function pluginImport(
       (await text('dialog [role="alert"]')).includes('VSS folder changed'),
     );
     await click('Forget folder');
-    await until('forgot VSS pack', async () => !(await choices()).length);
+    await until('forgot VSS pack', async () => {
+      const error = await text('dialog [role="alert"]');
+      assert.doesNotMatch(error, /Preferences not saved/);
+      return !(await choices()).length;
+    });
     await record({
       step: 'Restart restored VSS checker and target, rejected changed dependency and forgot pack',
     });
