@@ -62,7 +62,6 @@ export class LiveFeedback {
         quality: profile,
         cursorMs: null,
         revision,
-        cue: subtitles.selected,
         signature: this.grant.list.signature,
         grant: this.grant,
       };
@@ -86,9 +85,15 @@ export class LiveFeedback {
       }
       const context = inputs;
       if (!context) return;
-      const { cue, signature, revision } = context;
+      const { signature, revision } = context;
+      const cue = subtitles.selected;
       const { columns } = current;
-      if (this.last?.cue !== cue) this.last = null;
+      // Status belongs to one focused cue. Grid helpers always see empty
+      // selection, so navigation and playhead gaps leave cached cells valid.
+      if (this.last?.cue !== cue) {
+        this.last = null;
+        this.result = null;
+      }
       if (previous !== context) {
         this.result = null;
         untrack(() => columns.cells.clear());
@@ -102,7 +107,8 @@ export class LiveFeedback {
       const rows = untrack(() =>
         [...visible].filter((id) => !columns.cells.has(id)),
       );
-      if (!rows.length && (cue === null || untrack(() => this.result))) return;
+      const needStatus = cue !== null && !untrack(() => this.result);
+      if (!rows.length && !needStatus) return;
       const abort = new AbortController();
       const schedule = () => {
         if (
@@ -127,7 +133,9 @@ export class LiveFeedback {
           list,
         );
         const refresh = async () => {
-          do {
+          // Serialize both kinds of work on the same slot. A grid request
+          // never dispatches status callbacks, even when a cue is focused.
+          if (needStatus)
             await this.read(
               current,
               input,
@@ -136,14 +144,29 @@ export class LiveFeedback {
               cue,
               modified,
               abort.signal,
+              [],
+              visible,
+            );
+          while (!abort.signal.aborted && rows.length) {
+            await this.read(
+              current,
+              input,
+              context.session,
+              revision,
+              null,
+              false,
+              abort.signal,
               rows.splice(0, 64),
               visible,
             );
-          } while (!abort.signal.aborted && rows.length);
+          }
         };
         void refresh()
           .catch((error) => {
-            if (!abort.signal.aborted) this.failure = String(error);
+            if (abort.signal.aborted) return;
+            this.result = null;
+            columns.cells.clear();
+            this.failure = String(error);
           })
           .finally(() => {
             this.busy = list.feedbackRunning = false;

@@ -215,7 +215,8 @@ export async function openClip({ browser, invoke, menu, until, ready }) {
     );
     if (followed.status && followed.status !== '…')
       assert.match(followed.status, /CPS:\s+8\.1\s/);
-    if (followed.cps && followed.cps !== '…') assert.equal(followed.cps, '8.1');
+    if (columns || (followed.cps && followed.cps !== '…'))
+      assert.equal(followed.cps, '8.1');
     await menu('play');
     const end = await until('paused on second cue', async () => {
       const m = await check();

@@ -354,9 +354,26 @@ export async function livePerformance({
   }
   // A stale first-cue result could otherwise survive the round trip above.
   const select = async (index, text) => {
-    await browser.execute(
-      (index) => document.querySelectorAll('.cue-row')[index].click(),
-      index,
+    const stable = await browser.execute(async (index) => {
+      const values = () =>
+        [...document.querySelectorAll('.cue-row')]
+          .slice(0, 2)
+          .flatMap((row) =>
+            [...row.querySelectorAll('.plugin-value')].map((cell) =>
+              cell.textContent.trim(),
+            ),
+          );
+      const before = values();
+      document.querySelectorAll('.cue-row')[index].click();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      return { before, after: values() };
+    }, index);
+    assert.equal(stable.before.length, 16);
+    assert.ok(!stable.before.includes('…'));
+    assert.deepEqual(
+      stable.after,
+      stable.before,
+      'Navigation blanked or changed cached VSS values',
     );
     await until('select cue ' + text, () =>
       browser.execute(

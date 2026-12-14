@@ -154,10 +154,73 @@ export async function testLive(
     }
     if (!rejected || columns.cells.get('1')?.[0]?.[0] !== '1')
       throw new Error('Reused a value under a changed header');
+    const cached = columns.cells.get('1');
+    const before = starts.length;
     subtitles.select(201);
     await tick();
-    if (columns.cells.size)
-      throw new Error('Reused a grid from another selection');
+    if (columns.cells.get('1') !== cached)
+      throw new Error('Cleared visible cells when focusing a cue');
+    await until(() => live.status === 'result ' + (before + 1));
+    subtitles.select(null);
+    await tick();
+    if (live.status || columns.cells.get('1') !== cached)
+      throw new Error('Lost cached grid or retained stale status in a gap');
+    subtitles.select(202);
+    await until(() => live.status === 'result ' + (before + 2));
+    if (
+      columns.cells.get('1') !== cached ||
+      starts.slice(before).some((input) => input.feedback?.columns)
+    )
+      throw new Error('Reran grid during navigation');
+    for (const change of [
+      edit,
+      async () => {
+        context = 'new scene';
+      },
+      async () => {
+        list.current.cps = '22';
+      },
+    ]) {
+      const first: number = starts.length;
+      await change();
+      await tick();
+      if (columns.cells.size || live.status)
+        throw new Error('Stale data survived invalidation');
+      await until(() => columns.cells.has('257'));
+      const [status, grid] = starts.slice(first);
+      if (
+        starts.length !== first + 2 ||
+        status?.selection.join() !== '202' ||
+        status.feedback?.columns ||
+        !grid?.feedback?.columns ||
+        grid.selection.length ||
+        grid.feedback.modified ||
+        grid.scope.join() !== '1,257' ||
+        live.status !== 'result ' + (first + 1)
+      )
+        throw new Error('Expected status first and one independent grid batch');
+    }
+    const last = starts.length;
+    fail = true;
+    live.viewport = '1,257,258';
+    await until(() => live.error.includes('Timed out'));
+    if (
+      live.status ||
+      columns.cells.size ||
+      starts.length !== last + 1 ||
+      starts.at(-1)?.scope.join() !== '258'
+    )
+      throw new Error('Failed grid refresh retained status or old cells');
+    fail = false;
+    live.retry();
+    await until(() => columns.cells.size === 3);
+    if (!live.status || starts.at(-1)?.scope.join() !== '1,257,258')
+      throw new Error('Retry did not rebuild all visible values');
+    fail = true;
+    subtitles.select(203);
+    await until(() => live.error.includes('Timed out'));
+    if (live.status || columns.cells.size)
+      throw new Error('Failed status left cached cells');
     list.current.enabled = false;
     await tick();
     if (live.enabled || live.status)

@@ -66,7 +66,11 @@ a fresh helper, so global state does not persist. VSF coalesces navigation and
 can skip intermediate revisions. This differs from a persistent VSS session.
 Callback order on the original Windows host remains unverified.
 
-Live column reads use batches of up to 64 visible cue IDs in the same helper.
+The desktop requests status first. For live columns it sends batches of up
+to 64 missing visible cue IDs to separate read-only helpers with an empty
+selection. Column callbacks receive the row and its neighbors. They cannot
+rely on a prior status callback or on the focused cue, so a script that uses
+that state can differ from manual inspection.
 Cells are limited to 256 UTF-16 code units. To compare the focused cue’s
 status and eight values with manual inspection using the real helper, review
 the pinned public pack and run the external test with its `jsplugin` directory.

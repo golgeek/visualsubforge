@@ -795,8 +795,10 @@ slot. Rust rejects changed code before starting the helper. Neither playback
 ticks nor uncommitted typing dispatch JavaScript. Rust validates the
 result before exposing any changes through the same review and Undo transaction.
 The visible cue list supplies a bounded window of stable IDs to the same
-worker. Live status and cell data share a capture. A 256-row cache survives
-scrolls and is invalidated as a unit for accepted edits and context changes,
+worker slot. Focused status runs first. Separate batches for missing cells
+always see an empty selection so navigation and playback gaps can reuse
+the same rows. The 256-row cache is cleared on failure, accepted edits
+and context changes,
 since general scripts can inspect distant neighbors. Only the last 16 sets of
 column display choices are stored in the WebView, by package fingerprint and
 column position/title. They carry no approval or executable paths.
