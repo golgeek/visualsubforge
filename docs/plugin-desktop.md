@@ -100,8 +100,10 @@ findings and never runs actions. An individual check also lists actions in the [
 After **Run checker** on an enabled VSS general package, select **Live feedback
 for this document**. Close the dialog. The cue editor shows that script’s
 status alongside the native metrics. It uses the focused cue’s accepted text
-and times. Drafts remain private until committed. During rapid navigation VSF
-waits briefly for you to settle on a cue. Playback does not trigger a refresh.
+and times. VSF pauses new checks while you edit a draft and resumes after
+commit or discard. During rapid navigation VSF waits briefly for you to settle
+on a cue. A change to the focused cue can refresh the status during playback.
+Playback ticks alone never schedule a check.
 
 Only enable scripts you trust. One package at a time can supply status in
 each window. Opening another document, disabling the checker or choosing

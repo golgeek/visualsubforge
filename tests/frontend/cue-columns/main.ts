@@ -434,7 +434,7 @@ async function run() {
     )!;
     if (!rating.checked) rating.click();
     const pixels = host.querySelector<HTMLInputElement>(
-      '[aria-label="Show VSS Pixels ≈"]',
+      '[aria-label="Show VSS ≈ Pixels"]',
     )!;
     if (!pixels.checked) pixels.click();
     button('Done')!.click();

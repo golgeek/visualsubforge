@@ -46,11 +46,11 @@ export class LiveColumns {
         summary.columns.filter(([t]) => t === title).length > 1
           ? ' #' + (index + 1)
           : '';
-      const estimate = /pixels?|balance/i.test(title) ? ' ≈' : '';
+      const estimate = /pixels?|balance/i.test(title) ? '≈ ' : '';
       return {
         title,
         index,
-        label: name + suffix + estimate,
+        label: estimate + name + suffix,
         visible: same && choice[1] === true,
         width: bounded(
           same && Number.isFinite(choice[2])

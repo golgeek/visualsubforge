@@ -97,9 +97,13 @@ export async function testLive(
     await tick();
     if (live.status !== 'result 2')
       throw new Error('Draft refreshed accepted status');
-    subtitles.revert();
-    fail = true;
     context = 'changed';
+    await tick();
+    await new Promise((resolve) => setTimeout(resolve, 220));
+    if (Number(starts.length) !== 2 || live.status)
+      throw new Error('Started a helper or retained old context during typing');
+    fail = true;
+    subtitles.revert();
     await tick();
     if (live.status) throw new Error('Retained stale context');
     await until(() => live.error.includes('Timed out'));

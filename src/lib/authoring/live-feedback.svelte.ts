@@ -52,6 +52,9 @@ export class LiveFeedback {
     const profile = $derived(quality());
     const generation = $derived(subtitles.snapshot.generation);
     const revision = $derived(subtitles.snapshot.revision);
+    // Pause on the first uncommitted change. Derive a boolean so additional
+    // keystrokes never schedule or serialize a helper request.
+    const drafting = $derived(!!this.grant && subtitles.dirty);
     const inputs = $derived.by(() => {
       if (!this.grant) return null;
       return {
@@ -91,7 +94,7 @@ export class LiveFeedback {
         untrack(() => columns.cells.clear());
         previous = context;
       }
-      if (this.failure || blocked()) return;
+      if (this.failure || blocked() || drafting) return;
       const viewport = columns.active ? this.viewport : '';
       const visible = new SvelteSet<string>(
         viewport ? viewport.split(',').slice(0, 256) : [],
