@@ -621,6 +621,16 @@ Run 38191189515 then found that CLANG64 has no `lua52` package. The workflow now
 uses the available LuaJIT package, which the pinned mpv build supports; this is
 a build dependency correction, not a player-policy change.
 
+The Windows workflow handles one known [MSYS2 Brotli packaging mismatch](https://github.com/golgeek/visualsubforge/issues/382)
+before compiling. The CLANG64 1.2.1-2 binary records a different PKGBUILD
+from the published 1.2.1-2 source archive. Only when that revision is
+installed, the workflow selects the 1.2.1-1 build of the same Brotli release.
+It checks both signatures and pinned archive hashes, package identity and
+recipe hash before installation. The regular collector still verifies the
+installed DLLs and sources independently. Newer revisions follow the normal
+path. Remove the workaround once the supported runners consistently select
+a matched successor.
+
 The Windows source collector uses the assembled DLL paths to identify their
 MSYS2 package owners. It verifies the downloaded binary/source archive signatures
 with GnuPG and the runner's MSYS2 keyring, requiring both a valid signature and
