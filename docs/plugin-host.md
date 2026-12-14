@@ -208,7 +208,9 @@ Stage7/ADR0008 acceptance audit, completed 2026-10-18:
   actual execution results, with identities and commands in the desktop guide;
   they do not establish physical GPU/audio or general installation acceptance.
 
-The [general plugin adapter](plugin-api.md#vss-general-plugins) supports manual actions, selection status and extra values. Automatic editing and split events remain unsupported.
+For current callback behavior, see the [general plugin adapter](plugin-api.md#vss-general-plugins).
+The desktop requires explicit acceptance before applying script proposals.
+The historical checker and fix results above cover only the original probe.
 
 ## Native desktop acceptance increment — 2026-10-18
 
