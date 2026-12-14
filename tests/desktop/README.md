@@ -393,8 +393,9 @@ input latency or parity with Windows VSS.
 After the timed samples the playback lane scrolls down to cue 10,000,
 back to cue 5,000 and down again while video plays. It checks row height,
 cell widths, focus, scroll position and CPS while recycled rows update.
-It then opens the registered split action
-from the command palette with cue 1 paused near 1.8 seconds. It saves
+It then seeks via media IPC and waits for the video scrubber and native
+player to agree on the paused position in cue 1 near 1.8 seconds.
+It opens the registered split action from the command palette, saves
 `live-split.png`, checks that preview leaves the document intact, accepts
 both parts, compares the other 9,999 cues and verifies that one Undo
 restores the complete document and selection.

@@ -1,5 +1,5 @@
 // Optional media portion of the live benchmark. Only normal UI actions drive
-// playback and waveform navigation. Read-only IPC observes the native player.
+// playback and waveform navigation. The separate split test seeks via IPC.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
@@ -301,9 +301,27 @@ export async function splitAtCursor({
     action: { kind: 'seek', seconds: 1.8 },
     session,
   });
-  await until('paused for timed split', async () => {
+  // The direct seek bypasses the editor's media session. Wait for its poll
+  // to show the same paused position before capturing the palette context.
+  await until('player and video scrubber paused for timed split', async () => {
     const m = await media();
-    return m.paused && !m.seeking && Math.abs(m.positionSeconds - 1.8) < 0.06;
+    assert.equal(m.session, session);
+    if (
+      !previewAcknowledged(m, session, before) ||
+      !m.paused ||
+      !(Math.abs(m.positionSeconds - 1.8) < 0.06)
+    )
+      return false;
+    return browser.execute((seconds) => {
+      const scrubber = document.querySelector(
+        'canvas[aria-label="Video scrubber"][aria-disabled="false"]',
+      );
+      return (
+        !!scrubber &&
+        Math.abs(Number(scrubber.getAttribute('aria-valuenow')) - seconds) <
+          0.001
+      );
+    }, m.positionSeconds);
   });
   await ready();
   await browser.execute(() => {
