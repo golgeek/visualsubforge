@@ -42,6 +42,7 @@ async function until(check: () => boolean) {
 }
 const folderPreview = new URLSearchParams(location.search).has('vssFolder');
 let saved: PluginChoice[] = [];
+let pendingSave: Promise<void> | null = null;
 const imported = {
   trust: {
     root: folderPreview ? '/Subtitles/jsplugin' : '/fixtures/Règles VSS',
@@ -90,6 +91,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     ) => {
       if (command === 'plugin_choices') return structuredClone(saved);
       if (command === 'plugin_choices_save') {
+        if (pendingSave) await pendingSave;
         saved = structuredClone(args.items!);
         return null;
       }
@@ -550,6 +552,30 @@ async function run() {
     assert(
       list.current.settings[0]?.value === String.raw`\btexte\b`,
       'An escaped default changed when overridden',
+    );
+    let rejectSave!: (error: Error) => void;
+    pendingSave = new Promise<void>((_, reject) => {
+      rejectSave = reject;
+    });
+    button('Forget folder').click();
+    await tick();
+    assert(
+      button('Close plugins').disabled,
+      'Pending trust update could be hidden',
+    );
+    rejectSave(new Error('Previous permissions still apply'));
+    await until(() =>
+      host.textContent!.includes('Previous permissions still apply'),
+    );
+    assert(
+      !button('Close plugins').disabled && saved.length === 1,
+      'Failed removal hid the previous grant or trapped the dialog',
+    );
+    pendingSave = null;
+    button('Reload saved choices').click();
+    await until(
+      () =>
+        !!host.querySelector('.checker') && !button('Forget folder').disabled,
     );
     button('Forget folder').click();
     await tick();

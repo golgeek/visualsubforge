@@ -202,7 +202,9 @@ export class PluginSession {
     );
   }
   get canClose() {
+    // A failed trust update must stay visible in the dialog.
     return (
+      !this.list.saving &&
       !this.accepting &&
       !this.choosing &&
       !this.applyingDraft &&

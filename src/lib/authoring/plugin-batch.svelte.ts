@@ -50,7 +50,10 @@ export class PluginList {
   loading = $state(false);
   storageError = $state('');
   private baseline: PluginChoice[] | null = null;
-  private writing: Promise<void> | null = null;
+  private writing = $state.raw<Promise<void> | null>(null);
+  get saving() {
+    return this.writing !== null;
+  }
 
   async reload() {
     if (this.loading) return;
@@ -142,6 +145,7 @@ export class PluginList {
     this.items = this.items.filter((item) => item.trust?.root !== root);
     if (!this.items.length) this.items.push(checker(''));
     this.active = 0;
+    this.persist();
   }
   importFolder(entries: PluginChoice[], previous?: string) {
     const other = this.items.filter(
