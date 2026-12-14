@@ -127,14 +127,40 @@ export async function pluginWorkflow({
     );
   const footer = () =>
     browser.$('footer [role="status"]').then((e) => e.getText());
-  const open = async () => {
+  const open = async (draft = null) => {
     await ready();
+    if (draft !== null) {
+      // Hold an in-progress edit through native menu delivery. Even a single
+      // WebDriver or IPC round trip can exceed the editor's idle commit delay.
+      await browser.execute((draft) => {
+        const editor = document.querySelector('[aria-label="Subtitle text"]');
+        if (!editor || editor.disabled || editor.readOnly)
+          throw new Error('Cue editor unavailable');
+        editor.focus();
+        editor.dispatchEvent(
+          new CompositionEvent('compositionstart', { bubbles: true }),
+        );
+        editor.value = draft;
+        editor.dispatchEvent(
+          new InputEvent('input', { bubbles: true, isComposing: true }),
+        );
+      }, draft);
+    }
     await menu('plugins');
     await until('plugin dialog', () => browser.$('#plugin-title').isExisting());
     // Explicit test preference; profile portability is covered by owner tests.
-    await browser.execute(() => {
+    await browser.execute((draft) => {
+      if (draft !== null) {
+        const editor = document.querySelector('[aria-label="Subtitle text"]');
+        editor.dispatchEvent(
+          new CompositionEvent('compositionend', {
+            bubbles: true,
+            data: draft,
+          }),
+        );
+      }
       document.querySelector('fieldset details').open = true;
-    });
+    }, draft);
     await input('Plugin CPS target', '20');
   };
   const preview = async () => {
@@ -404,9 +430,8 @@ export async function pluginWorkflow({
           'plugin source',
           (d) => d.loaded && d.cues.length === 2,
         );
-        await ready();
-        await input('Subtitle text', 'Protected plugin draft');
-        await open();
+        const draft = 'Protected plugin draft';
+        await open(draft);
         await click('Choose plugin…');
         await until('cancelled chooser completed', () =>
           browser.$('button=Choose plugin…').isEnabled(),
@@ -417,6 +442,11 @@ export async function pluginWorkflow({
           (await dialogText()).includes(manifest),
         );
         assert.equal(await browser.$('button=Run checker').isEnabled(), false);
+        assert.equal(
+          await browser.$('[aria-label="Subtitle text"]').getValue(),
+          draft,
+        );
+        assert.deepEqual(await status(), initial);
         await click('Discard cue draft');
         await click('Run checker');
         await until('plugin checker complete', async () =>
