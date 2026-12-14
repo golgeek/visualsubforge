@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { chooseFile, pluginInspect, type PluginChoice } from '../client';
   import CheckerResults from './CheckerResults.svelte';
   import { PluginList, checkerLabel } from './plugin-batch.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
@@ -46,6 +47,60 @@
   );
   let picked = $state('');
   let dialog: HTMLDialogElement;
+  let folder = $state<Awaited<ReturnType<typeof pluginInspect>> | null>(null);
+  let previous = $state<string>();
+  let selected = $state<PluginChoice[]>([]);
+  const root = $derived(list.current.trust?.root);
+  async function inspect(mode: 'import' | 'refresh' | 'move') {
+    session.pending = session.choosing = true;
+    session.error = '';
+    try {
+      previous = mode === 'import' ? undefined : root;
+      const path =
+        mode === 'refresh' ? root : await chooseFile('pluginFolder', previous);
+      if (!path) return;
+      folder = await pluginInspect(path);
+      selected = folder.entries.filter(
+        (entry) =>
+          !previous ||
+          list.items.some(
+            (p) =>
+              p.trust?.root === previous &&
+              p.trust?.entry === entry.trust.entry,
+          ),
+      );
+    } catch (e) {
+      session.error = String(e);
+    } finally {
+      session.pending = session.choosing = false;
+    }
+  }
+  async function approve() {
+    session.pending = true;
+    session.error = '';
+    try {
+      list.importFolder(selected, previous);
+      folder = null;
+      await list.saved();
+    } catch (e) {
+      session.error = String(e);
+    } finally {
+      session.pending = false;
+    }
+  }
+  function override(key: string, value: string) {
+    const type =
+      value.startsWith('"') || value.startsWith("'")
+        ? 'text'
+        : ['true', 'false'].includes(value)
+          ? 'boolean'
+          : 'number';
+    session.settings.push({
+      key,
+      type,
+      value: type === 'text' ? value.slice(1, -1) : value,
+    });
+  }
   onMount(() => {
     dialog.showModal();
     const timer = setInterval(() => void session.poll(), 400);
@@ -73,12 +128,70 @@
     <button disabled={!session.canClose} onclick={onclose}>Close plugins</button
     >
   </header>
+  {#if list.storageError}<p role="alert">
+      Preferences not saved. {list.storageError}
+    </p>{/if}
+  {#if folder}
+    <section class="review">
+      <h3>Review VSS folder</h3>
+      <p>{folder.entries[0]?.trust.root}</p>
+      <p>
+        Trust only code you know. Scripts can read the entire subtitle document.
+        The helper limits runtime and memory but is not an operating system
+        sandbox. Pixel widths are estimates.
+      </p>
+      <p>
+        Choose entries to keep. Shared scripts stay available to each entry. {previous
+          ? 'This replaces the previous folder and removes unchecked entries.'
+          : ''}
+      </p>
+      <div class="entries">
+        {#each folder.entries as entry (entry.path)}
+          <label
+            ><input type="checkbox" bind:group={selected} value={entry} />{entry
+              .trust.entry}
+            {entry.trust.entry === 'general/general_plugin.js'
+              ? '· General actions'
+              : ''}</label
+          >
+        {/each}
+      </div>
+      {#if folder.dependencies.length}
+        <details>
+          <summary
+            >Shared, action or unrecognized scripts ({folder.dependencies
+              .length})</summary
+          >
+          <p>{folder.dependencies.join(', ')}</p>
+        </details>
+      {/if}
+      <p>
+        {selected.length} selected · 16 packages maximum including existing choices.
+        The original folder stays unchanged.
+      </p>
+      {#if session.error}<p role="alert">{session.error}</p>{/if}
+      <button
+        data-variant="primary"
+        disabled={!selected.length || session.pending}
+        onclick={() => void approve()}>Trust and import</button
+      >
+      <button
+        onclick={() => {
+          folder = null;
+          session.error = '';
+        }}>Cancel import</button
+      >
+    </section>
+  {/if}
   <p>
     Choose trusted local packages. Checks are read-only. Preview and accept
     fixes one plugin at a time. Use Run checker to list VSS actions.
   </p>
   <div class="actions">
-    {#if !multi}
+    <button disabled={!session.canStart} onclick={() => void inspect('import')}
+      >Import VSS folder…</button
+    >
+    {#if !multi && !root}
       <button disabled={!session.canStart} onclick={() => void session.pick()}
         >Choose plugin…</button
       >
@@ -93,6 +206,27 @@
       >{session.path || 'Choose a local manifest.json package.'}</span
     >
   </div>
+  {#if root || list.storageError}
+    <div class="actions">
+      {#if root}
+        <button
+          disabled={!session.canStart}
+          onclick={() => void inspect('refresh')}>Refresh</button
+        >
+        <button
+          disabled={!session.canStart}
+          onclick={() => void inspect('move')}>Relocate…</button
+        >
+        <button
+          disabled={!session.canStart}
+          onclick={() => root && list.forget(root)}>Forget folder</button
+        >
+      {/if}
+      <button disabled={!session.canStart} onclick={() => void list.reload()}
+        >Reload saved choices</button
+      >
+    </div>
+  {/if}
   {#if subtitles.dirty}<section aria-label="Unapplied cue draft">
       <p>Apply or discard the current cue draft before running a plugin.</p>
       <button
@@ -104,7 +238,7 @@
       >
     </section>{/if}
   <div class="options">
-    {#if multi}
+    {#if multi || root}
       <fieldset disabled={!session.canStart}>
         <legend>Checkers · {enabled} enabled</legend>
         <div class="checkers">
@@ -119,7 +253,7 @@
                 aria-pressed={index === list.active}
                 title={item.path}
                 onclick={() => (list.active = index)}
-                >{index + 1}. {checkerLabel(item.path)}</button
+                >{index + 1}. {item.name || checkerLabel(item.path)}</button
               >
               <button
                 data-variant="quiet"
@@ -143,6 +277,12 @@
     {/if}
     <fieldset disabled={!session.canStart}>
       <legend>Run options</legend>
+      {#if root}
+        <p class="note">
+          {list.current.description} Pixel widths are estimates. Check scene coverage
+          and the RS target before relying on results.
+        </p>
+      {/if}
       <label
         >Scope <select bind:value={session.scope}
           ><option value="all">All cues</option><option value="selected"
@@ -163,6 +303,25 @@
       </p>
       <details>
         <summary>Plugin preferences and settings</summary>
+        {#if list.current.parameters.length}
+          <p class="note">
+            Script defaults from source. Run checker to verify effective
+            settings. Remove an override to restore its default.
+          </p>
+          {#each list.current.parameters as [key, value, unit], index (index)}
+            {@const i = session.settings.findIndex((s) => s.key === key)}
+            <div class="parameter">
+              <span>{key} · {value} {unit}</span>
+              {#if i < 0}
+                <button onclick={() => override(key, value)}>Override</button>
+              {:else}
+                <button onclick={() => session.settings.splice(i, 1)}
+                  >Reset</button
+                >
+              {/if}
+            </div>
+          {/each}
+        {/if}
         <div class="preferences">
           <label
             >CPS target <input
@@ -533,6 +692,27 @@
 </dialog>
 
 <style>
+  /* Keep the form mounted during folder review so cancelling restores it. */
+  dialog > .review ~ :global(*) {
+    display: none !important;
+  }
+  .review,
+  .parameter {
+    overflow-wrap: anywhere;
+  }
+  .entries {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    margin-bottom: 12px;
+  }
+  .parameter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-block: 4px;
+  }
+
   dialog {
     color: var(--text);
     background: var(--surface-panel);

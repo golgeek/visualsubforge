@@ -56,6 +56,7 @@
   import { WorkspaceMenus } from './lib/workspace/workspace-menus.svelte';
   import { WorkspaceView } from './lib/workspace/workspace-view.svelte';
   import { CueNavigation } from './lib/cues/cue-navigation.svelte';
+  import { PluginList } from './lib/authoring/plugin-batch.svelte';
   import WorkspaceDialogs from './lib/dialogs/WorkspaceDialogs.svelte';
   import { WorkspaceDialogsState } from './lib/dialogs/workspace-dialogs.svelte';
   import { Recovery } from './lib/document/recovery.svelte';
@@ -166,6 +167,12 @@
   // Document, media and view state.
 
   const view = new WorkspaceView();
+  const plugins = new PluginList();
+  setContext(PluginList, plugins);
+  if (isTauri()) {
+    void plugins.reload();
+    $effect(() => plugins.persist());
+  }
 
   const preferences = new WorkspacePreferences();
   const updates = disposeWithComponent(
@@ -1799,6 +1806,7 @@
     />
   {/if}
   <WorkspaceDialogs
+    {plugins}
     {updates}
     {quality}
     {dialogs}

@@ -11,8 +11,8 @@ GPU/audio, real guest OS choosers and installation acceptance remain separate.
 ## Workflow
 
 Open **Tools → Subtitle Plugins…** or **Subtitle plugins…** above the cue list.
-Choose a local package's `manifest.json`; examples are in `examples/plugins/`.
-There is no package installer or automatic discovery. See the [API matrix](plugin-api.md)
+Import a trusted VSS folder or choose a local package's `manifest.json`.
+Examples are in `examples/plugins/`. See the [API matrix](plugin-api.md)
 for manifest layout, supported modern/VSS APIs, dependencies and limits.
 
 Resolve an unapplied cue draft with **Apply cue draft** or **Discard cue draft**.
@@ -21,12 +21,41 @@ Choose all cues or the current multi-cue selection. **Run checker** is read-only
 The dialog shows the plugin's name, effective preferences/settings, scene coverage,
 findings and logs. All script text is rendered literally, never as HTML.
 
+### Import a VSS folder
+
+Choose **Import VSS folder…** and select the existing `jsplugin` directory.
+A folder with just one checker works too. Review the top-level checker files,
+`general/general_plugin.js` and shared files. Detection looks for
+`VSSPlugin` and `HasError` in top-level scripts. Unrecognized or dynamic
+scripts may need a manual manifest. The list also shows dependencies such
+as `common/` and action scripts. No JavaScript runs during discovery.
+
+Only choose **Trust and import** if you trust the entire folder. Any
+included script can load another captured file and read the complete document.
+The helper enforces resource limits but is not an OS sandbox. Choose up to
+16 entries including any existing packages. To mix the full public pack
+with a VSF manifest, leave room by unchecking at least one entry first.
+
+Select a rule, expand **Plugin preferences and settings** and choose
+**Override** beside a literal default. Edit its value below and use **Reset**
+to discard the override. Names, descriptions, units and defaults are hints
+from source. **Run checker** reports the effective settings. Supply your
+reading-speed target and complete a scene scan when required. Pixel widths
+are estimates. Review line breaks and timing against the video.
+
+VSF stores imported choices, order and settings locally. Untick an imported
+entry to disable it. Choose **Refresh** after changing scripts or **Relocate…**
+after moving the folder. Review the entire folder again, including shared
+dependencies. **Forget folder** removes its choices without deleting files.
+Use **Reload saved choices** to pick up another window's changes. Manifest
+packages remain local to the current window.
+
 ### Run several checkers
 
 Choose **Add checker…** to add another trusted VSF or supported `vss-1` package.
 The list holds up to 16 packages in this window. Reopening the dialog retains
 their order, checkboxes and individual preferences and settings. Opening a
-project never adds a package or runs a script. Closing the window clears the list.
+project never adds a package or runs a script. Closing the window clears manual manifest choices.
 
 Tick the checkers to include and use **Move up** to set their order. Choose
 **Run enabled** to check the same cues in sequence. **Cancel checks** stops

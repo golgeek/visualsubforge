@@ -415,6 +415,7 @@ pub enum FileChoice {
     Subtitles,
     Font,
     Plugin,
+    PluginFolder,
     SaveSubtitles,
     ReviewOriginal,
     ReviewRevised,
@@ -467,7 +468,7 @@ pub async fn choose_file(
         if let Some(window) = app.get_webview_window("main") {
             dialog = dialog.set_parent(&window);
         }
-        if matches!(kind, FileChoice::ProjectFolder) {
+        if matches!(kind, FileChoice::ProjectFolder | FileChoice::PluginFolder) {
             if let Some(folder) = current.as_deref() {
                 dialog = dialog.set_directory(folder);
             }
@@ -512,6 +513,9 @@ pub async fn choose_file(
                 .set_title("Import VisualSubSync Project")
                 .add_filter("VisualSubSync project", &["vssprj"])
                 .blocking_pick_file(),
+            FileChoice::PluginFolder => {
+                dialog.set_title("Import VSS Folder").blocking_pick_folder()
+            }
             FileChoice::ProjectFolder => dialog
                 .set_title("Choose Project Folder")
                 .blocking_pick_folder(),

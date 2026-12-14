@@ -1,3 +1,4 @@
+import { pluginChoices, pluginChoicesSave, type PluginChoice } from '../client';
 import type {
   DocumentSnapshot,
   PluginInput,
@@ -16,6 +17,11 @@ type Setting = {
 function checker(path: string) {
   return {
     path,
+    trust: null as PluginChoice['trust'] | null,
+    name: '',
+    description: '',
+    parameters: [] as PluginChoice['parameters'],
+    shortcuts: {} as Record<string, string>,
     enabled: true,
     settings: [] as Setting[],
     cps: '',
@@ -28,7 +34,8 @@ export function checkerLabel(path: string) {
   return path.split(/[\\/]/).slice(-2).join('/');
 }
 
-// The window owns these choices. Neither a project nor a plugin can add paths.
+// Only explicitly reviewed VSS choices persist. Manifests and active
+// editor state belong to this window. Projects never supply either list.
 export class PluginList {
   items = $state([checker('')]);
   signature = $derived(JSON.stringify(this.items));
@@ -38,6 +45,138 @@ export class PluginList {
   }
   get full() {
     return this.items.length >= 16;
+  }
+
+  loading = $state(false);
+  storageError = $state('');
+  private baseline: PluginChoice[] | null = null;
+  private writing: Promise<void> | null = null;
+
+  async reload() {
+    if (this.loading) return;
+    this.loading = true;
+    try {
+      await this.writing;
+      const saved = await pluginChoices();
+      const local = this.items.filter((item) => item.path && !item.trust);
+      if (saved.length + local.length > 16)
+        throw new Error(
+          'Remove a local manifest to make room for saved VSS plugins.',
+        );
+      this.baseline = structuredClone(saved);
+      this.items =
+        saved.length || local.length ? [...saved, ...local] : [checker('')];
+      this.active = 0;
+      this.storageError = '';
+    } catch (e) {
+      this.storageError = String(e);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private choices() {
+    // Whitelist preference fields. Runtime state such as live subscriptions
+    // and registrations must never become part of a saved trust decision.
+    return this.items.flatMap(
+      ({
+        path,
+        trust,
+        name,
+        description,
+        parameters,
+        enabled,
+        settings,
+        cps,
+        rs,
+        filter,
+        shortcuts,
+      }) =>
+        trust
+          ? [
+              {
+                trust,
+                path,
+                name,
+                description,
+                parameters,
+                enabled,
+                settings,
+                cps,
+                rs,
+                filter,
+                shortcuts,
+              },
+            ]
+          : [],
+    );
+  }
+
+  persist() {
+    if (this.loading || this.storageError || !this.baseline) return;
+    const next = $state.snapshot(this.choices());
+    if (this.writing || JSON.stringify(next) === JSON.stringify(this.baseline))
+      return;
+    this.writing = pluginChoicesSave(this.baseline, next)
+      .then(() => {
+        this.baseline = next;
+      })
+      .catch((e) => {
+        this.storageError = String(e);
+      })
+      .finally(() => {
+        this.writing = null;
+        this.persist();
+      });
+  }
+  async saved() {
+    this.persist();
+    while (this.writing) await this.writing;
+    if (this.loading || this.storageError)
+      throw new Error(
+        this.storageError || 'Wait for saved VSS plugins to load.',
+      );
+  }
+
+  forget(root: string) {
+    this.items = this.items.filter((item) => item.trust?.root !== root);
+    if (!this.items.length) this.items.push(checker(''));
+    this.active = 0;
+  }
+  importFolder(entries: PluginChoice[], previous?: string) {
+    const other = this.items.filter(
+      (item) => item.path && (!previous || item.trust?.root !== previous),
+    );
+    if (entries.length + other.length > 16)
+      throw new Error(
+        'Choose at most 16 plugins, including existing packages.',
+      );
+    if (entries.some((entry) => other.some((item) => item.path === entry.path)))
+      throw new Error(
+        'Already imported. Select a plugin in that folder and choose Refresh.',
+      );
+    const incoming = entries.map((item) => {
+      const old =
+        previous &&
+        this.items.find(
+          (p) =>
+            p.trust?.root === previous && p.trust.entry === item.trust.entry,
+        );
+      return old
+        ? {
+            ...old,
+            ...item,
+            enabled: old.enabled,
+            settings: old.settings,
+            cps: old.cps,
+            rs: old.rs,
+            filter: old.filter,
+            shortcuts: old.shortcuts,
+          }
+        : item;
+    });
+    this.items = [...other, ...incoming];
+    this.active = other.length;
   }
 
   choose(path: string, append: boolean) {

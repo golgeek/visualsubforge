@@ -12,7 +12,7 @@ use crate::{
 };
 pub use input::FileIdentity;
 use input::{CapturedFile, digest};
-pub use package::LoadedPackage;
+pub use package::{LoadedPackage, VssEntry, VssFolder, inspect_vss};
 pub use report::{MAX_REPORT_BYTES, Report};
 use serde::Deserialize;
 use serde_json::Value;

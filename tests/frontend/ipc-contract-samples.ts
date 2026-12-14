@@ -1638,6 +1638,7 @@ export const pluginInput = {
   cursorMs: 1234,
   mode: 'fix',
   previousCheck: null,
+  trust: null,
   rsTargetIndex: null,
   sceneFilterOffsetMs: 0,
   scope: [],
