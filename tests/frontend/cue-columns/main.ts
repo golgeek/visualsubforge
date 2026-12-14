@@ -440,14 +440,27 @@ async function run() {
     button('Done')!.click();
     await until(() => !occluded && !!host.querySelector('.plugin-value'));
     const editor = host.querySelector('textarea[aria-label="Subtitle text"]')!;
+    const trace:string[]=[];
+    const capture = () => {
+    const values=[editor, ...['main','.editor','.quality-readout','.live','.metric-slot','.cue-list','.video-panel','.wave','.editorbar','.editorfooter'].map(selector=>host.querySelector(selector))].map(el=>{
+       if (!el) return '-';
+       const r=el.getBoundingClientRect();
+       return [r.y,r.height,el.clientWidth,el.scrollTop].join('/');
+    }).join(' ')+ ' page='+window.scrollY+' focus='+document.activeElement?.tagName+' live='+host.querySelector('.live span')?.textContent?.trim()+' cell='+host.querySelector('.plugin-value')?.textContent?.trim();
+    if(trace.at(-1)!==values)trace.push(values);
+    };
+    capture();
+    const observer=setInterval(capture,10);
     const before = editor.getBoundingClientRect();
     await until(
       () => host.querySelector('.plugin-value')?.textContent?.trim() === 'Good',
     );
     const after = editor.getBoundingClientRect();
+    clearInterval(observer); capture();
+    console.log("GEOMETRY", JSON.stringify(trace));
     assert(
       before.y === after.y && before.height === after.height,
-      'Feedback shifted editor layout',
+      'Feedback shifted editor layout '+JSON.stringify(trace),
     );
     list.scrollTop = 5000;
     list.dispatchEvent(new Event('scroll'));
