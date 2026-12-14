@@ -86,6 +86,8 @@ export class LiveColumns {
   }
   update(summary: Summary, requested: string[], visible: ReadonlySet<string>) {
     if (
+      summary.columns.length !== this.items.length ||
+      summary.columns.some(([title], i) => title !== this.items[i]?.title) ||
       summary.grid.length !== requested.length ||
       summary.grid.some(
         ([id, cells], index) =>

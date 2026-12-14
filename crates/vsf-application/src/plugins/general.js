@@ -88,6 +88,8 @@ function vssGeneral({
         ? []
         : [legacy(index), legacy(index - 1), legacy(index + 1)];
     const widths = [];
+    const columnTitle = (col) =>
+      checkedString(call(plugin, 'GetColumnTitle', [col]), 128, 'Column title');
     const cell = (col, context, limit) => {
       if (
         plugin.HasColumnCustomText &&
@@ -116,6 +118,7 @@ function vssGeneral({
     if (feedback) {
       const flags = Array.from({ length: count }, (_, i) => {
         const col = core.LAST_CORE_COL_IDX + i + 1;
+        columns.push([columnTitle(col), '']);
         return [
           col,
           plugin.IsColumnBGColorized &&
@@ -169,11 +172,7 @@ function vssGeneral({
         call(plugin, 'OnSelectedSubtitle', args);
       for (let i = 1; i <= count; i++) {
         const col = core.LAST_CORE_COL_IDX + i;
-        const title = checkedString(
-          call(plugin, 'GetColumnTitle', [col]),
-          128,
-          'Column title',
-        );
+        const title = columnTitle(col);
         const size = plugin.GetColumnSize
           ? call(plugin, 'GetColumnSize', [col])
           : 0;

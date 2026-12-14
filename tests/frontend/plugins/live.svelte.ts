@@ -1,4 +1,5 @@
 import { tick } from 'svelte';
+import { SvelteSet } from 'svelte/reactivity';
 import { LiveFeedback } from '../../../src/lib/authoring/live-feedback.svelte';
 import { PluginList } from '../../../src/lib/authoring/plugin-batch.svelte';
 import type { DocumentSession } from '../../../src/lib/document/document-session.svelte';
@@ -59,7 +60,7 @@ export async function testLive(
             status: 'result ' + id,
             actions: {},
             suggestions: {},
-            columns: [],
+            columns: [['Score', '']],
             widths: [],
             grid: starts[id - 1]?.feedback?.columns
               ? starts[id - 1]!.scope.map((cue) => [cue, [[cue, null]]])
@@ -133,6 +134,22 @@ export async function testLive(
       starts.at(-1)?.scope.join() !== '257'
     )
       throw new Error('Evicted an in-view cached cell');
+    let rejected = false;
+    try {
+      columns.update(
+        {
+          ...review.general!,
+          columns: [['Changed', '']],
+          grid: [['1', [['wrong', null]]]],
+        },
+        ['1'],
+        new SvelteSet(['1']),
+      );
+    } catch (error) {
+      rejected = String(error).includes('columns changed');
+    }
+    if (!rejected || columns.cells.get('1')?.[0]?.[0] !== '1')
+      throw new Error('Reused a value under a changed header');
     subtitles.select(201);
     await tick();
     if (columns.cells.size)

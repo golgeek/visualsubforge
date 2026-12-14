@@ -1405,6 +1405,14 @@ fn live_columns_read_visible_rows_and_validate_cell_order_and_colors() {
         &AtomicBool::new(false),
     )
     .unwrap();
+    let mut missing_header = value.clone();
+    missing_header["general"]["columns"] = json!([]);
+    assert!(
+        capture(&p, pkg.clone(), &r)
+            .unwrap()
+            .validate(missing_header, || Ok(()))
+            .is_err()
+    );
     for invalid in [json!(-1), json!(0x1000000)] {
         let mut bad = value.clone();
         bad["general"]["grid"][0][1][0][1] = invalid;

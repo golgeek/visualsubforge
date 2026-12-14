@@ -134,7 +134,7 @@ impl General {
                 && (self.grid.len() != scope.len() || capture.request.mode != Mode::Check))
             || self.grid.iter().zip(scope).any(|((id, cells), expected)| {
                 *id != expected.0.to_string()
-                    || cells.len() > 32
+                    || cells.len() != self.columns.len()
                     || cells.iter().any(|(value, color)| {
                         value.len() > 1024 || color.is_some_and(|c| c > 0xffffff)
                     })
