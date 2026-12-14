@@ -53,6 +53,8 @@ def characters(rows):
     # and additional Windows Latin, Cyrillic and Greek characters. The
     # fixture supplies the Japanese sample. Keep the output in Unicode order.
     chars = set("".join(line for lines in rows.values() for line in lines))
+    # CJK punctuation, hiragana and katakana. GDI can use linked fonts.
+    chars.update(chr(i) for i in range(0x3000, 0x3100))
     chars.update("‐‑‒–—‘’“”…\u202f")
     chars.update(bytes(range(32, 127)).decode("ascii"))
     chars.update(bytes(range(160, 256)).decode("latin-1"))
