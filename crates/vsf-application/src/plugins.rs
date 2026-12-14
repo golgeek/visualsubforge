@@ -357,8 +357,9 @@ impl Capture {
         if self.fingerprint != approved {
             return Err("Plugin changed. Check and enable live feedback again.".into());
         }
+        let grid_only = columns && !modified && self.request.context.selection.is_empty();
         if self.request.mode != Mode::Check
-            || self.request.context.selection.len() != 1
+            || (!grid_only && self.request.context.selection.len() != 1)
             || !self
                 .package
                 .manifest
@@ -367,12 +368,15 @@ impl Capture {
                 .any(|r| r == "vss-general")
             || self.request.settings.contains_key("Action")
         {
-            return Err("Live feedback requires a read-only general check on one cue.".into());
+            return Err(
+                "Live feedback requires a read-only general check. Select one cue for status."
+                    .into(),
+            );
+        }
+        if columns && !(1..=64).contains(&self.request.scope.len()) {
+            return Err("Request between 1 and 64 visible cues at once.".into());
         }
         let mut execution = self.execution(checkpoint)?;
-        if columns && self.request.scope.len() > 64 {
-            return Err("Request at most 64 visible cues at once.".into());
-        }
         execution.input["feedback"] = json!({"modified": modified, "columns": columns});
         Ok(execution)
     }

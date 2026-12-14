@@ -524,11 +524,32 @@ impl Documents {
             .scenes)
     }
     pub(crate) fn plugin_cancel(&self, id: u64) -> Result<()> {
-        let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
-        if let Some(job) = store.plugins.job.as_mut().filter(|j| j.id == id) {
-            job.cancel();
+        // Feedback lends the single worker slot back to manual review and
+        // newer selections. A stale report can still own a running helper,
+        // and a scene change can make the report entirely unreadable.
+        let deadline = std::time::Instant::now() + OPERATION_TIMEOUT;
+        loop {
+            {
+                let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
+                let Some(job) = store.plugins.job.as_mut().filter(|j| j.id == id) else {
+                    return Ok(());
+                };
+                job.cancel();
+                if job.input.feedback.is_none() {
+                    return Ok(());
+                }
+                job.refresh();
+                if job.worker.is_none() {
+                    return Ok(());
+                }
+            }
+            // The IPC handler runs on a blocking thread. Never wait while
+            // holding the document mutex or take the handle from shutdown.
+            if std::time::Instant::now() >= deadline {
+                return Err("Still stopping live feedback. Wait before retrying.".into());
+            }
+            std::thread::sleep(Duration::from_millis(10));
         }
-        Ok(())
     }
     pub(crate) fn plugin_invalidate(&self, id: u64) -> Result<()> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;

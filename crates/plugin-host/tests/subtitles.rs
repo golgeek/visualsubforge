@@ -1337,6 +1337,46 @@ fn split_hook_sees_the_provisional_pair_and_commits_one_undo() {
 }
 
 #[test]
+fn live_columns_in_a_gap_do_not_invent_a_selected_cue() {
+    let p = fixture();
+    let pkg = general(
+        r#"VSSPlugin={
+        OnSelectedSubtitle(){throw Error('missing selection')},
+        GetExtraColumnsCount(){return 1},
+        GetColumnTitle(){return 'Cue'},
+        GetColumnText(i,c){if(VSSCore.GetFirstSelected())throw Error('fake selection');return c.Index}
+    }"#,
+    );
+    let mut r = request(&p, Mode::Check);
+    r.context.selection.clear();
+    r.scope = vec![p.document.cues()[1].id()];
+    let manual = invoke(&p, pkg.clone(), &r).unwrap();
+    assert_eq!(
+        manual.general().unwrap().columns,
+        [("Cue".into(), String::new())]
+    );
+    let hash = pkg.fingerprint().unwrap();
+    let c = capture(&p, pkg, &r).unwrap();
+    assert!(
+        c.feedback_execution(&hash, false, false, || Ok(()))
+            .is_err()
+    );
+    assert!(c.feedback_execution(&hash, true, true, || Ok(())).is_err());
+    let execution = c.feedback_execution(&hash, false, true, || Ok(())).unwrap();
+    let value = vsf_plugin_host::run(
+        Path::new(env!("CARGO_BIN_EXE_vsf-plugin-worker")),
+        &[],
+        &vsf_plugin_host::Request::new(execution.script, execution.input),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    let report = c.validate(value, || Ok(())).unwrap();
+    let info = report.general().unwrap();
+    assert_eq!(info.cue_index, None);
+    assert_eq!(info.grid[0].1, [("2".into(), None)]);
+}
+
+#[test]
 fn live_columns_read_visible_rows_and_validate_cell_order_and_colors() {
     let p = fixture();
     let pkg = general(

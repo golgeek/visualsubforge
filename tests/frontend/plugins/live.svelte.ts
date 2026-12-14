@@ -27,7 +27,7 @@ export async function testLive(
       status: 'ready',
       actions: {},
       suggestions: {},
-      columns: [],
+      columns: [['Score', '']],
       widths: [],
       grid: [],
       cueIndex: 1,
@@ -61,7 +61,9 @@ export async function testLive(
             suggestions: {},
             columns: [],
             widths: [],
-            grid: [],
+            grid: starts[id - 1]?.feedback?.columns
+              ? starts[id - 1]!.scope.map((cue) => [cue, [[cue, null]]])
+              : [],
             cueIndex: 1,
           },
         }),
@@ -107,6 +109,34 @@ export async function testLive(
     await until(() => live.status === 'result 5');
     if (!starts[4]?.feedback?.modified)
       throw new Error('Missing modification event');
+    // Keep an old cache hit in the viewport when later rows arrive. The
+    // helper only receives misses and must not invent a selection in a gap.
+    const columns = live.columns!;
+    columns.toggle(0, true);
+    subtitles.select(null);
+    live.viewport = Array.from({ length: 256 }, (_, i) => String(i + 1)).join(
+      ',',
+    );
+    await until(() => columns.cells.size === 256);
+    if (
+      live.status ||
+      starts
+        .slice(5)
+        .some((input) => input.selection.length || input.scope.length > 64)
+    )
+      throw new Error('Unbounded grid or phantom selection');
+    live.viewport = '1,257';
+    await until(() => columns.cells.has('257'));
+    if (
+      !columns.cells.has('1') ||
+      columns.cells.size !== 256 ||
+      starts.at(-1)?.scope.join() !== '257'
+    )
+      throw new Error('Evicted an in-view cached cell');
+    subtitles.select(201);
+    await tick();
+    if (columns.cells.size)
+      throw new Error('Reused a grid from another selection');
     list.current.enabled = false;
     await tick();
     if (live.enabled || live.status)

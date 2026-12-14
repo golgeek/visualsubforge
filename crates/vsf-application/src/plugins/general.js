@@ -99,7 +99,7 @@ function vssGeneral({
         fail('Invalid VSS column value');
       return checkedString(String(value ?? ''), limit, 'Column value');
     };
-    if (feedback) {
+    if (feedback && args.length) {
       const method =
         feedback.modified && plugin.OnSubtitleModification
           ? 'OnSubtitleModification'
@@ -147,7 +147,7 @@ function vssGeneral({
         status,
         columns,
         grid,
-        cueIndex: index + 1,
+        cueIndex: index === undefined ? null : index + 1,
       };
     }
     if (!count && !plugin.OnSelectedSubtitle && !Object.keys(actions).length)
@@ -164,8 +164,9 @@ function vssGeneral({
           ? call(plugin, action, args)
           : call(globalThis[action], 'onExecute', []),
       );
-    } else if (args.length) {
-      if (plugin.OnSelectedSubtitle) call(plugin, 'OnSelectedSubtitle', args);
+    } else {
+      if (args.length && plugin.OnSelectedSubtitle)
+        call(plugin, 'OnSelectedSubtitle', args);
       for (let i = 1; i <= count; i++) {
         const col = core.LAST_CORE_COL_IDX + i;
         const title = checkedString(
@@ -181,7 +182,7 @@ function vssGeneral({
             ? Math.min(360, Math.max(0, Math.round(size)))
             : 0,
         );
-        columns.push([title, cell(col, args, 1024)]);
+        columns.push([title, args.length ? cell(col, args, 1024) : '']);
       }
     }
     return {

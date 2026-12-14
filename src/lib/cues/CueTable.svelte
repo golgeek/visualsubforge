@@ -319,6 +319,7 @@
     return () => {
       drag = null;
       observer.disconnect();
+      if (feedback) feedback.viewport = '';
     };
   });
 </script>

@@ -133,6 +133,9 @@ A narrow stripe shows the script’s color next to its text. The **≈** marker
 on Pixels and Balance reminds you to verify estimated measurements against
 the video. An ellipsis means the value is pending. A dash means no value was
 returned or the calculation failed. Check the feedback line for errors.
+While no cue is selected, the visible columns can still update without a
+selection callback. Selecting another cue refreshes the grid because scripts
+can consult the selection when computing a value.
 Turning live feedback off hides the group. VSF remembers the visibility and
 widths locally for the same script version when browser storage is writable.
 

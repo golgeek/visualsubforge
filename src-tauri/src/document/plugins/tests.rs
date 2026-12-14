@@ -947,6 +947,60 @@ fn legacy_plugin_reads_only_completed_cuts_including_during_a_rescan() {
 }
 
 #[test]
+fn cancelling_stale_feedback_releases_the_worker_before_admission() {
+    let f = Fixture::new("srt", true);
+    fs::write(&f.path,r#"{"version":1,"id":"test.general","name":"Selection","api":"vss-1","entry":"main.js","requires":["vss-general"]}"#).unwrap();
+    f.script("VSSPlugin={OnSelectedSubtitle(c){SetStatusBarText('Cue '+c.Index)}}");
+    let manual = Input {
+        mode: Mode::Check,
+        selection: vec!["1".into()],
+        ..input()
+    };
+    let fingerprint = ready(&f.docs, f.start(manual.clone())).fingerprint.unwrap();
+    let live = Input {
+        feedback: Some(view::LiveFeedback {
+            fingerprint,
+            modified: false,
+            columns: false,
+        }),
+        ..manual.clone()
+    };
+    let (entered, wait) = mpsc::channel();
+    let id = f
+        .docs
+        .plugin_start_with(
+            1,
+            0,
+            f.scenes.capture_quality(7, true).unwrap(),
+            f.path.clone(),
+            live,
+            move |_, cancel, _| {
+                entered.send(()).unwrap();
+                let deadline = Instant::now() + Duration::from_secs(3);
+                while !cancel.load(Ordering::Acquire) {
+                    assert!(Instant::now() < deadline);
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err(vsf_plugin_host::Failure::Cancelled)
+            },
+        )
+        .unwrap();
+    wait.recv_timeout(Duration::from_secs(3)).unwrap();
+    f.docs.plugin_invalidate(id).unwrap();
+    // A changed media context can prevent any further plugin_view calls.
+    f.docs.plugin_cancel(id).unwrap();
+    {
+        let store = f.docs.0.lock().unwrap();
+        let job = store.plugins.job.as_ref().unwrap();
+        assert_eq!(job.phase(false), Phase::Stale);
+        assert!(job.worker.is_none());
+    }
+    let next = f.start(manual);
+    f.docs.plugin_cancel(id).unwrap();
+    assert_eq!(ready(&f.docs, next).general.unwrap().status, "Cue 1");
+}
+
+#[test]
 fn general_action_ids_survive_transport_and_require_a_matching_preview() {
     let f = Fixture::new("srt", true);
     fs::write(&f.path,r#"{"version":1,"id":"test.general","name":"Selection","api":"vss-1","entry":"main.js","requires":["vss-general"]}"#).unwrap();

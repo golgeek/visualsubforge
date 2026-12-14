@@ -66,7 +66,10 @@ export class LiveFeedback {
     let previous: typeof inputs = null;
     $effect(() => {
       const current = this.grant;
-      if (!current) return;
+      if (!current) {
+        previous = null;
+        return;
+      }
       const { plugin, list, path } = current;
       if (
         current.generation !== generation ||
@@ -81,20 +84,21 @@ export class LiveFeedback {
       if (!context) return;
       const { cue, signature, revision } = context;
       const { columns } = current;
+      if (this.last?.cue !== cue) this.last = null;
       if (previous !== context) {
         this.result = null;
         untrack(() => columns.cells.clear());
         previous = context;
       }
-      if (this.failure || blocked() || cue === null) return;
+      if (this.failure || blocked()) return;
       const viewport = columns.active ? this.viewport : '';
-      const rows = viewport
-        ? viewport
-            .split(',')
-            .slice(0, 256)
-            .filter((id) => untrack(() => !columns.cells.has(id)))
-        : [];
-      if (untrack(() => this.result) && !rows.length) return;
+      const visible = new Set(
+        viewport ? viewport.split(',').slice(0, 256) : [],
+      );
+      const rows = untrack(() =>
+        [...visible].filter((id) => !columns.cells.has(id)),
+      );
+      if (!rows.length && (cue === null || untrack(() => this.result))) return;
       const abort = new AbortController();
       const schedule = () => {
         if (
@@ -129,6 +133,7 @@ export class LiveFeedback {
               modified,
               abort.signal,
               rows.splice(0, 64),
+              visible,
             );
           } while (!abort.signal.aborted && rows.length);
         };
@@ -157,13 +162,14 @@ export class LiveFeedback {
     form: PluginSession,
     session: number,
     revision: number,
-    cue: number,
+    cue: number | null,
     modified: boolean,
     signal: AbortSignal,
     rows: string[],
+    visible: ReadonlySet<string>,
   ) {
     const { plugin, fingerprint, path, generation } = current;
-    const input = form.input(plugin, [String(cue)]);
+    const input = form.input(plugin, cue === null ? [] : [String(cue)]);
     input.scope = rows.length ? rows : input.selection;
     input.feedback = { fingerprint, modified, columns: !!rows.length };
     const id = await this.api.pluginStart(
@@ -189,16 +195,16 @@ export class LiveFeedback {
           throw new Error(
             view.error || 'Live feedback unavailable. Check this plugin again.',
           );
-        if (rows.length) current.columns.update(view.general, rows);
-        this.last = { plugin, cue, revision };
-        this.result ??= view.general;
+        if (rows.length) current.columns.update(view.general, rows, visible);
+        if (cue !== null) {
+          this.last = { plugin, cue, revision };
+          this.result ??= view.general;
+        }
         return;
       }
     } finally {
+      // Rust waits for feedback workers even when the context is stale.
       await this.api.pluginCancel(id);
-      // Do not admit another job while the cancelled helper is exiting.
-      while ((await this.api.pluginView(id, 0, 0, 1)).phase === 'cancelling')
-        await pause();
     }
   }
 

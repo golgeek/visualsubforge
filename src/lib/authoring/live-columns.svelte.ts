@@ -84,7 +84,7 @@ export class LiveColumns {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.save(), 150);
   }
-  update(summary: Summary, requested: string[]) {
+  update(summary: Summary, requested: string[], visible: ReadonlySet<string>) {
     if (
       summary.grid.length !== requested.length ||
       summary.grid.some(
@@ -94,7 +94,11 @@ export class LiveColumns {
     )
       throw new Error('Plugin columns changed. Run the checker again.');
     for (const [id, cells] of summary.grid) this.cells.set(id, cells);
-    while (this.cells.size > 256)
-      this.cells.delete(this.cells.keys().next().value!);
+    // Hits are absent from this batch. Protect them as well as arriving
+    // rows, or scrolling back to old cells can evict part of the viewport.
+    for (const id of this.cells.keys()) {
+      if (this.cells.size <= 256) break;
+      if (!visible.has(id)) this.cells.delete(id);
+    }
   }
 }

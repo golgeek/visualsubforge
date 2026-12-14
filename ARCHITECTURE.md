@@ -786,7 +786,9 @@ Undo. Rust validates UTF-16 boundaries against the accepted cue and expands
 LF to VSS CRLF for the helper. The range participates in request equality. An optional
 `LiveFeedback` subscription belongs to a window, one document generation
 and a checked package fingerprint. A 150 ms debounce keeps at most one
-replacement request while the previous helper is reaped. Selection, accepted
+replacement request while the previous helper is reaped. Feedback cancellation
+waits off-lock for the worker independently of the report phase. A stale
+report can still own the slot after media or scene replacement. Selection, accepted
 revision, session, profile, scene and settings changes invalidate previous
 work. The desktop sends IDs and context through the existing read-only worker
 slot. Rust rejects changed code before starting the helper. Neither playback
