@@ -14,9 +14,14 @@ jobs:
           name: playback-evidence
           path: evidence
           github-token: ${{ github.token }}
-          run-id: 49308812415
+          run-id: 49311100401
       - run: |
           find evidence -type f -printf '%p %s\n'
           tail -n 25 evidence/*/*.log | cut -c1-300
           jq -c '{status,steps}' evidence/*/receipt.json
           jq -c '.trials[]|{mode,nav:.navigationMs.p95,typing:.typingMs.p95,pause:.playback.after.positionSeconds,max:.navigationMs.max}' evidence/*/live-performance.json
+          python3 -m pip install pillow
+          for f in evidence/*/failure.png; do
+            echo "$f"
+            python3 -c 'from PIL import Image; import sys,io,base64; i=Image.open(sys.argv[1]).convert("RGB");i.thumbnail((960,600));o=io.BytesIO();i.save(o,format="JPEG",quality=75);print("TESTIMAGE"+base64.b64encode(o.getvalue()).decode())' "$f"
+          done
