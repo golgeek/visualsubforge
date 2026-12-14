@@ -34,6 +34,8 @@ Rust commands. It covers:
   cancelled/failed Save As, exact save/reopen and external-writer protection.
 - Durable accepted-state recovery after terminating an owned process, a separate
   recovery Save As and normal shutdown. This does not prove power-loss durability.
+- VSS folder review and trust, retained preferences across the same restart,
+  a real helper finding and rejection of a changed shared script.
 - Quality Settings import/export, failed persistence, stale-dialog rejection,
   restart restoration, accepted/draft metrics, protected Problems navigation,
   usable list/editor layout and executable CLI parity.

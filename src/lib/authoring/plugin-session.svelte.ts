@@ -131,6 +131,7 @@ export class PluginSession {
     return {
       mode: this.mode,
       previousCheck: null,
+      trust: $state.snapshot(plugin.trust),
       scope: this.scope === 'selected' ? selection : [],
       selection,
       cursorMs: this.includeCursor ? this.context().cursorMs : null,
@@ -174,6 +175,7 @@ export class PluginSession {
   get canStart() {
     return (
       this.alive &&
+      !this.list.loading &&
       !this.pending &&
       !this.accepting &&
       !this.running &&
@@ -183,7 +185,11 @@ export class PluginSession {
   }
   get canRun() {
     return (
-      this.canStart && !!this.path && !this.subtitles.dirty && !this.validation
+      this.canStart &&
+      (!this.list.current.trust || this.list.current.enabled) &&
+      !!this.path &&
+      !this.subtitles.dirty &&
+      !this.validation
     );
   }
   get canAccept() {
@@ -313,6 +319,19 @@ export class PluginSession {
         quality === ctx.quality
       );
     });
+    const batch = this.batch;
+    if (enabled.some((p) => p.trust)) {
+      this.pending = true;
+      try {
+        await this.list.saved();
+      } catch (e) {
+        this.error = String(e);
+        return;
+      } finally {
+        this.pending = false;
+      }
+      if (batch !== this.batch || !batch.current()) return;
+    }
     await this.batch.run(session, document, requests);
   }
   async start(mode: PluginInput['mode'], action = '') {
@@ -343,6 +362,7 @@ export class PluginSession {
     this.view = null;
     this.detail = null;
     try {
+      if (input.trust) await this.list.saved();
       if (this.id !== null) await this.api.pluginCancel(this.id);
       if (!this.active(epoch)) return;
       this.id = null;

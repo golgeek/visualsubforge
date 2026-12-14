@@ -28,6 +28,7 @@ function preview(stem: string, width: number, height: number): Scene {
 }
 
 export const scenes: Record<string, Scene> = {
+  vssImport: preview('vss-import', 871, 323),
   firstCue: preview('first-cue', 941, 363),
   tracks: preview('tracks', 556, 222),
   palette: preview('palette', 580, 314),

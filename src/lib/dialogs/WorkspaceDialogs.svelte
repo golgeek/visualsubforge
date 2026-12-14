@@ -1,7 +1,7 @@
 <script lang="ts">
   import ResyncDialog from '../timing/ResyncDialog.svelte';
   import FontDialog from '../authoring/FontDialog.svelte';
-  import { PluginList } from '../authoring/plugin-batch.svelte';
+  import type { PluginList } from '../authoring/plugin-batch.svelte';
   import PluginDialog from '../authoring/PluginDialog.svelte';
   import ConversionDialog from '../authoring/ConversionDialog.svelte';
   import StyleInspector from '../authoring/StyleInspector.svelte';
@@ -15,6 +15,7 @@
   import type { UpdateSession } from '../updates/update-session.svelte';
   let {
     dialogs,
+    plugins,
     quality,
     subtitles,
     media,
@@ -25,6 +26,7 @@
     updates,
   }: {
     dialogs: WorkspaceDialogsState;
+    plugins: PluginList;
     quality: QualitySession;
     subtitles: DocumentSession;
     media: MediaSession;
@@ -34,7 +36,6 @@
     preferences: Preferences;
     updates: UpdateSession;
   } = $props();
-  const plugins = new PluginList();
   const workspaceModal = $derived(dialogs.modal);
   const doc = $derived(subtitles.snapshot);
   const status = $derived(media.status);

@@ -182,6 +182,10 @@ export async function statisticsCancel(id: number): Promise<void> {
   await commands.statisticsCancel(id);
 }
 
+export const pluginInspect = commands.pluginInspect;
+export const pluginChoices = commands.pluginChoices;
+export const pluginChoicesSave = commands.pluginChoicesSave;
+export type PluginChoice = Awaited<ReturnType<typeof pluginChoices>>[number];
 export type PluginInput = Parameters<typeof commands.pluginStart>[4];
 export type PluginReview = Awaited<ReturnType<typeof commands.pluginView>>;
 export type PluginTextChunk = Awaited<ReturnType<typeof commands.pluginText>>;

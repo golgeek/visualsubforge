@@ -1647,6 +1647,7 @@ export const pluginInput = {
     name: 'Été',
     number: 3.5,
   },
+  trust: null,
 } satisfies PluginInput;
 export const pluginReview = {
   canFix: true,
