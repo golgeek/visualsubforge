@@ -2,13 +2,18 @@ import { qualitySettingsData } from '../quality-settings-data';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { emptyQuality, fixtureIssueIndex } from '../empty-quality';
 import { mount, tick, unmount } from 'svelte';
-import { qualityView, styledDocument } from '../ipc-contract-samples';
+import {
+  pluginReview,
+  qualityView,
+  styledDocument,
+} from '../ipc-contract-samples';
 import App from '../../../src/App.svelte';
 import {
   defaultPreferences,
   emptyDocument,
   emptyStatus,
   type MediaAction,
+  type PluginInput,
   type Preferences,
   type DocumentSnapshot,
 } from '../../../src/lib/client';
@@ -30,6 +35,8 @@ const snapshot: DocumentSnapshot = {
     text: `Subtitle ${index + 1}`,
   })),
 };
+let pluginInput: PluginInput | undefined;
+let pluginId = 0;
 const callbacks = new Map<number, (value: unknown) => void>();
 let listener = 0;
 let occluded = false;
@@ -82,10 +89,49 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         action?: MediaAction;
         handler?: number;
         event?: string;
+        input?: PluginInput;
         layout?: Preferences['layout'];
       },
     ) {
       switch (command) {
+        case 'choose_file':
+          return pluginReview.path;
+        case 'plugin_start':
+          pluginInput = args.input;
+          return ++pluginId;
+        case 'plugin_view':
+          return {
+            ...pluginReview,
+            id: pluginId,
+            mode: 'check',
+            phase: 'reviewing',
+            name: 'Reading speed',
+            changesTotal: 0,
+            rows: [],
+            findings: [],
+            findingsTotal: 0,
+            general: {
+              status: 'RS 14 · CPS 10 · Good',
+              actions: {},
+              columns: [
+                ['Rating', 'Good'],
+                ['Pixels', '128'],
+              ],
+              widths: [80, 70],
+              cueIndex: 1,
+              grid: pluginInput?.feedback?.columns
+                ? pluginInput.scope.map((id) => [
+                    id,
+                    [
+                      ['Good', 0x99ff99],
+                      [id, null],
+                    ],
+                  ])
+                : [],
+            },
+          };
+        case 'plugin_cancel':
+          return;
         case 'recent_list':
         case 'recent_capture':
         case 'recent_forget':
@@ -367,6 +413,74 @@ async function run() {
     passed(
       `10,000 cues: fixed 24/32 px rows; 120 scroll frames mean ${(frames.reduce((a, b) => a + b, 0) / frames.length).toFixed(1)} ms, p95 ${sorted[114]!.toFixed(1)} ms, max ${sorted[119]!.toFixed(1)} ms; at most ${mounted} mounted rows (${navigator.userAgent})`,
     );
+    callbacks.get(listener)!({ payload: 'plugins' });
+    await until(() => !!button('Choose plugin…'));
+    button('Choose plugin…')!.click();
+    await until(
+      () => !!button('Run checker') && !button('Run checker')!.disabled,
+    );
+    button('Run checker')!.click();
+    const optIn = () =>
+      host.querySelector<HTMLInputElement>(
+        '[aria-label="Live feedback for this document"]',
+      );
+    await until(() => !!optIn());
+    optIn()!.click();
+    button('Close plugins')!.click();
+    await until(() => !occluded && !!host.querySelector('.live'));
+    await openColumns();
+    const rating = host.querySelector<HTMLInputElement>(
+      '[aria-label="Show VSS Rating"]',
+    )!;
+    if (!rating.checked) rating.click();
+    const pixels = host.querySelector<HTMLInputElement>(
+      '[aria-label="Show VSS Pixels ≈"]',
+    )!;
+    if (!pixels.checked) pixels.click();
+    button('Done')!.click();
+    await until(() => !occluded && !!host.querySelector('.plugin-value'));
+    const editor = host.querySelector('textarea[aria-label="Subtitle text"]')!;
+    const before = editor.getBoundingClientRect();
+    await until(
+      () => host.querySelector('.plugin-value')?.textContent?.trim() === 'Good',
+    );
+    const after = editor.getBoundingClientRect();
+    assert(
+      before.y === after.y && before.height === after.height,
+      'Feedback shifted editor layout',
+    );
+    list.scrollTop = 5000;
+    list.dispatchEvent(new Event('scroll'));
+    await until(() => {
+      const row = host.querySelector('.cue-row');
+      const number = row
+        ?.querySelector('[data-cell="number"]')
+        ?.textContent?.trim();
+      return (
+        !!number &&
+        Number(number) < 500 &&
+        number === row?.querySelector('[data-cell="1"]')?.textContent?.trim()
+      );
+    });
+    assert(
+      host.querySelector('.cue-row')!.getBoundingClientRect().height === 24,
+      'Plugin cells changed row height',
+    );
+    assert(
+      pluginInput && pluginInput.scope.length <= 64,
+      'Unbounded plugin projection',
+    );
+    passed(
+      'Opt-in VSS columns follow recycled rows without changing accepted editor geometry',
+    );
+    if (location.search === '?live') {
+      document.body.dataset.ready = 'true';
+      await new Promise((resolve) =>
+        window.addEventListener('vsf-visual-next', resolve, { once: true }),
+      );
+    }
+    button('Disable live feedback')!.click();
+    await until(() => !host.querySelector('.plugin-value'));
     await unmount(app);
     snapshot.format = structuredClone(styledDocument.format);
     snapshot.cues[0] = {

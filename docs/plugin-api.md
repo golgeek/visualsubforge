@@ -41,8 +41,8 @@ scan and an explicit RS target index are required for some operations.
 | General API | Manual review behavior |
 | --- | --- |
 | `OnSelectedSubtitle(current, previous, next)`, `SetStatusBarText` | Check shows the first selected cue in file order. Without a selection it still lists actions. |
-| `GetExtraColumnsCount`, `GetColumnTitle`, `GetColumnText` | Up to 32 extra values for that cue. Core index, start, stop, style, text and VO columns use indices 0 through 5. No list repaint, custom sizing or cell colors. |
 | `VSSCore.RegisterJavascriptAction(id, caption, shortcut)` | Up to 64 actions including hooks. The named global object's `onExecute()` runs once on explicit preview. The editor displays shortcut suggestions. [Bind an action explicitly](settings-shortcuts.md#vss-action-shortcuts). |
+| `GetExtraColumnsCount`, `GetColumnTitle`, `GetColumnText` | Up to 32 extra values for that cue. Core index, start, stop, style, text and VO columns use indices 0 through 5. After opt-in, visible extra columns refresh in batches. VSF uses `HasColumnCustomText`, clamps `GetColumnSize` as an initial hint and calls `GetColumnBGColor` after text for columns where `IsColumnBGColorized` is true. Colors use unsigned 24-bit RGB. Core columns keep native formatting. |
 | `OnSubtitleModification`, `OnRangeStartDblClick`, `OnRangeStopDblClick` | Manual actions on the first selected cue and its neighbors. Changes are proposed for review. |
 | `LoadScript("action_*.js")` | Only in general mode. Loads captured siblings in sorted order. No other glob or extra filesystem access. |
 | `GetTextSelectionStart()`, `GetTextSelectionLength()` | Optional VSSCore methods for one selected cue. They return a zero-based offset and length in UTF-16 code units of raw `Text`, counting both characters of CRLF, tags and literal ASS escapes. A caret has length zero. |
@@ -64,7 +64,20 @@ focused (including Undo and Redo). Without that hook it falls back to
 `OnSelectedSubtitle`. Both callbacks are read-only here. Each refresh uses
 a fresh helper, so global state does not persist. VSF coalesces navigation and
 can skip intermediate revisions. This differs from a persistent VSS session.
-Callback order on the original Windows host remains unverified. The reserved invocation setting `Action` selects a preview by ID.
+Callback order on the original Windows host remains unverified.
+
+Live column reads use batches of up to 64 visible cue IDs in the same helper.
+Cells are limited to 256 UTF-16 code units. To compare the focused cue’s
+status and eight values with manual inspection using the real helper, review
+the pinned public pack and run the external test with its `jsplugin` directory.
+The test requires the external checkout and never downloads a script.
+
+```sh
+VSF_PUBLIC_JSPLUGIN=/path/to/jsplugin cargo test --locked -p vsf-plugin-host --test subtitles public_live_grid -- --ignored --nocapture
+```
+
+Set `VSF_STRESS_10K=1` for 10,000 cues instead of 1,500. Both runs keep the
+ordinary helper deadline. This comparison checks consistency within VSF. The reserved invocation setting `Action` selects a preview by ID.
 Checks stay read-only. Cancel or close the dialog to stop a run. Errors, invalid
 edits, changed context and timeouts cannot publish a partial proposal.
 

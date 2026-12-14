@@ -1220,7 +1220,7 @@ fn live_feedback_pins_source_and_runs_only_read_only_callbacks() {
     let hash = pkg.fingerprint().unwrap();
     let feedback = |package: Package, expected: &str, request: &Request, modified| {
         let c = capture(&p, package, request)?;
-        let execution = c.feedback_execution(expected, modified, || Ok(()))?;
+        let execution = c.feedback_execution(expected, modified, false, || Ok(()))?;
         let result = vsf_plugin_host::run(
             Path::new(env!("CARGO_BIN_EXE_vsf-plugin-worker")),
             &[],
@@ -1333,5 +1333,135 @@ fn split_hook_sees_the_provisional_pair_and_commits_one_undo() {
         "VSSPlugin={OnSplitSubtitle(){VSSCore.GetSubAt(3).Text='x'}}",
     ] {
         assert!(invoke(&p, general(script), &r).is_err(), "{script}");
+    }
+}
+
+#[test]
+fn live_columns_read_visible_rows_and_validate_cell_order_and_colors() {
+    let p = fixture();
+    let pkg = general(
+        r#"VSSPlugin={
+        GetExtraColumnsCount(){return 2},
+        GetColumnSize(i){return i===6 ? 40 : 1000},
+        GetColumnTitle(){return 'Score'},
+        HasColumnCustomText(i){return i===6},
+        GetColumnText(i,c,p,n){this.cache=c.Index;return [p&&p.Index,c.Index,n&&n.Index].join('/')},
+        IsColumnBGColorized(i){return i===6},
+        GetColumnBGColor(){return this.cache}
+    }"#,
+    );
+    let mut r = request(&p, Mode::Check);
+    r.context.selection.truncate(1);
+    r.scope.reverse();
+    let manual = invoke(&p, pkg.clone(), &r).unwrap();
+    assert_eq!(manual.general().unwrap().widths, [40, 360]);
+    let hash = pkg.fingerprint().unwrap();
+    let c = capture(&p, pkg.clone(), &r).unwrap();
+    let execution = c.feedback_execution(&hash, false, true, || Ok(())).unwrap();
+    let value = vsf_plugin_host::run(
+        Path::new(env!("CARGO_BIN_EXE_vsf-plugin-worker")),
+        &[],
+        &vsf_plugin_host::Request::new(execution.script, execution.input),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    for invalid in [json!(-1), json!(0x1000000)] {
+        let mut bad = value.clone();
+        bad["general"]["grid"][0][1][0][1] = invalid;
+        assert!(
+            capture(&p, pkg.clone(), &r)
+                .unwrap()
+                .validate(bad, || Ok(()))
+                .is_err()
+        );
+    }
+    let report = c.validate(value, || Ok(())).unwrap();
+    let grid = &report.general().unwrap().grid;
+    assert_eq!(grid.len(), 3);
+    assert_eq!(grid[0].1, [("2/3/".into(), Some(3)), ("".into(), None)]);
+    assert_eq!(grid[2].1[0].0, manual.general().unwrap().columns[0].1);
+}
+
+#[test]
+#[ignore = "Requires a separately reviewed external VSS pack"]
+fn public_live_grid() {
+    use std::{fmt::Write, time::Instant};
+    let dir = std::env::var_os("VSF_PUBLIC_JSPLUGIN")
+        .expect("Set VSF_PUBLIC_JSPLUGIN to the trusted jsplugin directory");
+    let root = Path::new(&dir);
+    let mut pkg = general("");
+    pkg.manifest.entry = "general/general_plugin.js".into();
+    pkg.manifest.requires.push("approximate-text-width".into());
+    pkg.files.clear();
+    for dir in ["general", "common"] {
+        for entry in std::fs::read_dir(root.join(dir)).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|s| s == "js") {
+                pkg.files.insert(
+                    format!("{dir}/{}", path.file_name().unwrap().to_str().unwrap()),
+                    std::fs::read_to_string(path).unwrap(),
+                );
+            }
+        }
+    }
+    let mut text = String::new();
+    let count: u64 = if std::env::var_os("VSF_STRESS_10K").is_some() {
+        10_000
+    } else {
+        1_500
+    };
+    for i in 1..=count {
+        let start = 2 * i;
+        writeln!(text,"{i}\n{:02}:{:02}:{:02},000 --> {:02}:{:02}:{:02},450\nLéa, attends ici.\nOn revient bientôt !\n",start/3600,(start/60)%60,start%60,start/3600,(start/60)%60,(start+1)%60).unwrap();
+    }
+    let p = parse(&text, Some(Format::Srt)).unwrap();
+    let mut r = request(&p, Mode::Check);
+    r.context.selection = vec![CueId(count / 2)];
+    r.scope = ((count / 2 - 24)..=(count / 2 + 24)).map(CueId).collect();
+    let hash = pkg.fingerprint().unwrap();
+    assert_eq!(
+        hash, "52b903d4ee99a6f4704cd553db0df16dc89786a37fd1e0111bf3c9ade2d299d8",
+        "Expected the pinned public pack files"
+    );
+    let manual = invoke(&p, pkg.clone(), &r).unwrap();
+    let expected = manual.general().unwrap();
+    eprintln!("manual: {expected:?}");
+    assert_eq!(expected.columns.len(), 8);
+    for modified in [false, true] {
+        let start = Instant::now();
+        let c = capture(&p, pkg.clone(), &r).unwrap();
+        let execution = c
+            .feedback_execution(&hash, modified, true, || Ok(()))
+            .unwrap();
+        let dispatched = start.elapsed();
+        let value = vsf_plugin_host::run(
+            Path::new(env!("CARGO_BIN_EXE_vsf-plugin-worker")),
+            &[],
+            &vsf_plugin_host::Request::new(execution.script, execution.input),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        let returned = start.elapsed();
+        let report = c.validate(value, || Ok(())).unwrap();
+        eprintln!(
+            "modified={modified} prep={dispatched:?}, helper={:?}, validation={:?}",
+            returned - dispatched,
+            start.elapsed() - returned
+        );
+        let actual = report.general().unwrap();
+        eprintln!("actual: {} {:?}", actual.status, actual.grid[24]);
+        assert_eq!(actual.status, expected.status);
+        assert_eq!(
+            actual.grid[24]
+                .1
+                .iter()
+                .map(|(text, _)| text)
+                .collect::<Vec<_>>(),
+            expected
+                .columns
+                .iter()
+                .map(|(_, text)| text)
+                .collect::<Vec<_>>()
+        );
     }
 }

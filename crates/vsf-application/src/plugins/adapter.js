@@ -289,6 +289,9 @@ function pluginAdapter(input) {
         selection: selectedPositions,
         textSelection: input.context.textSelection,
         feedback: input.feedback,
+        rows: input.feedback?.columns
+          ? input.scope.map((id) => [id, indexOf(id)])
+          : [],
         fail,
         checkedString,
         log,

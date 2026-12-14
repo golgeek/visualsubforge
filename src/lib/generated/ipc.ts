@@ -2342,6 +2342,8 @@ export type visualsubforge_plugin_review_General = {
   suggestions: { [key in string]: string };
   status: string;
   columns: [string, string][];
+  widths: number[];
+  grid: [string, [string, number | null][]][];
   cueIndex: number | null;
 };
 
@@ -2603,6 +2605,7 @@ export type media_analysis_subtitle_tracks_Listing = {
 export type visualsubforge_plugin_review_LiveFeedback = {
   fingerprint: string;
   modified: boolean;
+  columns: boolean;
 };
 
 export type vsf_application_quality_timing_fix_Manual = {

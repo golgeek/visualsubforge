@@ -462,9 +462,12 @@ impl Documents {
                     check,
                 )?;
                 let execution = match feedback {
-                    Some(live) => {
-                        capture.feedback_execution(&live.fingerprint, live.modified, check)?
-                    }
+                    Some(live) => capture.feedback_execution(
+                        &live.fingerprint,
+                        live.modified,
+                        live.columns,
+                        check,
+                    )?,
                     None => capture.execution(check)?,
                 };
                 let limit = if retry.is_some() { 3 } else { 1 };
@@ -750,6 +753,8 @@ fn project(
             suggestions: g.suggestions.clone(),
             status: g.status.clone(),
             columns: g.columns.clone(),
+            widths: g.widths.clone(),
+            grid: g.grid.clone(),
             cue_index: g.cue_index,
         }),
         id: job.id.try_into()?,

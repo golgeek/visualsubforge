@@ -654,6 +654,7 @@
             <label>
               <input
                 type="checkbox"
+                aria-label="Live feedback for this document"
                 disabled={!list.current.enabled}
                 checked={feedback.enabled === list.current}
                 onchange={(e) =>

@@ -7,6 +7,7 @@ function vssGeneral({
   selection,
   textSelection,
   feedback,
+  rows,
   fail,
   checkedString,
 }) {
@@ -86,19 +87,62 @@ function vssGeneral({
       index === undefined
         ? []
         : [legacy(index), legacy(index - 1), legacy(index + 1)];
+    const widths = [];
+    const cell = (col, context, limit) => {
+      if (
+        plugin.HasColumnCustomText &&
+        !call(plugin, 'HasColumnCustomText', [col])
+      )
+        return '';
+      const value = call(plugin, 'GetColumnText', [col, ...context]);
+      if (typeof value !== 'string' && !Number.isFinite(value) && value != null)
+        fail('Invalid VSS column value');
+      return checkedString(String(value ?? ''), limit, 'Column value');
+    };
     if (feedback) {
       const method =
         feedback.modified && plugin.OnSubtitleModification
           ? 'OnSubtitleModification'
           : 'OnSelectedSubtitle';
       if (plugin[method]) call(plugin, method, args);
-      return { actions, status, columns, cueIndex: index + 1 };
+      if (!rows.length)
+        return { actions, status, columns, cueIndex: index + 1 };
     }
     const count = plugin.GetExtraColumnsCount
       ? call(plugin, 'GetExtraColumnsCount', [])
       : 0;
     if (!Number.isInteger(count) || count < 0 || count > 32)
       fail('VSS plugins support up to 32 extra columns');
+    if (feedback) {
+      const flags = Array.from({ length: count }, (_, i) => {
+        const col = core.LAST_CORE_COL_IDX + i + 1;
+        return [
+          col,
+          plugin.IsColumnBGColorized &&
+            call(plugin, 'IsColumnBGColorized', [col]),
+        ];
+      });
+      const grid = rows.map(([id, pos]) => {
+        const context = [legacy(pos), legacy(pos - 1), legacy(pos + 1)];
+        return [
+          id,
+          flags.map(([col, colorized]) => {
+            // Public VSS scripts cache an unrounded value for the color callback.
+            const text = cell(col, context, 256);
+            const color = colorized
+              ? call(plugin, 'GetColumnBGColor', [col, ...context])
+              : null;
+            if (
+              color != null &&
+              (!Number.isInteger(color) || color < 0 || color > 0xffffff)
+            )
+              fail('Invalid VSS column color');
+            return [text, color];
+          }),
+        ];
+      });
+      return { actions, status, columns, grid, cueIndex: index + 1 };
+    }
     if (!count && !plugin.OnSelectedSubtitle && !Object.keys(actions).length)
       fail(
         'No supported VSS general callback. Use OnSelectedSubtitle, extra columns or a registered action.',
@@ -122,17 +166,15 @@ function vssGeneral({
           128,
           'Column title',
         );
-        const value = call(plugin, 'GetColumnText', [col, ...args]);
-        if (
-          typeof value !== 'string' &&
-          !Number.isFinite(value) &&
-          value != null
-        )
-          fail('Invalid VSS column value');
-        columns.push([
-          title,
-          checkedString(String(value ?? ''), 1024, 'Column value'),
-        ]);
+        const size = plugin.GetColumnSize
+          ? call(plugin, 'GetColumnSize', [col])
+          : 0;
+        widths.push(
+          Number.isFinite(size)
+            ? Math.min(360, Math.max(0, Math.round(size)))
+            : 0,
+        );
+        columns.push([title, cell(col, args, 1024)]);
       }
     }
     return {
@@ -140,6 +182,7 @@ function vssGeneral({
       suggestions,
       status,
       columns,
+      widths,
       cueIndex: index === undefined ? null : index + 1,
     };
   };

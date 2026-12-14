@@ -121,6 +121,21 @@ to try the native operation next time. Choosing **VSF** in the list does the sam
 Native behavior remains the default. Split at Cursor and Split in Half keep
 their existing behavior.
 
+### Show extra cue columns
+
+Enable live feedback after inspecting a selected cue. Open **Columns** above
+the cue list and choose which values to add from the VSS group. Try **Rating**
+beside **Blank** to compare reading speed with the pause before the next cue.
+The choices start hidden. Drag a header edge to resize it, or focus the edge
+and use the arrow keys. Double-click to fit the visible values.
+
+A narrow stripe shows the script’s color next to its text. The **≈** marker
+on Pixels and Balance reminds you to verify estimated measurements against
+the video. An ellipsis means the value is pending. A dash means no value was
+returned or the calculation failed. Check the feedback line for errors.
+Turning live feedback off hides the group. VSF remembers the visibility and
+widths locally for the same script version when browser storage is writable.
+
 ### Review a single plugin
 
 Select the package name in the list to adjust its settings, **Run checker** or
