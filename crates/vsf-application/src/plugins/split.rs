@@ -82,13 +82,20 @@ impl Split {
     pub fn validate(&self, candidate: &Document) -> Result<(), String> {
         let i = self.index;
         let cues = candidate.cues();
-        if cues[i].end() > cues[i + 1].start()
-            || (i > 0 && cues[i - 1].end() > cues[i].start())
-            || cues
-                .get(i + 2)
-                .is_some_and(|next| cues[i + 1].end() > next.start())
+        if cues[i].end() > cues[i + 1].start() {
+            return Err(
+                "The two parts of the split overlap. Adjust the timing or use the native split."
+                    .into(),
+            );
+        }
+        if i > 0 && cues[i - 1].end() > cues[i].start() {
+            return Err("The first part overlaps the previous cue. Check the original start time and the previous cue’s end.".into());
+        }
+        if cues
+            .get(i + 2)
+            .is_some_and(|next| cues[i + 1].end() > next.start())
         {
-            return Err("The VSS split would overlap another cue. Adjust the timing or use the native split.".into());
+            return Err("The second part overlaps the next cue. Check the original end time and the next cue’s start.".into());
         }
         Ok(())
     }

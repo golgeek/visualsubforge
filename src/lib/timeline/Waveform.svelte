@@ -1355,14 +1355,18 @@
     } else if (edgeClick) placeClick(edgeClick.seconds);
     previousEdgeClick = edgeClick;
   }
-  const edgeHint = $derived(
+  const doubleClickHint = $derived(
     edgeActions?.start || edgeActions?.end
-      ? 'Double-click start · ' +
+      ? 'Double-click a cue body to edit. Double-click start · ' +
           (edgeActions.start || 'VSF') +
           '. Double-click end · ' +
           (edgeActions.end || 'VSF fit reading speed') +
           '.'
-      : '',
+      : 'Double-click a cue body to edit or its end to fit reading speed.',
+  );
+  const instructions = $derived(
+    doubleClickHint +
+      ' Drag to mark a range, Shift to adjust its nearer edge. Scroll or middle-drag to pan, Ctrl/Cmd+wheel to zoom, Shift+wheel to scale amplitude.',
   );
   function activate(e: MouseEvent) {
     if (!enabled || e.button !== 0 || e.shiftKey || duration <= 0) return;
@@ -1476,12 +1480,9 @@
       onclearrange();
     }
   }}
-  aria-label={edgeHint
-    ? 'Audio waveform: ' + edgeHint
-    : 'Audio waveform: click to place the edit cursor, double-click a cue to edit or its end to fit reading speed, or drag to mark a range.'}
+  aria-label={'Audio waveform: click to place the edit cursor. ' + instructions}
   aria-describedby={guides.length ? snapId : undefined}
-  title={edgeHint ||
-    'Click to place the edit cursor. Double-click a cue body to edit or its end to fit reading speed. Drag to mark a range, Shift to adjust its nearer edge. Scroll or middle-drag to pan, Ctrl/Cmd+wheel to zoom, Shift+wheel to scale amplitude.'}
+  title={'Click to place the edit cursor. ' + instructions}
   tabindex="0"
   onclick={pointerClick}
   ondblclick={activate}

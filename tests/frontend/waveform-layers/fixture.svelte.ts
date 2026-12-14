@@ -230,6 +230,9 @@ async function denseLabelFrames(replace = false) {
 }
 
 const fixture = {
+  setHandlers(start?: string, end?: string) {
+    props.edgeActions = { start, end, preview() {} };
+  },
   denseLabelFrames,
   paint,
   async step(name: keyof typeof steps) {
