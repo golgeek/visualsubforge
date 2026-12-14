@@ -2311,32 +2311,6 @@ export type visualsubforge_text_review_FormattingContext = {
   styleName: string;
 };
 
-export type visualsubforge_plugin_choices_PluginTrust = {
-  root: string;
-  entry: string;
-  fingerprint: string;
-};
-export type visualsubforge_plugin_choices_PluginChoice = {
-  trust: visualsubforge_plugin_choices_PluginTrust;
-  path: string;
-  name: string;
-  description: string;
-  parameters: [string, string, string][];
-  enabled: boolean;
-  settings: {
-    key: string;
-    type: 'text' | 'number' | 'boolean';
-    value: string;
-  }[];
-  cps: string;
-  rs: string;
-  filter: string;
-  shortcuts: Record<string, string>;
-};
-export type visualsubforge_plugin_choices_PluginFolder = {
-  entries: visualsubforge_plugin_choices_PluginChoice[];
-  dependencies: string[];
-};
 export type visualsubforge_plugin_review_General = {
   actions: { [key in string]: string };
   suggestions: { [key in string]: string };
@@ -3093,6 +3067,40 @@ export type visualsubforge_timing_review_Phase =
 
 export type visualsubforge_document_cue_clipboard_Placement =
   { kind: 'original' } | { kind: 'atCursor'; cursorMs: number };
+
+export type visualsubforge_plugin_choices_PluginChoice = {
+  trust: visualsubforge_plugin_choices_PluginTrust;
+  path: string;
+  name: string;
+  description: string;
+  parameters: [string, string, string][];
+  enabled: boolean;
+  settings: visualsubforge_plugin_choices_PluginOverride[];
+  cps: string;
+  rs: string;
+  filter: string;
+  shortcuts: { [key in string]: string };
+};
+
+export type visualsubforge_plugin_choices_PluginFolder = {
+  entries: visualsubforge_plugin_choices_PluginChoice[];
+  dependencies: string[];
+};
+
+export type visualsubforge_plugin_choices_PluginOverride = {
+  key: string;
+  type: visualsubforge_plugin_choices_PluginSettingType;
+  value: string;
+};
+
+export type visualsubforge_plugin_choices_PluginSettingType =
+  'text' | 'number' | 'boolean';
+
+export type visualsubforge_plugin_choices_PluginTrust = {
+  root: string;
+  entry: string;
+  fingerprint: string;
+};
 
 export type visualsubforge_quality_profile_Policy =
   | visualsubforge_quality_profile_Policy_Serialize
