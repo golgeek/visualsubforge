@@ -183,41 +183,50 @@ export async function openClip({ browser, invoke, menu, until, ready }) {
     );
     const start = performance.now();
     await menu('play');
-    const followed = await until(
-      'playback followed the second cue',
-      async () => {
-        const m = await check();
-        if (m.paused || m.seeking || m.positionSeconds === null) return false;
-        assert.ok(
-          m.positionSeconds < 4.71,
-          'Playback passed cue 2 without following it',
-        );
-        if (m.positionSeconds < 3.4) return false;
-        return browser.execute(() => {
-          const row = document.querySelector('.cue-row.selected.active');
-          if (
-            !row ||
-            document.querySelector('[aria-label="Subtitle text"]').value !==
-              'Je suis là. 2'
-          )
-            return null;
-          return {
-            status:
-              document
-                .querySelector('[aria-label="Live plugin feedback"] span')
-                ?.textContent.trim() ?? null,
-            cps:
-              row.querySelectorAll('.plugin-value')[2]?.textContent.trim() ??
-              null,
-          };
+    // Observe and pause in the WebView in one turn. External driver round
+    // trips can take longer than the remainder of cue 2 on a software GPU.
+    const followed = await browser.execute(async (session) => {
+      const start = performance.now();
+      while (performance.now() - start < 8000) {
+        await new Promise((resolve) => setTimeout(resolve, 75));
+        const m = await window.__TAURI__.core.invoke('media_action', {
+          action: { kind: 'status' },
+          session: 0,
         });
-      },
-    );
+        if (m.session !== session || m.error || m.subtitlePreviewError)
+          throw new Error(
+            m.error || m.subtitlePreviewError || 'Media replaced',
+          );
+        if (m.paused || m.seeking || m.positionSeconds === null) continue;
+        if (m.positionSeconds >= 4.71)
+          throw new Error('Playback passed cue 2 without following it');
+        if (m.positionSeconds < 3.4) continue;
+        const row = document.querySelector('.cue-row.selected.active');
+        if (
+          !row ||
+          document.querySelector('[aria-label="Subtitle text"]').value !==
+            'Je suis là. 2'
+        )
+          continue;
+        const observed = {
+          positionSeconds: m.positionSeconds,
+          status:
+            document
+              .querySelector('[aria-label="Live plugin feedback"] span')
+              ?.textContent.trim() ?? null,
+          cps:
+            row.querySelectorAll('.plugin-value')[2]?.textContent.trim() ??
+            null,
+        };
+        await window.__TAURI__.event.emit('workspace-action', 'play');
+        return observed;
+      }
+      throw new Error('Timed out waiting for playback to follow cue 2');
+    }, session);
     if (followed.status && followed.status !== '…')
       assert.match(followed.status, /CPS:\s+8\.1\s/);
     if (columns || (followed.cps && followed.cps !== '…'))
       assert.equal(followed.cps, '8.1');
-    await menu('play');
     const end = await until('paused on second cue', async () => {
       const m = await check();
       return (
@@ -228,7 +237,10 @@ export async function openClip({ browser, invoke, menu, until, ready }) {
       );
     });
     const elapsedMs = performance.now() - start;
-    assert.ok(end.positionSeconds >= 3.1 && end.positionSeconds < 4.71);
+    assert.ok(
+      end.positionSeconds >= 3.1 && end.positionSeconds < 4.71,
+      `Paused at ${end.positionSeconds}s (${mode}, requested at ${followed.positionSeconds}s, after ${elapsedMs}ms)`,
+    );
     const paused = mode === 'off' ? null : await settled(columns);
     if (paused) {
       assert.match(paused.status, /CPS:\s+8\.1\s/);
@@ -267,4 +279,108 @@ export async function openClip({ browser, invoke, menu, until, ready }) {
       outputDrops: delta('outputDrops'),
     };
   };
+}
+
+// Exercise the real public split action after all timed samples. Leave the
+// source and the ten thousand accepted cues exactly as the test found them.
+export async function splitAtCursor({
+  invoke,
+  browser,
+  status,
+  until,
+  ready,
+  click,
+  evidence,
+}) {
+  const before = await status();
+  // A double-click snaps to cue start. Seek inside the selected cue instead.
+  const media = () =>
+    invoke('media_action', { action: { kind: 'status' }, session: 0 });
+  const { session } = await media();
+  await invoke('media_action', {
+    action: { kind: 'seek', seconds: 1.8 },
+    session,
+  });
+  await until('paused for timed split', async () => {
+    const m = await media();
+    return m.paused && !m.seeking && Math.abs(m.positionSeconds - 1.8) < 0.06;
+  });
+  await ready();
+  await browser.execute(() => {
+    document
+      .querySelector('canvas[aria-label^="Audio waveform:"]')
+      .focus({ preventScroll: true });
+    document.activeElement.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'k',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await until('registered timed split', () =>
+    browser.execute(() => {
+      const split = [
+        ...document.querySelectorAll('button[id^="palette-plugin-"]'),
+      ].find((button) =>
+        button.textContent.includes('Split cue at paused cursor'),
+      );
+      if (!split || split.disabled) return false;
+      split.click();
+      return true;
+    }),
+  );
+  await until('both split parts', () =>
+    browser.execute(() => {
+      const dialog = document.querySelector('dialog.compact[open]');
+      const error = dialog?.querySelector('[role="alert"]');
+      if (error) throw new Error(error.textContent);
+      return (
+        dialog?.textContent.includes('New second part') &&
+        dialog.textContent.includes('First part')
+      );
+    }),
+  );
+  const preview = await browser.execute(() => {
+    const dialog = document.querySelector('dialog.compact[open]');
+    const bottom = dialog.getBoundingClientRect().bottom;
+    const texts = [
+      ...dialog.querySelectorAll('article .comparison > div:last-child pre'),
+    ];
+    return {
+      proposed: texts.map((text) => text.textContent.trim()),
+      visible: texts.every(
+        (text) => text.getBoundingClientRect().bottom <= bottom,
+      ),
+    };
+  });
+  await browser.saveScreenshot(join(evidence, 'live-split.png'));
+  assert.deepEqual(preview.proposed, ['Léa,', 'attends-moi ! 1']);
+  assert.ok(preview.visible, 'The split preview clipped the proposed dialogue');
+  assert.deepEqual(await status(), before);
+  await click('Apply all changes');
+  await ready();
+  const after = await status();
+  assert.equal(after.revision, before.revision + 1);
+  assert.deepEqual(after.cues.slice(2), before.cues.slice(1));
+  const [first, second] = after.cues;
+  assert.equal(first.text, 'Léa,');
+  assert.equal(first.startMs, 1000);
+  assert.equal(second.text, 'attends-moi ! 1');
+  assert.equal(second.endMs, 2550);
+  assert.ok(first.endMs < second.startMs);
+  assert.ok(Math.abs(second.startMs - 1800) < 100);
+  await click('Undo');
+  await ready();
+  const undone = await status();
+  assert.deepEqual(undone.cues, before.cues);
+  assert.equal(undone.dirty, before.dirty);
+  assert.equal(
+    await browser.execute(
+      () => document.querySelector('[aria-label="Subtitle text"]').value,
+    ),
+    before.cues[0].text,
+  );
+  return { first, second, restored: undone.cues.length };
 }

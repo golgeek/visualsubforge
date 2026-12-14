@@ -390,6 +390,12 @@ renderer calls and macOS counts buffer swaps. Neither these counters nor the
 WebView screenshots establish physical presentation, speaker output, physical
 input latency or parity with Windows VSS.
 
+After the timed samples the playback lane opens the registered split action
+from the command palette with cue 1 paused near 1.8 seconds. It saves
+`live-split.png`, checks that preview leaves the document intact, accepts
+both parts, compares the other 9,999 cues and verifies that one Undo
+restores the complete document and selection.
+
 ## ASS/SSA documents and tagged SRT
 
 Use `--ass` for the native feature workflow and `--ass-performance` for the

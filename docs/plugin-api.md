@@ -88,18 +88,29 @@ ordinary helper deadline. This comparison checks consistency within VSF. The res
 Checks stay read-only. Cancel or close the dialog to stop a run. Errors, invalid
 edits, changed context and timeouts cannot publish a partial proposal.
 
-The pinned public scripts were tested locally with the CLI helper against seven
-original SRT cues, eleven scene cuts, an RS target index of 2 and a two-cue
-selection. All 15 rules reported findings and 12 fixers produced reviewed output
-files. All 15 checks and 12 previews also passed on a 1,500-cue SRT. The
-10,000-cue typography preview exceeded the default execution limit locally.
-It passed with the CLI option `--execution-ms 3000`. The unchanged general entry loaded seven action files and returned status
-and eight extra values. Eighteen registered actions and three manual hooks ran
-through preview. Some produced only diagnostics or no edits for that selection.
-A Linux desktop run under Xvfb also opened the unchanged general entry
-through the installed helper, displayed all eight values and previewed Toggle
-case without committing any edits. This checks interoperability on the fixture. Exact parity with every historical
-host, pack variant or private script remains unverified.
+### Observed VSF behavior with the public pack
+
+The [six-cue dialogue and controls](../tests/fixtures/plugins/vss-reference/README.md)
+produced 104 repeatable observations with pack `4a1a08de` and the Linux
+CLI helper. Every one of the 15 checkers reported a finding on the dialogue.
+All 12 fixers proposed edits. With the clean cue, all 27 checks and fix previews
+were intentional no-ops. For a 30 ms overlap, mode 3 of `overlapping.js`
+reported cue 1 and moved the start of cue 2 from 1,790 to 1,940 ms.
+
+The general entry loaded seven action files and registered 18 actions plus
+four supported hooks. A caret exposed one more action. Highlighting **attends**
+in “Léa, attends ici.” changed just that word to **ATTENDS** or
+`{\*attends}`. The caret before the word produced a line break. A caret
+at the end left the cue unchanged. The timed split at the 3,200 ms cut
+produced two italicized lines at 2,700–3,070 and 3,330–3,930 ms.
+The positioned ASS variant exposed a tag-placement difference described
+in the fixture guide.
+
+Quick stats produced 32 log lines. Running the second resync pass alone
+on the unmarked dialogue logged an uncertain zero delay with four unresolved
+fast cues and proposed no changes. These are observations in fresh VSF
+helpers. The original Windows application's behavior on this pack, including
+persistent script state, remains unverified.
 
 ### Repeatable comparisons
 

@@ -195,6 +195,39 @@ have committed. If that refresh also fails, the dialog blocks continuation and
 offers **Refresh accepted subtitles**; it never silently assumes rollback or
 resubmits the fix. Confirm actual accepted text/history after a lost reply.
 
+## Large projects with the public VSS pack
+
+The [optional desktop benchmarks](../tests/desktop/README.md#optional-live-vss-benchmark)
+use generated dialogue, pack `4a1a08de` and the real sibling helper.
+On an optimized Linux x86-64 build under Xvfb, Typography offered 563
+changes on 1,500 cues. On 10,000 cues it reached the one-second execution
+limit. The document stayed unchanged. The explicit three-second retry
+showed 3,750 changes after 1.71 s. The equivalent CLI took 1.49 s.
+All 4,313 findings and changes matched across the two interfaces, with
+independent output digest checks. Accepting the large preview took 171 ms.
+One Undo restored all 10,000 cues in 99 ms. Peak sampled app and helper
+RSS reached 326 MiB, excluding WebKit.
+
+Three subtitle-only runs measured 72 ArrowDown transitions and 60 draft
+inputs per mode. The table shows median and 95th percentile milliseconds
+from generated input to the next frame with the expected editor text.
+Each run tried off, status and all columns in that order. The first
+navigation often included workspace startup work.
+
+| Live feedback | Navigation | Typing | Peak app + helper RSS |
+| --- | ---: | ---: | ---: |
+| Off | 55 / 269 | 28 / 39 | 257 MiB |
+| Status | 48 / 62 | 29 / 40 | 289 MiB |
+| Status and eight columns | 56 / 74 | 30.5 / 45 | 308 MiB |
+
+The largest single navigation delays were 799 ms off, 594 ms with status,
+and 85 ms with all columns. One text input with columns took 389 ms.
+These VM measurements include WebView scheduling variance. They cannot
+establish hardware latency or guarantee a deadline on another computer.
+For manual verification, check how quickly the editor follows arrow keys,
+whether existing cells stay visible, and whether Undo restores the original
+dialogue and timing.
+
 ## Ownership and validation
 
 `PluginList` keeps the window's explicit package choices. `PluginSession` owns

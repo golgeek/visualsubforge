@@ -937,18 +937,23 @@
     text-overflow: ellipsis;
   }
   .compact .note,
+  .compact [role='note'],
   .compact .comparison p,
   .compact pre {
     margin: 6px 0;
   }
+  .compact pre {
+    padding-block: 4px;
+  }
   .compact article {
+    margin: 8px 0;
     border-top: 1px solid var(--line);
   }
   .compact .comparison > div:last-child strong {
     color: var(--ok);
   }
   .compact h3 {
-    margin: 12px 0;
+    margin: 8px 0;
     font-size: 14px;
   }
   .handlers select {
