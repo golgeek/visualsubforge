@@ -103,17 +103,25 @@
     }
   }
   function override(key: string, value: string) {
-    const type =
-      value.startsWith('"') || value.startsWith("'")
-        ? 'text'
-        : ['true', 'false'].includes(value)
+    // Never use eval to interpret an initializer. Restrict overrides to
+    // unescaped single-quoted strings or JSON scalar literals.
+    try {
+      const decoded: unknown = /^'[^'\\]*'$/.test(value)
+        ? value.slice(1, -1)
+        : JSON.parse(value);
+      if (!['string', 'number', 'boolean'].includes(typeof decoded))
+        throw new Error();
+      const type =
+        typeof decoded === 'boolean'
           ? 'boolean'
-          : 'number';
-    session.settings.push({
-      key,
-      type,
-      value: type === 'text' ? value.slice(1, -1) : value,
-    });
+          : typeof decoded === 'number'
+            ? 'number'
+            : 'text';
+      session.settings.push({ key, type, value: String(decoded) });
+    } catch {
+      session.error =
+        'Run checker and choose Edit effective settings to use this script’s default.';
+    }
   }
   // A superseded live check may still be releasing the single helper slot.
   let previewStarted = false;

@@ -688,6 +688,16 @@ async function run() {
       !restart.current.enabled && restart.current.rs === '2',
       'Lost saved settings after restart',
     );
+    list.current.parameters = [
+      ['ParamExpression', String.raw`"\\btexte\\b"`, 'regular expression'],
+    ];
+    await tick();
+    button('Override').click();
+    await tick();
+    assert(
+      list.current.settings[0]?.value === String.raw`\btexte\b`,
+      'An escaped default changed when overridden',
+    );
     button('Forget folder').click();
     await tick();
     await folderList.saved();
@@ -695,6 +705,25 @@ async function run() {
     await unmount(app);
     app = null;
     passed('VSS review, cancel, trust, defaults, reset, restart and forget');
+    const mixed = new PluginList();
+    const second = {
+      ...imported,
+      path: '/fixtures/Règles VSS/speed.js',
+      trust: { ...imported.trust, entry: 'speed.js' },
+    };
+    mixed.importFolder([imported, second]);
+    mixed.choose('/fixtures/checker/manifest.json', true);
+    mixed.earlier(1);
+    mixed.earlier(2);
+    mixed.active = 0;
+    mixed.current.cps = '22';
+    mixed.importFolder([imported, second], imported.trust.root);
+    assert(
+      mixed.current.trust?.entry === 'speed.js' &&
+        mixed.current.cps === '22' &&
+        !mixed.items[1]?.trust,
+      'Refresh changed checker order or settings',
+    );
     await lifecycle(passed);
     heading.textContent = `PASS: all ${output.querySelectorAll('li').length} plugin checks`;
   } catch (e) {
