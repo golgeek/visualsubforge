@@ -35,6 +35,7 @@ fn exercise(
         scope: parsed.document.cues().iter().map(|c| c.id()).collect(),
         settings: BTreeMap::new(),
         context: Context {
+            text_selection: None,
             selection: vec![],
             cursor: None,
             preferences: Preferences {

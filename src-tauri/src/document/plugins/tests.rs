@@ -115,6 +115,7 @@ fn input() -> Input {
     Input {
         mode: Mode::Fix,
         previous_check: None,
+        text_selection: None,
         trust: None,
         scope: vec![],
         selection: vec![],

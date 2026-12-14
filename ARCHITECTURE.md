@@ -768,8 +768,12 @@ captured selection by file position once per invocation. Modern accessors copy
 current cue fields into frozen snapshots. VSS accessors resolve the same positions
 to stable wrappers that read current fields. General VSS checks produce a bounded
 list of actions, selected-cue values and status text. Each action preview reruns
-registration in a fresh helper with the action ID in captured settings. Manual
-dispatch keeps scripts off the playback and typing paths. Rust validates the
+registration in a fresh helper with the action ID in captured settings. The frontend captures the raw editor range before focus moves to command
+discovery or the plugin dialog. It checks the cue identity and draft text
+before starting an action and restores selection on acceptance and immediate
+Undo. Rust validates UTF-16 boundaries against the accepted cue and expands
+LF to VSS CRLF for the helper. The range participates in request equality.
+Manual dispatch keeps scripts off the playback and typing paths. Rust validates the
 result before exposing any changes through the same review and Undo transaction.
 The parent bounds
 pipes, deadlines and cancellation and reaps the child. The desktop launches the

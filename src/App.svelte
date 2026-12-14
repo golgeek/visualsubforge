@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { on } from 'svelte/events';
   import { settled } from './lib/ui/settled.svelte';
   import { ExtractionSession } from './lib/extraction/extraction-session.svelte';
   import ExtractionDialog from './lib/extraction/ExtractionDialog.svelte';
@@ -273,7 +274,21 @@
         await tick();
         await videoLayout.flush();
       },
-      captureFocus,
+      captureFocus(identity) {
+        const restore = captureFocus();
+        if (
+          identity === 'plugins' ||
+          identity === 'commands' ||
+          identity === 'actionMenu'
+        ) {
+          subtitles.pluginSelection.capture(subtitles, textEditor);
+          return () => {
+            restore();
+            subtitles.pluginSelection.restore(subtitles, textEditor);
+          };
+        }
+        return restore;
+      },
     }),
   );
 
@@ -1126,8 +1141,16 @@
       case 'redo':
       case 'splitInHalf':
       case 'splitCue':
-      case 'undo':
         return runCueAction(action, cueActions, event);
+      case 'undo': {
+        const before = subtitles.snapshot.revision;
+        await runCueAction(action, cueActions, event);
+        if (subtitles.snapshot.revision !== before) {
+          await tick();
+          subtitles.pluginSelection.restore(subtitles, textEditor, before);
+        }
+        return;
+      }
       case 'cancelSceneScan':
       case 'convertSubtitles':
       case 'diagnostics':
@@ -1269,6 +1292,14 @@
     timeline.startPolling();
     videoLayout.mount(video!);
     recovery.startPolling();
+    return on(
+      document,
+      'pointerdown',
+      (event) => {
+        subtitles.pluginSelection.enter(event.target, textEditor);
+      },
+      { capture: true },
+    );
   });
 </script>
 
@@ -1277,7 +1308,10 @@
   bind:innerHeight={layout.viewportHeight}
   onblur={() => gestures.cancelHeld()}
   onkeyup={(event) => workspaceKeyup(event, gestures)}
-  onfocusin={navigation.focusEntered}
+  onfocusin={(event) => {
+    subtitles.pluginSelection.enter(event.target, textEditor);
+    navigation.focusEntered(event);
+  }}
   onfocusout={() => (navigation.textFocused = false)}
   oncopy={(event) => workspaceClipboardEvent(event, keys)}
   onpaste={(event) => workspaceClipboardEvent(event, keys)}

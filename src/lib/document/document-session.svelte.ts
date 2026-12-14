@@ -1,3 +1,4 @@
+import { PluginSelection } from '../authoring/plugin-selection';
 import { keepDraftOnAdoption } from './draft-adoption';
 import {
   DocumentFailure,
@@ -99,6 +100,7 @@ type CommandOptions = {
 // Rust owns the document and history. This owner replaces accepted projections;
 // Only selection and cue draft fields are editable frontend state.
 export class DocumentSession {
+  readonly pluginSelection = new PluginSelection();
   get styled() {
     return ['ass', 'ssa'].includes(this.accepted.format?.name ?? '');
   }

@@ -35,6 +35,7 @@ pub(crate) struct Input {
     /// Empty scope means the whole accepted document. These are stable cue IDs.
     pub scope: Vec<String>,
     pub selection: Vec<String>,
+    pub text_selection: Option<(u32, u32)>,
     pub cursor_ms: Option<SafeU64>,
     pub settings: BTreeMap<String, Scalar>,
     pub cps_target: Option<FiniteF64>,

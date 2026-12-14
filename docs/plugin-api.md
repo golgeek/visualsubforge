@@ -45,8 +45,16 @@ scan and an explicit RS target index are required for some operations.
 | `VSSCore.RegisterJavascriptAction(id, caption, shortcut)` | Up to 64 actions including hooks. The named global object's `onExecute()` runs once on explicit preview. The editor keeps its own shortcuts. |
 | `OnSubtitleModification`, `OnRangeStartDblClick`, `OnRangeStopDblClick` | Manual actions on the first selected cue and its neighbors. Changes are proposed for review. |
 | `LoadScript("action_*.js")` | Only in general mode. Loads captured siblings in sorted order. No other glob or extra filesystem access. |
-| `OnSplitSubtitle`, caret and sub-cue selections | Unsupported. The helper logs the split limitation. Optional text-selection functions are undefined so scripts can use whole-cue operations. |
+| `GetTextSelectionStart()`, `GetTextSelectionLength()` | Optional VSSCore methods for one selected cue. They return a zero-based offset and length in UTF-16 code units of raw `Text`, counting both characters of CRLF, tags and literal ASS escapes. A caret has length zero. |
+| `OnSplitSubtitle` | Unsupported. The helper logs the split limitation. |
 | General action writes | `Start`, `Stop`, `Text` also accept lowercase spelling. Fractional frame adjustments within the signed range round to the nearest millisecond, halves up. Rule and fix callbacks retain strict integer semantics. |
+
+The range belongs to the original text at invocation. It stays fixed even
+if the script edits the text. Without a cue editor or [explicit CLI range](plugin-cli.md#scope-settings-and-explicit-context)
+the two optional methods are undefined. For a multi-cue selection, clear
+any highlighted text before previewing whole-cue actions. VSF rejects an
+ambiguous or stale highlight. Scripts can still propose changes elsewhere,
+so review the entire proposal.
 
 There is no background subscription to typing, playback or selection. Refresh
 with another check. Each run starts a fresh helper and loses its globals on
