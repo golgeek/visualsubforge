@@ -5,6 +5,7 @@ function vssGeneral({
   expose,
   legacy,
   selection,
+  textSelection,
   fail,
   checkedString,
   log,
@@ -39,10 +40,9 @@ function vssGeneral({
     TEXT_COL_IDX: 4,
     VO_COL_IDX: 5,
     LAST_CORE_COL_IDX: 5,
-    // These optional methods are probed by the action pack. The dialog
-    // captures whole cues only and has no insertion point within text.
-    GetTextSelectionStart: undefined,
-    GetTextSelectionLength: undefined,
+    // A caret at zero is valid. Omit optional APIs without a cue editor.
+    GetTextSelectionStart: textSelection ? () => textSelection[0] : undefined,
+    GetTextSelectionLength: textSelection ? () => textSelection[1] : undefined,
     RegisterJavascriptAction(id, caption) {
       if (hooks.has(id)) fail('Reserved VSS hook name: ' + id);
       register(id, caption);

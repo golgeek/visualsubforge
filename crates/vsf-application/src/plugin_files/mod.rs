@@ -34,6 +34,8 @@ pub struct Options {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ContextFile {
     #[serde(default)]
+    text_selection: Option<(u32, u32)>,
+    #[serde(default)]
     cursor_ms: Option<u64>,
     #[serde(default)]
     preferences: Option<Preferences>,
@@ -132,6 +134,7 @@ pub fn prepare(
         settings: options.settings.clone(),
         context: Context {
             selection: positions(&options.selection, &parsed.document)?,
+            text_selection: context.text_selection,
             cursor: context
                 .cursor_ms
                 .map(Milliseconds::new)
@@ -185,6 +188,7 @@ pub fn prepare(
             scope,
             preferences,
             context.scenes,
+            context.text_selection,
             context.cursor_ms,
             context_input.as_ref().map(|f| f.identity.clone()),
         ),

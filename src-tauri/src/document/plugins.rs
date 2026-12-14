@@ -246,6 +246,7 @@ fn request(
         },
         context: engine::Context {
             selection: ids(&input.selection)?,
+            text_selection: input.text_selection,
             cursor: input
                 .cursor_ms
                 .map(|v| Milliseconds::new(v.get()))
@@ -352,6 +353,7 @@ impl Documents {
                     && input.mode == view::Mode::Check
                     && job.input.scope == input.scope
                     && job.input.selection == input.selection
+                    && job.input.text_selection == input.text_selection
                     && job.input.cursor_ms == input.cursor_ms
             })
         {

@@ -20,7 +20,9 @@ export type WorkspaceModalIdentity =
   | 'text';
 
 type RestoreFocus = () => void | Promise<void>;
-type Effects = HideVideoEffects & { captureFocus: () => RestoreFocus };
+type Effects = HideVideoEffects & {
+  captureFocus: (identity: WorkspaceModalIdentity) => RestoreFocus;
+};
 
 /** Mount-scoped presentation only; feature sessions own acceptance and drafts. */
 export class WorkspaceModal {
@@ -45,7 +47,7 @@ export class WorkspaceModal {
 
   async open(identity: WorkspaceModalIdentity) {
     if (this.video.disposed || this.active) return;
-    this.restoreFocus = this.effects.captureFocus();
+    this.restoreFocus = this.effects.captureFocus(identity);
     try {
       await this.video.open(() => {
         this.identity = identity;

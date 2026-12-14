@@ -2334,6 +2334,7 @@ export type visualsubforge_plugin_review_Input = {
   /**  Empty scope means the whole accepted document. These are stable cue IDs. */
   scope: string[];
   selection: string[];
+  textSelection: [number, number] | null;
   cursorMs: number | null;
   settings: { [key in string]: visualsubforge_plugin_review_Scalar };
   cpsTarget: number | null;

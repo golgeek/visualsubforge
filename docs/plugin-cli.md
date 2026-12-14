@@ -51,6 +51,12 @@ the script; omission means empty selection. Duplicate, zero and out-of-range
 positions fail. Callbacks still run in document order. Plugins may fix captured
 neighbors outside scope; the review identifies those changes.
 
+For VSS general actions on one cue, pair `--select 1` with a context file
+containing `{"textSelection":[5,12]}` to highlight “attends” in “Léa, attends ici.”
+Use zero-based start and exclusive end offsets in UTF-16 code units of raw
+editor text with LF line breaks. Equal offsets place a caret. Reversed
+ranges work too. Rust validates the range and maps offsets to VSS CRLF.
+
 `--setting removeTabs=false` overrides a declared scalar setting. Values are JSON;
 quote string values for your shell. Repeated keys, undeclared settings and type
 changes fail. VSS parameters use their exact names, such as `ParamMode=3`.

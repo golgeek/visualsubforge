@@ -25,6 +25,7 @@ fn request(p: &Parsed, mode: Mode) -> Request {
         scope: p.document.cues().iter().map(|c| c.id()).collect(),
         settings: BTreeMap::new(),
         context: Context {
+            text_selection: None,
             selection: vec![
                 p.document.cues()[0].id(),
                 p.document.cues()[2.min(p.document.cues().len() - 1)].id(),
@@ -993,4 +994,64 @@ fn runaway_general_hook_is_stopped_and_the_next_check_is_clean() {
         invoke(&p, safe, &r).unwrap().general().unwrap().status,
         "Ready"
     );
+}
+
+#[test]
+fn general_text_selection_preserves_raw_utf16_and_undo() {
+    let p = parse("1\n00:00:01,000 --> 00:00:01,900\n<i>😀</i>\\NÉ\nLe\u{301}a, attends ici.\n\n2\n00:00:02,000 --> 00:00:02,900\nNeighbor\n",Some(Format::Srt)).unwrap();
+    let pkg = general(
+        r#"
+        VSSPlugin={OnSelectedSubtitle(){
+            SetStatusBarText(VSSCore.GetTextSelectionStart ?
+                VSSCore.GetTextSelectionStart()+','+VSSCore.GetTextSelectionLength() : 'absent');
+        }};
+        if (VSSCore.GetTextSelectionStart) {
+            Upper = {onExecute(){
+                var c=VSSCore.GetFirstSelected(), i=VSSCore.GetTextSelectionStart(), n=VSSCore.GetTextSelectionLength();
+                c.Text=c.Text.slice(0,i)+c.Text.slice(i,i+n).toUpperCase()+c.Text.slice(i+n);
+            }};
+            VSSCore.RegisterJavascriptAction('Upper','Uppercase','');
+        }"#,
+    );
+    let mut r = request(&p, Mode::Check);
+    let check = |r: &Request| {
+        invoke(&p, pkg.clone(), r)
+            .unwrap()
+            .general()
+            .unwrap()
+            .status
+            .clone()
+    };
+    assert_eq!(check(&r), "absent");
+    r.context.text_selection = Some((0, 0));
+    assert!(invoke(&p, pkg.clone(), &r).is_err());
+    r.context.selection.truncate(1);
+    assert_eq!(check(&r), "0,0");
+    for invalid in [(0, 4), (4, 5), (100, 100)] {
+        r.context.text_selection = Some(invalid);
+        assert!(invoke(&p, pkg.clone(), &r).is_err());
+    }
+    r.context.text_selection = Some((12, 13));
+    assert_eq!(check(&r), "12,2");
+    r.context.text_selection = Some((26, 19));
+    assert_eq!(check(&r), "20,7");
+    r.mode = Mode::Fix;
+    r.settings.insert("Action".into(), json!("Upper"));
+    let proposal = invoke(&p, pkg, &r).unwrap();
+    let mut editor = Editor::with_properties(p.document.clone(), p.source.clone());
+    let mut stale = r.clone();
+    stale.context.text_selection = Some((0, 0));
+    assert!(
+        proposal
+            .edit(editor.document(), editor.properties(), &stale)
+            .is_err()
+    );
+    apply(&mut editor, &proposal, &r);
+    assert_eq!(
+        editor.document().cues()[0].text(),
+        p.document.cues()[0].text().replace("attends", "ATTENDS")
+    );
+    assert_eq!(editor.document().cues()[1], p.document.cues()[1]);
+    editor.undo(1).unwrap();
+    assert_eq!(editor.document(), &p.document);
 }

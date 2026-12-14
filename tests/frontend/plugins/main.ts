@@ -300,6 +300,14 @@ async function run() {
     );
     passed('Accepted fixes flow through DocumentSession and retire the review');
     details.open = false;
+    const editor = document.createElement('textarea');
+    editor.value = subtitles.text;
+    editor.setSelectionRange(1, 3, 'backward');
+    subtitles.pluginSelection.capture(subtitles, editor);
+    await subtitles.pluginSelection.fromPalette(async () => {
+      editor.setSelectionRange(0, 0);
+      subtitles.pluginSelection.capture(subtitles, editor);
+    });
     generalMode = true;
     button('Run checker').click();
     await until(
@@ -321,11 +329,35 @@ async function run() {
     await until(() => host.textContent!.includes('Preview · Trim lines'));
     assert(
       (input as PluginInput | null)?.settings.Action === 'Trim' &&
+        (input as PluginInput | null)?.textSelection?.join() === '1,3' &&
         !button('Accept plugin changes').disabled,
       'Action did not enter preview',
     );
     button('Accept plugin changes').click();
     await until(() => accepted === 2);
+    subtitles.pluginSelection.restore(subtitles, editor);
+    assert(
+      editor.selectionStart === 1 &&
+        editor.selectionEnd === 3 &&
+        editor.selectionDirection === 'backward',
+      'Lost editor range after action',
+    );
+    subtitles.selectAll();
+    assert(
+      typeof subtitles.pluginSelection.read(subtitles) === 'string',
+      'Highlighted action widened to a group',
+    );
+    subtitles.select(subtitles.selected);
+    subtitles.text += ' stale';
+    assert(
+      typeof subtitles.pluginSelection.read(subtitles) === 'string',
+      'Stale text selection reused',
+    );
+    subtitles.revert();
+    subtitles.pluginSelection.capture(subtitles);
+    passed(
+      'Reversed editor selection survives command discovery, preview and acceptance, stale and ambiguous highlights fail closed',
+    );
     generalMode = false;
     batchMode = true;
     doc = {

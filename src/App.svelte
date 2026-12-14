@@ -266,7 +266,21 @@
         await tick();
         await videoLayout.flush();
       },
-      captureFocus,
+      captureFocus(identity) {
+        const restore = captureFocus();
+        if (
+          identity === 'plugins' ||
+          identity === 'commands' ||
+          identity === 'actionMenu'
+        ) {
+          subtitles.pluginSelection.capture(subtitles, textEditor);
+          return () => {
+            restore();
+            subtitles.pluginSelection.restore(subtitles, textEditor);
+          };
+        }
+        return restore;
+      },
     }),
   );
 
@@ -1119,8 +1133,16 @@
       case 'redo':
       case 'splitInHalf':
       case 'splitCue':
-      case 'undo':
         return runCueAction(action, cueActions, event);
+      case 'undo': {
+        const before = subtitles.snapshot.revision;
+        await runCueAction(action, cueActions, event);
+        if (subtitles.snapshot.revision !== before) {
+          await tick();
+          subtitles.pluginSelection.restore(subtitles, textEditor, before);
+        }
+        return;
+      }
       case 'cancelSceneScan':
       case 'convertSubtitles':
       case 'diagnostics':

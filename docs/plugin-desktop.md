@@ -49,6 +49,16 @@ statistics or review the proposed edits before accepting. A script can change
 neighbors too. The action ID belongs only to that preview. Another check clears
 it. Close the dialog to stop a pending request.
 
+For **Toggle case** in the public VSS pack, select **attends** in
+“Léa, attends ici.” before opening the dialog. Apply any pending draft,
+then preview the action. Look for “Léa, ATTENDS ici.” in the review.
+**Mask text** also uses a highlight. **Split text at cursor** inserts a
+line break in one cue. Place the caret where you want to split before
+opening the dialog. With no highlight, some actions affect entire cues.
+If you discard changed text or highlight text in a group, close the dialog
+and select the intended text in one cue again. After accepting an action,
+use the editor’s **Undo** button to restore the previous text and range.
+
 Only individual checks show general tools. **Run enabled** collects rule
 findings and never runs actions. Automatic callbacks while editing, split events
 and VSS shortcut overrides are unavailable.
