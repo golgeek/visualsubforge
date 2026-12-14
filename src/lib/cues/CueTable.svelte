@@ -480,7 +480,9 @@
       {#each extra as item (item.index)}
         <div class="column-heading" data-column={item.index}>
           <span title={feedback?.source + ' · ' + item.label}
-            >VSS {item.label}</span
+            >{item.label.startsWith('≈ ')
+              ? item.label
+              : 'VSS ' + item.label}</span
           >
           <button
             class="resize-edge"

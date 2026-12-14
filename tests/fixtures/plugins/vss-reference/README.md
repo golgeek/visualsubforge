@@ -121,6 +121,25 @@ The Japanese line exercises glyphs outside the table. On Windows,
 font faces and DPI for diagnosis. Only execution in the actual host tests its
 plugin decisions.
 
+The [Windows Server 2022 control](https://github.com/golgeek/visualsubforge/actions/runs/49253382158/job/151528929844)
+reported 96 DPI and substituted Arial for the absent font. The actual
+GDI maxima for both faces, at 18 pt bold, were as follows.
+
+| Cue | GDI | VSF raw estimate | VSF with default pack table |
+| --- | ---: | ---: | ---: |
+| 1 (calibration) | 465 | 475 | 465 |
+| 2 | 181 | 180 | 181 |
+| 3 | 161 | 168 | 161 |
+| 4 (Japanese and French) | 438 | 508 | 497 |
+| 5 | 428 | 428 | 428 |
+| 6–8 | 453 / 454 / 455 | 484 / 484 / 489 | 453 / 454 / 455 |
+| 9–11 | 499 / 500 / 501 | 526 / 540 / 531 | 499 / 500 / 501 |
+
+The difference on cue 4 crosses the 454 px threshold. VSF proposes a
+break before “À demain, Sami !”. Inspect the actual video and verify
+the original host's warning and proposed text before accepting that edit.
+Installed fonts, fallback glyphs and DPI affect the GDI result.
+
 The Linux helper separates both speakers at the hard break in
 `split.ass`. The pinned pack keeps both positions but moves the opening
 italic tag after “Tu” on the first cue and leaves the closing tag on the
