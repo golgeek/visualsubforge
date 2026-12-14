@@ -1,0 +1,47 @@
+1
+00:00:01,000 --> 00:00:03,000
+La limite en longueur à ne pas dépasser.
+
+2
+00:00:03,200 --> 00:00:05,000
+Wii ! Wiii ! Wiii !
+
+3
+00:00:05,200 --> 00:00:07,000
+<i>Ça va, Léa ?</i>
+« Très bien ! »
+
+4
+00:00:07,200 --> 00:00:09,000
+東京の駅で会いましょう。 À demain, Sami !
+
+5
+00:00:09,200 --> 00:00:11,000
+Ici, il n'y a ni avion ni taxi ni minibus.
+
+6
+00:00:11,200 --> 00:00:13,000
+Léa a déjà pris un autre train pour Nice.
+
+7
+00:00:13,200 --> 00:00:15,000
+Léa a trouvé le dernier train pour Vichy.
+
+8
+00:00:15,200 --> 00:00:17,000
+Léa a trouvé un autre train pour Troyes.
+
+9
+00:00:17,200 --> 00:00:19,000
+Léa a dû prendre le premier train pour Nice.
+Et le dernier pour Paris.
+
+10
+00:00:19,200 --> 00:00:21,000
+Léa a déjà pris le premier train pour Troyes.
+Et le dernier pour Paris.
+
+11
+00:00:21,200 --> 00:00:23,000
+Léa a dû prendre le dernier train pour Paris.
+Et le dernier pour Lille.
