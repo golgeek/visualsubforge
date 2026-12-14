@@ -101,10 +101,34 @@ async function scrollImages(page) {
     for (const image of elements) {
       if (!image.getClientRects().length) continue;
       image.scrollIntoView({ block: 'center', behavior: 'instant' });
-      await Promise.race([
-        image.decode().catch(() => undefined),
-        new Promise((resolve) => setTimeout(resolve, 3000)),
-      ]);
+      // WebKit can reject decode() before the lazy image has a current
+      // request. Keep the image on screen until it has loaded and decoded.
+      const source = () => image.currentSrc || image.src;
+      let timeout;
+      try {
+        await Promise.race([
+          (async () => {
+            if (!image.complete)
+              await new Promise((resolve, reject) => {
+                image.addEventListener('load', resolve, { once: true });
+                image.addEventListener(
+                  'error',
+                  () => reject(new Error('Failed to load ' + source())),
+                  { once: true },
+                );
+              });
+            await image.decode();
+          })(),
+          new Promise((_, reject) => {
+            timeout = setTimeout(
+              () => reject(new Error('Image did not decode: ' + source())),
+              3000,
+            );
+          }),
+        ]);
+      } finally {
+        clearTimeout(timeout);
+      }
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
   });

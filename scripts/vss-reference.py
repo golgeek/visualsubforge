@@ -14,6 +14,7 @@ CONTROL = FIXTURES / "vss-contract"
 PACK = "4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf"
 SCRIPTS = "4b803a890296c60a7b402f8f7812acb813e4151c83ffb6385f317e6cbf040ad9"
 GENERAL = "general/general_plugin.js"
+HOOKS = {"OnSubtitleModification", "OnRangeStartDblClick", "OnRangeStopDblClick", "OnSplitSubtitle"}
 
 
 def load(path):
@@ -136,19 +137,40 @@ def capture(cli, temp, selected):
 
     for path in sorted(temp.glob("*.js")):
         report = record("check." + path.stem, path.name)
+        clean = ROOT / "clean.srt"
+        record("clean.check." + path.stem, path.name, source=clean)
         if report["canFix"]:
+            record("clean.fix." + path.stem, path.name, "preview", source=clean)
             record("fix." + path.stem, path.name, "preview")
+    for name, case in cases.items():
+        if name.startswith("clean."):
+            compare({"findings": [], "changes": {}, "logs": []}, case, name)
+        elif name.startswith("check.") and not case["findings"]:
+            raise ValueError(f"{name}: expected at least one finding")
+        elif name.startswith("fix.") and not case["changes"]:
+            raise ValueError(f"{name}: expected a proposed edit")
     record("neighbor", "overlapping.js", "preview", ParamMode=3)
     record("styled", GENERAL, source=ROOT / "styled.ass", selection="2")
     actions = record("selection", GENERAL, selection="2,3")["general"]["actions"]
-    cases["actions"] = actions
+    # VSF gives manual previews of callbacks its own captions. Compare script
+    # registrations separately and keep the full callback observations below.
+    def registrations(entries, count):
+        registered = {key: title for key, title in entries.items() if key not in HOOKS}
+        if len(registered) != count or not HOOKS.issubset(entries):
+            raise ValueError(f"Expected {count} registered actions and four hooks, got {sorted(entries)}")
+        return registered
+
+    cases["actions"] = registrations(actions, 18)
     for action in actions:
         if action != "JSAction_SplitAtCursor":
             multiline = {"JSAction_OneLineText", "JSAction_ToggleDialogue", "OnSplitSubtitle"}
             selection = "3" if action in multiline else "4"
             record(action, GENERAL, "preview", selection=selection, Action=action)
+    record("split.styled", GENERAL, "preview", source=ROOT / "split.ass",
+           selection="3", Action="OnSplitSubtitle")
     if selected:
-        cases["editorActions"] = record("editor", GENERAL, span=[5, 12])["general"]["actions"]
+        editor = record("editor", GENERAL, span=[5, 12])["general"]["actions"]
+        cases["editorActions"] = registrations(editor, 19)
         for action in ["ToggleCase", "MaskText", "SplitAtCursor"]:
             span = [5, 5] if action == "SplitAtCursor" else [5, 12]
             record("selected." + action, GENERAL, "preview", span=span, Action="JSAction_" + action)
@@ -204,8 +226,8 @@ def prepare(exe, output):
         "cases": {},
     }
     output.mkdir()
-    for path in [CONTROL / "source.srt", ROOT / "dialogue.srt", ROOT / "styled.ass",
-                 ROOT / "width.srt"]:
+    for path in [CONTROL / "source.srt", ROOT / "dialogue.srt", ROOT / "clean.srt", ROOT / "styled.ass",
+                 ROOT / "split.ass", ROOT / "width.srt"]:
         text = path.read_text(encoding="utf-8-sig").replace("\n", "\r\n")
         legacy = b"\xff\xfe" + text.encode("utf-16-le")
         (output / path.name).write_bytes(legacy)

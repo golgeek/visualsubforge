@@ -1,3 +1,5 @@
+import { pluginTrigger, type PluginTrigger } from '../authoring/plugin-trigger';
+import type { PluginAction } from '../authoring/plugin-actions';
 import { tick } from 'svelte';
 import type { FindMatch } from '../authoring/find-results';
 import { captureFocus } from './capture-focus';
@@ -24,6 +26,7 @@ import type { DocumentSession } from '../document/document-session.svelte';
 import type { QualitySession } from '../quality/quality-session.svelte';
 import type { CueMenu } from '../cues/cue-menu.svelte';
 interface Effects {
+  pluginQuality: () => string;
   shiftMedia: () => { session: number; playhead: number | null };
   requestProblem: (id: string) => void;
   selectCue: (
@@ -131,6 +134,32 @@ export class WorkspaceDialogsState {
     this.view.openReview('statistics');
   }
 
+  pluginPreview = $state.raw<PluginTrigger | null>(null);
+  async previewPlugin(action: PluginAction) {
+    if (
+      !this.alive ||
+      !this.subtitles.snapshot.loaded ||
+      this.timeline.interacting ||
+      this.cueMenu.context
+    )
+      return;
+    this.effects.suspendFollowing();
+    this.pluginPreview = pluginTrigger(action, this.subtitles, () =>
+      this.alive
+        ? {
+            ...this.effects.shiftMedia(),
+            quality: this.effects.pluginQuality(),
+          }
+        : null,
+    );
+    if (
+      this.modal.identity === 'commands' ||
+      this.modal.identity === 'actionMenu'
+    )
+      this.modal.previewFromPalette();
+    else await this.modal.open('plugins');
+    if (this.modal.identity !== 'plugins') this.pluginPreview = null;
+  }
   async openAuthoring(kind: AuthoringModal) {
     if (
       !this.workspace.canAct ||
@@ -174,6 +203,7 @@ export class WorkspaceDialogsState {
       this.quality.restart();
     }
     await this.modal.close();
+    this.pluginPreview = null;
   }
   async openShift(contextIds?: number[]) {
     const doc = this.subtitles.snapshot;

@@ -1,16 +1,19 @@
 <script lang="ts">
   import { chooseFile, pluginInspect, type PluginChoice } from '../client';
+  import type { PluginTrigger } from './plugin-trigger';
   import CheckerResults from './CheckerResults.svelte';
   import { PluginList, checkerLabel } from './plugin-batch.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { countLabel } from '../ui/count-label';
-  import { onMount, untrack } from 'svelte';
+  import { LiveFeedback } from './live-feedback.svelte';
+  import { getContext, onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { MediaSession } from '../media/media-session.svelte';
   import { PluginSession } from './plugin-session.svelte';
   import { formatTime } from '../timeline/timeline';
   let {
     list = new PluginList(),
+    preview = null,
     oncue,
     subtitles,
     media,
@@ -19,6 +22,7 @@
     onaccepted,
   }: {
     list?: PluginList;
+    preview?: PluginTrigger | null;
     oncue: (id: number) => void;
     subtitles: DocumentSession;
     media: Pick<MediaSession, 'status' | 'pausedCursorMs'>;
@@ -39,12 +43,24 @@
         list,
       ),
   );
+  const feedback = getContext<LiveFeedback | undefined>(LiveFeedback);
+
+  const gestures = [
+    { id: 'OnSplitSubtitle', label: 'Split at playhead' },
+    { id: 'OnRangeStartDblClick', label: 'Double-click start' },
+    { id: 'OnRangeStopDblClick', label: 'Double-click end' },
+  ];
+  const available = $derived(
+    gestures.filter(({ id }) => list.actions.some((item) => item.id === id)),
+  );
   const multi = $derived(list.items.length > 1);
   const enabled = $derived(list.items.filter((item) => item.enabled).length);
   const view = $derived(session.view);
   const general = $derived(
     view?.general && session.current ? view.general : null,
   );
+  // Keep the focused checkbox mounted when re-enabling a sole manifest.
+  let toggled = $state<string>();
   let picked = $state('');
   let dialog: HTMLDialogElement;
   let folder = $state<Awaited<ReturnType<typeof pluginInspect>> | null>(null);
@@ -109,6 +125,19 @@
         'Run checker and choose Edit effective settings to use this script’s default.';
     }
   }
+  // A superseded live check may still be releasing the single helper slot.
+  const staleTrigger =
+    'Subtitles, selection or timing context changed. Choose the action again.';
+  let previewStarted = false;
+  $effect(() => {
+    if (!preview || previewStarted || list.feedbackRunning) return;
+    previewStarted = true;
+    const request = preview;
+    untrack(() => {
+      if (!request.current()) session.error = staleTrigger;
+      else if (!subtitles.dirty) void session.preview(request.action);
+    });
+  });
   onMount(() => {
     dialog.showModal();
     const timer = setInterval(() => void session.poll(), 400);
@@ -125,6 +154,7 @@
 <dialog
   bind:this={dialog}
   class:multi
+  class:compact={!!preview}
   aria-labelledby="plugin-title"
   oncancel={(e) => {
     e.preventDefault();
@@ -132,342 +162,449 @@
   }}
 >
   <header>
-    <h2 id="plugin-title">Subtitle plugins</h2>
-    <button disabled={!session.canClose} onclick={onclose}>Close plugins</button
-    >
-  </header>
-  {#if list.storageError}<p role="alert">
-      Preferences not saved. {list.storageError}
-    </p>{/if}
-  {#if folder}
-    <section class="review">
-      <h3>Review VSS folder</h3>
-      <p>{folder.entries[0]?.trust.root}</p>
-      <p>
-        Trust only code you know. Scripts can read the entire subtitle document.
-        The helper limits runtime and memory but is not an operating system
-        sandbox. Pixel widths are estimates.
-      </p>
-      <p>
-        Choose entries to keep. Shared scripts stay available to each entry. {previous
-          ? 'This replaces the previous folder and removes unchecked entries.'
-          : ''}
-      </p>
-      <div class="entries">
-        {#each folder.entries as entry (entry.path)}
-          <label
-            ><input type="checkbox" bind:group={selected} value={entry} />{entry
-              .trust.entry}
-            {entry.trust.entry === 'general/general_plugin.js'
-              ? '· General actions'
-              : ''}</label
-          >
-        {/each}
+    {#if preview}
+      <h2 id="plugin-title" title={preview.action.label}>
+        Preview · {preview.action.label}
+      </h2>
+      <div class="actions">
+        <button disabled={!session.canClose} onclick={onclose}>Cancel</button>
+        <button
+          data-variant="primary"
+          disabled={!session.canAccept}
+          onclick={() => void accept()}>Apply all changes</button
+        >
       </div>
-      {#if folder.dependencies.length}
-        <details>
-          <summary
-            >Shared, action or unrecognized scripts ({folder.dependencies
-              .length})</summary
-          >
-          <p>{folder.dependencies.join(', ')}</p>
-        </details>
-      {/if}
-      <p>
-        {selected.length} selected · 16 packages maximum including existing choices.
-        The original folder stays unchanged.
-      </p>
-      {#if session.error}<p role="alert">{session.error}</p>{/if}
-      <button
-        data-variant="primary"
-        disabled={!selected.length || session.pending}
-        onclick={() => void approve()}>Trust and import</button
+    {:else}
+      <h2 id="plugin-title">Subtitle plugins</h2>
+      <button disabled={!session.canClose} onclick={onclose}
+        >Close plugins</button
       >
+    {/if}
+  </header>
+  {#if preview}
+    <p class="note source" title={preview.action.plugin.path}>
+      {preview.action.source} · {preview.action.plugin.path}
+    </p>
+    {#if list.handler(preview.action.id)}
       <button
+        disabled={!session.canClose}
         onclick={() => {
-          folder = null;
-          session.error = '';
-        }}>Cancel import</button
-      >
-    </section>
-  {/if}
-  <p>
-    Choose trusted local packages. Checks are read-only. Preview and accept
-    fixes one plugin at a time. Use Run checker to list VSS actions.
-  </p>
-  <div class="actions">
-    <button disabled={!session.canStart} onclick={() => void inspect('import')}
-      >Import VSS folder…</button
-    >
-    {#if !multi && !root}
-      <button disabled={!session.canStart} onclick={() => void session.pick()}
-        >Choose plugin…</button
+          list.useHandler(preview.action.id);
+          onclose();
+        }}>Cancel and restore VSF for this gesture</button
       >
     {/if}
-    {#if session.path}
-      <button
-        disabled={!session.canStart || list.full}
-        onclick={() => void session.pick(true)}>Add checker…</button
-      >
-    {/if}
-    <span aria-label="Plugin path" title={session.path}
-      >{session.path || 'Choose a local manifest.json package.'}</span
-    >
-  </div>
-  {#if root || list.storageError}
-    <div class="actions">
-      {#if root}
-        <button
-          disabled={!session.canStart}
-          onclick={() => void inspect('refresh')}>Refresh</button
-        >
-        <button
-          disabled={!session.canStart}
-          onclick={() => void inspect('move')}>Relocate…</button
-        >
-        <button
-          disabled={!session.canStart}
-          onclick={() => root && list.forget(root)}>Forget folder</button
-        >
-      {/if}
-      <button disabled={!session.canStart} onclick={() => void list.reload()}
-        >Reload saved choices</button
-      >
-    </div>
-  {/if}
-  {#if subtitles.dirty}<section aria-label="Unapplied cue draft">
-      <p>Apply or discard the current cue draft before running a plugin.</p>
+    {#if subtitles.dirty && !session.applyingDraft && !preview.current() && !session.error}
+      <p role="alert">{staleTrigger}</p>
+    {:else if subtitles.dirty && preview.current()}
+      <p>
+        Apply your cue draft to preview this action. Cancelling leaves the draft
+        unchanged.
+      </p>
       <button
         disabled={!session.canStart}
-        onclick={() => void session.applyDraft()}>Apply cue draft</button
+        onclick={async () => {
+          const request = preview;
+          if (!request.current()) {
+            session.error = staleTrigger;
+            return;
+          }
+          if (!(await session.applyDraft())) return;
+          if (!request.current(true)) session.error = staleTrigger;
+          else await session.preview(request.action);
+        }}>Apply draft and preview</button
       >
-      <button disabled={!session.canStart} onclick={() => subtitles.revert()}
-        >Discard cue draft</button
-      >
-    </section>{/if}
-  <div class="options">
-    {#if multi || root}
-      <fieldset disabled={!session.canStart}>
-        <legend>Checkers · {enabled} enabled</legend>
-        <div class="checkers">
-          {#each list.items as item, index (item.path)}
-            <div class="checker">
-              <input
-                type="checkbox"
-                aria-label={`Enable ${item.path}`}
-                bind:checked={item.enabled}
-              />
-              <button
-                aria-pressed={index === list.active}
-                title={item.path}
-                onclick={() => (list.active = index)}
-                >{index + 1}. {item.name || checkerLabel(item.path)}</button
-              >
-              <button
-                data-variant="quiet"
-                disabled={!index}
-                aria-label={`Move ${item.path} up`}
-                onclick={() => list.earlier(index)}>Move up</button
-              >
-              <button
-                data-variant="quiet"
-                aria-label={`Remove ${item.path}`}
-                onclick={() => list.remove(index)}>Remove</button
-              >
-            </div>
-          {/each}
-        </div>
-        <p class="note">
-          Tick packages to run together. Select a name to edit its settings, run
-          it alone or preview its fixes.
-        </p>
-      </fieldset>
     {/if}
-    <fieldset disabled={!session.canStart}>
-      <legend>Run options</legend>
-      {#if root}
-        <p class="note">
-          {list.current.description} Pixel widths are estimates. Check scene coverage
-          and the RS target before relying on results.
+  {:else}
+    {#if list.storageError}<p role="alert">
+        Preferences not saved. {list.storageError}
+      </p>{/if}
+    {#if folder}
+      <section class="review">
+        <h3>Review VSS folder</h3>
+        <p>{folder.entries[0]?.trust.root}</p>
+        <p>
+          Trust only code you know. Scripts can read the entire subtitle
+          document. The helper limits runtime and memory but is not an operating
+          system sandbox. Pixel widths are estimates.
         </p>
-      {/if}
-      <label
-        >Scope <select bind:value={session.scope}
-          ><option value="all">All cues</option><option value="selected"
-            >Selected cues ({subtitles.selectedIds.size})</option
-          ></select
-        ></label
-      >
-      <label
-        ><input type="checkbox" bind:checked={session.includeCursor} /> Provide paused
-        playhead</label
-      >
-      <p class="note">
-        Cursor: {session.includeCursor && media.pausedCursorMs !== null
-          ? formatTime(media.pausedCursorMs)
-          : 'unavailable'}. Pause playback before opening this dialog to provide
-        its position. Completed scene results and the active quality profile are
-        included when available.
-      </p>
-      <details>
-        <summary>Plugin preferences and settings</summary>
-        {#if list.current.parameters.length}
-          <p class="note">
-            Script defaults from source. Run checker to verify effective
-            settings. Remove an override to restore its default.
-          </p>
-          {#each list.current.parameters as [key, value, unit], index (index)}
-            {@const i = session.settings.findIndex((s) => s.key === key)}
-            <div class="parameter">
-              <span>{key} · {value} {unit}</span>
-              {#if i < 0}
-                <button onclick={() => override(key, value)}>Override</button>
-              {:else}
-                <button onclick={() => session.settings.splice(i, 1)}
-                  >Reset</button
-                >
-              {/if}
-            </div>
-          {/each}
-        {/if}
-        <div class="preferences">
-          <label
-            >CPS target <input
-              aria-label="Plugin CPS target"
-              bind:value={list.current.cps}
-              placeholder="Use active profile"
-              inputmode="decimal"
-            /></label
-          >
-          <label
-            >VSS RS target index <input
-              aria-label="Plugin RS target index"
-              bind:value={list.current.rs}
-              placeholder="Unavailable"
-              inputmode="numeric"
-            /></label
-          >
-          <label
-            >Scene filter offset (ms) <input
-              aria-label="Plugin scene filter offset"
-              bind:value={list.current.filter}
-              inputmode="numeric"
-            /></label
-          >
-        </div>
-        <p class="note">
-          Leave CPS blank to use the profile. Supply an RS index only if the
-          plugin requires it. Scene filter offset is separate from the profile's
-          before/after scene offsets.
+        <p>
+          Choose entries to keep. Shared scripts stay available to each entry. {previous
+            ? 'This replaces the previous folder and removes unchecked entries.'
+            : ''}
         </p>
-        <div class="actions">
-          <button
-            onclick={() =>
-              session.settings.push({ key: '', type: 'text', value: '' })}
-            >Add setting</button
-          >
-          <button
-            disabled={!session.effective ||
-              !Object.keys(session.effective).length}
-            onclick={() => session.useSettings()}
-            >Edit effective settings</button
-          >
-        </div>
-        <p class="note">
-          A first check reports the plugin's effective settings. Overrides must
-          use a declared setting name and its original type.
-        </p>
-        {#each session.settings as setting, index (index)}<div class="setting">
+        <div class="entries">
+          {#each folder.entries as entry (entry.path)}
             <label
-              >Name <input
-                aria-label={`Setting ${index + 1} name`}
-                bind:value={setting.key}
-                maxlength={128}
+              ><input
+                type="checkbox"
+                bind:group={selected}
+                value={entry}
+              />{entry.trust.entry}
+              {entry.trust.entry === 'general/general_plugin.js'
+                ? '· General actions'
+                : ''}</label
+            >
+          {/each}
+        </div>
+        {#if folder.dependencies.length}
+          <details>
+            <summary
+              >Shared, action or unrecognized scripts ({folder.dependencies
+                .length})</summary
+            >
+            <p>{folder.dependencies.join(', ')}</p>
+          </details>
+        {/if}
+        <p>
+          {selected.length} selected · 16 packages maximum including existing choices.
+          The original folder stays unchanged.
+        </p>
+        {#if session.error}<p role="alert">{session.error}</p>{/if}
+        <button
+          data-variant="primary"
+          disabled={!selected.length || session.pending}
+          onclick={() => void approve()}>Trust and import</button
+        >
+        <button
+          onclick={() => {
+            folder = null;
+            session.error = '';
+          }}>Cancel import</button
+        >
+      </section>
+    {/if}
+    <p>
+      Choose trusted local packages. Checks are read-only. Preview and accept
+      fixes one plugin at a time. Use Run checker to list VSS actions.
+    </p>
+    <div class="actions">
+      <button
+        disabled={!session.canStart}
+        onclick={() => void inspect('import')}>Import VSS folder…</button
+      >
+      {#if !multi && !root}
+        <button disabled={!session.canStart} onclick={() => void session.pick()}
+          >Choose plugin…</button
+        >
+      {/if}
+      {#if session.path}
+        <button
+          disabled={!session.canStart || list.full}
+          onclick={() => void session.pick(true)}>Add checker…</button
+        >
+      {/if}
+      <span aria-label="Plugin path" title={session.path}
+        >{session.path || 'Choose a local manifest.json package.'}</span
+      >
+    </div>
+    {#if root || list.storageError}
+      <div class="actions">
+        {#if root}
+          <button
+            disabled={!session.canStart}
+            onclick={() => void inspect('refresh')}>Refresh</button
+          >
+          <button
+            disabled={!session.canStart}
+            onclick={() => void inspect('move')}>Relocate…</button
+          >
+          <button
+            disabled={!session.canStart}
+            onclick={() => root && list.forget(root)}>Forget folder</button
+          >
+        {/if}
+        <button disabled={!session.canStart} onclick={() => void list.reload()}
+          >Reload saved choices</button
+        >
+      </div>
+    {/if}
+    {#if subtitles.dirty}<section aria-label="Unapplied cue draft">
+        <p>Apply or discard the current cue draft before running a plugin.</p>
+        <button
+          disabled={!session.canStart}
+          onclick={() => void session.applyDraft()}>Apply cue draft</button
+        >
+        <button disabled={!session.canStart} onclick={() => subtitles.revert()}
+          >Discard cue draft</button
+        >
+      </section>{/if}
+    {#if available.length}
+      <details class="handlers">
+        <summary
+          >Timing gestures · {available.filter(({ id }) => list.handler(id))
+            .length} using VSS</summary
+        >
+        <p class="note">
+          Select one cue first. A VSS gesture opens a preview. Choose VSF to
+          restore native behavior. These choices last until you check the
+          package again or close this window.
+        </p>
+        {#each available as gesture (gesture.id)}
+          {@const choices = list.actions.filter(
+            (action) => action.id === gesture.id,
+          )}
+          <label
+            >{gesture.label}
+            <select
+              disabled={!session.canStart}
+              value={choices.indexOf(list.handler(gesture.id)!)}
+              onchange={(event) =>
+                list.useHandler(
+                  gesture.id,
+                  choices[Number(event.currentTarget.value)],
+                )}
+            >
+              <option value={-1}>VSF</option>
+              {#each choices as item, i (item)}
+                <option value={i}>{item.source}</option>
+              {/each}
+            </select>
+          </label>
+        {/each}
+      </details>
+    {/if}
+    <div class="options">
+      {#if multi || root || !list.current.enabled || toggled === session.path}
+        <fieldset disabled={!session.canStart}>
+          <legend>Checkers · {enabled} enabled</legend>
+          <div class="checkers">
+            {#each list.items as item, index (item.path)}
+              <div class="checker">
+                <input
+                  type="checkbox"
+                  aria-label={`Enable ${item.path}`}
+                  onchange={() => {
+                    toggled = item.path;
+                    list.forgetActions(item);
+                  }}
+                  bind:checked={item.enabled}
+                />
+                <button
+                  aria-pressed={index === list.active}
+                  title={item.path}
+                  onclick={() => (list.active = index)}
+                  >{index + 1}. {item.name || checkerLabel(item.path)}</button
+                >
+                <button
+                  data-variant="quiet"
+                  disabled={!index}
+                  aria-label={`Move ${item.path} up`}
+                  onclick={() => list.earlier(index)}>Move up</button
+                >
+                <button
+                  data-variant="quiet"
+                  aria-label={`Remove ${item.path}`}
+                  onclick={() => list.remove(index)}>Remove</button
+                >
+              </div>
+            {/each}
+          </div>
+          <p class="note">
+            Tick packages to run together. Select a name to edit its settings,
+            run it alone or preview its fixes.
+          </p>
+        </fieldset>
+      {/if}
+      <fieldset disabled={!session.canStart}>
+        <legend>Run options</legend>
+        {#if root}
+          <p class="note">
+            {list.current.description} Pixel widths are estimates. Check scene coverage
+            and the RS target before relying on results.
+          </p>
+        {/if}
+        <label
+          >Scope <select bind:value={session.scope}
+            ><option value="all">All cues</option><option value="selected"
+              >Selected cues ({subtitles.selectedIds.size})</option
+            ></select
+          ></label
+        >
+        <label
+          ><input type="checkbox" bind:checked={session.includeCursor} /> Provide
+          paused playhead</label
+        >
+        <p class="note">
+          Cursor: {session.includeCursor && media.pausedCursorMs !== null
+            ? formatTime(media.pausedCursorMs)
+            : 'unavailable'}. Pause playback before opening this dialog to
+          provide its position. Completed scene results and the active quality
+          profile are included when available.
+        </p>
+        <details>
+          <summary>Plugin preferences and settings</summary>
+          {#if list.current.parameters.length}
+            <p class="note">
+              Script defaults from source. Run checker to verify effective
+              settings. Remove an override to restore its default.
+            </p>
+            {#each list.current.parameters as [key, value, unit], index (index)}
+              {@const i = session.settings.findIndex((s) => s.key === key)}
+              <div class="parameter">
+                <span>{key} · {value} {unit}</span>
+                {#if i < 0}
+                  <button onclick={() => override(key, value)}>Override</button>
+                {:else}
+                  <button onclick={() => session.settings.splice(i, 1)}
+                    >Reset</button
+                  >
+                {/if}
+              </div>
+            {/each}
+          {/if}
+          <div class="preferences">
+            <label
+              >CPS target <input
+                aria-label="Plugin CPS target"
+                bind:value={list.current.cps}
+                placeholder="Use active profile"
+                inputmode="decimal"
               /></label
             >
             <label
-              >Type <select
-                aria-label={`Setting ${index + 1} type`}
-                bind:value={setting.type}
-                onchange={(event) => {
-                  if (event.currentTarget.value === 'boolean')
-                    setting.value = 'false';
-                }}
-                ><option value="text">Text</option><option value="number"
-                  >Number</option
-                ><option value="boolean">Boolean</option></select
-              ></label
+              >VSS RS target index <input
+                aria-label="Plugin RS target index"
+                bind:value={list.current.rs}
+                placeholder="Unavailable"
+                inputmode="numeric"
+              /></label
             >
             <label
-              >Value {#if setting.type === 'boolean'}<select
-                  aria-label={`Setting ${index + 1} value`}
-                  bind:value={setting.value}
-                  ><option value="true">True</option><option value="false"
-                    >False</option
-                  ></select
-                >{:else}<input
-                  aria-label={`Setting ${index + 1} value`}
-                  bind:value={setting.value}
-                  maxlength={4096}
-                />{/if}</label
+              >Scene filter offset (ms) <input
+                aria-label="Plugin scene filter offset"
+                bind:value={list.current.filter}
+                inputmode="numeric"
+              /></label
+            >
+          </div>
+          <p class="note">
+            Leave CPS blank to use the profile. Supply an RS index only if the
+            plugin requires it. Scene filter offset is separate from the
+            profile's before/after scene offsets.
+          </p>
+          <div class="actions">
+            <button
+              onclick={() =>
+                session.settings.push({ key: '', type: 'text', value: '' })}
+              >Add setting</button
             >
             <button
-              aria-label={`Remove setting ${index + 1}`}
-              onclick={() => session.settings.splice(index, 1)}>Remove</button
+              disabled={!session.effective ||
+                !Object.keys(session.effective).length}
+              onclick={() => session.useSettings()}
+              >Edit effective settings</button
             >
-          </div>{/each}
-      </details>
-    </fieldset>
-  </div>
-  {#if session.validation}<p role="alert">{session.validation}</p>{/if}
-  <div class="actions">
-    {#if multi}
-      <button
-        data-variant="primary"
-        disabled={!session.canRunEnabled || !enabled}
-        onclick={() => void session.runEnabled()}
-        >Run enabled ({enabled})</button
-      >
-    {/if}
-    <button
-      disabled={!session.canRun}
-      onclick={() => void session.start('check')}>Run checker</button
-    >
-    <button
-      disabled={session.batch?.running
-        ? session.batch.cancelled
-        : !session.running || session.pending || session.accepting}
-      onclick={() =>
-        session.batch?.running ? session.batch.cancel() : void session.cancel()}
-      >{session.batch ? 'Cancel checks' : 'Cancel plugin'}</button
-    >
-    {#if !general}
+          </div>
+          <p class="note">
+            A first check reports the plugin's effective settings. Overrides
+            must use a declared setting name and its original type.
+          </p>
+          {#each session.settings as setting, index (index)}<div
+              class="setting"
+            >
+              <label
+                >Name <input
+                  aria-label={`Setting ${index + 1} name`}
+                  bind:value={setting.key}
+                  maxlength={128}
+                /></label
+              >
+              <label
+                >Type <select
+                  aria-label={`Setting ${index + 1} type`}
+                  bind:value={setting.type}
+                  onchange={(event) => {
+                    if (event.currentTarget.value === 'boolean')
+                      setting.value = 'false';
+                  }}
+                  ><option value="text">Text</option><option value="number"
+                    >Number</option
+                  ><option value="boolean">Boolean</option></select
+                ></label
+              >
+              <label
+                >Value {#if setting.type === 'boolean'}<select
+                    aria-label={`Setting ${index + 1} value`}
+                    bind:value={setting.value}
+                    ><option value="true">True</option><option value="false"
+                      >False</option
+                    ></select
+                  >{:else}<input
+                    aria-label={`Setting ${index + 1} value`}
+                    bind:value={setting.value}
+                    maxlength={4096}
+                  />{/if}</label
+              >
+              <button
+                aria-label={`Remove setting ${index + 1}`}
+                onclick={() => session.settings.splice(index, 1)}>Remove</button
+              >
+            </div>{/each}
+        </details>
+      </fieldset>
+    </div>
+    {#if session.validation}<p role="alert">{session.validation}</p>{/if}
+    <div class="actions">
+      {#if multi}
+        <button
+          data-variant="primary"
+          disabled={!session.canRunEnabled || !enabled}
+          onclick={() => void session.runEnabled()}
+          >Run enabled ({enabled})</button
+        >
+      {/if}
       <button
         disabled={!session.canRun}
-        onclick={() => void session.start('fix')}>Preview plugin fixes</button
+        onclick={() => void session.start('check')}>Run checker</button
       >
-    {:else if Object.keys(general.actions).length}
-      <select
-        class="action-picker"
-        aria-label="VSS action"
-        bind:value={picked}
-        disabled={!session.canRun}
-      >
-        <option value="">Choose an action…</option>
-        {#each Object.entries(general.actions) as [id, caption] (id)}
-          <option value={id}>{caption}</option>
-        {/each}
-      </select>
       <button
-        data-variant="primary"
-        disabled={!session.canRun || !Object.hasOwn(general.actions, picked)}
-        onclick={() => void session.start('fix', picked)}>Preview action</button
+        disabled={session.batch?.running
+          ? session.batch.cancelled
+          : !session.running || session.pending || session.accepting}
+        onclick={() =>
+          session.batch?.running
+            ? session.batch.cancel()
+            : void session.cancel()}
+        >{session.batch ? 'Cancel checks' : 'Cancel plugin'}</button
       >
-    {/if}
-  </div>
+      {#if !general}
+        <button
+          disabled={!session.canRun}
+          onclick={() => void session.start('fix')}>Preview plugin fixes</button
+        >
+      {:else if Object.keys(general.actions).length}
+        <select
+          class="action-picker"
+          aria-label="VSS action"
+          bind:value={picked}
+          disabled={!session.canRun}
+        >
+          <option value="">Choose an action…</option>
+          {#each Object.entries(general.actions) as [id, caption] (id)}
+            <option value={id}>{caption}</option>
+          {/each}
+        </select>
+        <button
+          data-variant="primary"
+          disabled={!session.canRun || !Object.hasOwn(general.actions, picked)}
+          onclick={() => void session.start('fix', picked)}
+          >Preview action</button
+        >
+      {/if}
+    </div>
+  {/if}
   {#if session.pending}<p role="status">Preparing plugin review…</p>{/if}
   {#if session.accepting}<p role="status">Accepting plugin changes…</p>{/if}
   {#if session.error}<p role="alert">{session.error}</p>{/if}
+  {#if view?.canRetryPreview && session.current}
+    <button
+      disabled={!session.canRun}
+      onclick={() => void session.retryPreview()}
+    >
+      Retry this preview with a 3 s limit</button
+    >
+  {/if}
   {#if session.uncertain}<section role="alert">
       <p>
         The acceptance reply could not be confirmed. Refresh accepted subtitles
@@ -496,7 +633,7 @@
       </p>{/if}
     {#if view.phase === 'reviewing' && session.current}
       <p class="note">
-        {#if general}<strong>{view.name}</strong> ·
+        {#if general && !preview}<strong>{view.name}</strong> ·
         {/if}
         {countLabel(view.scopeCount, 'cue')} in scope · {view.selectionCount} selected
         ·
@@ -506,10 +643,13 @@
             ? 'Scenes not required'
             : 'Scene coverage · ' + view.sceneCoverage}
         <OlderSceneScan />
+        {#if view.mode === 'check' && view.approximateTextWidth}
+          · Pixel widths are estimates.
+        {/if}
         {#if view.cursorMs !== null}
           · Cursor {formatTime(view.cursorMs)}{/if}
       </p>
-      <details>
+      <details hidden={!!preview}>
         <summary>Effective preferences and package</summary>
         <dl>
           <dt>Minimum gap</dt>
@@ -535,8 +675,30 @@
             <dd>{String(value)}</dd>{/each}
         </dl>
       </details>
-      {#if general}
+      {#if general && preview}
+        {#if general.status}<p class="note">{general.status}</p>{/if}
+      {:else if general}
         <section aria-label="VSS selection tools" class="general">
+          {#if feedback && view.mode === 'check' && view.fingerprint}
+            <label>
+              <input
+                type="checkbox"
+                aria-label="Live feedback for this document"
+                disabled={!list.current.enabled}
+                checked={feedback.enabled === list.current}
+                onchange={(e) =>
+                  e.currentTarget.checked
+                    ? feedback.enable(list, view)
+                    : feedback.disable()}
+              />
+              Live feedback for this document
+            </label>
+            <p class="note">
+              Run this script read-only when you select a cue or commit edits.
+              {#if feedback.enabled && feedback.enabled !== list.current}Replaces
+                {feedback.source}.{/if}
+            </p>
+          {/if}
           {#if session.action}<h4>
               Preview · {general.actions[session.action]}
             </h4>
@@ -550,7 +712,10 @@
               {#each general.columns as [title, value], i (i)}
                 <div>
                   <dt>{title}</dt>
-                  <dd>{value || '—'}</dd>
+                  <dd>
+                    {#if view.approximateTextWidth && value && /pixels?|balance/i.test(title)}≈
+                    {/if}{value || '—'}
+                  </dd>
                 </div>
               {/each}
             </dl>
@@ -595,6 +760,17 @@
       {#if !general || view.mode === 'fix'}
         <section aria-label="Plugin changes">
           <h3>Proposed changes ({view.changesTotal})</h3>
+          {#if preview && view.changesTotal > view.rows.length}
+            <p class="note">
+              Apply includes every page and any changes outside the selection.
+            </p>
+          {/if}
+          {#if view.mode === 'fix' && view.changesTotal && view.approximateTextWidth}
+            <p class="note">
+              Pixel widths are estimates. Check line breaks against the video
+              before accepting.
+            </p>
+          {/if}
           {#if view.mode === 'check'}<p>
               Checking does not change subtitles. Preview fixes to review any
               proposed changes.
@@ -629,7 +805,9 @@
                   </div>{/each}
               </div>
             </article>{/each}
-          {#if view.changesTotal}<div class="actions">
+          {#if view.changesTotal && (!preview || view.changesTotal > view.rows.length)}<div
+              class="actions"
+            >
               <button
                 disabled={!session.canStart || view.changesOffset === 0}
                 onclick={() =>
@@ -680,7 +858,7 @@
                   )}>Next text chunk</button
               >
             </section>{/if}
-          {#if view.mode === 'fix' && view.changesTotal}<p>
+          {#if view.mode === 'fix' && view.changesTotal && !preview}<p>
               Accept includes every proposed change across all pages, including
               changes outside the selected scope.
             </p>
@@ -734,6 +912,55 @@
     height: min(820px, 85vh);
     scrollbar-gutter: stable;
     overflow: auto;
+  }
+  dialog.compact {
+    width: min(660px, 92vw);
+    height: min(460px, 78vh);
+    overflow-wrap: anywhere;
+    padding-top: 0;
+    scroll-padding-top: 72px;
+  }
+  .compact header {
+    position: sticky;
+    top: 0;
+    padding-block: 14px;
+    background: var(--surface-panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .compact h2 {
+    flex: 1 1 160px;
+  }
+  .compact h2,
+  .compact .source {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .compact .note,
+  .compact [role='note'],
+  .compact .comparison p,
+  .compact pre {
+    margin: 6px 0;
+  }
+  .compact pre {
+    padding-block: 4px;
+  }
+  .compact article {
+    margin: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+  .compact .comparison > div:last-child strong {
+    color: var(--ok);
+  }
+  .compact h3 {
+    margin: 8px 0;
+    font-size: 14px;
+  }
+  .handlers select {
+    max-width: min(240px, 55vw);
+  }
+  .handlers label {
+    flex-wrap: wrap;
   }
   .general {
     border-block: 1px solid var(--line-strong);

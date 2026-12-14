@@ -59,6 +59,14 @@ export class WorkspaceModal {
       }
     }
   }
+  // Keep the original editor focus and native video occlusion through preview.
+  previewFromPalette() {
+    if (
+      (this.identity === 'commands' || this.identity === 'actionMenu') &&
+      this.video.visible
+    )
+      this.identity = 'plugins';
+  }
   close() {
     return this.video.close({
       hide: () => {

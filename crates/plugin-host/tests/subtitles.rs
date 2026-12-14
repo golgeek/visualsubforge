@@ -940,12 +940,25 @@ fn general_check_discovers_actions_and_previews_one_undo_for_the_selection() {
 }
 
 #[test]
+fn shortcut_suggestions_are_bounded_metadata_for_registered_actions_only() {
+    let p = fixture();
+    let pkg = general(
+        "VSSPlugin={};Trim={onExecute(){}};VSSCore.RegisterJavascriptAction('Trim','Trim lines','Shift+Ctrl+U')",
+    );
+    let c = capture(&p, pkg, &request(&p, Mode::Check)).unwrap();
+    let mut reply = output(&c).unwrap();
+    assert_eq!(reply["general"]["suggestions"]["Trim"], "Shift+Ctrl+U");
+    reply["general"]["suggestions"]["Unknown"] = json!("Ctrl+A");
+    assert!(c.validate(reply, || Ok(())).is_err());
+}
+
+#[test]
 fn general_actions_are_explicit_bounded_and_do_not_leak_between_runs() {
     let p = fixture();
     let mut r = request(&p, Mode::Check);
     for script in [
         "VSSPlugin={OnSelectedSubtitle(c){c.Text='changed'}}",
-        "VSSPlugin={OnSplitSubtitle(){}}",
+        "VSSPlugin={OnSplitSubtitle: true}",
         "VSSPlugin={GetExtraColumnsCount(){return 33}}",
         "VSSCore.RegisterJavascriptAction('absent','Missing','')",
         "LoadScript('../action_*.js')",
@@ -970,6 +983,31 @@ fn general_actions_are_explicit_bounded_and_do_not_leak_between_runs() {
     assert_eq!(proposal.rows()[0].after.start.get(), 1042);
     r.settings.insert("Action".into(), json!("TrimLines"));
     assert!(invoke(&p, pkg, &r).is_err());
+}
+
+#[test]
+fn vss_width_profile_uses_fixed_advances_and_preserves_generic_fallback() {
+    let p = fixture();
+    let mut pkg = general(
+        r#"VSSPlugin={OnSelectedSubtitle(){
+            const width=VSSCore.MeasureStringWidth;
+            SetStatusBarText([
+                width('Arial',18,true,'Αθήνα — Київ'),
+                width('Missing',18,true,'Merci…'.repeat(1000)),
+                width('Arial',18,true,'東京の駅で会いましょう。 À demain, Sami !'),
+                width('Arial',18,false,'Hi'),
+                width('Arial',12,true,'Hi'),
+                width('Arial',18,true,'😀'),
+                width('Arial',18,true,'')
+            ].join(','))
+        }}"#,
+    );
+    pkg.manifest.requires.push("approximate-text-width".into());
+    let proposal = invoke(&p, pkg, &request(&p, Mode::Check)).unwrap();
+    assert_eq!(
+        proposal.general().unwrap().status,
+        "163,87000,438,23,16,25,0"
+    );
 }
 
 #[test]
@@ -1189,4 +1227,410 @@ fn general_text_selection_preserves_raw_utf16_and_undo() {
     assert_eq!(editor.document().cues()[1], p.document.cues()[1]);
     editor.undo(1).unwrap();
     assert_eq!(editor.document(), &p.document);
+}
+
+#[test]
+fn live_feedback_pins_source_and_runs_only_read_only_callbacks() {
+    let p = fixture();
+    let pkg = general(
+        r#"
+        VSSPlugin={
+            OnSelectedSubtitle(c,p,n){SetStatusBarText([c.Index,p.Index,n.Index].join('/'))},
+            OnSubtitleModification(c,p,n){SetStatusBarText('modified '+c.Index)},
+            GetExtraColumnsCount(){throw new Error('do not generate columns for live status')}
+        };"#,
+    );
+    let mut r = request(&p, Mode::Check);
+    r.context.selection = vec![p.document.cues()[1].id()];
+    let hash = pkg.fingerprint().unwrap();
+    let feedback = |package: Package, expected: &str, request: &Request, modified| {
+        let c = capture(&p, package, request)?;
+        let execution = c.feedback_execution(expected, modified, false, || Ok(()))?;
+        let result = vsf_plugin_host::run(
+            Path::new(env!("CARGO_BIN_EXE_vsf-plugin-worker")),
+            &[],
+            &vsf_plugin_host::Request::new(execution.script, execution.input),
+            &AtomicBool::new(false),
+        )
+        .map_err(|e| e.to_string())?;
+        c.validate(result, || Ok(()))
+    };
+    for (modified, status) in [(false, "2/1/3"), (true, "modified 2")] {
+        let review = feedback(pkg.clone(), &hash, &r, modified).unwrap();
+        assert_eq!(review.general().unwrap().status, status);
+        assert!(review.rows().is_empty());
+    }
+    let mut changed = pkg.clone();
+    changed
+        .files
+        .insert("other.js".into(), "throw 'changed'".into());
+    assert!(matches!(feedback(changed, &hash, &r, false), Err(e) if e.contains("Plugin changed")));
+    let write = general("VSSPlugin={OnSubtitleModification(c){c.Text='changed'}}");
+    assert!(feedback(write.clone(), &write.fingerprint().unwrap(), &r, true).is_err());
+    r.mode = Mode::Fix;
+    assert!(feedback(pkg, &hash, &r, true).is_err());
+}
+
+#[test]
+fn restored_neighbor_writes_do_not_leave_phantom_edits() {
+    let parsed = fixture();
+    for package in [
+        vss(r#"HasError(c){return c.Index<=2?'change':''},
+            FixError(c,p,n){
+              if(c.Index===1){
+                n.Text='temporary';
+                n.Start=2020;
+                VSSCore.GetSubAt(2).Text='last';
+              } else {
+                if(c.Text!=='temporary'||c.Start!==2020)throw Error('missing write');
+                c.Text='World\t';
+                c.Start=2000;
+                p.Text='first';
+              }
+            }"#),
+        modern(
+            r#"check(c){return c.index<=2?'change':''},
+            fix(c,h){
+              if(c.index===1){
+                h.update('2',{text:'temporary',startMs:2020});
+                h.update('3',{text:'last'});
+              } else {
+                if(c.text!=='temporary'||c.startMs!==2020)throw Error('missing write');
+                h.update(c.id,{text:'World\t',startMs:2000});
+                h.update('1',{text:'first'});
+              }
+            }"#,
+        ),
+    ] {
+        let proposal = invoke(&parsed, package, &request(&parsed, Mode::Fix)).unwrap();
+        let edits = proposal
+            .rows()
+            .iter()
+            .map(|r| (r.after.id, r.after.text.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(edits, [(CueId(1), "first"), (CueId(3), "last")]);
+    }
+}
+
+#[test]
+fn split_hook_sees_the_provisional_pair_and_commits_one_undo() {
+    let p = fixture();
+    let pkg = general(
+        r#"VSSPlugin={OnSplitSubtitle(c,p,n){
+        if(p || n.Text!==c.Text || c.Stop!==1420 || n.Start!==1500 ||
+           n.Stop!==1900 || VSSCore.GetSubCount()!==4) throw Error('pair');
+        c.Text='Léa'; n.Text='Attends !'; n.Start+=130;
+    }}"#,
+    );
+    let mut r = request(&p, Mode::Check);
+    assert!(
+        invoke(&p, pkg.clone(), &r)
+            .unwrap()
+            .general()
+            .unwrap()
+            .actions
+            .contains_key("OnSplitSubtitle")
+    );
+    r.mode = Mode::Fix;
+    r.settings.insert("Action".into(), json!("OnSplitSubtitle"));
+    assert!(invoke(&p, pkg.clone(), &r).is_err());
+    r.context.selection.truncate(1);
+    let proposal = invoke(&p, pkg, &r).unwrap();
+    assert_eq!(proposal.rows().len(), 2);
+    let mut stale = r.clone();
+    stale.context.cursor = None;
+    assert!(proposal.edit(&p.document, &p.source, &stale).is_err());
+    let mut editor = Editor::with_properties(p.document.clone(), p.source.clone());
+    apply(&mut editor, &proposal, &r);
+    let cues = editor.document().cues();
+    assert_eq!(cues[0].text(), "Léa");
+    assert_eq!(cues[1].text(), "Attends !");
+    assert_eq!(cues[1].start().get(), 1630);
+    assert_eq!(&cues[2..], &p.document.cues()[1..]);
+    editor.undo(1).unwrap();
+    assert_eq!(editor.document(), &p.document);
+    assert!(!editor.can_undo());
+    for script in [
+        "VSSPlugin={OnSplitSubtitle(c,p,n){n.Start=c.Stop-1}}",
+        "VSSPlugin={OnSplitSubtitle(c,p,n){n.Stop=2100}}",
+        "VSSPlugin={OnSplitSubtitle(c){c.Stop=c.Start}}",
+        "VSSPlugin={OnSplitSubtitle(c){c.Text='x';throw Error('stop')}}",
+        "VSSPlugin={OnSplitSubtitle(){VSSCore.GetSubAt(3).Text='x'}}",
+    ] {
+        assert!(invoke(&p, general(script), &r).is_err(), "{script}");
+    }
+}
+
+#[test]
+fn live_columns_in_a_gap_do_not_invent_a_selected_cue() {
+    let p = fixture();
+    let pkg = general(
+        r#"VSSPlugin={
+        OnSelectedSubtitle(){throw Error('missing selection')},
+        GetExtraColumnsCount(){return 1},
+        GetColumnTitle(){return 'Cue'},
+        GetColumnText(i,c){if(VSSCore.GetFirstSelected())throw Error('fake selection');return c.Index}
+    }"#,
+    );
+    let mut r = request(&p, Mode::Check);
+    r.context.selection.clear();
+    r.scope = vec![p.document.cues()[1].id()];
+    let manual = invoke(&p, pkg.clone(), &r).unwrap();
+    assert_eq!(
+        manual.general().unwrap().columns,
+        [("Cue".into(), String::new())]
+    );
+    let hash = pkg.fingerprint().unwrap();
+    let c = capture(&p, pkg, &r).unwrap();
+    assert!(
+        c.feedback_execution(&hash, false, false, || Ok(()))
+            .is_err()
+    );
+    assert!(c.feedback_execution(&hash, true, true, || Ok(())).is_err());
+    let execution = c.feedback_execution(&hash, false, true, || Ok(())).unwrap();
+    let value = vsf_plugin_host::run(
+        Path::new(env!("CARGO_BIN_EXE_vsf-plugin-worker")),
+        &[],
+        &vsf_plugin_host::Request::new(execution.script, execution.input),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    let report = c.validate(value, || Ok(())).unwrap();
+    let info = report.general().unwrap();
+    assert_eq!(info.cue_index, None);
+    assert_eq!(info.grid[0].1, [("2".into(), None)]);
+}
+
+#[test]
+fn live_columns_read_visible_rows_and_validate_cell_order_and_colors() {
+    let p = fixture();
+    let pkg = general(
+        r#"VSSPlugin={
+        GetExtraColumnsCount(){return 2},
+        GetColumnSize(i){return i===6 ? 40 : 1000},
+        GetColumnTitle(){return 'Score'},
+        HasColumnCustomText(i){return i===6},
+        GetColumnText(i,c,p,n){this.cache=c.Index;return [p&&p.Index,c.Index,n&&n.Index].join('/')},
+        IsColumnBGColorized(i){return i===6},
+        GetColumnBGColor(){return this.cache}
+    }"#,
+    );
+    let mut r = request(&p, Mode::Check);
+    r.context.selection.truncate(1);
+    r.scope.reverse();
+    let manual = invoke(&p, pkg.clone(), &r).unwrap();
+    assert_eq!(manual.general().unwrap().widths, [40, 360]);
+    let hash = pkg.fingerprint().unwrap();
+    let c = capture(&p, pkg.clone(), &r).unwrap();
+    let execution = c.feedback_execution(&hash, false, true, || Ok(())).unwrap();
+    let value = vsf_plugin_host::run(
+        Path::new(env!("CARGO_BIN_EXE_vsf-plugin-worker")),
+        &[],
+        &vsf_plugin_host::Request::new(execution.script, execution.input),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    let mut missing_header = value.clone();
+    missing_header["general"]["columns"] = json!([]);
+    assert!(
+        capture(&p, pkg.clone(), &r)
+            .unwrap()
+            .validate(missing_header, || Ok(()))
+            .is_err()
+    );
+    for invalid in [json!(-1), json!(0x1000000)] {
+        let mut bad = value.clone();
+        bad["general"]["grid"][0][1][0][1] = invalid;
+        assert!(
+            capture(&p, pkg.clone(), &r)
+                .unwrap()
+                .validate(bad, || Ok(()))
+                .is_err()
+        );
+    }
+    let report = c.validate(value, || Ok(())).unwrap();
+    let grid = &report.general().unwrap().grid;
+    assert_eq!(grid.len(), 3);
+    assert_eq!(grid[0].1, [("2/3/".into(), Some(3)), ("".into(), None)]);
+    assert_eq!(grid[2].1[0].0, manual.general().unwrap().columns[0].1);
+}
+
+#[test]
+#[ignore = "Requires a separately reviewed external VSS pack"]
+fn public_live_grid() {
+    use std::{fmt::Write, time::Instant};
+    let dir = std::env::var_os("VSF_PUBLIC_JSPLUGIN")
+        .expect("Set VSF_PUBLIC_JSPLUGIN to the trusted jsplugin directory");
+    let root = Path::new(&dir);
+    let mut pkg = general("");
+    pkg.manifest.entry = "general/general_plugin.js".into();
+    pkg.manifest.requires.push("approximate-text-width".into());
+    pkg.files.clear();
+    for dir in ["general", "common"] {
+        for entry in std::fs::read_dir(root.join(dir)).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|s| s == "js") {
+                pkg.files.insert(
+                    format!("{dir}/{}", path.file_name().unwrap().to_str().unwrap()),
+                    std::fs::read_to_string(path).unwrap(),
+                );
+            }
+        }
+    }
+    let mut text = String::new();
+    let count: u64 = if std::env::var_os("VSF_STRESS_10K").is_some() {
+        10_000
+    } else {
+        1_500
+    };
+    for i in 1..=count {
+        let start = 2 * i;
+        writeln!(text,"{i}\n{:02}:{:02}:{:02},000 --> {:02}:{:02}:{:02},450\nLéa, attends ici.\nOn revient bientôt !\n",start/3600,(start/60)%60,start%60,start/3600,(start/60)%60,(start+1)%60).unwrap();
+    }
+    let p = parse(&text, Some(Format::Srt)).unwrap();
+    let mut r = request(&p, Mode::Check);
+    r.context.selection = vec![CueId(count / 2)];
+    r.scope = ((count / 2 - 24)..=(count / 2 + 24)).map(CueId).collect();
+    let hash = pkg.fingerprint().unwrap();
+    assert_eq!(
+        hash, "52b903d4ee99a6f4704cd553db0df16dc89786a37fd1e0111bf3c9ade2d299d8",
+        "Expected the pinned public pack files"
+    );
+    let manual = invoke(&p, pkg.clone(), &r).unwrap();
+    let expected = manual.general().unwrap();
+    eprintln!("manual: {expected:?}");
+    assert_eq!(expected.columns.len(), 8);
+    for modified in [false, true] {
+        let start = Instant::now();
+        let c = capture(&p, pkg.clone(), &r).unwrap();
+        let execution = c
+            .feedback_execution(&hash, modified, true, || Ok(()))
+            .unwrap();
+        let dispatched = start.elapsed();
+        let value = vsf_plugin_host::run(
+            Path::new(env!("CARGO_BIN_EXE_vsf-plugin-worker")),
+            &[],
+            &vsf_plugin_host::Request::new(execution.script, execution.input),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        let returned = start.elapsed();
+        let report = c.validate(value, || Ok(())).unwrap();
+        eprintln!(
+            "modified={modified} prep={dispatched:?}, helper={:?}, validation={:?}",
+            returned - dispatched,
+            start.elapsed() - returned
+        );
+        let actual = report.general().unwrap();
+        eprintln!("actual: {} {:?}", actual.status, actual.grid[24]);
+        assert_eq!(actual.status, expected.status);
+        assert_eq!(
+            actual.grid[24]
+                .1
+                .iter()
+                .map(|(text, _)| text)
+                .collect::<Vec<_>>(),
+            expected
+                .columns
+                .iter()
+                .map(|(_, text)| text)
+                .collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn timed_split_interprets_ass_hard_breaks_and_preserves_raw_markup() {
+    let line = r"{\pos(320,300)}{\i1}Léa,\Nattends ici.{\i0}";
+    let ass = include_str!("../../../tests/fixtures/plugins/vss-reference/split.ass")
+        .replace(r"– Tu viens ?\N– Oui !", r"Léa,\Nattends ici.");
+    let ssa = include_str!("../../../tests/fixtures/subtitles/resync.ssa")
+        .replace(r"Second line\N世界", line);
+    let hook = general(
+        r#"VSSPlugin={OnSplitSubtitle(c,p,n){
+          if (c.Text !== n.Text || c.StrippedText !== 'Léa,\r\nattends ici.')
+            throw Error('missing logical break');
+          var parts = c.Text.split('\r\n');
+          c.Text = parts[0] + '{\\i0}';
+          n.Text = '{\\pos(320,300)}{\\i1}' + parts[1] + '\r\nVite !';
+          if (n.StrippedText !== 'attends ici.\r\nVite !') throw Error('writeback');
+        }}"#,
+    );
+    for (source, format, cursor) in [(ass, Format::Ass, 3200), (ssa, Format::Ssa, 4500)] {
+        let p = parse(&source, Some(format)).unwrap();
+        let last = p.document.cues().len() - 1;
+        let mut r = request(&p, Mode::Fix);
+        r.context.selection = vec![p.document.cues()[last].id()];
+        r.context.cursor = Some(Milliseconds::new(cursor).unwrap());
+        r.settings.insert("Action".into(), json!("OnSplitSubtitle"));
+        let proposal = invoke(&p, hook.clone(), &r).unwrap();
+        let mut editor = Editor::with_properties(p.document.clone(), p.source.clone());
+        apply(&mut editor, &proposal, &r);
+        let cues = editor.document().cues();
+        assert_eq!(&cues[..last], &p.document.cues()[..last]);
+        assert_eq!(cues[last].text(), r"{\pos(320,300)}{\i1}Léa,{\i0}");
+        assert_eq!(
+            cues[last + 1].text(),
+            r"{\pos(320,300)}{\i1}attends ici.{\i0}\NVite !"
+        );
+        let saved = editor.properties().serialize(editor.document()).unwrap();
+        let reopened = parse(&saved, Some(format)).unwrap();
+        assert_eq!(
+            reopened.document.cues()[last + 1].text(),
+            cues[last + 1].text()
+        );
+        editor.undo(1).unwrap();
+        assert_eq!(editor.document(), &p.document);
+    }
+
+    let p = parse(
+        "1\n00:00:01,000 --> 00:00:02,000\nA\\NB\n",
+        Some(Format::Srt),
+    )
+    .unwrap();
+    let mut r = request(&p, Mode::Fix);
+    r.context.selection.truncate(1);
+    r.settings.insert("Action".into(), json!("OnSplitSubtitle"));
+    let probe = general(
+        r#"VSSPlugin={OnSplitSubtitle(c,p,n){
+        if (c.Text !== 'A\\NB') throw Error('SRT escape changed');
+        n.Text='A\r\nB';
+    }}"#,
+    );
+    let proposal = invoke(&p, probe, &r).unwrap();
+    assert_eq!(proposal.rows()[1].after.text, "A\nB");
+}
+
+#[test]
+fn split_preview_flags_repositioned_italics_even_when_tag_order_is_unchanged() {
+    let source = include_str!("../../../tests/fixtures/plugins/vss-reference/split.ass");
+    let single_line = source.replace(r"\N", " ");
+    for input in [source, &single_line] {
+        let p = parse(input, Some(Format::Ass)).unwrap();
+        let mut r = request(&p, Mode::Fix);
+        r.context.selection = vec![p.document.cues()[2].id()];
+        r.context.cursor = Some(Milliseconds::new(3200).unwrap());
+        r.settings.insert("Action".into(), json!("OnSplitSubtitle"));
+
+        // The pinned pack moves the opening tag after "Tu". Merely balancing
+        // both parts still leaves the first word outside the italic span.
+        let script = r#"VSSPlugin={OnSplitSubtitle(c,p,n){
+        c.Text='{\\pos(320,300)}Tu{\\i1} viens ?';
+        n.Text='{\\pos(320,300)}Oui !{\\i0}';
+    }}"#;
+        let balanced = script
+            .replace(" viens ?", r" viens ?{\\i0}")
+            .replace("Oui !", r"{\\i1}Oui !");
+        for body in [script, &balanced] {
+            let proposal = invoke(&p, general(body), &r).unwrap();
+            assert_eq!(proposal.rows().len(), 2);
+            for row in proposal.rows() {
+                assert!(
+                    row.warning.as_deref().unwrap().contains("formatting"),
+                    "{:?}",
+                    row.warning
+                );
+            }
+        }
+    }
 }

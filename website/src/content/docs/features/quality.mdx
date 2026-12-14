@@ -52,21 +52,46 @@ Choose **Review timing fixes…** on the Issues tab to preview gaps, reading spe
 
 ## Run your own checkers
 
-Open <Action id="plugins" mode="menu" /> and choose **Import VSS folder…** to select your existing `jsplugin` directory. Review the checkers, general plugin and shared scripts. Choose **Trust and import** only if you trust the whole folder. Scripts can read all subtitles. The original files stay untouched.
+In VSF 0.3.0 and later, open <Action id="plugins" mode="menu" /> and choose **Import VSS folder…** to select your existing `jsplugin` directory. Review the checkers, general plugin and shared scripts. Choose **Trust and import** only if you trust the whole folder. Scripts can read all subtitles. The original files stay untouched.
 
 <Screenshot scene="vssImport" variant="docs" caption="Check the folder and shared scripts before trusting the selected entries." />
 
-Select a checker and expand **Plugin preferences and settings**. Choose **Override** beside a default, then edit its value below. **Reset** clears that override. Pixel widths are estimates. Check line breaks against the video.
+Select a checker and expand **Plugin preferences and settings**. Choose **Override** beside a default, then edit its value below. **Reset** clears that override. If a checker needs scene changes, wait for the scan to finish. Check its reading-speed target before reviewing the results.
 
-Tick the packages to include, choose all or selected cues and select **Run enabled**. Imported settings and order survive restarts. Choose **Refresh** to review changed scripts, **Relocate…** for a moved pack or **Forget folder** to remove its settings.
+Tick the packages to include, choose all or selected cues and select **Run enabled**. For a single package, use **Run checker**. Imported settings and order survive restarts. Choose **Refresh** to review changed scripts, **Relocate…** for a moved pack or **Forget folder** to remove its settings.
 
 For a VSF or manually packaged checker, choose its `manifest.json` with **Choose plugin…** or **Add checker…** in this window. These manifest choices clear when the window closes. Leave room in the 16-package list for these checkers when importing a folder.
 
 Filter findings by checker or selected cues. Choose a cue number to return to the editor. If results are incomplete, check the message above the list before relying on them. To try a fix, select one package and choose **Preview plugin fixes**. Accepting its changes creates one Undo step.
 
+If a trusted fix preview times out, choose **Retry this preview with a 3 s limit**. This gives just that preview more time. You can cancel it. A failed preview leaves your subtitles and Undo history intact.
+
+### Preview a VSS action
+
 For a [VSS general plugin](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-api.md#vss-general-plugins), select cues in the editor and use **Run checker** on that package. Inspect the first selected cue’s status and extra values. Choose an action, then **Preview action**. Review any edits before accepting. Actions run only when requested.
 
 To try **Toggle case** from the public VSS pack, highlight **attends** in “Léa, attends ici.” before opening the plugin dialog. Check that the preview reads “Léa, ATTENDS ici.” before accepting. A caret without a highlight can affect the whole cue. **Split text at cursor** uses the caret to insert a line break within the same cue. Use **Undo** in the cue editor to reverse the action.
+
+### Use a VSS action from the keyboard
+
+Enable the general script and choose **Run checker** on it once in the current window. For example, with the [public VSS pack](https://github.com/hiddenspirit/vss-plugins), select a cue and search for **Toggle case** in the command palette <Action id="commandPalette" mode="keys" />. Check the source, press Enter and compare the before and after text. Press Escape to cancel. Choose **Apply all changes** to accept the entire preview. One Undo reverses the action. For **Quick stats**, read the plugin log. Pause playback before choosing an action that uses the audio cursor.
+
+In **Settings → Shortcuts**, search by action or plugin name. Choose an available suggested binding or enter your own, for example `F8`. Clear the field to remove it. VSF keeps existing bindings. After replacing a package or opening another window, run the general checker again to list its actions.
+
+### Show live feedback and cue columns
+
+Select a cue, choose **Run checker** on the enabled general script and select **Live feedback for this document**. Close the dialog and move between cues. The plugin status follows the focused cue and refreshes after you commit an edit, undo or redo. Your draft stays private. After an error, choose **Retry**. If the script changed, refresh the folder and review it again first.
+
+Open **Columns** above the cue list. In the VSS group, start with **Rating**, **CPS** and **Blank**, then select **Done**. Drag a header edge to resize a column or double-click it to fit the visible values.
+
+<Screenshot scene="vssColumns" variant="docs" caption="The public VSS pack adds eight columns to this 10,000-cue SRT. The first cue is selected." />
+
+- In this example, **Blank** shows the gap before the next cue. Cue 1 ends at 2.550 seconds and cue 2 starts at 3.100 seconds, leaving 550 ms. The gap after cue 2 is 490 ms. With scene data, the pack can show the distance to a cut instead.
+- **CPS** drops from 12.9 to 8.1 characters per second. Cue 2 has less text and stays on screen a little longer. The pack rates it “A bit slow.” Listen to the dialogue before shortening it.
+
+Moving between cues and playing through gaps keeps loaded values visible. Live columns use the row and its neighbors with no selected cue. Scripts that depend on the selection may differ from manual inspection. An ellipsis means a value is pending. The **≈** symbol on Pixels and Balance marks an estimate. Check line breaks against the video, especially near a width limit. Choose **Off** beside the plugin status to hide the extra columns and stop live feedback.
+
+For a timed split or a boundary adjustment, choose a <a href={sitePath("features/waveform/#choose-vss-timing-gestures")}>VSS timing gesture</a>.
 
 ## From the command line
 

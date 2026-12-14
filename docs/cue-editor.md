@@ -43,6 +43,8 @@ Double-click a cue body to mark its interval, reveal the row and focus its text 
 
 Double-click a cue's end to **Fit Cue End to Reading Speed**. The same command is available in the cue context menu and Commands. It shortens or extends the end toward RS 20, keeping the start and neighbors fixed. It uses the format's time step, the next cue's gap, shot buffers, the media end, and the active quality profile. If a shortening cannot both improve RS and meet the gap, it can still improve both RS and the existing gap without leaving an overlap. An extension stops before the next known cut even with the markers hidden. The footer reports the achieved RS and any limit. A provisional result from incomplete scene evidence shows an outline and awaits **Apply cue end**. Cancel, Escape, or changed scene or profile evidence dismisses it. An accepted change takes one Undo step. Timed effects and ambiguous overlap groups need manual timing.
 
+An optional [VSS timing gesture](plugin-desktop.md#choose-a-timing-gesture) replaces the corresponding double-click or **Split at Playhead** with a preview for the selected cue. The explicit **Fit Cue End to Reading Speed** command continues to use VSF timing.
+
 Dragging marks a free interval. Shift adjusts the nearer endpoint. On a cue-bound range, dragging the endpoint retimes that cue through one Undo operation. Free ranges shorter than 40 ms clear on release. An equal-sized free range keeps its own identity even when both endpoints coincide with a cue.
 
 Following a finding or timing proposal commits the current draft before showing

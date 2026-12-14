@@ -756,15 +756,29 @@ comparison prevent an older window from overwriting newer choices. Folder
 inspection uses bounded package capture and static hints. No JavaScript runs
 during inspection. Rust checks saved enablement and trust before admission,
 then the plugin worker recaptures every script and compares the fingerprint
-before execution. Acceptance verifies both the files and saved trust again.
+before execution. For a completed live result from an imported pack, Rust
+rechecks saved trust and settings after releasing the media, scene and
+document locks. Pending polls skip that read. Acceptance verifies both the
+files and saved trust again.
 Projects never supply plugin choices. A user-started `PluginBatch` reads bounded pages of findings
 before starting the next checker. The Rust owner admits a continuation only
 when the previous check finished on the same document, profile, scene key,
 scope, selection and cursor. Fix previews remain separate single jobs.
+After a helper timeout the Rust job keeps the package fingerprint and original
+input. An explicit retry must name that failed preview and match both captures.
+The retry uses a fresh helper with a three-second cap and cannot be extended
+again. Checker batches and default previews retain their one-second deadline.
+
+A window caches the action descriptions returned by a successful individual
+general check. The palette and shortcut settings query those descriptions.
+Shortcuts are explicit per-package choices, checked against the current preset
+on dispatch. A preview keeps the original modal focus and reuses the same
+plugin review owner. The Rust worker checks the discovered package fingerprint
+before starting the helper, in addition to the ordinary acceptance check.
 
 The plugin host creates a fresh helper process/runtime for each invocation.
 JavaScript values stay on that helper's execution thread. The adapter indexes the
-captured selection by file position once per invocation. Modern accessors copy
+captured selection by file position once per invocation. The adapter copies a cue on its first write and compares final fields in file order. Modern accessors copy
 current cue fields into frozen snapshots. VSS accessors resolve the same positions
 to stable wrappers that read current fields. General VSS checks produce a bounded
 list of actions, selected-cue values and status text. Each action preview reruns
@@ -772,9 +786,25 @@ registration in a fresh helper with the action ID in captured settings. The fron
 discovery or the plugin dialog. It checks the cue identity and draft text
 before starting an action and restores selection on acceptance and immediate
 Undo. Rust validates UTF-16 boundaries against the accepted cue and expands
-LF to VSS CRLF for the helper. The range participates in request equality.
-Manual dispatch keeps scripts off the playback and typing paths. Rust validates the
+LF to VSS CRLF for the helper. The range participates in request equality. An optional
+`LiveFeedback` subscription belongs to a window, one document generation
+and a checked package fingerprint. A 150 ms debounce keeps at most one
+replacement request while the previous helper is reaped. Feedback cancellation
+waits off-lock for the worker independently of the report phase. A stale
+report can still own the slot after media or scene replacement. Selection, accepted
+revision, session, profile, scene and settings changes invalidate previous
+work. The desktop sends IDs and context through the existing read-only worker
+slot. Rust rejects changed code before starting the helper. Neither playback
+ticks nor uncommitted typing dispatch JavaScript. Rust validates the
 result before exposing any changes through the same review and Undo transaction.
+The visible cue list supplies a bounded window of stable IDs to the same
+worker slot. Focused status runs first. Separate batches for missing cells
+always see an empty selection so navigation and playback gaps can reuse
+the same rows. The 256-row cache is cleared on failure, accepted edits
+and context changes,
+since general scripts can inspect distant neighbors. Only the last 16 sets of
+column display choices are stored in the WebView, by package fingerprint and
+column position/title. They carry no approval or executable paths.
 The parent bounds
 pipes, deadlines and cancellation and reaps the child. The desktop launches the
 installed sibling CLI in helper mode; it does not discover an executable on PATH.
@@ -1400,3 +1430,8 @@ Project preflight resolves media separately from subtitle and review references.
 The Rust project attachment holds the video path, identity, playback position and scene results from open or the last successful save. An offline workspace, including a decoder refusal, saves that reference and rebases its path for Save As. A confirmed relink supplies the replacement reference, and saving with loaded media records the current workspace fields. Extraction checks the attachment’s media reference before opening a video.
 
 Project restore failure reconciles under the media, document and project locks in that order. Cancelling preflight releases only its staged token. Once replacement starts, Rust compares the original media session and document generation and retires only the matching pending token. A partially replaced workspace loses the prior save attachment. A committed attachment survives a later projection failure. The frontend clears the previous media projection once when its restore replaces the session, including when it has already adopted a decoder refusal.
+
+For a VSS split preview, the application retains the original document
+and inserts a provisional pair into the helper snapshot. It validates both
+results and checks the original again at acceptance. A single structural
+edit retains the left ID and lets the editor allocate a fresh right ID.

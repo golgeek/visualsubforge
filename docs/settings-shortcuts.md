@@ -222,3 +222,19 @@ stderr line when a live request starts. `VSF_UPDATE_TEST_FIXTURE` selects a
 local JSON release list and `VSF_UPDATE_TEST_VERSION` overrides the comparison
 version only when that local fixture is set. Neither setting accepts a server address. The ordinary
 request always targets the public GitHub release list.
+
+## VSS action shortcuts
+
+In **Subtitle Plugins**, enable a trusted general script and choose **Run checker**
+for that script. Repeat in each window and after changing a package. Find an
+action by caption or plugin name in **Settings → Shortcuts**. The source number
+matches the checker list. A suggested key is only a hint. Choose **Use** for
+a supported suggestion or type an available binding such as `F8`. Clear the
+field to remove it. Bindings belong to the plugin, outside the VSF preset and
+settings Undo. Manifest bindings last for this window.
+
+Shortcuts work in the cue list, cue text and waveform. Use F2–F9 with optional
+Shift, or an available CmdOrCtrl+Shift+letter chord. A conflicting preset takes
+priority. Duplicate plugin bindings stay inactive until you resolve the conflict.
+The command palette also works without a binding. Press Escape to cancel a
+preview. **Apply all changes** accepts the whole preview in one Undo step.

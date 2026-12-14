@@ -2313,8 +2313,11 @@ export type visualsubforge_text_review_FormattingContext = {
 
 export type visualsubforge_plugin_review_General = {
   actions: { [key in string]: string };
+  suggestions: { [key in string]: string };
   status: string;
   columns: [string, string][];
+  widths: number[];
+  grid: [string, [string, number | null][]][];
   cueIndex: number | null;
 };
 
@@ -2342,10 +2345,14 @@ export type visualsubforge_timing_preset_Imported = {
 };
 
 export type visualsubforge_plugin_review_Input = {
+  feedback: visualsubforge_plugin_review_LiveFeedback | null;
   mode: visualsubforge_plugin_review_Mode;
   /**  Continue a read-only series only on the exact same captured context. */
   previousCheck: number | null;
   trust: visualsubforge_plugin_choices_PluginTrust | null;
+  expectedFingerprint: string | null;
+  /**  Explicit one-use recovery for an expired fix preview. */
+  retryPreview: number | null;
   /**  Empty scope means the whole accepted document. These are stable cue IDs. */
   scope: string[];
   selection: string[];
@@ -2567,6 +2574,12 @@ export type media_analysis_subtitle_tracks_Listing = {
   tracks: media_analysis_subtitle_tracks_Track[];
   font_count: number;
   fonts: media_analysis_subtitle_tracks_FontAttachment[];
+};
+
+export type visualsubforge_plugin_review_LiveFeedback = {
+  fingerprint: string;
+  modified: boolean;
+  columns: boolean;
 };
 
 export type vsf_application_quality_timing_fix_Manual = {
@@ -4602,6 +4615,8 @@ export type visualsubforge_plugin_review_View = {
   fingerprint: string | null;
   name: string | null;
   canFix: boolean;
+  approximateTextWidth: boolean;
+  canRetryPreview: boolean;
   error: string | null;
   scopeCount: number;
   selectionCount: number;

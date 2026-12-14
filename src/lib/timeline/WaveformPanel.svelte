@@ -46,6 +46,7 @@
     onstate,
     ongesture,
     actions,
+    edgeActions,
   }: {
     ghosts?: TimingGhost[];
     issues?: ReadonlyMap<string, IssueSeverity>;
@@ -77,6 +78,11 @@
     waveHost: HTMLDivElement | undefined;
     onstate: NonNullable<ComponentProps<typeof SceneControls>['onstate']>;
     ongesture: (active: boolean) => void;
+    edgeActions?: {
+      start: string | undefined;
+      end: string | undefined;
+      preview: (boundary: 'start' | 'end', id: number) => void;
+    };
     actions: {
       seek: (seconds: number) => Promise<void>;
       selectCue: (id: number) => Promise<boolean>;
@@ -309,6 +315,7 @@
       onpoint={placePoint}
       onclearrange={clearRange}
       onselect={(id) => void actions.selectCue(id)}
+      {edgeActions}
       onfit={(id, restoreBoundRange) =>
         void gestures.fitEnd(id, restoreBoundRange)}
       onfitcancel={fitPreview && !busy
@@ -488,7 +495,9 @@
     visibility: hidden;
   }
 
-  @container (width < 570px) {
+  /* Leave room for scene progress and all three zoom controls without
+     taking an extra row from the waveform on compact timing layouts. */
+  @container (width < 830px) {
     .jump span {
       display: none;
     }

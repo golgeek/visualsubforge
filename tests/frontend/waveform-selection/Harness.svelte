@@ -29,6 +29,8 @@
   let selections: number[] = [];
   let activeGesture = false;
   let testEdges = $state(false);
+  let edgeHooks = $state(false);
+  const edgeCalls: string[] = [];
   const edges: {
     id: number;
     boundary?: string;
@@ -674,6 +676,27 @@
       results.push(
         'PASS: cue-edge clicks and three-pixel movement preserve ordinary selection and seeking',
       );
+      edgeHooks = true;
+      await tick();
+      for (const x of [120, 240]) {
+        for (const detail of [1, 2]) {
+          await pointer('pointerdown', x);
+          await pointer('pointerup', x);
+          canvas().dispatchEvent(
+            new MouseEvent('click', { bubbles: true, detail }),
+          );
+        }
+        activate(x);
+      }
+      assert(
+        edgeCalls.join(',') === 'start5,end5' && !edges.length,
+        'Double-click launched more than one edge handler',
+      );
+      edgeHooks = false;
+      await tick();
+      results.push(
+        'PASS: start and end double-clicks each invoke one chosen handler',
+      );
       await pointer('pointerdown', 123);
       await paint();
       await pointer('pointermove', 183);
@@ -776,6 +799,13 @@
       {editCursor}
       {boundCueId}
       {issues}
+      edgeActions={edgeHooks
+        ? {
+            start: 'VSS general',
+            end: 'VSS general',
+            preview: (boundary, id) => edgeCalls.push(boundary + id),
+          }
+        : undefined}
       onedge={testEdges
         ? {
             begin: async (id, current) => {

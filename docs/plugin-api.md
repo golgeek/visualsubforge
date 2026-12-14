@@ -33,20 +33,23 @@ For a rule such as `duration.js`, make a separate JSON manifest in that director
 with its own ID, name and entry. Omit `vss-general`. Opt in to
 `approximate-text-width` only for scripts that need it. It adds
 `VSSCore.MeasureStringWidth` using a portable character-width estimate at
-96 dpi. The estimate uses the point size and bold flag and ignores font family,
-shaping and kerning. The pack can then use its own calibrated widths. Check
+96 dpi. For 18 pt bold it uses [fixed advances measured with Windows GDI](../tests/fixtures/plugins/vss-reference/README.md#widths-and-line-breaks)
+with Arial and linked fonts. The pinned pack uses the measurement directly
+when its calibration phrase reaches 465 pixels. Other sizes, weights and
+unlisted characters use a general estimate. All measurements ignore the
+requested font family, contextual shaping and kerning. Check
 pixel-dependent results against the video before accepting. A completed scene
 scan and an explicit RS target index are required for some operations.
 
 | General API | Manual review behavior |
 | --- | --- |
 | `OnSelectedSubtitle(current, previous, next)`, `SetStatusBarText` | Check shows the first selected cue in file order. Without a selection it still lists actions. |
-| `GetExtraColumnsCount`, `GetColumnTitle`, `GetColumnText` | Up to 32 extra values for that cue. Core index, start, stop, style, text and VO columns use indices 0 through 5. No list repaint, custom sizing or cell colors. |
-| `VSSCore.RegisterJavascriptAction(id, caption, shortcut)` | Up to 64 actions including hooks. The named global object's `onExecute()` runs once on explicit preview. The editor keeps its own shortcuts. |
+| `VSSCore.RegisterJavascriptAction(id, caption, shortcut)` | Up to 64 actions including hooks. The named global object's `onExecute()` runs once on explicit preview. The editor displays shortcut suggestions. [Bind an action explicitly](settings-shortcuts.md#vss-action-shortcuts). |
+| `GetExtraColumnsCount`, `GetColumnTitle`, `GetColumnText` | Up to 32 extra values for that cue. Core index, start, stop, style, text and VO columns use indices 0 through 5. After opt-in, visible extra columns refresh in batches. VSF uses `HasColumnCustomText`, clamps `GetColumnSize` as an initial hint and calls `GetColumnBGColor` after text for columns where `IsColumnBGColorized` is true. Colors use unsigned 24-bit RGB. Core columns keep native formatting. |
 | `OnSubtitleModification`, `OnRangeStartDblClick`, `OnRangeStopDblClick` | Manual actions on the first selected cue and its neighbors. Changes are proposed for review. |
 | `LoadScript("action_*.js")` | Only in general mode. Loads captured siblings in sorted order. No other glob or extra filesystem access. |
 | `GetTextSelectionStart()`, `GetTextSelectionLength()` | Optional VSSCore methods for one selected cue. They return a zero-based offset and length in UTF-16 code units of raw `Text`, counting both characters of CRLF, tags and literal ASS escapes. A caret has length zero. |
-| `OnSplitSubtitle` | Unsupported. The helper logs the split limitation. |
+| `OnSplitSubtitle` | [Preview a timed split](#timed-cue-splits) with a provisional cue pair. |
 | General action writes | `Start`, `Stop`, `Text` also accept lowercase spelling. Fractional frame adjustments within the signed range round to the nearest millisecond, halves up. Rule and fix callbacks retain strict integer semantics. |
 
 The range belongs to the original text at invocation. It stays fixed even
@@ -56,24 +59,58 @@ any highlighted text before previewing whole-cue actions. VSF rejects an
 ambiguous or stale highlight. Scripts can still propose changes elsewhere,
 so review the entire proposal.
 
-There is no background subscription to typing, playback or selection. Refresh
-with another check. Each run starts a fresh helper and loses its globals on
-completion. The reserved invocation setting `Action` selects a preview by ID.
+[Live feedback](plugin-desktop.md#live-feedback) is opt-in. The desktop
+supplies only the focused cue as selected, with its file-order neighbors and
+no playhead. It calls `OnSelectedSubtitle` for a new selection, or
+`OnSubtitleModification` for an accepted revision while the same cue remains
+focused (including Undo and Redo). Without that hook it falls back to
+`OnSelectedSubtitle`. Both callbacks are read-only here. Each refresh uses
+a fresh helper, so global state does not persist. VSF coalesces navigation and
+can skip intermediate revisions. This differs from a persistent VSS session.
+Callback order on the original Windows host remains unverified.
+
+The desktop requests status first. For live columns it sends batches of up
+to 64 missing visible cue IDs to separate read-only helpers with an empty
+selection. Column callbacks receive the row and its neighbors. They cannot
+rely on a prior status callback or on the focused cue, so a script that uses
+that state can differ from manual inspection.
+Cells are limited to 256 UTF-16 code units. To compare the focused cue’s
+status and eight values with manual inspection using the real helper, review
+the pinned public pack and run the external test with its `jsplugin` directory.
+The test requires the external checkout and never downloads a script.
+
+```sh
+VSF_PUBLIC_JSPLUGIN=/path/to/jsplugin cargo test --locked -p vsf-plugin-host --test subtitles public_live_grid -- --ignored --nocapture
+```
+
+Set `VSF_STRESS_10K=1` for 10,000 cues instead of 1,500. Both runs keep the
+ordinary helper deadline. This comparison checks consistency within VSF. The reserved invocation setting `Action` selects a preview by ID.
 Checks stay read-only. Cancel or close the dialog to stop a run. Errors, invalid
 edits, changed context and timeouts cannot publish a partial proposal.
 
-The pinned public scripts were tested locally with the CLI helper against seven
-original SRT cues, eleven scene cuts, an RS target index of 2 and a two-cue
-selection. All 15 rules reported findings and 12 fixers produced reviewed output
-files. All 15 checks and 12 previews also passed on a 1,500-cue SRT. The
-10,000-cue typography preview exceeded the default execution limit locally.
-It passed with the CLI option `--execution-ms 3000`. The unchanged general entry loaded seven action files and returned status
-and eight extra values. Eighteen registered actions and three manual hooks ran
-through preview. Some produced only diagnostics or no edits for that selection.
-A Linux desktop run under Xvfb also opened the unchanged general entry
-through the installed helper, displayed all eight values and previewed Toggle
-case without committing any edits. This checks interoperability on the fixture. Exact parity with every historical
-host, pack variant or private script remains unverified.
+### Observed VSF behavior with the public pack
+
+The [six-cue dialogue and controls](../tests/fixtures/plugins/vss-reference/README.md)
+produced [104 matching observations](https://github.com/golgeek/visualsubforge/actions/runs/49265795119)
+with pack `4a1a08de` in the Windows, macOS and Linux VSF helpers. Every one of the 15 checkers reported a finding on the dialogue.
+All 12 fixers proposed edits. With the clean cue, all 27 checks and fix previews
+were intentional no-ops. For a 30 ms overlap, mode 3 of `overlapping.js`
+reported cue 1 and moved the start of cue 2 from 1,790 to 1,940 ms.
+
+The general entry loaded seven action files and registered 18 actions plus
+four supported hooks. A caret exposed one more action. Highlighting **attends**
+in “Léa, attends ici.” changed just that word to **ATTENDS** or
+`{\*attends}`. The caret before the word produced a line break. A caret
+at the end left the cue unchanged. The timed split at the 3,200 ms cut
+produced two italicized lines at 2,700–3,070 and 3,330–3,930 ms.
+The positioned ASS variant exposed a tag-placement difference described
+in the fixture guide.
+
+Quick stats produced 32 log lines. Running the second resync pass alone
+on the unmarked dialogue logged an uncertain zero delay with four unresolved
+fast cues and proposed no changes. These are observations in fresh VSF
+helpers. The original Windows application's behavior on this pack, including
+persistent script state, remains unverified.
 
 ### Repeatable comparisons
 
@@ -187,7 +224,7 @@ presentation. Use [general mode](#vss-general-plugins) for selection callbacks a
 | `StartOffset`, `StopOffset`, `FilterOffset` | Captured mapped scene offsets, including zero |
 | `ScriptLog`, `LoadScript`, `Param*.Value` | Bounded diagnostics, captured dependency loading, scalar settings |
 | `VSSCore.IsUnicode`, `SceneChange.Visible` | Unicode text, availability of captured scene data |
-| UI/selection mutation, split hooks, GDI text measurement, filesystem/native access | Unsupported; unknown `VSSCore`/`SceneChange` members fail explicitly |
+| UI/selection mutation, GDI text measurement, filesystem/native access | Unsupported; unknown `VSSCore`/`SceneChange` members fail explicitly |
 
 Unavailable scene data differs from an available empty cut list. Only the latter
 returns a zero count and no-cut sentinels. VSS captures also reject cursor,
@@ -342,3 +379,29 @@ ARM64 workflows, this closes Task024 and accepts ADR0008 for the bounded subset.
 Broader actions/columns/hooks/pack compatibility and physical acceptance remain
 separate. No product behavior or execution limits changed in this final audit.
 The following dated increments retain their original evidence and test counts.
+
+### Timed cue splits
+
+For a general plugin with `OnSplitSubtitle`, select one cue and pause inside
+it. Preview **Split cue at paused cursor**. The helper sees the first part,
+its previous neighbor and a new second part. Both parts initially carry the
+original text and formatting. The second starts at the cursor rounded down
+to file precision. The first ends one preferred minimum gap earlier, falling
+back to one file tick if the gap would consume the first part.
+
+For ASS and SSA timed splits, the helper presents hard breaks (`\N`) as
+CRLF to the callback, following the [VSS file reader](https://github.com/hiddenspirit/visualsubsync/blob/8a04347e42606c5e2c709308e22b1dceeda8f833/main.pas#L2317).
+Both forms occupy two UTF-16 units. The helper restores hard breaks on
+write. Other operations retain raw ASS escapes, including soft breaks
+(`\n`). In SRT a literal `\N` stays literal.
+
+Review both resulting texts and times. The public pack can move an italic
+tag when it follows a position tag in [styled dialogue](../tests/fixtures/plugins/vss-reference/README.md).
+Split previews flag changes to marked-up dialogue even if the same tags
+remain in the same order. Check which words they cover. Cancel the preview
+and split manually if formatting changes.
+The editor assigns the new ID only
+when accepting. A failed or cancelled preview leaves the document intact.
+Overlaps and writes outside the pair are rejected. Use the native split if
+the script cannot handle the cue. A text caret action inserts a line break
+within a single cue and does not create another timed cue.

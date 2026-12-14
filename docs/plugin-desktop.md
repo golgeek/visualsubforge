@@ -83,20 +83,85 @@ For **Toggle case** in the public VSS pack, select **attends** in
 then preview the action. Look for “Léa, ATTENDS ici.” in the review.
 **Mask text** also uses a highlight. **Split text at cursor** inserts a
 line break in one cue. Place the caret where you want to split before
-opening the dialog. With no highlight, some actions affect entire cues.
+opening the dialog. Open the menu or command palette directly from the
+text editor to pass the highlight. Moving to the cue list or waveform clears
+the text selection supplied to a new command. With no highlight, some actions
+affect entire cues.
 If you discard changed text or highlight text in a group, close the dialog
 and select the intended text in one cue again. After accepting an action,
 use the editor’s **Undo** button to restore the previous text and range.
 
 Only individual checks show general tools. **Run enabled** collects rule
-findings and never runs actions. Automatic callbacks while editing, split events
-and VSS shortcut overrides are unavailable.
+findings and never runs actions. An individual check also lists actions in the [command palette and shortcut settings](settings-shortcuts.md#vss-action-shortcuts).
+
+
+### Live feedback
+
+After **Run checker** on an enabled VSS general package, select **Live feedback
+for this document**. Close the dialog. The cue editor shows that script’s
+status alongside the native metrics. It uses the focused cue’s accepted text
+and times. VSF pauses new checks while you edit a draft and resumes after
+commit or discard. During rapid navigation VSF waits briefly for you to settle
+on a cue. A change to the focused cue can refresh the status during playback.
+Playback ticks alone never schedule a check.
+
+Only enable scripts you trust. One package at a time can supply status in
+each window. Opening another document, disabling the checker or choosing
+**Off** ends the subscription. An error pauses automatic work until you choose
+**Retry**. If the code changed, run a manual check and enable the new version
+after reviewing it.
+
+### Choose a timing gesture
+
+Run a trusted general script with **Run checker**. If it provides supported timing
+callbacks, expand **Timing gestures**. Choose a source separately for **Split at
+playhead**, **Double-click start** and **Double-click end**. Each gesture uses one
+handler in this window. A fresh check of the chosen package clears its assignments.
+
+Select just the affected cue. For a split, pause the playhead inside the cue.
+For a boundary adjustment, double-click the selected cue’s corresponding edge
+on the waveform. If the video, paused playhead or scene context changes while
+the preview opens, choose the action again. Review both parts of a split
+before choosing **Apply all changes**. Close a preview to keep the gesture,
+or use **Cancel and restore VSF for this gesture**
+to try the native operation next time. Choosing **VSF** in the list does the same.
+Native behavior remains the default. Split at Cursor and Split in Half keep
+their existing behavior.
+
+### Show extra cue columns
+
+Enable live feedback after inspecting a selected cue. Open **Columns** above
+the cue list and choose which values to add from the VSS group. Try **Rating**
+beside **Blank** to compare reading speed with the pause before the next cue.
+With scene data, **Blank** can show the distance to a cut instead.
+The choices start hidden. Drag a header edge to resize it, or focus the edge
+and use the arrow keys. Double-click to fit the visible values.
+
+A narrow stripe shows the script’s color next to its text. The **≈** marker
+on Pixels and Balance reminds you to verify estimated measurements against
+the video. An ellipsis means the value is pending. A dash means no value was
+returned or the calculation failed. Check the feedback line for errors.
+Moving to another cue or playing through a gap keeps existing values visible.
+Column calculations use each row and its neighbors with no selected cue.
+Scripts that depend on the selection may differ from the manual inspector.
+An edit, context change or failure clears cached values. **Retry** refreshes
+the status and all visible rows.
+Turning live feedback off hides the group. VSF remembers the visibility and
+widths locally for the same script version when browser storage is writable.
 
 ### Review a single plugin
 
 Select the package name in the list to adjust its settings, **Run checker** or
 **Preview plugin fixes** for that package alone. A combined check never proposes
 or accepts changes.
+
+If preview execution times out, your subtitles and Undo history stay intact.
+For a trusted slow fixer, choose **Retry this preview with a 3 s limit**.
+This runs a fresh helper once with the same package and input. Cancel or close
+the dialog to stop it. A changed package requires a new review. Ordinary checks
+and previews retain the one-second helper deadline. If the retry times out,
+try selected cues when appropriate. A narrower scope can change the results of
+a rule that keeps state across cues or writes to neighbors.
 
 Review raw before/after text and timing. Findings and changes have independent
 50-row pages. Long text has a visibly truncated preview and a full-text reader
@@ -129,6 +194,24 @@ the acceptance reply fails, accepted state is refreshed because Rust may already
 have committed. If that refresh also fails, the dialog blocks continuation and
 offers **Refresh accepted subtitles**; it never silently assumes rollback or
 resubmits the fix. Confirm actual accepted text/history after a lost reply.
+
+## Large projects with the public VSS pack
+
+For a large repair, choose one checker and **Preview plugin fixes** first.
+Typography in the public pack can exceed the normal one-second helper limit
+on 10,000 cues. A timeout discards the proposal. Review the checker and
+input before using the three-second retry. A second timeout leaves the
+original document intact. Try a smaller selection only when the rule is
+safe to run on part of the document. Selection can change the findings and
+the way a script edits neighboring cues.
+
+The [optional desktop benchmarks](../tests/desktop/README.md#optional-live-vss-benchmark)
+compare the desktop preview and CLI, check Undo and measure navigation,
+typing and playback with feedback off, status alone and all eight columns.
+The generated files and virtual display cannot establish physical input
+latency or audible playback. On your own project, check that the editor
+keeps up with arrow keys, loaded cells stay visible and Undo restores the
+original dialogue and timing.
 
 ## Ownership and validation
 

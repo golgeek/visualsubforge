@@ -101,7 +101,10 @@ export async function pluginWorkflow({
     until(`enabled ${label}`, () =>
       browser.execute((label) => {
         const b = [...document.querySelectorAll('button')].find(
-          (b) => b.textContent.trim() === label && !b.disabled,
+          (b) =>
+            b.textContent.trim() === label &&
+            !b.disabled &&
+            !b.closest('dialog:not([open])'),
         );
         if (!b) return false;
         b.click();
@@ -334,6 +337,65 @@ export async function pluginWorkflow({
         'selection restored after Undo',
         async () => (await selectedWord()) === 'attends',
       );
+      // Launch the registered command from the focused editor. The palette
+      // temporarily owns focus, but the original selection remains the target.
+      await browser.execute(() => {
+        document.activeElement.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'k',
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+      await until('registered action in palette', () =>
+        browser.execute(() => {
+          const field = document.querySelector(
+            'input[aria-controls="action-results"]',
+          );
+          if (!field || document.activeElement !== field) return false;
+          field.value = 'Uppercase';
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+          return true;
+        }),
+      );
+      await until('registered action selected by name', () =>
+        browser.execute(() => {
+          const field = document.activeElement;
+          const item = document.getElementById(
+            field.getAttribute('aria-activedescendant'),
+          );
+          if (
+            !item?.id.startsWith('palette-plugin-') ||
+            !item.textContent.includes('Uppercase')
+          )
+            return false;
+          field.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key: 'Enter',
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+          return true;
+        }),
+      );
+      await until('compact selection preview', async () => {
+        const text = await dialogText();
+        return text.includes('Apply all changes') && text.includes('ATTENDS');
+      });
+      await browser.saveScreenshot(join(evidence, 'vss-command-preview.png'));
+      await click('Cancel');
+      await ready();
+      await until(
+        'selection restored after Cancel',
+        async () => (await selectedWord()) === 'attends',
+      );
+      assert.deepEqual(await status(), undone);
+      await record({
+        step: 'VSS palette search, highlighted preview and Cancel',
+      });
       await record({ step: 'VSS selected text preview, acceptance and Undo' });
     }
     // Leave a second, genuinely recoverable document with the same basename

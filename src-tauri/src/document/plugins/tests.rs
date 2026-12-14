@@ -116,7 +116,10 @@ fn input() -> Input {
         mode: Mode::Fix,
         previous_check: None,
         text_selection: None,
+        feedback: None,
         trust: None,
+        expected_fingerprint: None,
+        retry_preview: None,
         scope: vec![],
         selection: vec![],
         cursor_ms: Some(1234.try_into().unwrap()),
@@ -129,31 +132,23 @@ fn input() -> Input {
 // Run the same engine/protocol without a child so admission/lifetime races can be
 // controlled independently of OS scheduling. A separate opt-in test uses the
 // installed CLI beside the desktop executable, including relocated packages.
-fn local_engine(
-    execution: engine::Execution,
-    _: &AtomicBool,
-    _: Duration,
-) -> Result<serde_json::Value> {
+fn local_engine(execution: engine::Execution, _: &AtomicBool, _: Duration) -> ExecutionResult {
     let request = vsf_plugin_host::Request::new(execution.script, execution.input);
     let mut bytes = vec![];
     vsf_plugin_host::serve(
         std::io::Cursor::new(serde_json::to_vec(&request).unwrap()),
         &mut bytes,
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     #[derive(Deserialize)]
     struct Reply {
         result: std::result::Result<serde_json::Value, vsf_plugin_host::Failure>,
     }
-    serde_json::from_slice::<Reply>(&bytes)
-        .unwrap()
-        .result
-        .map_err(|e| e.to_string())
+    serde_json::from_slice::<Reply>(&bytes).unwrap().result
 }
 fn finished(docs: &Documents, id: u64) -> view::View {
     let until = Instant::now() + Duration::from_secs(5);
     loop {
-        let v = docs.plugin_view(id, 0, 0, 200).unwrap();
+        let v = docs.plugin_view(id, 0, 0, 200).unwrap().page;
         if v.phase != Phase::Preparing && v.phase != Phase::Cancelling {
             return v;
         }
@@ -183,6 +178,18 @@ fn accepted(f: &Fixture, id: u64, request: &Input) -> Snapshot {
             || f.docs.plugin_commit(&verified),
         )
         .unwrap()
+}
+
+#[test]
+fn action_registration_pins_code_before_execution() {
+    let f = Fixture::new("srt", true);
+    let mut request = input();
+    request.expected_fingerprint = ready(&f.docs, f.start(request.clone())).fingerprint;
+    ready(&f.docs, f.start(request.clone()));
+    f.script("throw new Error('must never run')");
+    let view = finished(&f.docs, f.start(request));
+    assert_eq!(view.phase, Phase::Failed);
+    assert!(view.error.unwrap().starts_with("Plugin changed"));
 }
 
 #[test]
@@ -222,7 +229,7 @@ fn modern_vss_four_format_fixes_use_one_history_entry_and_existing_save_recovery
                 assert_eq!(a.end_ms, b["endMs"].as_u64().unwrap());
             }
             assert_eq!(
-                f.docs.plugin_view(id, 0, 0, 20).unwrap().phase,
+                f.docs.plugin_view(id, 0, 0, 20).unwrap().page.phase,
                 Phase::Accepted
             );
             assert!(f.docs.plugin_begin_accept(id, &input()).is_err());
@@ -372,7 +379,7 @@ fn long_unicode_changes_are_paged_with_exact_full_text_chunks() {
     let v = ready(&f.docs, id);
     assert!(v.rows[0].before.text.truncated);
     assert!(v.rows[0].before.text.text.len() <= PREVIEW_BYTES);
-    let page = f.docs.plugin_view(id, 1, 1, 1).unwrap();
+    let page = f.docs.plugin_view(id, 1, 1, 1).unwrap().page;
     assert_eq!(page.findings.len(), 1);
     assert_eq!(page.rows.len(), 1);
     assert_eq!(page.rows[0].cue_id, "2");
@@ -560,7 +567,7 @@ fn reserved_acceptance_rechecks_package_document_cancel_and_shutdown_off_lock() 
         ready(&f.docs, id);
         let reservation = f.docs.plugin_begin_accept(id, &input()).unwrap();
         assert_eq!(
-            f.docs.plugin_view(id, 0, 0, 10).unwrap().phase,
+            f.docs.plugin_view(id, 0, 0, 10).unwrap().page.phase,
             Phase::Accepting
         );
         assert!(
@@ -681,7 +688,7 @@ fn production_media_scene_document_guard_refuses_replacement_and_stopping() {
         );
         assert_eq!(value(&f.docs), before);
         assert_eq!(
-            f.docs.plugin_view(id, 0, 0, 10).unwrap().phase,
+            f.docs.plugin_view(id, 0, 0, 10).unwrap().page.phase,
             Phase::Stale
         );
     }
@@ -707,7 +714,7 @@ fn running_admission_cancellation_and_shutdown_never_hold_document_mutex() {
                         assert!(Instant::now() < until);
                         std::thread::sleep(Duration::from_millis(1));
                     }
-                    Err("cancelled".into())
+                    Err(vsf_plugin_host::Failure::Cancelled)
                 },
             )
             .unwrap();
@@ -745,7 +752,7 @@ fn running_admission_cancellation_and_shutdown_never_hold_document_mutex() {
             ready(&f.docs, next);
             f.docs.plugin_cancel(id).unwrap();
             assert_eq!(
-                f.docs.plugin_view(next, 0, 0, 20).unwrap().phase,
+                f.docs.plugin_view(next, 0, 0, 20).unwrap().page.phase,
                 Phase::Reviewing
             );
         }
@@ -849,7 +856,7 @@ fn installed_cli_helper_checks_ten_thousand_cues_in_sequence() {
         assert_eq!(view.findings_total, 10_000);
         assert_eq!(view.changes_total, 0);
         for offset in (0..10_000).step_by(200) {
-            let page = a.docs.plugin_view(id, offset, 0, 200).unwrap();
+            let page = a.docs.plugin_view(id, offset, 0, 200).unwrap().page;
             assert_eq!(page.findings.len(), 200);
             assert_eq!(
                 page.findings[0].cue_id,
@@ -940,6 +947,134 @@ fn legacy_plugin_reads_only_completed_cuts_including_during_a_rescan() {
 }
 
 #[test]
+fn imported_live_feedback_requires_current_permission_before_display() {
+    let f = Fixture::new("srt", true);
+    let root = f.root.path().join("jsplugin");
+    fs::create_dir_all(root.join("general")).unwrap();
+    fs::write(
+        root.join("general/general_plugin.js"),
+        "VSSPlugin={OnSelectedSubtitle(c){SetStatusBarText('Cue '+c.Index)}}",
+    )
+    .unwrap();
+    let cancel = AtomicBool::new(false);
+    let budget = Budget::new(&cancel, Duration::from_secs(10));
+    let entry = vsf_application::plugin_files::inspect_vss(&root, &budget)
+        .unwrap()
+        .entries
+        .remove(0);
+    let mut run = Input {
+        mode: Mode::Check,
+        selection: vec!["1".into()],
+        trust: Some(crate::plugin_choices::PluginTrust {
+            root: root.to_string_lossy().into_owned(),
+            entry: entry.entry,
+            fingerprint: entry.fingerprint.clone(),
+        }),
+        ..input()
+    };
+    let manual = f.start(run.clone());
+    ready(&f.docs, manual);
+    f.docs
+        .plugin_view(manual, 0, 0, 1)
+        .unwrap()
+        .checked(|_| panic!("Manual review polls must not read preferences"))
+        .unwrap();
+    run.feedback = Some(view::LiveFeedback {
+        fingerprint: entry.fingerprint,
+        modified: false,
+        columns: false,
+    });
+    let (release, wait) = mpsc::channel();
+    let id = f
+        .docs
+        .plugin_start_with(
+            1,
+            0,
+            f.scenes.capture_quality(7, true).unwrap(),
+            f.path.clone(),
+            run.clone(),
+            move |execution, cancel, timeout| {
+                wait.recv_timeout(Duration::from_secs(5)).unwrap();
+                local_engine(execution, cancel, timeout)
+            },
+        )
+        .unwrap();
+    let page = f
+        .docs
+        .plugin_view(id, 0, 0, 1)
+        .unwrap()
+        .checked(|_| panic!("Pending polls must not read preferences"))
+        .unwrap();
+    assert_eq!(page.phase, Phase::Preparing);
+    release.send(()).unwrap();
+    ready(&f.docs, id);
+    let result = f
+        .docs
+        .plugin_view(id, 0, 0, 1)
+        .unwrap()
+        .checked(|captured| {
+            assert!(f.docs.0.try_lock().is_ok());
+            assert_eq!(captured, &run);
+            Err("Disabled in another window".into())
+        });
+    assert_eq!(result.err().as_deref(), Some("Disabled in another window"));
+}
+
+#[test]
+fn cancelling_stale_feedback_releases_the_worker_before_admission() {
+    let f = Fixture::new("srt", true);
+    fs::write(&f.path,r#"{"version":1,"id":"test.general","name":"Selection","api":"vss-1","entry":"main.js","requires":["vss-general"]}"#).unwrap();
+    f.script("VSSPlugin={OnSelectedSubtitle(c){SetStatusBarText('Cue '+c.Index)}}");
+    let manual = Input {
+        mode: Mode::Check,
+        selection: vec!["1".into()],
+        ..input()
+    };
+    let fingerprint = ready(&f.docs, f.start(manual.clone())).fingerprint.unwrap();
+    let live = Input {
+        feedback: Some(view::LiveFeedback {
+            fingerprint,
+            modified: false,
+            columns: false,
+        }),
+        ..manual.clone()
+    };
+    let (entered, wait) = mpsc::channel();
+    let id = f
+        .docs
+        .plugin_start_with(
+            1,
+            0,
+            f.scenes.capture_quality(7, true).unwrap(),
+            f.path.clone(),
+            live,
+            move |_, cancel, _| {
+                entered.send(()).unwrap();
+                let deadline = Instant::now() + Duration::from_secs(3);
+                while !cancel.load(Ordering::Acquire) {
+                    assert!(Instant::now() < deadline);
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err(vsf_plugin_host::Failure::Cancelled)
+            },
+        )
+        .unwrap();
+    wait.recv_timeout(Duration::from_secs(3)).unwrap();
+    f.docs.plugin_invalidate(id).unwrap();
+    // A changed media context can prevent any further plugin_view calls.
+    f.docs.plugin_cancel(id).unwrap();
+    {
+        let store = f.docs.0.lock().unwrap();
+        let job = store.plugins.job.as_ref().unwrap();
+        assert_eq!(job.phase(false), Phase::Stale);
+        assert!(job.worker.is_none());
+    }
+    let next = f.start(manual);
+    f.docs.plugin_cancel(id).unwrap();
+    assert_eq!(ready(&f.docs, next).general.unwrap().status, "Cue 1");
+}
+
+#[test]
 fn general_action_ids_survive_transport_and_require_a_matching_preview() {
     let f = Fixture::new("srt", true);
     fs::write(&f.path,r#"{"version":1,"id":"test.general","name":"Selection","api":"vss-1","entry":"main.js","requires":["vss-general"]}"#).unwrap();
@@ -999,11 +1134,76 @@ fn imported_dependency_changes_prevent_acceptance_and_repeat_execution() {
     });
     let before = value(&f.docs);
     let id = f.start(request.clone());
-    assert_eq!(ready(&f.docs, id).changes_total, 2);
+    let preview = ready(&f.docs, id);
+    assert_eq!(preview.changes_total, 2);
+    assert!(preview.approximate_text_width);
     fs::write(&shared, "// replaced").unwrap();
     let pending = f.docs.plugin_begin_accept(id, &request).unwrap();
     assert!(pending.verify().is_err());
     let again = f.start(request);
     assert_eq!(finished(&f.docs, again).phase, Phase::Failed);
     assert_eq!(before, value(&f.docs));
+}
+
+#[test]
+fn only_the_same_timed_out_preview_can_request_one_longer_run() {
+    for changed in [false, true] {
+        let f = Fixture::new("srt", true);
+        let before = value(&f.docs);
+        let start = |input: Input, expected: u64| {
+            f.docs.plugin_start_with(
+                1,
+                0,
+                f.scenes.capture_quality(7, true).unwrap(),
+                f.path.clone(),
+                input,
+                move |_, _, duration| {
+                    assert_eq!(duration, Duration::from_secs(expected));
+                    Err(vsf_plugin_host::Failure::Timeout)
+                },
+            )
+        };
+        let check = Input {
+            mode: Mode::Check,
+            ..input()
+        };
+        let expired = finished(&f.docs, start(check, 1).unwrap());
+        assert!(!expired.can_retry_preview);
+        let id = start(input(), 1).unwrap();
+        let expired = finished(&f.docs, id);
+        assert!(expired.can_retry_preview);
+        assert!(expired.error.unwrap().contains("preview execution"));
+        assert!(f.docs.plugin_begin_accept(id, &input()).is_err());
+        let retry = Input {
+            retry_preview: Some(id.try_into().unwrap()),
+            ..input()
+        };
+        assert!(
+            start(
+                Input {
+                    cursor_ms: None,
+                    ..retry.clone()
+                },
+                3
+            )
+            .is_err()
+        );
+        if changed {
+            f.script("throw Error('must not run')");
+        }
+        let next = start(retry.clone(), 3).unwrap();
+        let failed = finished(&f.docs, next);
+        assert_eq!(failed.phase, Phase::Failed);
+        assert!(!failed.can_retry_preview);
+        assert!(failed.error.unwrap().contains(if changed {
+            "files changed"
+        } else {
+            "up to 3 s"
+        }));
+        assert!(start(retry, 3).is_err());
+        assert_eq!(value(&f.docs), before);
+        if !changed {
+            ready(&f.docs, f.start(input()));
+        }
+    }
 }

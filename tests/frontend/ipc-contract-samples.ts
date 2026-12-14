@@ -1636,8 +1636,11 @@ export const translationActions = [
 export const pluginInput = {
   cpsTarget: null,
   cursorMs: 1234,
+  expectedFingerprint: null,
+  feedback: null,
   mode: 'fix',
   previousCheck: null,
+  retryPreview: null,
   rsTargetIndex: null,
   sceneFilterOffsetMs: 0,
   scope: [],
@@ -1651,7 +1654,9 @@ export const pluginInput = {
   trust: null,
 } satisfies PluginInput;
 export const pluginReview = {
+  approximateTextWidth: false,
   canFix: true,
+  canRetryPreview: false,
   changesOffset: 0,
   changesTotal: 2,
   cursorMs: 1234,

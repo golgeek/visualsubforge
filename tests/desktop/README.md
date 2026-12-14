@@ -322,6 +322,84 @@ This checks live observation and a fresh empty snapshot after EOF, not live-loop
 UI cancellation. The production plugin owner must cancel and reap its helper;
 the observer must not signal it.
 
+### Optional VSS typography benchmark
+
+On a quiet Linux or macOS host with `ps`, use the pinned public scripts from
+the [live benchmark](#optional-live-vss-benchmark) and run this lane alone.
+This opts in to running third-party JavaScript. The test verifies the script
+digest before use. Keep the staged scripts in the private `data` folder.
+
+```sh
+npm run tauri -- build --no-bundle --features desktop-e2e --config tests/desktop/tauri.test.json -- --locked
+cargo build --release --locked -p vsf-cli
+VSF_PUBLIC_JSPLUGIN=/path/to/vss-plugins/jsplugin npm run test:desktop -- --typography-performance --binary target/release/visualsubforge --cli target/release/vsf
+```
+
+The editor imports the folder directly. The sibling CLI uses a generated
+manifest for the same typography rule and a three-second execution limit.
+Both use the [host timing test](../../docs/plugin-host.md#reproduce-large-file-timings)
+dialogue at 1,500 and 10,000 cues. The driver starts with the normal desktop
+limit. If the editor offers a timeout retry, the driver checks the unchanged
+document and clicks the three-second retry once. It compares all findings
+and proposed edits with the CLI, verifies expected punctuation and output
+bytes, accepts once, checks every cue and restores the original with one
+Undo. This checks VSF behavior independently of the Windows VSS reference.
+
+Read `receipt.json` for the outcome and `typography-performance.json` for
+script, binary and input identities, CLI wall time, desktop time to the
+first frame and to the preview or timeout, acceptance and Undo. Each preview
+attempt samples app and helper RSS separately from WebKit. A short-lived
+helper may fall between samples. Record the build profile, host and load
+with the results. Use the optimized pair above for timing comparisons.
+
+### Optional live VSS benchmark
+
+On Linux or macOS with `ps`, build the instrumented editor and its sibling CLI.
+Check out [the public VSS collection](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf)
+at that commit without line-ending conversion. Run this lane alone on a quiet host.
+
+```sh
+VSF_PUBLIC_JSPLUGIN=/path/to/vss-plugins/jsplugin npm run test:desktop -- --live-performance
+```
+
+This opts in to running third-party JavaScript. The lane verifies the digest
+of the scripts before trusting the staged copy in the test profile. Keep the
+`data` folder private when sharing results. The lane imports the folder,
+checks the general entry, then compares feedback off, status alone and status
+with all eight columns in a 10,000-cue SRT. It checks focus and draft text,
+compares live results with manual inspection and verifies a second cue.
+
+Read `receipt.json` for the outcome and `live-performance.json` for binary
+and input identities, individual samples, median and p95. Each pass measures
+24 ArrowDown events, End and Home, then 20 text inputs. Times run from DOM
+dispatch to the next animation frame with the expected editor value. Peak
+RSS samples include the app and its plugin helper and exclude WebKit
+processes. Review `live-dark.png` and `live-light.png` alongside the numbers.
+By default this uses generated input without media. For a second run with
+playback, use the native media build above with FFmpeg and add
+`VSF_LIVE_PLAYBACK=1` to the same command. A mapped audio track is required
+for waveform decoding. Report whether you used an audio device or a null sink.
+
+Each mode then exercises a 12-second 640×360 24 fps test pattern with PCM audio
+loaded alongside the same subtitles. The lane double-clicks two waveform cue
+bodies, checks preview acknowledgment, clears the range and plays from cue 1
+into cue 2. It checks automatic following, rejects old values while feedback
+is pending and verifies the new values after pausing. The report includes
+native renderer and drop counts where available. Linux counts successful
+renderer calls and macOS counts buffer swaps. Neither these counters nor the
+WebView screenshots establish physical presentation, speaker output, physical
+input latency or parity with Windows VSS.
+
+After the timed samples the playback lane scrolls down to cue 10,000,
+back to cue 5,000 and down again while video plays. It checks row height,
+cell widths, focus, scroll position and CPS while recycled rows update.
+It then seeks via media IPC and waits for the video scrubber and native
+player to agree on the paused position in cue 1 near 1.8 seconds.
+It opens the registered split action from the command palette, saves
+`live-split.png`, checks that preview leaves the document intact, accepts
+both parts, compares the other 9,999 cues and verifies that one Undo
+restores the complete document and selection.
+
 ## ASS/SSA documents and tagged SRT
 
 Use `--ass` for the native feature workflow and `--ass-performance` for the

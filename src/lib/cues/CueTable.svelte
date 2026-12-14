@@ -2,7 +2,8 @@
   import { countLabel } from '../ui/count-label';
   import { timingDelta, type TimingGhost } from '../timing/review-preview';
   import { settled } from '../ui/settled.svelte';
-  import { onMount, tick, untrack, type Snippet } from 'svelte';
+  import { LiveFeedback } from '../authoring/live-feedback.svelte';
+  import { getContext, onMount, tick, untrack, type Snippet } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { QualitySession } from '../quality/quality-session.svelte';
   import type { Workspace } from '../workspace/workspace.svelte';
@@ -88,6 +89,14 @@
       ? [...tableView.visibleRows, retainedRow]
       : tableView.visibleRows,
   );
+  const feedback = getContext<LiveFeedback | undefined>(LiveFeedback);
+  const extra = $derived(feedback?.columns?.visible ?? []);
+  $effect(() => {
+    if (feedback && extra.length)
+      feedback.viewport = tableView.visibleRows
+        .map((row) => row.cue.id)
+        .join(',');
+  });
   const changes = $derived(
     new Map(
       review.projection.flatMap((c) =>
@@ -141,13 +150,14 @@
     columns.reduce(
       (sum, c) => sum + c.width,
       (review.attached ? 50 + checkWidth : 20) +
-        Math.max(0, columns.length - 1) * 6,
+        Math.max(0, columns.length - 1) * 6 +
+        extra.reduce((sum, c) => sum + c.width + 6, 0),
     ),
   );
   const activeIds = $derived(tableView.activeIds);
   let horizontal = $state(0);
   let drag: {
-    id: ColumnId;
+    id: ColumnId | number;
     pointer: number;
     start: number;
     width: number;
@@ -189,7 +199,7 @@
         return '';
     }
   }
-  function startResize(event: PointerEvent, id: ColumnId) {
+  function startResize(event: PointerEvent, id: ColumnId | number) {
     if (event.button !== 0 || !workspace.canAct) return;
     drag = {
       id,
@@ -210,6 +220,13 @@
       drag.preset !== layout.preset
     )
       return;
+    if (typeof drag.id === 'number') {
+      feedback?.columns?.resize(
+        drag.id,
+        drag.width + event.clientX - drag.start,
+      );
+      return;
+    }
     layout.setColumns(
       resizeColumn(
         layout.columns,
@@ -218,7 +235,7 @@
       ),
     );
   }
-  function fit(id: ColumnId) {
+  function fit(id: ColumnId | number) {
     if (!list) return;
     const cells = [
       ...list.querySelectorAll<HTMLElement>(`[data-cell="${id}"]`),
@@ -237,7 +254,8 @@
         (cell) => textWidth(id === 'cps' ? cell.firstElementChild! : cell) + 12,
       ),
     );
-    layout.setColumns(resizeColumn(layout.columns, id, width));
+    if (typeof id === 'number') feedback?.columns?.resize(id, width);
+    else layout.setColumns(resizeColumn(layout.columns, id, width));
   }
   const updating = settled(
     () => quality.refreshStarted && quality.retainingIndex,
@@ -301,6 +319,7 @@
     return () => {
       drag = null;
       observer.disconnect();
+      if (feedback) feedback.viewport = '';
     };
   });
 </script>
@@ -320,7 +339,7 @@
 <div
   class="cue-table"
   style:--check-width={`${checkWidth}px`}
-  style:--column-grid={`${doc.review?.path ? '22px ' : ''}${columnGrid(columns)}${review.attached ? ' var(--check-width)' : ''}`}
+  style:--column-grid={`${doc.review?.path ? '22px ' : ''}${columnGrid(columns)}${extra.map((c) => ' ' + c.width + 'px').join('')}${review.attached ? ' var(--check-width)' : ''}`}
   style:--columns-min={`${minimumWidth}px`}
   style:--row-height={`${tableView.rowHeight}px`}
 >
@@ -456,6 +475,35 @@
                 }
               }}
             ></button>{/if}
+        </div>
+      {/each}
+      {#each extra as item (item.index)}
+        <div class="column-heading" data-column={item.index}>
+          <span title={feedback?.source + ' · ' + item.label}
+            >{item.label.startsWith('≈ ')
+              ? item.label
+              : 'VSS ' + item.label}</span
+          >
+          <button
+            class="resize-edge"
+            aria-label={'Resize VSS ' + item.label + ' column'}
+            onpointerdown={(e) => startResize(e, item.index)}
+            onpointermove={moveResize}
+            onpointerup={() => (drag = null)}
+            onpointercancel={() => (drag = null)}
+            onlostpointercapture={() => (drag = null)}
+            ondblclick={() => fit(item.index)}
+            onkeydown={(e) => {
+              if (e.key === 'Home') fit(item.index);
+              else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft')
+                feedback?.columns?.resize(
+                  item.index,
+                  item.width + (e.key === 'ArrowRight' ? 8 : -8),
+                );
+              else return;
+              e.preventDefault();
+            }}
+          ></button>
         </div>
       {/each}
       {#if review.attached}<span aria-label="Checked">✓</span>{/if}
@@ -699,6 +747,25 @@
                           >{timingDelta(deltas.get(row.cue.id)!)}</small
                         >{/if}</span
                     >{/if}
+                {/each}
+                {#each extra as column (column.index)}
+                  {@const value = feedback?.columns?.cells.get(
+                    String(item.id),
+                  )?.[column.index]}
+                  {@const color = value?.[1]}
+                  <span
+                    data-cell={column.index}
+                    class="plugin-value"
+                    title={column.label + ' · ' + (value?.[0] || '—')}
+                    style:border-left-color={color == null
+                      ? 'transparent'
+                      : '#' + color.toString(16).padStart(6, '0')}
+                    >{value
+                      ? value[0] || '—'
+                      : feedback?.error
+                        ? '—'
+                        : '…'}</span
+                  >
                 {/each}
               </button>
               <div class="checks">
@@ -1023,6 +1090,10 @@
     background: var(--surface-panel);
     font-variant-numeric: tabular-nums;
     font-size: 12px;
+  }
+  .plugin-value {
+    border-left: 4px solid transparent;
+    padding-left: 4px;
   }
   .cue-row > span {
     min-width: 0;

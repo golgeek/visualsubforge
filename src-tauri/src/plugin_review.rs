@@ -27,11 +27,22 @@ pub(crate) enum Mode {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct LiveFeedback {
+    pub fingerprint: String,
+    pub modified: bool,
+    pub columns: bool,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Input {
+    pub feedback: Option<LiveFeedback>,
     pub mode: Mode,
     /// Continue a read-only series only on the exact same captured context.
     pub previous_check: Option<SafeU64>,
     pub trust: Option<crate::plugin_choices::PluginTrust>,
+    pub expected_fingerprint: Option<String>,
+    /// Explicit one-use recovery for an expired fix preview.
+    pub retry_preview: Option<SafeU64>,
     /// Empty scope means the whole accepted document. These are stable cue IDs.
     pub scope: Vec<String>,
     pub selection: Vec<String>,
@@ -99,8 +110,11 @@ pub(crate) struct Preferences {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct General {
     pub actions: BTreeMap<String, String>,
+    pub suggestions: BTreeMap<String, String>,
     pub status: String,
     pub columns: Vec<(String, String)>,
+    pub widths: Vec<u16>,
+    pub grid: Vec<vsf_application::plugins::ColumnRow>,
     pub cue_index: Option<u32>,
 }
 #[derive(Serialize, specta::Type)]
@@ -117,6 +131,8 @@ pub(crate) struct View {
     pub fingerprint: Option<String>,
     pub name: Option<String>,
     pub can_fix: bool,
+    pub approximate_text_width: bool,
+    pub can_retry_preview: bool,
     pub error: Option<String>,
     pub scope_count: u32,
     pub selection_count: u32,
@@ -217,9 +233,10 @@ pub(crate) async fn plugin_view(
 ) -> Result<View, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let key = app.state::<Documents>().plugin_context(id.get())?;
-        with_current(&app, id.get(), key, |docs| {
+        let projection = with_current(&app, id.get(), key, |docs| {
             docs.plugin_view(id.get(), findings_offset, changes_offset, limit)
-        })
+        })?;
+        projection.checked(|input| crate::plugin_choices::check(&app, input))
     })
     .await
     .map_err(|e| e.to_string())?

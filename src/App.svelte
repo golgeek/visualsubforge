@@ -1,6 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { on } from 'svelte/events';
+  import {
+    pluginConflict,
+    type PluginAction,
+  } from './lib/authoring/plugin-actions';
+  import { shortcutFromEvent } from './lib/workspace/shortcut-settings';
   import { settled } from './lib/ui/settled.svelte';
   import { ExtractionSession } from './lib/extraction/extraction-session.svelte';
   import ExtractionDialog from './lib/extraction/ExtractionDialog.svelte';
@@ -86,6 +91,7 @@
     workspaceKeyup,
   } from './lib/workspace/workspace-keys';
   import CueTable from './lib/cues/CueTable.svelte';
+  import { LiveFeedback } from './lib/authoring/live-feedback.svelte';
   import CueEditor from './lib/cues/CueEditor.svelte';
   import WaveformPanel from './lib/timeline/WaveformPanel.svelte';
   import { CueTableView } from './lib/cues/cue-table-view.svelte';
@@ -290,6 +296,16 @@
         return restore;
       },
     }),
+  );
+
+  setContext(
+    LiveFeedback,
+    new LiveFeedback(
+      subtitles,
+      () => media.status.session,
+      () => `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`,
+      () => workspaceModal.identity === 'plugins' || workspace.disposed,
+    ),
   );
 
   const subtitleDecision = disposeWithComponent(
@@ -543,6 +559,8 @@
       preferences,
       timeline,
       {
+        pluginQuality: () =>
+          `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`,
         shiftMedia: () => ({
           session: media.status.session,
           playhead: media.pausedCursorMs,
@@ -1070,6 +1088,15 @@
   };
 
   async function run(action: WorkspaceAction, event?: Event) {
+    // Pin the VSS split target before any tooltip/video hide can move it.
+    if (action === 'splitCue') {
+      const handler = plugins.handler('OnSplitSubtitle');
+      if (handler) {
+        if (!workspace.canAct || cueMenu.context || timeline.interacting)
+          return;
+        return previewPlugin(handler);
+      }
+    }
     // Preserve synchronous admission when no tooltip is presenting. A pending
     // delay is cancelled immediately; only an active native hide needs waiting.
     const tooltipActive = tooltips.active;
@@ -1171,7 +1198,57 @@
     }
   }
 
+  function previewEdge(boundary: 'start' | 'end', id: number) {
+    const handler = plugins.handler(
+      boundary === 'start' ? 'OnRangeStartDblClick' : 'OnRangeStopDblClick',
+    );
+    if (!handler) return;
+    if (subtitles.selected !== id || subtitles.selectedIds.size !== 1) {
+      workspace.notice =
+        'Select only this cue before using the VSS edge gesture.';
+      return;
+    }
+    subtitles.pluginSelection.enter(null);
+    void previewPlugin(handler);
+  }
+  function browserAction(id: Parameters<WorkspaceCommands['run']>[0]) {
+    const split = id === 'splitCue' && plugins.handler('OnSplitSubtitle');
+    return split ? previewPlugin(split) : commands.run(id);
+  }
+  async function previewPlugin(action: PluginAction) {
+    if (!plugins.actions.includes(action)) return;
+    gestures.cancelHeld();
+    await dialogs.previewPlugin(action);
+  }
+  function pluginShortcut(event: KeyboardEvent) {
+    if (
+      !plugins.actions.length ||
+      workspaceModal.active ||
+      !workspace.canAct ||
+      event.repeat ||
+      event.isComposing ||
+      event.getModifierState('AltGraph') ||
+      (navigator.platform.startsWith('Mac') ? event.ctrlKey : event.metaKey)
+    )
+      return false;
+    const key = shortcutFromEvent(event);
+    const action = key && plugins.actions.find((item) => item.key === key);
+    if (
+      !action ||
+      pluginConflict(
+        action.key,
+        action,
+        plugins.actions,
+        preferences.preferences.shortcuts,
+      )
+    )
+      return false;
+    event.preventDefault();
+    void previewPlugin(action);
+    return true;
+  }
   const keys = {
+    pluginShortcut,
     workspace,
     gestures,
     subtitles,
@@ -1440,6 +1517,11 @@
             scenes.sceneState = value;
           }}
           ongesture={(active) => (timeline.interacting = active)}
+          edgeActions={{
+            start: plugins.handler('OnRangeStartDblClick')?.source,
+            end: plugins.handler('OnRangeStopDblClick')?.source,
+            preview: previewEdge,
+          }}
           actions={{
             seek: (time: number) => seekMedia(mediaActions, time),
             selectCue: navigation.activateCue,
@@ -1771,7 +1853,9 @@
       group={commandMode === 'actionMenu' ? commandGroup : null}
       context={actionContext}
       cues={doc.cues}
-      onaction={(id) => commands.run(id)}
+      onaction={browserAction}
+      pluginActions={plugins.actions}
+      onplugin={previewPlugin}
       oncue={(id) => commands.selectCue(id)}
       onclose={() => workspaceModal.close()}
     />

@@ -1,3 +1,4 @@
+import type { PluginAction } from './plugin-actions';
 import {
   chooseFile,
   pluginStart,
@@ -55,6 +56,10 @@ export class PluginSession {
   // A preview choice belongs to the current invocation, never to the saved
   // package settings or the next combined check.
   action = $state('');
+  private registration = $state.raw<{
+    fingerprint: string;
+    command: PluginAction | undefined;
+  } | null>(null);
   mode = $state<PluginInput['mode']>('check');
   view = $state.raw<PluginReview | null>(null);
   detail = $state.raw<{
@@ -72,6 +77,7 @@ export class PluginSession {
   private epoch = 0;
   private polling = false;
   private id: number | null = null;
+  private retryOf: number | null = null;
   private capture: Capture | null = null;
   constructor(
     private subtitles: DocumentSession,
@@ -79,7 +85,7 @@ export class PluginSession {
     private api = client,
     readonly list = new PluginList(),
   ) {}
-  private input(
+  input(
     plugin = this.list.current,
     selection = [...this.subtitles.selectedIds].map(String),
   ): PluginInput {
@@ -132,7 +138,10 @@ export class PluginSession {
       mode: this.mode,
       previousCheck: null,
       textSelection: null,
+      feedback: null,
       trust: $state.snapshot(plugin.trust),
+      expectedFingerprint: null,
+      retryPreview: null,
       scope: this.scope === 'selected' ? selection : [],
       selection,
       cursorMs: this.includeCursor ? this.context().cursorMs : null,
@@ -150,7 +159,11 @@ export class PluginSession {
       if (this.action || Object.hasOwn(input.settings, 'Action'))
         throw new Error(range);
     } else input.textSelection = range;
-    if (this.action) input.settings.Action = this.action;
+    if (this.action) {
+      input.settings.Action = this.action;
+      input.expectedFingerprint = this.registration?.fingerprint ?? null;
+    }
+    input.retryPreview = this.retryOf;
     return input;
   }
   get validation() {
@@ -165,6 +178,8 @@ export class PluginSession {
     if (!this.capture || this.subtitles.dirty || this.validation) return false;
     const ctx = this.context();
     return (
+      (!this.registration?.command ||
+        this.list.actions.includes(this.registration.command)) &&
       this.capture.document === this.subtitles.snapshot &&
       this.capture.path === this.path &&
       this.capture.session === ctx.session &&
@@ -186,6 +201,7 @@ export class PluginSession {
       !this.accepting &&
       !this.running &&
       !this.batch?.running &&
+      !this.list.feedbackRunning &&
       !this.uncertain
     );
   }
@@ -261,7 +277,10 @@ export class PluginSession {
     this.pending = this.applyingDraft = true;
     this.retire();
     try {
-      await this.subtitles.apply();
+      const applied = await this.subtitles.apply();
+      if (this.alive && !applied)
+        this.error = 'Cue changed. Check the draft and try again.';
+      return this.alive && applied && !this.subtitles.dirty;
     } catch (e) {
       if (this.alive) this.error = String(e);
     } finally {
@@ -346,11 +365,43 @@ export class PluginSession {
     }
     await this.batch.run(session, document, requests);
   }
-  async start(mode: PluginInput['mode'], action = '') {
+  async retryPreview() {
+    if (!this.current || !this.view?.canRetryPreview || this.id === null)
+      return;
+    await this.launch('fix', this.action, this.id);
+  }
+  async preview(command: PluginAction) {
+    if (!this.list.actions.includes(command)) {
+      this.error = 'Action unavailable. Run the general checker again.';
+      return;
+    }
+    if (command.id === 'OnSplitSubtitle') {
+      const cursor = this.context().cursorMs;
+      const cue = this.subtitles.cue;
+      if (
+        !cue ||
+        this.subtitles.selectedIds.size !== 1 ||
+        cursor === null ||
+        cursor <= cue.startMs ||
+        cursor >= cue.endMs
+      ) {
+        this.error =
+          'Select one cue and pause playback inside it before splitting.';
+        return;
+      }
+    }
+    this.list.active = this.list.items.indexOf(command.plugin);
+    if (!this.canRun) {
+      this.error = this.validation || 'Apply the cue draft first.';
+      return;
+    }
+    await this.start('fix', command.id, command);
+  }
+  async start(mode: PluginInput['mode'], action = '', command?: PluginAction) {
     if (!this.canRun) return;
-    this.retireBatch();
     if (
       action &&
+      !command &&
       (mode !== 'fix' ||
         !this.current ||
         !this.view?.general ||
@@ -363,9 +414,35 @@ export class PluginSession {
         this.error = range;
         return;
       }
-    }
+      // A manifest unchecked for batch runs still allows manual previews.
+      // Its palette registration can be absent, but its reviewed code must match.
+      const fingerprint = command?.fingerprint ?? this.view?.fingerprint;
+      if (!fingerprint) {
+        this.error = 'Action unavailable. Run the general checker again.';
+        return;
+      }
+      this.registration = {
+        fingerprint,
+        command:
+          command ??
+          this.list.actions.find(
+            (item) => item.plugin === this.list.current && item.id === action,
+          ),
+      };
+    } else this.registration = null;
+    if (mode === 'check') this.list.forgetActions(this.list.current);
+    await this.launch(mode, action, null);
+  }
+  private async launch(
+    mode: PluginInput['mode'],
+    action: string,
+    retryOf: number | null,
+  ) {
+    if (!this.canRun) return;
+    this.retireBatch();
     this.mode = mode;
     this.action = action;
+    this.retryOf = retryOf;
     const input = this.invocation();
     const ctx = this.context();
     const capture: Capture = {
@@ -382,7 +459,9 @@ export class PluginSession {
     this.detail = null;
     try {
       if (input.trust) await this.list.saved();
-      if (this.id !== null) await this.api.pluginCancel(this.id);
+      // Rust verifies the original failed job during retry admission.
+      if (this.id !== null && retryOf === null)
+        await this.api.pluginCancel(this.id);
       if (!this.active(epoch)) return;
       this.id = null;
       this.capture = capture;
@@ -418,8 +497,20 @@ export class PluginSession {
       this.fail('Subtitles, selection or plugin context changed; run again.');
       return;
     }
+    if (
+      view.phase === 'reviewing' &&
+      this.view?.phase !== 'reviewing' &&
+      view.mode === 'check'
+    )
+      this.list.register(this.list.current, view);
     this.view = view;
-    if (view.error) this.error = view.error;
+    if (view.error) {
+      if (view.error.includes('Plugin changed'))
+        this.list.forgetActions(this.list.current);
+      this.error = view.error.includes('Audio cursor is unavailable')
+        ? 'Open media and pause playback at the desired time, then preview again.'
+        : view.error;
+    }
   }
   async poll() {
     if (this.batch && !this.batch.current()) {

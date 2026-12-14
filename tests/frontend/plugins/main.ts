@@ -1,3 +1,5 @@
+import { pluginTrigger } from '../../../src/lib/authoring/plugin-trigger';
+import { testLive } from './live.svelte';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, unmount, tick } from 'svelte';
 import { PluginList } from '../../../src/lib/authoring/plugin-batch.svelte';
@@ -72,6 +74,7 @@ let cancelled = false,
   accepted = 0,
   starts = 0;
 const full = '😀<b>Été</b>';
+let failNextPreview = false;
 const bytes = new TextEncoder().encode(full);
 Object.defineProperty(window, '__TAURI_INTERNALS__', {
   configurable: true,
@@ -137,6 +140,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             path,
             mode: input.mode,
             phase: failed ? 'failed' : 'reviewing',
+            approximateTextWidth: path.includes('vss-'),
             name: path.split('/')[2]!,
             error: failed ? 'Missing script' : null,
             findingsTotal: failed ? 0 : 10000,
@@ -151,12 +155,24 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           id: starts,
           mode: input.mode,
           phase: 'reviewing',
+          approximateTextWidth: generalMode,
           general: generalMode
             ? {
                 status: '<b>Selected</b>',
-                columns: [['Duration', '1234']],
+                columns: [
+                  ['Duration', '1234'],
+                  ['Pixels', '454'],
+                  ['Balance', '90%'],
+                ],
+                widths: [80, 80, 80],
+                grid: [],
                 cueIndex: 1,
-                actions: { Trim: 'Trim lines' },
+                actions: {
+                  Trim: 'Trim lines',
+                  OnSplitSubtitle: 'Split cue',
+                  OnRangeStopDblClick: 'Adjust end',
+                },
+                suggestions: { Trim: 'Shift+Ctrl+U' },
               }
             : null,
           settings: { flag: true, name: 'Été', number: 3.5 },
@@ -169,6 +185,19 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           changesTotal: input.mode === 'fix' ? 2 : 0,
           rows: input.mode === 'fix' ? structuredClone(pluginReview.rows) : [],
         };
+        if (failNextPreview) {
+          failNextPreview = false;
+          view = {
+            ...view,
+            phase: 'failed',
+            error:
+              'Rule timed out during preview execution. No changes were applied.',
+            canRetryPreview: true,
+            changesTotal: 0,
+            rows: [],
+          };
+          return starts;
+        }
         if (view.rows.length) {
           view.rows[0]!.before.text = {
             text: '😀',
@@ -230,7 +259,18 @@ const subtitles = new DocumentSession({
   chooseFile: async () => null,
   resyncAccept: async () => doc,
   timingFixAccept: async () => doc,
-  documentAction: async () => structuredClone(doc),
+  documentAction: async (action) => {
+    if (action.kind === 'edit' || action.kind === 'editStyled') {
+      doc = {
+        ...doc,
+        revision: doc.revision + 1,
+        cues: doc.cues.map((cue) =>
+          cue.id === action.cueId ? { ...cue, text: action.text } : cue,
+        ),
+      };
+    }
+    return structuredClone(doc);
+  },
   pluginAccept: async (_id, current) => {
     assert(
       JSON.stringify(current) === JSON.stringify(input),
@@ -244,12 +284,12 @@ let app: ReturnType<typeof mount> | null = null;
 async function run() {
   try {
     await subtitles.command({ kind: 'status' });
-    const preview = new PluginList();
-    if (folderPreview) await preview.reload();
+    const list = new PluginList();
+    if (folderPreview) await list.reload();
     app = mount(PluginDialog, {
       target: host,
       props: {
-        list: preview,
+        list,
         subtitles,
         media: { status: emptyStatus, pausedCursorMs: null },
         context: () => 'profile/scene',
@@ -314,7 +354,22 @@ async function run() {
       host.querySelector('[aria-label="Setting 1 type"]'),
       'Effective settings cannot be edited',
     );
+    failNextPreview = true;
     button('Preview plugin fixes').click();
+    const retry = 'Retry this preview with a 3 s limit';
+    await until(() => host.textContent!.includes(retry));
+    const failed = starts;
+    assert(
+      !host.textContent!.includes('Accept plugin changes') &&
+        host.textContent!.includes('No changes were applied'),
+      'Timed-out preview retained actionable edits or omitted recovery guidance',
+    );
+    button(retry).click();
+    await until(() => starts > failed);
+    assert(
+      (input as PluginInput | null)?.retryPreview === failed,
+      'Retry did not name the timed-out preview',
+    );
     await until(
       () =>
         host.textContent!.includes('Accept plugin changes') &&
@@ -391,9 +446,38 @@ async function run() {
     assert(
       !host.querySelector('b') &&
         host.textContent!.includes('1234') &&
+        host.textContent!.includes('Pixel widths are estimates.') &&
+        host
+          .querySelectorAll('.values dd')[1]
+          ?.textContent?.trim()
+          .startsWith('≈') &&
+        host
+          .querySelectorAll('.values dd')[2]
+          ?.textContent?.trim()
+          .startsWith('≈') &&
         button('Preview action').disabled,
       'Selection details or action activation incorrect',
     );
+    const handlers =
+      host.querySelectorAll<HTMLSelectElement>('.handlers select');
+    assert(
+      handlers.length === 2 && !list.handler('OnSplitSubtitle'),
+      'VSS replaced a native gesture automatically',
+    );
+    const split = handlers[0]!;
+    split.value = '0';
+    split.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    assert(
+      list.handler('OnSplitSubtitle')?.label === 'Split cue' &&
+        !list.handler('OnRangeStopDblClick'),
+      'Wrong gesture changed',
+    );
+    split.value = '-1';
+    split.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    assert(!list.handler('OnSplitSubtitle'), 'Native split was not restored');
+    passed('Timing handlers are independent and require an explicit choice');
     const action = host.querySelector<HTMLSelectElement>(
       '[aria-label="VSS action"]',
     )!;
@@ -404,6 +488,7 @@ async function run() {
     await until(() => host.textContent!.includes('Preview · Trim lines'));
     assert(
       (input as PluginInput | null)?.settings.Action === 'Trim' &&
+        host.textContent!.includes('Check line breaks against the video') &&
         (input as PluginInput | null)?.textSelection?.join() === '1,3' &&
         !button('Accept plugin changes').disabled,
       'Action did not enter preview',
@@ -432,6 +517,151 @@ async function run() {
     subtitles.pluginSelection.capture(subtitles);
     passed(
       'Reversed editor selection survives command discovery, preview and acceptance, stale and ambiguous highlights fail closed',
+    );
+    const command = list.actions[0]!;
+    assert(
+      command.label === 'Trim lines' &&
+        !command.key &&
+        command.suggestion === 'Shift+Ctrl+U',
+      'Suggestion installed without approval',
+    );
+    await unmount(app);
+    const beforePreview = starts;
+    const waiting = {
+      session: emptyStatus.session,
+      playhead: 100,
+      quality: 'profile/scene',
+    };
+    const prepare = () =>
+      pluginTrigger(command, subtitles, () => ({ ...waiting }));
+    const mountPreview = () =>
+      mount(PluginDialog, {
+        target: host,
+        props: {
+          list,
+          subtitles,
+          preview: prepare(),
+          media: { status: emptyStatus, pausedCursorMs: waiting.playhead },
+          context: () => waiting.quality,
+          onclose: () => {},
+          oncue: () => {},
+          onaccepted: () => {},
+        },
+      });
+    list.feedbackRunning = true;
+    app = mountPreview();
+    await tick();
+    waiting.playhead++;
+    list.feedbackRunning = false;
+    await until(() => host.textContent!.includes('timing context changed'));
+    assert(starts === beforePreview, 'Ran delayed action at a new cursor');
+    await unmount(app);
+    const request = prepare();
+    waiting.quality = 'other';
+    assert(!request.current(), 'Action followed changed scene data');
+    waiting.quality = 'profile/scene';
+    waiting.session++;
+    assert(!request.current(), 'Action followed a new video');
+    waiting.session--;
+    assert(request.current(), 'Valid action was rejected');
+    subtitles.text += ' edit';
+    app = mountPreview();
+    await tick();
+    button('Apply draft and preview').click();
+    waiting.playhead++;
+    await until(() => host.textContent!.includes('timing context changed'));
+    assert(
+      starts === beforePreview &&
+        !subtitles.dirty &&
+        !request.current() &&
+        request.current(true) === false,
+      'Applied draft bypassed timing check',
+    );
+    waiting.playhead--;
+    assert(
+      request.current(true) && !request.current(),
+      'Draft adoption was not distinguished from a stale document',
+    );
+    await unmount(app);
+    passed(
+      'Delayed previews keep their original playhead, media and scene context across live checks and draft application',
+    );
+    app = mountPreview();
+    await tick();
+    const bounds = host.querySelector('dialog')!.getBoundingClientRect();
+    await until(() => !button('Apply all changes').disabled);
+    const ready = host.querySelector('dialog')!.getBoundingClientRect();
+    assert(
+      bounds.top === ready.top && bounds.height === ready.height,
+      'Preview moved while loading',
+    );
+    assert(
+      starts === beforePreview + 1 &&
+        (input as PluginInput | null)?.expectedFingerprint ===
+          pluginReview.fingerprint &&
+        !host.querySelector('[aria-label="VSS action"]') &&
+        !button('Apply all changes').disabled,
+      'Direct action reran discovery or skipped version pin',
+    );
+    await unmount(app);
+    list.current.enabled = false;
+    assert(!list.actions.length, 'Disabled action remained visible');
+    list.forgetActions(list.current);
+    list.current.enabled = true;
+    assert(
+      !list.actions.length && !new PluginList().actions.length,
+      'Re-enabling or opening another window revived a stale action',
+    );
+    passed(
+      'Direct VSS preview pins code and keeps registrations local to the enabled package',
+    );
+    app = mount(PluginDialog, {
+      target: host,
+      props: {
+        list,
+        subtitles,
+        media: { status: emptyStatus, pausedCursorMs: null },
+        context: () => 'profile/scene',
+        onclose: () => {},
+        oncue: (id) => subtitles.inspectCue(id),
+        onaccepted: () => {},
+      },
+    });
+    await tick();
+    list.choose('/fixtures/other/manifest.json', true);
+    list.active = 0;
+    await tick();
+    button('Run checker').click();
+    await until(() => !!host.querySelector('[aria-label="VSS action"]'));
+    const enabledBox = host.querySelector<HTMLInputElement>(
+      '.checker input[type="checkbox"]',
+    )!;
+    enabledBox.click();
+    await tick();
+    assert(
+      !list.actions.length && !list.current.enabled,
+      'Unticked manifest kept its registered actions',
+    );
+    const manual = host.querySelector<HTMLSelectElement>(
+      '[aria-label="VSS action"]',
+    )!;
+    manual.value = 'Trim';
+    manual.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    button('Preview action').click();
+    await until(() => host.textContent!.includes('Preview · Trim lines'));
+    assert(
+      (input as PluginInput | null)?.expectedFingerprint ===
+        pluginReview.fingerprint &&
+        !button('Accept plugin changes').disabled &&
+        !list.actions.length,
+      'Manual preview lost the reviewed code identity after checkbox change',
+    );
+    enabledBox.click();
+    list.remove(1);
+    await tick();
+    passed(
+      'Manual action previews remain pinned after removing the manifest from enabled checks',
     );
     generalMode = false;
     batchMode = true;
@@ -480,6 +710,10 @@ async function run() {
       'Worker pages blocked rendering or moved actions',
     );
     await until(() => host.textContent!.includes('Findings (30000)'));
+    assert(
+      host.textContent!.includes('Pixel widths are estimates.'),
+      'Batch hid width uncertainty',
+    );
     assert(
       runEnabled.getBoundingClientRect().top === top,
       'Completion moved actions',
@@ -535,14 +769,45 @@ async function run() {
     passed(
       '10,000 cues, 3 checks, disabled and failed packages, per-plugin overrides, bounded rendering, filtering and cue navigation',
     );
+    for (const item of list.items.filter((item) => item.enabled)) {
+      click('Remove ' + item.path);
+      await tick();
+    }
+    const last = list.current;
+    assert(
+      list.items.length === 1 && !last.enabled,
+      'Expected one disabled checker',
+    );
+    const toggle = host.querySelector<HTMLInputElement>('.checker input')!;
+    toggle.focus();
+    click('Enable ' + last.path);
+    await tick();
+    assert(
+      last.enabled && document.activeElement === toggle,
+      'Cannot re-enable the last manual package without losing focus',
+    );
+    passed(
+      'A sole disabled manifest can be re-enabled after removing the other packages',
+    );
     await unmount(app);
     app = null;
-    const list = new PluginList();
-    await list.reload();
+    await testLive(
+      subtitles,
+      async () => {
+        doc = { ...doc, revision: doc.revision + 1 };
+        await subtitles.command({ kind: 'status' });
+      },
+      until,
+    );
+    passed(
+      'Live feedback coalesces navigation and retires stale, failed and disabled work',
+    );
+    const folderList = new PluginList();
+    await folderList.reload();
     app = mount(PluginDialog, {
       target: host,
       props: {
-        list,
+        list: folderList,
         subtitles,
         media: { status: emptyStatus, pausedCursorMs: null },
         context: () => 'profile/scene',
@@ -558,7 +823,7 @@ async function run() {
     button('Cancel import').click();
     await tick();
     assert(
-      !saved.length && !list.current.path && starts === before,
+      !saved.length && !folderList.current.path && starts === before,
       'Cancelled import trusted or ran a script',
     );
     button('Import VSS folder…').click();
@@ -572,30 +837,30 @@ async function run() {
     );
     assert(
       starts === before &&
-        list.current.trust?.fingerprint === imported.trust.fingerprint,
+        folderList.current.trust?.fingerprint === imported.trust.fingerprint,
       'Import ran scripts or lost the fingerprint',
     );
     button('Override').click();
     await tick();
     assert(
-      list.current.settings[0]?.value === '1000',
+      folderList.current.settings[0]?.value === '1000',
       'Missing script default',
     );
     button('Reset').click();
     await tick();
-    assert(!list.current.settings.length, 'Reset retained override');
-    list.current.rs = '2';
-    list.current.enabled = false;
-    await list.saved();
+    assert(!folderList.current.settings.length, 'Reset retained override');
+    folderList.current.rs = '2';
+    folderList.current.enabled = false;
+    await folderList.saved();
     const restart = new PluginList();
     await restart.reload();
     assert(
       !restart.current.enabled && restart.current.rs === '2',
       'Lost saved settings after restart',
     );
-    list.current.enabled = true;
-    await list.saved();
-    list.choose(pickerPath, true);
+    folderList.current.enabled = true;
+    await folderList.saved();
+    folderList.choose(pickerPath, true);
     batchMode = false;
     await tick();
     button('Preview plugin fixes').click();
@@ -606,14 +871,14 @@ async function run() {
       finishSave = resolve;
     });
     click('Enable ' + imported.path);
-    list.persist();
+    folderList.persist();
     await tick();
     assert(
       accept.disabled && button('Run enabled (1)').disabled,
       'A manual package could bypass a pending trust update',
     );
     finishSave();
-    await list.saved();
+    await folderList.saved();
     await tick();
     assert(!accept.disabled, 'Manual preview stayed blocked after saving');
     batchMode = true;
@@ -624,26 +889,26 @@ async function run() {
       finishSave = resolve;
     });
     click('Enable ' + imported.path);
-    list.persist();
+    folderList.persist();
     click('Enable ' + imported.path);
     await tick();
     assert(button('Cue 1').disabled, 'Finding could hide a pending update');
     finishSave();
-    await list.saved();
+    await folderList.saved();
     await tick();
     assert(!button('Cue 1').disabled, 'Finding stayed blocked after saving');
     pendingSave = null;
-    list.remove(1);
+    folderList.remove(1);
     await tick();
     passed('Mixed-list previews and findings wait for trust updates');
-    list.current.parameters = [
+    folderList.current.parameters = [
       ['ParamExpression', String.raw`"\\btexte\\b"`, 'regular expression'],
     ];
     await tick();
     button('Override').click();
     await tick();
     assert(
-      list.current.settings[0]?.value === String.raw`\btexte\b`,
+      folderList.current.settings[0]?.value === String.raw`\btexte\b`,
       'An escaped default changed when overridden',
     );
     let rejectSave!: (error: Error) => void;
@@ -672,8 +937,8 @@ async function run() {
     );
     button('Forget folder').click();
     await tick();
-    await list.saved();
-    assert(!saved.length && !list.current.path, 'Forget kept trust');
+    await folderList.saved();
+    assert(!saved.length && !folderList.current.path, 'Forget kept trust');
     await unmount(app);
     app = null;
     passed('VSS review, cancel, trust, defaults, reset, restart and forget');
