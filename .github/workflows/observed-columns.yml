@@ -18,4 +18,4 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run test:browser -- --project webkit --grep 'workflow: cue-columns' --repeat-each=6
+      - run: npm run test:browser -- --project webkit --grep cue-columns --repeat-each=6
