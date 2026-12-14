@@ -142,7 +142,13 @@ try {
  $all=$dialog.FindAll($deep,[Windows.Automation.Condition]::TrueCondition)
  $all | Where-Object { $_.Current.AutomationId -match '^1|^4' -or $_.Current.Name -match 'Folder|Address' } | ForEach-Object {Write-Host $_.Current.Name $_.Current.AutomationId $_.Current.ClassName}
  $edit=$dialog.FindFirst($deep,[Windows.Automation.PropertyCondition]::new($u::AutomationIdProperty,'1152'))
- $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($env:VSF_PROBE_PACK)
+ Add-Type -Namespace VSF -Name Picker -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr param, string value);
+'@
+ if ($edit.Current.ClassName -ne 'Edit' -or !$edit.Current.NativeWindowHandle) {throw 'Expected native folder edit control'}
+ $okText = [VSF.Picker]::SendMessage([IntPtr]$edit.Current.NativeWindowHandle, 0x000C, [IntPtr]::Zero, $env:VSF_PROBE_PACK)
+ if ($okText -eq [IntPtr]::Zero) {throw 'Windows rejected folder text'}
  $ok=$dialog.FindFirst($deep,[Windows.Automation.PropertyCondition]::new($u::AutomationIdProperty,'1'))
  Write-Host $ok.Current.Name
  $ok.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
