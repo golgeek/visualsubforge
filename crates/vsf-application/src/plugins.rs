@@ -304,6 +304,34 @@ impl Capture {
             request,
         })
     }
+    /// A feedback subscription belongs to a reviewed package, including every
+    /// captured dependency. Never start a changed script to identify it.
+    pub fn feedback_execution(
+        &self,
+        approved: &str,
+        modified: bool,
+        checkpoint: impl FnMut() -> Result<(), String>,
+    ) -> Result<Execution, String> {
+        if self.fingerprint != approved {
+            return Err("Plugin changed. Check and enable live feedback again.".into());
+        }
+        if self.request.mode != Mode::Check
+            || self.request.context.selection.len() != 1
+            || !self
+                .package
+                .manifest
+                .requires
+                .iter()
+                .any(|r| r == "vss-general")
+            || self.request.settings.contains_key("Action")
+        {
+            return Err("Live feedback requires a read-only general check on one cue.".into());
+        }
+        let mut execution = self.execution(checkpoint)?;
+        execution.input["feedback"] = json!({"modified": modified});
+        Ok(execution)
+    }
+
     pub fn execution(
         &self,
         mut checkpoint: impl FnMut() -> Result<(), String>,

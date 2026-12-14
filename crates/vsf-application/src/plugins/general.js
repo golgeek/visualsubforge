@@ -6,6 +6,7 @@ function vssGeneral({
   legacy,
   selection,
   textSelection,
+  feedback,
   fail,
   checkedString,
   log,
@@ -77,6 +78,14 @@ function vssGeneral({
       index === undefined
         ? []
         : [legacy(index), legacy(index - 1), legacy(index + 1)];
+    if (feedback) {
+      const method =
+        feedback.modified && plugin.OnSubtitleModification
+          ? 'OnSubtitleModification'
+          : 'OnSelectedSubtitle';
+      if (plugin[method]) call(plugin, method, args);
+      return { actions, status, columns, cueIndex: index + 1 };
+    }
     const count = plugin.GetExtraColumnsCount
       ? call(plugin, 'GetExtraColumnsCount', [])
       : 0;

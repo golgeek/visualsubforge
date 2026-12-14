@@ -84,6 +84,7 @@
     workspaceKeyup,
   } from './lib/workspace/workspace-keys';
   import CueTable from './lib/cues/CueTable.svelte';
+  import { LiveFeedback } from './lib/authoring/live-feedback.svelte';
   import CueEditor from './lib/cues/CueEditor.svelte';
   import WaveformPanel from './lib/timeline/WaveformPanel.svelte';
   import { CueTableView } from './lib/cues/cue-table-view.svelte';
@@ -282,6 +283,16 @@
         return restore;
       },
     }),
+  );
+
+  setContext(
+    LiveFeedback,
+    new LiveFeedback(
+      subtitles,
+      () => media.status.session,
+      () => `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`,
+      () => workspaceModal.identity === 'plugins' || workspace.disposed,
+    ),
   );
 
   const subtitleDecision = disposeWithComponent(

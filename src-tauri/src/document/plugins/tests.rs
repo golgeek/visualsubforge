@@ -116,6 +116,7 @@ fn input() -> Input {
         mode: Mode::Fix,
         previous_check: None,
         text_selection: None,
+        feedback: None,
         scope: vec![],
         selection: vec![],
         cursor_ms: Some(1234.try_into().unwrap()),

@@ -765,8 +765,14 @@ registration in a fresh helper with the action ID in captured settings. The fron
 discovery or the plugin dialog. It checks the cue identity and draft text
 before starting an action and restores selection on acceptance and immediate
 Undo. Rust validates UTF-16 boundaries against the accepted cue and expands
-LF to VSS CRLF for the helper. The range participates in request equality.
-Manual dispatch keeps scripts off the playback and typing paths. Rust validates the
+LF to VSS CRLF for the helper. The range participates in request equality. An optional
+`LiveFeedback` subscription belongs to a window, one document generation
+and a checked package fingerprint. A 150 ms debounce keeps at most one
+replacement request while the previous helper is reaped. Selection, accepted
+revision, session, profile, scene and settings changes invalidate previous
+work. The desktop sends IDs and context through the existing read-only worker
+slot. Rust rejects changed code before starting the helper. Neither playback
+ticks nor uncommitted typing dispatch JavaScript. Rust validates the
 result before exposing any changes through the same review and Undo transaction.
 The parent bounds
 pipes, deadlines and cancellation and reaps the child. The desktop launches the

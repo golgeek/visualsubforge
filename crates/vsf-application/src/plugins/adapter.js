@@ -283,6 +283,7 @@ function pluginAdapter(input) {
         legacy,
         selection: selectedPositions,
         textSelection: input.context.textSelection,
+        feedback: input.feedback,
         fail,
         checkedString,
         log,

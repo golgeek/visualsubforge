@@ -1,3 +1,4 @@
+import { testLive } from './live.svelte';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, unmount, tick } from 'svelte';
 import PluginDialog from '../../../src/lib/authoring/PluginDialog.svelte';
@@ -462,6 +463,10 @@ async function run() {
     );
     await unmount(app);
     app = null;
+    await testLive(subtitles, until);
+    passed(
+      'Live feedback coalesces navigation and retires stale, failed and disabled work',
+    );
     await lifecycle(passed);
     heading.textContent = `PASS: all ${output.querySelectorAll('li').length} plugin checks`;
   } catch (e) {

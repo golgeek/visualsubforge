@@ -2328,6 +2328,7 @@ export type visualsubforge_timing_preset_Imported = {
 };
 
 export type visualsubforge_plugin_review_Input = {
+  feedback: visualsubforge_plugin_review_LiveFeedback | null;
   mode: visualsubforge_plugin_review_Mode;
   /**  Continue a read-only series only on the exact same captured context. */
   previousCheck: number | null;
@@ -2552,6 +2553,11 @@ export type media_analysis_subtitle_tracks_Listing = {
   tracks: media_analysis_subtitle_tracks_Track[];
   font_count: number;
   fonts: media_analysis_subtitle_tracks_FontAttachment[];
+};
+
+export type visualsubforge_plugin_review_LiveFeedback = {
+  fingerprint: string;
+  modified: boolean;
 };
 
 export type vsf_application_quality_timing_fix_Manual = {
