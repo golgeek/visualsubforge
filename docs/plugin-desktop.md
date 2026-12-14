@@ -133,6 +133,7 @@ their existing behavior.
 Enable live feedback after inspecting a selected cue. Open **Columns** above
 the cue list and choose which values to add from the VSS group. Try **Rating**
 beside **Blank** to compare reading speed with the pause before the next cue.
+With scene data, **Blank** can show the distance to a cut instead.
 The choices start hidden. Drag a header edge to resize it, or focus the edge
 and use the arrow keys. Double-click to fit the visible values.
 

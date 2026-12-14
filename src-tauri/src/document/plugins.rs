@@ -327,6 +327,24 @@ fn execute_from(
         cancel,
     )
 }
+// Projection runs under the nested media, scene and document guards. Only a
+// completed imported live result needs a final preference read after release.
+pub(crate) struct Projection {
+    page: view::View,
+    live: Option<view::Input>,
+}
+impl Projection {
+    pub(crate) fn checked(
+        self,
+        check: impl FnOnce(&view::Input) -> Result<()>,
+    ) -> Result<view::View> {
+        if let Some(input) = self.live {
+            check(&input)?;
+        }
+        Ok(self.page)
+    }
+}
+
 impl Documents {
     pub(crate) fn plugin_start(
         &self,
@@ -570,7 +588,7 @@ impl Documents {
         findings_offset: u32,
         changes_offset: u32,
         limit: u32,
-    ) -> Result<view::View> {
+    ) -> Result<Projection> {
         if !(1..=200).contains(&limit) {
             return Err("Plugin pages require 1–200 rows".into());
         }
@@ -585,7 +603,12 @@ impl Documents {
             .filter(|j| j.id == id)
             .ok_or("Plugin job was replaced")?;
         job.refresh();
-        project(job, closed, findings_offset, changes_offset, limit)
+        let page = project(job, closed, findings_offset, changes_offset, limit)?;
+        let live = (page.phase == view::Phase::Reviewing
+            && job.input.feedback.is_some()
+            && job.input.trust.is_some())
+        .then(|| job.input.clone());
+        Ok(Projection { page, live })
     }
     pub(crate) fn plugin_text(
         &self,

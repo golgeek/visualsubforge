@@ -233,9 +233,10 @@ pub(crate) async fn plugin_view(
 ) -> Result<View, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let key = app.state::<Documents>().plugin_context(id.get())?;
-        with_current(&app, id.get(), key, |docs| {
+        let projection = with_current(&app, id.get(), key, |docs| {
             docs.plugin_view(id.get(), findings_offset, changes_offset, limit)
-        })
+        })?;
+        projection.checked(|input| crate::plugin_choices::check(&app, input))
     })
     .await
     .map_err(|e| e.to_string())?

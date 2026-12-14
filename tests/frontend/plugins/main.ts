@@ -767,6 +767,26 @@ async function run() {
     passed(
       '10,000 cues, 3 checks, disabled and failed packages, per-plugin overrides, bounded rendering, filtering and cue navigation',
     );
+    for (const item of list.items.filter((item) => item.enabled)) {
+      click('Remove ' + item.path);
+      await tick();
+    }
+    const last = list.current;
+    assert(
+      list.items.length === 1 && !last.enabled,
+      'Expected one disabled checker',
+    );
+    const toggle = host.querySelector<HTMLInputElement>('.checker input')!;
+    toggle.focus();
+    click('Enable ' + last.path);
+    await tick();
+    assert(
+      last.enabled && document.activeElement === toggle,
+      'Cannot re-enable the last manual package without losing focus',
+    );
+    passed(
+      'A sole disabled manifest can be re-enabled after removing the other packages',
+    );
     await unmount(app);
     app = null;
     await testLive(

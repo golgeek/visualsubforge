@@ -756,7 +756,10 @@ comparison prevent an older window from overwriting newer choices. Folder
 inspection uses bounded package capture and static hints. No JavaScript runs
 during inspection. Rust checks saved enablement and trust before admission,
 then the plugin worker recaptures every script and compares the fingerprint
-before execution. Acceptance verifies both the files and saved trust again.
+before execution. For a completed live result from an imported pack, Rust
+rechecks saved trust and settings after releasing the media, scene and
+document locks. Pending polls skip that read. Acceptance verifies both the
+files and saved trust again.
 Projects never supply plugin choices. A user-started `PluginBatch` reads bounded pages of findings
 before starting the next checker. The Rust owner admits a continuation only
 when the previous check finished on the same document, profile, scene key,

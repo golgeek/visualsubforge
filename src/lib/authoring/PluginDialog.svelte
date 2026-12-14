@@ -59,6 +59,8 @@
   const general = $derived(
     view?.general && session.current ? view.general : null,
   );
+  // Keep the focused checkbox mounted when re-enabling a sole manifest.
+  let toggled = $state<string>();
   let picked = $state('');
   let dialog: HTMLDialogElement;
   let folder = $state<Awaited<ReturnType<typeof pluginInspect>> | null>(null);
@@ -363,7 +365,7 @@
       </details>
     {/if}
     <div class="options">
-      {#if multi || root}
+      {#if multi || root || !list.current.enabled || toggled === session.path}
         <fieldset disabled={!session.canStart}>
           <legend>Checkers · {enabled} enabled</legend>
           <div class="checkers">
@@ -372,7 +374,10 @@
                 <input
                   type="checkbox"
                   aria-label={`Enable ${item.path}`}
-                  onchange={() => list.forgetActions(item)}
+                  onchange={() => {
+                    toggled = item.path;
+                    list.forgetActions(item);
+                  }}
                   bind:checked={item.enabled}
                 />
                 <button

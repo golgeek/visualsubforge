@@ -148,7 +148,7 @@ fn local_engine(execution: engine::Execution, _: &AtomicBool, _: Duration) -> Ex
 fn finished(docs: &Documents, id: u64) -> view::View {
     let until = Instant::now() + Duration::from_secs(5);
     loop {
-        let v = docs.plugin_view(id, 0, 0, 200).unwrap();
+        let v = docs.plugin_view(id, 0, 0, 200).unwrap().page;
         if v.phase != Phase::Preparing && v.phase != Phase::Cancelling {
             return v;
         }
@@ -229,7 +229,7 @@ fn modern_vss_four_format_fixes_use_one_history_entry_and_existing_save_recovery
                 assert_eq!(a.end_ms, b["endMs"].as_u64().unwrap());
             }
             assert_eq!(
-                f.docs.plugin_view(id, 0, 0, 20).unwrap().phase,
+                f.docs.plugin_view(id, 0, 0, 20).unwrap().page.phase,
                 Phase::Accepted
             );
             assert!(f.docs.plugin_begin_accept(id, &input()).is_err());
@@ -379,7 +379,7 @@ fn long_unicode_changes_are_paged_with_exact_full_text_chunks() {
     let v = ready(&f.docs, id);
     assert!(v.rows[0].before.text.truncated);
     assert!(v.rows[0].before.text.text.len() <= PREVIEW_BYTES);
-    let page = f.docs.plugin_view(id, 1, 1, 1).unwrap();
+    let page = f.docs.plugin_view(id, 1, 1, 1).unwrap().page;
     assert_eq!(page.findings.len(), 1);
     assert_eq!(page.rows.len(), 1);
     assert_eq!(page.rows[0].cue_id, "2");
@@ -567,7 +567,7 @@ fn reserved_acceptance_rechecks_package_document_cancel_and_shutdown_off_lock() 
         ready(&f.docs, id);
         let reservation = f.docs.plugin_begin_accept(id, &input()).unwrap();
         assert_eq!(
-            f.docs.plugin_view(id, 0, 0, 10).unwrap().phase,
+            f.docs.plugin_view(id, 0, 0, 10).unwrap().page.phase,
             Phase::Accepting
         );
         assert!(
@@ -688,7 +688,7 @@ fn production_media_scene_document_guard_refuses_replacement_and_stopping() {
         );
         assert_eq!(value(&f.docs), before);
         assert_eq!(
-            f.docs.plugin_view(id, 0, 0, 10).unwrap().phase,
+            f.docs.plugin_view(id, 0, 0, 10).unwrap().page.phase,
             Phase::Stale
         );
     }
@@ -752,7 +752,7 @@ fn running_admission_cancellation_and_shutdown_never_hold_document_mutex() {
             ready(&f.docs, next);
             f.docs.plugin_cancel(id).unwrap();
             assert_eq!(
-                f.docs.plugin_view(next, 0, 0, 20).unwrap().phase,
+                f.docs.plugin_view(next, 0, 0, 20).unwrap().page.phase,
                 Phase::Reviewing
             );
         }
@@ -856,7 +856,7 @@ fn installed_cli_helper_checks_ten_thousand_cues_in_sequence() {
         assert_eq!(view.findings_total, 10_000);
         assert_eq!(view.changes_total, 0);
         for offset in (0..10_000).step_by(200) {
-            let page = a.docs.plugin_view(id, offset, 0, 200).unwrap();
+            let page = a.docs.plugin_view(id, offset, 0, 200).unwrap().page;
             assert_eq!(page.findings.len(), 200);
             assert_eq!(
                 page.findings[0].cue_id,
@@ -944,6 +944,80 @@ fn legacy_plugin_reads_only_completed_cuts_including_during_a_rescan() {
     assert_eq!(cuts(&f.scenes), Some(vec![1500, 3500]));
     f.scenes.test_quick(7, vec![2.]);
     assert_eq!(cuts(&f.scenes), Some(vec![1500, 3500]));
+}
+
+#[test]
+fn imported_live_feedback_requires_current_permission_before_display() {
+    let f = Fixture::new("srt", true);
+    let root = f.root.path().join("jsplugin");
+    fs::create_dir_all(root.join("general")).unwrap();
+    fs::write(
+        root.join("general/general_plugin.js"),
+        "VSSPlugin={OnSelectedSubtitle(c){SetStatusBarText('Cue '+c.Index)}}",
+    )
+    .unwrap();
+    let cancel = AtomicBool::new(false);
+    let budget = Budget::new(&cancel, Duration::from_secs(10));
+    let entry = vsf_application::plugin_files::inspect_vss(&root, &budget)
+        .unwrap()
+        .entries
+        .remove(0);
+    let mut run = Input {
+        mode: Mode::Check,
+        selection: vec!["1".into()],
+        trust: Some(crate::plugin_choices::PluginTrust {
+            root: root.to_string_lossy().into_owned(),
+            entry: entry.entry,
+            fingerprint: entry.fingerprint.clone(),
+        }),
+        ..input()
+    };
+    let manual = f.start(run.clone());
+    ready(&f.docs, manual);
+    f.docs
+        .plugin_view(manual, 0, 0, 1)
+        .unwrap()
+        .checked(|_| panic!("Manual review polls must not read preferences"))
+        .unwrap();
+    run.feedback = Some(view::LiveFeedback {
+        fingerprint: entry.fingerprint,
+        modified: false,
+        columns: false,
+    });
+    let (release, wait) = mpsc::channel();
+    let id = f
+        .docs
+        .plugin_start_with(
+            1,
+            0,
+            f.scenes.capture_quality(7, true).unwrap(),
+            f.path.clone(),
+            run.clone(),
+            move |execution, cancel, timeout| {
+                wait.recv_timeout(Duration::from_secs(5)).unwrap();
+                local_engine(execution, cancel, timeout)
+            },
+        )
+        .unwrap();
+    let page = f
+        .docs
+        .plugin_view(id, 0, 0, 1)
+        .unwrap()
+        .checked(|_| panic!("Pending polls must not read preferences"))
+        .unwrap();
+    assert_eq!(page.phase, Phase::Preparing);
+    release.send(()).unwrap();
+    ready(&f.docs, id);
+    let result = f
+        .docs
+        .plugin_view(id, 0, 0, 1)
+        .unwrap()
+        .checked(|captured| {
+            assert!(f.docs.0.try_lock().is_ok());
+            assert_eq!(captured, &run);
+            Err("Disabled in another window".into())
+        });
+    assert_eq!(result.err().as_deref(), Some("Disabled in another window"));
 }
 
 #[test]
