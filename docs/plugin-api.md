@@ -46,7 +46,7 @@ scan and an explicit RS target index are required for some operations.
 | `OnSubtitleModification`, `OnRangeStartDblClick`, `OnRangeStopDblClick` | Manual actions on the first selected cue and its neighbors. Changes are proposed for review. |
 | `LoadScript("action_*.js")` | Only in general mode. Loads captured siblings in sorted order. No other glob or extra filesystem access. |
 | `GetTextSelectionStart()`, `GetTextSelectionLength()` | Optional VSSCore methods for one selected cue. They return a zero-based offset and length in UTF-16 code units of raw `Text`, counting both characters of CRLF, tags and literal ASS escapes. A caret has length zero. |
-| `OnSplitSubtitle` | Unsupported. The helper logs the split limitation. |
+| `OnSplitSubtitle` | [Preview a timed split](#timed-cue-splits) with a provisional cue pair. |
 | General action writes | `Start`, `Stop`, `Text` also accept lowercase spelling. Fractional frame adjustments within the signed range round to the nearest millisecond, halves up. Rule and fix callbacks retain strict integer semantics. |
 
 The range belongs to the original text at invocation. It stays fixed even
@@ -193,7 +193,7 @@ presentation. Use [general mode](#vss-general-plugins) for selection callbacks a
 | `StartOffset`, `StopOffset`, `FilterOffset` | Captured mapped scene offsets, including zero |
 | `ScriptLog`, `LoadScript`, `Param*.Value` | Bounded diagnostics, captured dependency loading, scalar settings |
 | `VSSCore.IsUnicode`, `SceneChange.Visible` | Unicode text, availability of captured scene data |
-| UI/selection mutation, split hooks, GDI text measurement, filesystem/native access | Unsupported; unknown `VSSCore`/`SceneChange` members fail explicitly |
+| UI/selection mutation, GDI text measurement, filesystem/native access | Unsupported; unknown `VSSCore`/`SceneChange` members fail explicitly |
 
 Unavailable scene data differs from an available empty cut list. Only the latter
 returns a zero count and no-cut sentinels. VSS captures also reject cursor,
@@ -348,3 +348,18 @@ ARM64 workflows, this closes Task024 and accepts ADR0008 for the bounded subset.
 Broader actions/columns/hooks/pack compatibility and physical acceptance remain
 separate. No product behavior or execution limits changed in this final audit.
 The following dated increments retain their original evidence and test counts.
+
+### Timed cue splits
+
+For a general plugin with `OnSplitSubtitle`, select one cue and pause inside
+it. Preview **Split cue at paused cursor**. The helper sees the first part,
+its previous neighbor and a new second part. Both parts initially carry the
+original text and formatting. The second starts at the cursor rounded down
+to file precision. The first ends one preferred minimum gap earlier, falling
+back to one file tick if the gap would consume the first part.
+
+Review both resulting texts and times. The editor assigns the new ID only
+when accepting. A failed or cancelled preview leaves the document intact.
+Overlaps and writes outside the pair are rejected. Use the native split if
+the script cannot handle the cue. A text caret action inserts a line break
+within a single cue and does not create another timed cue.

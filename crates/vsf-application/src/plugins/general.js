@@ -9,11 +9,11 @@ function vssGeneral({
   feedback,
   fail,
   checkedString,
-  log,
 }) {
   const actions = Object.create(null);
   const suggestions = Object.create(null);
   const hooks = new Map([
+    ['OnSplitSubtitle', 'Split cue at paused cursor'],
     ['OnRangeStartDblClick', 'Adjust selection start'],
     ['OnRangeStopDblClick', 'Adjust selection end'],
     ['OnSubtitleModification', 'Run subtitle modification hook'],
@@ -101,10 +101,8 @@ function vssGeneral({
       fail('VSS plugins support up to 32 extra columns');
     if (!count && !plugin.OnSelectedSubtitle && !Object.keys(actions).length)
       fail(
-        'No supported VSS general callback. Use OnSelectedSubtitle, extra columns or a registered action. Split hooks are unsupported.',
+        'No supported VSS general callback. Use OnSelectedSubtitle, extra columns or a registered action.',
       );
-    if (plugin.OnSplitSubtitle)
-      log('OnSplitSubtitle is unavailable in manual plugin review.');
     if (action !== null) {
       if (!Object.hasOwn(actions, action))
         fail('Unknown VSS action: ' + action);
