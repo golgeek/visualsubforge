@@ -30,6 +30,7 @@ export function checkerLabel(path: string) {
 
 // The window owns these choices. Neither a project nor a plugin can add paths.
 export class PluginList {
+  feedbackRunning = $state(false);
   items = $state([checker('')]);
   signature = $derived(JSON.stringify(this.items));
   active = $state(0);

@@ -3,7 +3,8 @@
   import { PluginList, checkerLabel } from './plugin-batch.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { countLabel } from '../ui/count-label';
-  import { onMount, untrack } from 'svelte';
+  import { LiveFeedback } from './live-feedback.svelte';
+  import { getContext, onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { MediaSession } from '../media/media-session.svelte';
   import { PluginSession } from './plugin-session.svelte';
@@ -38,6 +39,7 @@
         list,
       ),
   );
+  const feedback = getContext<LiveFeedback | undefined>(LiveFeedback);
   const multi = $derived(list.items.length > 1);
   const enabled = $derived(list.items.filter((item) => item.enabled).length);
   const view = $derived(session.view);
@@ -370,6 +372,25 @@
       </details>
       {#if general}
         <section aria-label="VSS selection tools" class="general">
+          {#if feedback && view.mode === 'check' && view.fingerprint}
+            <label>
+              <input
+                type="checkbox"
+                disabled={!list.current.enabled}
+                checked={feedback.enabled === list.current}
+                onchange={(e) =>
+                  e.currentTarget.checked
+                    ? feedback.enable(list, view)
+                    : feedback.disable()}
+              />
+              Live feedback for this document
+            </label>
+            <p class="note">
+              Run this script read-only when you select a cue or commit edits.
+              {#if feedback.enabled && feedback.enabled !== list.current}Replaces
+                {feedback.source}.{/if}
+            </p>
+          {/if}
           {#if session.action}<h4>
               Preview · {general.actions[session.action]}
             </h4>

@@ -378,6 +378,7 @@ impl Documents {
         let token = cancel.clone();
         let captured_request = request.clone();
         let selected = path.clone();
+        let feedback = input.feedback.clone();
         let worker = std::thread::Builder::new()
             .name("subtitle-plugin".into())
             .spawn(move || {
@@ -392,7 +393,12 @@ impl Documents {
                     captured_request.clone(),
                     check,
                 )?;
-                let execution = capture.execution(check)?;
+                let execution = match feedback {
+                    Some(live) => {
+                        capture.feedback_execution(&live.fingerprint, live.modified, check)?
+                    }
+                    None => capture.execution(check)?,
+                };
                 let value = execute(
                     execution,
                     &token,

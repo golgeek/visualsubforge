@@ -50,8 +50,21 @@ neighbors too. The action ID belongs only to that preview. Another check clears
 it. Close the dialog to stop a pending request.
 
 Only individual checks show general tools. **Run enabled** collects rule
-findings and never runs actions. Automatic callbacks while editing, split events
-and VSS shortcut overrides are unavailable.
+findings and never runs actions. Split events and VSS shortcut overrides are unavailable.
+
+### Live feedback
+
+After **Run checker** on an enabled VSS general package, select **Live feedback
+for this document**. Close the dialog. The cue editor shows that script’s
+status alongside the native metrics. It uses the focused cue’s accepted text
+and times. Drafts remain private until committed. During rapid navigation VSF
+waits briefly for you to settle on a cue. Playback does not trigger a refresh.
+
+Only enable scripts you trust. One package at a time can supply status in
+each window. Opening another document, disabling the checker or choosing
+**Off** ends the subscription. An error pauses automatic work until you choose
+**Retry**. If the code changed, run a manual check and enable the new version
+after reviewing it.
 
 ### Review a single plugin
 

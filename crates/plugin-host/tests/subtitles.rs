@@ -994,3 +994,45 @@ fn runaway_general_hook_is_stopped_and_the_next_check_is_clean() {
         "Ready"
     );
 }
+
+#[test]
+fn live_feedback_pins_source_and_runs_only_read_only_callbacks() {
+    let p = fixture();
+    let pkg = general(
+        r#"
+        VSSPlugin={
+            OnSelectedSubtitle(c,p,n){SetStatusBarText([c.Index,p.Index,n.Index].join('/'))},
+            OnSubtitleModification(c,p,n){SetStatusBarText('modified '+c.Index)},
+            GetExtraColumnsCount(){throw new Error('do not generate columns for live status')}
+        };"#,
+    );
+    let mut r = request(&p, Mode::Check);
+    r.context.selection = vec![p.document.cues()[1].id()];
+    let hash = pkg.fingerprint().unwrap();
+    let feedback = |package: Package, expected: &str, request: &Request, modified| {
+        let c = capture(&p, package, request)?;
+        let execution = c.feedback_execution(expected, modified, || Ok(()))?;
+        let result = vsf_plugin_host::run(
+            Path::new(env!("CARGO_BIN_EXE_vsf-plugin-worker")),
+            &[],
+            &vsf_plugin_host::Request::new(execution.script, execution.input),
+            &AtomicBool::new(false),
+        )
+        .map_err(|e| e.to_string())?;
+        c.validate(result, || Ok(()))
+    };
+    for (modified, status) in [(false, "2/1/3"), (true, "modified 2")] {
+        let review = feedback(pkg.clone(), &hash, &r, modified).unwrap();
+        assert_eq!(review.general().unwrap().status, status);
+        assert!(review.rows().is_empty());
+    }
+    let mut changed = pkg.clone();
+    changed
+        .files
+        .insert("other.js".into(), "throw 'changed'".into());
+    assert!(matches!(feedback(changed, &hash, &r, false), Err(e) if e.contains("Plugin changed")));
+    let write = general("VSSPlugin={OnSubtitleModification(c){c.Text='changed'}}");
+    assert!(feedback(write.clone(), &write.fingerprint().unwrap(), &r, true).is_err());
+    r.mode = Mode::Fix;
+    assert!(feedback(pkg, &hash, &r, true).is_err());
+}

@@ -1636,6 +1636,7 @@ export const translationActions = [
 export const pluginInput = {
   cpsTarget: null,
   cursorMs: 1234,
+  feedback: null,
   mode: 'fix',
   previousCheck: null,
   rsTargetIndex: null,

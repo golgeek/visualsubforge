@@ -58,6 +58,8 @@ Filter findings by checker or selected cues. Choose a cue number to return to th
 
 For a [VSS general plugin](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-api.md#vss-general-plugins), select cues in the editor and use **Run checker** on that package. Inspect the first selected cue’s status and extra values. Choose an action, then **Preview action**. Review any edits before accepting. Actions run only when requested.
 
+For reading-speed feedback as you work, run the enabled general checker and select **Live feedback for this document**. Close the dialog and move between cues. The plugin status follows the focused cue and refreshes after you commit an edit, undo or redo. Your draft stays private. Choose **Off** beside the status to stop, or **Retry** after an error. Recheck a changed plugin before enabling it again.
+
 ## From the command line
 
 <Terminal commands={featureCommands.quality} />

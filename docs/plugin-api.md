@@ -47,9 +47,15 @@ scan and an explicit RS target index are required for some operations.
 | `OnSplitSubtitle`, caret and sub-cue selections | Unsupported. The helper logs the split limitation. Optional text-selection functions are undefined so scripts can use whole-cue operations. |
 | General action writes | `Start`, `Stop`, `Text` also accept lowercase spelling. Fractional frame adjustments within the signed range round to the nearest millisecond, halves up. Rule and fix callbacks retain strict integer semantics. |
 
-There is no background subscription to typing, playback or selection. Refresh
-with another check. Each run starts a fresh helper and loses its globals on
-completion. The reserved invocation setting `Action` selects a preview by ID.
+[Live feedback](plugin-desktop.md#live-feedback) is opt-in. The desktop
+supplies only the focused cue as selected, with its file-order neighbors and
+no playhead. It calls `OnSelectedSubtitle` for a new selection, or
+`OnSubtitleModification` for an accepted revision while the same cue remains
+focused (including Undo and Redo). Without that hook it falls back to
+`OnSelectedSubtitle`. Both callbacks are read-only here. Each refresh uses
+a fresh helper, so global state does not persist. VSF coalesces navigation and
+can skip intermediate revisions. This differs from a persistent VSS session.
+Callback order on the original Windows host remains unverified. The reserved invocation setting `Action` selects a preview by ID.
 Checks stay read-only. Cancel or close the dialog to stop a run. Errors, invalid
 edits, changed context and timeouts cannot publish a partial proposal.
 

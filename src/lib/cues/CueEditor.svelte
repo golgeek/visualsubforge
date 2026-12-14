@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { getContext } from 'svelte';
+  import { LiveFeedback } from '../authoring/live-feedback.svelte';
   import ChangeDetail from '../review/ChangeDetail.svelte';
   import type { ReviewChange } from '../client';
   import { settled } from '../ui/settled.svelte';
@@ -65,6 +67,7 @@
       formatText: (style: TextFormat) => Promise<void>;
     };
   } = $props();
+  const feedback = getContext<LiveFeedback | undefined>(LiveFeedback);
   let qualityHeight = $state(0);
   const removal = $derived(review?.selectedRemoval);
   let originalHeight = $state(0);
@@ -313,6 +316,26 @@
     class="quality-readout"
     use:measurePaneControl={(height) => (qualityHeight = height)}
   >
+    {#if feedback?.source}
+      <div class="live" aria-label="Live plugin feedback" role="group">
+        <strong title={feedback.source}>{feedback.source} · Accepted</strong>
+        <span title={feedback.error || feedback.status}>
+          {feedback.error ||
+            (cue
+              ? feedback.status === undefined
+                ? '…'
+                : feedback.status || 'No status'
+              : 'Select a cue')}
+        </span>
+        {#if feedback.error}
+          <button onclick={() => feedback.retry()}>Retry</button>
+        {/if}
+        <button
+          aria-label="Disable live feedback"
+          onclick={() => feedback.disable()}>Off</button
+        >
+      </div>
+    {/if}
     <CueIssueStrip
       {quality}
       {fixes}
@@ -564,6 +587,32 @@
       grid-area: 1 / 2;
       align-self: start;
     }
+  }
+
+  .live {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    flex: none;
+    min-width: 0;
+    height: var(--control-height);
+    gap: 6px;
+  }
+  .live strong,
+  .live span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .live strong {
+    max-width: 30%;
+  }
+  .live span {
+    flex: 1;
+  }
+  .live button {
+    height: 100%;
   }
 
   .metric-slot {

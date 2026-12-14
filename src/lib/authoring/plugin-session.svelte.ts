@@ -79,7 +79,7 @@ export class PluginSession {
     private api = client,
     readonly list = new PluginList(),
   ) {}
-  private input(
+  input(
     plugin = this.list.current,
     selection = [...this.subtitles.selectedIds].map(String),
   ): PluginInput {
@@ -131,6 +131,7 @@ export class PluginSession {
     return {
       mode: this.mode,
       previousCheck: null,
+      feedback: null,
       scope: this.scope === 'selected' ? selection : [],
       selection,
       cursorMs: this.includeCursor ? this.context().cursorMs : null,
@@ -178,6 +179,7 @@ export class PluginSession {
       !this.accepting &&
       !this.running &&
       !this.batch?.running &&
+      !this.list.feedbackRunning &&
       !this.uncertain
     );
   }

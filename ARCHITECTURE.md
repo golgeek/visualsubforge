@@ -761,8 +761,14 @@ captured selection by file position once per invocation. Modern accessors copy
 current cue fields into frozen snapshots. VSS accessors resolve the same positions
 to stable wrappers that read current fields. General VSS checks produce a bounded
 list of actions, selected-cue values and status text. Each action preview reruns
-registration in a fresh helper with the action ID in captured settings. Manual
-dispatch keeps scripts off the playback and typing paths. Rust validates the
+registration in a fresh helper with the action ID in captured settings. An optional
+`LiveFeedback` subscription belongs to a window, one document generation
+and a checked package fingerprint. A 150 ms debounce keeps at most one
+replacement request while the previous helper is reaped. Selection, accepted
+revision, session, profile, scene and settings changes invalidate previous
+work. The desktop sends IDs and context through the existing read-only worker
+slot. Rust rejects changed code before starting the helper. Neither playback
+ticks nor uncommitted typing dispatch JavaScript. Rust validates the
 result before exposing any changes through the same review and Undo transaction.
 The parent bounds
 pipes, deadlines and cancellation and reaps the child. The desktop launches the
