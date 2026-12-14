@@ -1,0 +1,39 @@
+name: Measure optimized desktop workflows
+on:
+  push:
+    branches: [vsf-linux-observe]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: ./.github/actions/install-apt
+        with:
+          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg
+      - run: rustup show
+      - run: npm ci
+      - run: npm run tauri -- build --no-bundle --features desktop-e2e --config tests/desktop/tauri.test.json -- --locked
+      - run: cargo build --locked --release -p vsf-cli
+      - run: python3 scripts/ass-fixtures.py && python3 scripts/webvtt-fixtures.py
+      - name: Run existing 10k scale budgets in the native WebView
+        run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --plugin-performance --binary target/release/visualsubforge --cli target/release/vsf
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: linux-native-scale
+          path: |
+            test-results/desktop-*/plugin-performance.json
+            test-results/desktop-*/failure.*
+            test-results/desktop-*/receipt.json
+            test-results/desktop-*/app-*.log
+          if-no-files-found: warn
+          retention-days: 7
