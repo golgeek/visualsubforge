@@ -144,7 +144,8 @@ def capture(cli, temp, selected):
     cases["actions"] = actions
     for action in actions:
         if action != "JSAction_SplitAtCursor":
-            selection = "3" if action in {"JSAction_OneLineText", "JSAction_ToggleDialogue"} else "4"
+            multiline = {"JSAction_OneLineText", "JSAction_ToggleDialogue", "OnSplitSubtitle"}
+            selection = "3" if action in multiline else "4"
             record(action, GENERAL, "preview", selection=selection, Action=action)
     if selected:
         cases["editorActions"] = record("editor", GENERAL, span=[5, 12])["general"]["actions"]
@@ -164,6 +165,25 @@ def capture(cli, temp, selected):
     cases["callbackOrder"] = findings(run(cli, ROOT / "styled.ass", CONTROL / "manifest.json",
                                           ROOT / "context.json", selection="2,3"))
     return cases
+
+
+def media(output):
+    """Generate an AVI and matching VSS sidecar on a machine with FFmpeg."""
+    cuts = load(ROOT / "context.json")["scenes"]["cutsMs"]
+    filters = []
+    for i, cut in enumerate(cuts):
+        color = "0x174653" if i % 2 == 0 else "0x472d58"
+        filters.append(f"drawbox=color={color}:t=fill:enable='gte(n,{cut // 40})'")
+    output.mkdir()
+    subprocess.run([
+        "ffmpeg", "-nostdin", "-v", "error", "-n",
+        "-f", "lavfi", "-i", "color=color=0x472d58:size=640x360:rate=25:duration=24",
+        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=24",
+        "-vf", ",".join(filters), "-threads", "1", "-c:v", "mjpeg",
+        "-c:a", "pcm_s16le", output / "quai.avi",
+    ], check=True, timeout=60)
+    lines = ["SceneChangeFormatVersion=1", *(f"00:00:{ms // 1000:02}.{ms % 1000:03}" for ms in cuts)]
+    (output / "quai.scenechange").write_bytes(("\r\n".join(lines) + "\r\n").encode("ascii"))
 
 
 def prepare(exe, output):
@@ -228,7 +248,12 @@ def main():
     host = commands.add_parser("prepare")
     host.add_argument("exe", type=Path)
     host.add_argument("output", type=Path)
+    video = commands.add_parser("media")
+    video.add_argument("output", type=Path)
     args = parser.parse_args()
+    if args.command == "media":
+        media(args.output)
+        return
     if args.command == "prepare":
         prepare(args.exe, args.output)
         return
