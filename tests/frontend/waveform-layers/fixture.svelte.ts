@@ -1,5 +1,6 @@
 import { mount, tick, unmount, type ComponentProps } from 'svelte';
 import Waveform from '../../../src/lib/timeline/Waveform.svelte';
+import { gapMarks } from '../../../src/lib/timeline/timeline-marks';
 import { defaultTiming } from '../../../src/lib/timing/magnetic-timing';
 
 const live = document.querySelector('main')!;
@@ -153,11 +154,19 @@ function pixels(canvas: HTMLCanvasElement) {
 }
 async function denseLabelFrames(replace = false) {
   const paintText = CanvasRenderingContext2D.prototype.fillText;
+  const stroke = CanvasRenderingContext2D.prototype.strokeRect;
+  let previewRects = 0;
+  let overlapLabels = 0;
   let perFrame = 0;
   let maximum = 0;
   const labels: number[] = [];
   let firstFrame: number[] | undefined;
+  CanvasRenderingContext2D.prototype.strokeRect = function (...args) {
+    if (!firstFrame) previewRects++;
+    stroke.call(this, ...args);
+  };
   CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+    if (!firstFrame && text === '-4000 ms') overlapLabels++;
     if (text.startsWith('Dense label ')) {
       labels.push(Number(text.slice('Dense label '.length)));
       perFrame++;
@@ -174,6 +183,7 @@ async function denseLabelFrames(replace = false) {
     props.view = null;
     props.sceneCuts = [];
     props.selected = 2;
+    props.gaps = gapMarks(props.cues, defaultTiming.cueGapMs);
     await tick();
     const deadline = performance.now() + 15000;
     while (performance.now() < deadline) {
@@ -190,9 +200,12 @@ async function denseLabelFrames(replace = false) {
         props.start = 0.25;
         props.span = 3;
         props.selected = 81;
+        props.gaps = [];
         await paint();
         return {
           maximum,
+          previewRects,
+          overlapLabels,
           firstFrame,
           complete:
             beforeReplacement < 10000 && labels.length === beforeReplacement,
@@ -203,6 +216,8 @@ async function denseLabelFrames(replace = false) {
     const finalLabels = labels.slice(firstFrame?.length ?? 0);
     return {
       maximum,
+      previewRects,
+      overlapLabels,
       firstFrame,
       complete:
         finalLabels.length === 10000 &&
@@ -210,6 +225,7 @@ async function denseLabelFrames(replace = false) {
     };
   } finally {
     CanvasRenderingContext2D.prototype.fillText = paintText;
+    CanvasRenderingContext2D.prototype.strokeRect = stroke;
   }
 }
 

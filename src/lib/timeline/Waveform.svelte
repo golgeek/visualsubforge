@@ -285,11 +285,33 @@
       : Infinity;
     let labels = 0;
     let sliceStart = performance.now();
+    let repeated = 0;
     for (const [index, cue] of cues.entries()) {
       if (cue.endMs < fromMs || cue.startMs > toMs) continue;
       const left = Math.max(0, x(cue.startMs / 1000));
       const right = Math.min(width, x(cue.endMs / 1000));
       if (right <= left) continue;
+      if (mode === 'preview') {
+        // A stack of coincident cues can blend the same large rectangle
+        // thousands of times. Bound the temporary preview after saturation.
+        // Never skip the selection, a stripe transition or the final label.
+        const prev = cues[index - 1];
+        const next = cues[index + 1];
+        repeated =
+          prev?.startMs === cue.startMs &&
+          prev.endMs === cue.endMs &&
+          prev.id !== selected &&
+          severities[index - 1] === severities[index]
+            ? repeated + 1
+            : 1;
+        if (
+          repeated > labelsPerFrame &&
+          cue.id !== selected &&
+          next?.startMs === cue.startMs &&
+          next.endMs === cue.endMs
+        )
+          continue;
+      }
       context.fillStyle =
         cue.id === selected ? colors.cueFillSelected : colors.cueFill;
       context.fillRect(left, 20, right - left, plotHeight - 20);
@@ -318,8 +340,8 @@
       if (right - left <= 8 && cue.id !== selected) continue;
       if (mode === 'preview' && cue.id !== selected) {
         // Consecutive coincident intervals share their clip. Show the last
-        // label in each run, reserving one slot for the selection. Geometry
-        // and issue stripes above are painted for every cue in source order.
+        // label in each run, reserving one slot for the selection. The staged
+        // raster still paints every cue and label in source order.
         const next = cues[index + 1];
         if (
           labels >= labelsPerFrame - 1 ||

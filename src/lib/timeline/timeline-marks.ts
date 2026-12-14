@@ -45,6 +45,7 @@ export function cutDistances(
   cuts: readonly number[],
   timing: TimingSettings,
 ): CutDistance[] {
+  if (!cuts.length) return [];
   const sorted = [...new Set(cuts.map((cut) => Math.round(cut * 1000)))].sort(
     (a, b) => a - b,
   );

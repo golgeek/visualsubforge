@@ -69,6 +69,16 @@
   } = $props();
   const feedback = getContext<LiveFeedback | undefined>(LiveFeedback);
   let qualityHeight = $state(0);
+  let readout = $state<HTMLDivElement>();
+  let measuredFeedback = false;
+  $effect(() => {
+    // ResizeObserver reports on the next frame. Reserve or release the status
+    // row before the first paint, even if the dialog closes on the same tick.
+    const visible = !!feedback?.source;
+    if (!readout || visible === measuredFeedback) return;
+    measuredFeedback = visible;
+    qualityHeight = Math.ceil(readout.getBoundingClientRect().height);
+  });
   const removal = $derived(review?.selectedRemoval);
   let originalHeight = $state(0);
   $effect(() => {
@@ -313,6 +323,7 @@
     {/if}
   </div>
   <div
+    bind:this={readout}
     class="quality-readout"
     class:with-feedback={!!feedback?.source}
     use:measurePaneControl={(height) => (qualityHeight = height)}
