@@ -1,4 +1,4 @@
-name: Compare public Brotli package recipes
+name: Compare public HarfBuzz package recipes
 on:
   push:
     branches: [v030-msys-audit]
@@ -13,9 +13,9 @@ jobs:
         shell: bash
         run: |
           set -eu
-          curl --retry 3 -fsSL https://repo.msys2.org/mingw/clang64/ |grep -o 'mingw-w64-clang-x86_64-brotli-[^"]*zst"'|tail -8
-          for v in 1.2.1-1 1.2.1-2; do
-            for file in clang64/mingw-w64-clang-x86_64-brotli-$v-any.pkg.tar.zst sources/mingw-w64-brotli-$v.src.tar.zst; do
+          curl --retry 3 -fsSL https://repo.msys2.org/mingw/clang64/ |grep -o 'mingw-w64-clang-x86_64-harfbuzz-[^"]*zst"'|tail -8
+          for v in 15.2.0-1 15.2.0-2; do
+            for file in clang64/mingw-w64-clang-x86_64-harfbuzz-$v-any.pkg.tar.zst sources/mingw-w64-harfbuzz-$v.src.tar.zst; do
               curl --retry 2 -fsSLo "$v-${file%%/*}" "https://repo.msys2.org/mingw/$file" || continue
               curl --retry 2 -fsSLo "$v-${file%%/*}.sig" "https://repo.msys2.org/mingw/$file.sig" || continue
               sha256sum "$v-${file%%/*}" "$v-${file%%/*}.sig"
@@ -23,12 +23,4 @@ jobs:
             if test -f "$v-clang64"; then tar -xOf "$v-clang64" .BUILDINFO | grep -E '^pkgbuild_sha256sum|^builddate'; fi
             if test -f "$v-sources"; then tar -xOf "$v-sources" --wildcards '*/PKGBUILD' > "$v.PKGBUILD"; sha256sum "$v.PKGBUILD"; fi
           done
-          diff -u 1.2.1-1.PKGBUILD 1.2.1-2.PKGBUILD || true
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: windows-package-evidence-x64
-          path: evidence
-          github-token: ${{ github.token }}
-          run-id: 49274258850
-      - run: |
-          find evidence -name msys-inventory.json -exec jq -c '.packages[]|[.name,.version,.build_metadata.pkgbuild_sha256sum[0]]' {} \;
+          diff -u 15.2.0-1.PKGBUILD 15.2.0-2.PKGBUILD || true
