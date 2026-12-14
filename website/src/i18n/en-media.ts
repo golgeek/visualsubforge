@@ -23,6 +23,8 @@ export const alt = {
     'Create Project offers to save Interview.vsfproject and Interview.fr.srt together or save subtitles only.',
   reference:
     'The read-only English reference panel shows two matching cues, zero offset and an unsaved reference.',
+  vssColumns:
+    'The cue list shows 10,000 cues. VSS Blank gives 550 ms after cue 1 and 490 ms after cue 2. The two CPS values are 12.9 and 8.1.',
   vssImport:
     'Review VSS folder lists four selected scripts, one shared file and the Trust and import button.',
   selection:

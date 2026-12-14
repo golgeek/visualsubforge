@@ -64,6 +64,17 @@ example below uses a separate development build.
 | G8 | Comparing versions and reviewing changes, reviewer | `tos-guide.mp4`, `tos-review-original.en.srt`, `tos-review-revised.en.srt`, second part of the split (cue 5, starts 00:00:32.434) selected at 00:00:32.292 | Full window, 1379×868 logical at 2× (2758×1736), Review layout | Light and dark | The reopened first-round package shows the split cue with an open thread from Sam (QC). |
 | G9 | Comparing versions and reviewing changes, author | Same inputs as G8, round 1 review package; second part of the split (cue 5) selected at 00:00:32.292 | Full window, 1379×868 logical at 2× (2758×1736), Review layout | Light and dark | The author has opened the reviewer’s package and resolved the discussion on the split cue. |
 
+## Native VSS cue list
+
+Run the [live VSS desktop benchmark](../../tests/desktop/README.md#optional-live-vss-benchmark)
+with the pinned public pack and `VSF_LIVE_PLAYBACK=1` on Linux.
+Use the resulting `live-dark.png` and
+`live-light.png` after confirming the first cue is selected, the 10,000-cue
+count is visible and all eight plugin columns have values. Confirm the
+estimate markers on Pixels and Balance. For the 1100×693 captures, crop
+to `1084x150+8+235` to include the list toolbar, headers and four complete
+rows. Encode the crops at widths 725 and 1084 as WebP at quality 84, method 6.
+
 ## Development previews
 
 Use the frontend at the [recorded revision](PROVENANCE.md#development-previews).

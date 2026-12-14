@@ -80,9 +80,16 @@ In **Settings → Shortcuts**, search by action or plugin name. Choose an availa
 
 ### Show live feedback and cue columns
 
-Select a cue, choose **Run checker** on the enabled general script and select **Live feedback for this document**. Close the dialog and move between cues. The plugin status follows the focused cue and refreshes after you commit an edit, undo or redo. Your draft stays private. Choose **Off** beside the status to stop, or **Retry** after an error. Recheck a changed plugin before enabling it again.
+Select a cue, choose **Run checker** on the enabled general script and select **Live feedback for this document**. Close the dialog and move between cues. The plugin status follows the focused cue and refreshes after you commit an edit, undo or redo. Your draft stays private. After an error, choose **Retry**. If the script changed, refresh the folder and review it again first.
 
-With live feedback enabled, open **Columns** above the cue list. Choose **Rating** or **Blank** in the VSS group to scan reading speed and pauses across several cues. Drag a header edge to adjust its width. Turn feedback off to hide the extra columns. The **≈** symbol on Pixels and Balance marks an estimate. Font choice and line breaks can change a warning near the limit. Check those lines against the video before accepting a fix.
+Open **Columns** above the cue list. In the VSS group, start with **Rating**, **CPS** and **Blank**, then select **Done**. Drag a header edge to resize a column or double-click it to fit the visible values.
+
+<Screenshot scene="vssColumns" variant="docs" caption="The public VSS pack adds eight columns to this 10,000-cue SRT. The first cue is selected." />
+
+- **Blank** shows the gap before the next cue. Cue 1 ends at 2.550 seconds and cue 2 starts at 3.100 seconds, leaving 550 ms. The gap after cue 2 is 490 ms.
+- **CPS** drops from 12.9 to 8.1 characters per second. Cue 2 has less text and stays on screen a little longer. The pack rates it “A bit slow.” Listen to the dialogue before shortening it.
+
+An ellipsis means a value is pending. The **≈** symbol on Pixels and Balance marks an estimate. Check line breaks against the video, especially near a width limit. Choose **Off** beside the plugin status to hide the extra columns and stop live feedback.
 
 For a timed split or a boundary adjustment, choose a <a href={sitePath("features/waveform/#choose-vss-timing-gestures")}>VSS timing gesture</a>.
 
