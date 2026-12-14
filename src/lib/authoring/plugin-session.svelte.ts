@@ -56,7 +56,10 @@ export class PluginSession {
   // A preview choice belongs to the current invocation, never to the saved
   // package settings or the next combined check.
   action = $state('');
-  private registration = $state.raw<PluginAction | null>(null);
+  private registration = $state.raw<{
+    fingerprint: string;
+    command: PluginAction | undefined;
+  } | null>(null);
   mode = $state<PluginInput['mode']>('check');
   view = $state.raw<PluginReview | null>(null);
   detail = $state.raw<{
@@ -175,7 +178,8 @@ export class PluginSession {
     if (!this.capture || this.subtitles.dirty || this.validation) return false;
     const ctx = this.context();
     return (
-      (!this.registration || this.list.actions.includes(this.registration)) &&
+      (!this.registration?.command ||
+        this.list.actions.includes(this.registration.command)) &&
       this.capture.document === this.subtitles.snapshot &&
       this.capture.path === this.path &&
       this.capture.session === ctx.session &&
@@ -404,14 +408,23 @@ export class PluginSession {
         this.error = range;
         return;
       }
-    }
+      // A manifest unchecked for batch runs still allows manual previews.
+      // Its palette registration can be absent, but its reviewed code must match.
+      const fingerprint = command?.fingerprint ?? this.view?.fingerprint;
+      if (!fingerprint) {
+        this.error = 'Action unavailable. Run the general checker again.';
+        return;
+      }
+      this.registration = {
+        fingerprint,
+        command:
+          command ??
+          this.list.actions.find(
+            (item) => item.plugin === this.list.current && item.id === action,
+          ),
+      };
+    } else this.registration = null;
     if (mode === 'check') this.list.forgetActions(this.list.current);
-    this.registration =
-      command ??
-      this.list.actions.find(
-        (item) => item.plugin === this.list.current && item.id === action,
-      ) ??
-      null;
     await this.launch(mode, action, null);
   }
   private async launch(

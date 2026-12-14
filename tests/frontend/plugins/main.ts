@@ -626,6 +626,41 @@ async function run() {
       },
     });
     await tick();
+    list.choose('/fixtures/other/manifest.json', true);
+    list.active = 0;
+    await tick();
+    button('Run checker').click();
+    await until(() => !!host.querySelector('[aria-label="VSS action"]'));
+    const enabledBox = host.querySelector<HTMLInputElement>(
+      '.checker input[type="checkbox"]',
+    )!;
+    enabledBox.click();
+    await tick();
+    assert(
+      !list.actions.length && !list.current.enabled,
+      'Unticked manifest kept its registered actions',
+    );
+    const manual = host.querySelector<HTMLSelectElement>(
+      '[aria-label="VSS action"]',
+    )!;
+    manual.value = 'Trim';
+    manual.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    button('Preview action').click();
+    await until(() => host.textContent!.includes('Preview · Trim lines'));
+    assert(
+      (input as PluginInput | null)?.expectedFingerprint ===
+        pluginReview.fingerprint &&
+        !button('Accept plugin changes').disabled &&
+        !list.actions.length,
+      'Manual preview lost the reviewed code identity after checkbox change',
+    );
+    enabledBox.click();
+    list.remove(1);
+    await tick();
+    passed(
+      'Manual action previews remain pinned after removing the manifest from enabled checks',
+    );
     generalMode = false;
     batchMode = true;
     doc = {
