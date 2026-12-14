@@ -320,6 +320,36 @@ This checks live observation and a fresh empty snapshot after EOF, not live-loop
 UI cancellation. The production plugin owner must cancel and reap its helper;
 the observer must not signal it.
 
+### Optional VSS typography benchmark
+
+On a quiet Linux or macOS host with `ps`, use the pinned public scripts from
+the [live benchmark](#optional-live-vss-benchmark) and run this lane alone.
+This opts in to running third-party JavaScript. The test verifies the script
+digest before use. Keep the staged scripts in the private `data` folder.
+
+```sh
+npm run tauri -- build --no-bundle --features desktop-e2e --config tests/desktop/tauri.test.json -- --locked
+cargo build --release --locked -p vsf-cli
+VSF_PUBLIC_JSPLUGIN=/path/to/vss-plugins/jsplugin npm run test:desktop -- --typography-performance --binary target/release/visualsubforge --cli target/release/vsf
+```
+
+The editor imports the folder directly. The sibling CLI uses a generated
+manifest for the same typography rule and a three-second execution limit.
+Both use the [host timing test](../../docs/plugin-host.md#reproduce-large-file-timings)
+dialogue at 1,500 and 10,000 cues. The driver starts with the normal desktop
+limit. If the editor offers a timeout retry, the driver checks the unchanged
+document and clicks the three-second retry once. It compares all findings
+and proposed edits with the CLI, verifies expected punctuation and output
+bytes, accepts once, checks every cue and restores the original with one
+Undo. This checks VSF behavior independently of the Windows VSS reference.
+
+Read `receipt.json` for the outcome and `typography-performance.json` for
+script, binary and input identities, CLI wall time, desktop time to the
+first frame and to the preview or timeout, acceptance and Undo. Each preview
+attempt samples app and helper RSS separately from WebKit. A short-lived
+helper may fall between samples. Record the build profile, host and load
+with the results. Use the optimized pair above for timing comparisons.
+
 ### Optional live VSS benchmark
 
 On Linux or macOS with `ps`, build the instrumented editor and its sibling CLI.

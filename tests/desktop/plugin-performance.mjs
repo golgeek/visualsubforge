@@ -145,7 +145,7 @@ export async function sampleMemory(pid) {
   };
 }
 
-async function install(browser) {
+export async function installPluginBench(browser) {
   await browser.execute(() => {
     const invoke = window.__TAURI__.core.invoke;
     const b = {
@@ -266,12 +266,12 @@ async function install(browser) {
         const v = await b.view(id);
         return !['preparing', 'accepting', 'cancelling'].includes(v.phase) && v;
       });
-    b.page = async (kind, offset, shift) => {
+    b.reviewRows = async (kind, offset, total) => {
       const section = () =>
         b.dialog().querySelector(`[aria-label="Plugin ${kind}"]`);
-      const at = performance.now();
+      const end = Math.min(offset + 50, total);
       if (offset > 0) await b.click(`Next ${kind}`);
-      const rows = await b.wait(() => {
+      return b.wait(() => {
         const rows = [
           ...section().querySelectorAll(kind === 'findings' ? 'li' : 'article'),
         ];
@@ -279,11 +279,15 @@ async function install(browser) {
           .querySelector('.actions span')
           ?.textContent.replace(/\s/g, '');
         return (
-          rows.length === 50 &&
-          text === `${offset + 1}–${offset + 50}of10000` &&
+          rows.length === end - offset &&
+          text === `${offset + 1}–${end}of${total}` &&
           rows
         );
       });
+    };
+    b.page = async (kind, offset, shift) => {
+      const at = performance.now();
+      const rows = await b.reviewRows(kind, offset, 10000);
       for (let i = 0; i < rows.length; i++) {
         const cue = b.baseline.cues[offset + i];
         if (kind === 'findings')
@@ -467,7 +471,7 @@ export async function pluginPerformance({
           { kind: 'subtitles', path: output },
           { kind: 'plugin', path: manifest },
         ]);
-        await install(browser);
+        await installPluginBench(browser);
         memory = await sampleMemory(getPid());
         result.memory.push(memory.report);
         await save();
@@ -738,7 +742,7 @@ export async function pluginPerformance({
         memory = null;
         await save();
         browser = await restart([{ kind: 'saveSubtitles', path: recovered }]);
-        await install(browser);
+        await installPluginBench(browser);
         memory = await sampleMemory(getPid());
         result.memory.push(memory.report);
         result.timings.recoveryOpenMs = await browser.execute(async (paths) => {

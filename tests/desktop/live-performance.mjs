@@ -8,7 +8,7 @@ import { sampleMemory } from './plugin-performance.mjs';
 
 const revision = '4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf';
 const hash = (data) => createHash('sha256').update(data).digest('hex');
-async function stagePack(target) {
+export async function stagePack(target) {
   const root = process.env.VSF_PUBLIC_JSPLUGIN;
   if (!root)
     throw new Error(
@@ -33,6 +33,7 @@ async function stagePack(target) {
     '28417df3fb399e92cb7d839a9f9d174ad2bfd4dfacbd44c27f7fa0326630afff',
     'Public pack changed. Use the pinned revision without newline conversion.',
   );
+  return revision;
 }
 
 function subtitleFile() {
