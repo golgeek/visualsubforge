@@ -314,6 +314,7 @@
   </div>
   <div
     class="quality-readout"
+    class:with-feedback={!!feedback?.source}
     use:measurePaneControl={(height) => (qualityHeight = height)}
   >
     {#if feedback?.source}
@@ -587,6 +588,10 @@
       grid-area: 1 / 2;
       align-self: start;
     }
+  }
+
+  .quality-readout.with-feedback {
+    max-height: calc(103px + var(--control-height));
   }
 
   .live {
