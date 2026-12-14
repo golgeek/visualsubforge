@@ -56,7 +56,7 @@ def characters(rows):
     chars.update("‐‑‒–—‘’“”…\u202f")
     chars.update(bytes(range(32, 127)).decode("ascii"))
     chars.update(bytes(range(160, 256)).decode("latin-1"))
-    for codepage in ("cp1250", "cp1251", "cp1252", "cp1253", "cp1254", "cp1257"):
+    for codepage in ("cp1250", "cp1251", "cp1252", "cp1253", "cp1254", "cp1255", "cp1256", "cp1257", "cp1258"):
         chars.update(bytes(range(128, 256)).decode(codepage, errors="ignore"))
     return "".join(sorted(chars))
 
