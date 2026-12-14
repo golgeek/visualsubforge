@@ -152,7 +152,9 @@ public static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr para
  if ($edit.Current.ClassName -ne 'Edit' -or !$edit.Current.NativeWindowHandle) {throw 'Expected native folder edit control'}
  $okText = [VSF.Picker]::SendMessage([IntPtr]$edit.Current.NativeWindowHandle, 0x000C, [IntPtr]::Zero, $env:VSF_PROBE_PACK)
  if ($okText -eq [IntPtr]::Zero) {throw 'Windows rejected folder text'}
- $ok=$dialog.FindFirst($deep,[Windows.Automation.PropertyCondition]::new($u::AutomationIdProperty,'1'))
+ $buttons=@($all | Where-Object { $_.Current.AutomationId -eq '1' -and $_.Current.ClassName -eq 'Button' -and $_.Current.Name -eq 'Select Folder' })
+ if ($buttons.Count -ne 1 -or !$buttons[0].Current.NativeWindowHandle) {throw 'Expected one Select Folder button'}
+ $ok=$buttons[0]
  Write-Host $ok.Current.Name
  if ($ok.Current.ClassName -ne 'Button' -or $ok.Current.Name -ne 'Select Folder') {throw 'Expected Select Folder'}
  [void][VSF.Picker]::SendMessage([IntPtr]$ok.Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, $null)
@@ -295,6 +297,8 @@ try {
   );
   assert.equal(await findings().locator('option').count(), 17);
   assert.equal(await findings().locator('[role="alert"]').count(), 0);
+  assert.match(await findings().innerText(), /Scene coverage · checked/);
+  assert.match(await findings().innerText(), /30ms overlap/);
   await shot('04-with-media');
   await button('Close plugins').click();
   await plugins();
