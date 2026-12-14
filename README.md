@@ -31,6 +31,12 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 VisualSubForge is inspired by VisualSubSync’s waveform-first way of timing subtitles.
 [Import a `.vssprj` project](docs/legacy-project-import.md) and review what carried over. VisualSubForge reports anything it couldn’t import.
 
+To bring your checkers too, open **Tools → Subtitle Plugins** and
+[import a trusted `jsplugin` folder](docs/plugin-desktop.md#import-a-vss-folder).
+Review the scripts before enabling them. You can run VSS and native VSF
+checkers together and preview each fix before applying it.
+See [which VSS features have been tested](docs/plugin-api.md#vss-general-plugins).
+
 ## Command line
 
 Check a subtitle file against the default quality profile with the `vsf` CLI.
