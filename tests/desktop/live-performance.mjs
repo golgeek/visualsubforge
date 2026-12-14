@@ -339,6 +339,17 @@ export async function livePerformance({
     );
     await ready();
     await settled(8);
+    // Dataset changes precede the color transitions on buttons and rows.
+    await browser.execute(async () => {
+      await document.fonts.ready;
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await Promise.allSettled(
+        document
+          .getAnimations()
+          .filter((animation) => animation instanceof CSSTransition)
+          .map((animation) => animation.finished),
+      );
+    });
     await browser.saveScreenshot(join(evidence, 'live-' + theme + '.png'));
   }
   // A stale first-cue result could otherwise survive the round trip above.
