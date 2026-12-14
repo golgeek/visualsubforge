@@ -77,6 +77,7 @@ The two dialogue overrides supply text through the fixture data before render.
 
 | Name | Route and viewport | Interaction and framing |
 | --- | --- | --- |
+| vss-import | `plugins/?vssFolder`, 1024×740 | Choose Import VSS folder and capture the review section with a 12 px inset around it. The fixture supplies four entries and one dependency. |
 | first-cue | `extraction/?firstCue=tracks`, 1560×720 | Open the video, wait for the waveform and drag from 2.4 to 6.4 seconds. Include the ruler, marked range, playback controls through Timing and empty list actions. |
 | tracks | Same as first-cue | Choose track and capture the dialog with French SRT selected and English PGS disabled. |
 | playback | `cue-editor/?groupMenu&assAudition`, 1280×755 | Double-click cue 1, play the cue and pause. Capture Resume through the Paused and Cursor times. |

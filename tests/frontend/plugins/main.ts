@@ -41,10 +41,11 @@ async function until(check: () => boolean) {
   await tick();
   await visualCheckpoint();
 }
+const folderPreview = new URLSearchParams(location.search).has('vssFolder');
 let saved: PluginChoice[] = [];
 const imported = {
   trust: {
-    root: '/fixtures/Règles VSS',
+    root: folderPreview ? '/Subtitles/jsplugin' : '/fixtures/Règles VSS',
     entry: 'duration.js',
     fingerprint: 'a'.repeat(64),
   },
@@ -96,7 +97,25 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       }
       if (command === 'plugin_inspect')
         return {
-          entries: [structuredClone(imported)],
+          entries: folderPreview
+            ? [
+                'duration.js',
+                'general/general_plugin.js',
+                'line.js',
+                'speed.js',
+              ].map((entry) => ({
+                ...structuredClone(imported),
+                path: imported.trust.root + '/' + entry,
+                trust: { ...imported.trust, entry },
+                name:
+                  entry === 'general/general_plugin.js'
+                    ? 'General actions'
+                    : entry[0]!.toUpperCase() + entry.slice(1, -3),
+                ...(entry === 'duration.js'
+                  ? {}
+                  : { parameters: [], description: '' }),
+              }))
+            : [structuredClone(imported)],
           dependencies: ['common/common.js'],
         };
       if (command === 'choose_file') {
@@ -244,6 +263,7 @@ async function run() {
   try {
     await subtitles.command({ kind: 'status' });
     const list = new PluginList();
+    if (folderPreview) await list.reload();
     app = mount(PluginDialog, {
       target: host,
       props: {
@@ -258,6 +278,7 @@ async function run() {
         },
       },
     });
+    if (folderPreview) return;
     await tick();
     assert(button('Run checker').disabled, 'Running without a package enabled');
     const cps = host.querySelector<HTMLInputElement>(
@@ -680,8 +701,10 @@ async function run() {
     heading.textContent = `FAIL: ${String(e)}`;
     console.error(e);
   } finally {
-    if (app) await unmount(app);
-    subtitles.dispose();
+    if (!folderPreview) {
+      if (app) await unmount(app);
+      subtitles.dispose();
+    }
   }
 }
 void run();
