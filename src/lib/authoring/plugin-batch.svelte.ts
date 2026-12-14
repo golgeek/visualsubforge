@@ -54,7 +54,30 @@ export class PluginList {
       general: view.general,
     });
   }
+  // A gesture belongs to exactly one registered package in this window.
+  // Never transfer it by caption, array position or a reused action ID.
+  private handlers = new SvelteMap<string, PluginAction>();
+  handler(id: string) {
+    const chosen = this.handlers.get(id);
+    return (
+      chosen &&
+      this.actions.find(
+        (item) =>
+          item.id === id &&
+          item.plugin === chosen.plugin &&
+          item.fingerprint === chosen.fingerprint,
+      )
+    );
+  }
+  useHandler(id: string, command?: PluginAction) {
+    if (!command) this.handlers.delete(id);
+    else if (command.id === id && this.actions.includes(command))
+      this.handlers.set(id, command);
+  }
   forgetActions(plugin: Checker) {
+    for (const [id, handler] of this.handlers)
+      if (handler.plugin === plugin) this.handlers.delete(id);
+
     this.registrations.delete(plugin);
   }
   private registrationKey(plugin: Checker) {

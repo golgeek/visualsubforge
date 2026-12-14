@@ -41,6 +41,14 @@
         list,
       ),
   );
+  const gestures = [
+    { id: 'OnSplitSubtitle', label: 'Split at playhead' },
+    { id: 'OnRangeStartDblClick', label: 'Double-click start' },
+    { id: 'OnRangeStopDblClick', label: 'Double-click end' },
+  ];
+  const available = $derived(
+    gestures.filter(({ id }) => list.actions.some((item) => item.id === id)),
+  );
   const multi = $derived(list.items.length > 1);
   const enabled = $derived(list.items.filter((item) => item.enabled).length);
   const view = $derived(session.view);
@@ -87,6 +95,15 @@
   </header>
   {#if preview}
     <p class="note">{preview.action.source} · {preview.action.plugin.path}</p>
+    {#if list.handler(preview.action.id)}
+      <button
+        disabled={!session.canClose}
+        onclick={() => {
+          list.useHandler(preview.action.id);
+          onclose();
+        }}>Cancel and restore VSF for this gesture</button
+      >
+    {/if}
     {#if subtitles.dirty && preview.current()}
       <p>
         Apply your cue draft to preview this action. Cancelling leaves the draft
@@ -132,6 +149,41 @@
           >Discard cue draft</button
         >
       </section>{/if}
+    {#if available.length}
+      <details class="handlers">
+        <summary
+          >Timing gestures · {available.filter(({ id }) => list.handler(id))
+            .length} using VSS</summary
+        >
+        <p class="note">
+          Select one cue first. A VSS gesture opens a preview. Choose VSF to
+          restore native behavior. These choices last until you check the
+          package again or close this window.
+        </p>
+        {#each available as gesture (gesture.id)}
+          {@const choices = list.actions.filter(
+            (action) => action.id === gesture.id,
+          )}
+          <label
+            >{gesture.label}
+            <select
+              disabled={!session.canStart}
+              value={choices.indexOf(list.handler(gesture.id)!)}
+              onchange={(event) =>
+                list.useHandler(
+                  gesture.id,
+                  choices[Number(event.currentTarget.value)],
+                )}
+            >
+              <option value={-1}>VSF</option>
+              {#each choices as item, i (item)}
+                <option value={i}>{item.source}</option>
+              {/each}
+            </select>
+          </label>
+        {/each}
+      </details>
+    {/if}
     <div class="options">
       {#if multi}
         <fieldset disabled={!session.canStart}>
@@ -585,6 +637,12 @@
     height: auto;
     max-height: 78vh;
     overflow-wrap: anywhere;
+  }
+  .handlers select {
+    max-width: min(240px, 55vw);
+  }
+  .handlers label {
+    flex-wrap: wrap;
   }
   .general {
     border-block: 1px solid var(--line-strong);

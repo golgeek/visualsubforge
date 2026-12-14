@@ -327,6 +327,21 @@ export class PluginSession {
       this.error = 'Action unavailable. Run the general checker again.';
       return;
     }
+    if (command.id === 'OnSplitSubtitle') {
+      const cursor = this.context().cursorMs;
+      const cue = this.subtitles.cue;
+      if (
+        !cue ||
+        this.subtitles.selectedIds.size !== 1 ||
+        cursor === null ||
+        cursor <= cue.startMs ||
+        cursor >= cue.endMs
+      ) {
+        this.error =
+          'Select one cue and pause playback inside it before splitting.';
+        return;
+      }
+    }
     this.list.active = this.list.items.indexOf(command.plugin);
     if (!this.canRun) {
       this.error = this.validation || 'Apply the cue draft first.';

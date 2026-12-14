@@ -104,7 +104,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 status: '<b>Selected</b>',
                 columns: [['Duration', '1234']],
                 cueIndex: 1,
-                actions: { Trim: 'Trim lines' },
+                actions: {
+                  Trim: 'Trim lines',
+                  OnSplitSubtitle: 'Split cue',
+                  OnRangeStopDblClick: 'Adjust end',
+                },
                 suggestions: { Trim: 'Shift+Ctrl+U' },
               }
             : null,
@@ -315,6 +319,26 @@ async function run() {
         button('Preview action').disabled,
       'Selection details or action activation incorrect',
     );
+    const handlers =
+      host.querySelectorAll<HTMLSelectElement>('.handlers select');
+    assert(
+      handlers.length === 2 && !list.handler('OnSplitSubtitle'),
+      'VSS replaced a native gesture automatically',
+    );
+    const split = handlers[0]!;
+    split.value = '0';
+    split.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    assert(
+      list.handler('OnSplitSubtitle')?.label === 'Split cue' &&
+        !list.handler('OnRangeStopDblClick'),
+      'Wrong gesture changed',
+    );
+    split.value = '-1';
+    split.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    assert(!list.handler('OnSplitSubtitle'), 'Native split was not restored');
+    passed('Timing handlers are independent and require an explicit choice');
     const action = host.querySelector<HTMLSelectElement>(
       '[aria-label="VSS action"]',
     )!;
