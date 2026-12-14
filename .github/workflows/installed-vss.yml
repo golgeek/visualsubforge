@@ -22,7 +22,7 @@ jobs:
           name: windows-unsigned-x64
           path: candidate
           github-token: ${{ github.token }}
-          run-id: 49257279083
+          run-id: 49266857103
       - name: Install untagged preview locally
         run: |
           $exe = @(Get-ChildItem candidate -Filter '*.exe')
@@ -37,6 +37,10 @@ jobs:
           git init pack
           git -C pack fetch --depth 1 https://github.com/hiddenspirit/vss-plugins.git 4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf
           git -C pack -c core.autocrlf=false checkout --detach FETCH_HEAD
+      - name: Prepare verified virtual audio for the disposable runner
+        run: ./tests/release/windows-audio.ps1 -Output "$env:RUNNER_TEMP/virtual-audio"
+      - name: Install test clip generator
+        run: ./scripts/install-ci-ffmpeg.ps1
       - name: Test the installed editor through WebView2
         run: node tests/desktop/installed-probe.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

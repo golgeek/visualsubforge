@@ -6,6 +6,7 @@ import { resolve, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
+import { makeClip } from './live-playback.mjs';
 import { stagePack } from './live-performance.mjs';
 
 const root = process.env.RUNNER_TEMP,
@@ -23,6 +24,7 @@ console.log(
     .update(await readFile(exe))
     .digest('hex'),
 );
+const clip = await makeClip(root);
 const first = 'Léa, attends ici.',
   expected = 'Léa, ATTENDS ici.';
 let child, page, browser;
@@ -50,8 +52,8 @@ async function cue(value) {
     value,
   );
 }
-async function launch(port, value = first) {
-  child = spawn(exe, ['--', source], {
+async function launch(port, value = first, media = []) {
+  child = spawn(exe, ['--', ...media, source], {
     env: {
       ...process.env,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
@@ -213,8 +215,113 @@ public static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr para
   }
   assert.ok((await readFile(source, 'utf8')).includes(expected));
   await close();
-  await launch(9326, expected);
+  await launch(9326, expected, [clip]);
   await shot('04-reopened');
+  const wave = page.locator('canvas[aria-label^="Audio waveform:"]');
+  await wave.waitFor({ timeout: 45000 });
+  await page
+    .locator('.wave-message')
+    .waitFor({ state: 'hidden', timeout: 45000 });
+  await plugins();
+  await general().click();
+  await button('Run checker').click();
+  await page.locator('.general .status-text').waitFor();
+  await page.locator('[aria-label="Live feedback for this document"]').check();
+  await button('Close plugins').click();
+  await button('Fit').click();
+  await delay(350);
+  const slider = page.locator('.video-panel canvas[role=slider]');
+  const frame = await wave.boundingBox();
+  await wave.dblclick({
+    position: { x: (frame.width * 3.2) / 12, y: frame.height - 8 },
+  });
+  const original = "<i>- J'ai les deux billets.\n- Pourquoi faire ?</i>";
+  await cue(original);
+  await page.waitForFunction(
+    () =>
+      Math.abs(
+        Number(
+          document
+            .querySelector('.video-panel canvas[role=slider]')
+            .getAttribute('aria-valuenow'),
+        ) - 2.7,
+      ) < 0.08,
+  );
+  await page.waitForFunction(() =>
+    document
+      .querySelector('[aria-label="Live plugin feedback"] span')
+      ?.textContent.includes('CPS:'),
+  );
+  await button(/^(Play|Resume)$/).click();
+  await page.waitForFunction(
+    () =>
+      Number(
+        document
+          .querySelector('.video-panel canvas[role=slider]')
+          .getAttribute('aria-valuenow'),
+      ) > 3.0,
+  );
+  await button('Pause').click();
+  const bar = await slider.boundingBox();
+  await slider.click({
+    position: { x: (bar.width * 3.2) / 12, y: bar.height / 2 },
+  });
+  await page.waitForFunction(
+    () =>
+      Math.abs(
+        Number(
+          document
+            .querySelector('.video-panel canvas[role=slider]')
+            .getAttribute('aria-valuenow'),
+        ) - 3.2,
+      ) < 0.08,
+  );
+  await cue(original);
+  await shot('05-waveform');
+  await wave.focus();
+  await page.keyboard.press('Control+k');
+  await page
+    .locator('button[id^="palette-plugin-"]')
+    .filter({ hasText: 'Split cue at paused cursor' })
+    .click();
+  await page.getByText('New second part', { exact: false }).first().waitFor();
+  const proposed = await page
+    .locator('dialog.compact[open] article .comparison > div:last-child pre')
+    .allTextContents();
+  assert.deepEqual(
+    proposed.map((x) => x.trim()),
+    ["<i>J'ai les deux billets.</i>", '<i>Pourquoi faire ?</i>'],
+  );
+  console.log(
+    'Split preview',
+    await page.locator('dialog.compact[open]').innerText(),
+  );
+  await shot('06-split');
+  await button('Apply all changes').click();
+  const count = async (n) =>
+    page.waitForFunction(
+      (n) =>
+        [...document.querySelectorAll('.cue-count')].some((c) =>
+          c.textContent.includes(n + ' / ' + n),
+        ),
+      n,
+    );
+  await count(7);
+  await button('Undo').click();
+  await count(6);
+  await cue(original);
+  await shot('07-restored');
+  await plugins();
+  await button('Forget folder').first().click();
+  await page.waitForFunction(() => !document.querySelector('.checker'));
+  await button('Close plugins').click();
+  await close();
+  await launch(9327, expected);
+  await plugins();
+  await button('Import VSS folder…').waitFor();
+  assert.equal(await page.locator('.checker').count(), 0);
+  await shot('08-forgotten');
+  await button('Close plugins').click();
   await close();
   console.log('PASS installed Windows WebView2 public VSS workflow');
 } catch (e) {
