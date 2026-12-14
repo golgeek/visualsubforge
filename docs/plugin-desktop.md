@@ -121,9 +121,9 @@ handler in this window. A fresh check of the chosen package clears its assignmen
 Select just the affected cue. For a split, pause the playhead inside the cue.
 For a boundary adjustment, double-click the selected cue’s corresponding edge
 on the waveform. If the video, paused playhead or scene context changes while
-the preview opens, choose the action again. Accept only after reviewing all
-proposed changes. Close a
-preview to keep the gesture, or use **Cancel and restore VSF for this gesture**
+the preview opens, choose the action again. Review both parts of a split
+before choosing **Apply all changes**. Close a preview to keep the gesture,
+or use **Cancel and restore VSF for this gesture**
 to try the native operation next time. Choosing **VSF** in the list does the same.
 Native behavior remains the default. Split at Cursor and Split in Half keep
 their existing behavior.
@@ -197,36 +197,21 @@ resubmits the fix. Confirm actual accepted text/history after a lost reply.
 
 ## Large projects with the public VSS pack
 
+For a large repair, choose one checker and **Preview plugin fixes** first.
+Typography in the public pack can exceed the normal one-second helper limit
+on 10,000 cues. A timeout discards the proposal. Review the checker and
+input before using the three-second retry. A second timeout leaves the
+original document intact. Try a smaller selection only when the rule is
+safe to run on part of the document. Selection can change the findings and
+the way a script edits neighboring cues.
+
 The [optional desktop benchmarks](../tests/desktop/README.md#optional-live-vss-benchmark)
-use generated dialogue, pack `4a1a08de` and the real sibling helper.
-On an optimized Linux x86-64 build under Xvfb, Typography offered 563
-changes on 1,500 cues. On 10,000 cues it reached the one-second execution
-limit. The document stayed unchanged. The explicit three-second retry
-showed 3,750 changes after 1.71 s. The equivalent CLI took 1.49 s.
-All 4,313 findings and changes matched across the two interfaces, with
-independent output digest checks. Accepting the large preview took 171 ms.
-One Undo restored all 10,000 cues in 99 ms. Peak sampled app and helper
-RSS reached 326 MiB, excluding WebKit.
-
-Three subtitle-only runs measured 72 ArrowDown transitions and 60 draft
-inputs per mode. The table shows median and 95th percentile milliseconds
-from generated input to the next frame with the expected editor text.
-Each run tried off, status and all columns in that order. The first
-navigation often included workspace startup work.
-
-| Live feedback | Navigation | Typing | Peak app + helper RSS |
-| --- | ---: | ---: | ---: |
-| Off | 55 / 269 | 28 / 39 | 257 MiB |
-| Status | 48 / 62 | 29 / 40 | 289 MiB |
-| Status and eight columns | 56 / 74 | 30.5 / 45 | 308 MiB |
-
-The largest single navigation delays were 799 ms off, 594 ms with status,
-and 85 ms with all columns. One text input with columns took 389 ms.
-These VM measurements include WebView scheduling variance. They cannot
-establish hardware latency or guarantee a deadline on another computer.
-For manual verification, check how quickly the editor follows arrow keys,
-whether existing cells stay visible, and whether Undo restores the original
-dialogue and timing.
+compare the desktop preview and CLI, check Undo and measure navigation,
+typing and playback with feedback off, status alone and all eight columns.
+The generated files and virtual display cannot establish physical input
+latency or audible playback. On your own project, check that the editor
+keeps up with arrow keys, loaded cells stay visible and Undo restores the
+original dialogue and timing.
 
 ## Ownership and validation
 

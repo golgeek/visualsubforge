@@ -390,7 +390,10 @@ renderer calls and macOS counts buffer swaps. Neither these counters nor the
 WebView screenshots establish physical presentation, speaker output, physical
 input latency or parity with Windows VSS.
 
-After the timed samples the playback lane opens the registered split action
+After the timed samples the playback lane scrolls down to cue 10,000,
+back to cue 5,000 and down again while video plays. It checks row height,
+cell widths, focus, scroll position and CPS while recycled rows update.
+It then opens the registered split action
 from the command palette with cue 1 paused near 1.8 seconds. It saves
 `live-split.png`, checks that preview leaves the document intact, accepts
 both parts, compares the other 9,999 cues and verifies that one Undo

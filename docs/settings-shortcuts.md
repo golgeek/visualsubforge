@@ -237,4 +237,4 @@ Shortcuts work in the cue list, cue text and waveform. Use F2–F9 with optional
 Shift, or an available CmdOrCtrl+Shift+letter chord. A conflicting preset takes
 priority. Duplicate plugin bindings stay inactive until you resolve the conflict.
 The command palette also works without a binding. Press Escape to cancel a
-preview. Only accepting the proposed changes edits subtitles.
+preview. **Apply all changes** accepts the whole preview in one Undo step.

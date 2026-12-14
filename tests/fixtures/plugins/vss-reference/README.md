@@ -33,13 +33,13 @@ the pinned inventory, creates temporary manifests, and runs each case twice
 in separate helpers. Choose a new output file for every capture.
 
 ```sh
-python scripts/vss-reference.py capture target/debug/vsf "$PACK" vsf.json
-python scripts/vss-reference.py compare windows.json vsf.json --case neighbor
-python scripts/vss-reference.py compare windows.json vsf.json
+python scripts/vss-reference.py capture target/debug/vsf "$PACK" vsf.json --selected
+python scripts/vss-reference.py compare observations/windows.json vsf.json --case neighbor
+python scripts/vss-reference.py compare observations/windows.json vsf.json
 ```
 
-On builds with [text selection support](https://github.com/golgeek/visualsubforge/issues/351),
-append `--selected` to capture. Compare two VSF captures using the same command
+Use `--selected` to include [text selection](https://github.com/golgeek/visualsubforge/issues/351).
+Compare two VSF captures using the same command
 to check for regressions. A complete comparison checks every case and the
 context. A named comparison checks only the requested cases and fails if a case
 is missing. Array order, tags, whitespace and times are exact. Only the two
@@ -87,16 +87,19 @@ observation.
    `clean.fix.<name>`. These are intentional no-ops in VSF. Every checker
    reports at least one finding on `dialogue.srt`, and every fixer proposes
    at least one edit there.
-5. Record action ID to caption maps under `actions` (cues 2 and 3) and
-   `editorActions` (highlighted word). Record `selection`, `editor` and
+5. Record script-registered action ID to caption maps under `actions` (cues
+   2 and 3) and `editorActions` (highlighted word). Exclude VSF's four
+   built-in hook captions. Record `selection`, `editor` and
    `styled` (ASS cue 2) with the same findings, changes and logs, plus
-   `status` and ordered `columns` pairs. Run each action by ID on cue 4,
-   except Remove line breaks, Toggle dialogue and the optional timed split
+   `status` and ordered `columns` pairs. Split text at cursor is covered
+   in step 3. Run the other actions by ID on cue 4,
+   except Remove line breaks, Toggle dialogue and the timed split
    hook on cue 3. For the latter, pause at 3200 ms and record the two new
    parts at positions 3 and 4, including any gap around the cut. Repeat
    with the positioned, italic dialogue in `split.ass` (`split.styled`).
    Compare both positions and tag placement. Include the
-   modification and boundary hooks. Preserve log-only output such as Quick
+   modification and boundary hooks on cue 4. Record status and columns
+   for `OnSubtitleModification`. Preserve log-only output such as Quick
    stats. Test the two resync passes separately on the original input.
 6. In a separate copy of the host, use the original probe with `styled.ass`
    and selection 2,3 for `callbackOrder`. Use [width.js](width/width.js)
@@ -107,6 +110,14 @@ observation.
    each 18 pt bold. Record `width.<mode>.<family>` as a fix case.
 
 ## Evidence and limits
+
+Two differences are predictable from source. Check these independently in
+the Windows application. The comparison retains both differences.
+
+- [VSS registers the selection methods unconditionally](https://github.com/hiddenspirit/visualsubsync/blob/8a04347e42606c5e2c709308e22b1dceeda8f833/JavaScriptPluginUnit.pas#L1837-L1838).
+  In VSF, `JSAction_SplitAtCursor` appears in `editorActions` only.
+- [VSS expands ASS hard breaks on load](https://github.com/hiddenspirit/visualsubsync/blob/8a04347e42606c5e2c709308e22b1dceeda8f833/main.pas#L2317).
+  VSF preserves literal `\N` in `callbackOrder` and expands it for timed splits.
 
 | Pack / feature | Scope |
 | --- | --- |
@@ -125,7 +136,8 @@ substitution for the missing face. The sum of isolated advances matched
 in the selected face for the Japanese text. Linked fonts affect the result.
 
 Run `python scripts/vss-gdi.py` on Windows to inspect actual widths, effective
-faces, DPI and substitutions. The `--profile` option prints the measured
+faces, DPI and substitutions. Use `--profile` on a 96 DPI device with
+Arial installed. It prints the measured
 advances grouped by width for comparison with
 [VSF’s fixed profile](../../../../crates/vsf-application/src/plugins/arial-18-bold.json).
 The probe measures original inputs via GDI. No font files or plugin tables

@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, dirname, sep } from 'node:path';
-import { makeClip, openClip, splitAtCursor } from './live-playback.mjs';
+import {
+  makeClip,
+  openClip,
+  scrollDuringPlayback,
+  splitAtCursor,
+} from './live-playback.mjs';
 import { sampleMemory } from './plugin-performance.mjs';
 
 const revision = '4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf';
@@ -410,6 +415,14 @@ export async function livePerformance({
     );
   }
   if (clip) {
+    report.scroll = await scrollDuringPlayback({
+      browser,
+      invoke,
+      menu,
+      until,
+      ready,
+    });
+    await save();
     report.split = await splitAtCursor({
       invoke,
       browser,

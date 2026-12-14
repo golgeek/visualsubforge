@@ -101,14 +101,7 @@ export class LiveFeedback {
       }
       if (this.failure || blocked() || drafting) return;
       const viewport = columns.active ? this.viewport : '';
-      const visible = new SvelteSet<string>(
-        viewport ? viewport.split(',').slice(0, 256) : [],
-      );
-      const rows = untrack(() =>
-        [...visible].filter((id) => !columns.cells.has(id)),
-      );
-      const needStatus = cue !== null && !untrack(() => this.result);
-      if (!rows.length && !needStatus) return;
+      if (!viewport && (cue === null || untrack(() => this.result))) return;
       const abort = new AbortController();
       const schedule = () => {
         if (
@@ -121,6 +114,14 @@ export class LiveFeedback {
           this.latest = schedule;
           return;
         }
+        // Only inspect the viewport that survived rapid navigation. Cache
+        // hits may also have arrived while the previous job drained.
+        const visible = new SvelteSet<string>(
+          viewport ? viewport.split(',').slice(0, 256) : [],
+        );
+        const rows = [...visible].filter((id) => !columns.cells.has(id));
+        const needStatus = cue !== null && !this.result;
+        if (!rows.length && !needStatus) return;
         this.busy = list.feedbackRunning = true;
         const modified =
           this.last?.plugin === plugin &&

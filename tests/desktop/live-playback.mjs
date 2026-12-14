@@ -384,3 +384,115 @@ export async function splitAtCursor({
   );
   return { first, second, restored: undone.cues.length };
 }
+
+// Check recycled rows during native playback independently of playhead
+// following. Keep the cue editor focused while scrolling the virtual list.
+export async function scrollDuringPlayback({
+  browser,
+  invoke,
+  menu,
+  until,
+  ready,
+}) {
+  await browser.execute(() => {
+    const follow = document.querySelector(
+      'input[aria-label="Follow playhead"]',
+    );
+    if (follow.checked) follow.click();
+    document.querySelector('[aria-label="Subtitle text"]').focus();
+  });
+  const check = () =>
+    invoke('media_action', { action: { kind: 'status' }, session: 0 });
+  await menu('play');
+  const before = await until('video playing', async () => {
+    const s = await check();
+    return s.runState === 'running' && s;
+  });
+  const seen = await browser.execute(async () => {
+    const list = document.querySelector('.cue-list');
+    const editor = document.querySelector('[aria-label="Subtitle text"]');
+    const first = document.querySelector('.cue-row');
+    const height = first.getBoundingClientRect().height;
+    const widths = [...first.querySelectorAll('.plugin-value')].map(
+      (e) => e.getBoundingClientRect().width,
+    );
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    const results = [];
+    for (let id of [476, 10000, 5000, 10000, 1]) {
+      const start = performance.now();
+      list.scrollTop = id === 10000 ? list.scrollHeight : (id - 1) * height;
+      const top = list.scrollTop;
+      let pending = false;
+      while (true) {
+        await frame();
+        if (list.scrollTop !== top || document.activeElement !== editor)
+          throw new Error(
+            'Scroll or editor focus lost at ' +
+              id +
+              ' ' +
+              list.scrollTop +
+              '/' +
+              top,
+          );
+        const row = document.querySelector(
+          '[data-cue-id="' + id + '"].cue-row',
+        );
+        if (performance.now() - start > 3000)
+          throw new Error(
+            'Columns unavailable at ' + id + ' ' + row?.textContent,
+          );
+        if (!row) continue;
+        const cells = [...row.querySelectorAll('.plugin-value')];
+        if (
+          cells.length !== 8 ||
+          row.getBoundingClientRect().height !== height ||
+          cells.some((e, i) => e.getBoundingClientRect().width !== widths[i])
+        )
+          throw new Error('Layout shifted at ' + id);
+        const data = cells.map((c) => c.textContent.trim());
+        if (data.includes('…')) {
+          pending = true;
+          continue;
+        }
+        const cps = (
+          ((id % 2 ? 'Léa, attends-moi ! ' + id : 'Je suis là. ' + id).length *
+            1000) /
+          (1550 + ((id - 1) % 5) * 60)
+        ).toFixed(1);
+        if (data[2] !== cps)
+          throw new Error(
+            'Incorrect CPS at ' + id + ' ' + cps + ' != ' + data[2],
+          );
+        results.push({
+          id,
+          pending,
+          data,
+          top,
+          height,
+          widths,
+          elapsed: performance.now() - start,
+        });
+        break;
+      }
+    }
+    return results;
+  });
+  const after = await check();
+  assert.equal(after.runState, 'running');
+  assert.ok(after.positionSeconds > before.positionSeconds);
+  assert.deepEqual(seen[1].data, seen[3].data);
+  assert.equal(seen[1].data[6], '—', 'Last cue cannot have a following gap');
+  await menu('stopPlayback');
+  await until(
+    'stopped after scrolling',
+    async () => (await check()).runState === 'idle',
+  );
+  await ready();
+  await browser.execute(() => {
+    const follow = document.querySelector(
+      'input[aria-label="Follow playhead"]',
+    );
+    if (!follow.checked) follow.click();
+  });
+  return { seen, start: before.positionSeconds, end: after.positionSeconds };
+}
