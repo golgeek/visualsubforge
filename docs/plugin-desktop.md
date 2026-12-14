@@ -59,6 +59,14 @@ Select the package name in the list to adjust its settings, **Run checker** or
 **Preview plugin fixes** for that package alone. A combined check never proposes
 or accepts changes.
 
+If preview execution times out, your subtitles and Undo history stay intact.
+For a trusted slow fixer, choose **Retry this preview with a 3 s limit**.
+This runs a fresh helper once with the same package and input. Cancel or close
+the dialog to stop it. A changed package requires a new review. Ordinary checks
+and previews retain the one-second helper deadline. If the retry times out,
+try selected cues when appropriate. A narrower scope can change the results of
+a rule that keeps state across cues or writes to neighbors.
+
 Review raw before/after text and timing. Findings and changes have independent
 50-row pages. Long text has a visibly truncated preview and a full-text reader
 with bounded UTF-8 chunks. Changes outside the requested scope are labeled:

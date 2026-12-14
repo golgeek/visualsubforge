@@ -754,10 +754,14 @@ The desktop keeps explicit checker choices and overrides in a window-local
 before starting the next checker. The Rust owner admits a continuation only
 when the previous check finished on the same document, profile, scene key,
 scope, selection and cursor. Fix previews remain separate single jobs.
+After a helper timeout the Rust job keeps the package fingerprint and original
+input. An explicit retry must name that failed preview and match both captures.
+The retry uses a fresh helper with a three-second cap and cannot be extended
+again. Checker batches and default previews retain their one-second deadline.
 
 The plugin host creates a fresh helper process/runtime for each invocation.
 JavaScript values stay on that helper's execution thread. The adapter indexes the
-captured selection by file position once per invocation. Modern accessors copy
+captured selection by file position once per invocation. The adapter copies a cue on its first write and compares final fields in file order. Modern accessors copy
 current cue fields into frozen snapshots. VSS accessors resolve the same positions
 to stable wrappers that read current fields. General VSS checks produce a bounded
 list of actions, selected-cue values and status text. Each action preview reruns

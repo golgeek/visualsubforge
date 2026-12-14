@@ -34,6 +34,19 @@ struct Prepared {
     proposal: engine::Proposal,
     request: engine::Request,
 }
+enum WorkerError {
+    Timeout {
+        fingerprint: String,
+        message: String,
+    },
+    Other(String),
+}
+impl From<String> for WorkerError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+type ExecutionResult = std::result::Result<serde_json::Value, vsf_plugin_host::Failure>;
 struct Job {
     id: u64,
     key: Key,
@@ -43,14 +56,23 @@ struct Job {
     request: engine::Request,
     coverage: SceneCoverage,
     cancel: Arc<AtomicBool>,
-    worker: Option<JoinHandle<Result<Prepared>>>,
+    worker: Option<JoinHandle<std::result::Result<Prepared, WorkerError>>>,
     prepared: Option<Arc<Prepared>>,
-    error: Option<String>,
+    error: Option<WorkerError>,
     stale: bool,
     accepted: bool,
     accepting: Option<mpsc::Receiver<()>>,
 }
 impl Job {
+    fn retry_fingerprint(&self) -> Option<&str> {
+        if self.input.mode == view::Mode::Fix
+            && self.input.retry_preview.is_none()
+            && let Some(WorkerError::Timeout { fingerprint, .. }) = &self.error
+        {
+            return Some(fingerprint);
+        }
+        None
+    }
     fn cancel(&mut self) {
         self.cancel.store(true, Ordering::Release);
         self.prepared = None;
@@ -64,9 +86,11 @@ impl Job {
             self.accepting = None;
         }
         if let Some(worker) = self.worker.take_if(|w| w.is_finished()) {
-            let result = worker
-                .join()
-                .unwrap_or_else(|_| Err("Plugin worker stopped unexpectedly".into()));
+            let result = worker.join().unwrap_or_else(|_| {
+                Err(WorkerError::Other(
+                    "Plugin worker stopped unexpectedly".into(),
+                ))
+            });
             if !self.cancel.load(Ordering::Acquire) {
                 match result {
                     Ok(prepared) => self.prepared = Some(Arc::new(prepared)),
@@ -269,8 +293,8 @@ fn execute(
     execution: engine::Execution,
     cancel: &AtomicBool,
     remaining: Duration,
-) -> Result<serde_json::Value> {
-    let desktop = std::env::current_exe().map_err(|e| e.to_string())?;
+) -> ExecutionResult {
+    let desktop = std::env::current_exe()?;
     execute_from(&desktop, execution, cancel, remaining)
 }
 fn runner_path(desktop: &Path) -> Result<PathBuf> {
@@ -291,18 +315,16 @@ fn execute_from(
     execution: engine::Execution,
     cancel: &AtomicBool,
     remaining: Duration,
-) -> Result<serde_json::Value> {
-    let worker = runner_path(desktop)?;
+) -> ExecutionResult {
+    let worker = runner_path(desktop).map_err(vsf_plugin_host::Failure::Worker)?;
     let mut request = vsf_plugin_host::Request::new(execution.script, execution.input);
-    request.limits.timeout_ms =
-        1000.min(remaining.as_millis().clamp(1, u128::from(u32::MAX)) as u32);
+    request.limits.timeout_ms = remaining.as_millis().clamp(1, 3000) as u32;
     vsf_plugin_host::run(
         &worker,
         &[OsString::from(vsf_plugin_host::WORKER_ARGUMENT)],
         &request,
         cancel,
     )
-    .map_err(|e| e.to_string())
 }
 impl Documents {
     pub(crate) fn plugin_start(
@@ -324,7 +346,7 @@ impl Documents {
         scenes: SceneCapture,
         path: String,
         input: view::Input,
-        execute: impl FnOnce(engine::Execution, &AtomicBool, Duration) -> Result<serde_json::Value>
+        execute: impl FnOnce(engine::Execution, &AtomicBool, Duration) -> ExecutionResult
         + Send
         + 'static,
     ) -> Result<u64> {
@@ -357,6 +379,29 @@ impl Documents {
         {
             return Err("Checker context changed. Run the enabled checkers again.".into());
         }
+        // A retry is tied to a single timed-out job. Check the package again
+        // off-lock before launching a fresh helper with the longer deadline.
+        let retry = if let Some(id) = input.retry_preview {
+            let mut original = input.clone();
+            original.retry_preview = None;
+            let fingerprint = store
+                .plugins
+                .job
+                .as_ref()
+                .filter(|job| {
+                    job.id == id.get()
+                        && job.phase(false) == view::Phase::Failed
+                        && job.key == key
+                        && job.scenes == scenes.key
+                        && job.path == path
+                        && job.input == original
+                })
+                .and_then(Job::retry_fingerprint)
+                .ok_or("Plugin preview changed. Start a new preview.")?;
+            Some(fingerprint.to_owned())
+        } else {
+            None
+        };
         let request = request(&store, key, &input, &scenes.data)?;
         let coverage = match scenes.data {
             Scenes::NoMedia => SceneCoverage::NoMedia,
@@ -385,6 +430,9 @@ impl Documents {
                 let check = || budget.check().map_err(|e| e.to_string());
                 let package = LoadedPackage::read(Path::new(&selected), &budget)
                     .map_err(|e| e.to_string())?;
+                if retry.as_deref().is_some_and(|expected| expected != package.fingerprint()) {
+                    return Err(WorkerError::Other("Plugin files changed. Check the package again.".into()));
+                }
                 let capture = engine::Capture::new(
                     document,
                     source,
@@ -393,11 +441,20 @@ impl Documents {
                     check,
                 )?;
                 let execution = capture.execution(check)?;
-                let value = execute(
-                    execution,
-                    &token,
-                    budget.remaining().map_err(|e| e.to_string())?,
-                )?;
+                let limit = if retry.is_some() { 3 } else { 1 };
+                let remaining = budget.remaining().map_err(|e| e.to_string())?;
+                let value = execute(execution, &token, remaining.min(Duration::from_secs(limit)))
+                    .map_err(|e| match e {
+                        vsf_plugin_host::Failure::Timeout => WorkerError::Timeout {
+                            message: format!(
+                                "{} timed out during {} execution (up to {limit} s). No changes were applied.",
+                                package.package().manifest.name,
+                                if captured_request.mode == engine::Mode::Fix { "preview" } else { "checker" },
+                            ),
+                            fingerprint: package.fingerprint().into(),
+                        },
+                        other => WorkerError::Other(other.to_string()),
+                    })?;
                 check()?;
                 let proposal = capture.validate(value, check)?;
                 package.verify(&budget).map_err(|e| e.to_string())?;
@@ -678,7 +735,11 @@ fn project(
         fingerprint: prepared.map(|p| p.package.fingerprint().into()),
         name: proposal.map(|p| p.name().into()),
         can_fix: proposal.is_some_and(|p| p.can_fix()),
-        error: job.error.clone(),
+        can_retry_preview: job.phase(closed) == view::Phase::Failed
+            && job.retry_fingerprint().is_some(),
+        error: job.error.as_ref().map(|e| match e {
+            WorkerError::Timeout { message, .. } | WorkerError::Other(message) => message.clone(),
+        }),
         scope_count: job.request.scope.len() as u32,
         selection_count: job.request.context.selection.len() as u32,
         cursor_ms: job.input.cursor_ms,

@@ -301,6 +301,14 @@
   {#if session.pending}<p role="status">Preparing plugin review…</p>{/if}
   {#if session.accepting}<p role="status">Accepting plugin changes…</p>{/if}
   {#if session.error}<p role="alert">{session.error}</p>{/if}
+  {#if view?.canRetryPreview && session.current}
+    <button
+      disabled={!session.canRun}
+      onclick={() => void session.retryPreview()}
+    >
+      Retry this preview with a 3 s limit</button
+    >
+  {/if}
   {#if session.uncertain}<section role="alert">
       <p>
         The acceptance reply could not be confirmed. Refresh accepted subtitles

@@ -50,6 +50,7 @@ let cancelled = false,
   accepted = 0,
   starts = 0;
 const full = '😀<b>Été</b>';
+let failNextPreview = false;
 const bytes = new TextEncoder().encode(full);
 Object.defineProperty(window, '__TAURI_INTERNALS__', {
   configurable: true,
@@ -116,6 +117,19 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           changesTotal: input.mode === 'fix' ? 2 : 0,
           rows: input.mode === 'fix' ? structuredClone(pluginReview.rows) : [],
         };
+        if (failNextPreview) {
+          failNextPreview = false;
+          view = {
+            ...view,
+            phase: 'failed',
+            error:
+              'Rule timed out during preview execution. No changes were applied.',
+            canRetryPreview: true,
+            changesTotal: 0,
+            rows: [],
+          };
+          return starts;
+        }
         if (view.rows.length) {
           view.rows[0]!.before.text = {
             text: '😀',
@@ -257,7 +271,22 @@ async function run() {
       host.querySelector('[aria-label="Setting 1 type"]'),
       'Effective settings cannot be edited',
     );
+    failNextPreview = true;
     button('Preview plugin fixes').click();
+    const retry = 'Retry this preview with a 3 s limit';
+    await until(() => host.textContent!.includes(retry));
+    const failed = starts;
+    assert(
+      !host.textContent!.includes('Accept plugin changes') &&
+        host.textContent!.includes('No changes were applied'),
+      'Timed-out preview retained actionable edits or omitted recovery guidance',
+    );
+    button(retry).click();
+    await until(() => starts > failed);
+    assert(
+      (input as PluginInput | null)?.retryPreview === failed,
+      'Retry did not name the timed-out preview',
+    );
     await until(
       () =>
         host.textContent!.includes('Accept plugin changes') &&

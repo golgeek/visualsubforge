@@ -72,6 +72,7 @@ export class PluginSession {
   private epoch = 0;
   private polling = false;
   private id: number | null = null;
+  private retryOf: number | null = null;
   private capture: Capture | null = null;
   constructor(
     private subtitles: DocumentSession,
@@ -131,6 +132,7 @@ export class PluginSession {
     return {
       mode: this.mode,
       previousCheck: null,
+      retryPreview: null,
       scope: this.scope === 'selected' ? selection : [],
       selection,
       cursorMs: this.includeCursor ? this.context().cursorMs : null,
@@ -143,6 +145,7 @@ export class PluginSession {
   }
   private invocation(): PluginInput {
     const input = this.input();
+    input.retryPreview = this.retryOf;
     if (this.action) input.settings.Action = this.action;
     return input;
   }
@@ -315,9 +318,12 @@ export class PluginSession {
     });
     await this.batch.run(session, document, requests);
   }
+  async retryPreview() {
+    if (!this.current || !this.view?.canRetryPreview || this.id === null)
+      return;
+    await this.launch('fix', this.action, this.id);
+  }
   async start(mode: PluginInput['mode'], action = '') {
-    if (!this.canRun) return;
-    this.retireBatch();
     if (
       action &&
       (mode !== 'fix' ||
@@ -326,8 +332,18 @@ export class PluginSession {
         !Object.hasOwn(this.view.general.actions, action))
     )
       return;
+    await this.launch(mode, action, null);
+  }
+  private async launch(
+    mode: PluginInput['mode'],
+    action: string,
+    retryOf: number | null,
+  ) {
+    if (!this.canRun) return;
+    this.retireBatch();
     this.mode = mode;
     this.action = action;
+    this.retryOf = retryOf;
     const input = this.invocation();
     const ctx = this.context();
     const capture: Capture = {
@@ -343,7 +359,9 @@ export class PluginSession {
     this.view = null;
     this.detail = null;
     try {
-      if (this.id !== null) await this.api.pluginCancel(this.id);
+      // Rust verifies the original failed job during retry admission.
+      if (this.id !== null && retryOf === null)
+        await this.api.pluginCancel(this.id);
       if (!this.active(epoch)) return;
       this.id = null;
       this.capture = capture;

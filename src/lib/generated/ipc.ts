@@ -2331,6 +2331,8 @@ export type visualsubforge_plugin_review_Input = {
   mode: visualsubforge_plugin_review_Mode;
   /**  Continue a read-only series only on the exact same captured context. */
   previousCheck: number | null;
+  /**  Explicit one-use recovery for an expired fix preview. */
+  retryPreview: number | null;
   /**  Empty scope means the whole accepted document. These are stable cue IDs. */
   scope: string[];
   selection: string[];
@@ -4552,6 +4554,7 @@ export type visualsubforge_plugin_review_View = {
   fingerprint: string | null;
   name: string | null;
   canFix: boolean;
+  canRetryPreview: boolean;
   error: string | null;
   scopeCount: number;
   selectionCount: number;

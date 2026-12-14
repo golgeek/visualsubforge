@@ -31,6 +31,8 @@ pub(crate) struct Input {
     pub mode: Mode,
     /// Continue a read-only series only on the exact same captured context.
     pub previous_check: Option<SafeU64>,
+    /// Explicit one-use recovery for an expired fix preview.
+    pub retry_preview: Option<SafeU64>,
     /// Empty scope means the whole accepted document. These are stable cue IDs.
     pub scope: Vec<String>,
     pub selection: Vec<String>,
@@ -115,6 +117,7 @@ pub(crate) struct View {
     pub fingerprint: Option<String>,
     pub name: Option<String>,
     pub can_fix: bool,
+    pub can_retry_preview: bool,
     pub error: Option<String>,
     pub scope_count: u32,
     pub selection_count: u32,

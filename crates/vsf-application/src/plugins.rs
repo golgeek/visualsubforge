@@ -280,7 +280,7 @@ impl Capture {
             cues.push(json!({"id":cue.id().0.to_string(),"index":index+1,"startMs":cue.start().get(),"endMs":cue.end().get(),"text":cue.text()}));
         }
         let ctx = &self.request.context;
-        let execution = Execution {
+        let mut execution = Execution {
             script: format!(
                 "{}\n{}\nreturn pluginAdapter(input);",
                 if self
@@ -296,9 +296,11 @@ impl Capture {
                 },
                 include_str!("plugins/adapter.js")
             ),
-            input: json!({"package":self.package,"fingerprint":self.fingerprint,"key":self.request.key.wire(),"mode":self.request.mode,"format":self.source.format().extension(),"cues":cues,"scope":self.request.scope.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"settings":self.request.settings,
+            input: json!({"package":self.package,"fingerprint":self.fingerprint,"key":self.request.key.wire(),"mode":self.request.mode,"format":self.source.format().extension(),"scope":self.request.scope.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"settings":self.request.settings,
                 "context":{"selection":ctx.selection.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"cursorMs":ctx.cursor.map(Milliseconds::get),"preferences":ctx.preferences,"scenes":ctx.scenes}}),
         };
+        // Move the existing JSON array instead of serializing each cue again.
+        execution.input["cues"] = Value::Array(cues);
         checkpoint()?;
         Ok(execution)
     }
