@@ -1,5 +1,6 @@
 """Release safety checks use synthetic GitHub responses and never contact GitHub."""
 import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -18,6 +19,47 @@ BASE = "v0.1.1"
 ENV = dict(GITHUB_REPOSITORY="owner/demo", GITHUB_REPOSITORY_ID="7", GITHUB_SHA=COMMIT,
            GITHUB_RUN_ID="11", GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF="refs/heads/main",
            DEPLOY="enabled")
+
+
+@patch.dict(os.environ, ENV)
+class JobHistory(unittest.TestCase):
+    @patch("release_gate.time.sleep")
+    @patch("release_gate.subprocess.check_output")
+    def test_retry_discards_partial_read_and_keeps_all_attempts(self, read, sleep):
+        error = subprocess.CalledProcessError(1, "gh", output=b'partial', stderr=b'gh: Server Error (HTTP 502)')
+        read.side_effect = [error, b'[{"total_count":2,"jobs":[{"id":1}]},{"total_count":2,"jobs":[{"id":7}]}]']
+        self.assertEqual(gate.job_history(9), [{"id": 1}, {"id": 7}])
+        sleep.assert_called_once_with(5)
+        self.assertEqual(read.call_count, 2)
+        for call in read.call_args_list:
+            self.assertEqual(call.args[0], ["gh", "api", "--paginate", "--slurp",
+                                           "repos/owner/demo/actions/runs/9/jobs?filter=all&per_page=25"])
+
+    @patch("release_gate.time.sleep")
+    def test_permanent_and_exhausted_failures_stop(self, sleep):
+        for status, count in [(403, 1), (503, 3)]:
+            error = subprocess.CalledProcessError(1, "gh", stderr=f"gh: Server Error (HTTP {status})".encode())
+            with patch.object(gate, "api", side_effect=error) as read:
+                with self.assertRaisesRegex(ValueError, "Could not read job history"):
+                    gate.job_history(9)
+                self.assertEqual(read.call_count, count)
+        self.assertEqual(sleep.call_count, 2)
+
+    @patch("release_gate.time.sleep")
+    def test_matrix_growth_requires_a_consistent_reread(self, sleep):
+        before = dict(total_count=1, jobs=[dict(id=1)])
+        after = dict(total_count=2, jobs=[dict(id=2)])
+        with patch.object(gate, "api", side_effect=[[before, after], [dict(before, total_count=2), after]]):
+            self.assertEqual(gate.job_history(9), [{"id": 1}, {"id": 2}])
+        sleep.assert_called_once_with(5)
+
+    @patch("release_gate.time.sleep")
+    def test_incomplete_or_duplicate_jobs_do_not_establish_provenance(self, sleep):
+        page = dict(total_count=2, jobs=[dict(id=1)])
+        for pages in ([], [page], [page, page], [page, dict(total_count=3, jobs=[dict(id=2)])]):
+            with patch.object(gate, "api", return_value=pages):
+                with self.assertRaisesRegex(ValueError, "inconsistent job history"):
+                    gate.job_history(9)
 
 
 @patch.dict(os.environ, ENV)
@@ -52,7 +94,7 @@ class ReleaseAdmission(unittest.TestCase):
                                bypass_actors=[]),
             "actions/runs/9": dict(event="workflow_dispatch", path=".github/workflows/release.yml",
                                    head_branch="main", head_repository={"id": 7}, conclusion="success"),
-            "actions/runs/9/jobs": [dict(jobs=self.jobs)],
+            "actions/runs/9/jobs": [dict(jobs=self.jobs, total_count=len(self.jobs))],
             "pages": dict(build_type="workflow"),
             "actions/workflows/website.yml": dict(state="active"),
         }

@@ -5,15 +5,38 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 
 from release_version import tag_version
 
 
-def api(path, *, pages=False):
+def api(path, *, pages=False, stderr=None):
     args = ["gh", "api"]
     if pages:
         args += ["--paginate", "--slurp"]
-    return json.loads(subprocess.check_output([*args, f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}"]))
+    endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}"
+    return json.loads(subprocess.check_output([*args, endpoint], stderr=stderr))
+
+
+def job_history(run_id):
+    # Large pages of jobs with nested steps can exceed GitHub's request timeout.
+    # Discard partial output and restart the read before trusting any attempt.
+    path = f"actions/runs/{run_id}/jobs?filter=all&per_page=25"
+    for attempt in range(3):
+        try:
+            pages = api(path, pages=True, stderr=subprocess.PIPE)
+            # Another matrix can start while this run is being paginated.
+            if len({page["total_count"] for page in pages}) <= 1 or attempt == 2:
+                break
+        except subprocess.CalledProcessError as error:
+            message = (error.stderr or b"").decode(errors="replace").strip()
+            if attempt == 2 or not re.search(r"\(HTTP 50[234]\)", message):
+                raise ValueError(f"Could not read job history for run {run_id}: {message}") from error
+        time.sleep(5 * (attempt + 1))
+    jobs = [job for page in pages for job in page["jobs"]]
+    require(pages and all(page["total_count"] == len(jobs) for page in pages)
+            and len({job["id"] for job in jobs}) == len(jobs), "Incomplete or inconsistent job history")
+    return jobs
 
 
 def require(condition, reason):
@@ -117,8 +140,7 @@ def rollout():
             and run["head_branch"] == "main" and run["conclusion"] == "success"
             and run["head_repository"]["id"] == int(os.environ["GITHUB_REPOSITORY_ID"]),
             "The release rehearsal did not pass on main")
-    attempts = [job for page in api(f"actions/runs/{run_id}/jobs?filter=all&per_page=100", pages=True)
-                for job in page["jobs"]]
+    attempts = job_history(run_id)
     jobs = {job["name"]: job["conclusion"] for job in sorted(attempts, key=lambda job: job["id"])}
     require(jobs.get("controls") == jobs.get("collect") == jobs.get("verify-mac") == "success"
             and jobs.get("draft") == jobs.get("website") == "skipped",
