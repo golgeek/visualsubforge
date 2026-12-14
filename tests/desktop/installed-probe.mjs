@@ -124,13 +124,20 @@ try {
  $u=[Windows.Automation.AutomationElement]
  $top=[Windows.Automation.TreeScope]::Children
  $deep=[Windows.Automation.TreeScope]::Descendants
- $cond=[Windows.Automation.PropertyCondition]::new($u::NameProperty,'Import VSS Folder')
- for($i=0;$i -lt 50;$i++) {
-    $dialog=$u::RootElement.FindFirst($top,$cond)
+ $cond=[Windows.Automation.PropertyCondition]::new($u::ProcessIdProperty,[int]${child.pid})
+ $picker=[Windows.Automation.PropertyCondition]::new($u::ClassNameProperty,'#32770')
+ for($i=0;$i -lt 20;$i++) {
+    $appWindows=$u::RootElement.FindAll($top,$cond)
+    foreach($window in $appWindows){
+       if ($i -eq 0) {Write-Host $window.Current.Name $window.Current.ClassName}
+       $dialog=$window.FindFirst([Windows.Automation.TreeScope]::Subtree,$picker)
+       if($dialog){break}
+    }
     if($dialog){break}
-    Start-Sleep -Milliseconds 200
+    Start-Sleep -Milliseconds 250
  }
  if(!$dialog) {throw 'Expected native folder picker'}
+ Write-Host $dialog.Current.Name $dialog.Current.ProcessId
  Start-Sleep -Milliseconds 500
  $fields=$dialog.FindAll($deep,[Windows.Automation.PropertyCondition]::new($u::ControlTypeProperty,[Windows.Automation.ControlType]::Edit))
  $fields | ForEach-Object {Write-Host $_.Current.Name $_.Current.AutomationId}
