@@ -424,7 +424,7 @@
     {#if multi}
       <button
         data-variant="primary"
-        disabled={!session.canStart || !enabled || subtitles.dirty}
+        disabled={!session.canRunEnabled || !enabled}
         onclick={() => void session.runEnabled()}
         >Run enabled ({enabled})</button
       >
@@ -483,7 +483,7 @@
     {#key session.batch}<CheckerResults
         batch={session.batch}
         {subtitles}
-        {oncue}
+        oncue={session.canClose ? oncue : undefined}
       />{/key}
   {/if}
   {#if view}

@@ -198,9 +198,13 @@ export class PluginSession {
       !this.validation
     );
   }
+  get canRunEnabled() {
+    return this.canStart && this.canClose && !this.subtitles.dirty;
+  }
   get canAccept() {
     return (
       this.canRun &&
+      this.canClose &&
       this.current &&
       this.view?.phase === 'reviewing' &&
       this.view.mode === 'fix' &&
@@ -208,7 +212,9 @@ export class PluginSession {
     );
   }
   get canClose() {
+    // A failed trust update must stay visible in the dialog.
     return (
+      !this.list.saving &&
       !this.accepting &&
       !this.choosing &&
       !this.applyingDraft &&
@@ -283,7 +289,7 @@ export class PluginSession {
   }
 
   async runEnabled() {
-    if (!this.canStart || this.subtitles.dirty) return;
+    if (!this.canRunEnabled) return;
     const enabled = this.list.items.filter((p) => p.path && p.enabled);
     if (!enabled.length) return;
     const document = this.subtitles.snapshot;

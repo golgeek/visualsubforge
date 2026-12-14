@@ -42,10 +42,16 @@ impl Prepared {
         Ok(())
     }
     pub fn commit(self) -> Result<()> {
+        self.commit_checked()
+            .map_err(|e| format!("Cannot replace document file: {e}"))
+    }
+
+    /// Keep OS error codes available to callers with a specific recovery policy.
+    pub fn commit_checked(self) -> std::io::Result<()> {
         self.temp
             .persist(&self.path)
-            .map_err(|e| format!("Cannot replace document file: {}", e.error))?;
-        Ok(())
+            .map(|_| ())
+            .map_err(|e| e.error)
     }
 }
 pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
