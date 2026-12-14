@@ -141,21 +141,8 @@ try {
  Start-Sleep -Milliseconds 500
  $all=$dialog.FindAll($deep,[Windows.Automation.Condition]::TrueCondition)
  $all | Where-Object { $_.Current.AutomationId -match '^1|^4' -or $_.Current.Name -match 'Folder|Address' } | ForEach-Object {Write-Host $_.Current.Name $_.Current.AutomationId $_.Current.ClassName}
- $edit=$all | Where-Object {$_.Current.Name -match '^Folder( name)?:$' -or $_.Current.AutomationId -eq '1148'} | Where-Object { $_.GetSupportedPatterns().ProgrammaticName -contains 'ValuePatternIdentifiers.Pattern' } | Select-Object -First 1
- if($edit){
-   $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($env:VSF_PROBE_PACK)
- }else{
-   Add-Type -AssemblyName System.Windows.Forms
-   $dialog.SetFocus()
-   [System.Windows.Forms.SendKeys]::SendWait('%d')
-   Start-Sleep -Milliseconds 500
-   $address=$u::FocusedElement
-   Write-Host 'Focus after Alt+D' $address.Current.Name $address.Current.AutomationId
-   if($address.Current.ProcessId -ne $dialog.Current.ProcessId) {throw 'Expected address field in picker'}
-   $address.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($env:VSF_PROBE_PACK)
-   [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
-   Start-Sleep -Milliseconds 900
- }
+ $edit=$dialog.FindFirst($deep,[Windows.Automation.PropertyCondition]::new($u::AutomationIdProperty,'1152'))
+ $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($env:VSF_PROBE_PACK)
  $ok=$dialog.FindFirst($deep,[Windows.Automation.PropertyCondition]::new($u::AutomationIdProperty,'1'))
  Write-Host $ok.Current.Name
  $ok.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()

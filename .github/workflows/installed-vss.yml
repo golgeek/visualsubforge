@@ -30,7 +30,7 @@ jobs:
           Get-FileHash $exe[0].FullName
           $r = Start-Process -FilePath $exe[0].FullName -ArgumentList "/S /D=$env:RUNNER_TEMP\Preview" -Wait -PassThru
           if ($r.ExitCode -ne 0) { throw "NSIS installation failed" }
-      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Stage the unmodified public pack
         shell: bash
         run: |
