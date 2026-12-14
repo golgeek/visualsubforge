@@ -12,3 +12,8 @@ publish = false
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# Keep the embedded C interpreter representative under the same wall-clock
+# limits in dev and test. Rust debug assertions and release builds are unchanged.
+[profile.dev.package.rquickjs-sys]
+opt-level = 2

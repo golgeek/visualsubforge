@@ -657,3 +657,25 @@ fixed; a content-identical test-target rename resolves Windows error740 without
 elevation. New plugin desktop UI workflows and historical-host comparison remain
 open; these checks do not establish physical-device or installation acceptance.
 See [commands, identities and retained failures](plugin-host.md#vm-automated-validation--2026-10-18).
+
+## Reproduce large file timings
+
+The Windows **Plugin scale** workflow runs the 10,000-cue selection assertions
+in both profiles with default and serial scheduling, followed by the integration
+suite. Reproduce the diagnostic controls locally with:
+
+```sh
+cargo test --locked -p vsf-plugin-host --test subtitles selection_stage_timings -- --ignored --nocapture
+VSF_TYPOGRAPHY_DIR=/path/to/jsplugin cargo test --release --locked -p vsf-plugin-host --test subtitles typography_stage_timings -- --ignored --nocapture
+```
+
+The optional typography test verifies the exact source hashes from the
+[public pack](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin).
+It uses an explicit three-second budget on 1,500 and 10,000 original French
+dialogue cues. The selection probes retain the ordinary one-second deadline.
+Run on an idle host. Empty and full-input no-op helpers estimate startup and
+input handling respectively, each including process cleanup. JavaScript time
+comes from the script clock inside a separate complete invocation and excludes
+JSON encoding. Rust capture and proposal validation use the parent clock.
+Scheduling noise makes subtracting these samples unreliable. The production
+supervisor enforces its own monotonic deadline throughout.
