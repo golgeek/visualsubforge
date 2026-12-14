@@ -19,12 +19,7 @@ pub(crate) fn execute(request: &Request) -> Result<Box<RawValue>, Failure> {
             let input = ctx
                 .json_parse(input)
                 .map_err(|e| failure(&ctx, e, deadline))?;
-            let function: Function = ctx
-                .eval(format!(
-                    "(function(input){{\n'use strict';\n{}\n}})",
-                    request.script
-                ))
-                .map_err(|e| failure(&ctx, e, deadline))?;
+            let function = compile_body(&ctx, &request.script, deadline)?;
             let value: Value = function
                 .call((input,))
                 .map_err(|e| failure(&ctx, e, deadline))?;
@@ -62,6 +57,42 @@ pub(crate) fn execute(request: &Request) -> Result<Box<RawValue>, Failure> {
         ));
     }
     result
+}
+
+fn compile_body<'js>(
+    ctx: &Ctx<'js>,
+    body: &str,
+    deadline: Instant,
+) -> Result<Function<'js>, Failure> {
+    // rquickjs 0.14's Function constructor also concatenates source. Instead
+    // hoist a strict block-local declaration and throw it before any supplied
+    // statement can execute. A premature closing brace shortens the parsed
+    // declaration, even when the remaining source is syntactically valid.
+    let declaration = format!("function __vsfBody(input){{\n'use strict';\n{body}\n}}");
+    let source = format!("'use strict'; {{ throw __vsfBody; {declaration} }}");
+    let function = match ctx.eval::<(), _>(source) {
+        Err(rquickjs::Error::Exception) => {
+            let thrown = ctx.catch();
+            match thrown.as_function() {
+                Some(f) => f.clone(),
+                None => return Err(failure(ctx, ctx.throw(thrown), deadline)),
+            }
+        }
+        Err(error) => return Err(failure(ctx, error, deadline)),
+        Ok(()) => return Err(Failure::Script("Missing plugin function".into())),
+    };
+    let inspect: Function = ctx
+        .eval("f => Function.prototype.toString.call(f)")
+        .map_err(|e| failure(ctx, e, deadline))?;
+    let parsed: String = inspect
+        .call((function.clone(),))
+        .map_err(|e| failure(ctx, e, deadline))?;
+    if parsed != declaration {
+        return Err(Failure::Script(
+            "Expected a single plugin function body".into(),
+        ));
+    }
+    Ok(function)
 }
 
 fn failure(ctx: &Ctx<'_>, error: rquickjs::Error, deadline: Instant) -> Failure {

@@ -380,13 +380,22 @@ impl Documents {
         let token = cancel.clone();
         let captured_request = request.clone();
         let selected = path.clone();
+        let trust = input.trust.clone();
         let worker = std::thread::Builder::new()
             .name("subtitle-plugin".into())
             .spawn(move || {
                 let budget = Budget::new(&token, OPERATION_TIMEOUT);
                 let check = || budget.check().map_err(|e| e.to_string());
-                let package = LoadedPackage::read(Path::new(&selected), &budget)
-                    .map_err(|e| e.to_string())?;
+                let package = match trust {
+                    Some(trust) => LoadedPackage::read_vss(
+                        Path::new(&trust.root),
+                        &trust.entry,
+                        &trust.fingerprint,
+                        &budget,
+                    ),
+                    None => LoadedPackage::read(Path::new(&selected), &budget),
+                }
+                .map_err(|e| e.to_string())?;
                 let capture = engine::Capture::new(
                     document,
                     source,

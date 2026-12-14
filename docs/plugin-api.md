@@ -13,7 +13,8 @@ Choose a trusted package explicitly. General plugins run on demand with the
 current selection. Try [Selection tools](../examples/plugins/vss-general/manifest.json)
 to inspect one cue and trim the selected lines in a single undoable edit.
 
-For the [public VSS pack](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin),
+In the desktop app use [Import VSS folder](plugin-desktop.md#import-a-vss-folder).
+For the CLI or manual packaging of the [public VSS pack](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin),
 put this manifest in a dedicated local `jsplugin` directory alongside `common/`
 and `general/`. Preserve those paths and the JavaScript files unchanged.
 
@@ -81,7 +82,10 @@ JavaScript filenames to captured UTF-8 source strings. The library does no IO.
 The separate `plugin_files` application module performs bounded local package IO
 and protected publication for the CLI. The examples under `examples/plugins/` use
 `manifest.json` plus `main.js`. No installed-plugin directory or package installer
-exists yet; the CLI and desktop require an explicitly selected local manifest.
+exists. The CLI uses an explicitly selected manifest. The desktop can instead
+construct VSS manifests in memory from a reviewed folder. All JavaScript
+files in that folder participate in each entry’s fingerprint, including
+dependencies, action files and unchecked entries.
 
 Manifest version 1 requires `id`, `name`, `api` (`vsf-1` or `vss-1`) and `entry`.
 `requires` and scalar `settings` are optional. IDs use lowercase ASCII letters,

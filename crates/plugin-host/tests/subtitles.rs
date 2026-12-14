@@ -996,6 +996,141 @@ fn runaway_general_hook_is_stopped_and_the_next_check_is_clean() {
     );
 }
 
+// The script clock is diagnostic only. Parent deadlines still use Instant.
+// The two controls isolate startup and request overhead without trusting
+// script clocks for any acceptance decision.
+fn measure_at_scale(parsed: &Parsed, package: Package, mode: Mode, limit: u32) {
+    use std::time::Instant;
+    let size = parsed.document.cues().len();
+    let mut r = request(parsed, mode);
+    r.context.selection = vec![CueId(size as u64)];
+    let started = Instant::now();
+    let c = capture(parsed, package, &r).unwrap();
+    let execution = c.execution(|| Ok(())).unwrap();
+    let capture_time = started.elapsed();
+    let mut request = vsf_plugin_host::Request::new("return null;", Value::Null);
+    let run = |request: &vsf_plugin_host::Request| {
+        let start = Instant::now();
+        let value = vsf_plugin_host::run(
+            Path::new(env!("CARGO_BIN_EXE_vsf-plugin-worker")),
+            &[],
+            request,
+            &AtomicBool::new(false),
+        );
+        (value, start.elapsed())
+    };
+    let (empty, startup) = run(&request);
+    assert_eq!(empty.unwrap(), Value::Null);
+    request.input = execution.input;
+    let (echo, transfer) = run(&request);
+    assert_eq!(echo.unwrap(), Value::Null);
+    request.script = format!(
+        "const start = Date.now(); const report = (()=>{{ {} }})(); return [Date.now()-start,report];",
+        execution.script
+    );
+    request.limits.timeout_ms = limit;
+    let (value, total) = run(&request);
+    eprintln!(
+        "{size} cues: capture {capture_time:?}, empty request {startup:?}, full input/no-op {transfer:?}, helper {total:?}"
+    );
+    let mut result = value.unwrap();
+    let started = Instant::now();
+    let report = c.validate(result[1].take(), || Ok(())).unwrap();
+    let validation = started.elapsed();
+    eprintln!(
+        "JS {} ms, Rust validation {validation:?}, changes {}",
+        result[0],
+        report.rows().len()
+    );
+    match mode {
+        Mode::Check => assert!(report.findings().is_empty()),
+        Mode::Fix => assert!(!report.rows().is_empty()),
+    }
+}
+
+#[test]
+#[ignore = "Run with --nocapture on an idle host to compare helper stages"]
+fn selection_stage_timings() {
+    for size in [1500, 10000] {
+        let srt = (1..=size)
+            .map(|i| format!("{i}\n00:00:00,000 --> 00:00:01,000\nCaption {i}\n\n"))
+            .collect::<String>();
+        let parsed = parse(&srt, Some(Format::Srt)).unwrap();
+        for package in [
+            modern(
+                "check(c,h){const [s]=h.getSelection(); if(s.text!=='Caption '+h.settings.size)throw Error('selection'); return ''}",
+            ),
+            vss(
+                "HasError(c){const s=VSSCore.GetFirstSelected(); if(s.Index!==VSSCore.GetSubCount()||s.Text!=='Caption '+s.Index)throw Error('selection'); return ''}",
+            ),
+        ] {
+            let mut package = package;
+            eprintln!("{:?}", package.manifest.api);
+            if package.manifest.api == Api::Vsf1 {
+                package.manifest.settings.insert("size".into(), json!(size));
+            }
+            measure_at_scale(&parsed, package, Mode::Check, 1000);
+        }
+    }
+}
+
+#[test]
+#[ignore = "Set VSF_TYPOGRAPHY_DIR to the pinned public jsplugin directory"]
+fn typography_stage_timings() {
+    use sha2::{Digest, Sha256};
+    let root = std::env::var_os("VSF_TYPOGRAPHY_DIR").expect("Set VSF_TYPOGRAPHY_DIR");
+    let mut package = package(Api::Vss1, "");
+    package.files.clear();
+    package.manifest.entry = "typography.js".into();
+    package
+        .manifest
+        .requires
+        .push("approximate-text-width".into());
+    for (name, sha) in [
+        (
+            "typography.js",
+            "00dfea0b79782f172517f47830d56499135dc11001d252c9c371894ffcda658c",
+        ),
+        (
+            "common/common.js",
+            "1569bd949a90d55cb7b789b94c99de7e6dfdd0be25055ae6c0d67df986902664",
+        ),
+        (
+            "common/difflib.js",
+            "81629b42dbc01d98cdeaf92c67a3d9dd5b73dadb082e3c758a31be5edac97c4d",
+        ),
+    ] {
+        let script = std::fs::read_to_string(Path::new(&root).join(name)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(script.as_bytes())), sha);
+        package.files.insert(name.into(), script);
+    }
+    let time = |s: usize| format!("{:02}:{:02}:{:02},000", s / 3600, s / 60 % 60, s % 60);
+    let lines = [
+        "Léa, attends ici.",
+        "Tu as trouvé les clés?",
+        "Je ne sais pas.",
+        "Non, regarde...",
+        "Le train arrive dans une heure.",
+        "Tu le connais?",
+        "C’est un ami de Paris.",
+        "Il faut partir.\nOn va rater le train.",
+    ];
+    for size in [1500, 10000] {
+        let srt = (1..=size)
+            .map(|i| {
+                format!(
+                    "{i}\n{} --> {}\n{}\n\n",
+                    time(i * 4),
+                    time(i * 4 + 3),
+                    lines[(i - 1) % lines.len()]
+                )
+            })
+            .collect::<String>();
+        let parsed = parse(&srt, Some(Format::Srt)).unwrap();
+        measure_at_scale(&parsed, package.clone(), Mode::Fix, 3000);
+    }
+}
+
 #[test]
 fn general_text_selection_preserves_raw_utf16_and_undo() {
     let p = parse("1\n00:00:01,000 --> 00:00:01,900\n<i>😀</i>\\NÉ\nLe\u{301}a, attends ici.\n\n2\n00:00:02,000 --> 00:00:02,900\nNeighbor\n",Some(Format::Srt)).unwrap();

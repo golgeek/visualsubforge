@@ -284,3 +284,95 @@ fn edits_during_execution_invalid_scope_and_context_produce_no_report_or_output(
         .is_err()
     );
 }
+
+#[test]
+fn vss_discovery_is_static_and_binds_the_complete_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Règles françaises");
+    fs::create_dir(&root).unwrap();
+    fs::write(
+        root.join("duration.js"),
+        r#"throw new Error("never run during import");
+VSSPlugin = {
+ Name : "Duration",
+ Description: "Flags short cues.",
+ ParamMin : { Value: 12.5, Unit: "ms" },
+ HasError: function () {}
+}"#,
+    )
+    .unwrap();
+    let cancel = AtomicBool::new(false);
+    let budget = Budget::new(&cancel, Duration::from_secs(10));
+    let single = plugin_files::inspect_vss(&root, &budget).unwrap();
+    assert_eq!(single.entries.len(), 1);
+    let checker = &single.entries[0];
+    assert_eq!(checker.name, "Duration");
+    assert_eq!(checker.description, "Flags short cues.");
+    assert_eq!(
+        checker.parameters,
+        [("ParamMin".into(), "12.5".into(), "ms".into())]
+    );
+    fs::create_dir(root.join("general")).unwrap();
+    fs::create_dir(root.join("common")).unwrap();
+    fs::write(root.join("common/util.js"), "var common = true;").unwrap();
+    fs::write(root.join("general/general_plugin.js"), "VSSPlugin = {};").unwrap();
+    fs::write(root.join("general/action_case.js"), "// VSSPlugin HasError").unwrap();
+    fs::write(root.join("bad.js"), "not a script").unwrap();
+    assert!(LoadedPackage::read_vss(&root, &checker.entry, &checker.fingerprint, &budget).is_err());
+    let pack = plugin_files::inspect_vss(&root, &budget).unwrap();
+    assert_eq!(pack.entries.len(), 2);
+    assert_eq!(
+        pack.dependencies,
+        ["bad.js", "common/util.js", "general/action_case.js"]
+    );
+    let general = &pack.entries[1];
+    let pkg =
+        LoadedPackage::read_vss(&root, &general.entry, &general.fingerprint, &budget).unwrap();
+    assert!(
+        pkg.package()
+            .manifest
+            .requires
+            .contains(&"vss-general".to_owned())
+    );
+    pkg.verify(&budget).unwrap();
+    fs::write(root.join("common/util.js"), "var common = false;").unwrap();
+    assert!(pkg.verify(&budget).is_err());
+    assert!(LoadedPackage::read_vss(&root, &general.entry, &general.fingerprint, &budget).is_err());
+    assert!(!root.join("manifest.json").exists());
+    cancel.store(true, Ordering::Release);
+    assert!(matches!(
+        plugin_files::inspect_vss(&root, &budget),
+        Err(Error::Cancelled)
+    ));
+}
+
+#[test]
+#[ignore = "Set VSF_PUBLIC_JSPLUGIN to the pinned public jsplugin directory"]
+fn unchanged_public_folder_has_fifteen_rules_and_one_general_entry() {
+    let root = PathBuf::from(std::env::var_os("VSF_PUBLIC_JSPLUGIN").unwrap());
+    let cancel = AtomicBool::new(false);
+    let budget = Budget::new(&cancel, Duration::from_secs(15));
+    let pack = plugin_files::inspect_vss(&root, &budget).unwrap();
+    assert_eq!(pack.entries.len(), 16);
+    assert_eq!(
+        pack.dependencies
+            .iter()
+            .filter(|n| n.starts_with("general/action_"))
+            .count(),
+        7
+    );
+    for entry in pack.entries {
+        let captured =
+            LoadedPackage::read_vss(&root, &entry.entry, &entry.fingerprint, &budget).unwrap();
+        assert_eq!(
+            captured
+                .package()
+                .manifest
+                .requires
+                .contains(&"vss-general".to_owned()),
+            entry.entry == "general/general_plugin.js"
+        );
+        assert!(entry.entry == "general/general_plugin.js" || !entry.entry.contains('/'));
+        captured.verify(&budget).unwrap();
+    }
+}

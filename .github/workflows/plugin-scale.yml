@@ -1,0 +1,36 @@
+name: Plugin scale
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/plugin-scale.yml'
+      - 'crates/plugin-host/**'
+      - 'crates/vsf-application/src/plugins.rs'
+      - 'crates/vsf-application/src/plugins/**'
+permissions:
+  contents: read
+jobs:
+  selection:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [dev, release]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: rustup show
+      - name: Record helper stage controls
+        run: cargo test --locked --profile ${{ matrix.profile }} -p vsf-plugin-host --test subtitles selection_stage_timings -- --ignored --nocapture
+      - name: Compare repeated default and serial runs under the same deadline
+        shell: bash
+        run: |
+          set -eu
+          tests=(cargo test --locked --profile ${{ matrix.profile }} -p vsf-plugin-host --test subtitles)
+          for sample in 1 2 3; do
+            echo "Sample $sample"
+            "${tests[@]}" last_selected_at_scale
+            "${tests[@]}" last_selected_at_scale -- --test-threads=1
+          done
+      - name: Run the complete plugin integration suite
+        run: cargo test --locked --profile ${{ matrix.profile }} -p vsf-plugin-host --tests

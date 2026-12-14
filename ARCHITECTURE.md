@@ -749,8 +749,15 @@ Conversion publication also uses a weak reference: after preparing output it mus
 obtain the still-live owner and revalidate context before committing. Other workers
 own captured inputs/job state, not an independent accepted document.
 
-The desktop keeps explicit checker choices and overrides in a window-local
-`PluginList`. A user-started `PluginBatch` reads bounded pages of findings
+The desktop keeps a window-local `PluginList`. Manifest choices stay in that
+window. Imported VSS entries, fingerprints, order and overrides live in a
+separate private app configuration file. A cross-process lease and baseline
+comparison prevent an older window from overwriting newer choices. Folder
+inspection uses bounded package capture and static hints. No JavaScript runs
+during inspection. Rust checks saved enablement and trust before admission,
+then the plugin worker recaptures every script and compares the fingerprint
+before execution. Acceptance verifies both the files and saved trust again.
+Projects never supply plugin choices. A user-started `PluginBatch` reads bounded pages of findings
 before starting the next checker. The Rust owner admits a continuation only
 when the previous check finished on the same document, profile, scene key,
 scope, selection and cursor. Fix previews remain separate single jobs.

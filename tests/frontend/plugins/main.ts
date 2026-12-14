@@ -1,11 +1,13 @@
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, unmount, tick } from 'svelte';
+import { PluginList } from '../../../src/lib/authoring/plugin-batch.svelte';
 import PluginDialog from '../../../src/lib/authoring/PluginDialog.svelte';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
 import {
   emptyStatus,
   type DocumentSnapshot,
   type PluginInput,
+  type PluginChoice,
   type PluginReview,
 } from '../../../src/lib/client';
 import { styledDocument, pluginReview } from '../ipc-contract-samples';
@@ -38,6 +40,25 @@ async function until(check: () => boolean) {
   await tick();
   await visualCheckpoint();
 }
+const folderPreview = new URLSearchParams(location.search).has('vssFolder');
+let saved: PluginChoice[] = [];
+const imported = {
+  trust: {
+    root: folderPreview ? '/Subtitles/jsplugin' : '/fixtures/Règles VSS',
+    entry: 'duration.js',
+    fingerprint: 'a'.repeat(64),
+  },
+  path: '/fixtures/Règles VSS/duration.js',
+  enabled: true,
+  name: 'Duration',
+  description: 'Checks duration.',
+  parameters: [['ParamDuration', '1000', 'ms']],
+  cps: '',
+  rs: '',
+  filter: '0',
+  shortcuts: {},
+  settings: [],
+} satisfies PluginChoice;
 let pickerPath = '/fixtures/plugin/manifest.json';
 let batchMode = false;
 let generalMode = false;
@@ -58,6 +79,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       command: string,
       args: {
         kind?: string;
+        items?: PluginChoice[];
         path?: string;
         limit?: number;
         input?: PluginInput;
@@ -66,7 +88,36 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         offset?: number;
       },
     ) => {
+      if (command === 'plugin_choices') return structuredClone(saved);
+      if (command === 'plugin_choices_save') {
+        saved = structuredClone(args.items!);
+        return null;
+      }
+      if (command === 'plugin_inspect')
+        return {
+          entries: folderPreview
+            ? [
+                'duration.js',
+                'general/general_plugin.js',
+                'line.js',
+                'speed.js',
+              ].map((entry) => ({
+                ...structuredClone(imported),
+                path: imported.trust.root + '/' + entry,
+                trust: { ...imported.trust, entry },
+                name:
+                  entry === 'general/general_plugin.js'
+                    ? 'General actions'
+                    : entry[0]!.toUpperCase() + entry.slice(1, -3),
+                ...(entry === 'duration.js'
+                  ? {}
+                  : { parameters: [], description: '' }),
+              }))
+            : [structuredClone(imported)],
+          dependencies: ['common/common.js'],
+        };
       if (command === 'choose_file') {
+        if (args.kind === 'pluginFolder') return imported.trust.root;
         assert(args.kind === 'plugin', 'Wrong chooser');
         return pickerCancel ? null : pickerPath;
       }
@@ -191,9 +242,12 @@ let app: ReturnType<typeof mount> | null = null;
 async function run() {
   try {
     await subtitles.command({ kind: 'status' });
+    const preview = new PluginList();
+    if (folderPreview) await preview.reload();
     app = mount(PluginDialog, {
       target: host,
       props: {
+        list: preview,
         subtitles,
         media: { status: emptyStatus, pausedCursorMs: null },
         context: () => 'profile/scene',
@@ -204,6 +258,7 @@ async function run() {
         },
       },
     });
+    if (folderPreview) return;
     await tick();
     assert(button('Run checker').disabled, 'Running without a package enabled');
     const cps = host.querySelector<HTMLInputElement>(
@@ -480,14 +535,108 @@ async function run() {
     );
     await unmount(app);
     app = null;
+    const list = new PluginList();
+    await list.reload();
+    app = mount(PluginDialog, {
+      target: host,
+      props: {
+        list,
+        subtitles,
+        media: { status: emptyStatus, pausedCursorMs: null },
+        context: () => 'profile/scene',
+        onclose: () => {},
+        oncue: () => {},
+        onaccepted: () => {},
+      },
+    });
+    await tick();
+    const before = starts;
+    button('Import VSS folder…').click();
+    await until(() => !!host.querySelector('.review'));
+    button('Cancel import').click();
+    await tick();
+    assert(
+      !saved.length && !list.current.path && starts === before,
+      'Cancelled import trusted or ran a script',
+    );
+    button('Import VSS folder…').click();
+    await until(() => !!host.querySelector('.review'));
+    button('Trust and import').click();
+    await until(
+      () =>
+        !!saved.length &&
+        !!host.querySelector('.checker') &&
+        !button('Override').matches(':disabled'),
+    );
+    assert(
+      starts === before &&
+        list.current.trust?.fingerprint === imported.trust.fingerprint,
+      'Import ran scripts or lost the fingerprint',
+    );
+    button('Override').click();
+    await tick();
+    assert(
+      list.current.settings[0]?.value === '1000',
+      'Missing script default',
+    );
+    button('Reset').click();
+    await tick();
+    assert(!list.current.settings.length, 'Reset retained override');
+    list.current.rs = '2';
+    list.current.enabled = false;
+    await list.saved();
+    const restart = new PluginList();
+    await restart.reload();
+    assert(
+      !restart.current.enabled && restart.current.rs === '2',
+      'Lost saved settings after restart',
+    );
+    list.current.parameters = [
+      ['ParamExpression', String.raw`"\\btexte\\b"`, 'regular expression'],
+    ];
+    await tick();
+    button('Override').click();
+    await tick();
+    assert(
+      list.current.settings[0]?.value === String.raw`\btexte\b`,
+      'An escaped default changed when overridden',
+    );
+    button('Forget folder').click();
+    await tick();
+    await list.saved();
+    assert(!saved.length && !list.current.path, 'Forget kept trust');
+    await unmount(app);
+    app = null;
+    passed('VSS review, cancel, trust, defaults, reset, restart and forget');
+    const mixed = new PluginList();
+    const second = {
+      ...imported,
+      path: '/fixtures/Règles VSS/speed.js',
+      trust: { ...imported.trust, entry: 'speed.js' },
+    };
+    mixed.importFolder([imported, second]);
+    mixed.choose('/fixtures/checker/manifest.json', true);
+    mixed.earlier(1);
+    mixed.earlier(2);
+    mixed.active = 0;
+    mixed.current.cps = '22';
+    mixed.importFolder([imported, second], imported.trust.root);
+    assert(
+      mixed.current.trust?.entry === 'speed.js' &&
+        mixed.current.cps === '22' &&
+        !mixed.items[1]?.trust,
+      'Refresh changed checker order or settings',
+    );
     await lifecycle(passed);
     heading.textContent = `PASS: all ${output.querySelectorAll('li').length} plugin checks`;
   } catch (e) {
     heading.textContent = `FAIL: ${String(e)}`;
     console.error(e);
   } finally {
-    if (app) await unmount(app);
-    subtitles.dispose();
+    if (!folderPreview) {
+      if (app) await unmount(app);
+      subtitles.dispose();
+    }
   }
 }
 void run();

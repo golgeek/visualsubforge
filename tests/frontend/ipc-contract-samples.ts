@@ -1648,6 +1648,7 @@ export const pluginInput = {
     number: 3.5,
   },
   textSelection: null,
+  trust: null,
 } satisfies PluginInput;
 export const pluginReview = {
   canFix: true,
