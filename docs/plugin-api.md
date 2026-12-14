@@ -322,3 +322,18 @@ ARM64 workflows, this closes Task024 and accepts ADR0008 for the bounded subset.
 Broader actions/columns/hooks/pack compatibility and physical acceptance remain
 separate. No product behavior or execution limits changed in this final audit.
 The following dated increments retain their original evidence and test counts.
+
+### Timed cue splits
+
+For a general plugin with `OnSplitSubtitle`, select one cue and pause inside
+it. Preview **Split cue at paused cursor**. The helper sees the first part,
+its previous neighbor and a new second part. Both parts initially carry the
+original text and formatting. The second starts at the cursor rounded down
+to file precision. The first ends one preferred minimum gap earlier, falling
+back to one file tick if the gap would consume the first part.
+
+Review both resulting texts and times. The editor assigns the new ID only
+when accepting. A failed or cancelled preview leaves the document intact.
+Overlaps and writes outside the pair are rejected. Use the native split if
+the script cannot handle the cue. A text caret action inserts a line break
+within a single cue and does not create another timed cue.

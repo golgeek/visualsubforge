@@ -1389,3 +1389,8 @@ Project preflight resolves media separately from subtitle and review references.
 The Rust project attachment holds the video path, identity, playback position and scene results from open or the last successful save. An offline workspace, including a decoder refusal, saves that reference and rebases its path for Save As. A confirmed relink supplies the replacement reference, and saving with loaded media records the current workspace fields. Extraction checks the attachment’s media reference before opening a video.
 
 Project restore failure reconciles under the media, document and project locks in that order. Cancelling preflight releases only its staged token. Once replacement starts, Rust compares the original media session and document generation and retires only the matching pending token. A partially replaced workspace loses the prior save attachment. A committed attachment survives a later projection failure. The frontend clears the previous media projection once when its restore replaces the session, including when it has already adopted a decoder refusal.
+
+For a VSS split preview, the application retains the original document
+and inserts a provisional pair into the helper snapshot. It validates both
+results and checks the original again at acceptance. A single structural
+edit retains the left ID and lets the editor allocate a fresh right ID.

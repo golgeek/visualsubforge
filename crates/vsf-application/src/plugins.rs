@@ -1,5 +1,6 @@
 //! Pure plugin captures and proposal validation. No engine, IO, Tauri or media.
 mod package;
+mod split;
 use crate::{
     subtitle_file,
     subtitle_markup::{MAX_CUE_BYTES, Projection, retiming_is_ambiguous},
@@ -67,6 +68,7 @@ pub struct Execution {
     pub input: Value,
 }
 pub struct Capture {
+    split: Option<split::Split>,
     document: Document,
     source: Source,
     package: Package,
@@ -192,7 +194,7 @@ fn validate_ids(ids: &[CueId], document: &Document) -> Result<(), String> {
 
 impl Capture {
     pub fn new(
-        document: Document,
+        mut document: Document,
         source: Source,
         package: Package,
         request: Request,
@@ -261,7 +263,20 @@ impl Capture {
             }
         }
         checkpoint()?;
+        let split = if request.mode == Mode::Fix
+            && package.manifest.requires.iter().any(|r| r == "vss-general")
+            && request.settings.get("Action").and_then(Value::as_str) == Some("OnSplitSubtitle")
+        {
+            Some(split::Split::stage(
+                &mut document,
+                source.format(),
+                &request,
+            )?)
+        } else {
+            None
+        };
         Ok(Self {
+            split,
             document,
             source,
             package,
@@ -411,13 +426,34 @@ impl Capture {
             } else {
                 before.clone()
             };
-            if before != &after {
+            let split_part = self
+                .split
+                .as_ref()
+                .filter(|s| index == s.index || index == s.index + 1);
+            if self.split.is_some() && split_part.is_none() && before != &after {
+                return Err("A split callback changed an unrelated cue.".into());
+            }
+            if before != &after || split_part.is_some() {
+                let warning = markup_warning(before.text(), after.text(), self.source.format());
                 rows.push(Row {
                     cue_index: index,
-                    before: update(before),
+                    before: update(split_part.map_or(before, |s| &s.original.cues()[s.index])),
                     after: update(&after),
-                    outside_scope: !scope.contains(&id),
-                    warning: markup_warning(before.text(), after.text(), self.source.format()),
+                    outside_scope: split_part.is_none() && !scope.contains(&id),
+                    warning: match split_part {
+                        Some(s) => {
+                            let part = if index == s.index {
+                                "First part"
+                            } else {
+                                "New second part"
+                            };
+                            Some(match warning {
+                                Some(text) => format!("{part} of split. {text}"),
+                                None => format!("{part} of split"),
+                            })
+                        }
+                        None => warning,
+                    },
                 });
             }
             candidates.push(after);
@@ -437,6 +473,9 @@ impl Capture {
                 .any(|w| w[0].start() > w[1].start())
         {
             return Err("Plugin timing would reverse chronological cue order".into());
+        }
+        if let Some(split) = &self.split {
+            split.validate(&candidate)?;
         }
         subtitle_file::validate_document(&candidate, &self.source)?;
         checkpoint()?;
@@ -501,7 +540,12 @@ impl Proposal {
         source: &Source,
         request: &Request,
     ) -> Result<Edit, String> {
-        if current != &self.capture.document
+        if current
+            != self
+                .capture
+                .split
+                .as_ref()
+                .map_or(&self.capture.document, |s| &s.original)
             || source != &self.capture.source
             || request != &self.capture.request
         {
@@ -510,9 +554,12 @@ impl Proposal {
                     .into(),
             );
         }
-        let mut cues: Vec<_> = current.cues().iter().map(update).collect();
+        let mut cues: Vec<_> = self.capture.document.cues().iter().map(update).collect();
         for row in &self.rows {
             cues[row.cue_index] = row.after.clone();
+        }
+        if let Some(split) = &self.capture.split {
+            return Ok(split.edit(&self.capture.document, cues));
         }
         Ok(Edit::UpdateBatch { cues })
     }

@@ -944,7 +944,7 @@ fn general_actions_are_explicit_bounded_and_do_not_leak_between_runs() {
     let mut r = request(&p, Mode::Check);
     for script in [
         "VSSPlugin={OnSelectedSubtitle(c){c.Text='changed'}}",
-        "VSSPlugin={OnSplitSubtitle(){}}",
+        "VSSPlugin={OnSplitSubtitle: true}",
         "VSSPlugin={GetExtraColumnsCount(){return 33}}",
         "VSSCore.RegisterJavascriptAction('absent','Missing','')",
         "LoadScript('../action_*.js')",
@@ -993,4 +993,53 @@ fn runaway_general_hook_is_stopped_and_the_next_check_is_clean() {
         invoke(&p, safe, &r).unwrap().general().unwrap().status,
         "Ready"
     );
+}
+
+#[test]
+fn split_hook_sees_the_provisional_pair_and_commits_one_undo() {
+    let p = fixture();
+    let pkg = general(
+        r#"VSSPlugin={OnSplitSubtitle(c,p,n){
+        if(p || n.Text!==c.Text || c.Stop!==1420 || n.Start!==1500 ||
+           n.Stop!==1900 || VSSCore.GetSubCount()!==4) throw Error('pair');
+        c.Text='Léa'; n.Text='Attends !'; n.Start+=130;
+    }}"#,
+    );
+    let mut r = request(&p, Mode::Check);
+    assert!(
+        invoke(&p, pkg.clone(), &r)
+            .unwrap()
+            .general()
+            .unwrap()
+            .actions
+            .contains_key("OnSplitSubtitle")
+    );
+    r.mode = Mode::Fix;
+    r.settings.insert("Action".into(), json!("OnSplitSubtitle"));
+    assert!(invoke(&p, pkg.clone(), &r).is_err());
+    r.context.selection.truncate(1);
+    let proposal = invoke(&p, pkg, &r).unwrap();
+    assert_eq!(proposal.rows().len(), 2);
+    let mut stale = r.clone();
+    stale.context.cursor = None;
+    assert!(proposal.edit(&p.document, &p.source, &stale).is_err());
+    let mut editor = Editor::with_properties(p.document.clone(), p.source.clone());
+    apply(&mut editor, &proposal, &r);
+    let cues = editor.document().cues();
+    assert_eq!(cues[0].text(), "Léa");
+    assert_eq!(cues[1].text(), "Attends !");
+    assert_eq!(cues[1].start().get(), 1630);
+    assert_eq!(&cues[2..], &p.document.cues()[1..]);
+    editor.undo(1).unwrap();
+    assert_eq!(editor.document(), &p.document);
+    assert!(!editor.can_undo());
+    for script in [
+        "VSSPlugin={OnSplitSubtitle(c,p,n){n.Start=c.Stop-1}}",
+        "VSSPlugin={OnSplitSubtitle(c,p,n){n.Stop=2100}}",
+        "VSSPlugin={OnSplitSubtitle(c){c.Stop=c.Start}}",
+        "VSSPlugin={OnSplitSubtitle(c){c.Text='x';throw Error('stop')}}",
+        "VSSPlugin={OnSplitSubtitle(){VSSCore.GetSubAt(3).Text='x'}}",
+    ] {
+        assert!(invoke(&p, general(script), &r).is_err(), "{script}");
+    }
 }
