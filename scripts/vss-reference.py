@@ -147,6 +147,9 @@ def capture(cli, temp, selected):
             multiline = {"JSAction_OneLineText", "JSAction_ToggleDialogue", "OnSplitSubtitle"}
             selection = "3" if action in multiline else "4"
             record(action, GENERAL, "preview", selection=selection, Action=action)
+    if "OnSplitSubtitle" in actions:
+        record("split.styled", GENERAL, "preview", source=ROOT / "split.ass",
+               selection="3", Action="OnSplitSubtitle")
     if selected:
         cases["editorActions"] = record("editor", GENERAL, span=[5, 12])["general"]["actions"]
         for action in ["ToggleCase", "MaskText", "SplitAtCursor"]:
@@ -205,7 +208,7 @@ def prepare(exe, output):
     }
     output.mkdir()
     for path in [CONTROL / "source.srt", ROOT / "dialogue.srt", ROOT / "styled.ass",
-                 ROOT / "width.srt"]:
+                 ROOT / "split.ass", ROOT / "width.srt"]:
         text = path.read_text(encoding="utf-8-sig").replace("\n", "\r\n")
         legacy = b"\xff\xfe" + text.encode("utf-16-le")
         (output / path.name).write_bytes(legacy)

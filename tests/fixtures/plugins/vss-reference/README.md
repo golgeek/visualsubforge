@@ -89,7 +89,9 @@ observation.
    `status` and ordered `columns` pairs. Run each action by ID on cue 4,
    except Remove line breaks, Toggle dialogue and the optional timed split
    hook on cue 3. For the latter, pause at 3200 ms and record the two new
-   parts at positions 3 and 4, including any gap around the cut. Include the
+   parts at positions 3 and 4, including any gap around the cut. Repeat
+   with the positioned, italic dialogue in `split.ass` (`split.styled`).
+   Compare both positions and tag placement. Include the
    modification and boundary hooks. Preserve log-only output such as Quick
    stats. Test the two resync passes separately on the original input.
 6. In a separate copy of the host, use the original probe with `styled.ass`
@@ -118,3 +120,10 @@ The Japanese line exercises glyphs outside the table. On Windows,
 `python scripts/vss-gdi.py` reports independent raw GDI widths, effective
 font faces and DPI for diagnosis. Only execution in the actual host tests its
 plugin decisions.
+
+The Linux helper separates both speakers at the hard break in
+`split.ass`. The pinned pack keeps both positions but moves the opening
+italic tag after “Tu” on the first cue and leaves the closing tag on the
+second. Its [tag postprocessing](https://github.com/hiddenspirit/vss-plugins/blob/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin/common/difflib.js#L518-L523)
+can move adjacent tags. Both rows flag formatting loss. Record the Windows
+result independently and compare both raw texts before accepting.

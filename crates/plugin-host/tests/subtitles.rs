@@ -1465,3 +1465,65 @@ fn public_live_grid() {
         );
     }
 }
+
+#[test]
+fn timed_split_interprets_ass_hard_breaks_and_preserves_raw_markup() {
+    let line = r"{\pos(320,300)}{\i1}Léa,\Nattends ici.{\i0}";
+    let ass = include_str!("../../../tests/fixtures/plugins/vss-reference/split.ass")
+        .replace(r"– Tu viens ?\N– Oui !", r"Léa,\Nattends ici.");
+    let ssa = include_str!("../../../tests/fixtures/subtitles/resync.ssa")
+        .replace(r"Second line\N世界", line);
+    let hook = general(
+        r#"VSSPlugin={OnSplitSubtitle(c,p,n){
+          if (c.Text !== n.Text || c.StrippedText !== 'Léa,\r\nattends ici.')
+            throw Error('missing logical break');
+          var parts = c.Text.split('\r\n');
+          c.Text = parts[0] + '{\\i0}';
+          n.Text = '{\\pos(320,300)}{\\i1}' + parts[1] + '\r\nVite !';
+          if (n.StrippedText !== 'attends ici.\r\nVite !') throw Error('writeback');
+        }}"#,
+    );
+    for (source, format, cursor) in [(ass, Format::Ass, 3200), (ssa, Format::Ssa, 4500)] {
+        let p = parse(&source, Some(format)).unwrap();
+        let last = p.document.cues().len() - 1;
+        let mut r = request(&p, Mode::Fix);
+        r.context.selection = vec![p.document.cues()[last].id()];
+        r.context.cursor = Some(Milliseconds::new(cursor).unwrap());
+        r.settings.insert("Action".into(), json!("OnSplitSubtitle"));
+        let proposal = invoke(&p, hook.clone(), &r).unwrap();
+        let mut editor = Editor::with_properties(p.document.clone(), p.source.clone());
+        apply(&mut editor, &proposal, &r);
+        let cues = editor.document().cues();
+        assert_eq!(&cues[..last], &p.document.cues()[..last]);
+        assert_eq!(cues[last].text(), r"{\pos(320,300)}{\i1}Léa,{\i0}");
+        assert_eq!(
+            cues[last + 1].text(),
+            r"{\pos(320,300)}{\i1}attends ici.{\i0}\NVite !"
+        );
+        let saved = editor.properties().serialize(editor.document()).unwrap();
+        let reopened = parse(&saved, Some(format)).unwrap();
+        assert_eq!(
+            reopened.document.cues()[last + 1].text(),
+            cues[last + 1].text()
+        );
+        editor.undo(1).unwrap();
+        assert_eq!(editor.document(), &p.document);
+    }
+
+    let p = parse(
+        "1\n00:00:01,000 --> 00:00:02,000\nA\\NB\n",
+        Some(Format::Srt),
+    )
+    .unwrap();
+    let mut r = request(&p, Mode::Fix);
+    r.context.selection.truncate(1);
+    r.settings.insert("Action".into(), json!("OnSplitSubtitle"));
+    let probe = general(
+        r#"VSSPlugin={OnSplitSubtitle(c,p,n){
+        if (c.Text !== 'A\\NB') throw Error('SRT escape changed');
+        n.Text='A\r\nB';
+    }}"#,
+    );
+    let proposal = invoke(&p, probe, &r).unwrap();
+    assert_eq!(proposal.rows()[1].after.text, "A\nB");
+}

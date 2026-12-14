@@ -371,7 +371,16 @@ original text and formatting. The second starts at the cursor rounded down
 to file precision. The first ends one preferred minimum gap earlier, falling
 back to one file tick if the gap would consume the first part.
 
-Review both resulting texts and times. The editor assigns the new ID only
+For ASS and SSA timed splits, the helper presents hard breaks (`\N`) as
+CRLF to the callback, following the [VSS file reader](https://github.com/hiddenspirit/visualsubsync/blob/8a04347e42606c5e2c709308e22b1dceeda8f833/main.pas#L2317).
+Both forms occupy two UTF-16 units. The helper restores hard breaks on
+write. Other operations retain raw ASS escapes, including soft breaks
+(`\n`). In SRT a literal `\N` stays literal.
+
+Review both resulting texts and times. The public pack can move an italic
+tag when it follows a position tag in [styled dialogue](../tests/fixtures/plugins/vss-reference/README.md).
+Cancel the preview and split manually if formatting changes.
+The editor assigns the new ID only
 when accepting. A failed or cancelled preview leaves the document intact.
 Overlaps and writes outside the pair are rejected. Use the native split if
 the script cannot handle the cue. A text caret action inserts a line break
