@@ -49,6 +49,7 @@ pub struct Scenes {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Context {
     pub selection: Vec<CueId>,
+    pub text_selection: Option<(u32, u32)>,
     pub cursor: Option<Milliseconds>,
     pub preferences: Preferences,
     /// Only completed, correctly mapped scene metadata may be supplied.
@@ -190,6 +191,40 @@ fn validate_ids(ids: &[CueId], document: &Document) -> Result<(), String> {
     Ok(())
 }
 
+// Editor and CLI offsets count UTF-16 units with LF newlines. Check both
+// boundaries against accepted raw text before expanding LF to VSS CRLF.
+fn vss_selection(document: &Document, ctx: &Context) -> Result<Option<(u32, u32)>, String> {
+    let Some((a, b)) = ctx.text_selection else {
+        return Ok(None);
+    };
+    let [id] = ctx.selection.as_slice() else {
+        return Err("Select exactly one cue to use a text range".into());
+    };
+    let cue = document
+        .cues()
+        .iter()
+        .find(|c| c.id() == *id)
+        .ok_or("Selected cue is missing")?;
+    let (start, end) = (a.min(b), a.max(b));
+    let mut offset = 0;
+    let mut lines = 0;
+    let mut first = None;
+    for ch in cue.text().chars().chain(std::iter::once('\0')) {
+        if offset == start {
+            first = Some(offset + lines);
+        }
+        if offset == end {
+            if let Some(first) = first {
+                return Ok(Some((first, offset + lines - first)));
+            }
+            break;
+        }
+        offset += ch.len_utf16() as u32;
+        lines += u32::from(ch == '\n');
+    }
+    Err("Text range exceeds the selected cue or splits a UTF-16 surrogate pair".into())
+}
+
 impl Capture {
     pub fn new(
         document: Document,
@@ -280,6 +315,7 @@ impl Capture {
             cues.push(json!({"id":cue.id().0.to_string(),"index":index+1,"startMs":cue.start().get(),"endMs":cue.end().get(),"text":cue.text()}));
         }
         let ctx = &self.request.context;
+        let text_selection = vss_selection(&self.document, ctx)?;
         let execution = Execution {
             script: format!(
                 "{}\n{}\nreturn pluginAdapter(input);",
@@ -297,7 +333,7 @@ impl Capture {
                 include_str!("plugins/adapter.js")
             ),
             input: json!({"package":self.package,"fingerprint":self.fingerprint,"key":self.request.key.wire(),"mode":self.request.mode,"format":self.source.format().extension(),"cues":cues,"scope":self.request.scope.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"settings":self.request.settings,
-                "context":{"selection":ctx.selection.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"cursorMs":ctx.cursor.map(Milliseconds::get),"preferences":ctx.preferences,"scenes":ctx.scenes}}),
+                "context":{"textSelection":text_selection,"selection":ctx.selection.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"cursorMs":ctx.cursor.map(Milliseconds::get),"preferences":ctx.preferences,"scenes":ctx.scenes}}),
         };
         checkpoint()?;
         Ok(execution)

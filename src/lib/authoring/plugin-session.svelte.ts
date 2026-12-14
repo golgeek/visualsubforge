@@ -131,6 +131,7 @@ export class PluginSession {
     return {
       mode: this.mode,
       previousCheck: null,
+      textSelection: null,
       scope: this.scope === 'selected' ? selection : [],
       selection,
       cursorMs: this.includeCursor ? this.context().cursorMs : null,
@@ -143,12 +144,17 @@ export class PluginSession {
   }
   private invocation(): PluginInput {
     const input = this.input();
+    const range = this.subtitles.pluginSelection.read(this.subtitles);
+    if (typeof range === 'string') {
+      if (this.action || Object.hasOwn(input.settings, 'Action'))
+        throw new Error(range);
+    } else input.textSelection = range;
     if (this.action) input.settings.Action = this.action;
     return input;
   }
   get validation() {
     try {
-      this.input();
+      this.invocation();
       return '';
     } catch (e) {
       return String(e);
@@ -326,6 +332,13 @@ export class PluginSession {
         !Object.hasOwn(this.view.general.actions, action))
     )
       return;
+    if (action) {
+      const range = this.subtitles.pluginSelection.read(this.subtitles);
+      if (typeof range === 'string') {
+        this.error = range;
+        return;
+      }
+    }
     this.mode = mode;
     this.action = action;
     const input = this.invocation();
@@ -491,6 +504,8 @@ export class PluginSession {
         this.capture.document,
         this.invocation(),
       );
+      if (this.alive && accepted && this.action)
+        this.subtitles.pluginSelection.applied(this.subtitles);
       if (this.alive) this.retire();
       return this.alive && accepted;
     } catch (e) {
