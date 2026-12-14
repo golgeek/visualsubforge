@@ -1,0 +1,42 @@
+name: Verify live guides and current stable links
+on:
+  push:
+    branches: [v030-public-guides]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Confirm guide text and media from the production origin
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, urllib.request
+          def get(path):
+              with urllib.request.urlopen('https://visualsubforge.app/'+path, timeout=30) as r:
+                  assert r.status==200 and r.url.startswith('https://visualsubforge.app/')
+                  body=r.read(3_000_000)
+                  print(path,r.status,len(body))
+                  return body
+          for p,words in {
+              'features/quality/':[ 'Which VisualSubSync plugins work', 'ignores the font family', 'Toggle case', 'Import VSS folder', 'show-live-feedback-and-cue-columns'],
+              'features/waveform/':['Choose VSS timing gestures','0.3.0'],
+              'guides/getting-started/':['show reading speeds and gaps in the cue list','0.3.0']
+          }.items():
+              page=get(p).decode()
+              for word in words:assert word in page,word
+          files=list(pathlib.Path("website/public/media").glob('ui-vss-*.webp'))
+          assert len(files)==8
+          for f in files:
+              data=get('media/'+f.name)
+              assert data==f.read_bytes(),f
+              print(hashlib.sha256(data).hexdigest())
+          PY
+      - name: Confirm current public downloads using the standard release check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify-release-site.py v0.2.1
