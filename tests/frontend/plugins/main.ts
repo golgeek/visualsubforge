@@ -543,6 +543,49 @@ async function run() {
       !restart.current.enabled && restart.current.rs === '2',
       'Lost saved settings after restart',
     );
+    list.current.enabled = true;
+    await list.saved();
+    list.choose(pickerPath, true);
+    batchMode = false;
+    await tick();
+    button('Preview plugin fixes').click();
+    await until(() => host.textContent!.includes('Accept plugin changes'));
+    const accept = button('Accept plugin changes');
+    let finishSave!: () => void;
+    pendingSave = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    click('Enable ' + imported.path);
+    list.persist();
+    await tick();
+    assert(
+      accept.disabled && button('Run enabled (1)').disabled,
+      'A manual package could bypass a pending trust update',
+    );
+    finishSave();
+    await list.saved();
+    await tick();
+    assert(!accept.disabled, 'Manual preview stayed blocked after saving');
+    batchMode = true;
+    button('Run enabled (1)').click();
+    await until(() => !!host.querySelector('[aria-label="Combined findings"]'));
+    // Restore the exact batch inputs while the first toggle is still saving.
+    pendingSave = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    click('Enable ' + imported.path);
+    list.persist();
+    click('Enable ' + imported.path);
+    await tick();
+    assert(button('Cue 1').disabled, 'Finding could hide a pending update');
+    finishSave();
+    await list.saved();
+    await tick();
+    assert(!button('Cue 1').disabled, 'Finding stayed blocked after saving');
+    pendingSave = null;
+    list.remove(1);
+    await tick();
+    passed('Mixed-list previews and findings wait for trust updates');
     list.current.parameters = [
       ['ParamExpression', String.raw`"\\btexte\\b"`, 'regular expression'],
     ];
