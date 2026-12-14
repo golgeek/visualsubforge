@@ -88,7 +88,7 @@ function changedBytes(original, format) {
   return lines.map(({ body, ending }) => body + ending).join('');
 }
 
-async function sampleMemory(pid) {
+export async function sampleMemory(pid) {
   const report = { pid, samples: [], helperSamples: 0 };
   const sample = async () => {
     const { stdout } = await run('ps', ['-axo', 'pid=,ppid=,rss=,command='], {

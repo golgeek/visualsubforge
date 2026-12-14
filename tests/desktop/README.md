@@ -320,6 +320,32 @@ This checks live observation and a fresh empty snapshot after EOF, not live-loop
 UI cancellation. The production plugin owner must cancel and reap its helper;
 the observer must not signal it.
 
+### Optional live VSS benchmark
+
+On Linux or macOS with `ps`, build the instrumented editor and its sibling CLI.
+Check out [the public VSS collection](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf)
+at that commit without line-ending conversion. Run this lane alone on a quiet host.
+
+```sh
+VSF_PUBLIC_JSPLUGIN=/path/to/vss-plugins/jsplugin npm run test:desktop -- --live-performance
+```
+
+This opts in to running third-party JavaScript. The lane verifies the digest
+of the scripts before trusting the staged copy in the test profile. Keep the
+`data` folder private when sharing results. The lane imports the folder,
+checks the general entry, then compares feedback off, status alone and status
+with all eight columns in a 10,000-cue SRT. It checks focus and draft text,
+compares live results with manual inspection and verifies a second cue.
+
+Read `receipt.json` for the outcome and `live-performance.json` for binary
+and input identities, individual samples, median and p95. Each pass measures
+24 ArrowDown events, End and Home, then 20 text inputs. Times run from DOM
+dispatch to the next animation frame with the expected editor value. Peak
+RSS samples include the app and its plugin helper and exclude WebKit
+processes. Review `live-dark.png` and `live-light.png` alongside the numbers.
+The lane uses generated input without media. It cannot measure physical input
+latency, display presentation, playback or parity with Windows VSS.
+
 ## ASS/SSA documents and tagged SRT
 
 Use `--ass` for the native feature workflow and `--ass-performance` for the

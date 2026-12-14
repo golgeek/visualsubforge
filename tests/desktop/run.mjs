@@ -63,6 +63,7 @@ import { legacyImportWorkflow } from './legacy-import.mjs';
 import { legacyImportPerformance } from './legacy-import-performance.mjs';
 import { translationWorkflow } from './translation.mjs';
 import { translationPerformance } from './translation-performance.mjs';
+import { livePerformance } from './live-performance.mjs';
 import { pluginWorkflow } from './plugins.mjs';
 import { pluginPerformance } from './plugin-performance.mjs';
 import { nativeAudioWorkflow } from './native-audio.mjs';
@@ -93,6 +94,7 @@ const { values } = parseArgs({
     'plugins-editor': { type: 'boolean', default: false },
     'native-audio': { type: 'boolean', default: false },
     'native-audio-capture-only': { type: 'boolean', default: false },
+    'live-performance': { type: 'boolean', default: false },
     'plugin-performance': { type: 'boolean', default: false },
     'translation-performance': { type: 'boolean', default: false },
     'legacy-import': { type: 'boolean', default: false },
@@ -110,6 +112,16 @@ if (
   !['accept', 'cancel'].includes(values.extraction)
 )
   throw new Error('Choose --extraction=accept or --extraction=cancel.');
+if (
+  values['live-performance'] &&
+  Object.entries(values).some(
+    ([key, enabled]) =>
+      enabled && !['live-performance', 'binary', 'cli'].includes(key),
+  )
+)
+  throw new Error(
+    'Run --live-performance separately from other desktop lanes.',
+  );
 if (values.plugins && values['plugins-editor'])
   throw new Error('Choose --plugins or --plugins-editor, not both.');
 if (values['native-audio-capture-only'] && !values['native-audio'])
@@ -404,6 +416,20 @@ async function quitNormally() {
 }
 
 async function runWorkflows() {
+  if (values['live-performance']) {
+    await livePerformance({
+      launch,
+      root,
+      evidence,
+      binary,
+      menu,
+      record,
+      until,
+      getPid: () => app.pid,
+    });
+    await quitNormally();
+    return;
+  }
   if (values.extraction) {
     const extractionRoot = join(root, 'extraction');
     await mkdir(extractionRoot);
