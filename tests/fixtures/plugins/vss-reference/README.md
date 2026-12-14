@@ -61,8 +61,9 @@ observation.
    [source](https://github.com/hiddenspirit/visualsubsync/tree/8a04347e42606c5e2c709308e22b1dceeda8f833)
    alone cannot identify a binary.
 2. Open fresh working copies of each file. Confirm decoded text, including
-   the two spaces on dialogue cue 2 and literal ASS escapes. Use a silent
-   25 fps video at least 24 seconds long. Set the exact playhead, thresholds,
+   the two spaces on dialogue cue 2 and literal ASS escapes. Run
+   `python scripts/vss-reference.py media clip` with FFmpeg for a 24-second
+   25 fps video and VSS scene file. Keep `quai.scenechange` beside `quai.avi`. Set the exact playhead, thresholds,
    visible cuts and offsets in [context.json](context.json). Verify their
    effective values in the host. Record differences before interpreting results.
 3. Populate `cases` from independent observations. Start with
@@ -86,7 +87,9 @@ observation.
    `editorActions` (highlighted word). Record `selection`, `editor` and
    `styled` (ASS cue 2) with the same findings, changes and logs, plus
    `status` and ordered `columns` pairs. Run each action by ID on cue 4,
-   except Remove line breaks and Toggle dialogue on cue 3. Include the
+   except Remove line breaks, Toggle dialogue and the optional timed split
+   hook on cue 3. For the latter, pause at 3200 ms and record the two new
+   parts at positions 3 and 4, including any gap around the cut. Include the
    modification and boundary hooks. Preserve log-only output such as Quick
    stats. Test the two resync passes separately on the original input.
 6. In a separate copy of the host, use the original probe with `styled.ass`
@@ -103,7 +106,7 @@ observation.
 | --- | --- |
 | Original three-cue probe | Verified saved text and timing. Empty-selection count differs on the historical build. |
 | Public 4a1a08de rules | Linux helper test inputs exercise 15 checkers and 12 fixers. Windows pack behavior remains unverified ([#360](https://github.com/golgeek/visualsubforge/issues/360)). |
-| General script | Manual status, columns, actions and hooks can be compared. Windows selection, state, callback order and Undo remain unverified ([#351](https://github.com/golgeek/visualsubforge/issues/351), [#352](https://github.com/golgeek/visualsubforge/issues/352), [#353](https://github.com/golgeek/visualsubforge/issues/353), [#354](https://github.com/golgeek/visualsubforge/issues/354)). Timed split dispatch is outside this CLI probe ([#355](https://github.com/golgeek/visualsubforge/issues/355)). |
+| General script | Manual status, columns, actions and hooks can be compared. Windows selection, state, callback order and Undo remain unverified ([#351](https://github.com/golgeek/visualsubforge/issues/351), [#352](https://github.com/golgeek/visualsubforge/issues/352), [#353](https://github.com/golgeek/visualsubforge/issues/353), [#354](https://github.com/golgeek/visualsubforge/issues/354)). Timed split is exercised when registered and still needs Windows comparison ([#355](https://github.com/golgeek/visualsubforge/issues/355)). |
 | Widths | Approximate. [pack-widths.json](pack-widths.json) records Linux VSF decisions and exact proposed line breaks. Windows VSS and macOS results remain unverified ([#356](https://github.com/golgeek/visualsubforge/issues/356)). |
 | Other or private packs | Untested. |
 
