@@ -1,0 +1,48 @@
+name: Installed Windows VSS workflow
+on:
+  push:
+    branches: [vsf-installed-probe]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installed:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: windows-unsigned-x64
+          path: candidate
+          github-token: ${{ github.token }}
+          run-id: 49257279083
+      - name: Install untagged preview locally
+        run: |
+          $exe = @(Get-ChildItem candidate -Filter '*.exe')
+          if ($exe.Count -ne 1) { throw "Expected one NSIS setup" }
+          Get-FileHash $exe[0].FullName
+          $r = Start-Process -FilePath $exe[0].FullName -ArgumentList "/S /D=$env:RUNNER_TEMP\Preview" -Wait -PassThru
+          if ($r.ExitCode -ne 0) { throw "NSIS installation failed" }
+      - run: npm ci --ignore-scripts
+      - name: Stage the unmodified public pack
+        shell: bash
+        run: |
+          git init pack
+          git -C pack fetch --depth 1 https://github.com/hiddenspirit/vss-plugins.git 4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf
+          git -C pack -c core.autocrlf=false checkout --detach FETCH_HEAD
+      - name: Test the installed editor through WebView2
+        run: node tests/desktop/installed-probe.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: installed-workflow
+          path: evidence/*.png
+          retention-days: 7
+          if-no-files-found: warn
