@@ -1,3 +1,4 @@
+import { pluginTrigger, type PluginTrigger } from '../authoring/plugin-trigger';
 import type { PluginAction } from '../authoring/plugin-actions';
 import { tick } from 'svelte';
 import type { FindMatch } from '../authoring/find-results';
@@ -25,6 +26,7 @@ import type { DocumentSession } from '../document/document-session.svelte';
 import type { QualitySession } from '../quality/quality-session.svelte';
 import type { CueMenu } from '../cues/cue-menu.svelte';
 interface Effects {
+  pluginQuality: () => string;
   shiftMedia: () => { session: number; playhead: number | null };
   requestProblem: (id: string) => void;
   selectCue: (
@@ -132,28 +134,29 @@ export class WorkspaceDialogsState {
     this.view.openReview('statistics');
   }
 
-  pluginPreview = $state.raw<{
-    action: PluginAction;
-    current: () => boolean;
-  } | null>(null);
+  pluginPreview = $state.raw<PluginTrigger | null>(null);
   async previewPlugin(action: PluginAction) {
-    const { snapshot, selectedIds } = this.subtitles;
     if (
       !this.alive ||
-      !snapshot.loaded ||
+      !this.subtitles.snapshot.loaded ||
       this.timeline.interacting ||
       this.cueMenu.context
     )
       return;
     this.effects.suspendFollowing();
-    this.pluginPreview = {
-      action,
-      current: () =>
-        this.alive &&
-        this.subtitles.snapshot === snapshot &&
-        selectedIds === this.subtitles.selectedIds,
-    };
-    if (this.modal.identity === 'commands') this.modal.previewFromPalette();
+    this.pluginPreview = pluginTrigger(action, this.subtitles, () =>
+      this.alive
+        ? {
+            ...this.effects.shiftMedia(),
+            quality: this.effects.pluginQuality(),
+          }
+        : null,
+    );
+    if (
+      this.modal.identity === 'commands' ||
+      this.modal.identity === 'actionMenu'
+    )
+      this.modal.previewFromPalette();
     else await this.modal.open('plugins');
     if (this.modal.identity !== 'plugins') this.pluginPreview = null;
   }

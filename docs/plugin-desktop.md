@@ -83,7 +83,10 @@ For **Toggle case** in the public VSS pack, select **attends** in
 then preview the action. Look for “Léa, ATTENDS ici.” in the review.
 **Mask text** also uses a highlight. **Split text at cursor** inserts a
 line break in one cue. Place the caret where you want to split before
-opening the dialog. With no highlight, some actions affect entire cues.
+opening the dialog. Open the menu or command palette directly from the
+text editor to pass the highlight. Moving to the cue list or waveform clears
+the text selection supplied to a new command. With no highlight, some actions
+affect entire cues.
 If you discard changed text or highlight text in a group, close the dialog
 and select the intended text in one cue again. After accepting an action,
 use the editor’s **Undo** button to restore the previous text and range.
@@ -115,7 +118,9 @@ handler in this window. A fresh check of the chosen package clears its assignmen
 
 Select just the affected cue. For a split, pause the playhead inside the cue.
 For a boundary adjustment, double-click the selected cue’s corresponding edge
-on the waveform. Accept only after reviewing all proposed changes. Close a
+on the waveform. If the video, paused playhead or scene context changes while
+the preview opens, choose the action again. Accept only after reviewing all
+proposed changes. Close a
 preview to keep the gesture, or use **Cancel and restore VSF for this gesture**
 to try the native operation next time. Choosing **VSF** in the list does the same.
 Native behavior remains the default. Split at Cursor and Split in Half keep

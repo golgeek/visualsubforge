@@ -15,6 +15,15 @@ export class PluginSelection {
   private captured: Range | undefined;
   private accepted: { range: Range; revision: number } | undefined;
   private forwarding = false;
+  private origin?: HTMLTextAreaElement | undefined;
+
+  // Direct manipulation can prevent focus transfer. Track pointer intent too,
+  // but keep the editor origin through the menu or Split button's own blur.
+  enter(target: EventTarget | null, editor?: HTMLTextAreaElement) {
+    if (target instanceof Element && target.closest('[data-plugin-launcher]'))
+      return;
+    this.origin = target === editor ? editor : undefined;
+  }
 
   async fromPalette(open: () => Promise<void>) {
     // Closing discovery can restore focus and resume playback following. Keep
@@ -30,7 +39,7 @@ export class PluginSelection {
   capture(doc: DocumentSession, editor?: HTMLTextAreaElement) {
     if (this.forwarding) return;
     this.captured =
-      editor && doc.selected !== null
+      editor && editor === this.origin && doc.selected !== null
         ? {
             generation: doc.snapshot.generation,
             id: doc.selected,

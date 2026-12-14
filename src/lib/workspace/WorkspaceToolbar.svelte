@@ -104,7 +104,7 @@
 >
   <strong>{chrome?.menus ? 'VSF' : 'VisualSubForge'}</strong>
   {#if chrome?.menus}
-    <nav aria-label="Application menus">
+    <nav data-plugin-launcher aria-label="Application menus">
       {#each groups as group (group)}
         <button
           disabled={!workspace.canAct}

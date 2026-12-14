@@ -267,7 +267,10 @@ export class PluginSession {
     this.pending = this.applyingDraft = true;
     this.retire();
     try {
-      await this.subtitles.apply();
+      const applied = await this.subtitles.apply();
+      if (this.alive && !applied)
+        this.error = 'Cue changed. Check the draft and try again.';
+      return this.alive && applied && !this.subtitles.dirty;
     } catch (e) {
       if (this.alive) this.error = String(e);
     } finally {

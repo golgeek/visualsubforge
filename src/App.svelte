@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { on } from 'svelte/events';
   import {
     pluginConflict,
     type PluginAction,
@@ -558,6 +559,8 @@
       preferences,
       timeline,
       {
+        pluginQuality: () =>
+          `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`,
         shiftMedia: () => ({
           session: media.status.session,
           playhead: media.pausedCursorMs,
@@ -1085,16 +1088,21 @@
   };
 
   async function run(action: WorkspaceAction, event?: Event) {
+    // Pin the VSS split target before any tooltip/video hide can move it.
+    if (action === 'splitCue') {
+      const handler = plugins.handler('OnSplitSubtitle');
+      if (handler) {
+        if (!workspace.canAct || cueMenu.context || timeline.interacting)
+          return;
+        return previewPlugin(handler);
+      }
+    }
     // Preserve synchronous admission when no tooltip is presenting. A pending
     // delay is cancelled immediately; only an active native hide needs waiting.
     const tooltipActive = tooltips.active;
     const tooltipClosed = tooltips.hide();
     if (tooltipActive) await tooltipClosed;
     if (!workspace.canAct || cueMenu.context || timeline.interacting) return;
-    if (action === 'splitCue') {
-      const handler = plugins.handler('OnSplitSubtitle');
-      if (handler) return previewPlugin(handler);
-    }
     switch (action) {
       case 'copyCues':
       case 'pasteCues':
@@ -1200,7 +1208,12 @@
         'Select only this cue before using the VSS edge gesture.';
       return;
     }
+    subtitles.pluginSelection.enter(null);
     void previewPlugin(handler);
+  }
+  function browserAction(id: Parameters<WorkspaceCommands['run']>[0]) {
+    const split = id === 'splitCue' && plugins.handler('OnSplitSubtitle');
+    return split ? previewPlugin(split) : commands.run(id);
   }
   async function previewPlugin(action: PluginAction) {
     if (!plugins.actions.includes(action)) return;
@@ -1356,6 +1369,14 @@
     timeline.startPolling();
     videoLayout.mount(video!);
     recovery.startPolling();
+    return on(
+      document,
+      'pointerdown',
+      (event) => {
+        subtitles.pluginSelection.enter(event.target, textEditor);
+      },
+      { capture: true },
+    );
   });
 </script>
 
@@ -1364,7 +1385,10 @@
   bind:innerHeight={layout.viewportHeight}
   onblur={() => gestures.cancelHeld()}
   onkeyup={(event) => workspaceKeyup(event, gestures)}
-  onfocusin={navigation.focusEntered}
+  onfocusin={(event) => {
+    subtitles.pluginSelection.enter(event.target, textEditor);
+    navigation.focusEntered(event);
+  }}
   onfocusout={() => (navigation.textFocused = false)}
   oncopy={(event) => workspaceClipboardEvent(event, keys)}
   onpaste={(event) => workspaceClipboardEvent(event, keys)}
@@ -1829,7 +1853,7 @@
       group={commandMode === 'actionMenu' ? commandGroup : null}
       context={actionContext}
       cues={doc.cues}
-      onaction={(id) => commands.run(id)}
+      onaction={browserAction}
       pluginActions={plugins.actions}
       onplugin={previewPlugin}
       oncue={(id) => commands.selectCue(id)}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { chooseFile, pluginInspect, type PluginChoice } from '../client';
-  import type { PluginAction } from './plugin-actions';
+  import type { PluginTrigger } from './plugin-trigger';
   import CheckerResults from './CheckerResults.svelte';
   import { PluginList, checkerLabel } from './plugin-batch.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
@@ -22,7 +22,7 @@
     onaccepted,
   }: {
     list?: PluginList;
-    preview?: { action: PluginAction; current: () => boolean } | null;
+    preview?: PluginTrigger | null;
     oncue: (id: number) => void;
     subtitles: DocumentSession;
     media: Pick<MediaSession, 'status' | 'pausedCursorMs'>;
@@ -124,14 +124,15 @@
     }
   }
   // A superseded live check may still be releasing the single helper slot.
+  const staleTrigger =
+    'Subtitles, selection or timing context changed. Choose the action again.';
   let previewStarted = false;
   $effect(() => {
     if (!preview || previewStarted || list.feedbackRunning) return;
     previewStarted = true;
     const request = preview;
     untrack(() => {
-      if (!request.current())
-        session.error = 'Selection changed. Choose the action again.';
+      if (!request.current()) session.error = staleTrigger;
       else if (!subtitles.dirty) void session.preview(request.action);
     });
   });
@@ -191,7 +192,9 @@
         }}>Cancel and restore VSF for this gesture</button
       >
     {/if}
-    {#if subtitles.dirty && preview.current()}
+    {#if subtitles.dirty && !session.applyingDraft && !preview.current() && !session.error}
+      <p role="alert">{staleTrigger}</p>
+    {:else if subtitles.dirty && preview.current()}
       <p>
         Apply your cue draft to preview this action. Cancelling leaves the draft
         unchanged.
@@ -199,9 +202,14 @@
       <button
         disabled={!session.canStart}
         onclick={async () => {
-          await session.applyDraft();
-          if (!subtitles.dirty && !session.error)
-            await session.preview(preview.action);
+          const request = preview;
+          if (!request.current()) {
+            session.error = staleTrigger;
+            return;
+          }
+          if (!(await session.applyDraft())) return;
+          if (!request.current(true)) session.error = staleTrigger;
+          else await session.preview(request.action);
         }}>Apply draft and preview</button
       >
     {/if}

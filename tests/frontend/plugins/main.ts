@@ -1,3 +1,4 @@
+import { pluginTrigger } from '../../../src/lib/authoring/plugin-trigger';
 import { testLive } from './live.svelte';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, unmount, tick } from 'svelte';
@@ -256,7 +257,18 @@ const subtitles = new DocumentSession({
   chooseFile: async () => null,
   resyncAccept: async () => doc,
   timingFixAccept: async () => doc,
-  documentAction: async () => structuredClone(doc),
+  documentAction: async (action) => {
+    if (action.kind === 'edit' || action.kind === 'editStyled') {
+      doc = {
+        ...doc,
+        revision: doc.revision + 1,
+        cues: doc.cues.map((cue) =>
+          cue.id === action.cueId ? { ...cue, text: action.text } : cue,
+        ),
+      };
+    }
+    return structuredClone(doc);
+  },
   pluginAccept: async (_id, current) => {
     assert(
       JSON.stringify(current) === JSON.stringify(input),
@@ -401,7 +413,25 @@ async function run() {
     const editor = document.createElement('textarea');
     editor.value = subtitles.text;
     editor.setSelectionRange(1, 3, 'backward');
-    subtitles.pluginSelection.capture(subtitles, editor);
+    const launcher = document.createElement('button');
+    launcher.dataset.pluginLauncher = '';
+    const waveform = document.createElement('canvas');
+    const selection = subtitles.pluginSelection;
+    selection.enter(editor, editor);
+    selection.enter(waveform, editor);
+    selection.capture(subtitles, editor);
+    selection.applied(subtitles);
+    editor.setSelectionRange(0, 0);
+    selection.restore(subtitles, editor);
+    assert(
+      selection.read(subtitles) === null && editor.selectionEnd === 0,
+      'Waveform inherited an inactive editor highlight or restored the editor',
+    );
+    editor.setSelectionRange(1, 3, 'backward');
+    selection.enter(editor, editor);
+    selection.enter(launcher, editor);
+    selection.capture(subtitles, editor);
+    selection.enter(null);
     await subtitles.pluginSelection.fromPalette(async () => {
       editor.setSelectionRange(0, 0);
       subtitles.pluginSelection.capture(subtitles, editor);
@@ -495,19 +525,66 @@ async function run() {
     );
     await unmount(app);
     const beforePreview = starts;
-    app = mount(PluginDialog, {
-      target: host,
-      props: {
-        list,
-        subtitles,
-        preview: { action: command, current: () => true },
-        media: { status: emptyStatus, pausedCursorMs: null },
-        context: () => 'profile/scene',
-        onclose: () => {},
-        oncue: () => {},
-        onaccepted: () => {},
-      },
-    });
+    const waiting = {
+      session: emptyStatus.session,
+      playhead: 100,
+      quality: 'profile/scene',
+    };
+    const prepare = () =>
+      pluginTrigger(command, subtitles, () => ({ ...waiting }));
+    const mountPreview = () =>
+      mount(PluginDialog, {
+        target: host,
+        props: {
+          list,
+          subtitles,
+          preview: prepare(),
+          media: { status: emptyStatus, pausedCursorMs: waiting.playhead },
+          context: () => waiting.quality,
+          onclose: () => {},
+          oncue: () => {},
+          onaccepted: () => {},
+        },
+      });
+    list.feedbackRunning = true;
+    app = mountPreview();
+    await tick();
+    waiting.playhead++;
+    list.feedbackRunning = false;
+    await until(() => host.textContent!.includes('timing context changed'));
+    assert(starts === beforePreview, 'Ran delayed action at a new cursor');
+    await unmount(app);
+    const request = prepare();
+    waiting.quality = 'other';
+    assert(!request.current(), 'Action followed changed scene data');
+    waiting.quality = 'profile/scene';
+    waiting.session++;
+    assert(!request.current(), 'Action followed a new video');
+    waiting.session--;
+    assert(request.current(), 'Valid action was rejected');
+    subtitles.text += ' edit';
+    app = mountPreview();
+    await tick();
+    button('Apply draft and preview').click();
+    waiting.playhead++;
+    await until(() => host.textContent!.includes('timing context changed'));
+    assert(
+      starts === beforePreview &&
+        !subtitles.dirty &&
+        !request.current() &&
+        request.current(true) === false,
+      'Applied draft bypassed timing check',
+    );
+    waiting.playhead--;
+    assert(
+      request.current(true) && !request.current(),
+      'Draft adoption was not distinguished from a stale document',
+    );
+    await unmount(app);
+    passed(
+      'Delayed previews keep their original playhead, media and scene context across live checks and draft application',
+    );
+    app = mountPreview();
     await tick();
     const bounds = host.querySelector('dialog')!.getBoundingClientRect();
     await until(() => !button('Apply all changes').disabled);
