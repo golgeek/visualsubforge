@@ -52,7 +52,13 @@ Choose **Review timing fixes…** on the Issues tab to preview gaps, reading spe
 
 ## Run your own checkers
 
-Open <Action id="plugins" mode="menu" /> and choose a trusted local plugin’s `manifest.json`. Use **Add checker…** for another VSF or supported VSS checker. Tick the packages to include, choose all or selected cues and select **Run enabled**. The window remembers the list and each package’s settings until you close it.
+Open <Action id="plugins" mode="menu" /> and choose **Import VSS folder…**. Select your existing `jsplugin` directory. Review the checkers, general plugin and shared scripts. Choose **Trust and import** only if you trust the whole folder. Scripts can read all subtitles. The original files stay untouched.
+
+Select a checker and expand **Plugin preferences and settings**. Choose **Override** beside a default, then edit its value below. **Reset** clears that override. Pixel widths are estimates. Check line breaks against the video.
+
+Tick the packages to include, choose all or selected cues and select **Run enabled**. Imported settings and order survive restarts. Choose **Refresh** to review changed scripts, **Relocate…** for a moved pack or **Forget folder** to remove its settings.
+
+For a VSF or manually packaged checker, choose its `manifest.json` with **Choose plugin…** or **Add checker…**. Manifest choices stay in this window. Leave room in the 16-package list for these checkers when importing a folder.
 
 Filter findings by checker or selected cues. Choose a cue number to return to the editor. If results are incomplete, check the message above the list before relying on them. To try a fix, select one package and choose **Preview plugin fixes**. Accepting its changes creates one Undo step.
 

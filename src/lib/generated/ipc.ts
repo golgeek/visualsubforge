@@ -216,6 +216,19 @@ export const commands = {
     ),
   statisticsCancel: (id: number) =>
     __TAURI_INVOKE<null>('statistics_cancel', { id }),
+  pluginInspect: (root: string) =>
+    __TAURI_INVOKE<visualsubforge_plugin_choices_PluginFolder>(
+      'plugin_inspect',
+      { root },
+    ),
+  pluginChoices: () =>
+    __TAURI_INVOKE<visualsubforge_plugin_choices_PluginChoice[]>(
+      'plugin_choices',
+    ),
+  pluginChoicesSave: (
+    baseline: visualsubforge_plugin_choices_PluginChoice[],
+    items: visualsubforge_plugin_choices_PluginChoice[],
+  ) => __TAURI_INVOKE<null>('plugin_choices_save', { baseline, items }),
   pluginStart: (
     session: number,
     generation: number,
@@ -2130,6 +2143,7 @@ export type visualsubforge_desktop_FileChoice =
   | 'subtitles'
   | 'font'
   | 'plugin'
+  | 'pluginFolder'
   | 'saveSubtitles'
   | 'reviewOriginal'
   | 'reviewRevised'
@@ -2297,6 +2311,32 @@ export type visualsubforge_text_review_FormattingContext = {
   styleName: string;
 };
 
+export type visualsubforge_plugin_choices_PluginTrust = {
+  root: string;
+  entry: string;
+  fingerprint: string;
+};
+export type visualsubforge_plugin_choices_PluginChoice = {
+  trust: visualsubforge_plugin_choices_PluginTrust;
+  path: string;
+  name: string;
+  description: string;
+  parameters: [string, string, string][];
+  enabled: boolean;
+  settings: {
+    key: string;
+    type: 'text' | 'number' | 'boolean';
+    value: string;
+  }[];
+  cps: string;
+  rs: string;
+  filter: string;
+  shortcuts: Record<string, string>;
+};
+export type visualsubforge_plugin_choices_PluginFolder = {
+  entries: visualsubforge_plugin_choices_PluginChoice[];
+  dependencies: string[];
+};
 export type visualsubforge_plugin_review_General = {
   actions: { [key in string]: string };
   status: string;
@@ -2332,6 +2372,7 @@ export type visualsubforge_plugin_review_Input = {
   mode: visualsubforge_plugin_review_Mode;
   /**  Continue a read-only series only on the exact same captured context. */
   previousCheck: number | null;
+  trust: visualsubforge_plugin_choices_PluginTrust | null;
   /**  Empty scope means the whole accepted document. These are stable cue IDs. */
   scope: string[];
   selection: string[];

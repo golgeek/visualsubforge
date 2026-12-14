@@ -38,6 +38,7 @@ pub(crate) struct Input {
     pub mode: Mode,
     /// Continue a read-only series only on the exact same captured context.
     pub previous_check: Option<SafeU64>,
+    pub trust: Option<crate::plugin_choices::PluginTrust>,
     /// Empty scope means the whole accepted document. These are stable cue IDs.
     pub scope: Vec<String>,
     pub selection: Vec<String>,
@@ -159,6 +160,7 @@ pub(crate) async fn plugin_start(
     input: Input,
 ) -> Result<SafeU64, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        crate::plugin_choices::check(&app, &input)?;
         app.state::<crate::media::Media>()
             .with_context(session.get(), |path_media| {
                 let scenes = app
@@ -268,6 +270,7 @@ pub(crate) async fn plugin_accept(
         // Package IO takes no media, scene or document mutex. The reservation
         // prevents replacement and makes shutdown wait for this handler's end.
         let pending = pending.verify()?;
+        crate::plugin_choices::check(&app, &input)?;
         with_current(&app, id.get(), pending.scene_key(), |docs| {
             docs.plugin_commit(&pending)
         })

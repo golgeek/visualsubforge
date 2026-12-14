@@ -179,10 +179,14 @@ async fn request_file(
         if conversion { "Converted" } else { "Untitled" }
     );
     let response = match kind {
-        FileChoice::ProjectFolder => {
+        FileChoice::ProjectFolder | FileChoice::PluginFolder => {
             SelectedFiles::open_file()
                 .identifier(identifier)
-                .title("Choose Project Folder")
+                .title(if matches!(kind, FileChoice::PluginFolder) {
+                    "Import VSS Folder"
+                } else {
+                    "Choose Project Folder"
+                })
                 .modal(true)
                 .directory(true)
                 .multiple(false)

@@ -117,6 +117,7 @@ fn input() -> Input {
         previous_check: None,
         text_selection: None,
         feedback: None,
+        trust: None,
         scope: vec![],
         selection: vec![],
         cursor_ms: Some(1234.try_into().unwrap()),
@@ -977,4 +978,33 @@ fn general_action_ids_survive_transport_and_require_a_matching_preview() {
         before["cues"]
     );
     assert!(!undone.can_undo);
+}
+
+#[test]
+fn imported_dependency_changes_prevent_acceptance_and_repeat_execution() {
+    let f = Fixture::new("srt", true);
+    let root = Path::new(&f.path).parent().unwrap();
+    let shared = root.join("shared.js");
+    fs::write(&shared, "// original").unwrap();
+    let cancel = AtomicBool::new(false);
+    let budget = Budget::new(&cancel, Duration::from_secs(10));
+    let entry = vsf_application::plugin_files::inspect_vss(root, &budget)
+        .unwrap()
+        .entries
+        .remove(0);
+    let mut request = input();
+    request.trust = Some(crate::plugin_choices::PluginTrust {
+        root: root.to_string_lossy().into_owned(),
+        entry: entry.entry,
+        fingerprint: entry.fingerprint,
+    });
+    let before = value(&f.docs);
+    let id = f.start(request.clone());
+    assert_eq!(ready(&f.docs, id).changes_total, 2);
+    fs::write(&shared, "// replaced").unwrap();
+    let pending = f.docs.plugin_begin_accept(id, &request).unwrap();
+    assert!(pending.verify().is_err());
+    let again = f.start(request);
+    assert_eq!(finished(&f.docs, again).phase, Phase::Failed);
+    assert_eq!(before, value(&f.docs));
 }

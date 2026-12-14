@@ -423,8 +423,9 @@ the picker/publication, and unmount cancels an eventual late job ID. Export neve
 changes accepted state, saved identity or history. See
 [conversion](../../docs/format-conversion.md) for policies and validation scope.
 
-`WorkspaceDialogs` retains a window-local `PluginList` with package paths,
-order, enablement and individual options. `PluginSession` manages a single
+`App` owns the window's `PluginList` and supplies it to `WorkspaceDialogs`.
+The list serializes preference writes for reviewed VSS imports and keeps
+manifest choices local to the window. `PluginSession` manages a single
 review or a sequential, read-only `PluginBatch` with bounded combined findings.
 Rust's plugin owner retains only the current proposal.
 The session serializes page/chunk reads, invalidates old epochs, cancels late starts,
