@@ -70,6 +70,10 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           python scripts/windows-installer.py build --build "$env:RUNNER_TEMP/installer"
           "VSF_NSIS_PLUGIN_DIR=$env:RUNNER_TEMP/installer/plugin" >> $env:GITHUB_ENV
+      - name: Select a matched CLANG64 Brotli package and recipe before compilation
+        env:
+          VSF_MSYS: ${{ steps.msys.outputs.msys2-location }}
+        run: python scripts/windows_brotli.py "$env:VSF_MSYS"
       - name: Check source-signature verification before native compilation
         env:
           VSF_MSYS: ${{ steps.msys.outputs.msys2-location }}
