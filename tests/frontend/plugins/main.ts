@@ -303,7 +303,25 @@ async function run() {
     const editor = document.createElement('textarea');
     editor.value = subtitles.text;
     editor.setSelectionRange(1, 3, 'backward');
-    subtitles.pluginSelection.capture(subtitles, editor);
+    const launcher = document.createElement('button');
+    launcher.dataset.pluginLauncher = '';
+    const waveform = document.createElement('canvas');
+    const selection = subtitles.pluginSelection;
+    selection.enter(editor, editor);
+    selection.enter(waveform, editor);
+    selection.capture(subtitles, editor);
+    selection.applied(subtitles);
+    editor.setSelectionRange(0, 0);
+    selection.restore(subtitles, editor);
+    assert(
+      selection.read(subtitles) === null && editor.selectionEnd === 0,
+      'Waveform inherited an inactive editor highlight or restored the editor',
+    );
+    editor.setSelectionRange(1, 3, 'backward');
+    selection.enter(editor, editor);
+    selection.enter(launcher, editor);
+    selection.capture(subtitles, editor);
+    selection.enter(null);
     await subtitles.pluginSelection.fromPalette(async () => {
       editor.setSelectionRange(0, 0);
       subtitles.pluginSelection.capture(subtitles, editor);

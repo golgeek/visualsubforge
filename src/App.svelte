@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { on } from 'svelte/events';
   import { settled } from './lib/ui/settled.svelte';
   import { ExtractionSession } from './lib/extraction/extraction-session.svelte';
   import ExtractionDialog from './lib/extraction/ExtractionDialog.svelte';
@@ -1284,6 +1285,14 @@
     timeline.startPolling();
     videoLayout.mount(video!);
     recovery.startPolling();
+    return on(
+      document,
+      'pointerdown',
+      (event) => {
+        subtitles.pluginSelection.enter(event.target, textEditor);
+      },
+      { capture: true },
+    );
   });
 </script>
 
@@ -1292,7 +1301,10 @@
   bind:innerHeight={layout.viewportHeight}
   onblur={() => gestures.cancelHeld()}
   onkeyup={(event) => workspaceKeyup(event, gestures)}
-  onfocusin={navigation.focusEntered}
+  onfocusin={(event) => {
+    subtitles.pluginSelection.enter(event.target, textEditor);
+    navigation.focusEntered(event);
+  }}
   onfocusout={() => (navigation.textFocused = false)}
   oncopy={(event) => workspaceClipboardEvent(event, keys)}
   onpaste={(event) => workspaceClipboardEvent(event, keys)}
