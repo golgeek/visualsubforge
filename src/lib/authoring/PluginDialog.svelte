@@ -555,6 +555,9 @@
             ? 'Scenes not required'
             : 'Scene coverage · ' + view.sceneCoverage}
         <OlderSceneScan />
+        {#if view.mode === 'check' && view.approximateTextWidth}
+          · Pixel widths are estimates.
+        {/if}
         {#if view.cursorMs !== null}
           · Cursor {formatTime(view.cursorMs)}{/if}
       </p>
@@ -618,7 +621,10 @@
               {#each general.columns as [title, value], i (i)}
                 <div>
                   <dt>{title}</dt>
-                  <dd>{value || '—'}</dd>
+                  <dd>
+                    {#if view.approximateTextWidth && value && /pixels?|balance/i.test(title)}≈
+                    {/if}{value || '—'}
+                  </dd>
                 </div>
               {/each}
             </dl>
@@ -663,6 +669,12 @@
       {#if !general || view.mode === 'fix'}
         <section aria-label="Plugin changes">
           <h3>Proposed changes ({view.changesTotal})</h3>
+          {#if view.mode === 'fix' && view.changesTotal && view.approximateTextWidth}
+            <p class="note">
+              Pixel widths are estimates. Check line breaks against the video
+              before accepting.
+            </p>
+          {/if}
           {#if view.mode === 'check'}<p>
               Checking does not change subtitles. Preview fixes to review any
               proposed changes.

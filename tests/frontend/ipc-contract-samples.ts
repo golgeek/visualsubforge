@@ -1654,6 +1654,7 @@ export const pluginInput = {
   textSelection: null,
 } satisfies PluginInput;
 export const pluginReview = {
+  approximateTextWidth: false,
   canFix: true,
   canRetryPreview: false,
   changesOffset: 0,

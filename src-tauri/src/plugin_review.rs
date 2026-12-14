@@ -128,6 +128,7 @@ pub(crate) struct View {
     pub fingerprint: Option<String>,
     pub name: Option<String>,
     pub can_fix: bool,
+    pub approximate_text_width: bool,
     pub can_retry_preview: bool,
     pub error: Option<String>,
     pub scope_count: u32,
