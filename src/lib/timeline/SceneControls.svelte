@@ -314,7 +314,7 @@
     accent-color: var(--cut);
   }
   .status {
-    max-width: 230px;
+    max-width: clamp(72px, 100cqi - 475px, 230px);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

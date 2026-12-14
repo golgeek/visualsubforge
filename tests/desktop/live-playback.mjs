@@ -139,6 +139,25 @@ export async function openClip({ browser, invoke, menu, until, ready }) {
       }
       return { elapsed, m };
     };
+    const geometry = await browser.execute(() => {
+      const wave = document.querySelector(
+        'canvas[aria-label^="Audio waveform:"]',
+      );
+      const zoom = document.querySelector('[aria-label="Zoom in waveform"]');
+      const fit = [...document.querySelectorAll('.wave .panelbar button')].find(
+        (button) => button.textContent.trim() === 'Fit',
+      );
+      return {
+        width: wave.clientWidth,
+        height: wave.clientHeight,
+        sameRow:
+          zoom.getBoundingClientRect().top === fit.getBoundingClientRect().top,
+      };
+    });
+    if (geometry.width >= 680) {
+      assert.ok(geometry.sameRow, 'Zoom controls wrapped onto a second row');
+      assert.ok(geometry.height >= 48, 'Waveform ruler overlaps cue text');
+    }
     const second = await seek(true);
     const first = await seek(false);
     await browser.execute(() => {
@@ -234,6 +253,7 @@ export async function openClip({ browser, invoke, menu, until, ready }) {
         'No native frames rendered during playback',
       );
     return {
+      geometry,
       waveformNavigationMs: [second.elapsed, first.elapsed],
       elapsedMs,
       followed,

@@ -495,7 +495,9 @@
     visibility: hidden;
   }
 
-  @container (width < 570px) {
+  /* Leave room for scene progress and all three zoom controls without
+     taking an extra row from the waveform on compact timing layouts. */
+  @container (width < 830px) {
     .jump span {
       display: none;
     }
