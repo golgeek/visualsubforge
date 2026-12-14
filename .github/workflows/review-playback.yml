@@ -1,0 +1,22 @@
+name: Read test receipts from desktop probes
+on:
+  push:
+    branches: [v030-playback-evidence]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  receipts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: playback-evidence
+          path: evidence
+          github-token: ${{ github.token }}
+          run-id: 49308812415
+      - run: |
+          find evidence -type f -printf '%p %s\n'
+          tail -n 25 evidence/*/*.log | cut -c1-300
+          jq -c '{status,steps}' evidence/*/receipt.json
+          jq -c '.trials[]|{mode,nav:.navigationMs.p95,typing:.typingMs.p95,pause:.playback.after.positionSeconds,max:.navigationMs.max}' evidence/*/live-performance.json
