@@ -1,0 +1,24 @@
+1
+00:00:01,000 --> 00:00:01,820
+Léa, attends ici.
+
+2
+00:00:01,790 --> 00:00:02,570
+pourquoi  courir vers le quai ?
+
+3
+00:00:02,700 --> 00:00:03,930
+<i>- J'ai les deux billets.
+- Pourquoi faire ?</i>
+
+4
+00:00:04,500 --> 00:00:05,300
+Nous avons raté le dernier train de nuit pour la côte.
+
+5
+00:00:06,000 --> 00:00:08,100
+- Non, regarde !
+
+6
+00:00:09,000 --> 00:00:11,000
+Il arrive.

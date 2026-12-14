@@ -1,0 +1,252 @@
+{
+  "width.2.Arial": {
+    "findings": [
+      [1, "too long line: 465 pixels, ACCEPTABLE"],
+      [4, "too long line: 497 pixels, ACCEPTABLE"],
+      [8, "too long line: 455 pixels, ACCEPTABLE"],
+      [11, "too long first line: 501 pixels"]
+    ],
+    "changes": {
+      "1": {
+        "startMs": 1000,
+        "endMs": 3000,
+        "text": "La limite en longueur\nà ne pas dépasser."
+      },
+      "4": {
+        "startMs": 7200,
+        "endMs": 9000,
+        "text": "東京の駅で会いましょう。\nÀ demain, Sami !"
+      },
+      "8": {
+        "startMs": 15200,
+        "endMs": 17000,
+        "text": "Léa a trouvé un autre\ntrain pour Troyes."
+      },
+      "11": {
+        "startMs": 21200,
+        "endMs": 23000,
+        "text": "Léa a dû prendre le dernier train\npour Paris. Et le dernier pour Lille."
+      }
+    }
+  },
+  "width.2.VSF Absent Font": {
+    "findings": [
+      [1, "too long line: 465 pixels, ACCEPTABLE"],
+      [4, "too long line: 497 pixels, ACCEPTABLE"],
+      [6, "too long line: 474 pixels, ACCEPTABLE"],
+      [7, "too long line: 474 pixels, ACCEPTABLE"],
+      [8, "too long line: 479 pixels, ACCEPTABLE"],
+      [9, "too long first line: 515 pixels"],
+      [10, "too long first line: 529 pixels"],
+      [11, "too long first line: 520 pixels"]
+    ],
+    "changes": {
+      "1": {
+        "startMs": 1000,
+        "endMs": 3000,
+        "text": "La limite en longueur\nà ne pas dépasser."
+      },
+      "4": {
+        "startMs": 7200,
+        "endMs": 9000,
+        "text": "東京の駅で会いましょう。\nÀ demain, Sami !"
+      },
+      "6": {
+        "startMs": 11200,
+        "endMs": 13000,
+        "text": "Léa a déjà pris un\nautre train pour Nice."
+      },
+      "7": {
+        "startMs": 13200,
+        "endMs": 15000,
+        "text": "Léa a trouvé le dernier\ntrain pour Vichy."
+      },
+      "8": {
+        "startMs": 15200,
+        "endMs": 17000,
+        "text": "Léa a trouvé un autre\ntrain pour Troyes."
+      },
+      "9": {
+        "startMs": 17200,
+        "endMs": 19000,
+        "text": "Léa a dû prendre le premier train\npour Nice. Et le dernier pour Paris."
+      },
+      "10": {
+        "startMs": 19200,
+        "endMs": 21000,
+        "text": "Léa a déjà pris le premier train pour\nTroyes. Et le dernier pour Paris."
+      },
+      "11": {
+        "startMs": 21200,
+        "endMs": 23000,
+        "text": "Léa a dû prendre le dernier train\npour Paris. Et le dernier pour Lille."
+      }
+    }
+  },
+  "width.3.Arial": {
+    "findings": [
+      [1, "too long line: 40 characters, ACCEPTABLE"],
+      [4, "too long line: 497 pixels, ACCEPTABLE"],
+      [5, "too long line: 42 characters"],
+      [6, "too long line: 41 characters"],
+      [7, "too long line: 41 characters"],
+      [8, "too long line: 40 characters, ACCEPTABLE"],
+      [9, "too long first line: 44 characters"],
+      [10, "too long first line: 45 characters"],
+      [11, "too long first line: 45 characters"]
+    ],
+    "changes": {
+      "1": {
+        "startMs": 1000,
+        "endMs": 3000,
+        "text": "La limite en longueur\nà ne pas dépasser."
+      },
+      "4": {
+        "startMs": 7200,
+        "endMs": 9000,
+        "text": "東京の駅で会いましょう。\nÀ demain, Sami !"
+      },
+      "5": {
+        "startMs": 9200,
+        "endMs": 11000,
+        "text": "Ici, il n'y a ni avion\nni taxi ni minibus."
+      },
+      "6": {
+        "startMs": 11200,
+        "endMs": 13000,
+        "text": "Léa a déjà pris un\nautre train pour Nice."
+      },
+      "7": {
+        "startMs": 13200,
+        "endMs": 15000,
+        "text": "Léa a trouvé le dernier\ntrain pour Vichy."
+      },
+      "8": {
+        "startMs": 15200,
+        "endMs": 17000,
+        "text": "Léa a trouvé un autre\ntrain pour Troyes."
+      },
+      "9": {
+        "startMs": 17200,
+        "endMs": 19000,
+        "text": "Léa a dû prendre le premier train\npour Nice. Et le dernier pour Paris."
+      },
+      "10": {
+        "startMs": 19200,
+        "endMs": 21000,
+        "text": "Léa a déjà pris le premier train pour\nTroyes. Et le dernier pour Paris."
+      },
+      "11": {
+        "startMs": 21200,
+        "endMs": 23000,
+        "text": "Léa a dû prendre le dernier train\npour Paris. Et le dernier pour Lille."
+      }
+    }
+  },
+  "width.3.VSF Absent Font": {
+    "findings": [
+      [1, "too long line: 40 characters, ACCEPTABLE"],
+      [4, "too long line: 497 pixels, ACCEPTABLE"],
+      [5, "too long line: 42 characters"],
+      [6, "too long line: 41 characters"],
+      [7, "too long line: 41 characters"],
+      [8, "too long line: 40 characters, ACCEPTABLE"],
+      [9, "too long first line: 44 characters"],
+      [10, "too long first line: 45 characters"],
+      [11, "too long first line: 45 characters"]
+    ],
+    "changes": {
+      "1": {
+        "startMs": 1000,
+        "endMs": 3000,
+        "text": "La limite en longueur\nà ne pas dépasser."
+      },
+      "4": {
+        "startMs": 7200,
+        "endMs": 9000,
+        "text": "東京の駅で会いましょう。\nÀ demain, Sami !"
+      },
+      "5": {
+        "startMs": 9200,
+        "endMs": 11000,
+        "text": "Ici, il n'y a ni avion\nni taxi ni minibus."
+      },
+      "6": {
+        "startMs": 11200,
+        "endMs": 13000,
+        "text": "Léa a déjà pris un\nautre train pour Nice."
+      },
+      "7": {
+        "startMs": 13200,
+        "endMs": 15000,
+        "text": "Léa a trouvé le dernier\ntrain pour Vichy."
+      },
+      "8": {
+        "startMs": 15200,
+        "endMs": 17000,
+        "text": "Léa a trouvé un autre\ntrain pour Troyes."
+      },
+      "9": {
+        "startMs": 17200,
+        "endMs": 19000,
+        "text": "Léa a dû prendre le premier train\npour Nice. Et le dernier pour Paris."
+      },
+      "10": {
+        "startMs": 19200,
+        "endMs": 21000,
+        "text": "Léa a déjà pris le premier train pour\nTroyes. Et le dernier pour Paris."
+      },
+      "11": {
+        "startMs": 21200,
+        "endMs": 23000,
+        "text": "Léa a dû prendre le dernier train\npour Paris. Et le dernier pour Lille."
+      }
+    }
+  },
+  "columns": [
+    [
+      ["Pixels", "465"],
+      ["Balance", "100%"]
+    ],
+    [
+      ["Pixels", "181"],
+      ["Balance", "100%"]
+    ],
+    [
+      ["Pixels", "161"],
+      ["Balance", "  80%"]
+    ],
+    [
+      ["Pixels", "497"],
+      ["Balance", "100%"]
+    ],
+    [
+      ["Pixels", "428"],
+      ["Balance", "100%"]
+    ],
+    [
+      ["Pixels", "453"],
+      ["Balance", "100%"]
+    ],
+    [
+      ["Pixels", "454"],
+      ["Balance", "100%"]
+    ],
+    [
+      ["Pixels", "455"],
+      ["Balance", "100%"]
+    ],
+    [
+      ["Pixels", "499"],
+      ["Balance", "  57%"]
+    ],
+    [
+      ["Pixels", "500"],
+      ["Balance", "  56%"]
+    ],
+    [
+      ["Pixels", "501"],
+      ["Balance", "  56%"]
+    ]
+  ]
+}
