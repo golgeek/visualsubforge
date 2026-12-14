@@ -462,6 +462,85 @@ try {
   await page.waitForFunction(() => !document.querySelector('.checker'));
   await button('Close plugins').click();
   await close();
+  await launch(9330, expected);
+  const discoverBoth = async (importFirst) => {
+    await plugins();
+    for (const [i, suffix] of ['bleu', 'vert'].entries()) {
+      if (importFirst) {
+        const directory = join(root, 'Actions ' + suffix);
+        await mkdir(join(directory, 'general'), { recursive: true });
+        await writeFile(
+          join(directory, 'general', 'general_plugin.js'),
+          `
+        globalThis.VSSPlugin={Name:"Shared", OnSelectedSubtitle(){SetStatusBarText("${suffix}")}};
+        globalThis.Twin={onExecute(){VSSCore.GetFirstSelected().Text+=" ${suffix}";}};
+        VSSCore.RegisterJavascriptAction("Twin","Twin action","F8");`,
+        );
+        await button('Import VSS folder…').click({ noWaitAfter: true });
+        await pickFolder(directory);
+        await button('Trust and import').click();
+      }
+      const choice = page
+        .locator('.checker button[title*="general_plugin.js"]')
+        .nth(i);
+      await choice.click();
+      await button('Run checker').click();
+      await page
+        .locator('.general .status-text')
+        .filter({ hasText: suffix })
+        .waitFor();
+    }
+    await button('Close plugins').click();
+  };
+  await discoverBoth(true);
+  await command('Settings', 'palette-action-settings');
+  await page
+    .locator('nav[aria-label="Settings pages"]')
+    .getByRole('button', { name: 'Shortcuts', exact: true })
+    .click();
+  const inputs = page.locator('input[aria-label^="Twin action —"]');
+  await inputs.nth(1).waitFor();
+  assert.equal(await inputs.count(), 2);
+  assert.equal(await inputs.nth(0).inputValue(), '');
+  assert.equal(await inputs.nth(1).inputValue(), '');
+  const bind = async (i, k) => {
+    await inputs.nth(i).fill(k);
+    await inputs.nth(i).press('Tab');
+  };
+  await bind(0, 'F8');
+  await bind(1, 'F8');
+  await page
+    .getByText(/Assigned to Twin action/)
+    .first()
+    .waitFor();
+  assert.equal(await inputs.nth(1).inputValue(), '');
+  await shot('11-conflict');
+  await bind(1, 'F7');
+  assert.equal(await inputs.nth(0).inputValue(), 'F8');
+  assert.equal(await inputs.nth(1).inputValue(), 'F7');
+  await page
+    .locator('dialog[open] footer')
+    .getByRole('button', { name: 'Close', exact: true })
+    .click();
+  async function checkTwin(key, suffix) {
+    await text().focus();
+    await page.keyboard.press(key);
+    await page.getByText(expected + ' ' + suffix, { exact: true }).waitFor();
+    await shot('12-' + suffix);
+    await page.keyboard.press('Escape');
+    await cue(expected);
+  }
+  await checkTwin('F7', 'vert');
+  await checkTwin('F8', 'bleu');
+  await close();
+  await launch(9331, expected);
+  await discoverBoth(false);
+  await checkTwin('F8', 'bleu');
+  await checkTwin('F7', 'vert');
+  await close();
+  console.log(
+    'Duplicate action IDs and captions, conflict, rebinding and restart PASS',
+  );
   console.log('PASS installed Windows WebView2 public VSS workflow');
 } catch (e) {
   if (page && !page.isClosed()) {
