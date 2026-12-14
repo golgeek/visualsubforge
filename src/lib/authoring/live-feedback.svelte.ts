@@ -1,4 +1,5 @@
 import { untrack } from 'svelte';
+import { SvelteSet } from 'svelte/reactivity';
 import { LiveColumns } from './live-columns.svelte';
 import {
   pluginStart,
@@ -92,7 +93,7 @@ export class LiveFeedback {
       }
       if (this.failure || blocked()) return;
       const viewport = columns.active ? this.viewport : '';
-      const visible = new Set(
+      const visible = new SvelteSet<string>(
         viewport ? viewport.split(',').slice(0, 256) : [],
       );
       const rows = untrack(() =>
