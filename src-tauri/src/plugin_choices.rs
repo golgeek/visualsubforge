@@ -113,12 +113,32 @@ fn save(path: &Path, baseline: &[PluginChoice], items: &[PluginChoice]) -> Resul
         .map_err(|e| e.to_string())?;
     let path = vsf_application::document_save::resolve_path(path)?;
     let _lease = vsf_application::save_lease::acquire_with_wait(&path, Duration::from_secs(2))?;
-    if read(&path)? != baseline {
-        return Err(
-            "Plugin choices changed in another window. Reload saved choices before editing.".into(),
-        );
+    // A Windows reader can briefly block replacement even though reading the
+    // previous choices succeeds. Keep the lease and recheck the baseline
+    // before every publish. Never remove the destination to get past a lock.
+    let mut delays = [20, 40, 80, 160, 320].into_iter();
+    loop {
+        let pending = crate::atomic_file::prepare_private(&path, &bytes)?;
+        if read(&path)? != baseline {
+            return Err(
+                "Plugin choices changed in another window. Reload saved choices before editing."
+                    .into(),
+            );
+        }
+        let Err(error) = pending.commit_checked() else {
+            return Ok(());
+        };
+        if cfg!(windows)
+            && matches!(error.raw_os_error(), Some(5 | 32 | 33))
+            && let Some(ms) = delays.next()
+        {
+            std::thread::sleep(Duration::from_millis(ms));
+            continue;
+        }
+        return Err(format!(
+            "Cannot replace VSS preferences: {error}. Previous permissions still apply. Reload saved choices and try again."
+        ));
     }
-    crate::atomic_file::write_private(&path, &bytes)
 }
 impl PluginChoice {
     fn permits(&self, input: &Input) -> bool {
@@ -244,5 +264,42 @@ fn saved_choices_survive_restart_and_detect_a_stale_writer() {
     assert!(save(&file, &baseline, &[]).is_err());
     assert!(!read(&file).unwrap()[0].permits(&request));
     save(&file, &items, &[]).unwrap();
+    assert!(read(&file).unwrap().is_empty());
+}
+
+#[cfg(windows)]
+#[test]
+fn temporary_windows_lock_allows_forgetting_but_persistent_lock_preserves_the_saved_pack() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("preferences.json");
+    fs::write(
+        root.path().join("rule.js"),
+        "VSSPlugin={HasError:function(){}};",
+    )
+    .unwrap();
+    let items = inspect(root.path().to_str().unwrap().into())
+        .unwrap()
+        .entries;
+    assert_eq!(items.len(), 1);
+    save(&file, &[], &items).unwrap();
+    // FILE_SHARE_READ | FILE_SHARE_WRITE deliberately withholds delete sharing.
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(3)
+        .open(&file)
+        .unwrap();
+    let error = save(&file, &items, &[]).unwrap_err();
+    assert!(
+        error.contains("Previous permissions still apply"),
+        "{error}"
+    );
+    assert!(read(&file).unwrap() == items);
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        drop(lock);
+    });
+    save(&file, &items, &[]).unwrap();
+    release.join().unwrap();
     assert!(read(&file).unwrap().is_empty());
 }

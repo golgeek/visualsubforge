@@ -44,6 +44,7 @@ async function until(check: () => boolean) {
 }
 const folderPreview = new URLSearchParams(location.search).has('vssFolder');
 let saved: PluginChoice[] = [];
+let pendingSave: Promise<void> | null = null;
 const imported = {
   trust: {
     root: folderPreview ? '/Subtitles/jsplugin' : '/fixtures/Règles VSS',
@@ -93,6 +94,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     ) => {
       if (command === 'plugin_choices') return structuredClone(saved);
       if (command === 'plugin_choices_save') {
+        if (pendingSave) await pendingSave;
         saved = structuredClone(args.items!);
         return null;
       }
@@ -856,6 +858,49 @@ async function run() {
       !restart.current.enabled && restart.current.rs === '2',
       'Lost saved settings after restart',
     );
+    folderList.current.enabled = true;
+    await folderList.saved();
+    folderList.choose(pickerPath, true);
+    batchMode = false;
+    await tick();
+    button('Preview plugin fixes').click();
+    await until(() => host.textContent!.includes('Accept plugin changes'));
+    const accept = button('Accept plugin changes');
+    let finishSave!: () => void;
+    pendingSave = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    click('Enable ' + imported.path);
+    folderList.persist();
+    await tick();
+    assert(
+      accept.disabled && button('Run enabled (1)').disabled,
+      'A manual package could bypass a pending trust update',
+    );
+    finishSave();
+    await folderList.saved();
+    await tick();
+    assert(!accept.disabled, 'Manual preview stayed blocked after saving');
+    batchMode = true;
+    button('Run enabled (1)').click();
+    await until(() => !!host.querySelector('[aria-label="Combined findings"]'));
+    // Restore the exact batch inputs while the first toggle is still saving.
+    pendingSave = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    click('Enable ' + imported.path);
+    folderList.persist();
+    click('Enable ' + imported.path);
+    await tick();
+    assert(button('Cue 1').disabled, 'Finding could hide a pending update');
+    finishSave();
+    await folderList.saved();
+    await tick();
+    assert(!button('Cue 1').disabled, 'Finding stayed blocked after saving');
+    pendingSave = null;
+    folderList.remove(1);
+    await tick();
+    passed('Mixed-list previews and findings wait for trust updates');
     folderList.current.parameters = [
       ['ParamExpression', String.raw`"\\btexte\\b"`, 'regular expression'],
     ];
@@ -865,6 +910,30 @@ async function run() {
     assert(
       folderList.current.settings[0]?.value === String.raw`\btexte\b`,
       'An escaped default changed when overridden',
+    );
+    let rejectSave!: (error: Error) => void;
+    pendingSave = new Promise<void>((_, reject) => {
+      rejectSave = reject;
+    });
+    button('Forget folder').click();
+    await tick();
+    assert(
+      button('Close plugins').disabled,
+      'Pending trust update could be hidden',
+    );
+    rejectSave(new Error('Previous permissions still apply'));
+    await until(() =>
+      host.textContent!.includes('Previous permissions still apply'),
+    );
+    assert(
+      !button('Close plugins').disabled && saved.length === 1,
+      'Failed removal hid the previous grant or trapped the dialog',
+    );
+    pendingSave = null;
+    button('Reload saved choices').click();
+    await until(
+      () =>
+        !!host.querySelector('.checker') && !button('Forget folder').disabled,
     );
     button('Forget folder').click();
     await tick();

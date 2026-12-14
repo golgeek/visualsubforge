@@ -9,7 +9,7 @@
   }: {
     batch: PluginBatch;
     subtitles: DocumentSession;
-    oncue: (id: number) => void;
+    oncue: ((id: number) => void) | undefined;
   } = $props();
 
   let checker = $state(-1);
@@ -108,8 +108,9 @@
           {@const id = Number(row.cueId)}
           <li>
             <button
+              disabled={!oncue}
               onclick={() => {
-                if (batch.current()) oncue(id);
+                if (batch.current()) oncue?.(id);
               }}>Cue {numbers.get(id)}</button
             >
             <span title={batch.reports[row.checker]?.path}
