@@ -20,9 +20,15 @@ Click the waveform to place the edit cursor. Drag to mark a range, or double-cli
 
 Drag either cue edge to see the changing duration, CPS and reading speed before committing the new endpoint. Use <Action id="setStart" mode="menu" /> or <Action id="setEnd" mode="menu" /> to use the playhead. <Action id="fitCueEnd" mode="label" /> is also available by double-clicking the cue's end. It keeps the start and neighbors fixed and moves the end toward RS 20 within the allowed timing.
 
-## Choose where playback starts
+## Choose VSS timing gestures
 
-To try a VSS timing callback, use **Run checker** on an enabled general script in **Subtitle Plugins**. Expand **Timing gestures** and choose the script for one or both edges, or for **Split at playhead**. Select just the cue you want to change. Pause inside it to split, or double-click its waveform edge to adjust a boundary. Review the proposed edits before accepting. Choose **VSF** to restore native behavior. Checking that package again also resets its assignments.
+In VSF 0.3.0 and later, <a href={sitePath("features/quality/#run-your-own-checkers")}>import a trusted VSS folder</a> and choose **Run checker** on its general script. Expand **Timing gestures** and choose the script for one or both edges, or for **Split at playhead**.
+
+Select just the cue you want to change. Pause inside it to split, or double-click its waveform edge to adjust a boundary. Review the proposed edits before accepting. Choose **VSF** to restore native behavior. Checking that package again also resets its assignments.
+
+**Split at playhead** creates two timed cues. For a line break inside one cue, use <a href={sitePath("features/quality/#preview-a-vss-action")}>Split text at cursor</a> instead.
+
+## Choose where playback starts
 
 In builds with **Play from cursor**, pause and click elsewhere on the waveform. **Resume** continues from **Paused**. To hear the new **Cursor** position, choose **Play from cursor**. With a selection, that button becomes **Play range** for a free interval or **Play cue** for a cue you double-clicked.
 
@@ -42,7 +48,7 @@ During a drag, press <Action id="focusWaveform" mode="keys" /> before releasing 
 
 VSF scans the video in the background. <Action id="scanScenes" mode="menu" /> starts a scan, and <Action id="showScenes" mode="menu" /> controls marker visibility. Waveform snapping, scene navigation and checks use effective cuts even when their markers are hidden. Cue edge placement also respects the format's time grid.
 
-With **Scan when opening video** enabled, VSF 0.2.2 and later can reuse a recent completed scan on this computer when you reopen the same video with the same track and scan detail. Choose <Action id="scanScenes" mode="menu" /> to scan again. To keep the results with your work, let the scan finish, save a project and reopen the `.vsfproject` next time.
+With **Scan when opening video** enabled, VSF 0.3.0 and later can reuse a recent completed scan on this computer when you reopen the same video with the same track and scan detail. Choose <Action id="scanScenes" mode="menu" /> to scan again. To keep the results with your work, let the scan finish, save a project and reopen the `.vsfproject` next time.
 
 The waveform menu lets you add or remove a manual cut or suppress a detected one. A measured manual cut takes precedence over a nearby detection. Save the project to retain additions and suppressions with the video. Cue edits and marker edits can be undone in order.
 
