@@ -1,6 +1,6 @@
 import { chromium } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
-import { copyFile, mkdir, readFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile, rename } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { resolve, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -28,13 +28,14 @@ const clip = await makeClip(root);
 const first = 'Léa, attends ici.',
   expected = 'Léa, ATTENDS ici.';
 let child, page, browser;
+let chosenFolder = pack;
 const cmd = (text) =>
   execFileSync(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-Command', text],
     {
       timeout: 30000,
-      env: { ...process.env, VSF_PROBE_PACK: pack },
+      env: { ...process.env, VSF_PROBE_PACK: chosenFolder },
       encoding: 'utf8',
     },
   );
@@ -116,10 +117,8 @@ async function selectGeneral() {
     .filter({ hasText: 'Plugin preferences and settings' })
     .click();
 }
-try {
-  await launch(9324);
-  await plugins();
-  await button('Import VSS folder…').click({ noWaitAfter: true });
+async function pickFolder(path) {
+  chosenFolder = path;
   console.log(
     cmd(`
  $ErrorActionPreference='Stop'
@@ -160,6 +159,12 @@ public static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr para
  `),
   );
   await button('Trust and import').waitFor();
+}
+try {
+  await launch(9324);
+  await plugins();
+  await button('Import VSS folder…').click({ noWaitAfter: true });
+  await pickFolder(pack);
   assert.equal(await page.locator('.review input:checked').count(), 16);
   await shot('01-trust');
   await button('Trust and import').click();
@@ -174,10 +179,10 @@ public static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr para
   assert.equal(await page.locator('.checker').count(), 16);
   await shot('02-restored');
   await button(/^Run enabled/).click();
-  const findings = page.locator('[aria-label="Combined findings"]');
-  await findings.waitFor({ timeout: 45000 });
-  console.log('Combined', (await findings.innerText()).slice(0, 800));
-  await findings
+  const findings = () => page.locator('[aria-label="Combined findings"]');
+  await findings().waitFor({ timeout: 45000 });
+  console.log('Combined', (await findings().innerText()).slice(0, 800));
+  await findings()
     .getByRole('button', { name: 'Cue 1', exact: true })
     .first()
     .click();
@@ -196,17 +201,62 @@ public static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr para
   );
   await text().focus();
   await text().evaluate((el) => el.setSelectionRange(5, 12, 'backward'));
-  await page.keyboard.press('Control+k');
-  await page
-    .locator('button[id^="palette-plugin-"]')
-    .filter({ hasText: 'Toggle case' })
-    .click();
-  await page.getByText(expected, { exact: true }).first().waitFor();
-  await shot('03-selection');
-  await button('Apply all changes').click();
-  await cue(expected);
-  await button('Undo').click();
+  const command = async (label, prefix) => {
+    await page.keyboard.press('Control+k');
+    await page.locator('input[aria-controls="action-results"]').waitFor();
+    await page.keyboard.type(label);
+    await page.waitForFunction(
+      (prefix) =>
+        document.activeElement
+          ?.getAttribute('aria-activedescendant')
+          ?.startsWith(prefix),
+      prefix,
+    );
+    await page.keyboard.press('Enter');
+  };
+  const selection = () =>
+    page.waitForFunction(() => {
+      const e = document.querySelector('[aria-label="Subtitle text"]');
+      return (
+        document.activeElement === e &&
+        e.selectionStart === 5 &&
+        e.selectionEnd === 12 &&
+        e.selectionDirection === 'backward'
+      );
+    });
+  const previewCase = async () => {
+    await command('Toggle case', 'palette-plugin-');
+    await page.getByText(expected, { exact: true }).first().waitFor();
+  };
+  await previewCase();
+  await page.keyboard.press('Escape');
   await cue(first);
+  await selection();
+  await previewCase();
+  await shot('03-selection');
+  for (
+    let i = 0;
+    i < 5 &&
+    !(await button('Apply all changes').evaluate(
+      (e) => e === document.activeElement,
+    ));
+    i++
+  )
+    await page.keyboard.press('Tab');
+  assert.ok(
+    await button('Apply all changes').evaluate(
+      (e) => e === document.activeElement,
+    ),
+  );
+  await page.keyboard.press('Enter');
+  await cue(expected);
+  await selection();
+  await command('Undo', 'palette-action-undo');
+  await cue(first);
+  await selection();
+  console.log(
+    'Keyboard preview, cancel, apply and Undo restored backward selection and focus',
+  );
   await button('Redo').click();
   await cue(expected);
   await page.keyboard.press('Control+s');
@@ -236,6 +286,17 @@ public static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr para
   await page
     .locator('.wave-message')
     .waitFor({ state: 'hidden', timeout: 45000 });
+  await plugins();
+  await button(/^Run enabled/).click();
+  await findings().waitFor({ timeout: 45000 });
+  console.log(
+    'Combined with scene coverage',
+    (await findings().innerText()).slice(0, 1300),
+  );
+  assert.equal(await findings().locator('option').count(), 17);
+  assert.equal(await findings().locator('[role="alert"]').count(), 0);
+  await shot('04-with-media');
+  await button('Close plugins').click();
   await plugins();
   await general().click();
   await button('Run checker').click();
@@ -310,6 +371,10 @@ public static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr para
     'Split preview',
     await page.locator('dialog.compact[open]').innerText(),
   );
+  const rows = page.locator('dialog.compact[open] article');
+  assert.equal(await rows.count(), 2);
+  for (const row of await rows.all())
+    assert.match(await row.innerText(), /formatting/);
   await shot('06-split');
   await button('Apply all changes').click();
   const count = async (n) =>
@@ -335,6 +400,62 @@ public static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr para
   await button('Import VSS folder…').waitFor();
   assert.equal(await page.locator('.checker').count(), 0);
   await shot('08-forgotten');
+  const small = join(root, 'Essai à deux'),
+    moved = join(root, 'Déplacé une fois');
+  await mkdir(small);
+  await writeFile(
+    join(small, 'alpha.js'),
+    'globalThis.VSSPlugin={Name:"Standalone",HasError(c){return c.Text.includes("ATTENDS") ? "Cible "+VSSCore.CpsTarget : ""}};',
+  );
+  await button('Import VSS folder…').click({ noWaitAfter: true });
+  await pickFolder(small);
+  assert.equal(await page.locator('.review input:checked').count(), 1);
+  await button('Cancel import').click();
+  assert.equal(await page.locator('.checker').count(), 0);
+  await button('Import VSS folder…').click({ noWaitAfter: true });
+  await pickFolder(small);
+  await button('Trust and import').click();
+  await page.locator('.checker').waitFor();
+  await page
+    .locator('summary')
+    .filter({ hasText: 'Plugin preferences and settings' })
+    .click();
+  await page.locator('[aria-label="Plugin CPS target"]').fill('23');
+  await button('Run checker').click();
+  await page
+    .locator('[aria-label="Plugin findings"]')
+    .getByText(/Cible 23/)
+    .first()
+    .waitFor();
+  await shot('09-standalone');
+  await button('Close plugins').click();
+  await close();
+  await rename(small, moved);
+  await writeFile(
+    join(moved, 'broken.js'),
+    'globalThis.VSSPlugin={Name:"Broken",HasError(){throw new Error("Broken fixture")}};',
+  );
+  await launch(9328, expected);
+  await plugins();
+  await button('Relocate…').click({ noWaitAfter: true });
+  await pickFolder(moved);
+  assert.equal(await page.locator('.review input:checked').count(), 1);
+  await page
+    .locator('.review label')
+    .filter({ hasText: 'broken.js' })
+    .locator('input')
+    .check();
+  await button('Trust and import').click();
+  await button(/^Run enabled/).click();
+  await findings().waitFor();
+  const report = await findings().innerText();
+  console.log('Relocated standalone plus broken rule', report.slice(0, 800));
+  assert.match(report, /Cible 23/);
+  assert.match(report, /Broken fixture/);
+  assert.equal(await page.locator('.checker').count(), 2);
+  await shot('10-relocated');
+  await button('Forget folder').click();
+  await page.waitForFunction(() => !document.querySelector('.checker'));
   await button('Close plugins').click();
   await close();
   console.log('PASS installed Windows WebView2 public VSS workflow');

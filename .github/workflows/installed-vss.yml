@@ -22,7 +22,7 @@ jobs:
           name: windows-unsigned-x64
           path: candidate
           github-token: ${{ github.token }}
-          run-id: 49266857103
+          run-id: 49274258850
       - name: Install untagged preview locally
         run: |
           $exe = @(Get-ChildItem candidate -Filter '*.exe')
