@@ -508,13 +508,20 @@ async function run() {
         onaccepted: () => {},
       },
     });
-    await until(() => host.textContent!.includes('Preview · Trim lines'));
+    await tick();
+    const bounds = host.querySelector('dialog')!.getBoundingClientRect();
+    await until(() => !button('Apply all changes').disabled);
+    const ready = host.querySelector('dialog')!.getBoundingClientRect();
+    assert(
+      bounds.top === ready.top && bounds.height === ready.height,
+      'Preview moved while loading',
+    );
     assert(
       starts === beforePreview + 1 &&
         (input as PluginInput | null)?.expectedFingerprint ===
           pluginReview.fingerprint &&
         !host.querySelector('[aria-label="VSS action"]') &&
-        !button('Accept plugin changes').disabled,
+        !button('Apply all changes').disabled,
       'Direct action reran discovery or skipped version pin',
     );
     await unmount(app);
@@ -717,14 +724,14 @@ async function run() {
       !restart.current.enabled && restart.current.rs === '2',
       'Lost saved settings after restart',
     );
-    list.current.parameters = [
+    folderList.current.parameters = [
       ['ParamExpression', String.raw`"\\btexte\\b"`, 'regular expression'],
     ];
     await tick();
     button('Override').click();
     await tick();
     assert(
-      list.current.settings[0]?.value === String.raw`\btexte\b`,
+      folderList.current.settings[0]?.value === String.raw`\btexte\b`,
       'An escaped default changed when overridden',
     );
     button('Forget folder').click();
