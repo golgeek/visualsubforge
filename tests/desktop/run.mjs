@@ -65,6 +65,7 @@ import { translationWorkflow } from './translation.mjs';
 import { translationPerformance } from './translation-performance.mjs';
 import { typographyPerformance } from './typography-performance.mjs';
 import { livePerformance } from './live-performance.mjs';
+import { pluginImport } from './plugin-import.mjs';
 import { pluginWorkflow } from './plugins.mjs';
 import { pluginPerformance } from './plugin-performance.mjs';
 import { nativeAudioWorkflow } from './native-audio.mjs';
@@ -554,6 +555,9 @@ async function runWorkflows() {
     });
     await terminate();
   }
+  const pack = join(root, 'Règles VSS');
+  const checkImport = (saved) =>
+    pluginImport({ browser, menu, invoke, until, record, pack }, saved);
   await launch([
     { kind: 'subtitles', path: source },
     { kind: 'qualityPreset', path: null },
@@ -566,6 +570,7 @@ async function runWorkflows() {
     { kind: 'saveSubtitles', path: copy },
     { kind: 'subtitles', path: copy },
     { kind: 'subtitles', path: copy },
+    { kind: 'pluginFolder', path: pack },
   ]);
   await startChrome({ browser, until, evidence, record });
   await menu('openSubtitles');
@@ -707,6 +712,7 @@ async function runWorkflows() {
       (entry) => samePath(entry.path, copy) && entry.summary?.cues === 2,
     );
   });
+  const savedPack = await checkImport();
   await edit('Recovery 世界');
   await until('durable recovery checkpoint', async () => {
     for (const entry of await readdir(join(root, 'recovery-v1'), {
@@ -856,6 +862,7 @@ async function runWorkflows() {
   await record({
     step: 'real recovery UI, external conflict and separate Save As',
   });
+  await checkImport(savedPack);
   if (values.performance || values['extraction-performance']) {
     pausedMetricsStale = await qualityPerformance({
       extraction: values['extraction-performance'],
