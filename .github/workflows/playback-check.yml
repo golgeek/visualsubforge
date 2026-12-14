@@ -49,9 +49,19 @@ jobs:
           export VSF_PUBLIC_JSPLUGIN="$RUNNER_TEMP/pack/jsplugin"
           export ALSA_CONFIG_PATH="$RUNNER_TEMP/alsa.conf"
           printf '</usr/share/alsa/alsa.conf>\npcm.!default { type null }\n' > "$ALSA_CONFIG_PATH"
-          for trial in 1 2 3; do
-            xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --live-performance --binary "$PWD/target/release/visualsubforge" --cli "$PWD/target/release/vsf"
+          result=0
+          for trial in default software default software; do
+            echo "Compositing mode $trial"
+            if [[ "$trial" == software ]]; then
+              export WEBKIT_DISABLE_DMABUF_RENDERER=1
+            else
+              unset WEBKIT_DISABLE_DMABUF_RENDERER
+            fi
+            xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --live-performance --binary "$PWD/target/release/visualsubforge" --cli "$PWD/target/release/vsf" || result=1
+            ls -t test-results/desktop-*/live-performance.json | head -1 | xargs -r jq -c '.trials[]|{mode,nav:.navigationMs.p95,typing:.typingMs.p95,pause:.playback.after.positionSeconds,max:.navigationMs.max,follow:.playback.followed.positionSeconds}'
           done
+          tail -n 10 test-results/desktop-*/*.log
+          exit "$result"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
