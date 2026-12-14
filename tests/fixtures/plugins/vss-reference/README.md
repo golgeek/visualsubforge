@@ -122,9 +122,9 @@ the Windows application. The comparison retains both differences.
 | Pack / feature | Scope |
 | --- | --- |
 | Original three-cue probe | Verified saved text and timing. Empty-selection count differs on the historical build. |
-| Public 4a1a08de rules | Linux helper test inputs exercise 15 checkers and 12 fixers. Windows pack behavior remains unverified ([#360](https://github.com/golgeek/visualsubforge/issues/360)). |
-| General script | Manual status, columns, actions and hooks can be compared. Windows selection, state, callback order and Undo remain unverified ([#351](https://github.com/golgeek/visualsubforge/issues/351), [#352](https://github.com/golgeek/visualsubforge/issues/352), [#353](https://github.com/golgeek/visualsubforge/issues/353), [#354](https://github.com/golgeek/visualsubforge/issues/354)). Timed split is exercised when registered and still needs Windows comparison ([#355](https://github.com/golgeek/visualsubforge/issues/355)). |
-| Widths | Approximate. [pack-widths.json](pack-widths.json) records Linux VSF decisions and exact proposed line breaks. Windows VSS and macOS results remain unverified ([#356](https://github.com/golgeek/visualsubforge/issues/356)). |
+| Public 4a1a08de rules | [VSF on Windows, macOS and Linux](https://github.com/golgeek/visualsubforge/actions/runs/49265795119) agreed on 15 checkers and 12 fixers. Original VSS pack behavior remains unverified ([#360](https://github.com/golgeek/visualsubforge/issues/360)). |
+| General script | Manual status, columns, actions and hooks can be compared. Selection, state, callback order and Undo in the original host remain unverified ([#351](https://github.com/golgeek/visualsubforge/issues/351), [#352](https://github.com/golgeek/visualsubforge/issues/352), [#353](https://github.com/golgeek/visualsubforge/issues/353), [#354](https://github.com/golgeek/visualsubforge/issues/354)). Timed split is exercised when registered and still needs Windows comparison ([#355](https://github.com/golgeek/visualsubforge/issues/355)). |
+| Widths | Approximate. [pack-widths.json](pack-widths.json) records the VSF decisions and exact proposed line breaks verified on all three platforms. Windows VSS results remain unverified ([#356](https://github.com/golgeek/visualsubforge/issues/356)). |
 | Other or private packs | Untested. |
 
 ### Widths and line breaks

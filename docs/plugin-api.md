@@ -91,8 +91,8 @@ edits, changed context and timeouts cannot publish a partial proposal.
 ### Observed VSF behavior with the public pack
 
 The [six-cue dialogue and controls](../tests/fixtures/plugins/vss-reference/README.md)
-produced 104 repeatable observations with pack `4a1a08de` and the Linux
-CLI helper. Every one of the 15 checkers reported a finding on the dialogue.
+produced [104 matching observations](https://github.com/golgeek/visualsubforge/actions/runs/49265795119)
+with pack `4a1a08de` in the Windows, macOS and Linux VSF helpers. Every one of the 15 checkers reported a finding on the dialogue.
 All 12 fixers proposed edits. With the clean cue, all 27 checks and fix previews
 were intentional no-ops. For a 30 ms overlap, mode 3 of `overlapping.js`
 reported cue 1 and moved the start of cue 2 from 1,790 to 1,940 ms.
