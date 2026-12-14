@@ -151,7 +151,8 @@ public static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr para
  if ($okText -eq [IntPtr]::Zero) {throw 'Windows rejected folder text'}
  $ok=$dialog.FindFirst($deep,[Windows.Automation.PropertyCondition]::new($u::AutomationIdProperty,'1'))
  Write-Host $ok.Current.Name
- $ok.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+ if ($ok.Current.ClassName -ne 'Button' -or $ok.Current.Name -ne 'Select Folder') {throw 'Expected Select Folder'}
+ [void][VSF.Picker]::SendMessage([IntPtr]$ok.Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, $null)
  `),
   );
   await button('Trust and import').waitFor();
