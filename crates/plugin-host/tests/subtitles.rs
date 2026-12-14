@@ -940,6 +940,19 @@ fn general_check_discovers_actions_and_previews_one_undo_for_the_selection() {
 }
 
 #[test]
+fn shortcut_suggestions_are_bounded_metadata_for_registered_actions_only() {
+    let p = fixture();
+    let pkg = general(
+        "VSSPlugin={};Trim={onExecute(){}};VSSCore.RegisterJavascriptAction('Trim','Trim lines','Shift+Ctrl+U')",
+    );
+    let c = capture(&p, pkg, &request(&p, Mode::Check)).unwrap();
+    let mut reply = output(&c).unwrap();
+    assert_eq!(reply["general"]["suggestions"]["Trim"], "Shift+Ctrl+U");
+    reply["general"]["suggestions"]["Unknown"] = json!("Ctrl+A");
+    assert!(c.validate(reply, || Ok(())).is_err());
+}
+
+#[test]
 fn general_actions_are_explicit_bounded_and_do_not_leak_between_runs() {
     let p = fixture();
     let mut r = request(&p, Mode::Check);

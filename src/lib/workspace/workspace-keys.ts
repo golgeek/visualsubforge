@@ -168,6 +168,7 @@ export function routeWorkspaceKey(
 }
 
 interface KeyOwners {
+  pluginShortcut?: (event: KeyboardEvent) => boolean;
   workspace: Workspace;
   gestures: TimingGesture;
   subtitles: DocumentSession;
@@ -262,7 +263,18 @@ export function workspaceKeydown(e: KeyboardEvent, owners: KeyOwners) {
     },
     owners.shortcuts,
   );
-  if (!route) return;
+  if (!route) {
+    if (
+      !owners.menu &&
+      !workspace.confirming &&
+      !owners.waveformGesture &&
+      e.target instanceof Element &&
+      e.target.closest('.cue-table, .wave, .editor textarea') &&
+      !e.target.matches('input,select,[contenteditable]')
+    )
+      owners.pluginShortcut?.(e);
+    return;
+  }
   e.preventDefault();
   switch (route.kind) {
     case 'browser':

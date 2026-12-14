@@ -1637,6 +1637,7 @@ export const pluginInput = {
   cpsTarget: null,
   cursorMs: 1234,
   feedback: null,
+  expectedFingerprint: null,
   mode: 'fix',
   previousCheck: null,
   trust: null,

@@ -382,6 +382,7 @@ impl Documents {
         let selected = path.clone();
         let feedback = input.feedback.clone();
         let trust = input.trust.clone();
+        let expected = input.expected_fingerprint.clone();
         let worker = std::thread::Builder::new()
             .name("subtitle-plugin".into())
             .spawn(move || {
@@ -397,6 +398,14 @@ impl Documents {
                     None => LoadedPackage::read(Path::new(&selected), &budget),
                 }
                 .map_err(|e| e.to_string())?;
+                if expected
+                    .as_deref()
+                    .is_some_and(|id| id != package.fingerprint())
+                {
+                    return Err(
+                        "Plugin changed. Review the package and run the checker again.".into(),
+                    );
+                }
                 let capture = engine::Capture::new(
                     document,
                     source,
@@ -681,6 +690,7 @@ fn project(
     Ok(view::View {
         general: proposal.and_then(|p| p.general()).map(|g| view::General {
             actions: g.actions.clone(),
+            suggestions: g.suggestions.clone(),
             status: g.status.clone(),
             columns: g.columns.clone(),
             cue_index: g.cue_index,

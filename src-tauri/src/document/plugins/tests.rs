@@ -118,6 +118,7 @@ fn input() -> Input {
         text_selection: None,
         feedback: None,
         trust: None,
+        expected_fingerprint: None,
         scope: vec![],
         selection: vec![],
         cursor_ms: Some(1234.try_into().unwrap()),
@@ -184,6 +185,18 @@ fn accepted(f: &Fixture, id: u64, request: &Input) -> Snapshot {
             || f.docs.plugin_commit(&verified),
         )
         .unwrap()
+}
+
+#[test]
+fn action_registration_pins_code_before_execution() {
+    let f = Fixture::new("srt", true);
+    let mut request = input();
+    request.expected_fingerprint = ready(&f.docs, f.start(request.clone())).fingerprint;
+    ready(&f.docs, f.start(request.clone()));
+    f.script("throw new Error('must never run')");
+    let view = finished(&f.docs, f.start(request));
+    assert_eq!(view.phase, Phase::Failed);
+    assert!(view.error.unwrap().starts_with("Plugin changed"));
 }
 
 #[test]

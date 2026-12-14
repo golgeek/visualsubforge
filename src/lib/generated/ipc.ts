@@ -2339,6 +2339,7 @@ export type visualsubforge_plugin_choices_PluginFolder = {
 };
 export type visualsubforge_plugin_review_General = {
   actions: { [key in string]: string };
+  suggestions: { [key in string]: string };
   status: string;
   columns: [string, string][];
   cueIndex: number | null;
@@ -2373,6 +2374,7 @@ export type visualsubforge_plugin_review_Input = {
   /**  Continue a read-only series only on the exact same captured context. */
   previousCheck: number | null;
   trust: visualsubforge_plugin_choices_PluginTrust | null;
+  expectedFingerprint: string | null;
   /**  Empty scope means the whole accepted document. These are stable cue IDs. */
   scope: string[];
   selection: string[];

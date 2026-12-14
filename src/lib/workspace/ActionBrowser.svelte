@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {
+    pluginConflict,
+    type PluginAction,
+  } from '../authoring/plugin-actions';
   import { onMount } from 'svelte';
   import {
     cueResultLimit,
@@ -23,6 +27,8 @@
     context,
     cues,
     onaction,
+    pluginActions = [],
+    onplugin,
     oncue,
     onclose,
   }: {
@@ -31,6 +37,8 @@
     shortcuts?: ShortcutPreferences;
     context: ActionContext;
     cues: Cue[];
+    pluginActions?: PluginAction[];
+    onplugin?: (action: PluginAction) => Promise<void>;
     onaction: (id: ActionId) => Promise<void>;
     oncue: (id: number) => Promise<void>;
     onclose: () => Promise<void>;
@@ -65,6 +73,19 @@
       items: filtered.filter((action) => action.group === name),
     }));
   });
+  const registered = $derived(
+    mode === 'actionMenu' ||
+      search.startsWith('#') ||
+      search.startsWith('text:')
+      ? []
+      : pluginActions.filter((item) =>
+          [item.label, item.source].some((text) =>
+            text.toLowerCase().includes(search),
+          ),
+        ),
+  );
+  const pluginId = (item: PluginAction) =>
+    'palette-plugin-' + pluginActions.indexOf(item);
   const matches = $derived(palette ? matchingCues(cues, search) : []);
   const actionId = (id: ActionId) => 'palette-action-' + id;
   const cueId = (id: number) => 'palette-cue-' + id;
@@ -76,6 +97,10 @@
       : filtered[0];
     if (action)
       return unavailable(action.id, context) ? undefined : actionId(action.id);
+    const plugin = highlighted
+      ? registered.find((item) => pluginId(item) === highlighted)
+      : registered[0];
+    if (plugin) return context.document ? pluginId(plugin) : undefined;
     const match = highlighted
       ? matches.find((item) => cueId(item.cue.id) === highlighted)
       : matches[0];
@@ -256,6 +281,42 @@
         {/if}
       {/each}
     {/each}
+    {#if registered.length}
+      <h3>VSS actions</h3>
+      {#each registered as item (item)}
+        {@const shortcut =
+          shortcuts && !pluginConflict(item.key, item, pluginActions, shortcuts)
+            ? item.key
+            : ''}
+        {#if mode === 'shortcuts'}
+          <div class="shortcut-row">
+            <span>{item.label}<small>{item.source}</small></span><span
+              >{#if shortcut}<Kbd {shortcut} />{:else}<small>Unassigned</small
+                >{/if}</span
+            >
+          </div>
+        {:else}
+          <button
+            data-result
+            id={pluginId(item)}
+            aria-current={current === pluginId(item) ? 'true' : undefined}
+            onfocus={highlight}
+            onpointermove={highlight}
+            disabled={pending || !context.document}
+            onclick={() => void run(() => onplugin!(item))}
+          >
+            <span
+              >{item.label}<small title={item.plugin.path}
+                >{item.source} · {context.document
+                  ? 'Preview'
+                  : 'Open subtitles first'}</small
+              ></span
+            >
+            <Kbd {shortcut} />
+          </button>
+        {/if}
+      {/each}
+    {/if}
     {#if matches.length}
       <h3>
         {#if search.startsWith('#')}Cue
@@ -279,7 +340,7 @@
         >
       {/each}
     {/if}
-    {#if !filtered.length && !matches.length}<p>
+    {#if !filtered.length && !matches.length && !registered.length}<p>
         No matching actions or cues.
       </p>{/if}
   </div>

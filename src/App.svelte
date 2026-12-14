@@ -1,5 +1,10 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import {
+    pluginConflict,
+    type PluginAction,
+  } from './lib/authoring/plugin-actions';
+  import { shortcutFromEvent } from './lib/workspace/shortcut-settings';
   import { settled } from './lib/ui/settled.svelte';
   import { ExtractionSession } from './lib/extraction/extraction-session.svelte';
   import ExtractionDialog from './lib/extraction/ExtractionDialog.svelte';
@@ -1181,7 +1186,40 @@
     }
   }
 
+  async function previewPlugin(action: PluginAction) {
+    if (!plugins.actions.includes(action)) return;
+    gestures.cancelHeld();
+    await dialogs.previewPlugin(action);
+  }
+  function pluginShortcut(event: KeyboardEvent) {
+    if (
+      !plugins.actions.length ||
+      workspaceModal.active ||
+      !workspace.canAct ||
+      event.repeat ||
+      event.isComposing ||
+      event.getModifierState('AltGraph') ||
+      (navigator.platform.startsWith('Mac') ? event.ctrlKey : event.metaKey)
+    )
+      return false;
+    const key = shortcutFromEvent(event);
+    const action = key && plugins.actions.find((item) => item.key === key);
+    if (
+      !action ||
+      pluginConflict(
+        action.key,
+        action,
+        plugins.actions,
+        preferences.preferences.shortcuts,
+      )
+    )
+      return false;
+    event.preventDefault();
+    void previewPlugin(action);
+    return true;
+  }
   const keys = {
+    pluginShortcut,
     workspace,
     gestures,
     subtitles,
@@ -1771,6 +1809,8 @@
       context={actionContext}
       cues={doc.cues}
       onaction={(id) => commands.run(id)}
+      pluginActions={plugins.actions}
+      onplugin={previewPlugin}
       oncue={(id) => commands.selectCue(id)}
       onclose={() => workspaceModal.close()}
     />

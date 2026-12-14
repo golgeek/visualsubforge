@@ -83,3 +83,9 @@ Read the <a href={sitePath("cli/check/")}>check reference</a> for quality gates 
 <Callout kind="tip" title="Step by step">
   <a href={sitePath("guides/quality/")}>Quality checks, profiles and repairs</a> walks through configuring a profile and checking a subtitle file.
 </Callout>
+
+### Use a VSS action from the keyboard
+
+Enable a trusted general script and choose **Run checker** on it once in the current window. For example, with the [public VSS pack](https://github.com/hiddenspirit/vss-plugins), select a cue and search for **Toggle case** in the command palette. Check the source, press Enter and compare the before and after text. Press Escape to cancel or accept the changes and use Undo to reverse them together. For **Quick stats**, read the plugin log. Pause playback yourself before choosing an action that uses the audio cursor.
+
+In **Settings → Shortcuts**, search by action or plugin name. Choose an available suggested binding or enter your own, for example `F8`. Clear the field to remove it. VSF keeps existing bindings. After replacing a package or opening another window, run the general checker again to list its actions.

@@ -137,6 +137,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 columns: [['Duration', '1234']],
                 cueIndex: 1,
                 actions: { Trim: 'Trim lines' },
+                suggestions: { Trim: 'Shift+Ctrl+U' },
               }
             : null,
           settings: { flag: true, name: 'Été', number: 3.5 },
@@ -224,9 +225,11 @@ let app: ReturnType<typeof mount> | null = null;
 async function run() {
   try {
     await subtitles.command({ kind: 'status' });
+    const list = new PluginList();
     app = mount(PluginDialog, {
       target: host,
       props: {
+        list,
         subtitles,
         media: { status: emptyStatus, pausedCursorMs: null },
         context: () => 'profile/scene',
@@ -391,6 +394,62 @@ async function run() {
     passed(
       'Reversed editor selection survives command discovery, preview and acceptance, stale and ambiguous highlights fail closed',
     );
+    const command = list.actions[0]!;
+    assert(
+      command.label === 'Trim lines' &&
+        !command.key &&
+        command.suggestion === 'Shift+Ctrl+U',
+      'Suggestion installed without approval',
+    );
+    await unmount(app);
+    const beforePreview = starts;
+    app = mount(PluginDialog, {
+      target: host,
+      props: {
+        list,
+        subtitles,
+        preview: { action: command, current: () => true },
+        media: { status: emptyStatus, pausedCursorMs: null },
+        context: () => 'profile/scene',
+        onclose: () => {},
+        oncue: () => {},
+        onaccepted: () => {},
+      },
+    });
+    await until(() => host.textContent!.includes('Preview · Trim lines'));
+    assert(
+      starts === beforePreview + 1 &&
+        (input as PluginInput | null)?.expectedFingerprint ===
+          pluginReview.fingerprint &&
+        !host.querySelector('[aria-label="VSS action"]') &&
+        !button('Accept plugin changes').disabled,
+      'Direct action reran discovery or skipped version pin',
+    );
+    await unmount(app);
+    list.current.enabled = false;
+    assert(!list.actions.length, 'Disabled action remained visible');
+    list.forgetActions(list.current);
+    list.current.enabled = true;
+    assert(
+      !list.actions.length && !new PluginList().actions.length,
+      'Re-enabling or opening another window revived a stale action',
+    );
+    passed(
+      'Direct VSS preview pins code and keeps registrations local to the enabled package',
+    );
+    app = mount(PluginDialog, {
+      target: host,
+      props: {
+        list,
+        subtitles,
+        media: { status: emptyStatus, pausedCursorMs: null },
+        context: () => 'profile/scene',
+        onclose: () => {},
+        oncue: (id) => subtitles.inspectCue(id),
+        onaccepted: () => {},
+      },
+    });
+    await tick();
     generalMode = false;
     batchMode = true;
     doc = {
@@ -499,12 +558,12 @@ async function run() {
     passed(
       'Live feedback coalesces navigation and retires stale, failed and disabled work',
     );
-    const list = new PluginList();
-    await list.reload();
+    const folderList = new PluginList();
+    await folderList.reload();
     app = mount(PluginDialog, {
       target: host,
       props: {
-        list,
+        list: folderList,
         subtitles,
         media: { status: emptyStatus, pausedCursorMs: null },
         context: () => 'profile/scene',
@@ -520,7 +579,7 @@ async function run() {
     button('Cancel import').click();
     await tick();
     assert(
-      !saved.length && !list.current.path && starts === before,
+      !saved.length && !folderList.current.path && starts === before,
       'Cancelled import trusted or ran a script',
     );
     button('Import VSS folder…').click();
@@ -534,21 +593,21 @@ async function run() {
     );
     assert(
       starts === before &&
-        list.current.trust?.fingerprint === imported.trust.fingerprint,
+        folderList.current.trust?.fingerprint === imported.trust.fingerprint,
       'Import ran scripts or lost the fingerprint',
     );
     button('Override').click();
     await tick();
     assert(
-      list.current.settings[0]?.value === '1000',
+      folderList.current.settings[0]?.value === '1000',
       'Missing script default',
     );
     button('Reset').click();
     await tick();
-    assert(!list.current.settings.length, 'Reset retained override');
-    list.current.rs = '2';
-    list.current.enabled = false;
-    await list.saved();
+    assert(!folderList.current.settings.length, 'Reset retained override');
+    folderList.current.rs = '2';
+    folderList.current.enabled = false;
+    await folderList.saved();
     const restart = new PluginList();
     await restart.reload();
     assert(
@@ -557,8 +616,8 @@ async function run() {
     );
     button('Forget folder').click();
     await tick();
-    await list.saved();
-    assert(!saved.length && !list.current.path, 'Forget kept trust');
+    await folderList.saved();
+    assert(!saved.length && !folderList.current.path, 'Forget kept trust');
     await unmount(app);
     app = null;
     passed('VSS review, cancel, trust, defaults, reset, restart and forget');

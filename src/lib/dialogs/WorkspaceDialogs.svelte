@@ -61,6 +61,7 @@
 {#if workspaceModal.identity === 'plugins'}
   <PluginDialog
     list={plugins}
+    preview={dialogs.pluginPreview}
     oncue={(id) => void dialogs.openPluginCue(id)}
     {subtitles}
     {media}

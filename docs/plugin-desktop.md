@@ -89,7 +89,8 @@ and select the intended text in one cue again. After accepting an action,
 use the editor’s **Undo** button to restore the previous text and range.
 
 Only individual checks show general tools. **Run enabled** collects rule
-findings and never runs actions. Split events and VSS shortcut overrides are unavailable.
+findings and never runs actions. An individual check also lists actions in the [command palette and shortcut settings](settings-shortcuts.md#vss-action-shortcuts).
+
 
 ### Live feedback
 

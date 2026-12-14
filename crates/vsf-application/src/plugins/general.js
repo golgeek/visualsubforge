@@ -12,6 +12,7 @@ function vssGeneral({
   log,
 }) {
   const actions = Object.create(null);
+  const suggestions = Object.create(null);
   const hooks = new Map([
     ['OnRangeStartDblClick', 'Adjust selection start'],
     ['OnRangeStopDblClick', 'Adjust selection end'],
@@ -44,9 +45,16 @@ function vssGeneral({
     // A caret at zero is valid. Omit optional APIs without a cue editor.
     GetTextSelectionStart: textSelection ? () => textSelection[0] : undefined,
     GetTextSelectionLength: textSelection ? () => textSelection[1] : undefined,
-    RegisterJavascriptAction(id, caption) {
+    RegisterJavascriptAction(id, caption, shortcut) {
       if (hooks.has(id)) fail('Reserved VSS hook name: ' + id);
       register(id, caption);
+      // Display only. The caller never installs plugin-provided bindings.
+      if (
+        typeof shortcut === 'string' &&
+        shortcut.length &&
+        shortcut.length <= 64
+      )
+        suggestions[id] = shortcut;
     },
   });
   expose('SetStatusBarText', (text) => {
@@ -131,6 +139,7 @@ function vssGeneral({
     }
     return {
       actions,
+      suggestions,
       status,
       columns,
       cueIndex: index === undefined ? null : index + 1,
