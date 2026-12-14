@@ -155,28 +155,35 @@ export class PluginList {
       throw new Error(
         'Already imported. Select a plugin in that folder and choose Refresh.',
       );
-    const incoming = entries.map((item) => {
-      const old =
-        previous &&
-        this.items.find(
-          (p) =>
-            p.trust?.root === previous && p.trust.entry === item.trust.entry,
-        );
-      return old
-        ? {
-            ...old,
-            ...item,
-            enabled: old.enabled,
-            settings: old.settings,
-            cps: old.cps,
-            rs: old.rs,
-            filter: old.filter,
-            shortcuts: old.shortcuts,
-          }
-        : item;
-    });
-    this.items = [...other, ...incoming];
-    this.active = other.length;
+    // Refresh in place. Leave other packs and native manifests in their
+    // original slots, even if a folder scan reports a different order.
+    const incoming = [...entries];
+    const next: Checker[] = [];
+    let focus = -1;
+    for (const old of this.items) {
+      if (!old.path) continue;
+      if (!previous || !old.trust || old.trust.root !== previous) {
+        next.push(old);
+        continue;
+      }
+      const index = incoming.findIndex(
+        (entry) => entry.trust.entry === old.trust?.entry,
+      );
+      if (index < 0) continue;
+      if (focus < 0 || this.current === old) focus = next.length;
+      next.push({
+        ...incoming[index]!,
+        enabled: old.enabled,
+        settings: old.settings,
+        cps: old.cps,
+        rs: old.rs,
+        filter: old.filter,
+        shortcuts: old.shortcuts,
+      });
+      incoming.splice(index, 1);
+    }
+    this.active = focus < 0 ? next.length : focus;
+    this.items = [...next, ...incoming];
   }
 
   choose(path: string, append: boolean) {
