@@ -397,7 +397,9 @@ write. Other operations retain raw ASS escapes, including soft breaks
 
 Review both resulting texts and times. The public pack can move an italic
 tag when it follows a position tag in [styled dialogue](../tests/fixtures/plugins/vss-reference/README.md).
-Cancel the preview and split manually if formatting changes.
+Split previews flag changes to marked-up dialogue even if the same tags
+remain in the same order. Check which words they cover. Cancel the preview
+and split manually if formatting changes.
 The editor assigns the new ID only
 when accepting. A failed or cancelled preview leaves the document intact.
 Overlaps and writes outside the pair are rejected. Use the native split if

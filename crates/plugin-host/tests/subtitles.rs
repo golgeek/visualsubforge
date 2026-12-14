@@ -1600,3 +1600,37 @@ fn timed_split_interprets_ass_hard_breaks_and_preserves_raw_markup() {
     let proposal = invoke(&p, probe, &r).unwrap();
     assert_eq!(proposal.rows()[1].after.text, "A\nB");
 }
+
+#[test]
+fn split_preview_flags_repositioned_italics_even_when_tag_order_is_unchanged() {
+    let source = include_str!("../../../tests/fixtures/plugins/vss-reference/split.ass");
+    let single_line = source.replace(r"\N", " ");
+    for input in [source, &single_line] {
+        let p = parse(input, Some(Format::Ass)).unwrap();
+        let mut r = request(&p, Mode::Fix);
+        r.context.selection = vec![p.document.cues()[2].id()];
+        r.context.cursor = Some(Milliseconds::new(3200).unwrap());
+        r.settings.insert("Action".into(), json!("OnSplitSubtitle"));
+
+        // The pinned pack moves the opening tag after "Tu". Merely balancing
+        // both parts still leaves the first word outside the italic span.
+        let script = r#"VSSPlugin={OnSplitSubtitle(c,p,n){
+        c.Text='{\\pos(320,300)}Tu{\\i1} viens ?';
+        n.Text='{\\pos(320,300)}Oui !{\\i0}';
+    }}"#;
+        let balanced = script
+            .replace(" viens ?", r" viens ?{\\i0}")
+            .replace("Oui !", r"{\\i1}Oui !");
+        for body in [script, &balanced] {
+            let proposal = invoke(&p, general(body), &r).unwrap();
+            assert_eq!(proposal.rows().len(), 2);
+            for row in proposal.rows() {
+                assert!(
+                    row.warning.as_deref().unwrap().contains("formatting"),
+                    "{:?}",
+                    row.warning
+                );
+            }
+        }
+    }
+}

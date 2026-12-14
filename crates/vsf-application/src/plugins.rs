@@ -549,7 +549,12 @@ impl Capture {
                 return Err("A split callback changed an unrelated cue.".into());
             }
             if before != &after || split_part.is_some() {
-                let warning = markup_warning(before.text(), after.text(), self.source.format());
+                let warning = markup_warning(
+                    before.text(),
+                    after.text(),
+                    self.source.format(),
+                    split_part.is_some(),
+                );
                 rows.push(Row {
                     cue_index: index,
                     before: update(split_part.map_or(before, |s| &s.original.cues()[s.index])),
@@ -606,7 +611,7 @@ impl Capture {
         })
     }
 }
-fn markup_warning(before: &str, after: &str, format: Format) -> Option<String> {
+fn markup_warning(before: &str, after: &str, format: Format, split: bool) -> Option<String> {
     if before == after {
         return None;
     }
@@ -621,6 +626,9 @@ fn markup_warning(before: &str, after: &str, format: Format) -> Option<String> {
     let new: Vec<_> = b.protected.iter().map(|r| &after[r.clone()]).collect();
     if old != new || a.ambiguous.is_some() || b.ambiguous.is_some() {
         Some("Plugin changes protected or ambiguous markup; review the raw text for formatting/effect loss".into())
+    } else if split && !old.is_empty() {
+        // Identical tags can surround different words in the two new cues.
+        Some("Check tag placement and formatting in both parts of the split.".into())
     } else {
         None
     }
