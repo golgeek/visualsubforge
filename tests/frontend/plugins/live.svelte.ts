@@ -10,7 +10,7 @@ export async function testLive(
   until: (check: () => boolean) => Promise<void>,
 ) {
   const starts: PluginInput[] = [];
-  const stopped = new Set<number>();
+  const stopped: number[] = [];
   const list = new PluginList();
   list.choose('/fixtures/live.json', false);
   let live!: LiveFeedback;
@@ -40,7 +40,11 @@ export async function testLive(
         pluginView: async (id) => ({
           ...review,
           id,
-          phase: stopped.has(id) ? 'cancelled' : fail ? 'failed' : 'reviewing',
+          phase: stopped.includes(id)
+            ? 'cancelled'
+            : fail
+              ? 'failed'
+              : 'reviewing',
           error: fail ? 'Timed out' : null,
           general: {
             status: 'result ' + id,
@@ -50,7 +54,7 @@ export async function testLive(
           },
         }),
         pluginCancel: async (id) => {
-          stopped.add(id);
+          stopped.push(id);
         },
       },
     );
@@ -73,7 +77,7 @@ export async function testLive(
     await tick();
     release();
     await until(() => live.status === 'result 2');
-    if (!stopped.has(1)) throw new Error('Missed stale admission');
+    if (!stopped.includes(1)) throw new Error('Missed stale admission');
     subtitles.text += ' draft';
     await tick();
     if (live.status !== 'result 2')
