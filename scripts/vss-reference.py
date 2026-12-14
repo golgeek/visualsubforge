@@ -136,8 +136,18 @@ def capture(cli, temp, selected):
 
     for path in sorted(temp.glob("*.js")):
         report = record("check." + path.stem, path.name)
+        clean = ROOT / "clean.srt"
+        record("clean.check." + path.stem, path.name, source=clean)
         if report["canFix"]:
+            record("clean.fix." + path.stem, path.name, "preview", source=clean)
             record("fix." + path.stem, path.name, "preview")
+    for name, case in cases.items():
+        if name.startswith("clean."):
+            compare({"findings": [], "changes": {}, "logs": []}, case, name)
+        elif name.startswith("check.") and not case["findings"]:
+            raise ValueError(f"{name}: expected at least one finding")
+        elif name.startswith("fix.") and not case["changes"]:
+            raise ValueError(f"{name}: expected a proposed edit")
     record("neighbor", "overlapping.js", "preview", ParamMode=3)
     record("styled", GENERAL, source=ROOT / "styled.ass", selection="2")
     actions = record("selection", GENERAL, selection="2,3")["general"]["actions"]
@@ -207,7 +217,7 @@ def prepare(exe, output):
         "cases": {},
     }
     output.mkdir()
-    for path in [CONTROL / "source.srt", ROOT / "dialogue.srt", ROOT / "styled.ass",
+    for path in [CONTROL / "source.srt", ROOT / "dialogue.srt", ROOT / "clean.srt", ROOT / "styled.ass",
                  ROOT / "split.ass", ROOT / "width.srt"]:
         text = path.read_text(encoding="utf-8-sig").replace("\n", "\r\n")
         legacy = b"\xff\xfe" + text.encode("utf-16-le")

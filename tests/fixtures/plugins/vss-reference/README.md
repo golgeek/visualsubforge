@@ -82,7 +82,11 @@ observation.
    `{"startMs": 1000, "endMs": 1820, "text": "..."}`. Normalize decoded
    CRLF to LF. Include every changed neighbor. Use empty arrays and maps
    for measured no-ops. Keep unavailable APIs, unexpected no-ops and missing
-   observations separate in the session notes.
+   observations separate in the session notes. Repeat each checker and
+   fixer with `clean.srt`, naming the cases `clean.check.<name>` and
+   `clean.fix.<name>`. These are intentional no-ops in VSF. Every checker
+   reports at least one finding on `dialogue.srt`, and every fixer proposes
+   at least one edit there.
 5. Record action ID to caption maps under `actions` (cues 2 and 3) and
    `editorActions` (highlighted word). Record `selection`, `editor` and
    `styled` (ASS cue 2) with the same findings, changes and logs, plus
