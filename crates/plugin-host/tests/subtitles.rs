@@ -1245,3 +1245,44 @@ fn live_feedback_pins_source_and_runs_only_read_only_callbacks() {
     r.mode = Mode::Fix;
     assert!(feedback(pkg, &hash, &r, true).is_err());
 }
+
+#[test]
+fn restored_neighbor_writes_do_not_leave_phantom_edits() {
+    let parsed = fixture();
+    for package in [
+        vss(r#"HasError(c){return c.Index<=2?'change':''},
+            FixError(c,p,n){
+              if(c.Index===1){
+                n.Text='temporary';
+                n.Start=2020;
+                VSSCore.GetSubAt(2).Text='last';
+              } else {
+                if(c.Text!=='temporary'||c.Start!==2020)throw Error('missing write');
+                c.Text='World\t';
+                c.Start=2000;
+                p.Text='first';
+              }
+            }"#),
+        modern(
+            r#"check(c){return c.index<=2?'change':''},
+            fix(c,h){
+              if(c.index===1){
+                h.update('2',{text:'temporary',startMs:2020});
+                h.update('3',{text:'last'});
+              } else {
+                if(c.text!=='temporary'||c.startMs!==2020)throw Error('missing write');
+                h.update(c.id,{text:'World\t',startMs:2000});
+                h.update('1',{text:'first'});
+              }
+            }"#,
+        ),
+    ] {
+        let proposal = invoke(&parsed, package, &request(&parsed, Mode::Fix)).unwrap();
+        let edits = proposal
+            .rows()
+            .iter()
+            .map(|r| (r.after.id, r.after.text.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(edits, [(CueId(1), "first"), (CueId(3), "last")]);
+    }
+}

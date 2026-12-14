@@ -72,6 +72,46 @@ export async function lifecycle(passed: (message: string) => void) {
     pluginText: async () =>
       heldText ?? { offset: 0, nextOffset: 4, totalBytes: 4, text: '😀' },
   };
+  const previews: PluginInput[] = [];
+  const recovery = new PluginSession(owner, () => context, {
+    ...api,
+    pluginStart: async (_session, _document, _path, input) => {
+      previews.push(input);
+      const id = await api.pluginStart();
+      if (previews.length === 1)
+        view = {
+          ...view,
+          phase: 'failed',
+          error: 'Preview timed out',
+          canRetryPreview: true,
+        };
+      else view = { ...view, error: null, canRetryPreview: false };
+      return id;
+    },
+  });
+  recovery.path = '/typography/manifest.json';
+  await recovery.start('fix');
+  const expired = nextId;
+  assert(!recovery.canAccept, 'Expired preview was actionable');
+  await recovery.poll();
+  owner.text += ' draft';
+  await recovery.retryPreview();
+  assert(nextId === expired, 'Automatic or stale retry');
+  owner.revert();
+  await recovery.retryPreview();
+  assert(
+    recovery.canAccept &&
+      previews[1]?.retryPreview === expired &&
+      !cancelled.includes(expired),
+    'Explicit retry did not retain the failed invocation',
+  );
+  await recovery.start('fix');
+  assert(
+    previews[2]?.retryPreview === null,
+    'Retry persisted to the next preview',
+  );
+  recovery.dispose();
+  passed('Only an explicit retry of the current preview requests extra time');
   const session = new PluginSession(owner, () => context, api);
   session.path = '/fixture/manifest.json';
   await session.start('fix');

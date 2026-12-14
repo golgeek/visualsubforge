@@ -6,9 +6,13 @@ function pluginAdapter(input) {
   const isLegacy = manifest.api === 'vss-1';
   const general = manifest.requires.includes('vss-general');
   const original = input.cues;
-  const state = original.map((cue) => ({ ...cue }));
+  // Keep the original for comparison. Copy a cue only on its first write.
+  // Both APIs still read through state, including edits to neighbours.
+  const state = original.slice();
   const byId = new Map(state.map((cue, index) => [cue.id, index]));
-  const scope = new Set(input.scope);
+  // Rust has already checked that every scope ID exists and is unique.
+  const scope =
+    input.scope.length === state.length ? null : new Set(input.scope);
   // Selection membership is fixed for this invocation. Cue fields stay live
   // in state and are read when an API call creates a snapshot or wrapper.
   const selectedPositions = input.context.selection
@@ -55,6 +59,7 @@ function pluginAdapter(input) {
         (input.package.manifest.api === 'vss-1' ? 2147483647 : 35999999999)
     )
       fail('Cue times must be exact supported integer milliseconds');
+    if (state[index] === original[index]) state[index] = { ...original[index] };
     state[index][field] = value;
   };
   // Deliberately mirrors the legacy tag-removal convention, not VSF reading
@@ -454,7 +459,7 @@ function pluginAdapter(input) {
     });
   } else
     for (let index = 0; index < state.length; ++index) {
-      if (!scope.has(state[index].id)) continue;
+      if (scope && !scope.has(state[index].id)) continue;
       writable = false;
       const args = isLegacy
         ? [legacy(index), legacy(index - 1), legacy(index + 1)]
@@ -475,6 +480,25 @@ function pluginAdapter(input) {
       }
     }
   if (poison) throw new Error(poison);
+  const edits = [];
+  if (input.mode === 'fix') {
+    for (let index = 0; index < state.length; ++index) {
+      const cue = state[index];
+      const before = original[index];
+      if (
+        cue !== before &&
+        (cue.startMs !== before.startMs ||
+          cue.endMs !== before.endMs ||
+          cue.text !== before.text)
+      )
+        edits.push({
+          cueId: cue.id,
+          startMs: cue.startMs,
+          endMs: cue.endMs,
+          text: cue.text,
+        });
+    }
+  }
   return {
     version: 1,
     key: input.key,
@@ -487,20 +511,7 @@ function pluginAdapter(input) {
     settings,
     findings,
     logs,
-    edits: state.flatMap((cue, index) =>
-      cue.startMs !== original[index].startMs ||
-      cue.endMs !== original[index].endMs ||
-      cue.text !== original[index].text
-        ? [
-            {
-              cueId: cue.id,
-              startMs: cue.startMs,
-              endMs: cue.endMs,
-              text: cue.text,
-            },
-          ]
-        : [],
-    ),
+    edits,
   };
 }
 // Rust appends the invocation after this declaration.

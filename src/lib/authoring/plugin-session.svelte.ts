@@ -74,6 +74,7 @@ export class PluginSession {
   private epoch = 0;
   private polling = false;
   private id: number | null = null;
+  private retryOf: number | null = null;
   private capture: Capture | null = null;
   constructor(
     private subtitles: DocumentSession,
@@ -137,6 +138,7 @@ export class PluginSession {
       feedback: null,
       trust: $state.snapshot(plugin.trust),
       expectedFingerprint: null,
+      retryPreview: null,
       scope: this.scope === 'selected' ? selection : [],
       selection,
       cursorMs: this.includeCursor ? this.context().cursorMs : null,
@@ -158,6 +160,7 @@ export class PluginSession {
       input.settings.Action = this.action;
       input.expectedFingerprint = this.registration?.fingerprint ?? null;
     }
+    input.retryPreview = this.retryOf;
     return input;
   }
   get validation() {
@@ -349,6 +352,11 @@ export class PluginSession {
     }
     await this.batch.run(session, document, requests);
   }
+  async retryPreview() {
+    if (!this.current || !this.view?.canRetryPreview || this.id === null)
+      return;
+    await this.launch('fix', this.action, this.id);
+  }
   async preview(command: PluginAction) {
     if (!this.list.actions.includes(command)) {
       this.error = 'Action unavailable. Run the general checker again.';
@@ -363,7 +371,6 @@ export class PluginSession {
   }
   async start(mode: PluginInput['mode'], action = '', command?: PluginAction) {
     if (!this.canRun) return;
-    this.retireBatch();
     if (
       action &&
       !command &&
@@ -387,8 +394,18 @@ export class PluginSession {
         (item) => item.plugin === this.list.current && item.id === action,
       ) ??
       null;
+    await this.launch(mode, action, null);
+  }
+  private async launch(
+    mode: PluginInput['mode'],
+    action: string,
+    retryOf: number | null,
+  ) {
+    if (!this.canRun) return;
+    this.retireBatch();
     this.mode = mode;
     this.action = action;
+    this.retryOf = retryOf;
     const input = this.invocation();
     const ctx = this.context();
     const capture: Capture = {
@@ -405,7 +422,9 @@ export class PluginSession {
     this.detail = null;
     try {
       if (input.trust) await this.list.saved();
-      if (this.id !== null) await this.api.pluginCancel(this.id);
+      // Rust verifies the original failed job during retry admission.
+      if (this.id !== null && retryOf === null)
+        await this.api.pluginCancel(this.id);
       if (!this.active(epoch)) return;
       this.id = null;
       this.capture = capture;

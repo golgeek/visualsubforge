@@ -114,6 +114,20 @@ and stdout writes are not forcibly interruptible; this is not a real-time bound.
 Ctrl-C requests cleanup and helper termination/reaping, rather than exiting from
 the signal handler.
 
+The unchanged public VSS typography fixer can exceed one second on a
+10,000-cue file. To allow three seconds for a trusted package, use:
+
+```sh
+target/release/vsf plugin preview --subtitles captions.srt \
+  --package jsplugin/typography.json --execution-ms 3000 --json
+```
+
+Here `typography.json` is a [local manifest](plugin-api.md#vss-general-plugins)
+with entry `typography.js` and requirement `approximate-text-width`. Use the
+same limit for `plugin apply` after reviewing the proposal. A timeout produces
+no partial preview. The [stage probes](plugin-host.md#reproduce-large-file-timings)
+can help distinguish script cost from host overhead.
+
 The CLI self-spawns in an early internal worker mode before argument parsing or
 signal/application initialization. The parent sends only captured JSON and owns
 the helper lifetime. [Runtime limits and isolation](plugin-host.md) apply; no

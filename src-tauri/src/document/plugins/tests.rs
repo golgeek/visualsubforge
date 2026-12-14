@@ -119,6 +119,7 @@ fn input() -> Input {
         feedback: None,
         trust: None,
         expected_fingerprint: None,
+        retry_preview: None,
         scope: vec![],
         selection: vec![],
         cursor_ms: Some(1234.try_into().unwrap()),
@@ -131,26 +132,18 @@ fn input() -> Input {
 // Run the same engine/protocol without a child so admission/lifetime races can be
 // controlled independently of OS scheduling. A separate opt-in test uses the
 // installed CLI beside the desktop executable, including relocated packages.
-fn local_engine(
-    execution: engine::Execution,
-    _: &AtomicBool,
-    _: Duration,
-) -> Result<serde_json::Value> {
+fn local_engine(execution: engine::Execution, _: &AtomicBool, _: Duration) -> ExecutionResult {
     let request = vsf_plugin_host::Request::new(execution.script, execution.input);
     let mut bytes = vec![];
     vsf_plugin_host::serve(
         std::io::Cursor::new(serde_json::to_vec(&request).unwrap()),
         &mut bytes,
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     #[derive(Deserialize)]
     struct Reply {
         result: std::result::Result<serde_json::Value, vsf_plugin_host::Failure>,
     }
-    serde_json::from_slice::<Reply>(&bytes)
-        .unwrap()
-        .result
-        .map_err(|e| e.to_string())
+    serde_json::from_slice::<Reply>(&bytes).unwrap().result
 }
 fn finished(docs: &Documents, id: u64) -> view::View {
     let until = Instant::now() + Duration::from_secs(5);
@@ -721,7 +714,7 @@ fn running_admission_cancellation_and_shutdown_never_hold_document_mutex() {
                         assert!(Instant::now() < until);
                         std::thread::sleep(Duration::from_millis(1));
                     }
-                    Err("cancelled".into())
+                    Err(vsf_plugin_host::Failure::Cancelled)
                 },
             )
             .unwrap();
@@ -1020,4 +1013,67 @@ fn imported_dependency_changes_prevent_acceptance_and_repeat_execution() {
     let again = f.start(request);
     assert_eq!(finished(&f.docs, again).phase, Phase::Failed);
     assert_eq!(before, value(&f.docs));
+}
+
+#[test]
+fn only_the_same_timed_out_preview_can_request_one_longer_run() {
+    for changed in [false, true] {
+        let f = Fixture::new("srt", true);
+        let before = value(&f.docs);
+        let start = |input: Input, expected: u64| {
+            f.docs.plugin_start_with(
+                1,
+                0,
+                f.scenes.capture_quality(7, true).unwrap(),
+                f.path.clone(),
+                input,
+                move |_, _, duration| {
+                    assert_eq!(duration, Duration::from_secs(expected));
+                    Err(vsf_plugin_host::Failure::Timeout)
+                },
+            )
+        };
+        let check = Input {
+            mode: Mode::Check,
+            ..input()
+        };
+        let expired = finished(&f.docs, start(check, 1).unwrap());
+        assert!(!expired.can_retry_preview);
+        let id = start(input(), 1).unwrap();
+        let expired = finished(&f.docs, id);
+        assert!(expired.can_retry_preview);
+        assert!(expired.error.unwrap().contains("preview execution"));
+        assert!(f.docs.plugin_begin_accept(id, &input()).is_err());
+        let retry = Input {
+            retry_preview: Some(id.try_into().unwrap()),
+            ..input()
+        };
+        assert!(
+            start(
+                Input {
+                    cursor_ms: None,
+                    ..retry.clone()
+                },
+                3
+            )
+            .is_err()
+        );
+        if changed {
+            f.script("throw Error('must not run')");
+        }
+        let next = start(retry.clone(), 3).unwrap();
+        let failed = finished(&f.docs, next);
+        assert_eq!(failed.phase, Phase::Failed);
+        assert!(!failed.can_retry_preview);
+        assert!(failed.error.unwrap().contains(if changed {
+            "files changed"
+        } else {
+            "up to 3 s"
+        }));
+        assert!(start(retry, 3).is_err());
+        assert_eq!(value(&f.docs), before);
+        if !changed {
+            ready(&f.docs, f.start(input()));
+        }
+    }
 }

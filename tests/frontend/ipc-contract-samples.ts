@@ -1641,6 +1641,7 @@ export const pluginInput = {
   mode: 'fix',
   previousCheck: null,
   trust: null,
+  retryPreview: null,
   rsTargetIndex: null,
   sceneFilterOffsetMs: 0,
   scope: [],
@@ -1654,6 +1655,7 @@ export const pluginInput = {
 } satisfies PluginInput;
 export const pluginReview = {
   canFix: true,
+  canRetryPreview: false,
   changesOffset: 0,
   changesTotal: 2,
   cursorMs: 1234,

@@ -62,6 +62,8 @@ For a VSF or manually packaged checker, choose its `manifest.json` with **Choose
 
 Filter findings by checker or selected cues. Choose a cue number to return to the editor. If results are incomplete, check the message above the list before relying on them. To try a fix, select one package and choose **Preview plugin fixes**. Accepting its changes creates one Undo step.
 
+If a trusted fix preview times out, choose **Retry this preview with a 3 s limit**. This gives just that preview more time. You can cancel it. A failed preview leaves your subtitles and Undo history intact.
+
 For a [VSS general plugin](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-api.md#vss-general-plugins), select cues in the editor and use **Run checker** on that package. Inspect the first selected cue’s status and extra values. Choose an action, then **Preview action**. Review any edits before accepting. Actions run only when requested.
 
 To try **Toggle case** from the public VSS pack, highlight **attends** in “Léa, attends ici.” before opening the plugin dialog. Check that the preview reads “Léa, ATTENDS ici.” before accepting. A caret without a highlight can affect the whole cue. **Split text at cursor** uses the caret to insert a line break within the same cue. Use **Undo** in the cue editor to reverse the action.

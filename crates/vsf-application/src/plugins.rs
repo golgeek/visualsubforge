@@ -349,7 +349,7 @@ impl Capture {
         }
         let ctx = &self.request.context;
         let text_selection = vss_selection(&self.document, ctx)?;
-        let execution = Execution {
+        let mut execution = Execution {
             script: format!(
                 "{}\n{}\nreturn pluginAdapter(input);",
                 if self
@@ -365,9 +365,11 @@ impl Capture {
                 },
                 include_str!("plugins/adapter.js")
             ),
-            input: json!({"package":self.package,"fingerprint":self.fingerprint,"key":self.request.key.wire(),"mode":self.request.mode,"format":self.source.format().extension(),"cues":cues,"scope":self.request.scope.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"settings":self.request.settings,
+            input: json!({"package":self.package,"fingerprint":self.fingerprint,"key":self.request.key.wire(),"mode":self.request.mode,"format":self.source.format().extension(),"scope":self.request.scope.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"settings":self.request.settings,
                 "context":{"textSelection":text_selection,"selection":ctx.selection.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"cursorMs":ctx.cursor.map(Milliseconds::get),"preferences":ctx.preferences,"scenes":ctx.scenes}}),
         };
+        // Move the existing JSON array instead of serializing each cue again.
+        execution.input["cues"] = Value::Array(cues);
         checkpoint()?;
         Ok(execution)
     }
