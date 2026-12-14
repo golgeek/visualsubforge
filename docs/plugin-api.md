@@ -74,6 +74,14 @@ through the installed helper, displayed all eight values and previewed Toggle
 case without committing any edits. This checks interoperability on the fixture. Exact parity with every historical
 host, pack variant or private script remains unverified.
 
+### Repeatable comparisons
+
+Use the [VSS reference fixtures](../tests/fixtures/plugins/vss-reference/README.md)
+to compare checker output, proposed edits, status and pixel decisions across hosts.
+The public pack's default Arial table and its fallback path can give different
+warnings near a line limit. Review the proposed line breaks in the video,
+especially with another font or glyphs outside the pack's table.
+
 ## Captured packages
 
 `vsf-application::plugins::Package` contains a manifest and a sorted map of relative

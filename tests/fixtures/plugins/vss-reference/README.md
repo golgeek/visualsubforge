@@ -1,0 +1,117 @@
+# Compare a VSS pack on the same subtitles
+
+The [original probe](../vss-contract/README.md) remains unchanged. This directory
+contains original dialogue, styled ASS and a width probe under the repository
+license. Keep acquired scripts, installers, binaries and private packs outside
+the checkout.
+
+## Offline controls
+
+Run from the repository root with Python 3.11 or newer.
+
+```sh
+cargo build --locked -p vsf-cli
+python scripts/vss-reference.py check target/debug/vsf
+```
+
+This uses the real CLI and helper. `historical-fix.json` transcribes the
+[documented Windows save](../../../../docs/plugin-api.md#historical-vss-comparison--2026-10-18)
+as decoded cue text and exact millisecond endpoints. The check compares all
+three VSF proposals with those observations. `vsf-controls.json` freezes
+**VSF** findings, including the intentional numeric zero selection count,
+callback order, scene and neighbor context, and raw widths. Negative controls
+require a one-millisecond change and a change of selected word to fail at
+`changes.1.endMs` and `changes.1.text` respectively.
+
+## Public pack
+
+Use an external working copy at
+[4a1a08de](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf).
+Disable Git newline conversion for that clone. Set `PACK` to its `jsplugin`
+directory. The command checks every JavaScript path and file byte against
+the pinned inventory, creates temporary manifests, and runs each case twice
+in separate helpers. Choose a new output file for every capture.
+
+```sh
+python scripts/vss-reference.py capture target/debug/vsf "$PACK" vsf.json
+python scripts/vss-reference.py compare windows.json vsf.json --case neighbor
+python scripts/vss-reference.py compare windows.json vsf.json
+```
+
+On builds with [text selection support](https://github.com/golgeek/visualsubforge/issues/351),
+append `--selected` to capture. Compare two VSF captures using the same command
+to check for regressions. A complete comparison checks every case and the
+context. A named comparison checks only the requested cases and fails if a case
+is missing. Array order, tags, whitespace and times are exact. Only the two
+literal opening VSF notices about estimated widths and unsupported split
+dispatch are removed from script logs. The repeat detects nondeterminism across
+fresh helpers. Repeated actions in a long-lived Windows process need a separate
+observation.
+
+## Windows session
+
+1. Use a disposable, offline Windows account with a trusted, separately
+   obtained VisualSubSync installation. Place a clean copy of the pinned pack
+   at `jsplugin` beside the executable. Before adding probes run
+   `python scripts/vss-reference.py prepare C:\VSS\VisualSubSync.exe observations`.
+   This verifies the script inventory and creates UTF-16LE BOM copies with
+   CRLF and an empty `observations/windows.json`. It records the executable
+   and adjacent DLL hashes. Add the build, hash any additional loaded plugin
+   DLLs and record the actual DPI and font substitution. The
+   [source](https://github.com/hiddenspirit/visualsubsync/tree/8a04347e42606c5e2c709308e22b1dceeda8f833)
+   alone cannot identify a binary.
+2. Open fresh working copies of each file. Confirm decoded text, including
+   the two spaces on dialogue cue 2 and literal ASS escapes. Use a silent
+   25 fps video at least 24 seconds long. Set the exact playhead, thresholds,
+   visible cuts and offsets in [context.json](context.json). Verify their
+   effective values in the host. Record differences before interpreting results.
+3. Populate `cases` from independent observations. Start with
+   `check.overlapping` on all of `dialogue.srt`, selecting cue 1. Run
+   `neighbor` with ParamMode 3. Record the finding on cue 1 and any timing
+   change to cue 2. Next highlight **attends** on cue 1 (UTF-16 offsets
+   [5,12)) for `selected.ToggleCase` and `selected.MaskText`. Use a caret at 5
+   for `selected.SplitAtCursor` and 17 for `selected.atEnd` (intentional no-op).
+   Reset the source before each run. Undo each edit once and inspect the cue
+   contents, times and selection. Repeat in the same process, then after a
+   restart, saving each observation separately.
+4. For each additional rule use `check.<filename without .js>` and
+   `fix.<name>` for Fix All at default settings. Record ordered findings as
+   `[[cue, message], ...]`, script `logs` as ordered strings and `changes`
+   as a map from one-based position to the complete resulting
+   `{"startMs": 1000, "endMs": 1820, "text": "..."}`. Normalize decoded
+   CRLF to LF. Include every changed neighbor. Use empty arrays and maps
+   for measured no-ops. Keep unavailable APIs, unexpected no-ops and missing
+   observations separate in the session notes.
+5. Record action ID to caption maps under `actions` (cues 2 and 3) and
+   `editorActions` (highlighted word). Record `selection`, `editor` and
+   `styled` (ASS cue 2) with the same findings, changes and logs, plus
+   `status` and ordered `columns` pairs. Run each action by ID on cue 4,
+   except Remove line breaks and Toggle dialogue on cue 3. Include the
+   modification and boundary hooks. Preserve log-only output such as Quick
+   stats. Test the two resync passes separately on the original input.
+6. In a separate copy of the host, use the original probe with `styled.ass`
+   and selection 2,3 for `callbackOrder`. Use [width.js](width/width.js)
+   on `width.srt` for `rawWidths`. Both values are ordered arrays of
+   `[cue, message]` from Check Errors. Revert to the unmodified pack for
+   `pixels.1` through `pixels.11` (select one cue at a time, same shape as
+   `selection`). Run `line.js` in modes 2 and 3 with Arial and VSF Absent Font,
+   each 18 pt bold. Record `width.<mode>.<family>` as a fix case.
+
+## Evidence and limits
+
+| Pack / feature | Scope |
+| --- | --- |
+| Original three-cue probe | Verified saved text and timing. Empty-selection count differs on the historical build. |
+| Public 4a1a08de rules | Linux helper test inputs exercise 15 checkers and 12 fixers. Windows pack behavior remains unverified ([#360](https://github.com/golgeek/visualsubforge/issues/360)). |
+| General script | Manual status, columns, actions and hooks can be compared. Windows selection, state, callback order and Undo remain unverified ([#351](https://github.com/golgeek/visualsubforge/issues/351), [#352](https://github.com/golgeek/visualsubforge/issues/352), [#353](https://github.com/golgeek/visualsubforge/issues/353), [#354](https://github.com/golgeek/visualsubforge/issues/354)). Timed split dispatch is outside this CLI probe ([#355](https://github.com/golgeek/visualsubforge/issues/355)). |
+| Widths | Approximate. [pack-widths.json](pack-widths.json) records Linux VSF decisions and exact proposed line breaks. Windows VSS and macOS results remain unverified ([#356](https://github.com/golgeek/visualsubforge/issues/356)). |
+| Other or private packs | Untested. |
+
+The default pack table measures cues 6–8 at 453/454/455 pixels, then cues
+9–11 at 499/500/501 pixels. Pixel mode flags 8 and 11. The missing-font case
+also flags 6, 7, 9 and 10. The portable estimate ignores family and shaping.
+A different requested family changes the pack's own calibration path.
+The Japanese line exercises glyphs outside the table. On Windows,
+`python scripts/vss-gdi.py` reports independent raw GDI widths, effective
+font faces and DPI for diagnosis. Only execution in the actual host tests its
+plugin decisions.

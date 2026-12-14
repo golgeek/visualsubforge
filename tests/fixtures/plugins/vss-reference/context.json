@@ -1,0 +1,16 @@
+{
+  "cursorMs": 3200,
+  "preferences": {
+    "minimumBlankMs": 120,
+    "minimumDurationMs": 1000,
+    "maximumDurationMs": 6000,
+    "cpsTarget": 18,
+    "rsTargetIndex": 2
+  },
+  "scenes": {
+    "cutsMs": [1040, 1800, 2400, 3200, 4680, 4800, 5000, 6160, 8400],
+    "startOffsetMs": 130,
+    "stopOffsetMs": 130,
+    "filterOffsetMs": 250
+  }
+}

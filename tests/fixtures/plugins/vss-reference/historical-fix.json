@@ -1,0 +1,17 @@
+{
+  "1": {
+    "startMs": 1010,
+    "endMs": 1910,
+    "text": "{\\i1}<b>Été 漢 😀</b>{\\i0}\nsecond &amp; line!"
+  },
+  "2": {
+    "startMs": 3010,
+    "endMs": 3910,
+    "text": "{literal} <i>Deux</i>\\Nfin neighbour!"
+  },
+  "3": {
+    "startMs": 5010,
+    "endMs": 5910,
+    "text": "Trois <unclosed {\\b1}fin neighbour!"
+  }
+}
