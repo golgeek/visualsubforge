@@ -66,6 +66,23 @@ Filter findings by checker or selected cues. Choose a cue number to return to th
 
 If a trusted fix preview times out, choose **Retry this preview with a 3 s limit**. This gives just that preview more time. You can cancel it. A failed preview leaves your subtitles and Undo history intact.
 
+### Which VisualSubSync plugins work?
+
+VSF 0.3.0 can import the [public collection’s jsplugin folder](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin) unchanged. Its 15 checkers and one general plugin fill all 16 slots. To mix them with a VSF package, leave one entry unchecked during import.
+
+| Public VSS checkers | What you can do |
+| --- | --- |
+| Case, Dialog, Spelling common errors (French), Tag, Typography | Find text issues and preview corrections |
+| Line | Check line length and preview new line breaks |
+| Duration, Filter inside, Overlapping, Scene change, Speed, Sticky blank | Find timing issues and preview changes, including edits to neighboring cues |
+| Anti-blink, Series of fast subtitles, Series of scene changes | Jump to findings and adjust the timing yourself |
+
+These examples come from [tests on Windows, macOS and Linux](https://github.com/golgeek/visualsubforge/tree/main/tests/fixtures/plugins/vss-reference). Results can differ from the original VisualSubSync application. Each live refresh starts with fresh script state. Custom scripts that keep values between callbacks or use other host features may need changes. See the [supported VSS functions](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-api.md#vss-general-plugins).
+
+<Callout kind="tip" title="Check pixel limits against the video">
+  The width estimate ignores the font family chosen in the plugin. At 18 pt bold it uses measurements from Arial on Windows, even if you select Tahoma. Other sizes and weights use a general estimate. Check lines close to the limit before accepting a new break.
+</Callout>
+
 ### Preview a VSS action
 
 For a [VSS general plugin](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-api.md#vss-general-plugins), select cues in the editor and use **Run checker** on that package. Inspect the first selected cue’s status and extra values. Choose an action, then **Preview action**. Review any edits before accepting. Actions run only when requested.
