@@ -219,7 +219,6 @@ presentation. Use [general mode](#vss-general-plugins) for selection callbacks a
 | `GetSelectedCount`, `GetFirstSelected`, `GetNextSelected` | Captured selection traversed in file order |
 | `GetAudioCursorPosition` | Captured cursor; unavailable cursor fails |
 | `MinimumBlank`, `MinimumDuration`, `MaximumDuration`, `CpsTarget`, `RsTargetIndex` | Explicit captured preferences; unavailable RS target fails |
-| `RsTargetX100` (VSS general) | For edge handlers using hundredths of RS, explicit Spirit indices 0–3 map to 2000, 2695, 3095 and 3495. Missing or unknown indices fail. |
 | `SceneChange.GetCount`, `GetAt` | Completed cut count, 0-based access; invalid range returns -1 |
 | `GetNext`, `GetPrevious`, `Contains` | Inclusive next/previous and inclusive range containment; no cut returns -1 |
 | `StartOffset`, `StopOffset`, `FilterOffset` | Captured mapped scene offsets, including zero |

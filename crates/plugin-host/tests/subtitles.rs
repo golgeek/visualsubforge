@@ -986,32 +986,6 @@ fn general_actions_are_explicit_bounded_and_do_not_leak_between_runs() {
 }
 
 #[test]
-fn stop_gesture_uses_the_explicit_spirit_reading_speed_preset() {
-    let p = fixture();
-    let mut r = request(&p, Mode::Fix);
-    r.context.selection.truncate(1);
-    r.settings
-        .insert("Action".into(), json!("OnRangeStopDblClick"));
-    let pkg = general(
-        "Array.prototype[4]=2000;VSSPlugin={OnRangeStopDblClick(c){const rs=VSSCore.RsTargetX100/100;c.Stop=c.Start+500+Math.round(10000/rs)}}",
-    );
-    for (index, stop) in [(0, 2000), (1, 1871), (2, 1823), (3, 1786)] {
-        r.context.preferences.rs_target_index = Some(index);
-        let proposal = invoke(&p, pkg.clone(), &r).unwrap();
-        assert_eq!(proposal.rows()[0].after.end.get(), stop);
-    }
-    for index in [None, Some(4)] {
-        r.context.preferences.rs_target_index = index;
-        assert!(
-            invoke(&p, pkg.clone(), &r)
-                .err()
-                .unwrap()
-                .contains("RS target")
-        );
-    }
-}
-
-#[test]
 fn vss_width_profile_uses_fixed_advances_and_preserves_generic_fallback() {
     let p = fixture();
     let mut pkg = general(

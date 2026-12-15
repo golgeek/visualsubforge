@@ -193,10 +193,7 @@ type. First run a check to see the effective defaults, then use **Edit effective
 settings** to populate the form. Unknown names or changed types are rejected by
 the host. A blank CPS target uses the active profile; if that profile has no CPS
 target, the host requires an explicit override. The VSS RS target index is
-unavailable unless explicitly supplied. For general plugins using Spirit’s
-duration presets, use 0 for 20 RS, 1 for 26.95, 2 for 30.95 or 3 for 34.95.
-This also supplies the target in hundredths for Baguette’s end gesture.
-Scene filter offset is an explicit value,
+unavailable unless explicitly supplied. Scene filter offset is an explicit value,
 separate from the profile's before/after scene offsets; its initial value is0ms.
 
 The current selection is available as plugin context even for whole-document

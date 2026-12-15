@@ -251,17 +251,6 @@ function pluginAdapter(input) {
       return prefs.rsTargetIndex ?? fail('RS target index is unavailable');
     },
   };
-  // Baguette's edge handler asks for the same Spirit preset in hundredths.
-  // Never infer an RS target from CPS or silently choose the first preset.
-  if (isLegacy && general) {
-    Object.defineProperty(core, 'RsTargetX100', {
-      get() {
-        const index = core.RsTargetIndex;
-        if (index > 3) fail('Choose a VSS RS target index from 0 to 3');
-        return [2000, 2695, 3095, 3495][index];
-      },
-    });
-  }
   if (manifest.requires.includes('approximate-text-width')) {
     // A fixed 96 DPI profile keeps the helper independent of installed fonts.
     // Measured via scripts/vss-gdi.py --profile, including linked fonts.
