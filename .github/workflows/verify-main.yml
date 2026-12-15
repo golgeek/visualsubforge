@@ -1,0 +1,22 @@
+name: Request the unpublished v0.3.0 rehearsal
+on:
+  push:
+    branches: [v030-unpublished-9403632]
+permissions:
+  contents: read
+  actions: write
+jobs:
+  request:
+    if: github.event.created && github.run_attempt == 1 && github.repository == 'golgeek/visualsubforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Request the unpublished v0.3.0 rehearsal on the unchanged main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: golgeek/visualsubforge
+        run: |
+          set -eu
+          test "$(gh api repos/golgeek/visualsubforge/commits/main --jq .sha)" = "94036323971faad3c20caa40366d1e51b9c5b2aa"
+          test "$(gh api repos/golgeek/visualsubforge/releases/latest --jq .tag_name)" = "v0.2.1"
+          gh workflow run release.yml --ref main -f tag=v0.3.0 -f dry_run=true
