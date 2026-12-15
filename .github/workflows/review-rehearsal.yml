@@ -1,0 +1,49 @@
+name: Verify release notes from the v0.3.0 rehearsal
+on:
+  push:
+    branches: [v030-notes-9403632]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verification-v0.3.0
+          path: review
+          github-token: ${{ github.token }}
+          run-id: 49442216802
+      - name: Verify the candidate, latest release and rehearsal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/commits/main" --jq .sha)" = "94036323971faad3c20caa40366d1e51b9c5b2aa"
+          test "$(gh api "$repo/releases/latest" --jq .tag_name)" = "v0.2.1"
+          gh api "$repo/actions/runs/49442216802" | jq -e '.head_sha == "94036323971faad3c20caa40366d1e51b9c5b2aa" and .head_branch == "main" and .event == "workflow_dispatch" and .path == ".github/workflows/release.yml" and .conclusion == "success"'
+          gh api --paginate "$repo/actions/runs/49442216802/jobs?per_page=25" --jq '.jobs[]|[.name,.conclusion]'
+      - name: Verify the notes against the 21 reviewed entries and inspect the manifest
+        run: |
+          set -eu
+          cat review/evidence.json
+          sha256sum review/release.md review/downloads/SHA256SUMS
+          python3 - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          body = Path('review/release.md').read_text()
+          print(body)
+          prefix = '# VisualSubForge 0.3.0\n\n'
+          assert body.startswith(prefix)
+          notes, install = body[len(prefix):].split('\n\n## Install\n')
+          assert sha256((notes+'\n').encode()).hexdigest() == '4ac5bde970359076e428c814de8a87fd55160bd464dd8b9488a18f53d1fdb34f'
+          assert notes.count('\n- ') == 21
+          assert 'Windows signing: Unsigned' in install
+          assert 'Both Mac images are signed and notarized.' in install
+          assert 'Linux installation and runtime checks covered' in install
+          print('All 21 entries match the reviewed v0.2.1 to 9403632 notes.')
+          PY
+          cat review/downloads/SHA256SUMS
