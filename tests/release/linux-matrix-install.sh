@@ -51,7 +51,9 @@ case "$ID" in
         tools=(python3 xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon pulseaudio pulseaudio-utils glx-utils mesa-dri-drivers shadow-utils util-linux)
         ;;
     arch)
-        pacman -Sy --noconfirm
+        # Upgrade the disposable base as a unit. New WebKit dependencies can
+        # require a newer OpenSSL ABI than the pinned image provides.
+        pacman -Syu --noconfirm
         install=(pacman -S --noconfirm --needed)
         column=5
         command="sudo pacman -S"
@@ -147,14 +149,9 @@ if [[ $format == deb ]]; then
 fi
 printf '%s\n' "${tools[@]}" > /matrix/test-tools.txt
 if [[ $ID == arch ]]; then
-    # The runtime-only transaction and probes above have already passed.
-    # Arch's rolling mirrors can split a base package (e.g. OpenSSL) between
-    # image builds. Update installed packages with the GUI test dependencies.
     pacman -Q > /matrix/runtime-installed.txt
-    pacman -Su --noconfirm --needed "${tools[@]}"
-else
-    "${install[@]}" "${tools[@]}"
 fi
+"${install[@]}" "${tools[@]}"
 case "$ID" in
     debian|ubuntu) dpkg-query -W > /matrix/packages.txt ;;
     fedora) rpm -qa | sort > /matrix/packages.txt ;;
