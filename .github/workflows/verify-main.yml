@@ -1,0 +1,24 @@
+name: Request the final VSS and release note checks
+on:
+  push:
+    branches: [v030-checks-9403632]
+permissions:
+  contents: read
+  actions: write
+jobs:
+  request:
+    if: github.event.created && github.run_attempt == 1 && github.repository == 'golgeek/visualsubforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Request the final VSS and release note checks on the unchanged main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: golgeek/visualsubforge
+        run: |
+          set -eu
+          test "$(gh api repos/golgeek/visualsubforge/commits/main --jq .sha)" = "94036323971faad3c20caa40366d1e51b9c5b2aa"
+          test "$(gh api repos/golgeek/visualsubforge/releases/latest --jq .tag_name)" = "v0.2.1"
+          gh workflow run vss-comparison.yml --ref main
+          gh workflow run plugin-scale.yml --ref main
+          gh workflow run release-notes.yml --ref main
