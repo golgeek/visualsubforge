@@ -476,6 +476,8 @@ export async function workspaceActions(
 // Some Linux desktops have no configured Documents directory. The folder
 // field and picker stay available if a system default cannot be resolved.
 export const defaultProjectFolder = () => documentDir().catch(() => '');
+export const matchingSubtitles = (session: number) =>
+  commands.matchingSubtitles(session);
 export function chooseFile(
   kind: FileChoice,
   current: string | null = null,

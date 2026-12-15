@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MatchingSubtitleOffer from '../start/MatchingSubtitleOffer.svelte';
+  import type { MatchingSubtitles } from '../start/matching-subtitles.svelte';
   import type { ExtractionSession } from '../extraction/extraction-session.svelte';
   import type { Workspace } from './workspace.svelte';
   import type { MediaSession } from '../media/media-session.svelte';
@@ -7,6 +9,7 @@
   import { formatTime } from '../timeline/timeline';
   let {
     workspace,
+    matches,
     media,
     gestures,
     timeline,
@@ -18,6 +21,7 @@
     checkError,
   }: {
     workspace: Workspace;
+    matches: MatchingSubtitles;
     media: MediaSession;
     gestures: TimingGesture;
     timeline: TimelineView;
@@ -53,6 +57,9 @@
         if (extraction) extraction.result = null;
       }}>Dismiss</button
     >
+  {/if}
+  {#if showExtraction}
+    <MatchingSubtitleOffer {matches} disabled={!workspace.canAct} />
   {/if}
   {#if showExtraction && extraction?.notice?.count}
     <span role="status"

@@ -36,6 +36,8 @@ for (const { files, opened } of [
     );
     await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
     await expect(body).not.toHaveAttribute('data-saw-start', 'true');
+    if (files.length > 1 || files.includes('/work.vsfproject'))
+      await expect(body).not.toHaveAttribute('data-scans', /.+/);
     if (files.includes('/work.vsfproject')) {
       await expect(body).toHaveAttribute('data-seek', '12.5');
       await expect(page.locator('.project-state')).toContainText('Project');
@@ -70,5 +72,55 @@ test('a rejected launch request leaves Start usable and explains the error', asy
   await expect(page.locator('body')).not.toHaveAttribute(
     'data-launch-opens',
     /.+/,
+  );
+});
+
+test('single-video launch offers a sibling once and only opens it on request', async ({
+  page,
+}) => {
+  await page.goto(fixture + 'launch=/clip.mkv&match=/clip.fr.srt&holdRecovery');
+  const offer = page.getByRole('button', { name: 'Open clip.fr.srt' });
+  const body = page.locator('body');
+  await expect(body).toHaveAttribute('data-scans', '1');
+  await expect(page.locator('.video-panel .filename')).toHaveText('clip.mkv');
+  await expect(offer).toHaveCount(0);
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event('release-recovery')),
+  );
+  await expect(offer).toBeEnabled();
+  await expect(body).toHaveAttribute('data-launch-opens', '["/clip.mkv"]');
+  await offer.focus();
+  await page.keyboard.press('Enter');
+  await expect(body).toHaveAttribute(
+    'data-launch-opens',
+    '["/clip.mkv","/clip.fr.srt"]',
+  );
+  await expect(page.locator('.cue-row')).toContainText('Project cue');
+  await expect(offer).toHaveCount(0);
+});
+
+test('pending recovery keeps its own workflow when opening video', async ({
+  page,
+}) => {
+  await page.goto(fixture + 'launch=/clip.mkv&match=/clip.srt&pendingRecovery');
+  await expect(page.locator('.video-panel .filename')).toHaveText('clip.mkv');
+  await expect(page.getByRole('button', { name: 'Open clip.srt' })).toHaveCount(
+    0,
+  );
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-launch-opens',
+    '["/clip.mkv"]',
+  );
+  await expect(page.getByRole('button', { name: /Recovery/i })).toBeVisible();
+});
+
+test('audio-only launch keeps the ordinary controls', async ({ page }) => {
+  await page.goto(fixture + 'launch=/clip.wav&match=/clip.srt');
+  await expect(page.locator('.video-panel .filename')).toHaveText('clip.wav');
+  await expect(
+    page.getByRole('button', { name: 'Open subtitles…' }),
+  ).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Open clip.srt' })).toHaveCount(
+    0,
   );
 });

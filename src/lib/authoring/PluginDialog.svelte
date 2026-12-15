@@ -2,7 +2,7 @@
   import { chooseFile, pluginInspect, type PluginChoice } from '../client';
   import type { PluginTrigger } from './plugin-trigger';
   import CheckerResults from './CheckerResults.svelte';
-  import { PluginList, checkerLabel } from './plugin-batch.svelte';
+  import { PluginList, checkerLabel, maxPackages } from './plugin-batch.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { countLabel } from '../ui/count-label';
   import { LiveFeedback } from './live-feedback.svelte';
@@ -227,6 +227,7 @@
         Preferences not saved. {list.storageError}
       </p>{/if}
     {#if folder}
+      {@const slots = maxPackages - list.retainedPackages(previous).length}
       <section class="review">
         <h3>Review VSS folder</h3>
         <p>{folder.entries[0]?.trust.root}</p>
@@ -236,7 +237,8 @@
           system sandbox. Pixel widths are estimates.
         </p>
         <p>
-          Choose entries to keep. Shared scripts stay available to each entry. {previous
+          Choose entries to keep. The original folder stays unchanged. Shared
+          scripts stay available to each entry. {previous
             ? 'This replaces the previous folder and removes unchecked entries.'
             : ''}
         </p>
@@ -263,14 +265,17 @@
             <p>{folder.dependencies.join(', ')}</p>
           </details>
         {/if}
-        <p>
-          {selected.length} selected · 16 packages maximum including existing choices.
-          The original folder stays unchanged.
+        <p role="status">
+          {selected.length} selected · {slots} available. The {maxPackages}-package
+          limit includes VSF manifests and disabled entries.
+          {#if selected.length > slots}Uncheck {selected.length - slots} to import.{/if}
         </p>
         {#if session.error}<p role="alert">{session.error}</p>{/if}
         <button
           data-variant="primary"
-          disabled={!selected.length || session.pending}
+          disabled={!selected.length ||
+            selected.length > slots ||
+            session.pending}
           onclick={() => void approve()}>Trust and import</button
         >
         <button

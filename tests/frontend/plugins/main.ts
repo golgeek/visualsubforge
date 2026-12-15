@@ -64,6 +64,7 @@ const imported = {
   gestures: null,
   settings: [],
 } satisfies PluginChoice;
+let inspected: PluginChoice[] = [imported];
 let pickerPath = '/fixtures/plugin/manifest.json';
 let batchMode = false;
 let generalMode = false;
@@ -120,7 +121,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   ? {}
                   : { parameters: [], description: '' }),
               }))
-            : [structuredClone(imported)],
+            : structuredClone(inspected),
           dependencies: ['common/common.js'],
         };
       if (command === 'choose_file') {
@@ -212,6 +213,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         return starts;
       }
       if (command === 'plugin_view' && batchMode) {
+        if (cancelled && args.limit === 1)
+          return { ...view, phase: 'cancelled' };
         const offset = args.findingsOffset!;
         assert(
           args.limit === 200 && offset % 200 === 0,
@@ -941,9 +944,70 @@ async function run() {
     await tick();
     await folderList.saved();
     assert(!saved.length && !folderList.current.path, 'Forget kept trust');
+    passed('VSS review, cancel, trust, defaults, reset, restart and forget');
+    folderList.choose(pickerPath, true);
+    inspected = Array.from({ length: 32 }, (_, i) => {
+      const entry = 'checker' + i + '.js';
+      return {
+        ...structuredClone(imported),
+        trust: { ...imported.trust, entry },
+        path: imported.trust.root + '/' + entry,
+      };
+    });
+    button('Import VSS folder…').click();
+    await until(() => !!host.querySelector('.review'));
+    assert(
+      button('Trust and import').disabled &&
+        host.textContent!.includes('Uncheck 1 to import.'),
+      'Review failed to count the existing manifest',
+    );
+    host.querySelector<HTMLInputElement>('.entries input')!.click();
+    await tick();
+    button('Trust and import').click();
+    await until(
+      () => saved.length === 31 && !button('Run enabled (32)').disabled,
+    );
+    assert(
+      folderList.full && button('Add checker…').disabled,
+      'Overfilled mixed list',
+    );
+    const signature = folderList.signature;
+    let refused = false;
+    try {
+      folderList.importFolder(inspected, imported.trust.root);
+    } catch (e) {
+      refused = String(e).includes('32');
+    }
+    await folderList.saved();
+    assert(
+      refused && saved.length === 31 && signature === folderList.signature,
+      'Oversized refresh replaced the previous choices',
+    );
+    requests.length = 0;
+    button('Run enabled (32)').click();
+    await until(() => requests.length > 0);
+    assert(host.textContent!.includes('of 32'), 'Missing full-list progress');
+    button('Cancel checks').click();
+    await until(() => host.textContent!.includes('Checks cancelled.'));
+    assert(
+      cancelled && requests.length < 32,
+      'Cancellation did not stop the batch',
+    );
+    requests.length = 0;
+    button('Run enabled (32)').click();
+    await until(() => host.textContent!.includes('Findings (50000)'));
+    assert(
+      requests.length === 32 &&
+        host.textContent!.includes('Only the first 50000 findings fit.') &&
+        host.querySelectorAll('[aria-label="Combined findings"] li').length ===
+          50,
+      'Full list skipped checkers or lost its findings bound',
+    );
+    passed(
+      '32 mixed packages on 10,000 cues, rejected refresh, cancellation and bounded results',
+    );
     await unmount(app);
     app = null;
-    passed('VSS review, cancel, trust, defaults, reset, restart and forget');
     const mixed = new PluginList();
     const second = {
       ...imported,
