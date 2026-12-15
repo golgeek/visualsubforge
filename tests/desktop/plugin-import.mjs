@@ -79,12 +79,10 @@ export async function pluginImport(
             '[aria-label="Plugin CPS target"]',
           );
           if (!cps || cps.matches(':disabled')) return false;
-          if (
-            document
-              .querySelectorAll('.checker button[aria-pressed]')
-              [i]?.getAttribute('aria-pressed') !== 'true'
-          )
-            return false;
+          const entries = document.querySelectorAll(
+            '.checker button[aria-pressed]',
+          );
+          if (entries[i]?.getAttribute('aria-pressed') !== 'true') return false;
           cps.closest('details').open = true;
           cps.value = i === 0 ? '23' : '20';
           cps.dispatchEvent(new Event('input', { bubbles: true }));
