@@ -53,9 +53,14 @@ pub(crate) struct PluginChoice {
 }
 
 #[derive(Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct PluginFolder {
     entries: Vec<PluginChoice>,
     dependencies: Vec<String>,
+    windows1252: Vec<String>,
+    unavailable: Vec<String>,
+    oversized: bool,
+    utf8_only: BTreeMap<String, String>,
 }
 
 fn location(app: &tauri::AppHandle) -> Result<PathBuf> {
@@ -200,6 +205,10 @@ fn inspect(root: String) -> Result<PluginFolder> {
     let folder = inspect_vss(Path::new(&root), &budget).map_err(|e| e.to_string())?;
     Ok(PluginFolder {
         dependencies: folder.dependencies,
+        windows1252: folder.windows1252,
+        unavailable: folder.unavailable,
+        oversized: folder.oversized,
+        utf8_only: folder.utf8_only,
         entries: folder
             .entries
             .into_iter()

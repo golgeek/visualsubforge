@@ -41,10 +41,21 @@ pub struct Manifest {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct LegacySource {
+    pub sha256: String,
+    pub unavailable: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Package {
     pub manifest: Manifest,
     /// Already captured file contents. Loading filesystem packages is an IO owner concern.
     pub files: BTreeMap<String, String>,
+    /// Raw identities for VSS scripts read as Windows-1252 or unavailable.
+    /// Omit this on UTF-8 packages to preserve existing trust fingerprints.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub legacy: BTreeMap<String, LegacySource>,
 }
 
 impl Package {
@@ -67,6 +78,16 @@ impl Package {
             || !self.files.contains_key(&m.entry)
         {
             return Err("Plugin requires an entry script and at most 64 captured files".into());
+        }
+        for (path, info) in &self.legacy {
+            if m.api != Api::Vss1
+                || info.sha256.len() != 64
+                || !info.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+                || !self.files.contains_key(path)
+                || (info.unavailable && (path == &m.entry || !self.files[path].is_empty()))
+            {
+                return Err(format!("Invalid legacy script metadata: {path}"));
+            }
         }
         let mut names = HashSet::new();
         let mut size = 0usize;

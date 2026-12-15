@@ -5,7 +5,9 @@ use crate::{
     subtitle_file,
     subtitle_markup::{MAX_CUE_BYTES, Projection, retiming_is_ambiguous},
 };
-pub use package::{Api, CAPABILITIES, MAX_FILES, MAX_PACKAGE_BYTES, Manifest, Package};
+pub use package::{
+    Api, CAPABILITIES, LegacySource, MAX_FILES, MAX_PACKAGE_BYTES, Manifest, Package,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};

@@ -29,7 +29,10 @@ export async function pluginImport(
     await mkdir(pack);
     await writeFile(
       shared,
-      'globalThis.describeCue = () => "Cible " + VSSCore.CpsTarget;',
+      Buffer.from(
+        'globalThis.describeCue = () => "Durée cible " + VSSCore.CpsTarget;',
+        'latin1',
+      ),
     );
     await writeFile(
       join(pack, 'rule.js'),
@@ -48,6 +51,10 @@ export async function pluginImport(
     assert.match(review, /shared\.js/);
     assert.deepEqual(await choices(), []);
     await assert.rejects(first, /Plugin job was replaced/);
+    assert.match(review, /Read as Windows-1252/);
+    const encoding = await browser.$('dialog .review > label input');
+    assert.equal(await encoding.isSelected(), false);
+    await encoding.click();
     await click('Trust and import');
     await until('set imported preference', () =>
       browser.execute(() => {
@@ -78,12 +85,14 @@ export async function pluginImport(
       const error = await text('dialog [role="alert"]');
       assert.equal(error, '');
       return (await text('[aria-label="Plugin findings"] li')).includes(
-        'Cible 23',
+        'Durée cible 23',
       );
     });
     const view = await first();
     assert.equal(view.fingerprint, saved[0].trust.fingerprint);
-    assert.deepEqual(view.findings, [{ cueId: '2', message: 'Cible 23' }]);
+    assert.deepEqual(view.findings, [
+      { cueId: '2', message: 'Durée cible 23' },
+    ]);
     await writeFile(shared, 'globalThis.describeCue = () => "Changed";');
     await click('Run checker');
     await until('changed VSS dependency rejected', async () =>

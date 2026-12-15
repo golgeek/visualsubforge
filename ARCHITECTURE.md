@@ -754,7 +754,14 @@ window. Imported VSS entries, fingerprints, order and overrides live in a
 separate private app configuration file. A cross-process lease and baseline
 comparison prevent an older window from overwriting newer choices. Folder
 inspection uses bounded package capture and static hints. No JavaScript runs
-during inspection. Rust checks saved enablement and trust before admission,
+during inspection. For non-UTF-8 VSS folders, inspection derives separate
+fingerprints for skipping legacy scripts or accepting Windows-1252, from the
+same captured bytes. Each includes the raw digests and availability of all
+affected paths. Before running, Rust recreates the approved
+interpretation by fingerprint. Unavailable paths stay in the package so a
+wildcard cannot silently miss a required script. The helper rejects any
+load of a skipped script, including when a plugin catches the exception.
+Rust checks saved enablement and trust before admission,
 then the plugin worker recaptures every script and compares the fingerprint
 before execution. For a completed live result from an imported pack, Rust
 rechecks saved trust and settings after releasing the media, scene and

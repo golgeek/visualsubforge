@@ -3085,6 +3085,10 @@ export type visualsubforge_plugin_choices_PluginChoice = {
 export type visualsubforge_plugin_choices_PluginFolder = {
   entries: visualsubforge_plugin_choices_PluginChoice[];
   dependencies: string[];
+  windows1252: string[];
+  unavailable: string[];
+  oversized: boolean;
+  utf8Only: { [key in string]: string };
 };
 
 export type visualsubforge_plugin_choices_PluginOverride = {

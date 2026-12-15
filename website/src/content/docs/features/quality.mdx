@@ -54,6 +54,11 @@ Choose **Review timing fixes…** on the Issues tab to preview gaps, reading spe
 
 In VSF 0.3.0 and later, open <Action id="plugins" mode="menu" /> and choose **Import VSS folder…** to select your existing `jsplugin` directory. Review the checkers, general plugin and shared scripts. Choose **Trust and import** only if you trust the whole folder. Scripts can read all subtitles. The original files stay untouched.
 
+From VSF 0.3.1, review any files listed under **Read as Windows-1252**.
+Choose this only if you know their encoding. Leave it off to skip those files
+and use independent UTF-8 scripts. A checker that needs a skipped file stops
+and names the file. Convert a copy to UTF-8 and review the folder again.
+
 <Screenshot scene="vssImport" variant="docs" caption="Check the folder and shared scripts before trusting the selected entries." />
 
 Select a checker and expand **Plugin preferences and settings**. Choose **Override** beside a default, then edit its value below. **Reset** clears that override. If a checker needs scene changes, wait for the scan to finish. Check its reading-speed target before reviewing the results.

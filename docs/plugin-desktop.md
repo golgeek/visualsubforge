@@ -30,6 +30,19 @@ A folder with just one checker works too. Review the top-level checker files,
 scripts may need a manual manifest. The list also shows dependencies such
 as `common/` and action scripts. No JavaScript runs during discovery.
 
+If the review lists scripts under **Read as Windows-1252**, check the box
+only if you know those files use that encoding. “ANSI” can mean several
+different code pages. Leave it unchecked to use the UTF-8 scripts alone.
+VSF always skips scripts flagged as unsupported. If a checker needs a skipped
+file, it fails with the file path and **Run enabled** marks the results
+incomplete. Convert affected files in a copy of the folder to UTF-8 and
+review that copy. The originals stay untouched.
+
+**Refresh** keeps your decoding choice for an unchanged folder. Confirm it
+again after a change or **Relocate…**. Skipping a previously imported checker
+removes it when you confirm the review. If decoding would exceed 1 MiB,
+VSF offers only UTF-8 entries. Try a smaller copy of the folder.
+
 Only choose **Trust and import** if you trust the entire folder. Any
 included script can load another captured file and read the complete document.
 The helper enforces resource limits but is not an OS sandbox. Choose up to
