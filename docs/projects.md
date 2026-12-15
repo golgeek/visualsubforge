@@ -57,6 +57,13 @@ Cancelling while choosing destinations writes neither file. After confirmation,
 VSF saves subtitles first. If the project write fails, **Retry project** uses
 the saved subtitles without writing them again.
 
+### If Windows cannot replace the subtitle file
+
+Keep the editor open. Your edits are still in memory. Close other programs
+using the file and try **Save** again. If Windows still refuses or VSF reports
+that the file changed on disk, choose **Save Subtitles As…** with a new filename
+in a writable folder. Compare both versions before replacing either one.
+
 ### When quitting
 
 Choose **Save changes** or **Save project** to use the same save workflow.
