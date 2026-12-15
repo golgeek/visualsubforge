@@ -35,7 +35,7 @@ export const scenes: Record<string, Scene> = {
     widths: [725, 1084],
     height: 150,
   },
-  vssImport: preview('vss-import', 871, 323),
+  vssImport: preview('vss-import', 871, 412),
   firstCue: preview('first-cue', 941, 363),
   tracks: preview('tracks', 556, 222),
   palette: preview('palette', 580, 314),

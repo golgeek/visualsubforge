@@ -26,7 +26,7 @@ export const alt = {
   vssColumns:
     'The cue list shows 10,000 cues. VSS Blank gives 550 ms after cue 1 and 490 ms after cue 2. The two CPS values are 12.9 and 8.1.',
   vssImport:
-    'Review VSS folder lists four selected scripts, one shared file and the Trust and import button.',
+    'Review VSS folder shows four selected entries out of 32 slots. Read as Windows-1252 is checked for common/common.js and line.js.',
   selection:
     'The filter shows cue 2. The selection includes hidden cue 3 and offers Keep visible only.',
   h0: '',
