@@ -1,0 +1,24 @@
+name: Verify Arch upgrade with the Linux rehearsal packages
+on:
+  push:
+    branches: [v030-arch-replay-2a8917f]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: |
+          git diff --check HEAD^ HEAD
+          bash -n tests/release/linux-matrix-install.sh
+          python3 -m unittest discover -s tests/release -p 'test_linux_assembly.py'
+  replay:
+    uses: ./.github/workflows/linux-runtime.yml
+    with:
+      package_run: '49423282079'
+      release_tag: v0.3.0
