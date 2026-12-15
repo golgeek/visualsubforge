@@ -139,6 +139,7 @@ export class PluginSession {
       previousCheck: null,
       textSelection: null,
       feedback: null,
+      gesture: null,
       trust: $state.snapshot(plugin.trust),
       expectedFingerprint: null,
       retryPreview: null,
@@ -161,6 +162,7 @@ export class PluginSession {
     } else input.textSelection = range;
     if (this.action) {
       input.settings.Action = this.action;
+      input.gesture = this.registration?.command?.gesture ?? null;
       input.expectedFingerprint = this.registration?.fingerprint ?? null;
     }
     input.retryPreview = this.retryOf;
@@ -179,7 +181,7 @@ export class PluginSession {
     const ctx = this.context();
     return (
       (!this.registration?.command ||
-        this.list.actions.includes(this.registration.command)) &&
+        this.list.available(this.registration.command)) &&
       this.capture.document === this.subtitles.snapshot &&
       this.capture.path === this.path &&
       this.capture.session === ctx.session &&
@@ -371,7 +373,7 @@ export class PluginSession {
     await this.launch('fix', this.action, this.id);
   }
   async preview(command: PluginAction) {
-    if (!this.list.actions.includes(command)) {
+    if (!this.list.available(command)) {
       this.error = 'Action unavailable. Run the general checker again.';
       return;
     }
@@ -430,7 +432,7 @@ export class PluginSession {
           ),
       };
     } else this.registration = null;
-    if (mode === 'check') this.list.forgetActions(this.list.current);
+    if (mode === 'check') this.list.rechecking(this.list.current);
     await this.launch(mode, action, null);
   }
   private async launch(

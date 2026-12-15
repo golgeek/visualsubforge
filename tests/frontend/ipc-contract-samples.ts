@@ -1638,6 +1638,7 @@ export const pluginInput = {
   cursorMs: 1234,
   expectedFingerprint: null,
   feedback: null,
+  gesture: null,
   mode: 'fix',
   previousCheck: null,
   retryPreview: null,

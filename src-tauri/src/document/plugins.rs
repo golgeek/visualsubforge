@@ -446,6 +446,7 @@ impl Documents {
         let feedback = input.feedback.clone();
         let trust = input.trust.clone();
         let expected = input.expected_fingerprint.clone();
+        let direct = input.gesture == Some(crate::plugin_choices::GestureMode::Direct);
         let worker = std::thread::Builder::new()
             .name("subtitle-plugin".into())
             .spawn(move || {
@@ -472,6 +473,17 @@ impl Documents {
                 if retry.as_deref().is_some_and(|expected| expected != package.fingerprint()) {
                     return Err(WorkerError::Other("Plugin files changed. Check the package again.".into()));
                 }
+                // Direct edges are a narrower grant than a reviewed action.
+                // Compare positions in the original document, before any edits.
+                let edge_index = if direct {
+                    let [selected] = captured_request.context.selection.as_slice() else {
+                        return Err("Select one cue for a direct gesture.".to_string().into());
+                    };
+                    Some(document.cues().iter().position(|cue| cue.id() == *selected)
+                        .ok_or_else(|| "Selected cue changed.".to_string())?)
+                } else {
+                    None
+                };
                 let capture = engine::Capture::new(
                     document,
                     source,
@@ -504,6 +516,14 @@ impl Documents {
                     })?;
                 check()?;
                 let proposal = capture.validate(value, check)?;
+                if let Some(index) = edge_index
+                    && (proposal.general().is_none()
+                        || proposal.rows().len() > 3
+                        || proposal.rows().iter().any(|row|
+                            row.cue_index.abs_diff(index) > 1 || row.before.text != row.after.text))
+                {
+                    return Err("Direct gestures can only retime this cue and its neighbors. Choose Preview to review other changes.".to_string().into());
+                }
                 package.verify(&budget).map_err(|e| e.to_string())?;
                 Ok(Prepared {
                     package,
@@ -553,7 +573,9 @@ impl Documents {
                     return Ok(());
                 };
                 job.cancel();
-                if job.input.feedback.is_none() {
+                if job.input.feedback.is_none()
+                    && job.input.gesture != Some(crate::plugin_choices::GestureMode::Direct)
+                {
                     return Ok(());
                 }
                 job.refresh();
@@ -564,7 +586,7 @@ impl Documents {
             // The IPC handler runs on a blocking thread. Never wait while
             // holding the document mutex or take the handle from shutdown.
             if std::time::Instant::now() >= deadline {
-                return Err("Still stopping live feedback. Wait before retrying.".into());
+                return Err("Still stopping the plugin. Wait before retrying.".into());
             }
             std::thread::sleep(Duration::from_millis(10));
         }

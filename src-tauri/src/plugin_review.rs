@@ -36,6 +36,7 @@ pub(crate) struct LiveFeedback {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Input {
     pub feedback: Option<LiveFeedback>,
+    pub gesture: Option<crate::plugin_choices::GestureMode>,
     pub mode: Mode,
     /// Continue a read-only series only on the exact same captured context.
     pub previous_check: Option<SafeU64>,

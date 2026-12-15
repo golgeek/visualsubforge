@@ -769,6 +769,16 @@ input. An explicit retry must name that failed preview and match both captures.
 The retry uses a fresh helper with a three-second cap and cannot be extended
 again. Checker batches and default previews retain their one-second deadline.
 
+The same private choice file stores one optional binding per timing gesture.
+Each belongs to a trusted folder, entry and fingerprint. A new window reads
+only the bindings. On explicit use, the worker verifies the source and the
+adapter verifies the registered hook. Rust checks the saved gesture and
+preview/direct mode at admission and again before commit. A direct edge
+operation pauses live feedback, pins the selected cue, draft, media intent,
+settled cursor and scene context and uses the existing fix worker without
+opening a modal. The worker rejects text edits or edits beyond the adjacent
+cues. The ordinary document acceptance path owns the single Undo transaction.
+
 A window caches the action descriptions returned by a successful individual
 general check. The palette and shortcut settings query those descriptions.
 Shortcuts are explicit per-package choices, checked against the current preset

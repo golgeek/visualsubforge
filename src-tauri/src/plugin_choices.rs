@@ -1,6 +1,6 @@
 //! Local VSS trust and order are separate from projects. The previous list
 //! is compared under a cross-process lease before publishing any change.
-use crate::plugin_review::{Input, Scalar};
+use crate::plugin_review::{Input, Mode, Scalar};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashSet},
@@ -19,6 +19,13 @@ pub(crate) struct PluginTrust {
     pub root: String,
     pub entry: String,
     pub fingerprint: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum GestureMode {
+    Preview,
+    Direct,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -50,6 +57,9 @@ pub(crate) struct PluginChoice {
     rs: String,
     filter: String,
     shortcuts: BTreeMap<String, String>,
+    // Older preferences have no grants. Keep each binding beside the
+    // exact folder, entry and fingerprint that the user approved.
+    gestures: Option<BTreeMap<String, GestureMode>>,
 }
 
 #[derive(Serialize, specta::Type)]
@@ -63,11 +73,25 @@ fn location(app: &tauri::AppHandle) -> Result<PathBuf> {
 }
 fn validate(items: &[PluginChoice]) -> Result<()> {
     let mut paths = HashSet::new();
+    let mut assigned = HashSet::new();
     if items.len() > 16 {
         return Err("Choose at most 16 packages".into());
     }
     for item in items {
         let trust = &item.trust;
+        for (hook, mode) in item.gestures.iter().flatten() {
+            if !item.enabled
+                || trust.entry != "general/general_plugin.js"
+                || !assigned.insert(hook)
+                || !matches!(
+                    (hook.as_str(), mode),
+                    ("OnRangeStartDblClick" | "OnRangeStopDblClick", _)
+                        | ("OnSplitSubtitle", GestureMode::Preview)
+                )
+            {
+                return Err("Invalid or duplicate VSS timing gesture".into());
+            }
+        }
         if !Path::new(&trust.root).is_absolute()
             || trust.root.len() > 32768
             || trust.entry.len() > 255
@@ -150,7 +174,20 @@ impl PluginChoice {
         {
             return false;
         }
-        // Action belongs only to a preview. Persisted parameters must still
+        if let Some(mode) = input.gesture {
+            let Some(Scalar::Text(hook)) = input.settings.get("Action") else {
+                return false;
+            };
+            if input.mode != Mode::Fix
+                || input.selection.len() != 1
+                || input.feedback.is_some()
+                || input.expected_fingerprint.as_ref() != Some(&self.trust.fingerprint)
+                || self.gestures.as_ref().and_then(|g| g.get(hook)) != Some(&mode)
+            {
+                return false;
+            }
+        }
+        // Action belongs only to one invocation. Persisted parameters must still
         // match the accepted preferences, even in a second editor process.
         let action = self.trust.entry == "general/general_plugin.js"
             && input.settings.contains_key("Action");
@@ -170,6 +207,9 @@ impl PluginChoice {
     }
 }
 pub(super) fn check(app: &tauri::AppHandle, input: &Input) -> Result<()> {
+    if input.gesture.is_some() && input.trust.is_none() {
+        return Err("Import and trust the VSS folder before assigning timing gestures.".into());
+    }
     if input.trust.is_some() && !read(&location(app)?)?.iter().any(|c| c.permits(input)) {
         return Err("VSS plugin disabled or changed. Reload saved choices.".into());
     }
@@ -222,6 +262,7 @@ fn inspect(root: String) -> Result<PluginFolder> {
                 rs: String::new(),
                 filter: "0".into(),
                 shortcuts: BTreeMap::new(),
+                gestures: None,
             })
             .collect(),
     })
@@ -302,4 +343,50 @@ fn temporary_windows_lock_allows_forgetting_but_persistent_lock_preserves_the_sa
     save(&file, &items, &[]).unwrap();
     release.join().unwrap();
     assert!(read(&file).unwrap().is_empty());
+}
+
+#[test]
+fn gestures_bind_exact_trust_and_mode_and_default_to_native() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("general")).unwrap();
+    fs::write(
+        root.join("general/general_plugin.js"),
+        "VSSPlugin={OnRangeStartDblClick(c){c.Start+=20}}",
+    )
+    .unwrap();
+    let mut items = inspect(root.to_str().unwrap().into()).unwrap().entries;
+    let file = root.join("choices.json");
+    let mut old = serde_json::to_value(&items).unwrap();
+    old[0].as_object_mut().unwrap().remove("gestures");
+    fs::write(&file, old.to_string()).unwrap();
+    let baseline = read(&file).unwrap();
+    assert!(baseline[0].gestures.is_none());
+    let hook = "OnRangeStartDblClick";
+    let mut request: Input = serde_json::from_value(serde_json::json!({
+        "trust":items[0].trust, "mode":"fix", "scope":[], "selection":["2"],
+        "gesture":"direct", "expectedFingerprint":items[0].trust.fingerprint,
+        "settings":{"Action":hook}, "sceneFilterOffsetMs":0
+    }))
+    .unwrap();
+    assert!(!items[0].permits(&request));
+    items[0].gestures = Some(BTreeMap::from([(hook.into(), GestureMode::Direct)]));
+    save(&file, &baseline, &items).unwrap();
+    assert!(read(&file).unwrap()[0].permits(&request));
+    request.gesture = Some(GestureMode::Preview);
+    assert!(!items[0].permits(&request));
+    request.gesture = Some(GestureMode::Direct);
+    request.trust.as_mut().unwrap().root.push('x');
+    assert!(!items[0].permits(&request));
+    request.trust = Some(items[0].trust.clone());
+    request.expected_fingerprint = Some("f".repeat(64));
+    assert!(!items[0].permits(&request));
+    items[0].enabled = false;
+    assert!(validate(&items).is_err());
+    items[0].enabled = true;
+    items[0].gestures = Some(BTreeMap::from([(
+        "OnSplitSubtitle".into(),
+        GestureMode::Direct,
+    )]));
+    assert!(validate(&items).is_err());
 }

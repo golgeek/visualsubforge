@@ -3,6 +3,7 @@ import { actions, platformKey } from '../workspace/action-registry.ts';
 import type { Checker } from './plugin-batch.svelte';
 
 export type PluginAction = {
+  gesture?: 'preview' | 'direct';
   source: string;
   plugin: Checker;
   fingerprint: string;

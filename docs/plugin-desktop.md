@@ -116,7 +116,24 @@ after reviewing it.
 Run a trusted general script with **Run checker**. If it provides supported timing
 callbacks, expand **Timing gestures**. Choose a source separately for **Split at
 playhead**, **Double-click start** and **Double-click end**. Each gesture uses one
-handler in this window. A fresh check of the chosen package clears its assignments.
+handler. With an imported VSS folder, VSF saves these choices locally, including
+an explicit return to VSF. A fresh check of the same version keeps the choices.
+Manifest assignments last for this window.
+
+VSF verifies the imported folder and callback on use. Restoring a choice does
+not run scripts at startup. A missing or changed script blocks the gesture.
+Choose **Refresh** or **Relocate…**, review the folder and run the general
+checker again. After changing or moving the package, disabling it or forgetting
+it, select your handlers again. In another open window, use **Reload saved choices**
+to pick up changes.
+
+For either edge of a trusted imported package, you can select **Apply directly
+without preview**. Pause playback first. This permission persists for that edge
+and package version. The script can retime the selected cue and either immediate
+neighbor in one edit. Press **Escape** while waiting to cancel or **Undo** after
+the change. Another double-click during a pending edit does not queue a second
+edit. Clear the checkbox to review edits, including changes to text or more
+distant cues. Split and keyboard actions still open a preview.
 
 Select just the affected cue. For a split, pause the playhead inside the cue.
 For a boundary adjustment, double-click the selected cue’s corresponding edge

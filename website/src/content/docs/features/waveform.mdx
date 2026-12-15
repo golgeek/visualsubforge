@@ -24,7 +24,9 @@ Drag either cue edge to see the changing duration, CPS and reading speed before 
 
 In VSF 0.3.0 and later, <a href={sitePath("features/quality/#run-your-own-checkers")}>import a trusted VSS folder</a> and choose **Run checker** on its general script. Expand **Timing gestures** and choose the script for one or both edges, or for **Split at playhead**.
 
-Select just the cue you want to change. Pause inside it to split, or double-click its waveform edge to adjust a boundary. Review the proposed edits before accepting. Choose **VSF** to restore native behavior. Checking that package again also resets its assignments.
+Select just the cue you want to change. Pause inside it to split, or double-click its waveform edge to adjust a boundary. Review the proposed edits before accepting. Choose **VSF** to restore native behavior. From 0.3.1, imported assignments survive checker runs and restarts. VSF checks the exact folder version and callback when you use a gesture. After a change or move, review the folder and assign your gestures again.
+
+For faster timing in 0.3.1, pause playback and select **Apply directly without preview** for either edge of a trusted imported plugin. This saves permission to retime the selected cue and its immediate neighbors. Press Escape while waiting to cancel. One **Undo** restores the whole edit. Clear the checkbox to return to preview. Splits always open a preview.
 
 **Split at playhead** creates two timed cues. For a line break inside one cue, use <a href={sitePath("features/quality/#preview-a-vss-action")}>Split text at cursor</a> instead.
 
