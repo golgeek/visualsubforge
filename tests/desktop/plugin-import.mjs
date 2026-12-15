@@ -27,12 +27,23 @@ export async function pluginImport(
   const first = () => invoke('plugin_view', page);
   if (!saved) {
     await mkdir(pack);
+    // One general plugin and 17 independent checkers, all trusted in one review.
+    await mkdir(join(pack, 'general'));
+    await writeFile(
+      join(pack, 'general', 'general_plugin.js'),
+      'VSSPlugin={OnRangeStartDblClick(c){c.Start+=10}};',
+    );
+    for (let i = 1; i <= 16; ++i)
+      await writeFile(
+        join(pack, 'rule' + i + '.js'),
+        `VSSPlugin={Name:"Rule ${i}", HasError(c){return c.Text==="Second"?"Found ${i}":""}};`,
+      );
     await writeFile(
       shared,
       'globalThis.describeCue = () => "Cible " + VSSCore.CpsTarget;',
     );
     await writeFile(
-      join(pack, 'rule.js'),
+      join(pack, 'basic.js'),
       `LoadScript("shared.js");
       globalThis.VSSPlugin = {
         Name: "Vérifier",
@@ -44,7 +55,7 @@ export async function pluginImport(
   if (!saved) {
     await click('Import VSS folder…');
     const review = await until('VSS review', () => text('dialog .review'));
-    assert.match(review, /rule\.js/);
+    assert.match(review, /basic\.js/);
     assert.match(review, /shared\.js/);
     assert.deepEqual(await choices(), []);
     await assert.rejects(first, /Plugin job was replaced/);
@@ -64,8 +75,9 @@ export async function pluginImport(
       const current = await choices();
       return current[0]?.cps === '23' && current;
     });
-    assert.equal(saved.length, 1);
-    assert.equal(saved[0].trust.entry, 'rule.js');
+    assert.equal(saved.length, 18);
+    assert(saved.every((item) => item.enabled));
+    assert.equal(saved[0].trust.entry, 'basic.js');
     await assert.rejects(first, /Plugin job was replaced/);
     await record({
       step: 'Reviewed VSS scripts and saved preferences without starting a plugin job',
@@ -84,6 +96,21 @@ export async function pluginImport(
     const view = await first();
     assert.equal(view.fingerprint, saved[0].trust.fingerprint);
     assert.deepEqual(view.findings, [{ cueId: '2', message: 'Cible 23' }]);
+    await click('Run enabled (18)');
+    await until('17 checker results', async () => {
+      const error = await text('dialog [role="alert"]');
+      assert.equal(error, '');
+      const results = await text('[aria-label="Combined findings"]');
+      return results.includes('Findings (17)') && results.includes('Found 16');
+    });
+    await click('2. general/general_plugin.js');
+    await click('Run checker');
+    await until('general plugin action', async () =>
+      (await text('[aria-label="VSS action"]')).includes(
+        'Adjust selection start',
+      ),
+    );
+    await click('1. Vérifier');
     await writeFile(shared, 'globalThis.describeCue = () => "Changed";');
     await click('Run checker');
     await until('changed VSS dependency rejected', async () =>

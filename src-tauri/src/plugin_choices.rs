@@ -11,6 +11,8 @@ use std::{
 };
 use vsf_application::plugin_files::{Budget, inspect_vss};
 type Result<T> = std::result::Result<T, String>;
+// The window also counts local manifests against this limit in plugin-batch.svelte.ts.
+const MAX_PACKAGES: usize = 32;
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -63,8 +65,8 @@ fn location(app: &tauri::AppHandle) -> Result<PathBuf> {
 }
 fn validate(items: &[PluginChoice]) -> Result<()> {
     let mut paths = HashSet::new();
-    if items.len() > 16 {
-        return Err("Choose at most 16 packages".into());
+    if items.len() > MAX_PACKAGES {
+        return Err(format!("Choose at most {MAX_PACKAGES} packages"));
     }
     for item in items {
         let trust = &item.trust;
@@ -232,6 +234,32 @@ pub(crate) async fn plugin_inspect(root: String) -> Result<PluginFolder> {
     tauri::async_runtime::spawn_blocking(move || inspect(root))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[test]
+fn full_collection_survives_an_oversized_refresh() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("preferences.json");
+    for i in 0..33 {
+        fs::write(
+            root.path().join(format!("rule{i}.js")),
+            "VSSPlugin={HasError:function(){}};",
+        )
+        .unwrap();
+    }
+    let mut items = inspect(root.path().to_str().unwrap().into())
+        .unwrap()
+        .entries;
+    assert_eq!(items.len(), 33);
+    let extra = items.pop().unwrap();
+    items.reverse();
+    items[0].enabled = false;
+    save(&file, &[], &items).unwrap();
+    let baseline = read(&file).unwrap();
+    assert!(baseline == items);
+    items.push(extra);
+    assert!(save(&file, &baseline, &items).unwrap_err().contains("32"));
+    assert!(read(&file).unwrap() == baseline);
 }
 
 #[test]
