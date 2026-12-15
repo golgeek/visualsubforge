@@ -89,6 +89,7 @@ The two dialogue overrides supply text through the fixture data before render.
 | Name | Route and viewport | Interaction and framing |
 | --- | --- | --- |
 | vss-import | `plugins/?vssFolder`, 1024×740 | Before choosing Import VSS folder, set `windows1252` in the modeled `plugin_inspect` reply to `["common/common.js", "line.js"]` and provide `utf8Only` fingerprints for the other three entries. Check Read as Windows-1252 and expand the shared scripts list. Capture the review section with 12 px around it. |
+| vss-gestures | `plugins/?vssFolder`, 816×800 | Return only General actions from the modeled folder scan. For Run checker, return its fingerprint and the three actions `OnSplitSubtitle`, `OnRangeStartDblClick` and `OnRangeStopDblClick` in the general report. Expand Timing gestures, select General actions for all three and check Apply directly without preview only for Double-click start. Capture `details.handlers` with 12 px on each side and 8 px above and below. |
 | first-cue | `extraction/?firstCue=tracks`, 1560×720 | Open the video, wait for the waveform and drag from 2.4 to 6.4 seconds. Include the ruler, marked range, playback controls through Timing and empty list actions. |
 | tracks | Same as first-cue | Choose track and capture the dialog with French SRT selected and English PGS disabled. |
 | playback | `cue-editor/?groupMenu&assAudition`, 1280×755 | Double-click cue 1, play the cue and pause. Capture Resume through the Paused and Cursor times. |

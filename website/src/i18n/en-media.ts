@@ -25,6 +25,8 @@ export const alt = {
     'The read-only English reference panel shows two matching cues, zero offset and an unsaved reference.',
   vssColumns:
     'The cue list shows 10,000 cues. VSS Blank gives 550 ms after cue 1 and 490 ms after cue 2. The two CPS values are 12.9 and 8.1.',
+  vssGestures:
+    'All three gestures use General actions. Apply directly without preview is checked for Double-click start, unchecked for Double-click end and unavailable for Split at playhead.',
   vssImport:
     'Review VSS folder shows four selected entries out of 32 slots. Read as Windows-1252 is checked for common/common.js and line.js.',
   selection:

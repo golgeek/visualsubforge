@@ -70,6 +70,12 @@ build in Chromium 156.0.8078.79 on Linux. The plugins fixture (Git blob
 The modeled scan marks one checker and one shared script as Windows-1252
 candidates using the [capture recipe](scenes.md#development-previews).
 
+The `ui-vss-gestures-*` close-ups use the same component, fixture and
+browser revisions as `ui-vss-import-*`. The modeled checker report registers
+three timing callbacks for one fictional general plugin. Playwright selected
+the plugin for all three gestures and enabled direct edits for the start
+edge only. No plugin code ran during capture.
+
 The `ui-save-menu-*` and `ui-project-*` close-ups show the Save controls
 from the 0.2.2 development build. Their source components are
 `WorkspaceToolbar.svelte` (Git blob `12cd24081e37c8d8e81aaf84c059f79b8c4288ae`)
