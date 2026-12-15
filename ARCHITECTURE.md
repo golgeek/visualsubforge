@@ -187,6 +187,14 @@ and legacy paths preselect the existing explicit import review. Late picker and
 listener replies cannot reopen work after disposal. client.ts owns the native
 subscription boundary.
 
+After a standalone media open, MatchingSubtitles requests sibling files by
+media session. A blocking worker copies the selected path under the selection
+lock, releases it before directory I/O, and stops on a session change. It
+returns no partial list on overflow. Presentation and acceptance check the
+session and empty document generation. Choosing an offer reuses the ordinary
+protected subtitle open. Neither playback readiness nor workspace admission
+waits for the scan.
+
 Each desktop process owns one workspace. Before Tauri setup, LaunchFiles
 holds one group of absolute argument paths or a startup error. A cold Finder
 event can fill an empty group. The frontend takes the group once through typed

@@ -74,6 +74,8 @@ export const commands = {
   recoveryDiscard: (id: string) =>
     __TAURI_INVOKE<null>('recovery_discard', { id }),
   takeLaunchFiles: () => __TAURI_INVOKE<string[]>('take_launch_files'),
+  matchingSubtitles: (session: number) =>
+    __TAURI_INVOKE<string[]>('matching_subtitles', { session }),
   chooseFile: (
     kind: visualsubforge_desktop_FileChoice,
     current: string | null,

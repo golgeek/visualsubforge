@@ -183,6 +183,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       if (command === 'preferences_get')
         return structuredClone(defaultPreferences);
       switch (command) {
+        case 'matching_subtitles':
+          document.body.dataset.scans = String(
+            calls.filter((c) => c === command).length,
+          );
+          return query.getAll('match');
         case 'take_launch_files':
           if (query.has('launchError')) throw new Error('Invalid launch path');
           return launch;
@@ -249,7 +254,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           };
         }
         case 'recovery_status':
-          if (referenceTrial === 'recover') return structuredClone(recovery);
+          if (query.has('holdRecovery')) {
+            query.delete('holdRecovery');
+            await new Promise((resolve) =>
+              window.addEventListener('release-recovery', resolve, {
+                once: true,
+              }),
+            );
+          }
+          if (referenceTrial === 'recover' || query.has('pendingRecovery'))
+            return structuredClone(recovery);
           return { entries: [], error: null };
         case 'choose_file':
           if (launch.length) throw new Error('Unexpected picker at launch');
@@ -598,6 +612,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             media = {
               ...media,
               session: media.session + 1,
+              videoStream:
+                launch.length && action.path.endsWith('.mkv') ? 0 : null,
               loaded: false,
               paused: true,
               error: null,

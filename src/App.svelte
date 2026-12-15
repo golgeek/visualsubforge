@@ -71,6 +71,7 @@
   import { UpdateSession } from './lib/updates/update-session.svelte';
   import StartScreen from './lib/start/StartScreen.svelte';
   import { RecentWork } from './lib/start/recent-work.svelte';
+  import { MatchingSubtitles } from './lib/start/matching-subtitles.svelte';
   import { WorkspaceOpen } from './lib/start/workspace-open';
   import { openSubtitlePath } from './lib/workspace/workspace-file-actions';
   import { openMediaPath } from './lib/media/media-actions';
@@ -898,7 +899,25 @@
     },
   };
 
+  const matches = new MatchingSubtitles(
+    workspace,
+    media,
+    subtitles,
+    () =>
+      !!projects.path ||
+      !recovery.ready ||
+      recovery.active ||
+      !!recovery.status.entries.length ||
+      !!recovery.status.error,
+    () => tooltips.hide(),
+    (path) => {
+      gestures.cancelHeld();
+      return openSubtitlePath(fileActions, path);
+    },
+  );
+
   const mediaActions = {
+    onVideoOpen: () => void matches.discover(),
     workspace,
     media,
     projects,
@@ -951,7 +970,7 @@
   const opener = disposeWithComponent(
     new WorkspaceOpen(
       workspace,
-      async (file, pairedMedia) => {
+      async (file, pairedMedia, single) => {
         gestures.cancelHeld();
         if (file.kind === 'subtitles') {
           const opened = await openSubtitlePath(
@@ -968,7 +987,9 @@
           return opened;
         }
         if (file.kind === 'media') {
+          const standalone = single && !projects.path;
           const opened = await openMediaPath(mediaActions, file.path);
+          if (opened && standalone) mediaActions.onVideoOpen();
           // The open acknowledgment can precede the first loaded status.
           if (opened && launching)
             await media.waitUntilLoaded(media.status.session);
@@ -1626,6 +1647,7 @@
           >
             {#snippet empty()}
               <FirstCue
+                {matches}
                 {workspace}
                 editing={cueEditing}
                 mediaLoaded={status.loaded}
@@ -1873,6 +1895,7 @@
     {extraction}
     documentGeneration={subtitles.snapshot.generation}
     saveWarning={subtitles.snapshot.saveWarning ?? null}
+    {matches}
     showExtraction={!subtitles.snapshot.loaded &&
       !!layout.custom &&
       !layout.custom.rows.some((row) => row.panels.includes('cues'))}
