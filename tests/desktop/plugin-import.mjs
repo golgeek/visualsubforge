@@ -60,20 +60,45 @@ export async function pluginImport(
     assert.deepEqual(await choices(), []);
     await assert.rejects(first, /Plugin job was replaced/);
     await click('Trust and import');
-    await until('set imported preference', () =>
-      browser.execute(() => {
-        const cps = document.querySelector('[aria-label="Plugin CPS target"]');
-        if (!cps || cps.matches(':disabled')) return false;
-        if (!document.querySelector('.checker')) return false;
-        cps.closest('details').open = true;
-        cps.value = '23';
-        cps.dispatchEvent(new Event('input', { bubbles: true }));
-        return true;
-      }),
-    );
+    // This suite uses a profile without a CPS target. Set an explicit
+    // preference for every entry, including the general script.
+    for (let i = 17; i >= 0; --i) {
+      await until('select checker ' + i, () =>
+        browser.execute((i) => {
+          const button = document.querySelectorAll(
+            '.checker button[aria-pressed]',
+          )[i];
+          if (!button || button.matches(':disabled')) return false;
+          button.click();
+          return true;
+        }, i),
+      );
+      await until('set imported preference', () =>
+        browser.execute((i) => {
+          const cps = document.querySelector(
+            '[aria-label="Plugin CPS target"]',
+          );
+          if (!cps || cps.matches(':disabled')) return false;
+          if (
+            document
+              .querySelectorAll('.checker button[aria-pressed]')
+              [i]?.getAttribute('aria-pressed') !== 'true'
+          )
+            return false;
+          cps.closest('details').open = true;
+          cps.value = i === 0 ? '23' : '20';
+          cps.dispatchEvent(new Event('input', { bubbles: true }));
+          return true;
+        }, i),
+      );
+    }
     saved = await until('persist imported checker', async () => {
       const current = await choices();
-      return current[0]?.cps === '23' && current;
+      return (
+        current[0]?.cps === '23' &&
+        current.slice(1).every((item) => item.cps === '20') &&
+        current
+      );
     });
     assert.equal(saved.length, 18);
     assert(saved.every((item) => item.enabled));
