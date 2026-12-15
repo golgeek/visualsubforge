@@ -11,6 +11,9 @@ use vsf_application::{
     subtitle_file,
 };
 
+#[path = "subtitles/resync.rs"]
+mod resync;
+
 fn fixture() -> Parsed {
     parse("1\n00:00:01,000 --> 00:00:01,900\n{\\i1}Été 😀{\\i0}  \nsecond\n\n2\n00:00:02,000 --> 00:00:02,900\nWorld\t\n\n3\n00:00:03,000 --> 00:00:03,900\n世界  \n",Some(Format::Srt)).unwrap()
 }

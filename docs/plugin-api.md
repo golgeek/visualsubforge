@@ -265,6 +265,19 @@ duration changes fail; WebVTT timed payloads also reject shifts. Removing tags i
 the same proposal cannot bypass the original-text guard. Raw markup changes are
 visible review warnings; no hidden safe-text interpretation is substituted.
 
+For SRT previews of the VSS general action `JSAction_Resync2`, the duration
+check recognizes the static scene metadata written by
+[Spirit’s first pass](https://github.com/hiddenspirit/vss-plugins/blob/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin/general/action_resync.js#L82-L175).
+Cue 1 may start with a preset header such as `{\RS130,130}`. After that
+header, a cue can have one marker at each edge. `{\SC}` marks an aligned
+cut and `{\SC12}` also records the distance to an adjacent cut.
+`{\BSC0}`, `{\FSC183}` and the leading-only `{\ESC190}` record distances
+from the cue edge to a cut. Values are unsigned decimal milliseconds
+through 2,147,483,647 without padding. Each marker occupies its own block.
+The action name confers no trust. Other overrides, including karaoke and
+transforms, still undergo the same checks on both versions of every cue.
+See the [two-pass workflow](plugin-desktop.md#resync-an-srt-with-spirits-plugin).
+
 `Proposal` owns its immutable capture and validated rows. Inspection returns
 borrowed views, with no mutable route to replace accepted edits. `edit()` requires
 the current document, source and complete request/context to match. The owner

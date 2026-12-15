@@ -3,7 +3,9 @@ mod package;
 mod split;
 use crate::{
     subtitle_file,
-    subtitle_markup::{MAX_CUE_BYTES, Projection, retiming_is_ambiguous},
+    subtitle_markup::{
+        MAX_CUE_BYTES, Projection, resync_retiming_is_ambiguous, retiming_is_ambiguous,
+    },
 };
 pub use package::{Api, CAPABILITIES, MAX_FILES, MAX_PACKAGE_BYTES, Manifest, Package};
 use serde::{Deserialize, Serialize};
@@ -499,6 +501,12 @@ impl Capture {
                 return Err("Plugin returned duplicate cue edits".into());
             }
         }
+        // The action ID only selects a narrow grammar for known static metadata.
+        // It is supplied by the script and grants no trust or exemption from validation.
+        let resync = general
+            && self.source.format() == Format::Srt
+            && self.request.settings.get("Action").and_then(Value::as_str)
+                == Some("JSAction_Resync2");
         let mut candidates = Vec::with_capacity(self.document.cues().len());
         let mut rows = Vec::new();
         for (index, before) in self.document.cues().iter().enumerate() {
@@ -525,13 +533,16 @@ impl Capture {
                 let timing_changed = before.start() != cue.start() || before.end() != cue.end();
                 let duration_changed = before.end().get() - before.start().get()
                     != cue.end().get() - cue.start().get();
-                if (if self.source.format() == Format::WebVtt {
-                    timing_changed
-                } else {
-                    duration_changed
-                }) && (retiming_is_ambiguous(before, self.source.format())
-                    || retiming_is_ambiguous(&cue, self.source.format()))
-                {
+                let ambiguous = |cue: &Cue| {
+                    if resync {
+                        resync_retiming_is_ambiguous(cue, index)
+                    } else {
+                        retiming_is_ambiguous(cue, self.source.format())
+                    }
+                };
+                let needs_check =
+                    duration_changed || (self.source.format() == Format::WebVtt && timing_changed);
+                if needs_check && (ambiguous(before) || ambiguous(&cue)) {
                     return Err(format!(
                         "Cue {} plugin timing cannot safely preserve timed effects or ambiguous markup",
                         index + 1

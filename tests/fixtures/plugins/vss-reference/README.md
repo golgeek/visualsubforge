@@ -101,6 +101,7 @@ observation.
    modification and boundary hooks on cue 4. Record status and columns
    for `OnSubtitleModification`. Preserve log-only output such as Quick
    stats. Test the two resync passes separately on the original input.
+   Then run the two passes together as described below.
 6. In a separate copy of the host, use the original probe with `styled.ass`
    and selection 2,3 for `callbackOrder`. Use [width.js](width/width.js)
    on `width.srt` for `rawWidths`. Both values are ordered arrays of
@@ -108,6 +109,22 @@ observation.
    `pixels.1` through `pixels.11` (select one cue at a time, same shape as
    `selection`). Run `line.js` in modes 2 and 3 with Arial and VSF Absent Font,
    each 18 pt bold. Record `width.<mode>.<family>` as a fix case.
+
+### Spirit’s two-pass Resync
+
+Open `resync.srt` with `quai.avi` and its sidecar. Select cue 1. Run
+`JSAction_Resync1`, save a fresh SRT and record the log and all six changes
+as `resync.marked`. Reopen that saved file with `destination.avi` and
+`destination.scenechange` from the same media command. The fourth cut
+moves 440 ms later and all others move 400 ms later. Keep both offsets at
+130 ms. Select cue 1, run `JSAction_Resync2` and record `resync.finished`.
+Save, reopen and compare decoded dialogue and millisecond endpoints again.
+Check Undo and Redo before closing each pass.
+
+The VSF capture runs both actions twice through preview and apply, checks
+the digests and compares the saved files with [marked](resync-marked.srt)
+and [finished](resync-finished.srt) plus the final SRT separator. These are
+VSF controls. Historical VSS output for this case remains unverified.
 
 ## Evidence and limits
 

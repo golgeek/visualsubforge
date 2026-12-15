@@ -94,6 +94,21 @@ use the editor’s **Undo** button to restore the previous text and range.
 Only individual checks show general tools. **Run enabled** collects rule
 findings and never runs actions. An individual check also lists actions in the [command palette and shortcut settings](settings-shortcuts.md#vss-action-shortcuts).
 
+### Resync an SRT with Spirit’s plugin
+
+1. Keep a copy of the original SRT. Open the source video, complete a scene
+   scan and run the public pack’s general checker. Preview the first **Resync**
+   pass. It adds markers such as `{\SC12}` and `{\FSC183}` to the raw text.
+   Review the log and apply the pass. Save a working copy with the markers.
+2. Open that copy with the destination video. Complete a fresh scene scan,
+   keep the same timing preset and preview the second **Resync** pass.
+   Check the proposed times and marker removal across the whole file.
+   If the log reports a preset mismatch, check both scene offsets. The
+   [public script](https://github.com/hiddenspirit/vss-plugins/blob/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin/general/action_resync.js#L229-L238)
+   compares both saved offsets with the start offset.
+3. **Apply all changes** commits the pass as one edit. **Undo** restores the
+   marked cues and their times. If a duration change encounters unsafe markup,
+   the whole preview fails. Inspect the reported cue before trying again.
 
 ### Live feedback
 
