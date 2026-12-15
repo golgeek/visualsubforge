@@ -106,6 +106,8 @@ Open **Columns** above the cue list. In the VSS group, start with **Rating**, **
 - In this example, **Blank** shows the gap before the next cue. Cue 1 ends at 2.550 seconds and cue 2 starts at 3.100 seconds, leaving 550 ms. The gap after cue 2 is 490 ms. With scene data, the pack can show the distance to a cut instead.
 - **CPS** drops from 12.9 to 8.1 characters per second. Cue 2 has less text and stays on screen a little longer. The pack rates it “A bit slow.” Listen to the dialogue before shortening it.
 
+General plugins can load their column definitions with `LoadScript("column_*.js")`. Keep those files beside the script that loads them. VSF loads them in filename order.
+
 Moving between cues and playing through gaps keeps loaded values visible. Live columns use the row and its neighbors with no selected cue. Scripts that depend on the selection may differ from manual inspection. An ellipsis means a value is pending. The **≈** symbol on Pixels and Balance marks an estimate. Check line breaks against the video, especially near a width limit. Choose **Off** beside the plugin status to hide the extra columns and stop live feedback.
 
 For a timed split or a boundary adjustment, choose a <a href={sitePath("features/waveform/#choose-vss-timing-gestures")}>VSS timing gesture</a>.
