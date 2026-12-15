@@ -59,9 +59,9 @@ the saved subtitles without writing them again.
 
 ### If Windows cannot replace the subtitle file
 
-Keep the editor open. Your edits are still in memory. Close other programs
-using the file and try **Save** again. If Windows still refuses or VSF reports
-that the file changed on disk, choose **Save Subtitles As…** with a new filename
+Keep the editor open. Your edits are still in memory. If **Save** failed, close other
+programs using the file and try **Save** again. If **Save Subtitles As…** failed,
+Windows still refuses or VSF reports that the file changed on disk, choose **Save Subtitles As…** with a new filename
 in a writable folder. Compare both versions before replacing either one.
 
 ### When quitting

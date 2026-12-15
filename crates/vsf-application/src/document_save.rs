@@ -136,6 +136,11 @@ impl Session<'_> {
             // A user retry repeats the full lease and saved-byte checks.
             prepared.commit_checked().map_err(|error| {
                 if cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33)) {
+                    if destination.is_some() {
+                        return format!(
+                            "Windows could not replace the chosen file. Use Save Subtitles As with a new filename in a writable folder. {error}"
+                        );
+                    }
                     format!(
                         "Windows could not replace the subtitle file. Close other apps using it and retry Save, or use Save Subtitles As with a new filename. {error}"
                     )
@@ -354,6 +359,9 @@ mod tests {
                 assert!(state.editor.dirty() && state.editor.can_undo());
                 assert_eq!(state.editor.document().cues()[0].text(), "Edited");
             }
+            let error = state.save(3, Some(&path), &[]).unwrap_err();
+            assert!(error.contains("Save Subtitles As") && !error.contains("retry Save"));
+            assert_eq!(state.persistence(), before);
             drop(reader);
             if changed {
                 fs::write(&path, "External edit").unwrap();
