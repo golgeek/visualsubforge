@@ -1,0 +1,46 @@
+name: Diagnose Arch WebKit on the v0.3.0 rehearsal
+on:
+  push:
+    branches: [v030-arch-webkit-probe]
+permissions:
+  actions: read
+  checks: read
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check runner cancellation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/check-runs/152149329028/annotations" --jq '.[].message'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: linux-installables-amd64
+          github-token: ${{ github.token }}
+          run-id: 49423282079
+          path: candidate
+      - name: Inspect dependencies before and after updating the rolling distribution
+        run: |
+          set -eu
+          (cd candidate && sha256sum --strict -c SHA256SUMS)
+          image=archlinux:base@$(jq -r '."archlinux:base".amd64' tests/release/linux-images.json)
+          docker pull "$image"
+          docker run --rm -i -v "$PWD/candidate:/tmp/package:ro" -v "$PWD/tests/release/linux-matrix-install.sh:/tmp/install.sh:ro" "$image" bash -se <<'END'
+          set -eu
+          result=0
+          bash /tmp/install.sh tar || result=$?
+          echo "Original install exit $result"
+          pacman -Q glibc webkit2gtk-4.1 icu gcc-libs
+          ldd -r /usr/lib/libwebkit2gtk-4.1.so.0 2>&1 | grep -E 'not found|undefined symbol' | head -40 || true
+          if [ "$result" != 0 ]; then
+            pacman -Su --needed --noconfirm
+            pacman -Q glibc webkit2gtk-4.1 icu gcc-libs
+            ldd -r /usr/lib/libwebkit2gtk-4.1.so.0 2>&1 | grep -E 'not found|undefined symbol' | head -40 || true
+            /matrix/unpacked/*/bin/check-runtime libwebkit2gtk-4.1.so.0
+          fi
+          END
