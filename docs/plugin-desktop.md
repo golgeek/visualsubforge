@@ -45,9 +45,10 @@ VSF offers only UTF-8 entries. Try a smaller copy of the folder.
 
 Only choose **Trust and import** if you trust the entire folder. Any
 included script can load another captured file and read the complete document.
-The helper enforces resource limits but is not an OS sandbox. Choose up to
-16 entries including any existing packages. To mix the full public pack
-with a VSF manifest, leave room by unchecking at least one entry first.
+The helper enforces resource limits but is not an OS sandbox. Each window can hold up to
+32 packages, including disabled entries and manual manifests. Each imported
+checker and general plugin takes one slot. Shared scripts take no additional
+slots. Review shows how many entries will fit after replacing a refreshed folder.
 
 Select a rule, expand **Plugin preferences and settings** and choose
 **Override** beside a literal default. Edit its value below and use **Reset**
@@ -66,7 +67,7 @@ packages remain local to the current window.
 ### Run several checkers
 
 Choose **Add checker…** to add another trusted VSF or supported `vss-1` package.
-The list holds up to 16 packages in this window. Reopening the dialog retains
+Reopening the dialog retains
 their order, checkboxes and individual preferences and settings. Opening a
 project never adds a package or runs a script. Closing the window clears manual manifest choices.
 

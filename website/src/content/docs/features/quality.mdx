@@ -65,7 +65,7 @@ Select a checker and expand **Plugin preferences and settings**. Choose **Overri
 
 Tick the packages to include, choose all or selected cues and select **Run enabled**. For a single package, use **Run checker**. Imported settings and order survive restarts. Choose **Refresh** to review changed scripts, **Relocate…** for a moved pack or **Forget folder** to remove its settings.
 
-For a VSF or manually packaged checker, choose its `manifest.json` with **Choose plugin…** or **Add checker…** in this window. These manifest choices clear when the window closes. Leave room in the 16-package list for these checkers when importing a folder.
+For a VSF or manually packaged checker, choose its `manifest.json` with **Choose plugin…** or **Add checker…** in this window. These manifest choices clear when the window closes. In VSF 0.3.1 the list holds 32 packages, including disabled entries and manual manifests. Shared scripts do not take a slot.
 
 Filter findings by checker or selected cues. Choose a cue number to return to the editor. If results are incomplete, check the message above the list before relying on them. To try a fix, select one package and choose **Preview plugin fixes**. Accepting its changes creates one Undo step.
 
@@ -73,7 +73,7 @@ If a trusted fix preview times out, choose **Retry this preview with a 3 s limit
 
 ### Which VisualSubSync plugins work?
 
-VSF 0.3.0 can import the [public collection’s jsplugin folder](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin) unchanged. Its 15 checkers and one general plugin fill all 16 slots. To mix them with a VSF package, leave one entry unchecked during import.
+VSF 0.3.0 can import the [public collection’s jsplugin folder](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin) unchanged. Its 15 checkers and one general plugin fill the list in 0.3.0. In 0.3.1 you can use the full collection alongside your own checkers.
 
 | Public VSS checkers | What you can do |
 | --- | --- |
@@ -110,6 +110,8 @@ Open **Columns** above the cue list. In the VSS group, start with **Rating**, **
 
 - In this example, **Blank** shows the gap before the next cue. Cue 1 ends at 2.550 seconds and cue 2 starts at 3.100 seconds, leaving 550 ms. The gap after cue 2 is 490 ms. With scene data, the pack can show the distance to a cut instead.
 - **CPS** drops from 12.9 to 8.1 characters per second. Cue 2 has less text and stays on screen a little longer. The pack rates it “A bit slow.” Listen to the dialogue before shortening it.
+
+General plugins can load their column definitions with `LoadScript("column_*.js")`. Keep those files beside the script that loads them. VSF loads them in filename order.
 
 Moving between cues and playing through gaps keeps loaded values visible. Live columns use the row and its neighbors with no selected cue. Scripts that depend on the selection may differ from manual inspection. An ellipsis means a value is pending. The **≈** symbol on Pixels and Balance marks an estimate. Check line breaks against the video, especially near a width limit. Choose **Off** beside the plugin status to hide the extra columns and stop live feedback.
 

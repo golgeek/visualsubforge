@@ -268,12 +268,26 @@ export async function pluginWorkflow({
       );
       await writeFile(
         join(dir, 'main.js'),
-        `VSSPlugin={};
+        `globalThis.columns=[];
+        LoadScript("column_*.js");
+        VSSPlugin={
+          GetExtraColumnsCount(){return columns.length},
+          GetColumnTitle(i){return columns[i-6][0]},
+          GetColumnText(i,c){return columns[i-6][1]+c.Index}
+        };
         Upper={onExecute(){
           var c=VSSCore.GetFirstSelected(),i=VSSCore.GetTextSelectionStart(),n=VSSCore.GetTextSelectionLength();
           c.Text=c.Text.slice(0,i)+c.Text.slice(i,i+n).toUpperCase()+c.Text.slice(i+n);
         }};
         VSSCore.RegisterJavascriptAction('Upper','Uppercase','');`,
+      );
+      await writeFile(
+        join(dir, 'column_speed.js'),
+        "columns.push(['Speed','S'])",
+      );
+      await writeFile(
+        join(dir, 'column_rating.js'),
+        "columns.push(['Rating','R'])",
       );
       browser = await restart([
         { kind: 'subtitles', path: file },
@@ -302,6 +316,16 @@ export async function pluginWorkflow({
           picker.dispatchEvent(new Event('change', { bubbles: true }));
           return true;
         }),
+      );
+      assert.deepEqual(
+        await browser.execute(() =>
+          [
+            ...document.querySelectorAll(
+              '.general .values dt, .general .values dd',
+            ),
+          ].map((e) => e.textContent.trim()),
+        ),
+        ['Rating', 'R1', 'Speed', 'S1'],
       );
       await click('Preview action');
       await until('selection preview', async () =>
@@ -397,6 +421,42 @@ export async function pluginWorkflow({
         step: 'VSS palette search, highlighted preview and Cancel',
       });
       await record({ step: 'VSS selected text preview, acceptance and Undo' });
+      await open();
+      await click('Run checker');
+      await until('enable live columns', () =>
+        browser.execute(() => {
+          const live = document.querySelector(
+            '[aria-label="Live feedback for this document"]',
+          );
+          if (!live || live.disabled) return false;
+          if (!live.checked) live.click();
+          return true;
+        }),
+      );
+      await click('Close plugins');
+      await ready();
+      await click('Columns ▾');
+      await until('show both external columns', () =>
+        browser.execute(() => {
+          const boxes = document.querySelectorAll(
+            'input[aria-label^="Show VSS "]',
+          );
+          if (boxes.length !== 2) return false;
+          for (const box of boxes) if (!box.checked) box.click();
+          return true;
+        }),
+      );
+      await click('Done');
+      await ready();
+      await until('external values in visible rows', () =>
+        browser.execute(
+          () =>
+            [...document.querySelectorAll('.cue-row .plugin-value')]
+              .map((e) => e.textContent.trim())
+              .join(',') === 'R1,S1,R2,S2',
+        ),
+      );
+      await browser.saveScreenshot(join(evidence, 'vss-external-columns.png'));
     }
     // Leave a second, genuinely recoverable document with the same basename
     // as the first plugin output. Only the full source path distinguishes them.

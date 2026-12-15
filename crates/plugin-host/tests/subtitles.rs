@@ -1664,6 +1664,90 @@ fn split_preview_flags_repositioned_italics_even_when_tag_order_is_unchanged() {
 }
 
 #[test]
+fn column_mask_loads_only_calling_scripts_siblings_for_inspector_and_live_rows() {
+    let p = fixture();
+    let mut pkg = general(
+        r#"
+        globalThis.columns=[];
+        LoadScript("column_*.js");
+        LoadScript("lib/register.js");
+        VSSPlugin={
+            GetExtraColumnsCount(){return columns.length},
+            GetColumnTitle(i){return columns[i-6][0]},
+            GetColumnText(i,c){return columns[i-6][1](c)}
+        }"#,
+    );
+    for (name, script) in [
+        ("lib/register.js", "LoadScript('column_*.js')"),
+        (
+            "lib/column_speed.js",
+            "columns.push(['Speed',c=>'S'+c.Index])",
+        ),
+        (
+            "lib/column_rating.js",
+            "columns.push(['Rating',c=>'R'+c.Index])",
+        ),
+        ("lib/column_nested/trap.js", "throw Error('nested')"),
+        ("lib/unrelated.js", "throw Error('unrelated')"),
+    ] {
+        pkg.files.insert(name.into(), script.into());
+    }
+    let mut r = request(&p, Mode::Check);
+    r.context.selection.truncate(1);
+    let manual = invoke(&p, pkg.clone(), &r).unwrap();
+    assert_eq!(
+        manual.general().unwrap().columns,
+        [
+            ("Rating".into(), "R1".into()),
+            ("Speed".into(), "S1".into())
+        ]
+    );
+    let hash = pkg.fingerprint().unwrap();
+    let c = capture(&p, pkg.clone(), &r).unwrap();
+    let execution = c.feedback_execution(&hash, false, true, || Ok(())).unwrap();
+    let value = vsf_plugin_host::run(
+        Path::new(env!("CARGO_BIN_EXE_vsf-plugin-worker")),
+        &[],
+        &vsf_plugin_host::Request::new(execution.script, execution.input),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    let report = c.validate(value, || Ok(())).unwrap();
+    let grid = &report.general().unwrap().grid;
+    assert_eq!(grid.len(), 3);
+    assert_eq!(grid[2].1, [("R3".into(), None), ("S3".into(), None)]);
+    pkg.files.insert(
+        "lib/column_speed.js".into(),
+        "throw Error('broken column')".into(),
+    );
+    let changed = capture(&p, pkg.clone(), &r).unwrap();
+    assert!(
+        changed
+            .feedback_execution(&hash, false, true, || Ok(()))
+            .is_err()
+    );
+    assert!(invoke(&p, pkg, &r).err().unwrap().contains("broken column"));
+    for script in [
+        "LoadScript('../column_*.js')",
+        "LoadScript('*.js')",
+        "LoadScript('lib/column_*.js')",
+    ] {
+        assert!(invoke(&p, general(script), &r).is_err());
+    }
+    assert!(
+        invoke(
+            &p,
+            package(
+                Api::Vss1,
+                "LoadScript('column_*.js'); VSSPlugin={HasError(){return ''}}"
+            ),
+            &r
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn mixed_vss_checkers_run_independently_and_fail_closed_on_unavailable_dependencies() {
     use std::{fs, time::Duration};
     use vsf_application::plugin_files::{Budget, LoadedPackage, inspect_vss};

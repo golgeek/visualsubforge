@@ -329,14 +329,16 @@ function pluginAdapter(input) {
   const load = (name) => {
     checkedString(name, 255, 'Script path');
     name = name.replace(/\\/g, '/');
-    // Only the conventional VSS action mask, and only already captured siblings.
-    if (general && name === 'action_*.js') {
+    // Only conventional general-plugin masks over already captured siblings.
+    if (general && (name === 'action_*.js' || name === 'column_*.js')) {
       const current = stack.at(-1) ?? manifest.entry;
       const dir = current.slice(0, current.lastIndexOf('/') + 1);
+      const prefix = dir + name.slice(0, -4);
       const files = Object.keys(input.package.files).filter(
         (path) =>
-          path.startsWith(dir) &&
-          /^action_[^/]*\.js$/.test(path.slice(dir.length)),
+          path.startsWith(prefix) &&
+          path.endsWith('.js') &&
+          !path.includes('/', dir.length),
       );
       for (const path of files.sort()) load(path.slice(dir.length));
       return true;

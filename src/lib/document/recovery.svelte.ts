@@ -10,6 +10,7 @@ export class Recovery {
   status = $state<RecoveryStatus>({ entries: [], error: null });
   discardId = $state<string | null>(null);
   active = $state(false);
+  ready = $state(false);
   private request = 0;
   private polling = false;
   private alive = true;
@@ -33,7 +34,10 @@ export class Recovery {
     const request = ++this.request;
     try {
       const next = await recoveryStatus();
-      if (this.alive && request === this.request) this.status = next;
+      if (this.alive && request === this.request) {
+        this.status = next;
+        this.ready = true;
+      }
     } catch (error) {
       if (this.alive && request === this.request)
         this.status.error = String(error);

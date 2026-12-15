@@ -40,6 +40,7 @@ const media = {
   ...emptyStatus,
   available: true,
   loaded: !firstCue,
+  videoStream: firstCue ? 0 : null,
   seeking: firstCue === 'pending',
   audioTrack: 1,
   audioTracks: [{ id: 1, title: 'Audio', audioOrdinal: 0 }],
@@ -77,6 +78,13 @@ let cancellations = 0;
 let accepts = 0;
 const callbacks = new Map<number, (value: unknown) => void>();
 let eventHandler = 0;
+let scans = 0;
+let drop = 0;
+const query = new URLSearchParams(location.search);
+window.addEventListener('open-media', () => menuAction('openMedia'));
+window.addEventListener('drop-video', () => {
+  callbacks.get(drop)!({ payload: { paths: ['/synthetic/Next.mkv'] } });
+});
 let menuState: Parameters<typeof updateMenu>[0] | undefined;
 function menuAction(action: string) {
   callbacks.get(eventHandler)!({ payload: action });
@@ -161,6 +169,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'quality_cancel':
           return null;
         case 'plugin:event|listen':
+          if (args.event === 'tauri://drag-drop') drop = args.handler!;
           if (args.event !== 'workspace-action') return 2;
           eventHandler = args.handler!;
           return 1;
@@ -183,6 +192,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               return [-peak, peak];
             }),
           };
+        case 'matching_subtitles': {
+          const first = ++scans === 1;
+          host.dataset.scans = String(scans);
+          if (first && query.has('holdMatch')) {
+            await new Promise((resolve) =>
+              window.addEventListener('release-match', resolve, { once: true }),
+            );
+            host.dataset.replied = 'true';
+          }
+          return first ? query.getAll('match') : ['/synthetic/Next.srt'];
+        }
         case 'media_action':
           if (firstCue && args.action?.kind === 'open') {
             media.loaded = true;
@@ -281,6 +301,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               ],
             };
           } else if (firstCue && action.kind === 'open') {
+            if (query.get('unreadable') === action.path)
+              throw new Error('Permission denied reading subtitles');
             snapshot = {
               ...snapshot,
               loaded: true,

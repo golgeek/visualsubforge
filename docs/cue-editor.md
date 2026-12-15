@@ -31,6 +31,10 @@ retained text remains available to copy without attaching to a new cue.
 
 Open a video and drag across the waveform to mark an interval. The empty cue list shows the planned start and end on the subtitle format’s time grid. Choose **Create cue from range** to start typing. With no range, **Create cue at playhead** uses two seconds from the settled playback position. During a seek you can still create a cue from a marked range. An empty subtitle file without media starts at zero.
 
+When you open a video alone, look in the empty cue list for a matching SRT, ASS, SSA or VTT in the same folder. For example, `Episode 01.mkv` matches `Episode 01.srt` and `Episode 01.fr.srt`. If several files match, choose one and click **Open**. **Dismiss** keeps just the video. Opening from a file manager or dropping a video works the same way. When the cue list is hidden, the offer appears in the footer.
+
+The search accepts a two- or three-letter language suffix with optional script and region, such as `.fr`, `.eng`, `.pt-BR` or `.zh-Hant-TW`. VSF skips links and subfolders. For a folder with more than 65,536 entries or 32 matches, use **Open subtitles…**. Projects, explicit pairs, pending recovery and open subtitles keep their usual workflows.
+
 **Open subtitles…** loads a file alongside the video. **Choose track…** opens the [embedded subtitle chooser](subtitle-extraction.md#desktop-workflow) when a text track is available. If you opened subtitles first, use **Open media…** in the video preview or waveform header. For a missing [project video](projects.md), reopen the project to relink it.
 
 For live timing, turn on **Timing** and play the video. With the default shortcuts and focus on the waveform or a cue row, hold Space for at least 400 ms during playback. Release it to create a cue and stay on the waveform for the next one. A shorter tap pauses playback. In the text editor, Space still types a space.

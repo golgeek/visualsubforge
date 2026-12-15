@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MatchingSubtitleOffer from '../start/MatchingSubtitleOffer.svelte';
+  import type { MatchingSubtitles } from '../start/matching-subtitles.svelte';
   import type { CueEditing } from './cue-editing.svelte';
   import type { ExtractionSession } from '../extraction/extraction-session.svelte';
   import type { Workspace } from '../workspace/workspace.svelte';
@@ -7,6 +9,7 @@
 
   let {
     workspace,
+    matches,
     editing,
     mediaLoaded,
     waveformVisible,
@@ -14,6 +17,7 @@
     extraction,
   }: {
     workspace: Workspace;
+    matches: MatchingSubtitles;
     editing: CueEditing;
     mediaLoaded: boolean;
     waveformVisible: boolean;
@@ -72,6 +76,7 @@
         onclick={() => extraction.dismiss()}>×</button
       >
     {/if}
+    <MatchingSubtitleOffer {matches} disabled={!workspace.canAct} />
   </div>
   {#if mediaLoaded}
     <div class="hint">
@@ -85,7 +90,7 @@
 <style>
   .first-cue {
     display: grid;
-    grid-template-columns: 408px 1fr;
+    grid-template-columns: 408px minmax(0, 1fr);
     align-items: start;
     gap: 8px 14px;
     padding: 10px 12px;
@@ -117,7 +122,7 @@
   }
   @container cue-table (max-width: 860px) {
     .first-cue {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 5px;
       padding: 6px 10px;
     }
