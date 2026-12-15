@@ -222,6 +222,7 @@ presentation. Use [general mode](#vss-general-plugins) for selection callbacks a
 | `SceneChange.GetCount`, `GetAt` | Completed cut count, 0-based access; invalid range returns -1 |
 | `GetNext`, `GetPrevious`, `Contains` | Inclusive next/previous and inclusive range containment; no cut returns -1 |
 | `StartOffset`, `StopOffset`, `FilterOffset` | Captured mapped scene offsets, including zero |
+| `RegExp.$1` to `RegExp.$9` | [Numbered capture groups](#legacy-capture-groups) from the last successful match in this invocation |
 | `ScriptLog`, `LoadScript`, `Param*.Value` | Bounded diagnostics, captured dependency loading, scalar settings |
 | `VSSCore.IsUnicode`, `SceneChange.Visible` | Unicode text, availability of captured scene data |
 | UI/selection mutation, GDI text measurement, filesystem/native access | Unsupported; unknown `VSSCore`/`SceneChange` members fail explicitly |
@@ -248,6 +249,34 @@ retains valid UTF-8 text, including supplementary Unicode characters. The
 [historical probe](../tests/fixtures/plugins/vss-contract/README.md) uses an
 equivalent UTF-16 input where needed to bypass a legacy VSS loading failure;
 that workaround does not change VSF's subtitle or plugin string behavior.
+
+### Legacy capture groups
+
+A VSS checker can read `RegExp.$1` after `/<([a-z]+)>/.test(cue.Text)` to
+identify the opening tag. The read-only captures start empty and reflect
+the most recent successful match, including one in a previous cue, a
+loaded script or a
+`HasError` callback before `FixError`. A failed match leaves them alone.
+Missing and unmatched groups read as empty strings. A successful match
+without groups clears them. Reading subtitle text, measuring widths and
+loading a script path do not overwrite them.
+
+This subset covers ordinary literal and constructed expressions with `exec`,
+`test`, `match`, `search` and single-match `replace`. QuickJS still controls
+replacement callbacks. With global replacement, the callbacks can see the
+final match, and a nested match can change the captures. Use the callback’s
+capture arguments in that case. Custom `exec` implementations and other
+legacy properties such as `RegExp.lastMatch` are outside the subset. Each
+helper starts fresh. Native `vsf-1` scripts retain QuickJS behavior.
+
+To exercise a [public Un-closed tags checker](https://github.com/Red5goahead/VisualSubSync-Enhanced/blob/d8ef50651462b6752cd74b3ce4028781435d7348/vss-innosetup/jsplugin/un-closed_tags.js),
+save the linked raw file unchanged and run the following command. The test
+checks the file digest before running its check and fix callbacks, checks a
+correctly closed cue and undoes both edits.
+
+```sh
+VSF_UNCLOSED_TAGS_SCRIPT=/path/to/un-closed_tags.js cargo test --locked -p vsf-plugin-host --test subtitles unchanged_unclosed_tags_checker_and_fix -- --ignored
+```
 
 ## Acceptance boundary and ownership
 

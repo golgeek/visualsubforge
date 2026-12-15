@@ -837,6 +837,145 @@ fn package_identity_paths_capabilities_and_settings_are_bounded() {
     assert!(p.validate().is_err());
 }
 
+fn unclosed_tags_document() -> Parsed {
+    parse(
+        "1\n00:00:01,000 --> 00:00:01,900\n<i>Hello\n\n2\n00:00:02,000 --> 00:00:02,900\n<b>World</b>\n\n3\n00:00:03,000 --> 00:00:03,900\n<u>À demain\n",
+        Some(Format::Srt),
+    )
+    .unwrap()
+}
+
+#[test]
+#[ignore = "requires a separate public copy of the VisualSubSync Enhanced checker"]
+fn unchanged_unclosed_tags_checker_and_fix() {
+    use sha2::{Digest, Sha256};
+    let path = std::env::var_os("VSF_UNCLOSED_TAGS_SCRIPT")
+        .expect("Set VSF_UNCLOSED_TAGS_SCRIPT to the pinned un-closed_tags.js");
+    let bytes = std::fs::read(path).unwrap();
+    assert_eq!(
+        format!("{:x}", Sha256::digest(&bytes)),
+        "38e3fcc21fcdc14d59b1793396cd4cefe0d887a91d400d7508d5b011d68c13db"
+    );
+    let pkg = package(Api::Vss1, &String::from_utf8(bytes).unwrap());
+    let p = unclosed_tags_document();
+    let report = invoke(&p, pkg.clone(), &request(&p, Mode::Check)).unwrap();
+    let messages: Vec<_> = report
+        .findings()
+        .iter()
+        .map(|f| f.message.as_str())
+        .collect();
+    assert_eq!(messages, ["<i>", "<u>"]);
+    let fix = request(&p, Mode::Fix);
+    let proposal = invoke(&p, pkg, &fix).unwrap();
+    assert_eq!(proposal.rows().len(), 2);
+    let mut editor = Editor::with_properties(p.document.clone(), p.source.clone());
+    apply(&mut editor, &proposal, &fix);
+    assert_eq!(editor.document().cues()[0].text(), "<i>Hello</i>");
+    assert_eq!(editor.document().cues()[1], p.document.cues()[1]);
+    assert_eq!(editor.document().cues()[2].text(), "<u>À demain</u>");
+    editor.undo(1).unwrap();
+    assert_eq!(editor.document(), &p.document);
+}
+
+#[test]
+fn legacy_captures_persist_across_callbacks_but_not_helpers() {
+    let p = unclosed_tags_document();
+    let pkg = vss(r#"
+        HasError(c) {
+            if (c.Index === 1 && RegExp.$1 !== '') throw Error('leaked capture');
+            if (c.Index === 2 && RegExp.$1 !== 'i') throw Error('lost capture');
+            if (/<([a-z]+)>/.test(c.Text)) {
+                const end = new RegExp('</' + RegExp.$1 + '>');
+                if (!end.test(c.Text)) return 'opening tag = ' + RegExp.$1;
+            }
+            return '';
+        },
+        FixError(c) { c.Text += '</' + RegExp.$1 + '>'; }
+    "#);
+    let check = invoke(&p, pkg.clone(), &request(&p, Mode::Check)).unwrap();
+    assert_eq!(check.findings().len(), 2);
+    assert_eq!(check.findings()[0].message, "opening tag = i");
+    let fix = request(&p, Mode::Fix);
+    let proposal = invoke(&p, pkg, &fix).unwrap();
+    let mut editor = Editor::with_properties(p.document.clone(), p.source.clone());
+    apply(&mut editor, &proposal, &fix);
+    assert_eq!(editor.document().cues()[0].text(), "<i>Hello</i>");
+    assert_eq!(editor.document().cues()[1], p.document.cues()[1]);
+    assert_eq!(editor.document().cues()[2].text(), "<u>À demain</u>");
+
+    let native = modern("check() { /(tag)/.test('tag'); return '$1' in RegExp ? 'changed' : ''; }");
+    assert!(
+        invoke(&p, native, &request(&p, Mode::Check))
+            .unwrap()
+            .findings()
+            .is_empty()
+    );
+}
+
+#[test]
+fn legacy_captures_follow_successful_matches_and_preserve_last_index() {
+    let p = fixture();
+    let pkg = vss(r#"
+        HasError() {
+            const re = new RegExp('(a)?(.)', 'g');
+            const m = re.exec('abc');
+            m[1] = 'changed';
+            if (RegExp.$1 !== 'a' || RegExp.$2 !== 'b' || re.lastIndex !== 2)
+                throw Error('snapshot');
+            if (!re.test('abc') || RegExp.$1 !== '' || RegExp.$2 !== 'c' || re.lastIndex !== 3)
+                throw Error('optional');
+            if (re.test('abc') || RegExp.$2 !== 'c' || re.lastIndex !== 0)
+                throw Error('failed match');
+            '123456789'.match(/(.)(.)(.)(.)(.)(.)(.)(.)(.)/);
+            if (RegExp.$9 !== '9') throw Error('ninth capture');
+            'abc'.replace(/(b)/, function () {
+                if (RegExp.$1 !== 'b' || RegExp.$9 !== '') throw Error('replacement');
+            });
+            // QuickJS collects global matches before calling the replacer.
+            const seen = [];
+            'abc'.replace(/(.)/g, function (_, group) {
+                seen.push(group + RegExp.$1);
+            });
+            if (seen.join() !== 'ac,bc,cc') throw Error('global replacement');
+            'abc'.search(/(c)/);
+            if (RegExp.$1 !== 'c') throw Error('search');
+            /a/.test('abc');
+            if (RegExp.$1 !== '') throw Error('no captures');
+            return '';
+        }
+    "#);
+    invoke(&p, pkg, &request(&p, Mode::Check)).unwrap();
+}
+
+#[test]
+fn adapter_work_does_not_replace_legacy_captures() {
+    let p = fixture();
+    let mut pkg = general(
+        r#"
+        /(first)/.test('first');
+        LoadScript('action_*.js');
+        if (RegExp.$1 !== 'second') throw Error('loaded capture');
+        VSSPlugin = {OnSelectedSubtitle(c) {
+            VSSCore.MeasureStringWidth('Arial', 12, false, 'Wide');
+            SetStatusBarText(c.Text.includes('\r\n') ? RegExp.$1 : 'no newline');
+        }};
+    "#,
+    );
+    pkg.manifest.requires.push("approximate-text-width".into());
+    pkg.files.insert(
+        "action_capture.js".into(),
+        r#"
+        if (RegExp.$1 !== 'first') throw Error('path handling');
+        /(second)/.test('second');
+        Action = { onExecute() {} };
+        VSSCore.RegisterJavascriptAction('Action', 'Action', '');
+    "#
+        .into(),
+    );
+    let report = invoke(&p, pkg, &request(&p, Mode::Check)).unwrap();
+    assert_eq!(report.general().unwrap().status, "second");
+}
+
 #[test]
 #[ignore = "requires the separately acquired, hash-verified legacy file; no source redistribution"]
 fn unchanged_archived_overlap_rule_and_fix_run_locally() {

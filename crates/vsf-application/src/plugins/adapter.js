@@ -5,6 +5,31 @@ function pluginAdapter(input) {
   const manifest = input.package.manifest;
   const isLegacy = manifest.api === 'vss-1';
   const general = manifest.requires.includes('vss-general');
+  // Keep adapter matches private. Only package code updates the VSS registers.
+  const nativeExec = Function.prototype.call.bind(RegExp.prototype.exec);
+  const newline = /\r?\n/g;
+  newline.exec = RegExp.prototype.exec;
+  if (isLegacy) {
+    // QuickJS routes test and the RegExp symbol methods through exec. Observe
+    // the one native match, leaving lastIndex and the returned array alone.
+    // Copy at most nine strings: scripts can mutate the array after exec.
+    const captures = Object.create(null);
+    let count = 0;
+    for (let i = 1; i <= 9; i++)
+      Object.defineProperty(RegExp, '$' + i, {
+        get: () => captures[i] ?? '',
+        configurable: true,
+      });
+    RegExp.prototype.exec = function exec(text) {
+      const match = nativeExec(this, text);
+      if (match === null || (match.length === 1 && count === 0)) return match;
+      const next = match.length > 10 ? 9 : match.length - 1;
+      for (let i = 1; i <= next; i++) captures[i] = match[i];
+      for (let i = next + 1; i <= count; i++) captures[i] = '';
+      count = next;
+      return match;
+    };
+  }
   // The Windows editor expands ASS/SSA hard breaks before the split hook.
   // CRLF and the raw escape both occupy two UTF-16 units. Keep the document
   // and all non-split actions in their existing raw representation.
@@ -103,10 +128,10 @@ function pluginAdapter(input) {
         const index = identity.get(this);
         if (field !== 'text') return state[index][field];
         const text = state[index].text;
-        if (splitAss) return text.replace(/\\N/g, '\r\n');
+        if (splitAss) return text.replaceAll('\\N', '\r\n');
         // Most cues are one line. Avoid constructing/running a RegExp when
         // there is no newline to normalize; literal ASS escapes stay literal.
-        return text.includes('\n') ? text.replace(/\r?\n/g, '\r\n') : text;
+        return text.includes('\n') ? text.replace(newline, '\r\n') : text;
       },
       set(value) {
         set(
@@ -115,7 +140,7 @@ function pluginAdapter(input) {
           field === 'text' &&
             typeof value === 'string' &&
             value.includes('\r\n')
-            ? value.replace(/\r\n/g, splitAss ? '\\N' : '\n')
+            ? value.replaceAll('\r\n', splitAss ? '\\N' : '\n')
             : value,
         );
       },
@@ -282,10 +307,10 @@ function pluginAdapter(input) {
             continue;
           }
         }
-        if (/[\p{Mark}\p{Control}\p{Format}]/u.test(c)) continue;
-        if (/[ilI.,!':;| ]/.test(c)) em += 0.28;
-        else if (/[mwMW@]/.test(c)) em += 0.86;
-        else if (/\p{Uppercase_Letter}/u.test(c)) em += 0.67;
+        if (nativeExec(/[\p{Mark}\p{Control}\p{Format}]/u, c)) continue;
+        if (nativeExec(/[ilI.,!':;| ]/, c)) em += 0.28;
+        else if (nativeExec(/[mwMW@]/, c)) em += 0.86;
+        else if (nativeExec(/\p{Uppercase_Letter}/u, c)) em += 0.67;
         else if (c.codePointAt(0) >= 0x2e80) em += 1;
         else em += 0.53;
       }
@@ -309,6 +334,7 @@ function pluginAdapter(input) {
   const runGeneral = general
     ? vssGeneral({
         core,
+        nativeExec,
         expose,
         legacy,
         selection: selectedPositions,
@@ -326,7 +352,7 @@ function pluginAdapter(input) {
   let stack = [];
   const load = (name) => {
     checkedString(name, 255, 'Script path');
-    name = name.replace(/\\/g, '/');
+    name = name.replaceAll('\\', '/');
     // Only the conventional VSS action mask, and only already captured siblings.
     if (general && name === 'action_*.js') {
       const current = stack.at(-1) ?? manifest.entry;
@@ -334,12 +360,12 @@ function pluginAdapter(input) {
       const files = Object.keys(input.package.files).filter(
         (path) =>
           path.startsWith(dir) &&
-          /^action_[^/]*\.js$/.test(path.slice(dir.length)),
+          nativeExec(/^action_[^/]*\.js$/, path.slice(dir.length)),
       );
       for (const path of files.sort()) load(path.slice(dir.length));
       return true;
     }
-    if (name.startsWith('/') || /[:*?\0]/.test(name))
+    if (name.startsWith('/') || nativeExec(/[:*?\0]/, name))
       fail('Only explicit package-local script paths are supported');
     const base = (stack.at(-1) ?? input.package.manifest.entry)
       .split('/')

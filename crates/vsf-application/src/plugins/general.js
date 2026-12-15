@@ -2,6 +2,7 @@
 // This closure is never injected into the plugin's global object.
 function vssGeneral({
   core,
+  nativeExec,
   expose,
   legacy,
   selection,
@@ -26,7 +27,7 @@ function vssGeneral({
     checkedString(caption, 256, 'Action caption');
     if (
       !loading ||
-      !/^[A-Za-z_$][\w$]*$/.test(id) ||
+      !nativeExec(/^[A-Za-z_$][\w$]*$/, id) ||
       !caption.trim() ||
       Object.hasOwn(actions, id) ||
       Object.keys(actions).length >= 64 ||
