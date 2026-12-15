@@ -10,6 +10,9 @@ import type {
   pluginView,
 } from '../client';
 
+// Keep in sync with MAX_PACKAGES in src-tauri/src/plugin_choices.rs.
+export const maxPackages = 32;
+
 type Setting = {
   key: string;
   type: 'text' | 'number' | 'boolean';
@@ -119,7 +122,7 @@ export class PluginList {
     return this.items[this.active]!;
   }
   get full() {
-    return this.items.length >= 16;
+    return this.items.length >= maxPackages;
   }
 
   loading = $state(false);
@@ -137,7 +140,7 @@ export class PluginList {
       await this.writing;
       const saved = await pluginChoices();
       const local = this.items.filter((item) => item.path && !item.trust);
-      if (saved.length + local.length > 16)
+      if (saved.length + local.length > maxPackages)
         throw new Error(
           'Remove a local manifest to make room for saved VSS plugins.',
         );
@@ -222,13 +225,16 @@ export class PluginList {
     this.active = 0;
     this.persist();
   }
-  importFolder(entries: PluginChoice[], previous?: string) {
-    const other = this.items.filter(
+  retainedPackages(previous?: string) {
+    return this.items.filter(
       (item) => item.path && (!previous || item.trust?.root !== previous),
     );
-    if (entries.length + other.length > 16)
+  }
+  importFolder(entries: PluginChoice[], previous?: string) {
+    const other = this.retainedPackages(previous);
+    if (entries.length + other.length > maxPackages)
       throw new Error(
-        'Choose at most 16 plugins, including existing packages.',
+        `Choose at most ${maxPackages} plugins, including existing packages.`,
       );
     if (entries.some((entry) => other.some((item) => item.path === entry.path)))
       throw new Error(
