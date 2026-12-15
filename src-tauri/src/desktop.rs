@@ -1,6 +1,7 @@
 //! Native menus/dialogs route to the same frontend operation dispatcher as buttons.
 pub(crate) mod region;
 mod shortcuts;
+mod subtitle_matches;
 use serde::{Deserialize, Serialize};
 pub(crate) use shortcuts::with_shortcuts;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -434,6 +435,24 @@ pub enum FileChoice {
     QualityPreset,
     SaveQualityPreset,
 }
+#[tauri::command]
+#[specta::specta]
+pub async fn matching_subtitles(
+    app: tauri::AppHandle,
+    session: crate::ipc_number::SafeU64,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let media = app.state::<crate::media::Media>();
+        let session = session.get();
+        let video = media.with_current(session, |path| Ok(path.to_owned()))?;
+        // Drop the selection lock before any directory I/O.
+        let files = subtitle_matches::discover(&video, || media.current_session() == session);
+        media.with_current(session, |_| Ok(files))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn choose_file(
