@@ -1,0 +1,40 @@
+name: Compare public VSS receipts with the v0.3.1 integration
+on:
+  push:
+    branches: [v031-compare-49658095089]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Confirm the source of the public pack run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49658095089" |
+            jq -e '.head_sha == "4f7459c5485ebc4d31c4c7bee5ac514011ca2253" and .conclusion == "success" and .path == ".github/workflows/vss-comparison.yml"'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: vsf-pack-*
+          path: receipts
+          github-token: ${{ github.token }}
+          run-id: 49658095089
+      - name: Compare all 106 cases with Linux integration tree 8774427
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          for os in ['windows-2022', 'macos-15', 'ubuntu-24.04']:
+              p = pathlib.Path('receipts', 'vsf-pack-' + os, os + '.json')
+              d = json.loads(p.read_bytes())
+              payload = {k: d[k] for k in ['context', 'pack', 'cases']}
+              digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+              print(os, d['sha256'], len(d['cases']), digest)
+              assert len(d['cases']) == 106
+              assert digest == 'd0521b31d5e8104ec36a835ee1e0d7e36845f51fe54341f268e7cda3c7d59b82'
+              for phase in ['marked', 'finished']:
+                  print(phase, d['cases']['resync.' + phase]['changes'])
+          PY
