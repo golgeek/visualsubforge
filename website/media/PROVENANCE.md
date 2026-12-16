@@ -64,8 +64,17 @@ a generated 12-second test pattern at 640×360 and 24 fps with a 440 Hz PCM tone
 ## Development previews
 
 The `ui-vss-import-*` close-ups show `PluginDialog.svelte` (Git blob
-`da9b63d06c8bd917407a298405a73c7df173230c`) on Linux in Chromium 156.0.8078.79.
-The frontend fixture supplies a fictional folder and modeled scan results.
+`0a9ce27b75ae33b399f936fcaf07eccd5816e0be`) from the 0.3.1 development
+build in Chromium 156.0.8078.79 on Linux. The plugins fixture (Git blob
+`68830a5b09f6890b0716ff9457578d7d0e06547c`) supplies the fictional folder.
+The modeled scan marks one checker and one shared script as Windows-1252
+candidates using the [capture recipe](scenes.md#development-previews).
+
+The `ui-vss-gestures-*` close-ups use the same component, fixture and
+browser revisions as `ui-vss-import-*`. The modeled checker report registers
+three timing callbacks for one fictional general plugin. Playwright selected
+the plugin for all three gestures and enabled direct edits for the start
+edge only. No plugin code ran during capture.
 
 The `ui-save-menu-*` and `ui-project-*` close-ups show the Save controls
 from the 0.2.2 development build. Their source components are
