@@ -123,6 +123,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               }))
             : structuredClone(inspected),
           dependencies: ['common/common.js'],
+          windows1252:
+            folderPreview || inspected.length > 1 ? [] : ['common/common.js'],
+          unavailable:
+            folderPreview || inspected.length > 1 ? [] : ['broken.js'],
+          oversized: false,
+          utf8Only: { 'duration.js': 'b'.repeat(64) },
         };
       if (command === 'choose_file') {
         if (args.kind === 'pluginFolder') return imported.trust.root;
@@ -833,6 +839,20 @@ async function run() {
     );
     button('Import VSS folder…').click();
     await until(() => !!host.querySelector('.review'));
+    const legacy = host.querySelector<HTMLInputElement>(
+      '.review > label input',
+    );
+    assert(
+      legacy &&
+        !legacy.checked &&
+        legacy.parentElement?.textContent?.includes('common/common.js') &&
+        host
+          .querySelector('.review [role="alert"]')
+          ?.textContent?.includes('broken.js'),
+      'Folder review did not identify fallback and skipped paths',
+    );
+    legacy!.click();
+    await tick();
     button('Trust and import').click();
     await until(
       () =>
@@ -845,6 +865,19 @@ async function run() {
         folderList.current.trust?.fingerprint === imported.trust.fingerprint,
       'Import ran scripts or lost the fingerprint',
     );
+    for (const changed of [false, true]) {
+      if (changed) imported.trust.fingerprint = 'c'.repeat(64);
+      button('Refresh').click();
+      await until(() => !!host.querySelector('.review'));
+      assert(
+        host.querySelector<HTMLInputElement>('.review > label input')
+          ?.checked === !changed,
+        'Legacy decoding selection did not match previous trust',
+      );
+      button('Cancel import').click();
+      await tick();
+    }
+    imported.trust.fingerprint = 'a'.repeat(64);
     button('Override').click();
     await tick();
     assert(

@@ -139,6 +139,17 @@ construct VSS manifests in memory from a reviewed folder. All JavaScript
 files in that folder participate in each entry’s fingerprint, including
 dependencies, action files and unchecked entries.
 
+Only desktop VSS folder import offers Windows-1252 for non-UTF-8 files.
+It rejects undefined Windows-1252 bytes, malformed BOM-marked UTF-8,
+UTF-16/32 BOMs and NUL-containing files as unsupported. Every skipped
+filename remains reserved, so explicit and wildcard loads fail on that
+dependency. The package includes a sorted `legacy` map for non-UTF-8 and
+skipped scripts. It binds the original SHA-256 digest and availability of
+each path alongside the captured UTF-8 source. Even an encoding-only change
+requires fresh approval. Packages without these scripts keep their prior
+fingerprints. The 1 MiB cap applies separately to raw and decoded totals.
+Manifest-based imports still require UTF-8.
+
 Manifest version 1 requires `id`, `name`, `api` (`vsf-1` or `vss-1`) and `entry`.
 `requires` and scalar `settings` are optional. IDs use lowercase ASCII letters,
 digits, dots and hyphens, at most 64 bytes; display names are nonblank, at most 256

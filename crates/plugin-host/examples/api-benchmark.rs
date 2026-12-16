@@ -67,6 +67,7 @@ fn exercise(
             requires: vec!["rules".into(), "fixes".into()],
             settings: BTreeMap::new(),
         },
+        legacy: BTreeMap::new(),
         files: BTreeMap::from([("main.js".into(), script)]),
     };
     let capture = Capture::new(

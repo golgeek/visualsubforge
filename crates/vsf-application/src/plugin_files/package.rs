@@ -3,7 +3,7 @@ use super::{
     Budget, Error, Result,
     input::{CapturedFile, FileIdentity, changed},
 };
-use crate::plugins::{MAX_FILES, MAX_PACKAGE_BYTES, Manifest, Package};
+use crate::plugins::{LegacySource, MAX_FILES, MAX_PACKAGE_BYTES, Manifest, Package};
 use std::{
     collections::BTreeMap,
     fs,
@@ -40,12 +40,13 @@ impl LoadedPackage {
             .ok_or_else(|| Error::Invalid("Plugin manifest needs a parent directory".into()))?
             .to_owned();
         let mut files = vec![captured.identity];
-        let folder = Scripts::capture(root, budget)?;
+        let folder = Scripts::capture(root, budget, false)?;
         files.extend(folder.files);
         let scripts = folder.scripts;
         let package = Package {
             manifest,
             files: scripts,
+            legacy: folder.legacy,
         };
         let fingerprint = budget.pure(package.fingerprint())?;
         Ok(Self {
@@ -94,12 +95,15 @@ impl LoadedPackage {
 struct Scripts {
     files: Vec<FileIdentity>,
     scripts: BTreeMap<String, String>,
+    legacy: BTreeMap<String, LegacySource>,
+    oversized: bool,
 }
 
 impl Scripts {
-    fn capture(root: PathBuf, budget: &Budget<'_>) -> Result<Self> {
+    fn capture(root: PathBuf, budget: &Budget<'_>, vss_import: bool) -> Result<Self> {
         let mut files = Vec::new();
         let mut scripts = BTreeMap::new();
+        let mut legacy = BTreeMap::new();
         let mut pending = vec![(root.clone(), 0)];
         let mut entries = 0;
         let mut bytes = 0;
@@ -163,15 +167,45 @@ impl Scripts {
                     return Err(Error::Changed(path.display().to_string()));
                 }
                 bytes += file.bytes.len();
-                let text = String::from_utf8(file.bytes)
-                    .map_err(|_| Error::Invalid(format!("Plugin script {name} must be UTF-8")))?;
+                let text = if vss_import {
+                    match decode_vss(file.bytes) {
+                        Script::Utf8(text) => text,
+                        Script::Legacy(source) => {
+                            legacy.insert(
+                                name.clone(),
+                                LegacySource {
+                                    sha256: file.identity.sha256.clone(),
+                                    unavailable: source.is_none(),
+                                },
+                            );
+                            // Keep unavailable paths visible to wildcard loads. The
+                            // adapter refuses them before evaluating any source.
+                            source.unwrap_or_default()
+                        }
+                    }
+                } else {
+                    String::from_utf8(file.bytes).map_err(|_| {
+                        Error::Invalid(format!("Plugin script {name} must be UTF-8"))
+                    })?
+                };
                 scripts.insert(name, text);
                 files.push(file.identity);
             }
         }
 
         files.sort_by(|a, b| a.requested_path.cmp(&b.requested_path));
-        Ok(Self { files, scripts })
+        // Expansion can exceed the execution cap even within the raw read
+        // budget. Keep independent UTF-8 entries and refuse the entire fallback.
+        let oversized = scripts.values().map(String::len).sum::<usize>() > MAX_PACKAGE_BYTES;
+        if oversized {
+            skip_legacy(&mut scripts, &mut legacy);
+        }
+        Ok(Self {
+            oversized,
+            files,
+            scripts,
+            legacy,
+        })
     }
     fn import(path: &Path, budget: &Budget<'_>) -> Result<Self> {
         budget.check()?;
@@ -185,7 +219,50 @@ impl Scripts {
         Self::capture(
             path.canonicalize().map_err(|e| Error::Io(e.to_string()))?,
             budget,
+            true,
         )
+    }
+}
+
+enum Script {
+    Utf8(String),
+    Legacy(Option<String>),
+}
+
+fn decode_vss(bytes: Vec<u8>) -> Script {
+    if bytes.contains(&0) || bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
+        return Script::Legacy(None);
+    }
+    let invalid = match String::from_utf8(bytes) {
+        Ok(source) => return Script::Utf8(source),
+        Err(error) => error,
+    };
+    // Broken explicitly marked UTF-8 must never be treated as another code page.
+    if invalid.as_bytes().starts_with(b"\xef\xbb\xbf") {
+        return Script::Legacy(None);
+    }
+    Script::Legacy(
+        invalid
+            .as_bytes()
+            .iter()
+            .copied()
+            .map(windows_1252)
+            .collect(),
+    )
+}
+
+// The only differences from Latin-1. Reject the five undefined bytes instead
+// of introducing control or replacement characters into executable source.
+fn windows_1252(byte: u8) -> Option<char> {
+    const EXTENDED: [char; 32] = [
+        '€', '\0', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\0', 'Ž', '\0', '\0',
+        '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\0', 'ž', 'Ÿ',
+    ];
+    if (0x80..=0x9f).contains(&byte) {
+        let c = EXTENDED[usize::from(byte - 0x80)];
+        (c != '\0').then_some(c)
+    } else {
+        Some(char::from(byte))
     }
 }
 
@@ -218,6 +295,25 @@ pub struct VssEntry {
 pub struct VssFolder {
     pub entries: Vec<VssEntry>,
     pub dependencies: Vec<String>,
+    pub windows1252: Vec<String>,
+    pub unavailable: Vec<String>,
+    pub oversized: bool,
+    /// Alternative approvals when the user declines Windows-1252 decoding.
+    pub utf8_only: BTreeMap<String, String>,
+}
+
+// Keep filenames and raw digests in the approval even when skipped. A script
+// cannot opt back into a different interpretation at execution time.
+fn skip_legacy(
+    scripts: &mut BTreeMap<String, String>,
+    legacy: &mut BTreeMap<String, LegacySource>,
+) {
+    for (name, info) in legacy {
+        info.unavailable = true;
+        if let Some(text) = scripts.get_mut(name) {
+            *text = String::new();
+        }
+    }
 }
 
 // Static hints only. Never interpret expressions, expose source text through
@@ -232,8 +328,18 @@ pub fn inspect_vss(root: &Path, budget: &Budget<'_>) -> Result<VssFolder> {
     let mut package = Package {
         manifest: manifest(GENERAL_ENTRY),
         files: folder.scripts,
+        legacy: folder.legacy,
     };
+    let mut windows1252 = vec![];
+    let mut unavailable = vec![];
     for (entry, source) in &package.files {
+        if let Some(info) = package.legacy.get(entry) {
+            if info.unavailable {
+                unavailable.push(entry.clone());
+                continue;
+            }
+            windows1252.push(entry.clone());
+        }
         if entry != GENERAL_ENTRY
             && (entry.contains('/')
                 || entry.starts_with("action_")
@@ -268,25 +374,59 @@ pub fn inspect_vss(root: &Path, budget: &Budget<'_>) -> Result<VssFolder> {
         }
         entries.push(info);
     }
+    if entries.is_empty() && folder.oversized {
+        return Err(Error::Invalid(format!(
+            "No usable VSS entries. Decoded scripts exceed 1 MiB. Reduce the folder size and retry: {}",
+            unavailable.join(", ")
+        )));
+    }
+    if entries.is_empty() && !unavailable.is_empty() {
+        return Err(Error::Invalid(format!(
+            "No usable VSS entries. Convert scripts with unsupported encoding to UTF-8 and retry: {}",
+            unavailable.join(", ")
+        )));
+    }
     if entries.is_empty() {
         return Err(Error::Invalid(
             "No top-level VSS checkers or general/general_plugin.js found".into(),
         ));
     }
+    let mut utf8_only = BTreeMap::new();
+    if !windows1252.is_empty() {
+        skip_legacy(&mut package.files, &mut package.legacy);
+        for item in &entries {
+            if !package.legacy.contains_key(&item.entry) {
+                package.manifest = manifest(&item.entry);
+                utf8_only.insert(item.entry.clone(), budget.pure(package.fingerprint())?);
+            }
+        }
+    }
     Ok(VssFolder {
+        utf8_only,
+        oversized: folder.oversized,
         entries,
         dependencies,
+        windows1252,
+        unavailable,
     })
 }
 
 impl LoadedPackage {
     pub fn read_vss(root: &Path, entry: &str, expected: &str, budget: &Budget<'_>) -> Result<Self> {
         let folder = Scripts::import(root, budget)?;
-        let package = Package {
+        let mut package = Package {
             manifest: manifest(entry),
             files: folder.scripts,
+            legacy: folder.legacy,
         };
-        let fingerprint = budget.pure(package.fingerprint())?;
+        let mut fingerprint = budget.pure(package.fingerprint())?;
+        if expected != fingerprint
+            && !package.legacy.contains_key(entry)
+            && package.legacy.values().any(|info| !info.unavailable)
+        {
+            skip_legacy(&mut package.files, &mut package.legacy);
+            fingerprint = budget.pure(package.fingerprint())?;
+        }
         if expected != fingerprint {
             return Err(Error::Invalid(
                 "VSS folder changed. Refresh and review it before running again.".into(),

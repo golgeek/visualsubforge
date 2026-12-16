@@ -67,7 +67,20 @@
   let dialog: HTMLDialogElement;
   let folder = $state<Awaited<ReturnType<typeof pluginInspect>> | null>(null);
   let previous = $state<string>();
-  let selected = $state<PluginChoice[]>([]);
+  let checked = $state<PluginChoice[]>([]);
+  let useWindows1252 = $state(false);
+  const utf8Only = $derived(
+    folder?.windows1252.length && !useWindows1252 ? folder.utf8Only : null,
+  );
+  const selected = $derived.by(() => {
+    if (!utf8Only) return checked;
+    return checked.flatMap((item) => {
+      const fingerprint = utf8Only?.[item.trust.entry];
+      return fingerprint
+        ? [{ ...item, trust: { ...item.trust, fingerprint } }]
+        : [];
+    });
+  });
   const root = $derived(list.current.trust?.root);
   async function inspect(mode: 'import' | 'refresh' | 'move') {
     session.pending = session.choosing = true;
@@ -78,7 +91,19 @@
         mode === 'refresh' ? root : await chooseFile('pluginFolder', previous);
       if (!path) return;
       folder = await pluginInspect(path);
-      selected = folder.entries.filter(
+      // The digest covers every path and the approved decoding mode.
+      useWindows1252 =
+        mode === 'refresh' &&
+        folder.windows1252.length > 0 &&
+        folder.entries.some(({ trust }) =>
+          list.items.some(
+            ({ trust: saved }) =>
+              saved?.root === trust.root &&
+              saved.entry === trust.entry &&
+              saved.fingerprint === trust.fingerprint,
+          ),
+        );
+      checked = folder.entries.filter(
         (entry) =>
           !previous ||
           list.items.some(
@@ -242,18 +267,39 @@
             ? 'This replaces the previous folder and removes unchecked entries.'
             : ''}
         </p>
+        {#if folder.windows1252.length}
+          <p>
+            These scripts are not UTF-8. Confirm their encoding to include them.
+            Otherwise VSF skips them and any plugin that loads one will fail.
+          </p>
+          <label>
+            <input type="checkbox" bind:checked={useWindows1252} />
+            Read as Windows-1252 · {folder.windows1252.join(', ')}
+          </label>
+        {/if}
+        {#if folder.unavailable.length}
+          <p role="alert">
+            Skipped · {folder.unavailable.join(', ')}.
+            {folder.oversized
+              ? 'Decoding exceeds the 1 MiB limit. Reduce the folder size and refresh.'
+              : 'Unsupported encoding. Convert these files to UTF-8 and refresh.'}
+            Plugins that load these scripts will fail.
+          </p>
+        {/if}
         <div class="entries">
           {#each folder.entries as entry (entry.path)}
-            <label
-              ><input
-                type="checkbox"
-                bind:group={selected}
-                value={entry}
-              />{entry.trust.entry}
-              {entry.trust.entry === 'general/general_plugin.js'
-                ? '· General actions'
-                : ''}</label
-            >
+            {#if !utf8Only || utf8Only[entry.trust.entry]}
+              <label
+                ><input
+                  type="checkbox"
+                  bind:group={checked}
+                  value={entry}
+                />{entry.trust.entry}
+                {entry.trust.entry === 'general/general_plugin.js'
+                  ? '· General actions'
+                  : ''}</label
+              >
+            {/if}
           {/each}
         </div>
         {#if folder.dependencies.length}

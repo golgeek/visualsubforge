@@ -349,6 +349,8 @@ function pluginAdapter(input) {
       })
     : null;
   expose('VSSCore', supported('VSSCore', core));
+  const legacySources = input.package.legacy;
+  const hasOwn = Object.hasOwn;
   let stack = [];
   const load = (name) => {
     checkedString(name, 255, 'Script path');
@@ -380,8 +382,16 @@ function pluginAdapter(input) {
       } else base.push(part);
     }
     const path = base.join('/');
-    if (!Object.hasOwn(input.package.files, path))
+    if (!hasOwn(input.package.files, path))
       fail(`Missing package script: ${path}`);
+    if (
+      legacySources &&
+      hasOwn(legacySources, path) &&
+      legacySources[path].unavailable
+    )
+      fail(
+        `${manifest.entry} requires ${path}. That script was skipped. Check its encoding and refresh the folder.`,
+      );
     if (stack.includes(path) || stack.length >= 16)
       fail('Cyclic or excessive package script loading');
     stack.push(path);
@@ -453,6 +463,7 @@ function pluginAdapter(input) {
   // Entry is already canonical and package-root relative; nested loads are relative.
   stack = [input.package.manifest.entry];
   evaluate(input.package.files[input.package.manifest.entry]);
+  if (poison) throw new Error(poison);
   stack = [];
   const plugin = general
     ? (globalThis.VSSPlugin ?? {})

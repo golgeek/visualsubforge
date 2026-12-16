@@ -61,6 +61,7 @@ fn package(api: Api, script: &str) -> Package {
             requires: vec![],
             settings: BTreeMap::new(),
         },
+        legacy: BTreeMap::new(),
         files: BTreeMap::from([("main.js".into(), script.into())]),
     }
 }
@@ -114,6 +115,7 @@ fn authored_modern_and_vss_rules_have_reviewed_fixes_and_one_undo() {
     ] {
         let package = Package {
             manifest: serde_json::from_str(manifest).unwrap(),
+            legacy: BTreeMap::new(),
             files: BTreeMap::from([("main.js".into(), script.into())]),
         };
         let p = fixture();
@@ -1043,6 +1045,7 @@ fn general_check_discovers_actions_and_previews_one_undo_for_the_selection() {
             "../../../examples/plugins/vss-general/manifest.json"
         ))
         .unwrap(),
+        legacy: BTreeMap::new(),
         files: BTreeMap::from([
             (
                 "general_plugin.js".into(),
@@ -1884,4 +1887,65 @@ fn column_mask_loads_only_calling_scripts_siblings_for_inspector_and_live_rows()
         )
         .is_err()
     );
+}
+
+#[test]
+fn mixed_vss_checkers_run_independently_and_fail_closed_on_unavailable_dependencies() {
+    use std::{fs, time::Duration};
+    use vsf_application::plugin_files::{Budget, LoadedPackage, inspect_vss};
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("general")).unwrap();
+    fs::write(root.join("shared.js"), b"globalThis.label = 'Pr\xe9fixe';").unwrap();
+    fs::write(root.join("rule.js"), b"LoadScript('shared.js'); VSSPlugin = {Name: 'Caf\xe9', HasError(){return label + ' \x80';}};").unwrap();
+    fs::write(
+        root.join("requires.js"),
+        "LoadScript('shared.js'); VSSPlugin = {Name: 'Test', HasError(){return label;}};",
+    )
+    .unwrap();
+    fs::write(root.join("general/action_bad.js"), [0x81]).unwrap();
+    fs::write(
+        root.join("general/general_plugin.js"),
+        "try { LoadScript('action_*.js'); } catch (_) {}",
+    )
+    .unwrap();
+    fs::write(root.join("dependent.js"), "VSSPlugin = {Name: 'Test', HasError(){try { LoadScript('general/action_bad.js'); } catch (_) {} return 'incomplete';}};").unwrap();
+    fs::write(
+        root.join("plain.js"),
+        "VSSPlugin = {Name: 'Test', HasError(){return '';}};",
+    )
+    .unwrap();
+    let cancel = AtomicBool::new(false);
+    let budget = Budget::new(&cancel, Duration::from_secs(10));
+    let pack = inspect_vss(root, &budget).unwrap();
+    let p = fixture();
+    let check = request(&p, Mode::Check);
+    let run = |entry: &str| {
+        let saved = pack
+            .entries
+            .iter()
+            .find(|item| item.entry == entry)
+            .unwrap();
+        let loaded = LoadedPackage::read_vss(root, entry, &saved.fingerprint, &budget).unwrap();
+        invoke(&p, loaded.package().clone(), &check)
+    };
+    for entry in ["dependent.js", "general/general_plugin.js"] {
+        let error = run(entry).err().unwrap();
+        assert!(
+            error.contains(entry) && error.contains("general/action_bad.js"),
+            "{error}"
+        );
+    }
+    let skipped =
+        LoadedPackage::read_vss(root, "requires.js", &pack.utf8_only["requires.js"], &budget)
+            .unwrap();
+    let error = invoke(&p, skipped.package().clone(), &check).err().unwrap();
+    assert!(
+        error.contains("requires.js") && error.contains("shared.js"),
+        "{error}"
+    );
+    assert_eq!(run("requires.js").unwrap().findings()[0].message, "Préfixe");
+    assert!(run("plain.js").unwrap().findings().is_empty());
+    assert_eq!(run("rule.js").unwrap().findings()[0].message, "Préfixe €");
 }

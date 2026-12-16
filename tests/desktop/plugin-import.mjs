@@ -40,7 +40,10 @@ export async function pluginImport(
       );
     await writeFile(
       shared,
-      'globalThis.describeCue = () => "Cible " + VSSCore.CpsTarget;',
+      Buffer.from(
+        'globalThis.describeCue = () => "Durée cible " + VSSCore.CpsTarget;',
+        'latin1',
+      ),
     );
     await writeFile(
       join(pack, 'basic.js'),
@@ -59,6 +62,10 @@ export async function pluginImport(
     assert.match(review, /shared\.js/);
     assert.deepEqual(await choices(), []);
     await assert.rejects(first, /Plugin job was replaced/);
+    assert.match(review, /Read as Windows-1252/);
+    const encoding = await browser.$('dialog .review > label input');
+    assert.equal(await encoding.isSelected(), false);
+    await encoding.click();
     await click('Trust and import');
     // This suite uses a profile without a CPS target. Set an explicit
     // preference for every entry, including the general script.
@@ -113,12 +120,14 @@ export async function pluginImport(
       const error = await text('dialog [role="alert"]');
       assert.equal(error, '');
       return (await text('[aria-label="Plugin findings"] li')).includes(
-        'Cible 23',
+        'Durée cible 23',
       );
     });
     const view = await first();
     assert.equal(view.fingerprint, saved[0].trust.fingerprint);
-    assert.deepEqual(view.findings, [{ cueId: '2', message: 'Cible 23' }]);
+    assert.deepEqual(view.findings, [
+      { cueId: '2', message: 'Durée cible 23' },
+    ]);
     await click('Run enabled (18)');
     await until('17 checker results', async () => {
       const error = await text('dialog [role="alert"]');
