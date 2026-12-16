@@ -1,0 +1,127 @@
+name: Installed Windows VSS workflow
+on:
+  push:
+    branches: [v031-windows-published-49714821258]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installed:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Confirm the source of the published run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 9e670a93c4a909b7fb00bddf0f826244da353617 HEAD
+          test "$(git diff --name-only 9e670a93c4a909b7fb00bddf0f826244da353617 HEAD)" = "$(printf '%s\n' .github/workflows/installed-vss.yml tests/desktop/installed-probe.mjs)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49714821258" --jq '[.path,.head_sha,.head_branch,.event,.status]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49714821258" | jq -e '.id == 49714821258 and .status == "completed" and .conclusion == "success" and .head_sha == "9e670a93c4a909b7fb00bddf0f826244da353617" and .head_branch == "main" and .event == "workflow_dispatch" and .path == ".github/workflows/release.yml"'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verification-v0.3.1
+          path: review
+          github-token: ${{ github.token }}
+          run-id: 49714821258
+      - name: Get the published installer and manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v0.3.1 -p VisualSubForge_0.3.1_x64-setup.exe -p SHA256SUMS --dir candidate
+          cmp candidate/SHA256SUMS review/downloads/SHA256SUMS
+      - name: Install the published NSIS package locally
+        run: |
+          $exe = @(Get-ChildItem candidate -Filter '*.exe')
+          if ($exe.Count -ne 1) { throw "Expected one NSIS setup" }
+          $name = 'VisualSubForge_0.3.1_x64-setup.exe'
+          if ($exe[0].Name -cne $name) { throw "Unexpected installer name" }
+          $hash = (Get-FileHash $exe[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ((Get-Content review/downloads/SHA256SUMS) -cnotcontains "$hash  $name") { throw "Installer digest mismatch" }
+          Write-Host "Verified installer $hash  $name"
+          Get-FileHash review/downloads/SHA256SUMS | Format-List
+          $r = Start-Process -FilePath $exe[0].FullName -ArgumentList "/S /D=$env:RUNNER_TEMP\Preview" -Wait -PassThru
+          if ($r.ExitCode -ne 0) { throw "NSIS installation failed" }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Stage the unmodified public pack
+        shell: bash
+        run: |
+          git init pack
+          git -C pack fetch --depth 1 https://github.com/hiddenspirit/vss-plugins.git 4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf
+          git -C pack -c core.autocrlf=false checkout --detach FETCH_HEAD
+      - name: Repeat the reference suite with the installed CLI
+        run: |
+          Get-FileHash "$env:RUNNER_TEMP/Preview/vsf.exe" | Format-List
+          python scripts/vss-reference.py capture "$env:RUNNER_TEMP/Preview/vsf.exe" pack/jsplugin installed-vss.json --selected
+          if ($LASTEXITCODE -ne 0) { throw "Installed CLI reference check failed" }
+          python -c "import json, hashlib; r=json.load(open('installed-vss.json', encoding='utf8')); d=r['cases']; digest=hashlib.sha256(json.dumps({k:r[k] for k in ['context','pack','cases']},sort_keys=True,separators=(',',':')).encode()).hexdigest(); print(digest); assert digest=='d0521b31d5e8104ec36a835ee1e0d7e36845f51fe54341f268e7cda3c7d59b82'; assert len(d)==106; print(d['resync.marked']['changes'], d['resync.finished']['changes'])"
+      - name: Prepare verified virtual audio for the disposable runner
+        run: ./tests/release/windows-audio.ps1 -Output "$env:RUNNER_TEMP/virtual-audio"
+      - name: Install test clip generator
+        run: ./scripts/install-ci-ffmpeg.ps1
+      - name: Test the installed editor through WebView2
+        run: node tests/desktop/installed-probe.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: installed-workflow
+          path: |
+            evidence/*.png
+            installed-vss.json
+          retention-days: 7
+          if-no-files-found: warn
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: 9e670a93c4a909b7fb00bddf0f826244da353617
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verification-v0.3.1
+          path: review
+          github-token: ${{ github.token }}
+          run-id: 49714821258
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: VisualSubForge-v0.3.1
+          path: downloads
+          github-token: ${{ github.token }}
+          run-id: 49714821258
+      - name: Verify the full release contents and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "9e670a93c4a909b7fb00bddf0f826244da353617"
+          test "$(git rev-parse 'refs/tags/v0.3.0^{}')" = "94036323971faad3c20caa40366d1e51b9c5b2aa"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49714821258" |
+            jq -e '.id == 49714821258 and .head_sha == "9e670a93c4a909b7fb00bddf0f826244da353617" and .head_branch == "main" and .event == "workflow_dispatch" and .path == ".github/workflows/release.yml" and .conclusion == "success"'
+          cmp review/downloads/SHA256SUMS downloads/SHA256SUMS
+          (cd downloads && sha256sum --strict -c SHA256SUMS)
+          sha256sum downloads/SHA256SUMS review/release.md review/receipts/*.json
+          cat downloads/SHA256SUMS
+          cat review/evidence.json
+          cat review/release.md
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.3.1" > release.json
+          node scripts/release-notes.mjs --base refs/tags/v0.3.0 --head 9e670a93c4a909b7fb00bddf0f826244da353617 --tag v0.3.1 --downloads downloads --evidence review/evidence.json --release release.json > regenerated.md
+          cmp regenerated.md review/release.md
+          echo "Verified release contents and regenerated notes"
