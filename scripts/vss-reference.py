@@ -47,9 +47,12 @@ def compare(expected, actual, path="cases"):
     raise ValueError(f"{path}: expected {expected!r}, got {actual!r}")
 
 
-def run(cli, source, manifest, context, mode="check", selection="", **settings):
+def run(cli, source, manifest, context, mode="check", selection="",
+        review=None, output=None, **settings):
     args = [cli, "plugin", mode, "--subtitles", source, "--package", manifest,
             "--context", context, "--json"]
+    if mode == "apply":
+        args += ["--accept", review, "--output", output]
     if selection:
         args += ["--select", selection]
     for key, value in settings.items():
@@ -104,12 +107,20 @@ def copy_pack(pack, temp):
         raise ValueError(f"Use unchanged jsplugin from {PACK} with original line endings")
 
 
+def destination_cuts(cuts):
+    # Shift the destination by ten frames and move cut four one frame later.
+    return [cut + (440 if i == 3 else 400) for i, cut in enumerate(cuts)]
+
+
 def capture(cli, temp, selected):
     cases = {}
     dialogue = ROOT / "dialogue.srt"
 
-    def record(name, entry, mode="check", source=dialogue, selection="1", span=None, **settings):
+    def record(name, entry, mode="check", source=dialogue, selection="1", span=None,
+               destination=False, **settings):
         context = load(ROOT / "context.json")
+        if destination:
+            context["scenes"]["cutsMs"] = destination_cuts(context["scenes"]["cutsMs"])
         if span is not None:
             context["textSelection"] = span
         write(temp / "context.json", context)
@@ -166,6 +177,23 @@ def capture(cli, temp, selected):
             multiline = {"JSAction_OneLineText", "JSAction_ToggleDialogue", "OnSplitSubtitle"}
             selection = "3" if action in multiline else "4"
             record(action, GENERAL, "preview", selection=selection, Action=action)
+    # Run the real second pass on the saved first pass, including the duration
+    # changes that cannot be exercised by running either action on plain text.
+    with tempfile.TemporaryDirectory() as folder:
+        source = ROOT / "resync.srt"
+        for number, name in [(1, "marked"), (2, "finished")]:
+            action = f"JSAction_Resync{number}"
+            case = f"resync.{name}"
+            report = record(case, GENERAL, "preview", source, destination=number == 2, Action=action)
+            output = Path(folder) / f"resync-{name}.srt"
+            receipt = run(cli, source, temp / "manifest.json", temp / "context.json",
+                          "apply", "1", review=report["reviewId"], output=output, Action=action)
+            digest = hashlib.sha256(output.read_bytes()).hexdigest()
+            compare(report["outputSha256"], digest, case + ".preview")
+            compare(receipt["outputSha256"], digest, case + ".saved")
+            compare((ROOT / output.name).read_bytes() + b"\n", output.read_bytes(), case + ".srt")
+            source = output
+
     record("split.styled", GENERAL, "preview", source=ROOT / "split.ass",
            selection="3", Action="OnSplitSubtitle")
     if selected:
@@ -192,20 +220,25 @@ def capture(cli, temp, selected):
 def media(output):
     """Generate an AVI and matching VSS sidecar on a machine with FFmpeg."""
     cuts = load(ROOT / "context.json")["scenes"]["cutsMs"]
+    output.mkdir()
+    write_clip(output / "quai", cuts)
+    write_clip(output / "destination", destination_cuts(cuts))
+
+
+def write_clip(stem, cuts):
     filters = []
     for i, cut in enumerate(cuts):
         color = "0x174653" if i % 2 == 0 else "0x472d58"
         filters.append(f"drawbox=color={color}:t=fill:enable='gte(n,{cut // 40})'")
-    output.mkdir()
     subprocess.run([
         "ffmpeg", "-nostdin", "-v", "error", "-n",
         "-f", "lavfi", "-i", "color=color=0x472d58:size=640x360:rate=25:duration=24",
         "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=24",
         "-vf", ",".join(filters), "-threads", "1", "-c:v", "mjpeg",
-        "-c:a", "pcm_s16le", output / "quai.avi",
+        "-c:a", "pcm_s16le", stem.with_suffix(".avi"),
     ], check=True, timeout=60)
     lines = ["SceneChangeFormatVersion=1", *(f"00:00:{ms // 1000:02}.{ms % 1000:03}" for ms in cuts)]
-    (output / "quai.scenechange").write_bytes(("\r\n".join(lines) + "\r\n").encode("ascii"))
+    stem.with_suffix(".scenechange").write_bytes(("\r\n".join(lines) + "\r\n").encode("ascii"))
 
 
 def prepare(exe, output):
@@ -227,7 +260,7 @@ def prepare(exe, output):
     }
     output.mkdir()
     for path in [CONTROL / "source.srt", ROOT / "dialogue.srt", ROOT / "clean.srt", ROOT / "styled.ass",
-                 ROOT / "split.ass", ROOT / "width.srt"]:
+                 ROOT / "split.ass", ROOT / "width.srt", ROOT / "resync.srt"]:
         text = path.read_text(encoding="utf-8-sig").replace("\n", "\r\n")
         legacy = b"\xff\xfe" + text.encode("utf-16-le")
         (output / path.name).write_bytes(legacy)

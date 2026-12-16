@@ -1,5 +1,6 @@
 //! Editable source mapping, deliberately separate from historical quality counting.
 use std::ops::Range;
+mod resync;
 pub(crate) mod webvtt;
 
 pub(crate) const MAX_CUE_BYTES: usize = 64 * 1024;
@@ -8,6 +9,19 @@ pub(crate) const MAX_CUE_BYTES: usize = 64 * 1024;
 pub(crate) fn retiming_is_ambiguous(
     cue: &subtitle_core::Cue,
     format: subtitle_formats::Format,
+) -> bool {
+    check_retiming(cue, format, None)
+}
+
+/// Only for the reviewed second pass of Spirit's SRT action.
+pub(crate) fn resync_retiming_is_ambiguous(cue: &subtitle_core::Cue, index: usize) -> bool {
+    check_retiming(cue, subtitle_formats::Format::Srt, Some(index))
+}
+
+fn check_retiming(
+    cue: &subtitle_core::Cue,
+    format: subtitle_formats::Format,
+    resync_index: Option<usize>,
 ) -> bool {
     let source = cue.text();
     if cue
@@ -20,7 +34,11 @@ pub(crate) fn retiming_is_ambiguous(
     if source.len() > MAX_CUE_BYTES {
         return true;
     }
-    let projection = Projection::for_format(source, format);
+    let body = match resync_index {
+        Some(index) => resync::body(source, index),
+        None => source,
+    };
+    let projection = Projection::for_format(body, format);
     projection.timed || projection.ambiguous.is_some()
 }
 

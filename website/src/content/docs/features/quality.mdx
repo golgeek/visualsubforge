@@ -91,6 +91,12 @@ For a [VSS general plugin](https://github.com/golgeek/visualsubforge/blob/main/d
 
 To try **Toggle case** from the public VSS pack, highlight **attends** in “Léa, attends ici.” before opening the plugin dialog. Check that the preview reads “Léa, ATTENDS ici.” before accepting. A caret without a highlight can affect the whole cue. **Split text at cursor** uses the caret to insert a line break within the same cue. Use **Undo** in the cue editor to reverse the action.
 
+### Resync an SRT with Spirit’s plugin
+
+In VSF 0.3.1 and later, scan the source video for scene changes and preview the first **Resync** pass. Apply it and save a separate SRT with the scene markers intact. Open that copy with the destination video and scan again using the same preset. Preview the second pass and check the new times and marker removal before applying. One **Undo** restores the entire pass.
+
+If a duration change would affect karaoke, a transform or unknown markup, VSF refuses the whole edit. Inspect the cue shown in the error. See the [two-pass guide](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-desktop.md#resync-an-srt-with-spirits-plugin).
+
 ### Use a VSS action from the keyboard
 
 Enable the general script and choose **Run checker** on it once in the current window. For example, with the [public VSS pack](https://github.com/hiddenspirit/vss-plugins), select a cue and search for **Toggle case** in the command palette <Action id="commandPalette" mode="keys" />. Check the source, press Enter and compare the before and after text. Press Escape to cancel. Choose **Apply all changes** to accept the entire preview. One Undo reverses the action. For **Quick stats**, read the plugin log. Pause playback before choosing an action that uses the audio cursor.
