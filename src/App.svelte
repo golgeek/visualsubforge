@@ -313,6 +313,7 @@
           cursor: media.editCursorSeconds,
           paused: media.status.paused,
           transport: media.transportRevision,
+          pointCurrent: media.waveformPointCurrent,
         },
   );
 

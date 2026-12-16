@@ -26,6 +26,7 @@ export class DirectGesture {
       cursor: number;
       paused: boolean;
       transport: number;
+      pointCurrent: boolean;
     } | null,
     private api = client,
   ) {}
@@ -75,6 +76,8 @@ export class DirectGesture {
       if (this.cancelled || workspace.disposed)
         throw new Error('Gesture cancelled.');
       const now = this.context();
+      if (now && !now.pointCurrent)
+        throw new Error('Waveform seek failed or changed. Double-click again.');
       if (
         !workspace.canAct ||
         doc.committing ||

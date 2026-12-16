@@ -177,7 +177,7 @@
   }
   function placePoint(seconds: number) {
     gestures.cancelHeld();
-    void media.placePoint(seconds).catch((error) => {
+    void media.placePoint(seconds, 'waveform').catch((error) => {
       if (!workspace.disposed) workspace.error = String(error);
     });
   }

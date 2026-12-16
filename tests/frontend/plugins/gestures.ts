@@ -161,6 +161,7 @@ export async function testGestures(imported: PluginChoice, target: Element) {
     playhead: 1234 as number | null,
     paused: true,
     transport: 0,
+    pointCurrent: true,
     cursor: 1.234,
   };
   let beforeRead = () => {};
