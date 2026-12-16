@@ -1,3 +1,4 @@
+import { testGestures } from './gestures';
 import { pluginTrigger } from '../../../src/lib/authoring/plugin-trigger';
 import { testLive } from './live.svelte';
 import { visualCheckpoint } from '../visual-checkpoint';
@@ -60,6 +61,7 @@ const imported = {
   rs: '',
   filter: '0',
   shortcuts: {},
+  gestures: null,
   settings: [],
 } satisfies PluginChoice;
 let inspected: PluginChoice[] = [imported];
@@ -1026,6 +1028,11 @@ async function run() {
       'Refresh changed checker order or settings',
     );
     await lifecycle(passed);
+    saved = []; // Fresh private configuration for the gesture workflow.
+    await testGestures(imported, host);
+    passed(
+      'Direct edge opt-in, restart, duplicate packs, cancellation, stale input and lost reply',
+    );
     heading.textContent = `PASS: all ${output.querySelectorAll('li').length} plugin checks`;
   } catch (e) {
     heading.textContent = `FAIL: ${String(e)}`;

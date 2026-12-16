@@ -119,6 +119,7 @@ fn input() -> Input {
         feedback: None,
         trust: None,
         expected_fingerprint: None,
+        gesture: None,
         retry_preview: None,
         scope: vec![],
         selection: vec![],
@@ -1205,5 +1206,72 @@ fn only_the_same_timed_out_preview_can_request_one_longer_run() {
         if !changed {
             ready(&f.docs, f.start(input()));
         }
+    }
+}
+
+#[test]
+fn direct_edges_match_previews_and_undo_both_cues_together() {
+    use crate::plugin_choices::{GestureMode, PluginTrust};
+    for hook in ["OnRangeStartDblClick", "OnRangeStopDblClick"] {
+        let f = Fixture::new("srt", true);
+        let root = f.root.path().join("pack");
+        fs::create_dir_all(root.join("general")).unwrap();
+        let file = root.join("general/general_plugin.js");
+        let invocation = |body: &str| {
+            fs::write(&file, format!("VSSPlugin={{{hook}(c,p,n){{{body}}}}}")).unwrap();
+            let cancel = AtomicBool::new(false);
+            let budget = Budget::new(&cancel, Duration::from_secs(10));
+            let entry = vsf_application::plugin_files::inspect_vss(&root, &budget)
+                .unwrap()
+                .entries
+                .remove(0);
+            Input {
+                trust: Some(PluginTrust {
+                    root: root.to_string_lossy().into_owned(),
+                    entry: entry.entry,
+                    fingerprint: entry.fingerprint.clone(),
+                }),
+                expected_fingerprint: Some(entry.fingerprint),
+                settings: BTreeMap::from([("Action".into(), view::Scalar::Text(hook.into()))]),
+                selection: vec!["2".into()],
+                gesture: Some(GestureMode::Direct),
+                ..input()
+            }
+        };
+        let before = value(&f.docs);
+        let invalid = invocation("c.Text+='!';p.Stop+=10;");
+        assert_eq!(finished(&f.docs, f.start(invalid)).phase, Phase::Failed);
+        assert_eq!(value(&f.docs), before);
+        let request = invocation(if hook == "OnRangeStartDblClick" {
+            "c.Start+=20;p.Stop+=10;"
+        } else {
+            "c.Stop+=20;p.Stop+=10;"
+        });
+        let preview = Input {
+            gesture: Some(GestureMode::Preview),
+            ..request.clone()
+        };
+        let expected = ready(&f.docs, f.start(preview.clone()));
+        let id = f.start(request.clone());
+        let direct = ready(&f.docs, id);
+        assert_eq!(direct.changes_total, 2);
+        assert_eq!(
+            serde_json::to_value(&direct.rows).unwrap(),
+            serde_json::to_value(&expected.rows).unwrap()
+        );
+        assert!(f.docs.plugin_begin_accept(id, &preview).is_err());
+        let accepted = accepted(&f, id, &request);
+        assert!(accepted.can_undo);
+        let undone = f.docs.apply(Action::Undo, 1, 1).unwrap();
+        assert_eq!(
+            serde_json::to_value(&undone).unwrap()["cues"],
+            before["cues"]
+        );
+        assert!(!undone.can_undo);
+        let redone = f.docs.apply(Action::Redo, 1, 2).unwrap();
+        assert_eq!(
+            serde_json::to_value(&redone).unwrap()["cues"],
+            serde_json::to_value(&accepted).unwrap()["cues"]
+        );
     }
 }

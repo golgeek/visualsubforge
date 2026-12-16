@@ -62,6 +62,7 @@
   import { WorkspaceMenus } from './lib/workspace/workspace-menus.svelte';
   import { WorkspaceView } from './lib/workspace/workspace-view.svelte';
   import { CueNavigation } from './lib/cues/cue-navigation.svelte';
+  import { DirectGesture } from './lib/authoring/direct-gesture.svelte';
   import { PluginList } from './lib/authoring/plugin-batch.svelte';
   import WorkspaceDialogs from './lib/dialogs/WorkspaceDialogs.svelte';
   import { WorkspaceDialogsState } from './lib/dialogs/workspace-dialogs.svelte';
@@ -299,13 +300,32 @@
     }),
   );
 
+  const directGesture = new DirectGesture(workspace, subtitles, plugins, () =>
+    workspace.disposed ||
+    workspaceModal.active ||
+    timeline.interacting ||
+    cueMenu.context
+      ? null
+      : {
+          session: media.status.session,
+          quality: `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`,
+          playhead: media.pausedCursorMs,
+          cursor: media.editCursorSeconds,
+          paused: media.status.paused,
+          transport: media.transportRevision,
+        },
+  );
+
   setContext(
     LiveFeedback,
     new LiveFeedback(
       subtitles,
       () => media.status.session,
       () => `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`,
-      () => workspaceModal.identity === 'plugins' || workspace.disposed,
+      () =>
+        directGesture.running ||
+        workspaceModal.identity === 'plugins' ||
+        workspace.disposed,
     ),
   );
 
@@ -1230,14 +1250,18 @@
       return;
     }
     subtitles.pluginSelection.enter(null);
-    void previewPlugin(handler);
+    if (handler.gesture === 'direct') {
+      gestures.cancelHeld();
+      navigation.suspendFollowing();
+      void directGesture.apply(handler);
+    } else void previewPlugin(handler);
   }
   function browserAction(id: Parameters<WorkspaceCommands['run']>[0]) {
     const split = id === 'splitCue' && plugins.handler('OnSplitSubtitle');
     return split ? previewPlugin(split) : commands.run(id);
   }
   async function previewPlugin(action: PluginAction) {
-    if (!plugins.actions.includes(action)) return;
+    if (!plugins.available(action)) return;
     gestures.cancelHeld();
     await dialogs.previewPlugin(action);
   }
@@ -1357,6 +1381,7 @@
   });
   workspace.connect({
     activity: () =>
+      directGesture.committing ||
       updates.saving ||
       layout.active ||
       view.reviewBusy ||
@@ -1413,7 +1438,16 @@
   onfocusout={() => (navigation.textFocused = false)}
   oncopy={(event) => workspaceClipboardEvent(event, keys)}
   onpaste={(event) => workspaceClipboardEvent(event, keys)}
-  onkeydown={(event) => workspaceKeydown(event, keys)}
+  onkeydown={(event) => {
+    if (
+      event.key === 'Escape' &&
+      !event.isComposing &&
+      !workspaceModal.active &&
+      directGesture.cancel()
+    )
+      event.preventDefault();
+    else workspaceKeydown(event, keys);
+  }}
 />
 {#snippet mediaPrompt(video: boolean)}
   {#if !status.available}
@@ -1539,8 +1573,8 @@
           }}
           ongesture={(active) => (timeline.interacting = active)}
           edgeActions={{
-            start: plugins.handler('OnRangeStartDblClick')?.source,
-            end: plugins.handler('OnRangeStopDblClick')?.source,
+            start: plugins.handlerLabel('OnRangeStartDblClick'),
+            end: plugins.handlerLabel('OnRangeStopDblClick'),
             preview: previewEdge,
           }}
           actions={{

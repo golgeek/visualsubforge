@@ -2323,6 +2323,8 @@ export type visualsubforge_plugin_review_General = {
   cueIndex: number | null;
 };
 
+export type visualsubforge_plugin_choices_GestureMode = 'preview' | 'direct';
+
 export type vsf_application_quality_timing_fix_review_Ghost = {
   cueId: string;
   before: vsf_application_quality_timing_fix_Endpoints;
@@ -2348,6 +2350,7 @@ export type visualsubforge_timing_preset_Imported = {
 
 export type visualsubforge_plugin_review_Input = {
   feedback: visualsubforge_plugin_review_LiveFeedback | null;
+  gesture: visualsubforge_plugin_choices_GestureMode | null;
   mode: visualsubforge_plugin_review_Mode;
   /**  Continue a read-only series only on the exact same captured context. */
   previousCheck: number | null;
@@ -3082,6 +3085,8 @@ export type visualsubforge_plugin_choices_PluginChoice = {
   rs: string;
   filter: string;
   shortcuts: { [key in string]: string };
+  gestures:
+    { [key in string]: visualsubforge_plugin_choices_GestureMode } | null;
 };
 
 export type visualsubforge_plugin_choices_PluginFolder = {

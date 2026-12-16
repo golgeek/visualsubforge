@@ -28,6 +28,7 @@ function checker(path: string) {
     parameters: [] as PluginChoice['parameters'],
     enabled: true,
     shortcuts: {} as Record<string, string>,
+    gestures: null as PluginChoice['gestures'],
     settings: [] as Setting[],
     cps: '',
     rs: '',
@@ -54,7 +55,21 @@ export class PluginList {
     }
   >();
   register(plugin: Checker, view: PluginReview) {
-    if (!view.general || !view.fingerprint || !plugin.enabled) return;
+    if (!plugin.enabled || !view.fingerprint) return;
+    for (const id of Object.keys(plugin.gestures ?? {}))
+      if (
+        plugin.trust?.fingerprint !== view.fingerprint ||
+        !Object.hasOwn(view.general?.actions ?? {}, id)
+      )
+        this.useHandler(id);
+    for (const [id, handler] of this.localHandlers)
+      if (
+        handler.plugin === plugin &&
+        (handler.fingerprint !== view.fingerprint ||
+          !Object.hasOwn(view.general?.actions ?? {}, id))
+      )
+        this.localHandlers.delete(id);
+    if (!view.general) return;
     for (const previous of this.registrations.keys())
       if (!this.items.includes(previous)) this.forgetActions(previous);
     this.registrations.set(plugin, {
@@ -64,34 +79,98 @@ export class PluginList {
       general: view.general,
     });
   }
-  // A gesture belongs to exactly one registered package in this window.
-  // Never transfer it by caption, array position or a reused action ID.
-  private handlers = new SvelteMap<string, PluginAction>();
+  // Manifest choices remain local to the checked package instance. Imported
+  // gestures live beside their exact trust record. Restore only that gesture,
+  // never a shortcut or a command palette entry. The worker recaptures source
+  // and verifies callback registration on use, without running JS at startup.
+  private localHandlers = new SvelteMap<string, PluginAction>();
+  gestureActions = $derived.by(() => {
+    const choices = [...this.actions];
+    for (const [index, plugin] of this.items.entries()) {
+      if (!plugin.enabled || !plugin.trust) continue;
+      for (const id of Object.keys(plugin.gestures ?? {})) {
+        if (
+          choices.some((action) => action.plugin === plugin && action.id === id)
+        )
+          continue;
+        choices.push({
+          id,
+          label: id,
+          plugin,
+          fingerprint: plugin.trust.fingerprint,
+          source: index + 1 + '. ' + (plugin.name || checkerLabel(plugin.path)),
+          key: '',
+          suggestion: '',
+        });
+      }
+    }
+    return choices;
+  });
+  private assigned = $derived.by(() =>
+    this.gestureActions.flatMap((action) => {
+      const { plugin, id, fingerprint } = action;
+      const mode = plugin.gestures?.[id];
+      if (mode && plugin.trust?.fingerprint === fingerprint)
+        return [{ ...action, gesture: mode }];
+      const local = this.localHandlers.get(id);
+      return local?.plugin === plugin && local.fingerprint === fingerprint
+        ? [action]
+        : [];
+    }),
+  );
   handler(id: string) {
-    const chosen = this.handlers.get(id);
+    return this.assigned.find((action) => action.id === id);
+  }
+  handlerLabel(id: string) {
+    const action = this.handler(id);
     return (
-      chosen &&
-      this.actions.find(
-        (item) =>
-          item.id === id &&
-          item.plugin === chosen.plugin &&
-          item.fingerprint === chosen.fingerprint,
-      )
+      action &&
+      action.source + (action.gesture === 'direct' ? ' · Direct' : ' · Preview')
     );
   }
-  useHandler(id: string, command?: PluginAction) {
-    if (!command) this.handlers.delete(id);
-    else if (command.id === id && this.actions.includes(command))
-      this.handlers.set(id, command);
+  available(action: PluginAction) {
+    return this.actions.includes(action) || this.handler(action.id) === action;
+  }
+  useHandler(id: string, command?: PluginAction, direct = false) {
+    if (
+      command &&
+      (command.id !== id || !this.gestureActions.includes(command))
+    )
+      return;
+    if (
+      direct &&
+      (!command?.plugin.trust ||
+        !['OnRangeStartDblClick', 'OnRangeStopDblClick'].includes(id))
+    )
+      return;
+    this.localHandlers.delete(id);
+    for (const plugin of this.items) {
+      if (plugin.gestures?.[id]) {
+        delete plugin.gestures[id];
+        if (!Object.keys(plugin.gestures).length) plugin.gestures = null;
+      }
+    }
+    if (!command) return;
+    const plugin = command.plugin;
+    if (!plugin.trust) this.localHandlers.set(id, command);
+    else if (command.fingerprint === plugin.trust.fingerprint)
+      plugin.gestures = {
+        ...plugin.gestures,
+        [id]: direct ? 'direct' : 'preview',
+      };
   }
   forgetActions(plugin: Checker) {
-    for (const [id, handler] of this.handlers)
-      if (handler.plugin === plugin) this.handlers.delete(id);
-
+    for (const [id, handler] of this.localHandlers)
+      if (handler.plugin === plugin) this.localHandlers.delete(id);
+    plugin.gestures = null;
+    this.registrations.delete(plugin);
+  }
+  rechecking(plugin: Checker) {
     this.registrations.delete(plugin);
   }
   private registrationKey(plugin: Checker) {
-    return JSON.stringify({ ...plugin, shortcuts: undefined });
+    const { path, trust, enabled, settings, cps, rs, filter } = plugin;
+    return JSON.stringify({ path, trust, enabled, settings, cps, rs, filter });
   }
   actions = $derived.by(() =>
     this.items.flatMap((plugin, index): PluginAction[] => {
@@ -172,6 +251,7 @@ export class PluginList {
         rs,
         filter,
         shortcuts,
+        gestures,
       }) =>
         trust
           ? [
@@ -187,6 +267,7 @@ export class PluginList {
                 rs,
                 filter,
                 shortcuts,
+                gestures,
               },
             ]
           : [],
@@ -264,6 +345,12 @@ export class PluginList {
         rs: old.rs,
         filter: old.filter,
         shortcuts: old.shortcuts,
+        gestures:
+          incoming[index]!.path === old.path &&
+          incoming[index]!.trust.root === old.trust.root &&
+          incoming[index]!.trust.fingerprint === old.trust.fingerprint
+            ? old.gestures
+            : null,
       });
       incoming.splice(index, 1);
     }

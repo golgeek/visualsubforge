@@ -429,9 +429,19 @@ export class DocumentSession {
       return Promise.reject(
         new Error('Subtitles or the cue draft changed; run the plugin again.'),
       );
-    return this.update(() =>
+    const request = this.update(() =>
       (this.client.pluginAccept ?? pluginAccept)(id, input),
     );
+    if (input.gesture !== 'direct') return request;
+    // There is no review dialog to reconcile a lost acceptance reply.
+    // Block further writes until an authoritative snapshot is available.
+    return request.catch(async (error: unknown) => {
+      if (this.alive && this.accepted === expected) {
+        this.stateConfirmed = false;
+        await this.refreshExclusively(expected, this.selection, false);
+      }
+      throw error;
+    });
   }
   acceptTimingFix(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty || !this.stateConfirmed)

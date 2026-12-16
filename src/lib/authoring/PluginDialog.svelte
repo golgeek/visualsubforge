@@ -51,7 +51,9 @@
     { id: 'OnRangeStopDblClick', label: 'Double-click end' },
   ];
   const available = $derived(
-    gestures.filter(({ id }) => list.actions.some((item) => item.id === id)),
+    gestures.filter(({ id }) =>
+      list.gestureActions.some((item) => item.id === id),
+    ),
   );
   const multi = $derived(list.items.length > 1);
   const enabled = $derived(list.items.filter((item) => item.enabled).length);
@@ -188,9 +190,14 @@
     {#if list.handler(preview.action.id)}
       <button
         disabled={!session.canClose}
-        onclick={() => {
+        onclick={async () => {
           list.useHandler(preview.action.id);
-          onclose();
+          try {
+            await list.saved();
+            onclose();
+          } catch (e) {
+            session.error = String(e);
+          }
         }}>Cancel and restore VSF for this gesture</button
       >
     {/if}
@@ -341,32 +348,66 @@
             .length} using VSS</summary
         >
         <p class="note">
-          Select one cue first. A VSS gesture opens a preview. Choose VSF to
-          restore native behavior. These choices last until you check the
-          package again or close this window.
+          Select one cue first. VSS gestures open a preview by default. Choose
+          VSF to restore native behavior. Imported assignments are saved and
+          verified on use. Manifest assignments last for this window.
         </p>
         {#each available as gesture (gesture.id)}
-          {@const choices = list.actions.filter(
+          {@const handler = list.handler(gesture.id)}
+          {@const choices = list.gestureActions.filter(
             (action) => action.id === gesture.id,
           )}
-          <label
-            >{gesture.label}
-            <select
-              disabled={!session.canStart}
-              value={choices.indexOf(list.handler(gesture.id)!)}
-              onchange={(event) =>
-                list.useHandler(
-                  gesture.id,
-                  choices[Number(event.currentTarget.value)],
+          <div class="gesture">
+            <label
+              ><span>{gesture.label}</span>
+              <select
+                disabled={!session.canStart}
+                title={handler?.plugin.path}
+                value={choices.findIndex(
+                  (item) => item.plugin === handler?.plugin,
                 )}
-            >
-              <option value={-1}>VSF</option>
-              {#each choices as item, i (item)}
-                <option value={i}>{item.source}</option>
-              {/each}
-            </select>
-          </label>
+                onchange={(event) =>
+                  list.useHandler(
+                    gesture.id,
+                    choices[Number(event.currentTarget.value)],
+                  )}
+              >
+                <option value={-1}>VSF</option>
+                {#each choices as item, i (item)}
+                  <option value={i} title={item.plugin.path}
+                    >{item.source}{choices.length > 1
+                      ? ' · ' + (item.plugin.trust?.root ?? item.plugin.path)
+                      : ''}</option
+                  >
+                {/each}
+              </select>
+            </label>
+            {#if handler?.plugin.trust && gesture.id !== 'OnSplitSubtitle'}
+              <label class="direct" title={handler.plugin.path}>
+                <input
+                  type="checkbox"
+                  disabled={!session.canStart}
+                  aria-label={`Apply ${gesture.label.toLowerCase()} directly without preview`}
+                  checked={handler.gesture === 'direct'}
+                  onchange={(event) =>
+                    list.useHandler(
+                      gesture.id,
+                      choices.find((item) => item.plugin === handler.plugin),
+                      event.currentTarget.checked,
+                    )}
+                />
+                Apply directly without preview
+              </label>
+            {/if}
+          </div>
         {/each}
+        {#if available.some(({ id }) => id !== 'OnSplitSubtitle' && list.handler(id)?.plugin.trust)}
+          <p class="note">
+            Direct edits can retime this cue and its neighbors. This permission
+            is saved for this version of the trusted folder. Press Escape while
+            waiting to cancel. Undo restores the whole edit.
+          </p>
+        {/if}
       </details>
     {/if}
     <div class="options">
@@ -961,8 +1002,20 @@
     margin: 8px 0;
     font-size: 14px;
   }
+  .gesture {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+  }
+  .handlers {
+    margin-top: 10px;
+  }
+  .gesture label span {
+    width: 116px;
+  }
   .handlers select {
-    max-width: min(240px, 55vw);
+    width: min(198px, 48vw);
   }
   .handlers label {
     flex-wrap: wrap;

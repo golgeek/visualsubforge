@@ -125,6 +125,10 @@ export class MediaSession {
       ? this.value.positionSeconds
       : null;
   }
+  // Point and transport requests advance this identity. Polls do not.
+  get transportRevision() {
+    return this.revision;
+  }
   get pausedCursorMs() {
     const seconds = this.settledPosition;
     return this.value.paused && seconds !== null
