@@ -26,6 +26,7 @@ export class DirectGesture {
       cursor: number;
       paused: boolean;
       transport: number;
+      pointCurrent: boolean;
     } | null,
     private api = client,
   ) {}
@@ -50,7 +51,7 @@ export class DirectGesture {
       !['OnRangeStartDblClick', 'OnRangeStopDblClick'].includes(action.id)
     )
       return;
-    if (doc.dirty || doc.committing || doc.selectedIds.size !== 1) {
+    if (doc.dirty || doc.committing || doc.soleSelectedId === null) {
       workspace.notice =
         'Apply your draft and select one cue before adjusting its edge.';
       return;
@@ -75,6 +76,8 @@ export class DirectGesture {
       if (this.cancelled || workspace.disposed)
         throw new Error('Gesture cancelled.');
       const now = this.context();
+      if (now && !now.pointCurrent)
+        throw new Error('Waveform seek failed or changed. Double-click again.');
       if (
         !workspace.canAct ||
         doc.committing ||

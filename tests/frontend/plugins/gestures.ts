@@ -1,4 +1,5 @@
 import { mount, tick, unmount } from 'svelte';
+import { PluginSession } from '../../../src/lib/authoring/plugin-session.svelte';
 import { DirectGesture } from '../../../src/lib/authoring/direct-gesture.svelte';
 import PluginDialog from '../../../src/lib/authoring/PluginDialog.svelte';
 import { PluginList } from '../../../src/lib/authoring/plugin-batch.svelte';
@@ -85,18 +86,16 @@ export async function testGestures(imported: PluginChoice, target: Element) {
     },
   });
   await doc.command({ kind: 'status' });
-  const app = mount(PluginDialog, {
-    target,
-    props: {
-      list,
-      subtitles: doc,
-      media: { status: emptyStatus, pausedCursorMs: 1234 },
-      context: () => 'profile',
-      onclose() {},
-      oncue() {},
-      onaccepted() {},
-    },
-  });
+  const props = {
+    list,
+    subtitles: doc,
+    media: { status: emptyStatus, pausedCursorMs: 1234 },
+    context: () => 'profile',
+    onclose() {},
+    oncue() {},
+    onaccepted() {},
+  };
+  const app = mount(PluginDialog, { target, props });
   await tick();
   target.querySelector<HTMLDetailsElement>('.handlers')!.open = true;
   const controls =
@@ -126,6 +125,22 @@ export async function testGestures(imported: PluginChoice, target: Element) {
       }),
     );
   await unmount(app);
+  const other = list.actions.find(
+    (action) => action.id === end && action.plugin.path === b.path,
+  )!;
+  for (const action of [other, list.handler(end)!]) {
+    const dialog = mount(PluginDialog, {
+      target,
+      props: { ...props, preview: { action, current: () => false } },
+    });
+    await tick();
+    assert(
+      target.textContent?.includes('Cancel and restore VSF') ===
+        (action !== other),
+      'Reset was offered for another plugin with the same callback',
+    );
+    await unmount(dialog);
+  }
   list.rechecking(list.current);
   list.register(list.current, report);
   await list.saved();
@@ -146,6 +161,7 @@ export async function testGestures(imported: PluginChoice, target: Element) {
     playhead: 1234 as number | null,
     paused: true,
     transport: 0,
+    pointCurrent: true,
     cursor: 1.234,
   };
   let beforeRead = () => {};
@@ -175,6 +191,36 @@ export async function testGestures(imported: PluginChoice, target: Element) {
     },
   );
   const apply = () => direct.apply(restored.handler(start)!);
+  // Playback can focus a cue outside a group. Undo can leave just one
+  // member of that group, distinct from the cue shown in the editor.
+  state.cues.push({ ...state.cues[1]!, id: 3 });
+  await doc.command({ kind: 'status' });
+  doc.select(3);
+  doc.select(2, 'toggle');
+  doc.select(1, 'focus');
+  state.cues.pop();
+  state.revision++;
+  await doc.command({ kind: 'undo' });
+  assert(
+    doc.selected === 1 && doc.selectedIds.size === 1 && doc.selectedIds.has(2),
+    'Expected a surviving group member outside the editor',
+  );
+  await apply();
+  assert(
+    starts === 0 && accepts === 0 && workspace.notice.includes('select'),
+    'Direct gesture targeted the surviving group member',
+  );
+  const preview = new PluginSession(
+    doc,
+    () => ({ ...context, cursorMs: 1234 }),
+    undefined,
+    restored,
+  );
+  for (const id of [end, split]) {
+    await preview.preview(restored.handler(id)!);
+    assert(preview.error.includes('Select'), 'Mismatched gesture preview');
+  }
+  doc.select(1);
   context.paused = false;
   await apply();
   assert(starts === 0, 'Moving playhead should block direct edits');

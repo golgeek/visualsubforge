@@ -164,7 +164,11 @@ the change. Another double-click during a pending edit does not queue a second
 edit. Clear the checkbox to review edits, including changes to text or more
 distant cues. Split and keyboard actions still open a preview.
 
-Select just the affected cue. For a split, pause the playhead inside the cue.
+Select just the affected cue. If playback moved the editor away from the
+selected row, click that row again. If a waveform seek fails, VSF skips
+the direct edit. Wait for the video to settle and double-click again.
+
+For a split, pause the playhead inside the cue.
 For a boundary adjustment, double-click the selected cue’s corresponding edge
 on the waveform. If the video, paused playhead or scene context changes while
 the preview opens, choose the action again. Review both parts of a split

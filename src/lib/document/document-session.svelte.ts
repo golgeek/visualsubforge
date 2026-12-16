@@ -156,6 +156,15 @@ export class DocumentSession {
   get selectedIds() {
     return this.multi.ids;
   }
+  // Playback can focus a different cue while Undo reduces a group to one.
+  // A timing gesture must target both the editor and the sole selected row.
+  get soleSelectedId() {
+    return this.selection !== null &&
+      this.multi.ids.size === 1 &&
+      this.multi.ids.has(this.selection)
+      ? this.selection
+      : null;
+  }
   get cue() {
     return this.accepted.cues.find((cue) => cue.id === this.selection);
   }

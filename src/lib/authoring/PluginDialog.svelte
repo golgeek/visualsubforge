@@ -212,7 +212,7 @@
     <p class="note source" title={preview.action.plugin.path}>
       {preview.action.source} · {preview.action.plugin.path}
     </p>
-    {#if list.handler(preview.action.id)}
+    {#if list.handler(preview.action.id) === preview.action}
       <button
         disabled={!session.canClose}
         onclick={async () => {

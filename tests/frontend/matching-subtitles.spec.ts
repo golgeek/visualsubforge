@@ -39,6 +39,25 @@ test('Open media offers a choice, keeps video on failure and accepts a second ch
   await expect(page.locator('#test')).toHaveAttribute('data-scans', '1');
 });
 
+test('Dismiss is unavailable during an accepted subtitle open', async ({
+  page,
+}) => {
+  await page.goto(fixture + match + '&holdOpen');
+  await page.getByRole('button', { name: 'Open…', exact: true }).click();
+  const dismiss = page.getByRole('button', {
+    name: 'Dismiss matching subtitles',
+  });
+  await expect(dismiss).toBeEnabled();
+  await page.getByRole('button', { name: 'Open Interview.fr.srt' }).click();
+  await expect(page.locator('#test')).toHaveAttribute('data-opening', 'true');
+  await expect(dismiss).toBeDisabled();
+  await signal(page, 'release-open');
+  await expect(page.locator('.document-line')).toContainText(
+    'Interview.fr.srt',
+  );
+  await expect(dismiss).toHaveCount(0);
+});
+
 for (const replacement of ['drop-video', 'open-subtitles', 'create-cue']) {
   test(
     'superseded discovery cannot affect ' + replacement,
