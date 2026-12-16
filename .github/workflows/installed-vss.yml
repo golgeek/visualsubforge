@@ -125,3 +125,7 @@ jobs:
           node scripts/release-notes.mjs --base refs/tags/v0.3.0 --head 9e670a93c4a909b7fb00bddf0f826244da353617 --tag v0.3.1 --downloads downloads --evidence review/evidence.json --release release.json > regenerated.md
           cmp regenerated.md review/release.md
           echo "Verified release contents and regenerated notes"
+      - name: Repeat the public website verification on a separate runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify-release-site.py v0.3.1
