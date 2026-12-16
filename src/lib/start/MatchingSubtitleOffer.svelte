@@ -31,6 +31,7 @@
     >
     <button
       data-variant="quiet"
+      {disabled}
       aria-label="Dismiss matching subtitles"
       onclick={() => matches.dismiss()}>Dismiss</button
     >

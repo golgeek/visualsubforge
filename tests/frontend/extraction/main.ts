@@ -301,6 +301,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               ],
             };
           } else if (firstCue && action.kind === 'open') {
+            if (query.has('holdOpen')) {
+              host.dataset.opening = 'true';
+              await new Promise((resolve) =>
+                window.addEventListener('release-open', resolve, {
+                  once: true,
+                }),
+              );
+            }
             if (query.get('unreadable') === action.path)
               throw new Error('Permission denied reading subtitles');
             snapshot = {

@@ -50,7 +50,7 @@ export class DirectGesture {
       !['OnRangeStartDblClick', 'OnRangeStopDblClick'].includes(action.id)
     )
       return;
-    if (doc.dirty || doc.committing || doc.selectedIds.size !== 1) {
+    if (doc.dirty || doc.committing || doc.soleSelectedId === null) {
       workspace.notice =
         'Apply your draft and select one cue before adjusting its edge.';
       return;

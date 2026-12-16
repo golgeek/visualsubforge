@@ -178,7 +178,9 @@ during a run but is discarded afterward.
 During loading, paths resolve relative to the current file, including `..` within
 the package; callback-time loads resolve relative to the entry directory.
 Backslashes in load requests normalize to `/`. Missing files, root escape,
-absolute paths and wildcards except the general action mask, cycles and nesting beyond 16 fail the whole invocation.
+absolute paths, cycles and nesting beyond 16 fail the whole invocation.
+Only general plugins may use the two wildcard masks `action_*.js` and
+`column_*.js`. Other wildcards fail the invocation.
 Repeated noncyclic loads evaluate again. There is no fallback search, downloaded
 dependency, filesystem or native module access.
 

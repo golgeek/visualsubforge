@@ -377,12 +377,20 @@ export class PluginSession {
       this.error = 'Action unavailable. Run the general checker again.';
       return;
     }
+    if (
+      this.list.handler(command.id) === command &&
+      this.subtitles.soleSelectedId === null
+    ) {
+      this.error =
+        'Select only the cue in the editor before using this gesture.';
+      return;
+    }
     if (command.id === 'OnSplitSubtitle') {
       const cursor = this.context().cursorMs;
       const cue = this.subtitles.cue;
       if (
         !cue ||
-        this.subtitles.selectedIds.size !== 1 ||
+        this.subtitles.soleSelectedId === null ||
         cursor === null ||
         cursor <= cue.startMs ||
         cursor >= cue.endMs

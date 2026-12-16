@@ -1244,7 +1244,7 @@
       boundary === 'start' ? 'OnRangeStartDblClick' : 'OnRangeStopDblClick',
     );
     if (!handler) return;
-    if (subtitles.selected !== id || subtitles.selectedIds.size !== 1) {
+    if (subtitles.soleSelectedId !== id) {
       workspace.notice =
         'Select only this cue before using the VSS edge gesture.';
       return;
