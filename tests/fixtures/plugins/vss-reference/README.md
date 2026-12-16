@@ -123,8 +123,25 @@ Check Undo and Redo before closing each pass.
 
 The VSF capture runs both actions twice through preview and apply, checks
 the digests and compares the saved files with [marked](resync-marked.srt)
-and [finished](resync-finished.srt) plus the final SRT separator. These are
-VSF controls. Historical VSS output for this case remains unverified.
+and [finished](resync-finished.srt) plus the final SRT separator.
+
+The [Windows 11 report](https://github.com/golgeek/visualsubforge/issues/397#issuecomment-7753690652)
+for [VisualSubSync 1.0.2016.1204](../vss-contract/README.md) matched both
+saves after removing the VSS UTF-8 BOM and converting CRLF to LF. Pass 1
+logged a minimum-blank warning. Pass 2 reopened the marked save, reported
+a 0.4 s delay and removed the markers. Undo restored each input and Redo
+reproduced the saved bytes. Reopening preserved the final six cues.
+
+### Sibling column probe
+
+Create `column_speed.js` before `column_rating.js` beside a general script
+that calls `LoadScript("column_*.js")`. Have each module contribute its
+title and the first letter of that title followed by the cue index.
+The same Windows session loaded Rating before Speed. Grid paint callbacks
+returned R1/S1 through R6/S6 in that order. The offscreen screenshot was
+blank. With both files removed, execution continued with no extra columns.
+VSS enumerates the directory, so the observed order can depend on the
+filesystem. VSF sorts captured siblings by filename.
 
 ## Evidence and limits
 
@@ -139,8 +156,8 @@ the Windows application. The comparison retains both differences.
 | Pack / feature | Scope |
 | --- | --- |
 | Original three-cue probe | Verified saved text and timing. Empty-selection count differs on the historical build. |
-| Public 4a1a08de rules | [VSF on Windows, macOS and Linux](https://github.com/golgeek/visualsubforge/actions/runs/49265795119) agreed on 15 checkers and 12 fixers. Original VSS pack behavior remains unverified ([#360](https://github.com/golgeek/visualsubforge/issues/360)). |
-| General script | Manual status, columns, actions and hooks can be compared. Selection, state, callback order and Undo in the original host remain unverified ([#351](https://github.com/golgeek/visualsubforge/issues/351), [#352](https://github.com/golgeek/visualsubforge/issues/352), [#353](https://github.com/golgeek/visualsubforge/issues/353), [#354](https://github.com/golgeek/visualsubforge/issues/354)). Timed split is exercised when registered and still needs Windows comparison ([#355](https://github.com/golgeek/visualsubforge/issues/355)). |
+| Public 4a1a08de rules | [VSF on Windows, macOS and Linux](https://github.com/golgeek/visualsubforge/actions/runs/49265795119) agreed on 15 checkers and 12 fixers. Original VSS checker and fixer behavior for this pack remains unverified ([#360](https://github.com/golgeek/visualsubforge/issues/360)). |
+| General script | Manual status, columns, actions and hooks can be compared. Beyond the two probes above, selection, state, callback order and Undo in the original host remain unverified ([#351](https://github.com/golgeek/visualsubforge/issues/351), [#352](https://github.com/golgeek/visualsubforge/issues/352), [#353](https://github.com/golgeek/visualsubforge/issues/353), [#354](https://github.com/golgeek/visualsubforge/issues/354)). Timed split is exercised when registered and still needs Windows comparison ([#355](https://github.com/golgeek/visualsubforge/issues/355)). |
 | Widths | Approximate. [pack-widths.json](pack-widths.json) records the VSF decisions and exact proposed line breaks verified on all three platforms. Windows VSS results remain unverified ([#356](https://github.com/golgeek/visualsubforge/issues/356)). |
 | Other or private packs | Untested. |
 

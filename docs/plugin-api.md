@@ -91,7 +91,7 @@ edits, changed context and timeouts cannot publish a partial proposal.
 ### Observed VSF behavior with the public pack
 
 The [six-cue dialogue and controls](../tests/fixtures/plugins/vss-reference/README.md)
-produced [104 matching observations](https://github.com/golgeek/visualsubforge/actions/runs/49265795119)
+produced [106 matching observations](https://github.com/golgeek/visualsubforge/actions/runs/49658095089)
 with pack `4a1a08de` in the Windows, macOS and Linux VSF helpers. Every one of the 15 checkers reported a finding on the dialogue.
 All 12 fixers proposed edits. With the clean cue, all 27 checks and fix previews
 were intentional no-ops. For a 30 ms overlap, mode 3 of `overlapping.js`
@@ -109,8 +109,15 @@ in the fixture guide.
 Quick stats produced 32 log lines. Running the second resync pass alone
 on the unmarked dialogue logged an uncertain zero delay with four unresolved
 fast cues and proposed no changes. These are observations in fresh VSF
-helpers. The original Windows application's behavior on this pack, including
-persistent script state, remains unverified.
+helpers.
+
+In a [separate Windows 11 comparison](https://github.com/golgeek/visualsubforge/issues/397#issuecomment-7753690652),
+VisualSubSync 1.0.2016.1204 and VSF agreed on both saved passes of
+[Spirit’s Resync](../tests/fixtures/plugins/vss-reference/README.md#spirits-two-pass-resync)
+after normalizing the VSS BOM and line endings. A two-column probe loaded
+Rating before Speed in both editors and continued with zero extra columns
+when no files matched. Only VSF guarantees sorted filenames. Other pack
+behavior, including persistent script state, still needs Windows comparison.
 
 ### Repeatable comparisons
 
