@@ -79,6 +79,8 @@ VSF 0.3.0 can import the [public collection’s jsplugin folder](https://github.
 
 These examples come from [tests on Windows, macOS and Linux](https://github.com/golgeek/visualsubforge/tree/main/tests/fixtures/plugins/vss-reference). Results can differ from the original VisualSubSync application. Each live refresh starts with fresh script state. Custom scripts that keep values between callbacks or use other host features may need changes. See the [supported VSS functions](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-api.md#vss-general-plugins).
 
+From VSF 0.3.1, older checkers such as **Un-closed tags** can use `RegExp.$1` to identify a missing closing tag. [Numbered captures](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-api.md#legacy-capture-groups) last for one run. Preview the proposed closing tags before applying them, especially on lines with nested formatting.
+
 <Callout kind="tip" title="Check pixel limits against the video">
   The width estimate ignores the font family chosen in the plugin. At 18 pt bold it uses measurements from Arial on Windows, even if you select Tahoma. Other sizes and weights use a general estimate. Check lines close to the limit before accepting a new break.
 </Callout>
