@@ -132,7 +132,22 @@ impl Session<'_> {
         if new_file {
             prepared.commit_new()?;
         } else {
-            prepared.commit()?;
+            // The replacement failed before publication. Leave the editor dirty.
+            // A user retry repeats the full lease and saved-byte checks.
+            prepared.commit_checked().map_err(|error| {
+                if cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33)) {
+                    if destination.is_some() {
+                        return format!(
+                            "Windows could not replace the chosen file. Use Save Subtitles As with a new filename in a writable folder. {error}"
+                        );
+                    }
+                    format!(
+                        "Windows could not replace the subtitle file. Close other apps using it and retry Save, or use Save Subtitles As with a new filename. {error}"
+                    )
+                } else {
+                    format!("Cannot replace document file: {error}")
+                }
+            })?;
         }
         // The exclusive borrow keeps the checked revision current through IO.
         // Only successful publication changes the saved identity or persistence fields.
@@ -316,6 +331,56 @@ mod tests {
         let new_path = dir.path().join("new.srt");
         state.save(1, Some(&new_path), &[]).unwrap();
         assert_eq!(fs::read(new_path).unwrap(), state.bytes);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locked_subtitles_keep_edits_and_retry_rechecks_the_file() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().canonicalize().unwrap().join("locked.srt");
+        for changed in [false, true] {
+            fs::write(&path, ORIGINAL).unwrap();
+            let mut state = State::new(Some(path.clone()));
+            state.editor.undo(1).unwrap();
+            state.editor.redo(2).unwrap();
+            let before = state.persistence();
+            // FILE_SHARE_READ | FILE_SHARE_WRITE allows comparison but blocks replacement.
+            let reader = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(3)
+                .open(&path)
+                .unwrap();
+            for _ in 0..2 {
+                let error = state.save(3, None, &[]).unwrap_err();
+                assert!(error.contains("retry Save"), "{error}");
+                assert_eq!(fs::read(&path).unwrap(), ORIGINAL.as_bytes());
+                assert_eq!(state.persistence(), before);
+                assert!(state.editor.dirty() && state.editor.can_undo());
+                assert_eq!(state.editor.document().cues()[0].text(), "Edited");
+            }
+            let error = state.save(3, Some(&path), &[]).unwrap_err();
+            assert!(error.contains("Save Subtitles As") && !error.contains("retry Save"));
+            assert_eq!(state.persistence(), before);
+            drop(reader);
+            if changed {
+                fs::write(&path, "External edit").unwrap();
+                assert!(
+                    state
+                        .save(3, None, &[])
+                        .unwrap_err()
+                        .contains("changed on disk")
+                );
+                assert_eq!(fs::read_to_string(&path).unwrap(), "External edit");
+                assert_eq!(state.persistence(), before);
+                assert!(state.editor.dirty() && state.editor.can_undo());
+            } else {
+                state.save(3, None, &[]).unwrap();
+                assert!(!state.editor.dirty() && state.editor.can_undo());
+                let reopened = crate::subtitle_file::parse(&fs::read(&path).unwrap()).unwrap();
+                assert_eq!(reopened.document.cues()[0].text(), "Edited");
+            }
+        }
     }
 
     #[test]
