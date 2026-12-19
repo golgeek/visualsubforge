@@ -1,3 +1,4 @@
+import { english } from '../i18n/language.ts';
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
@@ -42,15 +43,14 @@ export function formatTime(ms: number): string {
   const n = Math.round(ms);
   return `${String(Math.floor(n / 3600000)).padStart(2, '0')}:${String(Math.floor(n / 60000) % 60).padStart(2, '0')}:${String(Math.floor(n / 1000) % 60).padStart(2, '0')},${String(n % 1000).padStart(3, '0')}`;
 }
-export function parseTime(text: string): number {
+export function parseTime(text: string, messages = english): number {
   const match = /^(\d{2,4}):(\d{2}):(\d{2})[,.](\d{3})$/.exec(text);
-  if (!match) throw new Error('Use HH:MM:SS,mmm for cue times.');
+  if (!match) throw new Error(messages.t('editor:timeFormat'));
   const h = Number(match[1]),
     m = Number(match[2]),
     s = Number(match[3]),
     ms = Number(match[4]);
-  if (m >= 60 || s >= 60)
-    throw new Error('Minutes and seconds must be below 60.');
+  if (m >= 60 || s >= 60) throw new Error(messages.t('editor:timeRange'));
   return h * 3600000 + m * 60000 + s * 1000 + ms;
 }
 

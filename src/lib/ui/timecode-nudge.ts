@@ -1,3 +1,4 @@
+import { english } from '../i18n/language.ts';
 import { formatTime, parseTime } from '../timeline/timeline.ts';
 
 /** Nominal cadence only: VFR boundaries need video review. Quantize once at
@@ -7,13 +8,15 @@ export function nudgeTimecode(
   direction: -1 | 1,
   frameRate: number,
   timeStepMs: number,
+  text = english,
 ): string {
   if (!Number.isFinite(frameRate) || frameRate < 1 || frameRate > 1000)
-    throw new Error(
-      'The video frame rate is unavailable. Enter an exact time.',
-    );
+    throw new Error(text.t('editor:frameError'));
   if (!Number.isInteger(timeStepMs) || timeStepMs < 1)
-    throw new Error('The subtitle time precision is unavailable.');
-  const next = Math.max(0, parseTime(value) + (direction * 1000) / frameRate);
+    throw new Error(text.t('editor:precision'));
+  const next = Math.max(
+    0,
+    parseTime(value, text) + (direction * 1000) / frameRate,
+  );
   return formatTime(Math.round(next / timeStepMs) * timeStepMs);
 }

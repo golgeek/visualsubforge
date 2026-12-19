@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import ChangeDetail from '../review/ChangeDetail.svelte';
   import type { ReviewChange } from '../client';
   import { settled } from '../ui/settled.svelte';
-  import { countLabel } from '../ui/count-label';
+
   import type { CueEditing } from './cue-editing.svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { MediaSession } from '../media/media-session.svelte';
@@ -22,6 +23,8 @@
   import type { AuthoringModal } from '../dialogs/workspace-modal.svelte';
   import CommentThreads from '../review/CommentThreads.svelte';
   import type { ReviewSession } from '../review/review-session.svelte';
+
+  const t = $derived(interfaceText().getFixedT(null, 'editor'));
   let {
     review,
     reviewChange = null,
@@ -96,13 +99,7 @@
   );
   const lineMetric = $derived(draftMetric ?? acceptedMetric);
   const metricLabel = $derived(
-    draftMetric
-      ? 'Draft'
-      : acceptedMetric
-        ? 'Accepted'
-        : draftDirty
-          ? 'Draft'
-          : 'Accepted',
+    draftMetric || (!acceptedMetric && draftDirty) ? t('draft') : t('accepted'),
   );
   const metricError = $derived(
     (draftDirty && (draftMetricError || quality.view?.draftError)) ||
@@ -172,7 +169,7 @@
 
 <section
   class="editor panel"
-  aria-label="Selected subtitle editor"
+  aria-label={t('region')}
   onfocusin={(e) => {
     oneditorfocus(
       e.target instanceof HTMLInputElement ||
@@ -197,18 +194,16 @@
   >
     {#if onmove}<button
         disabled={!workspace.canAct}
-        aria-label={editorAbove
-          ? 'Move editor below list'
-          : 'Move editor above list'}
+        aria-label={editorAbove ? t('moveBelow') : t('moveAbove')}
         onclick={onmove}>{editorAbove ? '↓' : '↑'}</button
       >{/if}
     <strong
       >{cue
-        ? `Cue ${doc.cues.findIndex((c) => c.id === selected) + 1}`
-        : 'Cue editor'}</strong
+        ? t('cue', { number: doc.cues.findIndex((c) => c.id === selected) + 1 })
+        : t('heading')}</strong
     >
     <TimecodeField
-      label="Start"
+      edge="start"
       bind:value={subtitles.start}
       disabled={!cue}
       readonly={busy || editing.escaping}
@@ -219,7 +214,7 @@
       onkeydown={editorKeydown}
     />
     <TimecodeField
-      label="End"
+      edge="end"
       bind:value={subtitles.end}
       disabled={!cue}
       readonly={busy || editing.escaping}
@@ -241,7 +236,7 @@
               Math.round((media.settledPosition * 1000) / timeStepMs) *
                 timeStepMs,
             );
-        }}>Start here</button
+        }}>{t('startHere')}</button
       ><button
         disabled={!cue ||
           busy ||
@@ -253,19 +248,21 @@
               Math.round((media.settledPosition * 1000) / timeStepMs) *
                 timeStepMs,
             );
-        }}>End here</button
+        }}>{t('endHere')}</button
       >
     {/if}
     {#if doc.format && subtitles.styled}
       <label
-        >Style <select
+        >{t('style')}
+        <select
           onkeydown={editorKeydown}
-          aria-label="Cue style"
+          aria-label={t('cueStyle')}
           bind:value={subtitles.style}
           disabled={!cue || busy || confirming}
         >
           {#if cue && !doc.format.styles.some((style) => style.name === subtitles.style)}<option
-              value={subtitles.style}>{subtitles.style} (undefined)</option
+              value={subtitles.style}
+              >{t('undefinedStyle', { name: subtitles.style })}</option
             >{/if}
           {#each doc.format.styles as style (style.name)}<option
               value={style.name}>{style.name}</option
@@ -275,29 +272,29 @@
       <button
         disabled={busy || confirming || !ready}
         onclick={() => void actions.openAuthoring('styles')}
-        >Inspect styles…</button
+        >{t('inspect')}</button
       >
       <button
         type="button"
         disabled={busy || confirming || !ready}
-        onclick={() => void actions.openAuthoring('fonts')}
-        >Manage fonts…</button
+        onclick={() => void actions.openAuthoring('fonts')}>{t('fonts')}</button
       >
       <small
-        >{doc.format.name.toUpperCase()} · {timeStepMs} ms · line breaks save as \N</small
+        >{t('styled', {
+          format: doc.format.name.toUpperCase(),
+          step: timeStepMs,
+          escape: '\\N',
+        })}</small
       >
     {:else if doc.format?.name === 'vtt'}
-      <small
-        title="WebVTT settings, style/region records and identifiers are preserved. Native preview may omit CSS and region layout or show ruby annotations inline. Timed text may differ from browsers."
-        >WebVTT · 1 ms · Preview may differ from browsers</small
-      >
+      <small title={t('vttHelp')}>{t('vtt')}</small>
     {/if}
     {#if doc.loaded && doc.format?.name !== 'vtt'}
       <button
         type="button"
         disabled={busy || confirming || !ready}
         onclick={() => void workspace.run('convertSubtitles')}
-        >Export As…</button
+        >{t('export')}</button
       >
     {/if}
   </div>
@@ -320,21 +317,21 @@
         aria-busy={pausedMetricStale || updating.showUpdating}
       >
         {#if metricError}<span role="alert"
-            >{draftDirty
-              ? 'Draft metrics unavailable: '
-              : 'Metrics unavailable: '}{metricError}</span
+            >{t(draftDirty ? 'draftError' : 'metricsError', {
+              error: metricError,
+            })}</span
           >
         {:else if lineMetric && report}
-          {#if pausedMetricStale}<span>Last checked</span>{/if}
+          {#if pausedMetricStale}<span>{t('lastChecked')}</span>{/if}
           <CueMetrics
             value={lineMetric}
             profile={report.profile}
             label={metricLabel}
           />
         {:else}<span
-            >{metricLabel} metrics {quality.paused
-              ? 'paused'
-              : 'pending'}…</span
+            >{t(quality.paused ? 'paused' : 'pending', {
+              label: metricLabel,
+            })}</span
           >{/if}
       </div>
     {/if}
@@ -343,12 +340,12 @@
   <div class="text-area">
     <textarea
       onkeydown={editorKeydown}
-      aria-label="Subtitle text"
+      aria-label={t('text')}
       bind:this={textEditor}
       bind:value={subtitles.text}
       disabled={!cue && !draftDirty}
       readonly={busy || editing.escaping || !cue}
-      placeholder="Select a subtitle to edit its text."
+      placeholder={t('placeholder')}
       spellcheck="false"
       class:commit-error={!!subtitles.editError}
       aria-invalid={!!subtitles.editError}
@@ -356,51 +353,52 @@
       oncompositionstart={() => editing.composition(true)}
       oncompositionend={() => editing.composition(false)}></textarea>
     {#if showQualityMetrics && cue}<aside
-        aria-label="Source line character counts"
-        title={lineMetric?.linesTruncated
-          ? 'First 20 source lines; wrapped display lines do not change the source counts'
-          : 'Source line character counts; wrapped display lines do not change these counts'}
+        aria-label={t('counts')}
+        title={lineMetric?.linesTruncated ? t('firstLines') : t('allLines')}
       >
         {#each lineMetric?.data.lineCharacters ?? [] as count, index (index)}<span
             >L{index + 1}: {count}</span
           >{:else}<span>L1: …</span>{/each}
         {#if lineMetric?.linesTruncated}<span
-            >… {countLabel(lineMetric.lineCount, 'line')}</span
+            >… {t('lines', { count: lineMetric.lineCount })}</span
           >{/if}
       </aside>{/if}
   </div>
   {#if reviewChange || removal}<div
       class="original"
-      aria-label="Original"
+      aria-label={t('original')}
       use:measurePaneControl={(height) => (originalHeight = height)}
     >
       {#if review && review.removalCount > 1}
-        <nav aria-label="Removed cues before this cue" class="removal-nav">
+        <nav aria-label={t('removed')} class="removal-nav">
           <button
-            aria-label="First removed cue"
+            aria-label={t('firstRemoved')}
             disabled={review.removalPosition === 0}
-            onclick={() => void review?.goToRemoval(0)}>First</button
+            onclick={() => void review?.goToRemoval(0)}>{t('first')}</button
           >
           <button
-            aria-label="Previous removed cue"
+            aria-label={t('previousRemoved')}
             disabled={review.removalPosition === 0}
             onclick={() => void review?.goToRemoval(review.removalPosition - 1)}
-            >Previous</button
+            >{t('previous')}</button
           >
           <span
-            >Removed {review.removalPosition + 1} of {review.removalCount}</span
+            >{t('position', {
+              number: review.removalPosition + 1,
+              total: review.removalCount,
+            })}</span
           >
           <button
-            aria-label="Next removed cue"
+            aria-label={t('nextRemoved')}
             disabled={review.removalPosition + 1 === review.removalCount}
             onclick={() => void review?.goToRemoval(review.removalPosition + 1)}
-            >Next</button
+            >{t('next')}</button
           >
           <button
-            aria-label="Last removed cue"
+            aria-label={t('lastRemoved')}
             disabled={review.removalPosition + 1 === review.removalCount}
             onclick={() => void review?.goToRemoval(review.removalCount - 1)}
-            >Last</button
+            >{t('last')}</button
           >
         </nav>
       {/if}
@@ -422,42 +420,44 @@
   >
     <button
       disabled={!cue || busy || confirming}
-      title="Bold selection (Ctrl/Cmd+B)"
+      title={t('boldHelp')}
       onmousedown={(e) => e.preventDefault()}
-      onclick={() => void actions.formatText('bold')}>Bold</button
+      onclick={() => void actions.formatText('bold')}>{t('bold')}</button
     >
     <button
       disabled={!cue || busy || confirming}
-      title="Italic selection (Ctrl/Cmd+I)"
+      title={t('italicHelp')}
       onmousedown={(e) => e.preventDefault()}
-      onclick={() => void actions.formatText('italic')}>Italic</button
+      onclick={() => void actions.formatText('italic')}>{t('italic')}</button
     >
     <button
       disabled={!cue || busy || confirming}
-      title="Underline selection (Ctrl/Cmd+U)"
+      title={t('underlineHelp')}
       onmousedown={(e) => e.preventDefault()}
-      onclick={() => void actions.formatText('underline')}>Underline</button
+      onclick={() => void actions.formatText('underline')}
+      >{t('underline')}</button
     >
     <button
       disabled={(!doc.canUndo && !draftDirty) || busy}
       onclick={(e) => void workspace.run('undo', e)}
-      title="Undo the last document change">Undo</button
+      title={t('undoHelp')}>{interfaceText().t('actions:undo')}</button
     ><button
       disabled={!doc.canRedo || draftDirty || busy}
       onclick={(e) => void workspace.run('redo', e)}
-      title="Redo the last undone document change">Redo</button
+      title={t('redoHelp')}>{interfaceText().t('actions:redo')}</button
     ><span class="spacer"></span><span
       >{draftDirty
         ? subtitles.committing
-          ? 'Recording…'
-          : 'Editing…'
+          ? t('recording')
+          : t('editing')
         : doc.dirty
-          ? 'Unsaved changes'
-          : 'Saved'}</span
+          ? t('unsaved')
+          : t('saved')}</span
     >
     {#if subtitles.editError}<button
         disabled={busy || subtitles.committing}
-        onclick={() => void editing.flush().catch(() => {})}>Retry edit</button
+        onclick={() => void editing.flush().catch(() => {})}
+        >{t('retry')}</button
       ><span id="cue-commit-error" role="alert">{subtitles.editError}</span
       >{/if}
   </div>
@@ -477,9 +477,7 @@
   #cue-commit-error {
     color: var(--err);
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .panel {
@@ -522,11 +520,12 @@
   }
 
   .metric-slot {
-    height: 28px;
+    min-height: 28px;
+    flex-wrap: wrap;
     flex: none;
     display: flex;
     align-items: center;
-    overflow: hidden;
+    overflow-wrap: anywhere;
   }
   .metric-slot[aria-busy='true'] {
     opacity: 0.65;

@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { keepDraftOnAdoption } from './draft-adoption';
 import {
   DocumentFailure,
@@ -455,8 +456,7 @@ export class DocumentSession {
           () => {},
         );
         if (this.alive && !this.stateConfirmed)
-          this.editError =
-            'Could not confirm cue fixes. Retry edit to refresh before continuing.';
+          this.editError = interfaceText().t('editor:confirmFixes');
       }
       throw failure;
     }
@@ -477,11 +477,10 @@ export class DocumentSession {
   ): Promise<boolean> {
     if (!this.alive) return false;
     if (!this.stateConfirmed && !readOnly)
-      throw new Error('Retry edit to refresh subtitles before continuing.');
+      throw new Error(interfaceText().t('editor:refresh'));
     // App disables editing while a command is pending. Enforce the same rule
     // here so a second caller cannot send a mutation with the same revision.
-    if (this.pending)
-      throw new Error('Wait for the current subtitle operation.');
+    if (this.pending) throw new Error(interfaceText().t('editor:wait'));
     this.pending = true;
     const before = this.accepted;
     try {
@@ -500,9 +499,7 @@ export class DocumentSession {
         // or authorize a Save/navigation continuation for that unapplied draft.
         Object.assign(this, currentDraft);
         if (options.retainNewerDraft) return true;
-        throw new Error(
-          'The earlier edit was accepted; newer draft input remains unapplied.',
-        );
+        throw new Error(interfaceText().t('editor:newerDraft'));
       }
       return true;
     } finally {
@@ -581,14 +578,13 @@ export class DocumentSession {
       } catch {
         if (!this.alive) throw failure;
         throw new Error(
-          `${message} — Could not refresh subtitles; draft retained.`,
+          interfaceText().t('editor:refreshFailed', { message }),
           { cause: failure },
         );
       }
-      throw new Error(
-        `${message} — Current subtitles refreshed; draft retained. Review it before applying again.`,
-        { cause: failure },
-      );
+      throw new Error(interfaceText().t('editor:refreshed', { message }), {
+        cause: failure,
+      });
     }
   }
   private async refreshEditBase(
@@ -617,8 +613,7 @@ export class DocumentSession {
     retainCleanDraft = true,
   ): Promise<boolean> {
     if (!this.alive) return false;
-    if (this.pending)
-      throw new Error('Wait for the current subtitle operation.');
+    if (this.pending) throw new Error(interfaceText().t('editor:wait'));
     this.pending = true;
     try {
       return await this.refreshEditBase(base, selected, retainCleanDraft);
@@ -630,11 +625,12 @@ export class DocumentSession {
     try {
       if (!(await this.refreshExclusively(this.accepted, this.selection)))
         return false;
-      this.editError =
-        'Current subtitles refreshed. Review the retained edit, then retry.';
+      this.editError = interfaceText().t('editor:reviewEdit');
     } catch (failure) {
       if (!this.alive) return false;
-      this.editError = `Could not refresh subtitles; edit retained. ${String(failure)}`;
+      this.editError = interfaceText().t('editor:retained', {
+        message: String(failure),
+      });
       return false;
     }
     throw new Error(this.editError);
@@ -675,8 +671,8 @@ export class DocumentSession {
       if (!this.dirty) return true;
       const fields = {
         cueId: cue.id,
-        startMs: parseTime(this.start),
-        endMs: parseTime(this.end),
+        startMs: parseTime(this.start, interfaceText()),
+        endMs: parseTime(this.end, interfaceText()),
         text: this.text,
       };
       const edit: Extract<DocumentAction, { kind: 'edit' | 'editStyled' }> =
