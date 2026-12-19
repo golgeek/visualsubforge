@@ -1,4 +1,5 @@
 import { localeFiles } from '#locale-files';
+import project from './locales/en/project.json' with { type: 'json' };
 import translation from './locales/en/translation.json' with { type: 'json' };
 import textTools from './locales/en/textTools.json' with { type: 'json' };
 import find from './locales/en/find.json' with { type: 'json' };
@@ -40,6 +41,7 @@ const aliases = Object.fromEntries(
 ) as Partial<Record<Command, string>>;
 
 const reference = {
+  project,
   translation,
   textTools,
   find,

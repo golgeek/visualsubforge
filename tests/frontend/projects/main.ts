@@ -823,11 +823,18 @@ async function run() {
       project.scenes = null;
       project.positionSeconds = 0;
     }
+    if (referenceTrial === 'changedReference')
+      referenceIssue = {
+        path: '/Révisions/東京/' + 'tournage-'.repeat(12) + 'final.srt',
+        message: 'Reference content changed',
+        canReload: true,
+      };
     await until(workspaceReady);
     await restoreProject();
     if (referenceTrial) {
       chosenPath = '/other.srt';
       switch (referenceTrial) {
+        case 'changedReference':
         case 'skipRelink':
         case 'destinations':
           document.querySelector('#result')!.remove();
