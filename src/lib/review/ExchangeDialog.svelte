@@ -1,177 +1,221 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { formatDateTime } from '../ui/date-format';
-  import { kindLabel } from './presentation';
-  import { onMount } from 'svelte';
+  import ReviewPrompt from './ReviewPrompt.svelte';
   import type { ExchangePrompt, ExchangeAnswer } from './review-session.svelte';
   let {
     prompt,
     onchoose,
   }: { prompt: ExchangePrompt; onchoose: (value: ExchangeAnswer) => void } =
     $props();
-  let dialog: HTMLDialogElement;
+  const text = $derived(interfaceText());
+  const t = $derived(text.getFixedT(null, 'exchange'));
+  const number = $derived(new Intl.NumberFormat(text.language));
+  const mismatch = $derived(
+    prompt.kind === 'different' ? prompt.mismatch : null,
+  );
+  const disabledReason = $derived(
+    mismatch
+      ? t('mismatch', { working: mismatch.working, other: mismatch.other }) +
+          (mismatch.canConvert
+            ? ' ' + t('convert', { other: mismatch.other })
+            : '')
+      : undefined,
+  );
+  const progress = $derived(
+    prompt.kind === 'different' ? null : prompt.progress,
+  );
+  const remaining = $derived(progress?.unchecked.length ?? 0);
   let uncheckedPage = $state(0);
   let readable = $state(false);
   let exportName = $state('');
-  onMount(() => dialog.showModal());
+  const pageSize = 40;
 </script>
 
-<dialog
-  bind:this={dialog}
-  oncancel={(e) => {
-    e.preventDefault();
-    onchoose('cancel');
-  }}
+<ReviewPrompt
+  title={t(prompt.kind)}
+  dismiss={t('cancel')}
+  oncancel={() => onchoose('cancel')}
 >
   {#if prompt.kind === 'different'}
-    <h2>Different working subtitles</h2>
     <p>
-      {prompt.author || 'An unnamed reviewer'} exported this review on {formatDateTime(
-        prompt.time,
-      )}.
+      {t('author', {
+        author: prompt.author || t('unnamed'),
+        date: formatDateTime(prompt.time),
+      })}
     </p>
-    {#if prompt.disabledReason}
-      <p>{prompt.disabledReason}</p>
-      <p>
-        Keep Mine merges the discussion. Open Their Version opens the package as
-        an untitled document.
-      </p>
-      <button onclick={() => onchoose('open')}>Open Their Version</button>
+    {#if disabledReason}
+      <p>{disabledReason}</p>
+      <p>{t('openHelp')}</p>
     {:else}
-      <p>
-        Both choices merge the discussion. Use Their Version also replaces the
-        working cues in one Undo step. Any pending cue edit must apply first.
-      </p>
+      <p>{t('replaceHelp')}</p>
     {/if}
-    <button
-      disabled={!!prompt.disabledReason}
-      title={prompt.disabledReason}
-      onclick={() => onchoose('theirs')}>Use Their Version</button
-    >
-    <button onclick={() => onchoose('mine')}>Keep Mine</button>
-  {:else}
-    <h2>
-      {prompt.kind === 'report'
-        ? 'Export Comparison Report'
-        : 'Export Review Package'}
-    </h2>
-    <div class="progress" class:complete={!prompt.progress.unchecked.length}>
+  {:else if progress}
+    <div class="progress" class:complete={!remaining}>
       <strong
-        >You checked {prompt.progress.checked} of {prompt.progress.total}
-        {prompt.progress.total === 1 ? 'change' : 'changes'}</strong
+        >{t('checked', {
+          count: progress.total,
+          checked: number.format(progress.checked),
+          total: number.format(progress.total),
+        })}</strong
       >
       <progress
-        aria-label="Checked changes"
-        value={prompt.progress.checked}
-        max={Math.max(1, prompt.progress.total)}
+        aria-label={t('progress')}
+        value={progress.checked}
+        max={Math.max(1, progress.total)}
       ></progress>
     </div>
-    {#if prompt.progress.unchecked.length}
-      <ul class="unchecked" aria-label="Unchecked changes">
-        {#each prompt.progress.unchecked.slice(uncheckedPage * 40, (uncheckedPage + 1) * 40) as row (row.key + '/' + row.occurrence)}
-          <li>
-            {row.kind === 'removed' ? 'was ' : ''}#{row.sourceIndex + 1} · {kindLabel(
-              row.kind,
-            )}
-          </li>{/each}
-      </ul>
-      {#if prompt.progress.unchecked.length > 40}
-        <button disabled={!uncheckedPage} onclick={() => uncheckedPage--}
-          >Previous unchecked</button
+    {#if remaining}
+      {#key uncheckedPage}
+        <ul
+          class="unchecked"
+          class:paged={remaining > pageSize}
+          aria-label={t('unchecked')}
         >
-        <button
-          disabled={(uncheckedPage + 1) * 40 >=
-            prompt.progress.unchecked.length}
-          onclick={() => uncheckedPage++}>Next unchecked</button
+          {#each progress.unchecked.slice(uncheckedPage * pageSize, (uncheckedPage + 1) * pageSize) as row (row.key + '/' + row.occurrence)}
+            <li>
+              {t(row.kind === 'removed' ? 'removed' : 'row', {
+                number: number.format(row.sourceIndex + 1),
+              })} · {t(`kind_${row.kind}`)}
+            </li>
+          {/each}
+        </ul>
+      {/key}
+      {#if remaining > pageSize}
+        <div class="pages">
+          <button disabled={!uncheckedPage} onclick={() => uncheckedPage--}
+            >{t('previous')}</button
+          >
+          <button
+            disabled={(uncheckedPage + 1) * pageSize >= remaining}
+            onclick={() => uncheckedPage++}>{t('next')}</button
+          >
+        </div>
+      {/if}
+    {/if}
+    {#if prompt.kind === 'report'}
+      <label class="readable"
+        ><input type="checkbox" bind:checked={readable} />{t('readable')}</label
+      >
+    {/if}
+    <div class="disclosure">
+      <div class:concealed={readable}>
+        <p>
+          {t(prompt.kind === 'report' ? 'reportIncludes' : 'includes')}
+        </p>
+        {#if prompt.dirty}<p>{t('dirty')}</p>{/if}
+        {#if !prompt.author}
+          <label class="name"
+            >{t('name')}
+            {#if !readable}<input
+                maxlength="100"
+                bind:value={exportName}
+              />{:else}<span></span>{/if}
+          </label>
+        {/if}
+      </div>
+      {#if prompt.kind === 'report'}<p class:concealed={!readable}>
+          {t('readableHelp')}
+        </p>{/if}
+    </div>
+  {/if}
+
+  {#snippet actions()}
+    {#if prompt.kind === 'different'}
+      {#if mismatch}
+        <button onclick={() => onchoose('open')}>{t('open')}</button>
+      {/if}
+      <button
+        disabled={!!mismatch}
+        title={disabledReason}
+        onclick={() => onchoose('theirs')}>{t('theirs')}</button
+      >
+      <button onclick={() => onchoose('mine')}>{t('mine')}</button>
+    {:else}
+      <button
+        disabled={!readable && !(prompt.author || exportName.trim())}
+        onclick={() =>
+          onchoose({
+            kind: readable ? 'readable' : 'export',
+            author: prompt.author || exportName.trim(),
+          })}>{t(remaining ? 'anyway' : 'continue')}</button
+      >
+      {#if remaining}
+        <button onclick={() => onchoose('review')}
+          >{t('review', {
+            count: remaining,
+            total: number.format(remaining),
+          })}</button
         >
       {/if}
     {/if}
-    {#if prompt.kind === 'report'}<label
-        ><input type="checkbox" bind:checked={readable} />Readable only</label
-      >{/if}
-    {#if readable}<p>
-        Includes displayed comparisons, posted comments and the names on them.
-      </p>
-    {:else}<p>
-        Contains both subtitle versions, posted comments and the names on them.{prompt.kind ===
-        'report'
-          ? ' This report can be opened in VSF.'
-          : ''}
-      </p>{/if}
-    {#if prompt.dirty && !readable}<p>
-        The package includes your unsaved changes to subtitles.
-      </p>{/if}
-    {#if !readable && !prompt.author}
-      <label
-        >Name on this export <input
-          maxlength="100"
-          bind:value={exportName}
-        /></label
-      >
-    {/if}
-    <button
-      disabled={!readable && !(prompt.author || exportName.trim())}
-      onclick={() =>
-        onchoose({
-          kind: readable ? 'readable' : 'export',
-          author: prompt.author || exportName.trim(),
-        })}
-      >{prompt.progress.unchecked.length
-        ? 'Export anyway'
-        : 'Continue to Save'}</button
-    >
-    {#if prompt.progress.unchecked.length}<button
-        onclick={() => onchoose('review')}
-        >Review the {prompt.progress.unchecked.length} unchecked</button
-      >{/if}
-  {/if}
-  <button onclick={() => onchoose('cancel')}>Cancel</button>
-</dialog>
+  {/snippet}
+</ReviewPrompt>
 
 <style>
-  dialog {
-    width: min(440px, calc(100vw - 24px));
-    max-height: 90vh;
-    overflow: auto;
-    padding: 18px 20px;
-    background: var(--surface-raised);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-pop);
-  }
-  h2 {
-    font-size: var(--font-size-lg);
-  }
   .progress {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
+    font-variant-numeric: tabular-nums;
   }
   .complete {
     color: var(--ok);
   }
   progress {
     flex: 1;
+    min-width: 64px;
     max-width: 120px;
     height: 6px;
     accent-color: var(--ok);
   }
   .unchecked {
-    max-height: 120px;
+    max-height: 8em;
     overflow: auto;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     padding: 0;
     list-style: none;
   }
+  .unchecked.paged {
+    height: 8em;
+  }
   li {
     padding: 4px 8px;
-    font-size: 12px;
   }
   li + li {
     border-top: 1px solid var(--line);
   }
-  button {
-    margin: 3px;
+  .pages {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .readable {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-block-start: 1em;
+  }
+  .name {
+    display: grid;
+    gap: 4px;
+  }
+  .name input,
+  .name span {
+    min-width: 0;
+    height: 2.4em;
+  }
+  /* Keep the checkbox and action rows still when switching report modes. */
+  .disclosure {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .disclosure > * {
+    grid-area: 1/1;
+  }
+  .concealed {
+    visibility: hidden;
   }
 </style>

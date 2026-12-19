@@ -1,4 +1,5 @@
 import { localeFiles } from '#locale-files';
+import exchange from './locales/en/exchange.json' with { type: 'json' };
 import conversion from './locales/en/conversion.json' with { type: 'json' };
 import resync from './locales/en/resync.json' with { type: 'json' };
 import legacyImport from './locales/en/legacyImport.json' with { type: 'json' };
@@ -44,6 +45,7 @@ const aliases = Object.fromEntries(
 ) as Partial<Record<Command, string>>;
 
 const reference = {
+  exchange,
   conversion,
   resync,
   legacyImport,

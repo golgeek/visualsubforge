@@ -1435,7 +1435,9 @@ It reuses immutable Reference and path/provenance validation through a distinct
 translation-context value, with its own options and epoch. One comparison worker
 owns captures only; Store validates generation/revision/epoch before exposing
 results. Discussion-only epochs retain the comparison. A change in the ordered thread IDs invalidates the anchor index for the worker to rebuild. Replies, status events and export bookkeeping reuse both results. Pages are bounded and frontend requests debounce and discard stale
-replies. Shutdown cancels and joins outside Store. Start Review invalidates document workers when it installs the reviewed copy and advances the generation. Rust checks format equality before reverting cues or adopting a package revision into the existing editor. Its review summary and package inspection supply the disabled reasons to the UI. Start Review preserves the
+replies. Shutdown cancels and joins outside Store. Start Review invalidates document workers when it installs the reviewed copy and advances the generation. Rust checks format equality before reverting cues or adopting a package revision into the existing editor. The review summary supplies the reason for disabling Revert. Package inspection
+returns the two format labels and whether conversion is available when the formats
+differ. The dialog localizes this explanation. Rust checks the formats again on import. Start Review preserves the
 translation slot and any existing comparison base while publishing a new copy.
 
 Project v4 captures the review struct and validates expected original identity

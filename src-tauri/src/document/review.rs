@@ -321,12 +321,15 @@ enum ReviewSource {
     Original,
     Package,
 }
-impl ReviewSource {
-    fn disabled_reason(
-        &self,
-        working: subtitle_formats::Format,
-        other: subtitle_formats::Format,
-    ) -> Option<String> {
+#[derive(Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewFormatMismatch {
+    working: String,
+    other: String,
+    can_convert: bool,
+}
+impl ReviewFormatMismatch {
+    fn between(working: subtitle_formats::Format, other: subtitle_formats::Format) -> Option<Self> {
         use subtitle_formats::Format;
         if working == other {
             return None;
@@ -335,6 +338,24 @@ impl ReviewSource {
             Format::WebVtt => "WebVTT".to_owned(),
             _ => format.extension().to_ascii_uppercase(),
         };
+        Some(Self {
+            working: label(working),
+            other: label(other),
+            can_convert: working != Format::WebVtt && other != Format::WebVtt,
+        })
+    }
+}
+impl ReviewSource {
+    fn disabled_reason(
+        &self,
+        working: subtitle_formats::Format,
+        other: subtitle_formats::Format,
+    ) -> Option<String> {
+        let mismatch = ReviewFormatMismatch::between(working, other)?;
+        Some(self.reason(&mismatch))
+    }
+
+    fn reason(&self, mismatch: &ReviewFormatMismatch) -> String {
         let (action, source, retry) = match self {
             Self::Original => ("Revert", "original", "choose Compare with Original again"),
             Self::Package => (
@@ -345,16 +366,15 @@ impl ReviewSource {
         };
         let mut reason = format!(
             "{action} needs the working file and the {source} in the same format (working: {}, {source}: {}).",
-            label(working),
-            label(other)
+            mismatch.working, mismatch.other
         );
-        if working != Format::WebVtt && other != Format::WebVtt {
+        if mismatch.can_convert {
             reason.push_str(&format!(
                 " Use File → Export Subtitles… to make a copy in {}, open it, then {retry}.",
-                label(other)
+                mismatch.other
             ));
         }
-        Some(reason)
+        reason
     }
 }
 impl Loaded {

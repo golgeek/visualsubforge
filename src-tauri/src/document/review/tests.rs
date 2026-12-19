@@ -1255,6 +1255,21 @@ fn cross_format_reverts_preserve_history_and_review_context() {
 }
 
 #[test]
+fn review_mismatch_does_not_recommend_webvtt_conversion() {
+    use subtitle_formats::Format::{Srt, WebVtt};
+    assert!(ReviewFormatMismatch::between(Srt, Srt).is_none());
+    for (working, other) in [(WebVtt, Srt), (Srt, WebVtt)] {
+        let mismatch = ReviewFormatMismatch::between(working, other).unwrap();
+        assert!(!mismatch.can_convert);
+        assert!(
+            !ReviewSource::Package
+                .reason(&mismatch)
+                .contains("Export Subtitles")
+        );
+    }
+}
+
+#[test]
 fn package_format_mismatch_prevents_use_theirs_before_mutation() {
     let (dir, d, original, _) = fixture();
     attach(&d, &original);
@@ -1299,8 +1314,8 @@ fn package_format_mismatch_prevents_use_theirs_before_mutation() {
         "{error}"
     );
     assert_eq!(
-        serde_json::to_value(&info).unwrap()["useTheirsDisabledReason"],
-        error
+        serde_json::to_value(&info).unwrap()["formatMismatch"],
+        serde_json::json!({"working":"SRT","other":"ASS","canConvert":true})
     );
     assert_eq!(serde_json::to_value(snapshot(&d)).unwrap(), before);
     assert!(

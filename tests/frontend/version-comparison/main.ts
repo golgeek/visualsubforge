@@ -30,8 +30,7 @@ let importCase: 'same' | 'new' | 'different' = 'same';
 const imports: string[] = [];
 const revertReason =
   'Revert needs the same format (working: SRT, original: WebVTT).';
-const importReason =
-  'Use Their Version needs the same format (working: SRT, revised: ASS). Use File → Export Subtitles…';
+const formatMismatch = { working: 'SRT', other: 'ASS', canConvert: true };
 let mixedOriginal = false;
 let mixedPackage = false;
 let previousCues: typeof doc.cues | null = null;
@@ -364,7 +363,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               inspection: {
                 case: safety?.inspectionCase ?? importCase,
                 digest: safety?.digest ?? 'fixture',
-                ...(mixedPackage && { useTheirsDisabledReason: importReason }),
+                ...(mixedPackage && { formatMismatch }),
                 exportedBy: safety?.digest === 'updated' ? 'Morgan' : 'Sam',
                 exportedAtMs: 21,
               },
@@ -1467,7 +1466,9 @@ async function run() {
     await until(() => !!button('Use Their Version'));
     assert(
       button('Use Their Version')!.disabled &&
-        button('Use Their Version')!.title === importReason,
+        ['SRT', 'ASS', 'Export Subtitles'].every((part) =>
+          button('Use Their Version')!.title.includes(part),
+        ),
       'Mixed-format Use Their Version explains the restriction',
     );
     assert(

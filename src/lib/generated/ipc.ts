@@ -2441,7 +2441,7 @@ export type visualsubforge_document_review_exchange_Inspection =
   | visualsubforge_document_review_exchange_Inspection_Deserialize;
 
 export type visualsubforge_document_review_exchange_Inspection_Deserialize = {
-  useTheirsDisabledReason: string | null;
+  formatMismatch: visualsubforge_document_review_ReviewFormatMismatch | null;
   case: visualsubforge_document_review_exchange_ImportCase;
   digest: string;
   exportedBy: string;
@@ -2449,7 +2449,7 @@ export type visualsubforge_document_review_exchange_Inspection_Deserialize = {
 };
 
 export type visualsubforge_document_review_exchange_Inspection_Serialize = {
-  useTheirsDisabledReason?: string | null;
+  formatMismatch?: visualsubforge_document_review_ReviewFormatMismatch | null;
   case: visualsubforge_document_review_exchange_ImportCase;
   digest: string;
   exportedBy: string;
@@ -3649,6 +3649,12 @@ export type visualsubforge_document_review_ReviewAction =
       limit: number;
       filter: vsf_application_comparison_Kind | null;
     };
+
+export type visualsubforge_document_review_ReviewFormatMismatch = {
+  working: string;
+  other: string;
+  canConvert: boolean;
+};
 
 export type visualsubforge_document_review_presentation_ReviewIndexEntry =
   | visualsubforge_document_review_presentation_ReviewIndexEntry_Serialize

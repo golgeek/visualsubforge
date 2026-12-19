@@ -1,4 +1,5 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- Checked sets are replaced atomically. Navigation sets and the export timestamp are local snapshots. */
+import { interfaceText } from '../i18n/interface.svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import {
   reviewRows,
@@ -22,6 +23,16 @@ import { confirmReviewChange } from '../document/review-change';
 import type { UnsavedChanges } from '../document/unsaved-changes';
 import type { Workspace } from '../workspace/workspace.svelte';
 import type { WorkspaceView } from '../workspace/workspace-view.svelte';
+type PackageInspection = NonNullable<ReviewReply['inspection']>;
+function sameRestriction(a: PackageInspection, b: PackageInspection) {
+  const left = a.formatMismatch,
+    right = b.formatMismatch;
+  return (
+    left?.working === right?.working &&
+    left?.other === right?.other &&
+    left?.canConvert === right?.canConvert
+  );
+}
 export type ExchangePrompt =
   | {
       kind: 'package' | 'report';
@@ -33,7 +44,7 @@ export type ExchangePrompt =
       kind: 'different';
       author: string;
       time: number;
-      disabledReason: string | undefined;
+      mismatch: PackageInspection['formatMismatch'];
     };
 export type ExchangeAnswer =
   | 'open'
@@ -660,12 +671,12 @@ export class ReviewSession {
     let reviewFirst = false;
     await this.task(async () => {
       if (this.subtitles.dirty)
-        throw new Error('Finish the current cue edit before exporting it.');
+        throw new Error(interfaceText().t('exchange:finish'));
       if (
         this.summaryCapture !==
         `${expected.generation}/${expected.revision}/${expected.review?.epoch}`
       )
-        throw new Error('Wait for the current comparison before exporting.');
+        throw new Error(interfaceText().t('exchange:wait'));
       const key = this.key();
       const answer = await this.decideExchange({
         kind,
@@ -703,8 +714,8 @@ export class ReviewSession {
       if (this.alive)
         this.workspace.notice =
           kind === 'report'
-            ? 'Comparison report exported'
-            : 'Review package exported';
+            ? interfaceText().t('exchange:reportDone')
+            : interfaceText().t('exchange:packageDone');
     }, expected.revision);
     if (
       this.alive &&
@@ -746,12 +757,12 @@ export class ReviewSession {
           kind: 'different',
           author: info.exportedBy,
           time: info.exportedAtMs,
-          disabledReason: info.useTheirsDisabledReason ?? undefined,
+          mismatch: info.formatMismatch,
         });
         if (!this.alive || JSON.stringify(key) !== JSON.stringify(this.key()))
           return;
-        if (answer === 'open' && info.useTheirsDisabledReason) choice = 'open';
-        else if (answer === 'theirs' && !info.useTheirsDisabledReason)
+        if (answer === 'open' && info.formatMismatch) choice = 'open';
+        else if (answer === 'theirs' && !info.formatMismatch)
           choice = 'useTheirs';
         else if (answer === 'mine') choice = 'keep';
         else return;
@@ -762,7 +773,7 @@ export class ReviewSession {
           key.generation !== settled.generation ||
           key.epoch !== settled.epoch
         )
-          throw new Error('The review changed. Open the package again.');
+          throw new Error(interfaceText().t('exchange:changed'));
         if (key.revision === settled.revision) break;
         key = settled;
         const { inspection } = await reviewAction({
@@ -773,10 +784,10 @@ export class ReviewSession {
         if (!this.alive || JSON.stringify(key) !== JSON.stringify(this.key()))
           return;
         if (inspection?.case !== 'different')
-          throw new Error('The review changed. Open the package again.');
+          throw new Error(interfaceText().t('exchange:changed'));
         const renew =
           inspection.digest !== info.digest ||
-          inspection.useTheirsDisabledReason !== info.useTheirsDisabledReason;
+          !sameRestriction(inspection, info);
         info = inspection;
         if (!renew) break;
       }
@@ -794,10 +805,9 @@ export class ReviewSession {
           if (
             checked.inspection?.case !== info.case ||
             checked.inspection.digest !== info.digest ||
-            checked.inspection.useTheirsDisabledReason !==
-              info.useTheirsDisabledReason
+            !sameRestriction(checked.inspection, info)
           )
-            throw new Error('The review changed. Open the package again.');
+            throw new Error(interfaceText().t('exchange:changed'));
           key = protectedKey;
         }
       }
