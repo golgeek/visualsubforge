@@ -99,5 +99,7 @@
   "correction_many": "{{count}} corrections linguistiques",
   "provisionalTiming": "Calage provisoire",
   "remaining": "À vérifier : {{value}}",
-  "fixesChanged": "Les sous-titres ou le brouillon ont changé. Vérifiez à nouveau les corrections."
+  "fixesChanged": "Les sous-titres ou le brouillon ont changé. Vérifiez à nouveau les corrections.",
+  "fixesApplied": "Corrections sûres appliquées au sous-titre",
+  "fixesExpired": "Corrections expirées. Relancez la vérification."
 }

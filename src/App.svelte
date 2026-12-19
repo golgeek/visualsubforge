@@ -805,7 +805,7 @@
     if (source === 'editor') textEditor?.focus();
     void workspace.task(async () => {
       if (await cueFixes.accept()) {
-        workspace.notice = 'Safe cue fixes applied';
+        workspace.notice = interfaceText().t('issues:fixesApplied');
         if (
           source === 'issues' &&
           view.problemsOpen &&

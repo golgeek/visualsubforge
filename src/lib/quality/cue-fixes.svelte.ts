@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { untrack } from 'svelte';
 import {
   cueFixesStart,
@@ -153,7 +154,7 @@ export class CueFixes {
           view.key.revision !== input.document.revision ||
           view.key.epoch !== input.epoch)
       )
-        this.error = 'Cue fixes expired. Check again.';
+        this.error = interfaceText().t('issues:fixesExpired');
     } catch (error) {
       const refusal = timingStartError(error);
       const waitId = refusal?.waitId;

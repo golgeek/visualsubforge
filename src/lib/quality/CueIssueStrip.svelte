@@ -239,6 +239,8 @@
     text-align: right;
   }
   .actions {
+    /* A retry temporarily clears the preview. Keep its line box reserved. */
+    min-height: 24px;
     gap: 12px;
   }
   .detail span,
@@ -247,6 +249,9 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .plan span {
+    line-height: 1.15;
   }
   .error :global(button) {
     border-color: var(--err);
@@ -347,16 +352,29 @@
     }
     .actions {
       display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      /* Keep two enlarged lines available before the fix summary arrives. */
-      grid-template-rows: 24px minmax(40px, auto);
-      gap: 0;
+      /* Keep the timing delta visible even with two long action labels. */
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: 42px 40px;
+      gap: 0 5px;
     }
     .actions > button {
+      grid-area: 1 / 1;
       justify-self: start;
     }
     .plan {
-      grid-row: 2;
+      display: contents;
+    }
+    .plan button {
+      grid-area: 1 / 2;
+      justify-self: end;
+    }
+    .plan span {
+      grid-area: 2 / 1 / 3 / -1;
+    }
+    .actions button {
+      white-space: normal;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
     }
     button {
       max-width: 100%;

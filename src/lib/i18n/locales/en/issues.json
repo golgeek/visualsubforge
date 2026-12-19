@@ -94,5 +94,7 @@
   "correction_other": "{{count}} language corrections",
   "provisionalTiming": "Provisional timing",
   "remaining": "{{value}} left to review",
-  "fixesChanged": "The subtitles or draft changed. Check the fixes again."
+  "fixesChanged": "The subtitles or draft changed. Check the fixes again.",
+  "fixesApplied": "Safe cue fixes applied",
+  "fixesExpired": "Cue fixes expired. Check again."
 }
