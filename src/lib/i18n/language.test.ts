@@ -1,22 +1,40 @@
+import { catalogs, languageNames } from './catalogs.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTranslator, resolveLanguage } from './language.ts';
 import { checkMessages } from './catalog-check.ts';
 
 test('automatic language follows host order, explicit overrides take precedence', () => {
+  for (const code of Object.keys(catalogs)) {
+    assert.equal(resolveLanguage(null, ['bad_locale', code, 'en']), code);
+    assert.equal(resolveLanguage(code, ['fr', 'en']), code);
+    assert.ok(languageNames[code]);
+    assert.equal(createTranslator(code).language, code);
+  }
   assert.equal(
-    resolveLanguage(null, ['bad_locale', 'it', 'fr-CA', 'en']),
-    'fr',
+    resolveLanguage('fr-CA', ['en']),
+    catalogs['fr-CA'] ? 'fr-CA' : 'fr',
   );
-  assert.equal(resolveLanguage('en-GB', ['fr']), 'en');
-  assert.equal(resolveLanguage('fr-FR', ['en']), 'fr');
-  assert.equal(resolveLanguage('unknown', ['fr']), 'en');
+  assert.equal(resolveLanguage('invalid_tag', ['fr']), 'en');
   assert.equal(resolveLanguage(null, []), 'en');
 });
 
 test('offline catalogs select plural forms and preserve filenames literally', () => {
   const en = createTranslator('en').getFixedT(null, 'start');
-  const translator = createTranslator('fr');
+  const translator = createTranslator('fr').cloneInstance({
+    forkResourceStore: true,
+  });
+  translator.addResourceBundle(
+    'fr',
+    'start',
+    {
+      cues_one: '{{count}} singular',
+      cues_other: '{{count}} plural',
+      forget: 'Remove {{filename}} safely',
+    },
+    true,
+    true,
+  );
   const fr = translator.getFixedT(null, 'start');
   assert.deepEqual(
     [0, 1, 2].map((count) => en('cues', { count })),
@@ -24,18 +42,15 @@ test('offline catalogs select plural forms and preserve filenames literally', ()
   );
   assert.deepEqual(
     [0, 1, 2].map((count) => fr('cues', { count })),
-    ['0 sous-titre', '1 sous-titre', '2 sous-titres'],
+    ['0 singular', '1 singular', '2 plural'],
   );
   const filename = '<b>&$t(title) {{name}}.srt';
-  assert.equal(
-    fr('forget', { filename }),
-    `Retirer ${filename} des fichiers récents`,
-  );
+  assert.equal(fr('forget', { filename }), `Remove ${filename} safely`);
   // Exercise English fallback on an isolated store without mutating the bundled catalogs.
   const partial = translator.cloneInstance({ forkResourceStore: true });
   partial.removeResourceBundle('fr', 'start');
   assert.equal(partial.t('start:cues', { count: 0 }), '0 cues');
-  assert.equal(fr('cues', { count: 0 }), '0 sous-titre');
+  assert.equal(fr('cues', { count: 0 }), '0 singular');
 });
 
 test('pseudo-localization expands English without touching parameters', () => {

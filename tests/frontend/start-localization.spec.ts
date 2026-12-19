@@ -1,6 +1,7 @@
+import { allLocales, localeText } from './locale-cases';
 import { expect, test } from '@playwright/test';
 
-for (const language of ['en', 'fr', 'pseudo']) {
+for (const language of allLocales) {
   for (const [width, height] of [
     [1100, 720],
     [400, 300],
@@ -9,7 +10,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
       page,
     }, info) => {
       await page.setViewportSize({ width, height });
-      const french = language === 'fr';
+      const text = localeText(language);
       const options =
         language === 'pseudo' ? 'language=en&pseudo' : 'language=' + language;
       await page.goto(
@@ -18,42 +19,28 @@ for (const language of ['en', 'fr', 'pseudo']) {
       const start = page.locator('.start-screen');
       const buttons = start.locator('.actions button');
       await expect(buttons.first()).toBeEnabled();
-      await expect(page.locator('html')).toHaveAttribute(
-        'lang',
-        french ? 'fr' : 'en',
-      );
+      await expect(page.locator('html')).toHaveAttribute('lang', text.language);
       const list = start.locator('.recent');
       const entries = list.locator('li');
       await expect(entries).toHaveCount(3);
-      if (language !== 'pseudo') {
-        await expect(start).toHaveAccessibleName(
-          french ? 'Commencer le sous-titrage' : 'Start subtitling',
-        );
-        await expect(list).toHaveAccessibleName(
-          french ? 'Fichiers récents' : 'Recent work',
-        );
-        await expect(entries.first().locator('.forget')).toHaveAccessibleName(
-          french
-            ? 'Retirer Été.srt des fichiers récents'
-            : 'Remove Été.srt from recent work',
-        );
+      await expect(start).toHaveAccessibleName(text.t('start:title'));
+      await expect(list).toHaveAccessibleName(text.t('start:recent'));
+      await expect(entries.first().locator('.forget')).toHaveAccessibleName(
+        text.t('start:forget', { filename: 'Été.srt' }),
+      );
+      if (language === 'en' || language === 'fr') {
         await expect(entries.first()).toContainText(
-          french ? 'avr. 20, 2027' : 'Apr 20, 2027',
-        );
-        for (const [index, text] of (french
-          ? [
-              '0 sous-titre · 0 problème',
-              '1 sous-titre · 1 problème',
-              '2 sous-titres · 2 problèmes',
-            ]
-          : ['0 cues · 0 issues', '1 cue · 1 issue', '2 cues · 2 issues']
-        ).entries()) {
-          await expect(entries.nth(index)).toContainText(text);
-        }
-        await expect(entries.nth(1)).toContainText(
-          french ? 'Aucun changement de plan' : 'Quick found no cuts',
+          language === 'fr' ? 'avr. 20, 2027' : 'Apr 20, 2027',
         );
       }
+      for (const count of [0, 1, 2]) {
+        await expect(entries.nth(count)).toContainText(
+          text.t('start:cues', { count }) +
+            ' · ' +
+            text.t('start:issues', { count }),
+        );
+      }
+      await expect(entries.nth(1)).toContainText(text.t('scenes:quickEmpty'));
       const overflow = async () => {
         for (const area of [start, list, start.locator('.welcome')]) {
           expect(
@@ -84,12 +71,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
       });
       await remove.press('Enter');
       await expect(entries).toHaveCount(0);
-      if (language !== 'pseudo')
-        await expect(list).toContainText(
-          french
-            ? 'Les fichiers ouverts apparaîtront ici.'
-            : 'Opened work will appear here.',
-        );
+      await expect(list).toContainText(text.t('start:empty'));
     });
   }
 }
@@ -99,18 +81,21 @@ test('a missing French key falls back individually and a rejected load retains r
 }, info) => {
   await page.setViewportSize({ width: 1100, height: 720 });
   await page.goto(
-    '/tests/frontend/start-screen/?preview&language=fr-CA&partial&recentError',
+    '/tests/frontend/start-screen/?preview&language=fr&partial&recentError',
   );
   const start = page.locator('.start-screen');
   await expect(
-    start.getByRole('button', { name: 'Ouvrir…', exact: true }),
+    start.getByRole('button', {
+      name: localeText('fr').t('start:open'),
+      exact: true,
+    }),
   ).toBeEnabled();
   await expect(
     start.getByRole('button', { name: 'New subtitles' }),
   ).toBeEnabled();
   await expect(
     start.getByRole('button', {
-      name: 'Recharger la liste des fichiers récents',
+      name: localeText('fr').t('start:reload'),
     }),
   ).toBeVisible();
   await expect(start.getByRole('alert')).toContainText('EIO');
@@ -119,9 +104,9 @@ test('a missing French key falls back individually and a rejected load retains r
     .screenshot({ path: info.outputPath('fallback.png') });
 });
 
-for (const language of ['en', 'fr', 'pseudo']) {
+for (const language of allLocales) {
   test(`localized recovery ${language}`, async ({ page }, info) => {
-    const french = language === 'fr';
+    const text = localeText(language);
     const options =
       language === 'pseudo' ? 'language=en&pseudo' : 'language=' + language;
     await page.goto(
@@ -132,14 +117,8 @@ for (const language of ['en', 'fr', 'pseudo']) {
     await expect(recover).toBeEnabled();
     await card.getByRole('button').last().click();
     await expect(card.locator('.confirmation')).toBeVisible();
-    if (language !== 'pseudo') {
-      await expect(card).toHaveAccessibleName(
-        french ? 'Récupération des sous-titres' : 'Subtitle recovery',
-      );
-      await expect(recover).toHaveAccessibleName(
-        french ? 'Récupérer' : 'Recover',
-      );
-    }
+    await expect(card).toHaveAccessibleName(text.t('recovery:label'));
+    await expect(recover).toHaveAccessibleName(text.t('recovery:recover'));
     const sizes = [
       { width: 1100, height: 720 },
       { width: 400, height: 300 },
@@ -162,11 +141,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
     await recover.click();
     await page
       .getByRole('button', {
-        name: french
-          ? 'Récupération'
-          : language === 'en'
-            ? 'Recovery'
-            : /Reecooveery/,
+        name: text.t('recovery:action'),
       })
       .click();
     const dialog = page.getByRole('dialog');

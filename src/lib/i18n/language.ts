@@ -1,5 +1,5 @@
 import { createInstance } from 'i18next';
-import { catalogs, type Language } from './catalogs.ts';
+import { catalogs } from './catalogs.ts';
 
 declare module 'i18next' {
   interface CustomTypeOptions {
@@ -13,12 +13,12 @@ declare module 'i18next' {
 export function resolveLanguage(
   preference: string | null | undefined,
   preferred: readonly string[],
-): Language {
+): string {
   for (const tag of preference ? [preference] : preferred) {
     try {
       const locale = new Intl.Locale(tag);
       for (const candidate of [locale.baseName, locale.language]) {
-        if (Object.hasOwn(catalogs, candidate)) return candidate as Language;
+        if (Object.hasOwn(catalogs, candidate)) return candidate;
       }
     } catch {
       // Skip malformed language tags supplied by the host.
@@ -49,7 +49,7 @@ function expandedCatalog() {
   );
 }
 
-export function createTranslator(language: Language, expand = false) {
+export function createTranslator(language: string, expand = false) {
   const instance = createInstance();
   // All resources are local. No network backend or detector runs during startup.
   void instance.init({

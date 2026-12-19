@@ -30,7 +30,7 @@ const events = new Map<string, number>();
 const query = new URLSearchParams(location.search);
 const createTrial = query.get('createProject');
 const uiLanguage = query.get('language');
-if (query.has('partial')) Reflect.deleteProperty(catalogs.fr.start, 'new');
+if (query.has('partial')) Reflect.deleteProperty(catalogs.fr!.start!, 'new');
 if (query.has('region')) setDateRegion(query.get('region'));
 const usedAtMs = new Date(2027, 3, 20, 15, 22).getTime();
 const samples: RecentEntry[] = [0, 1, 2].map((count) => {

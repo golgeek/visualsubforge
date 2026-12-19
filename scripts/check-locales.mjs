@@ -11,7 +11,7 @@ function error(message) {
 
 for (const directory of readdirSync(root)) {
   if (!Object.hasOwn(catalogs, directory))
-    error(`Unregistered locale: ${directory}`);
+    error(`No translation JSON files in ${directory}`);
 }
 for (const [language, catalog] of Object.entries(catalogs)) {
   if (
@@ -31,7 +31,7 @@ for (const [language, catalog] of Object.entries(catalogs)) {
         JSON.parse(readFileSync(new URL(path, root), 'utf8')),
       )
     ) {
-      error(`${path} is missing or incorrectly registered in catalogs.ts`);
+      error(`${path} does not match the loaded catalog`);
     }
   }
   for (const [feature, reference] of Object.entries(catalogs.en)) {

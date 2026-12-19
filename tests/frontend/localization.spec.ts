@@ -1,6 +1,7 @@
+import { allLocales, localeText } from './locale-cases';
 import { expect, test } from '@playwright/test';
 
-for (const language of ['en', 'fr', 'pseudo']) {
+for (const language of allLocales) {
   for (const [width, height] of [
     [1100, 720],
     [400, 300],
@@ -9,38 +10,31 @@ for (const language of ['en', 'fr', 'pseudo']) {
       page,
     }, info) => {
       await page.setViewportSize({ width, height });
-      const french = language === 'fr';
+      const text = localeText(language);
       const options =
         language === 'pseudo' ? 'preview=en&pseudo' : 'preview=' + language;
       await page.goto('/tests/frontend/appearance/?' + options);
-      await expect(page.locator('html')).toHaveAttribute(
-        'lang',
-        french ? 'fr' : 'en',
-      );
-      await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+      await expect(page.locator('html')).toHaveAttribute('lang', text.language);
+      await expect(page.locator('html')).toHaveAttribute('dir', text.dir());
       await page.getByRole('button', { name: 'Appearance' }).click();
       const select = page.locator('.language-choice select');
       await expect(select).toBeEnabled();
-      await expect(select).toHaveValue(french ? 'fr' : 'en');
-      if (language !== 'pseudo') {
-        await expect(select).toHaveAccessibleName(
-          french ? 'Langue de l’interface' : 'Interface language',
-        );
-      }
+      await expect(select).toHaveValue(text.language);
+      await expect(select).toHaveAccessibleName(text.t('appearance:language'));
+      await expect(select.locator('option:checked')).toHaveAttribute(
+        'lang',
+        text.language,
+      );
+      await expect(select.locator('option:checked')).toHaveText(/\S/);
       await select.selectOption('');
       await expect(select).toHaveValue('');
       await select.scrollIntoViewIfNeeded();
       await page.screenshot({ path: info.outputPath('automatic.png') });
-      await select.selectOption(french ? 'en' : 'fr');
-      await expect(
-        page.getByText(
-          french
-            ? /Redémarrez/
-            : language === 'pseudo'
-              ? /Reestaart/
-              : /Restart VisualSubForge/,
-        ),
-      ).toBeVisible();
+      await select.selectOption(text.language === 'en' ? 'fr' : 'en');
+      const restart = page
+        .getByRole('status')
+        .filter({ hasText: text.t('appearance:restart') });
+      await expect(restart).toBeVisible();
       await expect(
         page.getByRole('button', { name: 'Close', exact: true }),
       ).toBeEnabled();
@@ -62,9 +56,6 @@ for (const language of ['en', 'fr', 'pseudo']) {
         await content.evaluate((el) => el.scrollWidth - el.clientWidth),
       ).toBeLessThanOrEqual(1);
       await page.screenshot({ path: info.outputPath('larger.png') });
-      const restart = page
-        .getByRole('status')
-        .filter({ hasText: /Redémarrez|Reestaart|Restart VisualSubForge/ });
       await restart.scrollIntoViewIfNeeded();
       await expect(restart).toBeInViewport({ ratio: 1 });
       await page.screenshot({ path: info.outputPath('restart.png') });

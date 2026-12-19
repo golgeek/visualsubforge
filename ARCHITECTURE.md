@@ -165,8 +165,11 @@ override or the first supported browser language, sets the document language
 and direction, and publishes one i18next instance before workspace readiness.
 Changes take effect on restart. Svelte interpolates translated messages as text.
 The offline catalogs in `src/lib/i18n/locales` use English keys for type checking
-and English fallback for partial translations. `npm run locales:check` compares
-the registered catalogs, target plural forms and named parameters in CI.
+and English fallback for partial translations. Vite bundles each language folder
+automatically. Node discovers the same JSON files for tests via the `#locale-files`
+package import. Language names come from `Intl.DisplayNames`. CI runs
+`npm run locales:check` on every language, including target plural forms and
+named parameters.
 The interface preference is independent of subtitle text and dictionaries.
 
 App dates use the UI language for words and the OS formatting region for date order and hour cycle, with a fixed day–month–year, 24-hour fallback.
