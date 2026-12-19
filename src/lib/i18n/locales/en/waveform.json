@@ -10,7 +10,7 @@
   "analyzing": "Analyzing audio…",
   "noTrack": "No mapped audio track",
   "open": "Open media to display its audio waveform",
-  "canvas": "Audio waveform: click to place the edit cursor, double-click a cue to edit or its end to fit reading speed, or drag to mark a range.",
+  "canvas": "Audio waveform: click to place the edit cursor. Double-click a cue body to edit or its end to fit reading speed. Drag to mark a range, Shift to adjust its nearer edge. Scroll or middle-drag to pan, Ctrl/Cmd+wheel to zoom, Shift+wheel to scale amplitude.",
   "hint": "Click to place the edit cursor. Double-click a cue body to edit or its end to fit reading speed. Drag to mark a range, Shift to adjust its nearer edge. Scroll or middle-drag to pan, Ctrl/Cmd+wheel to zoom, Shift+wheel to scale amplitude.",
   "untitled": "Untitled cue",
   "edges_one": "{{ms}} ms · {{count}} edge",

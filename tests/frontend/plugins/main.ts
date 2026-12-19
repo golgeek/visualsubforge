@@ -1,5 +1,5 @@
 import { startInterface } from '../../../src/lib/i18n/interface.svelte';
-import { testGestures } from './gestures';
+import { gesturePacks, testGestures } from './gestures';
 import { pluginTrigger } from '../../../src/lib/authoring/plugin-trigger';
 import { testLive } from './live.svelte';
 import { visualCheckpoint } from '../visual-checkpoint';
@@ -335,7 +335,7 @@ let app: ReturnType<typeof mount> | null = null;
 async function run() {
   try {
     await subtitles.command({ kind: 'status' });
-    const list = new PluginList();
+    let list = new PluginList();
     if (language) {
       await Promise.all([
         import('@fontsource-variable/inter/wght.css'),
@@ -347,7 +347,17 @@ async function run() {
       host.dataset.starts = '0';
       host.dataset.saved = '';
     }
-    if (folderPreview) await list.reload();
+    if (language && params.has('assign')) {
+      const packs = await gesturePacks(imported);
+      list = packs.list;
+      subtitles.text += ' draft';
+      // Observe the labels after Svelte handles the change at the mount point.
+      window.addEventListener('change', async () => {
+        await tick();
+        host.dataset.start = list.handlerLabel(packs.start) ?? '';
+        host.dataset.end = list.handlerLabel(packs.end) ?? '';
+      });
+    } else if (folderPreview) await list.reload();
     app = mount(PluginDialog, {
       target: host,
       props: {

@@ -276,7 +276,7 @@ export class PluginSession {
     try {
       const applied = await this.subtitles.apply();
       if (this.alive && !applied)
-        this.error = 'Cue changed. Check the draft and try again.';
+        this.error = interfaceText().t('plugins:draftChanged');
       return this.alive && applied && !this.subtitles.dirty;
     } catch (e) {
       if (this.alive) this.error = String(e);

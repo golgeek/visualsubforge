@@ -10,7 +10,7 @@
   "analyzing": "Analyse audio en cours…",
   "noTrack": "Aucune piste audio associée",
   "open": "Ouvrez un média pour afficher sa forme d’onde",
-  "canvas": "Forme d’onde audio. Cliquez pour placer le curseur de montage. Double-cliquez sur un sous-titre pour le modifier ou sur sa fin pour ajuster la vitesse de lecture. Faites glisser pour sélectionner une plage.",
+  "canvas": "Forme d’onde audio. Cliquez pour placer le curseur de montage. Double-cliquez sur un sous-titre pour le modifier ou sur sa fin pour ajuster la vitesse de lecture. Faites glisser pour sélectionner une plage, avec Maj pour déplacer le bord le plus proche. Utilisez la molette ou le bouton central pour défiler, Ctrl/Cmd + molette pour zoomer et Maj + molette pour régler l’amplitude.",
   "hint": "Cliquez pour placer le curseur de montage. Double-cliquez sur un sous-titre pour le modifier ou sur sa fin pour ajuster la vitesse de lecture. Faites glisser pour sélectionner une plage, avec Maj pour déplacer le bord le plus proche. Utilisez la molette ou le bouton central pour défiler, Ctrl/Cmd + molette pour zoomer et Maj + molette pour régler l’amplitude.",
   "untitled": "Sous-titre sans titre",
   "edges_one": "{{ms}} ms · {{count}} limite",

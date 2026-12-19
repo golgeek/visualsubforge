@@ -100,5 +100,21 @@
   "duplicateSetting": "Duplicate setting: {{name}}",
   "invalidNumber": "Setting {{name}} needs a finite number.",
   "tooLong": "Setting {{name}} exceeds 4096 UTF-8 bytes.",
-  "selectCues": "Select at least one cue."
+  "selectCues": "Select at least one cue.",
+  "draftTitle": "Unapplied cue draft",
+  "draftHint": "Apply or discard the current cue draft before running a plugin.",
+  "applyDraft": "Apply cue draft",
+  "discardDraft": "Discard cue draft",
+  "draftChanged": "Cue changed. Check the draft and try again.",
+  "gestures": "Timing gestures · {{total}} using VSS",
+  "gestureHint": "Select one cue first. VSS gestures open a preview by default. Choose VSF to restore native behavior. Imported assignments are saved and verified on use. Manifest assignments last for this window.",
+  "splitGesture": "Split at playhead",
+  "startGesture": "Double-click start",
+  "endGesture": "Double-click end",
+  "directStart": "Apply double-click start directly without preview",
+  "directEnd": "Apply double-click end directly without preview",
+  "direct": "Apply directly without preview",
+  "directHint": "Direct edits can retime this cue and its neighbors. This permission is saved for this version of the trusted folder. Press Escape while waiting to cancel. Undo restores the whole edit.",
+  "directHandler": "{{source}} · Direct",
+  "previewHandler": "{{source}} · Preview"
 }

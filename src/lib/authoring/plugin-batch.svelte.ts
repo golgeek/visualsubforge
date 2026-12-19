@@ -126,7 +126,12 @@ export class PluginList {
     const action = this.handler(id);
     return (
       action &&
-      action.source + (action.gesture === 'direct' ? ' · Direct' : ' · Preview')
+      interfaceText().t(
+        action.gesture === 'direct'
+          ? 'plugins:directHandler'
+          : 'plugins:previewHandler',
+        { source: action.source },
+      )
     );
   }
   available(action: PluginAction) {

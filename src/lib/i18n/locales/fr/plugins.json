@@ -101,5 +101,21 @@
   "duplicateSetting": "Paramètre en double : {{name}}",
   "invalidNumber": "Saisissez un nombre fini pour le paramètre {{name}}.",
   "tooLong": "La valeur du paramètre {{name}} dépasse 4096 octets en UTF-8.",
-  "selectCues": "Sélectionnez au moins un sous-titre."
+  "selectCues": "Sélectionnez au moins un sous-titre.",
+  "draftTitle": "Brouillon de sous-titre en attente",
+  "draftHint": "Appliquez ou abandonnez le brouillon du sous-titre avant de lancer une extension.",
+  "applyDraft": "Appliquer le brouillon",
+  "discardDraft": "Abandonner le brouillon",
+  "draftChanged": "Le sous-titre a changé. Vérifiez le brouillon et réessayez.",
+  "gestures": "Gestes de synchronisation · {{total}} avec VSS",
+  "gestureHint": "Sélectionnez d’abord un seul sous-titre. Par défaut, les gestes VSS ouvrent un aperçu. Choisissez VSF pour rétablir le comportement d’origine. Les affectations importées sont enregistrées et vérifiées à chaque utilisation. Celles des manifestes ne valent que pour cette fenêtre.",
+  "splitGesture": "Scinder à la tête de lecture",
+  "startGesture": "Double-clic sur le début",
+  "endGesture": "Double-clic sur la fin",
+  "directStart": "Appliquer le double-clic sur le début sans aperçu",
+  "directEnd": "Appliquer le double-clic sur la fin sans aperçu",
+  "direct": "Appliquer sans aperçu",
+  "directHint": "Une modification sans aperçu peut décaler ce sous-titre et ses voisins. L’autorisation est enregistrée pour cette version du dossier de confiance. Appuyez sur Échap pendant l’attente pour annuler. La commande Annuler rétablit tous les sous-titres modifiés.",
+  "directHandler": "{{source}} · Sans aperçu",
+  "previewHandler": "{{source}} · Avec aperçu"
 }

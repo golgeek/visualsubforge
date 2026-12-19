@@ -47,11 +47,19 @@
   );
   const feedback = getContext<LiveFeedback | undefined>(LiveFeedback);
 
-  const gestures = [
-    { id: 'OnSplitSubtitle', label: 'Split at playhead' },
-    { id: 'OnRangeStartDblClick', label: 'Double-click start' },
-    { id: 'OnRangeStopDblClick', label: 'Double-click end' },
-  ];
+  const gestures = $derived([
+    { id: 'OnSplitSubtitle', label: t('splitGesture') },
+    {
+      id: 'OnRangeStartDblClick',
+      label: t('startGesture'),
+      direct: t('directStart'),
+    },
+    {
+      id: 'OnRangeStopDblClick',
+      label: t('endGesture'),
+      direct: t('directEnd'),
+    },
+  ]);
   const available = $derived(
     gestures.filter(({ id }) =>
       list.gestureActions.some((item) => item.id === id),
@@ -375,27 +383,29 @@
         >
       </div>
     {/if}
-    {#if subtitles.dirty}<section aria-label="Unapplied cue draft">
-        <p>Apply or discard the current cue draft before running a plugin.</p>
-        <button
-          disabled={!session.canStart}
-          onclick={() => void session.applyDraft()}>Apply cue draft</button
-        >
-        <button disabled={!session.canStart} onclick={() => subtitles.revert()}
-          >Discard cue draft</button
-        >
-      </section>{/if}
+    {#if subtitles.dirty}
+      <section aria-label={t('draftTitle')}>
+        <p>{t('draftHint')}</p>
+        <div class="actions">
+          <button
+            disabled={!session.canStart}
+            onclick={() => void session.applyDraft()}>{t('applyDraft')}</button
+          >
+          <button
+            disabled={!session.canStart}
+            onclick={() => subtitles.revert()}>{t('discardDraft')}</button
+          >
+        </div>
+      </section>
+    {/if}
     {#if available.length}
       <details class="handlers">
         <summary
-          >Timing gestures · {available.filter(({ id }) => list.handler(id))
-            .length} using VSS</summary
+          >{t('gestures', {
+            total: available.filter(({ id }) => list.handler(id)).length,
+          })}</summary
         >
-        <p class="note">
-          Select one cue first. VSS gestures open a preview by default. Choose
-          VSF to restore native behavior. Imported assignments are saved and
-          verified on use. Manifest assignments last for this window.
-        </p>
+        <p class="note">{t('gestureHint')}</p>
         {#each available as gesture (gesture.id)}
           {@const handler = list.handler(gesture.id)}
           {@const choices = list.gestureActions.filter(
@@ -426,31 +436,31 @@
                 {/each}
               </select>
             </label>
-            {#if handler?.plugin.trust && gesture.id !== 'OnSplitSubtitle'}
-              <label class="direct" title={handler.plugin.path}>
+            {#if gesture.direct && choices.some((item) => item.plugin.trust)}
+              <label
+                class="direct"
+                class:reserved={!handler?.plugin.trust}
+                title={handler?.plugin.path}
+              >
                 <input
                   type="checkbox"
-                  disabled={!session.canStart}
-                  aria-label={`Apply ${gesture.label.toLowerCase()} directly without preview`}
-                  checked={handler.gesture === 'direct'}
+                  disabled={!handler?.plugin.trust || !session.canStart}
+                  aria-label={gesture.direct}
+                  checked={handler?.gesture === 'direct'}
                   onchange={(event) =>
                     list.useHandler(
                       gesture.id,
-                      choices.find((item) => item.plugin === handler.plugin),
+                      choices.find((item) => item.plugin === handler?.plugin),
                       event.currentTarget.checked,
                     )}
                 />
-                Apply directly without preview
+                {t('direct')}
               </label>
             {/if}
           </div>
         {/each}
         {#if available.some(({ id }) => id !== 'OnSplitSubtitle' && list.handler(id)?.plugin.trust)}
-          <p class="note">
-            Direct edits can retime this cue and its neighbors. This permission
-            is saved for this version of the trusted folder. Press Escape while
-            waiting to cancel. Undo restores the whole edit.
-          </p>
+          <p class="note">{t('directHint')}</p>
         {/if}
       </details>
     {/if}
@@ -1091,23 +1101,41 @@
     margin: 8px 0;
     font-size: 14px;
   }
-  .gesture {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 12px;
-  }
   .handlers {
     margin-top: 10px;
+    overflow-wrap: anywhere;
   }
-  .gesture label span {
-    width: 116px;
+  .handlers summary {
+    font-variant-numeric: tabular-nums;
+  }
+  /* A trusted assignment reveals its opt-in without displacing other gestures. */
+  .gesture {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 12px;
+    margin-block: 12px;
+  }
+  .gesture label {
+    margin: 0;
+    min-width: 0;
+  }
+  .gesture label:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
   .handlers select {
-    width: min(198px, 48vw);
+    min-width: 0;
+    width: 100%;
   }
-  .handlers label {
-    flex-wrap: wrap;
+  .direct input {
+    flex-shrink: 0;
+  }
+  @media (max-width: 800px) {
+    .gesture,
+    .gesture label:first-child {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .general {
     border-block: 1px solid var(--line-strong);

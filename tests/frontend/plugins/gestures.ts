@@ -14,10 +14,7 @@ import {
 } from '../../../src/lib/client';
 import { pluginReview, styledDocument } from '../ipc-contract-samples';
 
-export async function testGestures(imported: PluginChoice, target: Element) {
-  function assert(value: unknown, message: string) {
-    if (!value) throw new Error(message);
-  }
+export async function gesturePacks(imported: PluginChoice) {
   const start = 'OnRangeStartDblClick';
   const end = 'OnRangeStopDblClick';
   const split = 'OnSplitSubtitle';
@@ -59,6 +56,15 @@ export async function testGestures(imported: PluginChoice, target: Element) {
   await list.reload();
   list.importFolder([a, b]);
   for (const item of list.items) list.register(item, report);
+  return { list, a, b, report, pack, start, end, split };
+}
+
+export async function testGestures(imported: PluginChoice, target: Element) {
+  function assert(value: unknown, message: string) {
+    if (!value) throw new Error(message);
+  }
+  const { list, a, b, report, pack, start, end, split } =
+    await gesturePacks(imported);
   let accepts = 0;
   let starts = 0;
   let input: PluginInput | undefined;
