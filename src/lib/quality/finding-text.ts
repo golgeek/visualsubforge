@@ -14,6 +14,20 @@ export function expectedText(
   const limit = finding.expectation;
   if (limit) {
     switch (limit.kind) {
+      case 'language':
+        switch (finding.rule) {
+          case 'spelling':
+            return t('reviewSpelling');
+          case 'capitalization':
+            return t('reviewCapitalization');
+          case 'typography':
+            return t('reviewTypography');
+          case 'dialogue_marker':
+            return t('reviewDialogue');
+          case 'language_coverage':
+            return t('reviewLanguage');
+        }
+        break;
       case 'scene':
         return t('sceneWindow', {
           left: limit.value.leftMs,
@@ -44,7 +58,40 @@ export function expectedText(
   return compact ? original.replace(/ (CPS|RS)$/, '').toLowerCase() : original;
 }
 
+export function manualText(finding: Finding, text = english) {
+  const reason = finding.language?.manualReason;
+  // The live checker only blocks a correction across a protected source range.
+  return reason && finding.expectation?.kind === 'language'
+    ? text.t('findings:protectedText')
+    : reason;
+}
+
 export function explanationText(finding: Finding, text = english) {
+  if (finding.expectation?.kind === 'language') {
+    const advice = finding.expectation.value;
+    const t = text.getFixedT(null, 'findings');
+    switch (advice.kind) {
+      case 'skippedWords':
+        return t('skippedWords', { count: advice.value });
+      case 'markup': {
+        const key = `markup_${advice.value}` as const;
+        return text.exists(`findings:${key}`)
+          ? t(key)
+          : qualityText(finding.explanation);
+      }
+      case 'spelling':
+      case 'capitalization':
+      case 'apostrophe':
+      case 'ellipsis':
+      case 'replaceSpace':
+      case 'insertSpace':
+      case 'removeSpaces':
+      case 'dialogueMarker':
+      case 'oversizedCue':
+        return t(`advice_${advice.kind}`);
+    }
+    return qualityText(finding.explanation);
+  }
   if (finding.expectation) {
     switch (finding.rule) {
       case 'scene_start':

@@ -1,3 +1,4 @@
+import { english } from '../../../src/lib/i18n/language';
 import { emptyQuality, fixtureIssueIndex } from '../empty-quality';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { chooseCommand } from '../command-discovery';
@@ -194,6 +195,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                       relatedCueId: null,
                       severity: 'advisory',
                       measured: null,
+                      expectation: {
+                        kind: 'language',
+                        value: { kind: 'spelling' },
+                      },
                       expected: 'Review spelling',
                       explanation: 'Fixture spelling finding',
                       language: {
@@ -668,6 +673,7 @@ async function run() {
     );
     passed('Find and replace keyboard entry preserves the Mac Cmd+H shortcut');
     languageEnabled = true;
+    const spellingFinding = english.t('findings:advice_spelling');
     input('Subtitle text', '😀 <i>helo helo</i>');
     await tick();
     await until(
@@ -676,7 +682,7 @@ async function run() {
         host.querySelector('main')?.getAttribute('aria-busy') === 'false',
     );
     await chooseCommand(host, 'problems');
-    await until(() => host.textContent!.includes('Fixture spelling finding'));
+    await until(() => host.textContent!.includes(spellingFinding));
     const startingAccepts = accepts;
     button('Suggestions').click();
     await until(() => !!host.querySelector('dialog[open]'));
@@ -710,7 +716,7 @@ async function run() {
     await until(
       () =>
         doc.cues[0]!.text === '😀 <i>helo helo</i>' &&
-        host.textContent!.includes('Fixture spelling finding'),
+        host.textContent!.includes(spellingFinding),
     );
     passed(
       'Problems suggestions are read-only; exact correction preview preserves markup and acceptance uses the undoable document owner',
@@ -718,8 +724,7 @@ async function run() {
     await actionable('Ignore word this session');
     button('Ignore word this session').click();
     await until(
-      () =>
-        ignoredWord && !host.textContent!.includes('Fixture spelling finding'),
+      () => ignoredWord && !host.textContent!.includes(spellingFinding),
     );
     assert(
       ignoredWord && !rememberedWord,
@@ -728,7 +733,7 @@ async function run() {
     host.querySelector<HTMLElement>('.problems details > summary')!.click();
     await actionable('Clear session ignored words');
     button('Clear session ignored words').click();
-    await until(() => host.textContent!.includes('Fixture spelling finding'));
+    await until(() => host.textContent!.includes(spellingFinding));
     wordFailure = true;
     await actionable('Add personal word');
     button('Add personal word').click();
@@ -736,13 +741,13 @@ async function run() {
       host.textContent!.includes('Injected personal-word save failure'),
     );
     assert(
-      !rememberedWord && host.textContent!.includes('Fixture spelling finding'),
+      !rememberedWord && host.textContent!.includes(spellingFinding),
       'Failed personal save removed the finding',
     );
     wordFailure = false;
     await actionable('Add personal word');
     button('Add personal word').click();
-    await until(() => !host.textContent!.includes('Fixture spelling finding'));
+    await until(() => !host.textContent!.includes(spellingFinding));
     assert(rememberedWord && !ignoredWord, 'Personal word was not adopted');
     passed(
       'Session ignores, clearing ignores and personal-word failures preserve their distinct lifetimes',

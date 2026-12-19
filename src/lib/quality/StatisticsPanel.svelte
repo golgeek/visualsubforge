@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { expectedText, explanationText } from './finding-text';
+  import { expectedText, explanationText, manualText } from './finding-text';
   import { profileName, profileLimitations } from './profile-text';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
@@ -351,6 +351,9 @@
             >
           {/if}
           <small>{explanationText(finding, text)}</small>
+          {#if finding.language?.manualReason}<small
+              >{manualText(finding, text)}</small
+            >{/if}
         </div>
       {/each}
     </div>

@@ -150,7 +150,7 @@ if (inspectorTrial) {
     id: i + 1,
     startMs: i * 15000,
     endMs: i * 15000 + 1600,
-    text: 'Cue ' + (i + 1),
+    text: i === 9 ? 'Wrd .<i>.</i>.' : 'Cue ' + (i + 1),
   }));
   Object.assign(original.cues[8]!, { startMs: 138000, endMs: 142200 });
 }
@@ -307,6 +307,7 @@ function issueProjection(
           {
             ...base,
             rule: 'spelling',
+            expectation: { kind: 'language', value: { kind: 'spelling' } },
             measured: null,
             expected: 'Review spelling',
             explanation: 'Unknown word.',

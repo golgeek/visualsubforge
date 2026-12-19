@@ -118,3 +118,89 @@ test('scene findings preserve signed bounds, exact cuts, scan state and legacy d
     );
   }
 });
+
+test('language advice keeps source words intact and follows the UI independently of dictionary rules', () => {
+  const row: QualityView['findings'][number] = {
+    ...qualityView.findings[0]!,
+    rule: 'typography',
+    severity: 'advisory',
+    measured: null,
+    expected: 'stored expectation',
+    explanation: 'stored explanation',
+    language: {
+      word: '...',
+      start: 4,
+      end: 14,
+      replacement: '…',
+      manualReason: 'stored warning',
+    },
+    expectation: { kind: 'language', value: { kind: 'ellipsis' } },
+  };
+  const issue = { rule: row.rule, findings: [row] };
+  for (const text of [english, fr]) {
+    const t = text.getFixedT(null, 'findings');
+    assert.equal(expectedText(row, text), t('reviewTypography'));
+    assert.ok(issueDetail(issue, text).includes(t('quoted', { word: '...' })));
+    assert.ok(issueDetail(issue, text).includes(t('protectedText')));
+    for (const kind of [
+      'ellipsis',
+      'apostrophe',
+      'insertSpace',
+      'replaceSpace',
+      'removeSpaces',
+      'dialogueMarker',
+      'capitalization',
+      'spelling',
+      'oversizedCue',
+    ] as const) {
+      const f = {
+        ...row,
+        expectation: { kind: 'language' as const, value: { kind } },
+      };
+      assert.equal(explanationText(f, text), t(`advice_${kind}`));
+    }
+    for (const value of [
+      'unbalancedHtml',
+      'unsupportedHtml',
+      'incompleteAss',
+      'complexOverrides',
+      'nestedWebVtt',
+      'unsupportedWebVtt',
+      'unbalancedWebVtt',
+    ] as const) {
+      assert.equal(
+        explanationText(
+          {
+            ...row,
+            expectation: { kind: 'language', value: { kind: 'markup', value } },
+          },
+          text,
+        ),
+        t(`markup_${value}`),
+      );
+    }
+    for (const count of [1, 3, 1_000_000]) {
+      const f: typeof row = {
+        ...row,
+        rule: 'language_coverage',
+        language: null,
+        expectation: {
+          kind: 'language',
+          value: { kind: 'skippedWords', value: count },
+        },
+      };
+      assert.equal(
+        issueDetail({ rule: f.rule, findings: [f] }, text),
+        t('skippedWords', { count }),
+      );
+    }
+  }
+  const { expectation, ...legacy } = row;
+  assert.ok(expectation);
+  assert.ok(
+    issueDetail({ rule: legacy.rule, findings: [legacy] }, fr).includes(
+      'stored warning',
+    ),
+  );
+  assert.equal(explanationText(legacy, fr), 'stored explanation');
+});

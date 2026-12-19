@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { expectedText, explanationText } from './finding-text';
+  import { expectedText, explanationText, manualText } from './finding-text';
   import { profileName, profileLimitations } from './profile-text';
   import { interfaceText } from '../i18n/interface.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
@@ -531,7 +531,7 @@
           {#if finding.language}
             <span>{t('quoted', { word: finding.language.word })}</span>
             {#if finding.language.manualReason}<small
-                >{finding.language.manualReason}</small
+                >{manualText(finding, interfaceText())}</small
               >
             {:else}<button
                 disabled={!usable || wordPending}

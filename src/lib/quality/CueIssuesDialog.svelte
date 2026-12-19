@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { expectedText, explanationText } from './finding-text';
+  import { expectedText, explanationText, manualText } from './finding-text';
   import { interfaceText } from '../i18n/interface.svelte';
   import { measurement } from './cue-issue-detail';
   import { onMount } from 'svelte';
@@ -57,6 +57,10 @@
                   interfaceText(),
                 )}
                 <br />{explanationText(finding, interfaceText())}
+                {#if finding.language?.manualReason}<br />{manualText(
+                    finding,
+                    interfaceText(),
+                  )}{/if}
               </p>
             {/each}
           </li>

@@ -274,6 +274,29 @@ if (language) {
   view.findings = Array.from({ length: 205 }, (_, index) => ({
     ...sample.findings[index % sample.findings.length]!,
   }));
+  const coverage = {
+    ...view.findings[0]!,
+    rule: 'language_coverage',
+    severity: 'advisory',
+    measured: null,
+    language: null,
+    expected: 'Review the selected language policy',
+    explanation: 'Skipped text.',
+  } as const;
+  view.findings[8] = {
+    ...coverage,
+    expectation: {
+      kind: 'language',
+      value: { kind: 'skippedWords', value: 3 },
+    },
+  };
+  view.findings[9] = {
+    ...coverage,
+    expectation: {
+      kind: 'language',
+      value: { kind: 'markup', value: 'unbalancedHtml' },
+    },
+  };
   view.summary!.findingsCount = view.findings.length;
   view.summary!.complete = false;
   view.summary!.profile = structuredClone(

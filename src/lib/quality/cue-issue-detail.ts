@@ -1,6 +1,6 @@
 import type { CueFixesView, QualityRule, QualityView } from '../client';
 import { english } from '../i18n/language.ts';
-import { expectedText } from './finding-text.ts';
+import { expectedText, explanationText, manualText } from './finding-text.ts';
 import { timingFamily } from './quality-display.ts';
 
 type Finding = QualityView['findings'][number];
@@ -50,7 +50,7 @@ export function measurement(finding: Finding, text = english) {
 
 function nextStep({ rule, findings }: Issue, text = english) {
   const t = text.getFixedT(null, 'issues');
-  const manual = findings[0]?.language?.manualReason;
+  const manual = findings[0] && manualText(findings[0], text);
   if (manual) return manual;
   switch (rule) {
     case 'cps_high':
@@ -85,7 +85,9 @@ function nextStep({ rule, findings }: Issue, text = english) {
 export function issueDetail(issue: Issue, text = english) {
   const t = text.getFixedT(null, 'issues');
   if (issue.rule === 'language_coverage')
-    return issue.findings[0]?.explanation ?? t('manual') + '.';
+    return issue.findings[0]
+      ? explanationText(issue.findings[0], text)
+      : t('manual') + '.';
   return [
     ...issue.findings.map((finding) => {
       const measured = measurement(finding, text);

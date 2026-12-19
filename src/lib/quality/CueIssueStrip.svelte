@@ -321,6 +321,13 @@
       grid-template-rows: 28px 42px;
       height: 73px;
     }
+    /* Use spare columns for a long final label without shifting earlier buttons. */
+    .issue:first-child:has(+ .coverage) {
+      grid-column: 1 / -2;
+    }
+    .issue:nth-child(2):has(+ .coverage) {
+      grid-column: 2 / -2;
+    }
     .coverage {
       grid-area: 2 / 1 / 3 / -1;
       display: flex;

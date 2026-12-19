@@ -50,9 +50,7 @@ test('Issues inspects cut evidence, applies a prepared cue fix after a status re
   await expect(
     panel.getByRole('button', { name: 'Suggestions' }),
   ).toBeEnabled();
-  await expect(
-    panel.getByText('Edit the protected span manually.'),
-  ).toBeVisible();
+  await expect(panel.getByText(t('protectedText'))).toBeVisible();
   await expect(
     panel.getByRole('button', { name: 'Review correction' }),
   ).toHaveCount(0);
