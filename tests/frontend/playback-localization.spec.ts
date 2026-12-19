@@ -1,3 +1,4 @@
+import { layoutLocales, localeText } from './locale-cases';
 import { expect, test, type Locator } from '@playwright/test';
 
 async function fits(area: Locator) {
@@ -6,7 +7,8 @@ async function fits(area: Locator) {
     await area.evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
 }
-for (const language of ['en', 'fr', 'pseudo']) {
+for (const language of layoutLocales) {
+  const text = localeText(language);
   const fr = language === 'fr';
   const query = language === 'pseudo' ? 'en&pseudo' : language;
   for (const [width, height] of [
@@ -57,30 +59,28 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await expect(transport.locator('output')).toHaveText('00:00:05,000');
       const tracks = transport.getByRole('combobox');
       if (fr) {
-        await expect(tracks).toHaveAccessibleName('Piste audio');
+        await expect(tracks).toHaveAccessibleName(text.t('playback:track'));
         await expect(transport.getByRole('group')).toHaveAccessibleName(
-          'Opérations sur les sous-titres',
+          text.t('operations:title'),
         );
         await expect(
           transport.getByRole('group').locator('button').first(),
-        ).toHaveAccessibleName('Créer un sous-titre');
+        ).toHaveAccessibleName(text.t('operations:createCue'));
         await expect(video.getByRole('slider')).toHaveAccessibleName(
-          'Barre de recherche vidéo',
+          text.t('playback:scrub'),
         );
         await expect(video.getByRole('slider')).toHaveAttribute(
           'aria-valuetext',
-          /^5\.00 s$/,
+          text.t('playback:position', { seconds: '5.00' }),
         );
-        await expect(transport).toContainText('Changements de plan');
+        await expect(transport).toContainText(text.t('playback:changes'));
       }
       await capture(transport, 'transport');
       await tracks.selectOption('2');
       await expect(tracks).toHaveValue('2');
       await expect(tracks.locator('option:checked')).toHaveText('日本語');
       await pause.click();
-      await expect(pause).toHaveAccessibleName(
-        fr ? 'Reprendre' : language === 'en' ? 'Resume' : /Reesuumee/,
-      );
+      await expect(pause).toHaveAccessibleName(text.t('playback:resume'));
       await large();
       await capture(transport, 'large');
       await page.keyboard.press('Control+k');
@@ -90,9 +90,13 @@ for (const language of ['en', 'fr', 'pseudo']) {
       const close = diagnostics.getByRole('button');
       await expect(close).toBeInViewport({ ratio: 1 });
       if (fr) {
-        await expect(diagnostics).toHaveAccessibleName('Diagnostic de lecture');
-        await expect(diagnostics).toContainText('Lecture en pause');
-        await expect(close).toHaveAccessibleName('Fermer le diagnostic');
+        await expect(diagnostics).toHaveAccessibleName(
+          text.t('playback:diagnostics'),
+        );
+        await expect(diagnostics).toContainText(
+          text.t('playback:transport', { state: text.t('playback:paused') }),
+        );
+        await expect(close).toHaveAccessibleName(text.t('playback:close'));
       }
       const decoder = diagnostics.getByRole('combobox');
       await decoder.selectOption({ index: 0 });
@@ -111,7 +115,8 @@ for (const language of ['en', 'fr', 'pseudo']) {
       const loop = transport.locator('.transport-icon').nth(3);
       await loop.click();
       await expect(loop).toHaveAttribute('aria-pressed', 'true');
-      if (fr) await expect(loop).toHaveAccessibleName('Désactiver la boucle');
+      if (fr)
+        await expect(loop).toHaveAccessibleName(text.t('playback:clearLoop'));
       await loop.click();
       await expect(loop).toHaveAttribute('aria-pressed', 'false');
       const stop = transport.locator('.transport-icon').nth(2);
@@ -119,7 +124,8 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await expect(stop).toBeDisabled();
       await transport.locator('.cue-operationbar button').first().click();
       const footer = page.locator('main > footer');
-      if (fr) await expect(footer).toContainText('Sous-titre créé');
+      if (fr)
+        await expect(footer).toContainText(text.t('operations:createCueDone'));
       await expect(page.locator('[data-cue-id="1"]').first()).toBeVisible();
       await capture(footer, 'created');
       await page.locator('[data-cue-id="1"]').first().dblclick();
@@ -136,8 +142,8 @@ for (const language of ['en', 'fr', 'pseudo']) {
         if (fr)
           await expect(video).toContainText(
             empty === 'empty'
-              ? 'Ouvrez un média'
-              : 'Lecture vidéo indisponible',
+              ? text.t('playback:open')
+              : text.t('playback:noVideo'),
           );
         await capture(video, empty);
       }
@@ -148,7 +154,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
       if (fr)
         await expect(overview).toHaveAttribute(
           'aria-valuetext',
-          /détection des changements de plan incomplète/,
+          text.t('playback:partialPosition', { seconds: '38.70' }),
         );
       await capture(overview, 'partial');
     });

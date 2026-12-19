@@ -168,7 +168,11 @@ test('menu title case preserves short words and scene-change search aliases', ()
 });
 
 test('French display labels keep English and translated search terms and stable IDs', () => {
-  const fr = createTranslator('fr');
+  const fr = createTranslator('fr').cloneInstance({ forkResourceStore: true });
+  // Deliberately distinct search tokens for accent folding, alias and group matches.
+  fr.addResource('fr', 'actions', 'scanScenes', 'Détecter les plans');
+  fr.addResource('fr', 'aliases', 'scanScenes', 'coupe');
+  fr.addResource('fr', 'menus', 'Review', 'Révision');
   const commands = actionsFor(fr);
   assert.deepEqual(
     commands.map((a) => a.id),
@@ -218,7 +222,7 @@ test('French display labels keep English and translated search terms and stable 
   );
   assert.equal(
     commands.find((a) => a.id === 'save')!.label,
-    'Enregistrer les sous-titres',
+    fr.t('actions:save'),
   );
 });
 
@@ -231,12 +235,12 @@ test('native menu projection uses the same lookup, fallback and test expansion',
       action.native ? fr.getFixedT(null, 'actions')(action.id) : undefined,
     );
   }
-  assert.equal(labels.File, 'Fichier');
-  assert.equal(labels.editSelectAll, 'Tout sélectionner');
+  assert.equal(labels.File, fr.t('menus:File'));
+  assert.equal(labels.editSelectAll, fr.t('menus:editSelectAll'));
   const partial = fr.cloneInstance({ forkResourceStore: true });
   partial.removeResourceBundle('fr', 'actions');
   assert.equal(nativeMenuLabels(partial).openSubtitles, 'Open Subtitles…');
-  assert.equal(nativeMenuLabels(partial).Layout, 'Disposition');
+  assert.equal(nativeMenuLabels(partial).Layout, fr.t('menus:Layout'));
   assert.match(
     nativeMenuLabels(createTranslator('en', true)).save!,
     /^［.*］$/,

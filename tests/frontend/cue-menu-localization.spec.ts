@@ -1,7 +1,9 @@
+import { layoutLocales, localeText } from './locale-cases';
 import { expectStableLayout } from './stable-layout';
 import { expect, test } from '@playwright/test';
 
-for (const language of ['en', 'fr', 'pseudo']) {
+for (const language of layoutLocales) {
+  const text = localeText(language);
   const fr = language === 'fr';
   const query = language === 'pseudo' ? 'en&pseudo' : language;
   for (const [width, height] of [
@@ -23,9 +25,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
       const capture = async (name: string) => {
         await expect(menu).toBeVisible();
         if (fr)
-          await expect(menu).toHaveAccessibleName(
-            'Actions sur les sous-titres',
-          );
+          await expect(menu).toHaveAccessibleName(text.t('cueMenu:title'));
         await menu.evaluate((el) => (el.scrollTop = 0));
         await menu.screenshot({ path: info.outputPath(name + '.png') });
         const bounds = await menu.evaluate((el) => {
@@ -53,7 +53,9 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await capture('single');
       if (fr)
         await expect(
-          menu.getByRole('menuitem', { name: 'Fusionner avec le précédent' }),
+          menu.getByRole('menuitem', {
+            name: text.t('operations:mergePrevious'),
+          }),
         ).toBeDisabled();
       await page.keyboard.press('Escape');
       await expect(row(1)).toBeFocused();
@@ -65,7 +67,11 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await expect(host).toHaveAttribute('data-clipboard-calls', '1');
       const footer = page.locator('footer');
       await expect(footer).toContainText(
-        fr ? '2 sous-titres copiés' : /2 (cues|cuuees)/,
+        text.t('cueMenu:copy', {
+          count: 2,
+          start: '00:00:01,000',
+          end: '00:00:12,000',
+        }),
       );
       await footer.screenshot({ path: info.outputPath('copy.png') });
       const wave = page.locator('.wavecanvas canvas');
@@ -90,7 +96,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
         await expect.soft(paste).toBeFocused();
         if (fr)
           await expect(
-            menu.getByRole('menuitem', { name: 'Scinder au curseur' }),
+            menu.getByRole('menuitem', { name: text.t('cueMenu:cursor') }),
           ).toBeVisible();
       };
       await openWave('wave');

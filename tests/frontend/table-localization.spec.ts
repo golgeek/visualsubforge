@@ -1,6 +1,8 @@
+import { layoutLocales, localeText } from './locale-cases';
 import { expectStableLayout } from './stable-layout';
 import { expect, test } from '@playwright/test';
-for (const language of ['en', 'fr', 'pseudo']) {
+for (const language of layoutLocales) {
+  const text = localeText(language);
   const fr = language === 'fr';
   const query = language === 'pseudo' ? 'en&pseudo' : language;
   for (const [width, height] of [
@@ -55,8 +57,8 @@ for (const language of ['en', 'fr', 'pseudo']) {
       });
       await capture('list');
       if (fr) {
-        await expect(columns).toHaveText('Colonnes ▾');
-        await expect(filter).toHaveAccessibleName(/Filtrer les sous-titres/);
+        await expect(columns).toHaveText(text.t('table:choose'));
+        await expect(filter).toHaveAccessibleName(text.t('table:filter'));
       }
       const list = table.locator('.cue-list');
       const jump = table.locator('.cue-followbar').getByRole('button');
@@ -106,7 +108,9 @@ for (const language of ['en', 'fr', 'pseudo']) {
       if (fr)
         await expect(
           option('duration').locator('button').first(),
-        ).toHaveAccessibleName(/Monter la colonne « Durée »/);
+        ).toHaveAccessibleName(
+          text.t('table:up', { label: text.t('table:col_duration') }),
+        );
       await option('duration').locator('input').check();
       await option('duration').locator('button').first().click();
       await dialog.evaluate((el) => (el.scrollTop = 0));

@@ -1,6 +1,8 @@
+import { layoutLocales, localeText } from './locale-cases';
 import { expect, test, type Locator } from '@playwright/test';
 
-for (const locale of ['en', 'fr', 'pseudo']) {
+for (const locale of layoutLocales) {
+  const text = localeText(locale);
   for (const [width, height] of [
     [1100, 720],
     [400, 300],
@@ -52,7 +54,7 @@ for (const locale of ['en', 'fr', 'pseudo']) {
       await expect(
         dialog.locator('[data-action="layoutTiming"]'),
       ).toHaveAttribute('aria-pressed', 'true');
-      if (fr) await expect(dialog).toHaveAccessibleName('Affichage');
+      if (fr) await expect(dialog).toHaveAccessibleName(text.t('menus:View'));
       await checkWidth(dialog);
       await capture('menu');
       const layout = dialog.locator('[data-action="layoutTiming"]');
@@ -66,13 +68,13 @@ for (const locale of ['en', 'fr', 'pseudo']) {
       const play = dialog.locator('[data-action="play"]');
       await search.fill('Pause / Resume');
       await expect(play).toBeDisabled();
-      if (fr) await expect(play).toContainText('Ouvrez d’abord un média');
+      if (fr) await expect(play).toContainText(text.t('availability:media'));
       await search.fill('Enforce minimum gaps');
       const gaps = dialog.locator('[data-action="fixGaps"]');
       await expect(gaps).toBeEnabled();
       if (fr) {
-        await search.fill('intervalle minimal');
-        await expect(gaps).toHaveText(/Corriger les intervalles/);
+        await search.fill(text.t('aliases:fixGaps')!);
+        await expect(gaps).toHaveText(text.t('actions:fixGaps'));
       }
       await search.fill('playback');
       await checkWidth(dialog.locator('.results'));
@@ -92,7 +94,7 @@ for (const locale of ['en', 'fr', 'pseudo']) {
       await search.fill('Split at Playhead');
       const split = dialog.locator('[data-action="splitCue"]');
       await expect(split).toContainText('Ctrl+Shift+K');
-      if (fr) await expect(split).toContainText('Scinder à la tête de lecture');
+      if (fr) await expect(split).toContainText(text.t('actions:splitCue'));
       await checkWidth(dialog);
       const nativeLabel = await host.getAttribute('data-split-title');
       expect(nativeLabel).toBeTruthy();
@@ -105,8 +107,7 @@ for (const locale of ['en', 'fr', 'pseudo']) {
         .first()
         .dispatchEvent('pointerenter');
       await expect(tooltip).toContainText('Ctrl+Shift+K');
-      if (fr)
-        await expect(tooltip).toContainText('Scinder à la tête de lecture');
+      if (fr) await expect(tooltip).toContainText(text.t('actions:splitCue'));
       await capture('tooltip');
       await expect(tooltip).toBeInViewport({ ratio: 1 });
       await page
@@ -115,7 +116,7 @@ for (const locale of ['en', 'fr', 'pseudo']) {
         .dispatchEvent('pointerleave');
       await action('settings');
       await dialog
-        .getByRole('button', { name: /Shortcuts|Raccourcis|Shoortcuuts/ })
+        .getByRole('button', { name: text.t('shortcuts:title') })
         .first()
         .click();
       const panel = dialog.locator(
@@ -137,7 +138,7 @@ for (const locale of ['en', 'fr', 'pseudo']) {
       await binding.press('Tab');
       const conflict = dialog.getByRole('alert');
       await expect(conflict).toBeVisible();
-      if (fr) await expect(conflict).toContainText('Supprimer le sous-titre');
+      if (fr) await expect(conflict).toContainText(text.t('actions:deleteCue'));
       await conflict.scrollIntoViewIfNeeded();
       await expect(
         dialog.locator('.footer-actions button').last(),

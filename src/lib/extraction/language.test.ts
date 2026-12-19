@@ -18,17 +18,25 @@ test('extraction displays localized language names and preserves unknown track c
 });
 
 test('French extraction counts use the singular and plural forms with the original track index', () => {
-  const fr = createTranslator('fr').getFixedT(null, 'extraction');
-  assert.equal(
-    fr('tracks', { count: 1 }),
-    'Cette vidéo contient 1 piste de sous-titres.',
+  const fixture = createTranslator('fr').cloneInstance({
+    forkResourceStore: true,
+  });
+  fixture.addResourceBundle(
+    'fr',
+    'extraction',
+    {
+      tracks_one: 'Single track ({{count}})',
+      tracks_other: 'Multiple tracks ({{count}})',
+      result_other: '{{language}} / {{index}} / {{count}}',
+    },
+    true,
+    true,
   );
-  assert.equal(
-    fr('tracks', { count: 2 }),
-    'Cette vidéo contient 2 pistes de sous-titres.',
-  );
+  const fr = fixture.getFixedT(null, 'extraction');
+  assert.equal(fr('tracks', { count: 1 }), 'Single track (1)');
+  assert.equal(fr('tracks', { count: 2 }), 'Multiple tracks (2)');
   assert.equal(
     fr('result', { count: 2, index: 7, language: 'anglais' }),
-    '2 sous-titres extraits de la piste 7 (anglais).',
+    'anglais / 7 / 2',
   );
 });

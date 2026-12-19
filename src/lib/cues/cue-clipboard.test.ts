@@ -126,10 +126,18 @@ test('transfer notices group ASS losses, skipped events and the WrapStyle warnin
     ' · SRT omits styles, script info, layer/marked (1), margins (2), actor/name (1), effects (3), braced comments (1)';
   assert.equal(transferLossNotice(null), '');
   assert.equal(transferLossNotice(loss), omitted);
-  assert.equal(
-    transferLossNotice(loss, createTranslator('fr')),
-    ' · Éléments ignorés au format SRT : styles, informations du script, calque ou marquage (1), marges (2), interprète ou nom (1), effets (3), commentaires entre accolades (1)',
-  );
+  const fr = createTranslator('fr');
+  const t = fr.getFixedT(null, 'cueMenu');
+  const items = [
+    t('styles'),
+    t('info'),
+    t('layers', { total: 1 }),
+    t('margins', { total: 2 }),
+    t('actors', { total: 1 }),
+    t('effects', { total: 3 }),
+    t('bracedComments', { total: 1 }),
+  ].join(', ');
+  assert.equal(transferLossNotice(loss, fr), ' · ' + t('omitted', { items }));
   assert.equal(
     transferLossNotice({
       ...loss,

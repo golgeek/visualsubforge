@@ -1,3 +1,4 @@
+import { layoutLocales, localeText } from './locale-cases';
 import { expect, test, type Page } from '@playwright/test';
 import { expectStableUnderPointer } from './stable-under-pointer';
 
@@ -165,7 +166,7 @@ for (const delay of [70, 1000]) {
   );
 }
 
-for (const language of ['en', 'fr', 'pseudo']) {
+for (const language of layoutLocales) {
   for (const delay of [70, 1000]) {
     test(`localized edit keeps the row under the pointer in ${language} at ${delay} ms`, async ({
       page,
@@ -187,13 +188,11 @@ for (const language of ['en', 'fr', 'pseudo']) {
       const editor = page.locator('.editor textarea');
       const metrics = page.locator('.editor .cue-metrics');
       await expect(metrics).toBeVisible();
-      if (language === 'fr')
-        await expect(metrics).toHaveAttribute(
-          'aria-label',
-          /Mesures du sous-titre/,
-        );
-      if (language === 'pseudo')
-        await expect(metrics).toHaveAttribute('aria-label', /^［/);
+      const text = localeText(language);
+      await expect(metrics).toHaveAttribute(
+        'aria-label',
+        text.t('editor:metrics', { label: text.t('editor:accepted') }),
+      );
       for (const [index, value] of [
         'Un sous-titre beaucoup plus long que la version initiale.',
         'Resolved',

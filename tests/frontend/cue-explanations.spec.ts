@@ -1,3 +1,4 @@
+import { layoutLocales, localeText } from './locale-cases';
 import { expect, test } from '@playwright/test';
 
 test('the selected cue has distinct endpoint chips and its own explanations', async ({
@@ -44,7 +45,7 @@ test('the selected cue has distinct endpoint chips and its own explanations', as
   ).toHaveAttribute('aria-pressed', 'true');
 });
 
-for (const language of ['en', 'fr', 'pseudo'])
+for (const language of layoutLocales)
   for (const delay of [0, 120]) {
     test(`typing keeps all issue strip controls stable during a ${delay} ms read in ${language}`, async ({
       page,
@@ -57,12 +58,7 @@ for (const language of ['en', 'fr', 'pseudo'])
       );
       await page.locator('[data-cue-id="35"]').click();
       const strip = page.locator('.issue-strip');
-      const fixLabel =
-        language === 'fr'
-          ? 'Corriger (1)'
-          : language === 'pseudo'
-            ? '［Fiix 1］'
-            : 'Fix 1';
+      const fixLabel = localeText(language).t('issues:fix', { total: 1 });
       const fix = strip.getByRole('button', { name: fixLabel, exact: true });
       await expect(fix).toBeEnabled();
       const editor = page.locator('.editor textarea');

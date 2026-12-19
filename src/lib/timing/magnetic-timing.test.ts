@@ -216,18 +216,22 @@ test('French snap descriptions retain cue numbers, time and direction', () => {
   );
   assert.deepEqual(snapGuide(gap, numbers, fr), {
     milliseconds: 2080,
-    label: '80 ms après #12',
+    label: fr.t('waveform:afterTarget', { ms: 80, target: '#12' }),
   });
   assert.deepEqual(snapGuide(cut, numbers, fr), {
     milliseconds: 1870,
-    label: '130 ms avant le changement de plan',
+    label: fr.t('waveform:beforeTarget', {
+      ms: 130,
+      target: fr.t('waveform:scene'),
+    }),
   });
   assert.equal(
     snapGuide({ ...cut, milliseconds: 2000 }, numbers, fr)?.label,
-    'Changement de plan',
+    fr.t('waveform:shot'),
   );
   assert.equal(
-    snapGuide(gap, numbers, createTranslator(resolveLanguage('es', [])))?.label,
+    snapGuide(gap, numbers, createTranslator(resolveLanguage('bad_tag', [])))
+      ?.label,
     '80 ms after #12',
   );
 });

@@ -1,5 +1,7 @@
+import { layoutLocales, localeText } from './locale-cases';
 import { expect, test } from '@playwright/test';
-for (const language of ['en', 'fr', 'pseudo']) {
+for (const language of layoutLocales) {
+  const text = localeText(language);
   const fr = language === 'fr';
   const query = language === 'pseudo' ? 'en&pseudo' : language;
   for (const [width, height] of [
@@ -19,7 +21,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await nav.locator('button').last().click();
       await expect(nav.locator('button').last()).toBeDisabled();
       await expect(nav).toContainText(
-        fr ? 'Sous-titre supprimé 3 sur 3' : /3 .*3/,
+        text.t('editor:position', { number: 3, total: 3 }),
       );
       await nav.screenshot({ path: info.outputPath('navigation.png') });
       await nav.locator('button').first().click();
@@ -43,7 +45,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
       const bar = page.locator('.editorbar');
       await expect(bar.locator('small')).toHaveAttribute(
         'title',
-        fr ? /navigateurs/ : /browsers|broowseers/,
+        text.t('editor:vttHelp'),
       );
       await page.locator('[data-cue-id="1"]').dblclick();
       const start = bar.locator('input').first();
@@ -51,14 +53,12 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await bar.locator('.field button').nth(1).click();
       await expect(start).toHaveValue('00:00:01,040');
       await expect(page.locator('.editorfooter')).toContainText(
-        fr
-          ? 'Modifications non enregistrées'
-          : /Unsaved changes|UUnsaaveed chaangees/,
+        fr ? text.t('editor:unsaved') : /Unsaved changes|UUnsaaveed chaangees/,
       );
       await bar.screenshot({ path: info.outputPath('vtt.png') });
       await start.fill('invalid');
       await expect(page.locator('#cue-commit-error')).toContainText(
-        'HH:MM:SS,mmm',
+        text.t('editor:timeFormat'),
       );
       await page.locator('.editorfooter button').last().click();
       await expect(start).toHaveValue('invalid');
@@ -112,10 +112,14 @@ for (const language of ['en', 'fr', 'pseudo']) {
       };
       await expect(subtitle).toHaveValue('Five issues');
       if (fr) {
-        await expect(subtitle).toHaveAccessibleName('Texte du sous-titre');
-        await expect(start).toHaveAccessibleName('Début du sous-titre');
+        await expect(subtitle).toHaveAccessibleName(text.t('editor:text'));
+        await expect(start).toHaveAccessibleName(text.t('editor:cueStart'));
         await expect(panel.locator('.cue-metrics')).toContainText(
-          '11 caractères · 1 ligne',
+          text.t('editor:summary', {
+            characters: text.t('editor:characters', { count: 11 }),
+            lines: text.t('editor:lines', { count: 1 }),
+            longest: 11,
+          }),
         );
       }
       await capture('rest');
@@ -130,7 +134,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await expect(panel.locator('#cue-commit-error')).toBeVisible();
       if (fr)
         await expect(panel.locator('#cue-commit-error')).toContainText(
-          'inférieures à 60',
+          text.t('editor:timeRange'),
         );
       await capture('invalid');
       await start.press('Escape');
@@ -140,9 +144,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
       const undo = panel.locator('.editorfooter button').nth(3);
       await expect(undo).toBeEnabled();
       await expect(panel.locator('.editorfooter')).toContainText(
-        fr
-          ? 'Modifications non enregistrées'
-          : /Unsaved changes|UUnsaaveed chaangees/,
+        fr ? text.t('editor:unsaved') : /Unsaved changes|UUnsaaveed chaangees/,
       );
       await undo.click();
       await expect(subtitle).toHaveValue('Five issues');
@@ -156,7 +158,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
       const style = panel.locator('.editorbar select');
       await expect(style).toHaveAttribute(
         'title',
-        fr ? /non défini/ : /undefined|uundeefiineed/,
+        text.t('editor:undefinedStyle', { name: await style.inputValue() }),
       );
       expect(
         await style.evaluate((select: HTMLSelectElement) => {

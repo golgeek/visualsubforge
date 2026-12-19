@@ -1,3 +1,4 @@
+import { layoutLocales, localeText } from './locale-cases';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 async function fits(area: Locator) {
@@ -16,9 +17,10 @@ async function enlarge(page: Page) {
   `,
   });
 }
-for (const language of ['en', 'fr', 'pseudo']) {
+for (const language of layoutLocales) {
+  const text = localeText(language);
   const fr = language === 'fr';
-  const github = language === 'pseudo' ? 'GiitHuub' : 'GitHub';
+
   const query = language === 'pseudo' ? 'en&pseudo' : language;
   for (const [width, height] of [
     [1100, 720],
@@ -38,10 +40,12 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await expect(updates).toBeVisible();
       await expect(toolbar.locator('nav button').first()).toBeEnabled();
       if (fr) {
-        await expect(toolbar).toContainText('Aucun sous-titre');
-        await expect(footer.locator('.message')).toHaveText('Prêt');
-        await expect(updates).toHaveAccessibleName('Mises à jour');
-        await expect(updates).toContainText('adresse IP');
+        await expect(toolbar).toContainText(text.t('workspace:noSubtitles'));
+        await expect(footer.locator('.message')).toHaveText(
+          text.t('workspace:ready'),
+        );
+        await expect(updates).toHaveAccessibleName(text.t('updates:title'));
+        await expect(updates).toContainText(text.t('updates:privacy'));
       }
       await fits(toolbar);
       await fits(footer);
@@ -88,8 +92,9 @@ for (const language of ['en', 'fr', 'pseudo']) {
       const dialog = page.locator('dialog[open]');
       await dialog.locator('input').first().fill('Check for Updates');
       await dialog.locator('[data-action="checkUpdates"]').click();
-      await expect(updates.getByRole('status')).toContainText(github);
-      if (fr) await expect(updates).toContainText('limite de requêtes');
+      await expect(updates.getByRole('status')).toContainText(
+        text.t('updates:rateLimit'),
+      );
       await fits(updates);
       await updates.screenshot({ path: info.outputPath('failed.png') });
       await updates.locator('button').click();
@@ -98,10 +103,10 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await dialog.locator('[data-action="settings"]').click();
       const content = page.locator('.settings-content');
       const search = page.locator('dialog[open] input[type=search]').first();
-      await search.fill(fr ? 'mises à jour' : 'updates');
+      await search.fill(fr ? text.t('updates:keywords') : 'updates');
       const setting = content
         .locator('section:visible')
-        .filter({ hasText: github })
+        .filter({ hasText: text.t('updates:details') })
         .first();
       await expect(setting.getByRole('checkbox').last()).toBeEnabled();
       await setting.locator('label').last().scrollIntoViewIfNeeded();
@@ -119,7 +124,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
       if (fr)
         await expect(
           toolbar.locator('.captions button').last(),
-        ).toHaveAccessibleName('Fermer la fenêtre');
+        ).toHaveAccessibleName(text.t('workspace:close'));
       await enlarge(page);
       await fits(toolbar);
       await toolbar.screenshot({ path: info.outputPath('captions.png') });
@@ -152,9 +157,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await expect(radio.last()).toBeDisabled();
       await expect(dialog).toContainText('Épisode 02 · 旅の始まり · العربية');
       if (fr) {
-        await expect(dialog).toHaveAccessibleName(
-          'Ouvrir les sous-titres d’une vidéo',
-        );
+        await expect(dialog).toHaveAccessibleName(text.t('extraction:title'));
         await expect(radio.first()).toHaveAccessibleName(/français.*fra.*SDH/);
       }
       await fits(dialog);
@@ -178,16 +181,20 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await expect(toolbar).toContainText('video.fr.srt');
       if (fr) {
         await expect(footer.locator('.result')).toContainText(
-          '1 sous-titre extrait de la piste 2 (français)',
+          text.t('extraction:result', {
+            count: 1,
+            index: 2,
+            language: 'français',
+          }),
         );
         await expect(footer.locator('.result')).toContainText(
-          '1 police intégrée',
+          text.t('extraction:fonts', { count: 1 }),
         );
-        await expect(toolbar).toContainText('Enregistrer sous');
+        await expect(toolbar).toContainText(text.t('workspace:saveAs'));
       }
       if (fr)
         await expect(footer.locator('.message')).toContainText(
-          '0 changement de plan',
+          text.t('scenes:changes', { count: 0 }),
         );
       await fits(toolbar);
       await fits(footer);

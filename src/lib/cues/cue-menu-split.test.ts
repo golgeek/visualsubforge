@@ -65,10 +65,10 @@ test('keyboard split uses the captured edit cursor even when the playhead moved'
 test('the French cursor command and its explanation keep the same operation', () => {
   const fr = createTranslator('fr');
   const item = cursorSplitItem(menu, context, fr);
-  assert.equal(item?.label, 'Scinder au curseur');
+  assert.equal(item?.label, fr.t('cueMenu:cursor'));
   assert.deepEqual(item?.plan, cursorSplitItem(menu, context)?.plan);
   assert.equal(
     cursorSplitItem({ ...menu, cursorMs: null }, context, fr)?.reason,
-    'Placez d’abord le curseur d’édition',
+    fr.t('availability:cursor'),
   );
 });

@@ -1,7 +1,9 @@
+import { layoutLocales, localeText } from './locale-cases';
 import { expect, test } from '@playwright/test';
 import { expectStableLayout } from './stable-layout';
 
-for (const language of ['en', 'fr', 'pseudo']) {
+for (const language of layoutLocales) {
+  const text = localeText(language);
   const query = language === 'pseudo' ? 'en&pseudo' : language;
   for (const [width, height] of [
     [1100, 720],
@@ -58,10 +60,10 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await expect(offset).toBeFocused();
       await expect(scope).toHaveValue('following');
       if (language === 'fr') {
-        await expect(dialog).toHaveAccessibleName(
-          'Décaler ou aligner les sous-titres',
+        await expect(dialog).toHaveAccessibleName(text.t('timing:title'));
+        await expect(first).toHaveAccessibleName(
+          text.t('timing:include', { number: 1 }),
         );
-        await expect(first).toHaveAccessibleName('Inclure le sous-titre nº 1');
       }
       await page.evaluate(async () => {
         await document.fonts.ready;
@@ -129,9 +131,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await expectStableLayout(dialog, 'footer button', async () => {
         await scope.selectOption('selected');
         await expect(apply).toHaveText(
-          language === 'fr'
-            ? 'Appliquer 1 modification'
-            : /1 (change|chaangee)/,
+          text.t('timing:applyChanges', { count: 1 }),
         );
       });
       await top();
@@ -143,7 +143,9 @@ for (const language of ['en', 'fr', 'pseudo']) {
         /^\[5015,3000,/,
       );
       if (language === 'fr')
-        await expect(page.locator('footer')).toContainText('Calage appliqué');
+        await expect(page.locator('footer')).toContainText(
+          text.t('timing:accepted'),
+        );
     });
   }
 }

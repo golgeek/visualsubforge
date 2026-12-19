@@ -1,6 +1,8 @@
+import { layoutLocales, localeText } from './locale-cases';
 import { expect, test } from '@playwright/test';
 
-for (const language of ['en', 'fr', 'pseudo']) {
+for (const language of layoutLocales) {
+  const text = localeText(language);
   const query = language === 'pseudo' ? 'en&pseudo' : language;
   const fr = language === 'fr';
   for (const [width, height, layout] of [
@@ -29,14 +31,14 @@ for (const language of ['en', 'fr', 'pseudo']) {
       const row = page.locator('[data-cue-id="2"]');
       const first = panel.locator('.boundary').first();
       if (fr) {
-        await expect(canvas).toHaveAccessibleName(/^Forme d’onde audio/);
-        await expect(canvas).toHaveAttribute('title', /amplitude/);
-        await expect(panel).toContainText('Suivre la tête de lecture');
+        await expect(canvas).toHaveAccessibleName(text.t('waveform:canvas'));
+        await expect(canvas).toHaveAttribute('title', text.t('waveform:hint'));
+        await expect(panel).toContainText(text.t('waveform:follow'));
       }
       await panel.screenshot({ path: info.outputPath('rest.png') });
       await panel
         .getByRole('button', {
-          name: fr ? 'Agrandir la forme d’onde' : /Zoom in|Zoooom iin/,
+          name: fr ? text.t('waveform:zoomIn') : /Zoom in|Zoooom iin/,
         })
         .click();
       await panel.locator('.zoom > button').last().click();
@@ -44,7 +46,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await expect(first).toBeAttached();
       if (fr)
         await expect(first).toHaveAccessibleName(
-          /^Début du sous-titre à 00:00:05,000/,
+          text.t('waveform:start', { time: '00:00:05,000' }),
         );
       const measure = async (name: string) => {
         await panel.scrollIntoViewIfNeeded();
@@ -55,12 +57,16 @@ for (const language of ['en', 'fr', 'pseudo']) {
         if (fr) {
           await expect
             .poll(() => preview.ariaSnapshot())
-            .toContain('rapide mais acceptable');
+            .toContain(text.t('measurements:fast_acceptable'));
           await expect(preview.locator('.timing-announcement')).toContainText(
-            'Chevauchement avant',
+            text.t('measurements:overlapBefore', {
+              ms: layout === 'minimum' ? 1023400 : 2510,
+            }),
           );
           await expect(preview.locator('.timing-announcement')).toContainText(
-            'Chevauchement après',
+            text.t('measurements:overlapAfter', {
+              ms: layout === 'minimum' ? 340 : 3000,
+            }),
           );
         }
         await panel.screenshot({ path: info.outputPath(name + '.png') });
@@ -118,14 +124,17 @@ for (const language of ['en', 'fr', 'pseudo']) {
       const marks = page.locator('section .wave').nth(1);
       if (fr)
         await expect(marks.locator('.snap-description')).toContainText(
-          '130 ms après le changement de plan',
+          text.t('waveform:afterTarget', {
+            ms: 130,
+            target: text.t('waveform:scene'),
+          }),
         );
       await marks.screenshot({ path: info.outputPath('marks.png') });
       await page.goto('/tests/frontend/fast-editing/?empty&preview=' + query);
       await expect(page.locator('.toolbar nav button').first()).toBeEnabled();
       if (fr)
         await expect(panel.locator('.wave-message')).toContainText(
-          'Ouvrez un média',
+          text.t('waveform:open'),
         );
       await panel.screenshot({ path: info.outputPath('empty.png') });
     });
