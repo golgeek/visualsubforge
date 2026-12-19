@@ -234,3 +234,61 @@ for (const language of layoutLocales) {
     });
   }
 }
+
+for (const language of layoutLocales) {
+  const text = localeText(language);
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  for (const [width, height] of [
+    [1100, 720],
+    [400, 300],
+  ] as const) {
+    test(`disabled subtitle tracks ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(
+        '/tests/frontend/extraction/?restrictions&preview=' + query,
+      );
+      await expect(
+        page.locator('header.toolbar nav button').first(),
+      ).toBeEnabled();
+      await page.locator('#test').dispatchEvent('fixture-extract');
+      const dialog = page.locator('dialog[open]');
+      const tracks = dialog.locator('.track');
+      const submit = dialog.locator('footer button').last();
+      await expect(tracks).toHaveCount(5);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      for (const large of [false, true]) {
+        if (large) await enlarge(page);
+        await expect(tracks.first().getByRole('radio')).toBeChecked();
+        const before = await submit.boundingBox();
+        for (const [n, message] of [
+          [1, text.t('extraction:picture')],
+          [2, text.t('extraction:teletext')],
+          [3, text.t('extraction:unsupportedCodec')],
+          [4, 'Diagnostic <i>文</i>'],
+        ] as const) {
+          const track = tracks.nth(n);
+          const reason = track.getByText(message, { exact: true });
+          await reason.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+          await fits(track);
+          await expect(track.getByRole('radio')).toBeDisabled();
+          await expect(reason).toBeInViewport({ ratio: 1 });
+          await expect(submit).toBeInViewport({ ratio: 1 });
+          expect(await submit.boundingBox()).toEqual(before);
+          await dialog.screenshot({
+            path: info.outputPath(
+              (large ? 'large-' : '') + 'track' + n + '.png',
+            ),
+          });
+        }
+      }
+      await expect(dialog.locator('i')).toHaveCount(0);
+      await expect(tracks.nth(3)).toContainText('custom_sub');
+      await submit.click();
+      await expect(page.locator('main > footer .result')).toContainText('MP4');
+    });
+  }
+}

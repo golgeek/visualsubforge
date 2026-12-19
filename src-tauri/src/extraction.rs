@@ -5,10 +5,11 @@ use crate::{
 };
 use media_analysis::{
     Cancellation, Tools,
-    subtitle_tracks::{self, Listing, Track},
+    subtitle_tracks::{self, Listing, Track, TrackRestriction},
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     path::PathBuf,
     sync::{Arc, Mutex},
     time::Duration,
@@ -52,6 +53,8 @@ pub struct ExtractionReply {
     id: u32,
     status: String,
     listing: Option<Listing>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    track_restrictions: BTreeMap<u32, TrackRestriction>,
     error: Option<String>,
     snapshot: Option<Snapshot>,
     provenance: Option<Provenance>,
@@ -148,6 +151,15 @@ impl Job {
             id: self.id,
             status: self.status.clone(),
             listing: self.listing.clone(),
+            track_restrictions: self
+                .listing
+                .iter()
+                .flat_map(|listing| &listing.tracks)
+                .filter(|track| track.unavailable.is_some())
+                .filter_map(|track| {
+                    TrackRestriction::for_codec(&track.codec).map(|reason| (track.index, reason))
+                })
+                .collect(),
             error: self.error.clone(),
             snapshot: None,
             provenance: self.result.as_ref().map(|p| p.provenance.clone()),
@@ -367,6 +379,55 @@ pub async fn extraction_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn restrictions_use_stream_indices_and_preserve_original_details() {
+        let track = |index, codec: &str, reason: Option<&str>| Track {
+            index,
+            codec: codec.into(),
+            language: None,
+            title: None,
+            default: false,
+            forced: false,
+            hearing_impaired: false,
+            unavailable: reason.map(str::to_owned),
+        };
+        let listing = Listing {
+            tracks: vec![
+                track(2, "webvtt", None),
+                track(5, "dvd_subtitle", Some("Picture-based: needs OCR")),
+                track(7, "dvb_teletext", Some("Teletext isn't supported")),
+                track(9, "custom", Some("Unsupported subtitle codec: custom")),
+            ],
+            fonts: vec![],
+            font_count: 0,
+        };
+        let mut job = Job {
+            version: None,
+            id: 1,
+            cancel: Cancellation::default(),
+            capture: None,
+            listing: Some(listing),
+            result: None,
+            status: "ready".into(),
+            error: None,
+        };
+        let reply = serde_json::to_value(job.reply()).unwrap();
+        assert_eq!(
+            reply["trackRestrictions"],
+            serde_json::json!({"5":"picture","7":"teletext","9":"unsupportedCodec"})
+        );
+        assert_eq!(
+            reply["listing"]["tracks"][3]["unavailable"],
+            "Unsupported subtitle codec: custom"
+        );
+        job.listing = None;
+        assert!(
+            serde_json::to_value(job.reply())
+                .unwrap()
+                .get("trackRestrictions")
+                .is_none()
+        );
+    }
     #[test]
     #[ignore = "requires FFmpeg and ffprobe"]
     fn chooser_refuses_real_remux_before_extraction_and_before_acceptance() {

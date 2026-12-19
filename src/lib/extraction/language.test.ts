@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createTranslator } from '../i18n/language.ts';
-import { languageName } from './language.ts';
+import { languageName, restrictionText } from './language.ts';
 
 test('extraction displays localized language names and preserves unknown track codes', () => {
   const en = createTranslator('en');
@@ -39,4 +39,15 @@ test('French extraction counts use the singular and plural forms with the origin
     fr('result', { count: 2, index: 7, language: 'anglais' }),
     'anglais / 7 / 2',
   );
+});
+
+test('track restrictions use known reasons and preserve unrecognized diagnostics', () => {
+  const fr = createTranslator('fr');
+  for (const code of ['picture', 'teletext', 'unsupportedCodec'] as const) {
+    assert.equal(
+      restrictionText(code, 'original', fr),
+      fr.t(`extraction:${code}`),
+    );
+  }
+  assert.equal(restrictionText(undefined, 'Codec 世界', fr), 'Codec 世界');
 });

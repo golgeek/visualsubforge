@@ -1,3 +1,4 @@
+import type { ExtractionReply } from '../client';
 import type { i18n } from 'i18next';
 const codes: Record<string, string> = {
   fra: 'fr',
@@ -29,5 +30,24 @@ export function languageName(
     );
   } catch {
     return code;
+  }
+}
+
+type Restriction = NonNullable<ExtractionReply['trackRestrictions']>[number];
+
+export function restrictionText(
+  reason: Restriction | undefined,
+  detail: string,
+  text: i18n,
+): string {
+  switch (reason) {
+    case 'picture':
+      return text.t('extraction:picture');
+    case 'teletext':
+      return text.t('extraction:teletext');
+    case 'unsupportedCodec':
+      return text.t('extraction:unsupportedCodec');
+    default:
+      return detail;
   }
 }

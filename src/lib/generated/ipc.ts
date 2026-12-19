@@ -2186,6 +2186,9 @@ export type visualsubforge_extraction_ExtractionReply_Deserialize = {
   id: number;
   status: string;
   listing: media_analysis_subtitle_tracks_Listing | null;
+  trackRestrictions: {
+    [key in number]: media_analysis_subtitle_tracks_TrackRestriction;
+  };
   error: string | null;
   snapshot: visualsubforge_document_Snapshot_Deserialize | null;
   provenance: vsf_application_subtitle_extraction_Provenance | null;
@@ -2198,6 +2201,9 @@ export type visualsubforge_extraction_ExtractionReply_Serialize = {
   id: number;
   status: string;
   listing: media_analysis_subtitle_tracks_Listing | null;
+  trackRestrictions?: {
+    [key in number]: media_analysis_subtitle_tracks_TrackRestriction;
+  };
   error: string | null;
   snapshot: visualsubforge_document_Snapshot_Serialize | null;
   provenance: vsf_application_subtitle_extraction_Provenance | null;
@@ -4802,6 +4808,9 @@ export type media_analysis_subtitle_tracks_Track = {
   hearing_impaired: boolean;
   unavailable: string | null;
 };
+
+export type media_analysis_subtitle_tracks_TrackRestriction =
+  'picture' | 'teletext' | 'unsupportedCodec';
 
 export type vsf_application_quality_metrics_Unavailable =
   'empty_text' | 'invalid_duration' | 'reading_allowance';

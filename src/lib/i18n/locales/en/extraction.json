@@ -28,5 +28,8 @@
   "chooseTrack": "Choose track…",
   "viewTracks": "View tracks…",
   "changed": "Subtitles changed during extraction. Select the track again.",
-  "missingDocument": "No subtitles were returned. Check the current document before trying again."
+  "missingDocument": "No subtitles were returned. Check the current document before trying again.",
+  "picture": "Picture-based subtitles require text recognition (OCR).",
+  "teletext": "Teletext subtitles are not supported.",
+  "unsupportedCodec": "This subtitle codec is not supported."
 }

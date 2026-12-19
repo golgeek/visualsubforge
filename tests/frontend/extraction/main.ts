@@ -1,3 +1,4 @@
+import { english } from '../../../src/lib/i18n/language';
 import { sceneView, waveformView } from '../ipc-contract-samples';
 import { ExtractionSession } from '../../../src/lib/extraction/extraction-session.svelte';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
@@ -393,6 +394,7 @@ let reply: ExtractionReply = {
   id: 1,
   status: 'ready',
   listing,
+  trackRestrictions: { 3: 'picture' },
   error: null,
   snapshot: null,
   provenance: {
@@ -453,7 +455,7 @@ async function run() {
       return;
     }
     assert(
-      host.textContent?.includes('Picture-based: needs OCR') === true,
+      host.textContent?.includes(english.t('extraction:picture')) === true,
       'Missing disabled reason',
     );
     assert(
@@ -679,6 +681,37 @@ if (preview && !firstCue) {
   listing.tracks[0]!.title = 'Épisode 02 · 旅の始まり · العربية';
   listing.tracks[0]!.hearing_impaired = true;
   listing.tracks[0]!.forced = true;
+  if (query.has('restrictions')) {
+    const base = listing.tracks[1]!;
+    listing.tracks.push(
+      {
+        ...base,
+        index: 6,
+        title: 'Télétexte',
+        codec: 'dvb_teletext',
+        unavailable: "Teletext isn't supported",
+      },
+      {
+        ...base,
+        index: 9,
+        title: '東京',
+        codec: 'custom_sub',
+        unavailable: 'Unsupported subtitle codec: custom_sub',
+      },
+      {
+        ...base,
+        index: 12,
+        title: 'تجربة',
+        codec: 'external',
+        unavailable: 'Diagnostic <i>文</i>',
+      },
+    );
+    reply.trackRestrictions = {
+      3: 'picture',
+      6: 'teletext',
+      9: 'unsupportedCodec',
+    };
+  }
   host.addEventListener('fixture-extract', () =>
     menuAction('extractSubtitles'),
   );

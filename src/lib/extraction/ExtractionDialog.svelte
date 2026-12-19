@@ -1,7 +1,7 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
   import { onMount } from 'svelte';
-  import { languageName } from './language';
+  import { languageName, restrictionText } from './language';
   import type { ExtractionSession } from './extraction-session.svelte';
   const t = $derived(interfaceText().getFixedT(null, 'extraction'));
   let { session }: { session: ExtractionSession } = $props();
@@ -63,7 +63,13 @@
             {#if track.default}<small>{t('default')}</small>{/if}
             {#if track.forced}<small>{t('forced')}</small>{/if}
             {#if track.hearing_impaired}<small>{t('sdh')}</small>{/if}
-            {#if track.unavailable}<span>{track.unavailable}</span>{/if}
+            {#if track.unavailable}<span
+                >{restrictionText(
+                  session.view.trackRestrictions?.[track.index],
+                  track.unavailable,
+                  interfaceText(),
+                )}</span
+              >{/if}
           </span>
         </label>
       {/each}
