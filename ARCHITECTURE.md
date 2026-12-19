@@ -1178,6 +1178,9 @@ surface; the existing bounds observer tracks that smaller surface rectangle.
 
 Waveform following stores the explicit preference separately from transient pan
 suspension. Play/restart and Jump resume paging if the project enables it. Leaving the viewport places the play position one eighth into the next page. A held waveform gesture freezes paging. Wheel zoom uses the pointer anchor and plain wheel or middle-drag pans.
+A waveform drag can leave keyboard focus in the cue editor. During an active
+pointer gesture, the waveform handles Escape in the capture phase so cancellation
+precedes field-level draft handling. IME composition retains its Escape key.
 WorkspaceView remembers the Review dock displaced by Translation and restores it
 on close; accepted subtitle state remains entirely in Rust.
 

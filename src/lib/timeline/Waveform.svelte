@@ -875,6 +875,20 @@
       onwidth(width);
     });
     observer.observe(canvas);
+    // Pointer drags leave focus in the cue editor, which consumes Escape.
+    // Cancel the active drag before the field can discard its draft.
+    function cancelDrag(event: KeyboardEvent) {
+      if (
+        event.key !== 'Escape' ||
+        event.isComposing ||
+        !(gesture || edge || pan || pinch)
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    }
+    window.addEventListener('keydown', cancelDrag, true);
     canvas.addEventListener('wheel', navigate, { passive: false });
     // WKWebView sends cumulative magnification, Chromium sends Ctrl+wheel.
     for (const name of ['gesturestart', 'gesturechange', 'gestureend'])
@@ -886,6 +900,7 @@
       if (animation !== null) cancelAnimationFrame(animation);
       paintRows = null;
       unwatch();
+      window.removeEventListener('keydown', cancelDrag, true);
       canvas.removeEventListener('wheel', navigate);
       for (const name of ['gesturestart', 'gesturechange', 'gestureend'])
         canvas.removeEventListener(name, magnify);
@@ -1379,12 +1394,6 @@
   onblur={() => {
     secondaryTarget = null;
     cancel();
-  }}
-  onkeydown={(e) => {
-    if (e.key === 'Escape' && (gesture || edge || pan || pinch)) {
-      e.preventDefault();
-      cancel();
-    }
   }}
 />
 <canvas

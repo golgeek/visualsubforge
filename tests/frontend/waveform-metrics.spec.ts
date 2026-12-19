@@ -48,6 +48,10 @@ test('pointer preview measures the newest snapped edge only and Escape drops the
   await row.dblclick();
   await expect(page.locator('footer')).toContainText('Range 1.000–4.000 s');
   await host.evaluate((element) => (element.dataset.holdMetric = 'true'));
+  // A pointer drag preserves editor focus. Escape must cancel the drag first.
+  const editor = page.locator('.editor textarea');
+  await editor.focus();
+  await expect(editor).toBeFocused();
   const canvas = page.getByLabel(/^Audio waveform:/);
   const bounds = (await canvas.boundingBox())!;
   const x = (time: number) => bounds.x + (time / 12) * bounds.width;
@@ -94,7 +98,10 @@ test('pointer preview measures the newest snapped edge only and Escape drops the
   await host.evaluate((element) => (element.dataset.holdMetric = 'true'));
   await page.mouse.move(x(4.5), y);
   await expect(host).toHaveAttribute('data-metric-requests', '4');
+  await expect(editor).toBeFocused();
   await page.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0);
+  await expect(editor).toBeFocused();
   await page.mouse.up();
   await page.keyboard.up('Shift');
   await host.dispatchEvent('release-timing-metric');
