@@ -3626,6 +3626,7 @@ export type visualsubforge_document_Rejection =
   | { kind: 'saveAsRequired' }
   | { kind: 'saveProtected' }
   | { kind: 'saveFormat'; value: string }
+  | { kind: 'saveDirectory'; value: string }
   | { kind: 'saveDestination' }
   | { kind: 'saveReplace'; value: string }
   | { kind: 'saveFailed' }

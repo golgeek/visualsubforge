@@ -82,6 +82,7 @@
   "saveAsRequired": "Choose “{{action}}” and select a new filename.",
   "saveProtected": "Choose a different filename to protect the original file.",
   "saveFormat": "Save this file as .{{extension}}. To change formats, use conversion instead.",
+  "saveDirectory": "Cannot access the save folder. Choose another folder. {{detail}}",
   "saveDestination": "Check the save folder and filename. {{detail}}",
   "saveReplace": "Close other apps using the file or save a new copy. {{detail}}",
   "saveFailed": "VSF could not save the subtitles. {{detail}}",

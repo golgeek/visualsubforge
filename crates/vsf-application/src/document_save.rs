@@ -60,6 +60,7 @@ pub enum SaveError {
     SaveAs(&'static str),
     Protected(String),
     Format(subtitle_formats::Error),
+    Directory(std::io::Error),
     Destination(String),
     Replace {
         error: std::io::Error,
@@ -76,6 +77,7 @@ impl std::fmt::Display for SaveError {
             }
             Self::Busy => f.write_str(&crate::save_lease::AcquireError::Busy.message()),
             Self::SaveAs(message) => f.write_str(message),
+            Self::Directory(error) => write!(f, "Cannot access save directory: {error}"),
             Self::Format(error) => error.fmt(f),
             Self::Protected(message) | Self::Destination(message) | Self::Other(message) => {
                 f.write_str(message)
@@ -178,7 +180,7 @@ impl Session<'_> {
             Some(path) if new_file => {
                 crate::new_output::resolve(path).map_err(|e| e.to_string())?
             }
-            Some(path) => resolve_path(path).map_err(SaveError::Destination)?,
+            Some(path) => resolve_destination(path)?,
             None => self.path.clone().ok_or(SaveError::SaveAs(
                 "Choose a filename with Save As for untitled subtitles",
             ))?,
@@ -245,14 +247,20 @@ impl Session<'_> {
 
 /// Resolve the parent and any existing symlink before destination comparisons.
 pub fn resolve_path(path: &Path) -> Result<PathBuf, String> {
-    let name = path.file_name().ok_or("Choose a subtitle filename")?;
+    resolve_destination(path).map_err(|error| error.to_string())
+}
+
+fn resolve_destination(path: &Path) -> Result<PathBuf, SaveError> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| SaveError::Destination("Choose a subtitle filename".into()))?;
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let target = parent
         .canonicalize()
-        .map_err(|e| format!("Cannot access save directory: {e}"))?
+        .map_err(SaveError::Directory)?
         .join(name);
     // Resolve an existing symlink, preserving its meaning when saving through it.
     match std::fs::symlink_metadata(&target) {
@@ -268,6 +276,7 @@ pub fn resolve_path(path: &Path) -> Result<PathBuf, String> {
             target.display()
         )),
     }
+    .map_err(SaveError::Destination)
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { recoveryPaths } from './recovery-driver.mjs';
 import { preferences } from '../frontend/ipc-contract-samples.ts';
 import { createTranslator } from '../../src/lib/i18n/language.ts';
 
@@ -24,6 +25,14 @@ async function capture(
       document
         .querySelector('.language-choice')
         .scrollIntoView({ block: 'center' });
+    if (view === 'recovery')
+      document
+        .querySelector('.recovery-row')
+        .scrollIntoView({ block: 'center' });
+    if (view === 'save-error' || view === 'conflict')
+      document
+        .querySelector('footer .message')
+        .scrollIntoView({ block: 'end' });
     return {
       language: document.documentElement.lang,
       region: Intl.DateTimeFormat().resolvedOptions().locale,
@@ -31,7 +40,7 @@ async function capture(
       scale: devicePixelRatio,
       overflow: [
         ...document.querySelectorAll(
-          '.toolbar,.start-screen,.welcome,.settings-content',
+          '.toolbar,.start-screen,.welcome,.settings-content,.recovery,.recovery-row',
         ),
       ]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -54,6 +63,10 @@ async function capture(
 
 export async function localization({
   root,
+  checkpoint,
+  terminate,
+  status,
+  samePath,
   evidence,
   launch,
   menu,
@@ -77,8 +90,12 @@ export async function localization({
   for (const language of ['en', 'fr']) {
     const text = createTranslator(language);
     const output = join(root, `copy-${language}.srt`);
-    const browser = await launch([
+    let browser = await launch([
       { kind: 'subtitles', path: file },
+      {
+        kind: 'saveSubtitles',
+        path: join(root, 'missing-parent', 'épisode.srt'),
+      },
       { kind: 'saveSubtitles', path: output },
     ]);
     const photo = (view, width, height) =>
@@ -123,6 +140,29 @@ export async function localization({
       'redo localized edit',
       (doc) => doc.cues[0]?.text === changed,
     );
+    const checkFailure = async (label, expected) =>
+      until(label, () =>
+        browser.execute((expected) => {
+          const el = document.querySelector('footer .message[role=status]');
+          return (
+            el?.title &&
+            el.textContent === el.title &&
+            el.title.includes(expected)
+          );
+        }, expected),
+      );
+    const edited = await status();
+    await menu('saveAs');
+    await checkFailure(
+      'localized missing folder',
+      text.t('workspace:saveDirectory', { detail: '' }).trim(),
+    );
+    assert.deepEqual(await status(), edited);
+    assert.equal(edited.dirty, true);
+    assert.deepEqual(await readFile(file), Buffer.from(original));
+    await photo('save-error', 1100, 720);
+    await photo('save-error', 400, 300);
+    await browser.setWindowSize(1100, 720);
     await menu('saveAs');
     await documentIs(
       'save localized copy',
@@ -133,6 +173,68 @@ export async function localization({
       await readFile(output),
       Buffer.from(original.replace('<i>世界</i>', changed)),
     );
+
+    // Simulate process loss only after this language's unique edit is durable.
+    const marker = 'Reprise ' + language + ' 世界 שלום';
+    await edit(marker);
+    await checkpoint(marker);
+    await terminate();
+    const newer = Buffer.from(
+      original.replace('<i>世界</i>', 'External ' + language),
+    );
+    await writeFile(output, newer);
+    const copy = join(root, 'recovered-' + language + '.srt');
+    browser = await launch([
+      { kind: 'saveSubtitles', path: output },
+      { kind: 'saveSubtitles', path: copy },
+    ]);
+    const paths = recoveryPaths(output);
+    await until('localized recovery action', () =>
+      browser.execute(
+        (paths, label) =>
+          window.__vsfRecoveryButton(paths)?.textContent.trim() === label,
+        paths,
+        text.t('recovery:recover'),
+      ),
+    );
+    await photo('recovery', 1100, 720);
+    await photo('recovery', 400, 300);
+    await browser.setWindowSize(1100, 720);
+    await browser.execute(
+      (paths) => window.__vsfRecoveryButton(paths).click(),
+      paths,
+    );
+    const recovered = await documentIs(
+      'restored unsaved copy',
+      (doc) => doc.requiresSaveAs && doc.dirty && doc.cues[0]?.text === marker,
+    );
+    await menu('saveAs');
+    await checkFailure(
+      'localized external save conflict',
+      text.t('workspace:saveChangedOnDisk', {
+        action: text.t('actions:saveAs'),
+      }),
+    );
+    assert.deepEqual(await status(), recovered);
+    assert.deepEqual(await readFile(output), newer);
+    await photo('conflict', 1100, 720);
+    await photo('conflict', 400, 300);
+    await browser.setWindowSize(1100, 720);
+    await menu('saveAs');
+    await documentIs(
+      'saved recovered copy',
+      (doc) => !doc.requiresSaveAs && !doc.dirty && samePath(doc.path, copy),
+    );
+    assert.deepEqual(
+      await readFile(copy),
+      Buffer.from(original.replace('<i>世界</i>', marker)),
+    );
+    assert.deepEqual(await readFile(output), newer);
+    assert.deepEqual(await readFile(file), Buffer.from(original));
+    await record({
+      step: 'failed Save As, restart recovery, external conflict and exact separate copy',
+      language,
+    });
 
     await menu('settings');
     const picker = browser.$('.language-choice select');

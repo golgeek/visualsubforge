@@ -89,6 +89,7 @@ pub enum Rejection {
     SaveAsRequired,
     SaveProtected,
     SaveFormat(String),
+    SaveDirectory(String),
     SaveDestination,
     SaveReplace(String),
     SaveFailed,
@@ -153,6 +154,7 @@ impl CommandError {
             SaveError::Format(subtitle_formats::Error::SaveExtension { format, .. }) => {
                 Rejection::SaveFormat(format.extension().into())
             }
+            SaveError::Directory(error) => Rejection::SaveDirectory(error.to_string()),
             SaveError::Destination(_) => Rejection::SaveDestination,
             SaveError::Replace { error, .. } => Rejection::SaveReplace(error.to_string()),
             SaveError::Format(_) | SaveError::Other(_) => Rejection::SaveFailed,

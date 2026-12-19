@@ -83,6 +83,7 @@
   "saveAsRequired": "Choisissez « {{action}} » et donnez un nouveau nom au fichier.",
   "saveProtected": "Choisissez un autre nom de fichier pour préserver l’original.",
   "saveFormat": "Enregistrez ce fichier en .{{extension}}. Pour changer de format, utilisez la conversion.",
+  "saveDirectory": "Impossible d’accéder au dossier d’enregistrement. Choisissez un autre dossier. {{detail}}",
   "saveDestination": "Vérifiez le dossier et le nom du fichier. {{detail}}",
   "saveReplace": "Fermez les applications qui utilisent ce fichier ou enregistrez une copie. {{detail}}",
   "saveFailed": "VSF n’a pas pu enregistrer les sous-titres. {{detail}}",

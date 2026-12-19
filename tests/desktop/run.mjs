@@ -395,6 +395,30 @@ async function edit(text) {
     (doc) => doc.cues[0]?.text === text && doc.dirty,
   );
 }
+async function checkpoint(marker) {
+  await until('durable recovery checkpoint', async () => {
+    for (const entry of await readdir(join(root, 'recovery-v1'), {
+      withFileTypes: true,
+    })) {
+      if (!entry.isDirectory()) continue;
+      try {
+        if (
+          (
+            await readFile(
+              join(root, 'recovery-v1', entry.name, 'snapshot.json'),
+              'utf8',
+            )
+          ).includes(marker)
+        )
+          return true;
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+    return false;
+  });
+}
+
 async function terminate() {
   if (app && app.exitCode === null && app.signalCode === null) {
     app.kill('SIGKILL');
@@ -427,6 +451,10 @@ async function runWorkflows() {
     const { localization } = await import('./localization.mjs');
     await localization({
       root,
+      checkpoint,
+      terminate,
+      status,
+      samePath,
       evidence,
       launch,
       menu,
@@ -738,27 +766,7 @@ async function runWorkflows() {
   });
   const savedPack = await checkImport();
   await edit('Recovery 世界');
-  await until('durable recovery checkpoint', async () => {
-    for (const entry of await readdir(join(root, 'recovery-v1'), {
-      withFileTypes: true,
-    })) {
-      if (!entry.isDirectory()) continue;
-      try {
-        if (
-          (
-            await readFile(
-              join(root, 'recovery-v1', entry.name, 'snapshot.json'),
-              'utf8',
-            )
-          ).includes('Recovery 世界')
-        )
-          return true;
-      } catch (error) {
-        if (error.code !== 'ENOENT') throw error;
-      }
-    }
-    return false;
-  });
+  await checkpoint('Recovery 世界');
   const staleSettings = await invoke('preferences_get');
   const otherDraft = structuredClone(staleSettings);
   otherDraft.personalWords.englishUs.push('Restartword');

@@ -241,7 +241,7 @@ fn save_as_reports_extension_and_destination_without_publishing() {
     let mut doc = edited(&original, "Edited");
     for (name, expected) in [
         ("wrong.ass", "saveFormat"),
-        ("missing/subtitle.srt", "saveDestination"),
+        ("missing/subtitle.srt", "saveDirectory"),
     ] {
         let target = directory.path().join(name);
         let Err(error) = doc.apply_command_with_session(
@@ -258,6 +258,13 @@ fn save_as_reports_extension_and_destination_without_publishing() {
         assert_eq!(wire["reason"]["kind"], expected);
         if expected == "saveFormat" {
             assert_eq!(wire["reason"]["value"], "srt");
+        } else {
+            let os = wire["reason"]["value"].as_str().unwrap();
+            assert!(!os.is_empty());
+            assert_eq!(
+                wire["message"],
+                format!("Cannot access save directory: {os}")
+            );
         }
         assert!(!target.exists());
         let after = doc.snapshot();

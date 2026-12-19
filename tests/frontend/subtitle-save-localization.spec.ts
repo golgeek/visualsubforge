@@ -13,6 +13,7 @@ for (const language of layoutLocales) {
     ['saveAsRequired', ui('saveAsRequired', { action })],
     ['saveProtected', ui('saveProtected')],
     ['saveFormat', ui('saveFormat', { extension: 'srt' })],
+    ['saveDirectory', ui('saveDirectory', { detail })],
     ['saveDestination', ui('saveDestination', { detail })],
     ['saveReplace', ui('saveReplace', { detail })],
     ['saveFailed', ui('saveFailed', { detail })],

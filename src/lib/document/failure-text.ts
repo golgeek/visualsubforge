@@ -28,6 +28,7 @@ export function documentFailureText(
         case 'openEncoding':
         case 'openWorkspaceChanged':
           return text.t(`workspace:${reason.kind}`);
+        case 'saveDirectory':
         case 'saveReplace':
         case 'openFailed':
           return text.t(`workspace:${reason.kind}`, { detail: reason.value });

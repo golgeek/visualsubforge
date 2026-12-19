@@ -124,6 +124,10 @@ test('save guidance uses the actual action label and preserves extensions and di
       );
     for (const kind of ['saveDestination', 'saveFailed'] as const)
       assert.ok(reject({ kind }).includes(detail));
+    assert.equal(
+      reject({ kind: 'saveDirectory', value: 'OS 5' }),
+      text.t('workspace:saveDirectory', { detail: 'OS 5' }),
+    );
     assert.ok(
       reject({ kind: 'saveReplace', value: 'OS 32' }).includes('OS 32'),
     );

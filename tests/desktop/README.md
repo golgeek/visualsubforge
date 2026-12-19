@@ -58,17 +58,21 @@ before and after Undo. File choices and pointer events are supplied by the drive
 
 Run `npm run test:desktop -- --localization` with the same instrumented build.
 On headless Linux, append `-- --localization` to the virtual display command above.
-The test starts in English, selects French in Settings, quits and reopens the
-same isolated profile. It checks labels against the catalogs and verifies that
-editing, Undo, Redo and Save As preserve the expected Unicode SRT bytes in both
-languages. Translation contributors can use the existing catalog checks without
-writing a desktop workflow for each language.
+The test starts in English, selects French in Settings and reopens the same
+isolated profile. In both languages it checks the labels, editing, Undo, Redo
+and a failed Save As to a missing folder before saving a Unicode SRT copy.
+After a second edit reaches the recovery checkpoint, the runner stops its own
+test process and changes the copy on disk. It restarts VSF, recovers the edit,
+checks that saving over the external edit is refused and saves to a new file.
+It compares the original, external edit and recovered file byte for byte.
+Contributors can add translations without writing a new desktop workflow.
 
-The desktop CI jobs retain screenshots of Start, the editor and Settings at
-requested window sizes of 1100×720 and 400×300 in `desktop-workflow-results-<os>`
-for seven days. The receipt records the actual viewport. Inspect the screenshots
-for clipping and misplaced controls. These runs use unpackaged builds and supply
-file choices and menu events through the driver.
+The desktop CI jobs retain screenshots of Start, the editor, both save errors,
+recovery and Settings at requested window sizes of 1100×720 and 400×300 in
+`desktop-workflow-results-<os>` for seven days. The receipt records the actual
+viewport. The runner scrolls to the status, recovery or language controls before
+capture. Inspect the screenshots for clipping and misplaced controls. These runs
+use unpackaged builds and supply file choices and menu events through the driver.
 
 ## The test boundary
 
