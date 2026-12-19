@@ -41,6 +41,9 @@ pub enum Severity {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Finding {
+    /// Live evidence for adapters. Keep the versioned report format unchanged.
+    #[serde(skip)]
+    pub expectation: Option<Expectation>,
     pub rule: Rule,
     /// Decimal identity strings avoid JSON/JavaScript integer precision loss.
     pub cue_id: String,
@@ -270,7 +273,8 @@ fn evaluate_report(
                     rule: Rule::Overlap, cue_id: cues[prior].id().0.to_string(), cue_index: prior as u32,
                     related_cue_id: Some(row.cue_id.clone()), severity: Severity::Violation,
                     measured: Some((cue.start().get() as i64 - cues[prior].end().get() as i64) as f64),
-                    expected: "Non-overlapping half-open cue intervals".into(),
+                    expected: Expectation::Disjoint.description(),
+                    expectation: Some(Expectation::Disjoint),
                     explanation: "A preceding cue remains visible when this cue starts; this representative pair also detects nested overlaps.".into(),
                     language: None,
                 });
@@ -283,7 +287,7 @@ fn evaluate_report(
                     &row,
                     Rule::Gap,
                     Some(gap),
-                    format!("At least {} ms", profile.timing.cue_gap_ms),
+                    Expectation::MinimumMs(profile.timing.cue_gap_ms),
                     "Gap to the next chronological cue is below the profile minimum.",
                 );
                 finding.related_cue_id.clone_from(&row.next_cue_id);
@@ -311,11 +315,51 @@ fn evaluate_report(
     Ok(report)
 }
 
+/// Numeric limits are captured at evaluation time. The reported English text
+/// and the machine-readable comparison come from the same value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+pub enum Expectation {
+    Nonempty,
+    Disjoint,
+    MinimumMs(u32),
+    MaximumMs(u32),
+    MinimumCps(u32),
+    MaximumCps(u32),
+    MinimumRs(u32),
+    BelowRs(u32),
+    FiniteCps,
+    FiniteRs,
+    MaximumLines(u32),
+    MaximumCharacters(u32),
+    PreferredCharacters(u32),
+}
+impl Expectation {
+    fn description(self) -> String {
+        match self {
+            Self::Nonempty => "Nonempty text under the selected counting policy".into(),
+            Self::Disjoint => "Non-overlapping half-open cue intervals".into(),
+            Self::MinimumMs(n) => format!("At least {n} ms"),
+            Self::MaximumMs(n) => format!("At most {n} ms"),
+            Self::MinimumCps(n) => format!("At least {n} CPS"),
+            Self::MaximumCps(n) => format!("At most {n} CPS"),
+            Self::MinimumRs(n) => format!("At least {n} RS"),
+            Self::BelowRs(n) => format!("Below {n} RS"),
+            Self::FiniteCps => "Finite CPS".into(),
+            Self::FiniteRs => "Finite RS".into(),
+            Self::MaximumLines(n) => format!("At most {n} lines"),
+            Self::MaximumCharacters(n) => format!("At most {n} UTF-16 units per line"),
+            Self::PreferredCharacters(n) => format!("Prefer at most {n} UTF-16 units"),
+        }
+    }
+}
+
 fn finding(
     row: &CueMetrics,
     rule: Rule,
     measured: Option<f64>,
-    expected: String,
+    expectation: Expectation,
     explanation: &str,
 ) -> Finding {
     Finding {
@@ -325,7 +369,8 @@ fn finding(
         related_cue_id: None,
         severity: Severity::Violation,
         measured,
-        expected,
+        expected: expectation.description(),
+        expectation: Some(expectation),
         explanation: explanation.into(),
         language: None,
     }
@@ -338,7 +383,7 @@ fn check_cue(row: &CueMetrics, text: &TextMetrics, profile: &Profile, out: &mut 
             row,
             Rule::Empty,
             Some(0.0),
-            "Nonempty text under the selected counting policy".into(),
+            Expectation::Nonempty,
             "The counted text is empty or whitespace only.",
         ));
     }
@@ -348,7 +393,7 @@ fn check_cue(row: &CueMetrics, text: &TextMetrics, profile: &Profile, out: &mut 
                 row,
                 Rule::DurationShort,
                 Some(row.duration_ms),
-                format!("At least {} ms", rules.duration.minimum_ms),
+                Expectation::MinimumMs(rules.duration.minimum_ms),
                 "Actual cue duration is below the inclusive minimum.",
             ));
         }
@@ -357,7 +402,7 @@ fn check_cue(row: &CueMetrics, text: &TextMetrics, profile: &Profile, out: &mut 
                 row,
                 Rule::DurationLong,
                 Some(row.duration_ms),
-                format!("At most {} ms", rules.duration.maximum_ms),
+                Expectation::MaximumMs(rules.duration.maximum_ms),
                 "Actual cue duration exceeds the inclusive maximum.",
             ));
         }
@@ -366,7 +411,7 @@ fn check_cue(row: &CueMetrics, text: &TextMetrics, profile: &Profile, out: &mut 
     if s.enabled && !text.empty {
         let numerator = u64::from(text.count) * 1000;
         let duration = row.effective_duration_ms as u64;
-        for (rate, denominator, min, max, low, high, exclusive, unit) in [
+        for (rate, denominator, min, max, low, high, is_rs) in [
             (
                 &row.cps,
                 duration,
@@ -375,7 +420,6 @@ fn check_cue(row: &CueMetrics, text: &TextMetrics, profile: &Profile, out: &mut 
                 Rule::CpsLow,
                 Rule::CpsHigh,
                 false,
-                "CPS",
             ),
             (
                 &row.rs,
@@ -385,15 +429,27 @@ fn check_cue(row: &CueMetrics, text: &TextMetrics, profile: &Profile, out: &mut 
                 Rule::RsLow,
                 Rule::RsHigh,
                 true,
-                "RS",
             ),
         ] {
             if min.is_none() && max.is_none() {
                 continue;
             }
             let Some(value) = rate.value() else {
-                out.push(finding(row, Rule::SpeedUnavailable, None, format!("Finite {unit}"), "Effective reading duration is too short for this metric; it is not a passing result."));
+                let required = if is_rs {
+                    Expectation::FiniteRs
+                } else {
+                    Expectation::FiniteCps
+                };
+                out.push(finding(
+                    row, Rule::SpeedUnavailable, None, required,
+                    "Effective reading duration is too short for this metric; it is not a passing result.",
+                ));
                 continue;
+            };
+            let metric = if is_rs {
+                "RS (reading speed after the 500 ms allowance)"
+            } else {
+                "CPS (characters per second)"
             };
             if let Some(min) = min
                 && numerator < u64::from(min) * denominator
@@ -402,36 +458,27 @@ fn check_cue(row: &CueMetrics, text: &TextMetrics, profile: &Profile, out: &mut 
                     row,
                     low,
                     Some(value),
-                    format!("At least {min} {unit}"),
-                    &format!(
-                        "Unrounded {unit} ({}) is below the inclusive minimum.",
-                        if unit == "CPS" {
-                            "characters per second"
-                        } else {
-                            "reading speed after the 500 ms allowance"
-                        }
-                    ),
+                    if is_rs {
+                        Expectation::MinimumRs(min)
+                    } else {
+                        Expectation::MinimumCps(min)
+                    },
+                    &format!("Unrounded {metric} is below the inclusive minimum."),
                 ));
             }
             if let Some(max) = max {
                 let bound = u64::from(max) * denominator;
-                if numerator > bound || (exclusive && numerator == bound) {
+                if numerator > bound || (is_rs && numerator == bound) {
                     out.push(finding(
                         row,
                         high,
                         Some(value),
-                        format!(
-                            "{} {max} {unit}",
-                            if exclusive { "Below" } else { "At most" }
-                        ),
-                        &format!(
-                            "Unrounded {unit} ({}) exceeds the profile's permitted range.",
-                            if unit == "CPS" {
-                                "characters per second"
-                            } else {
-                                "reading speed after the 500 ms allowance"
-                            }
-                        ),
+                        if is_rs {
+                            Expectation::BelowRs(max)
+                        } else {
+                            Expectation::MaximumCps(max)
+                        },
+                        &format!("Unrounded {metric} exceeds the profile's permitted range."),
                     ));
                 }
             }
@@ -444,7 +491,7 @@ fn check_cue(row: &CueMetrics, text: &TextMetrics, profile: &Profile, out: &mut 
                 row,
                 Rule::LineCount,
                 Some(row.line_characters.len() as f64),
-                format!("At most {} lines", l.maximum_lines),
+                Expectation::MaximumLines(l.maximum_lines),
                 "The cue contains more lines than permitted.",
             ));
         }
@@ -454,7 +501,7 @@ fn check_cue(row: &CueMetrics, text: &TextMetrics, profile: &Profile, out: &mut 
                 row,
                 Rule::LineLength,
                 Some(f64::from(longest)),
-                format!("At most {} UTF-16 units per line", l.maximum_characters),
+                Expectation::MaximumCharacters(l.maximum_characters),
                 "The longest stripped line exceeds the strict character limit.",
             ));
         } else if row.line_characters.len() == 1 && longest > l.single_line_preferred {
@@ -462,7 +509,7 @@ fn check_cue(row: &CueMetrics, text: &TextMetrics, profile: &Profile, out: &mut 
                 row,
                 Rule::LineLength,
                 Some(f64::from(longest)),
-                format!("Prefer at most {} UTF-16 units", l.single_line_preferred),
+                Expectation::PreferredCharacters(l.single_line_preferred),
                 "The single line exceeds the preferred limit but remains within the strict limit.",
             );
             f.severity = Severity::Advisory;

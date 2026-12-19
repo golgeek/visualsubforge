@@ -118,6 +118,7 @@ fn all_rating_thresholds_are_unrounded_strict_upper_bounds() {
 
 #[test]
 fn findings_use_exact_duration_speed_line_and_gap_limits() {
+    use quality::Expectation;
     let mut p = policy();
     p.rules.duration.minimum_ms = 1000;
     p.rules.duration.maximum_ms = 6000;
@@ -134,6 +135,14 @@ fn findings_use_exact_duration_speed_line_and_gap_limits() {
     assert_eq!(
         report.findings.iter().map(|f| f.rule).collect::<Vec<_>>(),
         vec![Rule::DurationShort, Rule::DurationLong]
+    );
+    assert_eq!(
+        report
+            .findings
+            .iter()
+            .filter_map(|f| f.expectation)
+            .collect::<Vec<_>>(),
+        [Expectation::MinimumMs(1000), Expectation::MaximumMs(6000)]
     );
     p.rules.speed.enabled = true;
     p.rules.speed.minimum_rs = None;
@@ -170,6 +179,13 @@ fn findings_use_exact_duration_speed_line_and_gap_limits() {
     ] {
         let r = check(vec![cue(1, 0, 2500, &"x".repeat(length))], &p);
         assert_eq!(r.findings.first().map(|f| f.severity), severity);
+        assert_eq!(
+            r.findings.first().and_then(|f| f.expectation),
+            severity.map(|level| match level {
+                Severity::Advisory => Expectation::PreferredCharacters(37),
+                Severity::Violation => Expectation::MaximumCharacters(40),
+            })
+        );
     }
     assert!(
         check(vec![cue(1, 0, 2500, "A\nB\nC")], &p)

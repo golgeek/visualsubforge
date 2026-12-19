@@ -136,12 +136,34 @@ impl From<&CueMetrics> for Metric {
         }
     }
 }
+// Only bounded desktop pages expose the typed evidence. Borrow the original
+// findings during serialization so the CLI keeps its existing report schema.
+#[derive(Serialize, specta::Type)]
+pub(crate) struct FindingView<'a> {
+    #[serde(flatten)]
+    finding: &'a Finding,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expectation: Option<vsf_application::quality::Expectation>,
+}
+
+pub(crate) fn serialize_findings<S: serde::Serializer>(
+    findings: &[Finding],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(findings.iter().map(|finding| FindingView {
+        finding,
+        expectation: finding.expectation,
+    }))
+}
+
 /// Selected-cue projection is independent of the Problems filters. Speed rules
 /// share one issue, while each other finding retains its own identity/detail.
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CueIssue {
     pub rule: Rule,
+    #[serde(serialize_with = "serialize_findings")]
+    #[specta(type = Vec<FindingView<'static>>)]
     pub findings: Vec<Finding>,
 }
 #[derive(Serialize, specta::Type)]
@@ -188,6 +210,8 @@ pub(crate) struct View {
     pub filtered_count: u32,
     pub filtered_cues: u32,
     pub offset: u32,
+    #[serde(serialize_with = "serialize_findings")]
+    #[specta(type = Vec<FindingView<'static>>)]
     pub findings: Vec<Finding>,
     pub metrics: Vec<Metric>,
     pub selected: Option<Metric>,

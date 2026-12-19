@@ -221,6 +221,7 @@ pub(super) fn push(
         related_cue_id: None,
         severity: Severity::Advisory,
         measured: None,
+        expectation: None,
         expected: "Review the selected language policy".into(),
         explanation: explanation.into(),
         language,

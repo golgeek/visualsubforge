@@ -1784,16 +1784,44 @@ export type visualsubforge_cue_fixes_CueFixesView_Serialize = {
  *  Selected-cue projection is independent of the Problems filters. Speed rules
  *  share one issue, while each other finding retains its own identity/detail.
  */
-export type visualsubforge_quality_check_CueIssue = {
+export type visualsubforge_quality_check_CueIssue =
+  | visualsubforge_quality_check_CueIssue_Serialize
+  | visualsubforge_quality_check_CueIssue_Deserialize;
+
+/**
+ *  Selected-cue projection is independent of the Problems filters. Speed rules
+ *  share one issue, while each other finding retains its own identity/detail.
+ */
+export type visualsubforge_quality_check_CueIssue_Deserialize = {
   rule: vsf_application_quality_check_Rule;
-  findings: vsf_application_quality_check_Finding[];
+  findings: visualsubforge_quality_check_FindingView_Deserialize[];
 };
 
-export type visualsubforge_quality_check_CueIssues = {
+/**
+ *  Selected-cue projection is independent of the Problems filters. Speed rules
+ *  share one issue, while each other finding retains its own identity/detail.
+ */
+export type visualsubforge_quality_check_CueIssue_Serialize = {
+  rule: vsf_application_quality_check_Rule;
+  findings: visualsubforge_quality_check_FindingView_Serialize[];
+};
+
+export type visualsubforge_quality_check_CueIssues =
+  | visualsubforge_quality_check_CueIssues_Serialize
+  | visualsubforge_quality_check_CueIssues_Deserialize;
+
+export type visualsubforge_quality_check_CueIssues_Deserialize = {
   cueId: string;
   count: number;
   offset: number;
-  issues: visualsubforge_quality_check_CueIssue[];
+  issues: visualsubforge_quality_check_CueIssue_Deserialize[];
+};
+
+export type visualsubforge_quality_check_CueIssues_Serialize = {
+  cueId: string;
+  count: number;
+  offset: number;
+  issues: visualsubforge_quality_check_CueIssue_Serialize[];
 };
 
 export type vsf_application_quality_check_CueMetrics = {
@@ -2013,6 +2041,25 @@ export type visualsubforge_recovery_store_Entry_Serialize = {
 export type vsf_application_review_package_threads_Event =
   'comment' | 'resolve' | 'reopen';
 
+/**
+ *  Numeric limits are captured at evaluation time. The reported English text
+ *  and the machine-readable comparison come from the same value.
+ */
+export type vsf_application_quality_check_Expectation =
+  | { kind: 'nonempty' }
+  | { kind: 'disjoint' }
+  | { kind: 'minimumMs'; value: number }
+  | { kind: 'maximumMs'; value: number }
+  | { kind: 'minimumCps'; value: number }
+  | { kind: 'maximumCps'; value: number }
+  | { kind: 'minimumRs'; value: number }
+  | { kind: 'belowRs'; value: number }
+  | { kind: 'finiteCps' }
+  | { kind: 'finiteRs' }
+  | { kind: 'maximumLines'; value: number }
+  | { kind: 'maximumCharacters'; value: number }
+  | { kind: 'preferredCharacters'; value: number };
+
 export type visualsubforge_extraction_ExtractionAction =
   | visualsubforge_extraction_ExtractionAction_Serialize
   | visualsubforge_extraction_ExtractionAction_Deserialize;
@@ -2195,6 +2242,18 @@ export type vsf_application_quality_check_Finding = {
   explanation: string;
   language: vsf_application_language_analysis_Detail | null;
 };
+
+export type visualsubforge_quality_check_FindingView =
+  | visualsubforge_quality_check_FindingView_Serialize
+  | visualsubforge_quality_check_FindingView_Deserialize;
+
+export type visualsubforge_quality_check_FindingView_Deserialize = {
+  expectation: vsf_application_quality_check_Expectation | null;
+} & vsf_application_quality_check_Finding;
+
+export type visualsubforge_quality_check_FindingView_Serialize = {
+  expectation?: vsf_application_quality_check_Expectation | null;
+} & vsf_application_quality_check_Finding;
 
 export type visualsubforge_timing_review_FixFailure = 'unknownTimingUnit';
 
@@ -4274,7 +4333,7 @@ export type visualsubforge_statistics_StatisticsView_Deserialize = {
   error: string | null;
   summary: vsf_application_quality_statistics_Summary_Deserialize | null;
   offset: number;
-  findings: vsf_application_quality_check_Finding[];
+  findings: visualsubforge_quality_check_FindingView_Deserialize[];
 };
 
 export type visualsubforge_statistics_StatisticsView_Serialize = {
@@ -4286,7 +4345,7 @@ export type visualsubforge_statistics_StatisticsView_Serialize = {
   error: string | null;
   summary: vsf_application_quality_statistics_Summary_Serialize | null;
   offset: number;
-  findings: vsf_application_quality_check_Finding[];
+  findings: visualsubforge_quality_check_FindingView_Serialize[];
 };
 
 export type visualsubforge_media_Status =
@@ -4737,10 +4796,10 @@ export type visualsubforge_quality_check_View_Deserialize = {
   filteredCount: number;
   filteredCues: number;
   offset: number;
-  findings: vsf_application_quality_check_Finding[];
+  findings: visualsubforge_quality_check_FindingView_Deserialize[];
   metrics: visualsubforge_quality_check_Metric[];
   selected: visualsubforge_quality_check_Metric | null;
-  selectedIssues: visualsubforge_quality_check_CueIssues | null;
+  selectedIssues: visualsubforge_quality_check_CueIssues_Deserialize | null;
   previousCue: string | null;
   nextCue: string | null;
   draft: visualsubforge_quality_check_Metric | null;
@@ -4768,10 +4827,10 @@ export type visualsubforge_quality_check_View_Serialize = {
   filteredCount: number;
   filteredCues: number;
   offset: number;
-  findings: vsf_application_quality_check_Finding[];
+  findings: visualsubforge_quality_check_FindingView_Serialize[];
   metrics: visualsubforge_quality_check_Metric[];
   selected: visualsubforge_quality_check_Metric | null;
-  selectedIssues: visualsubforge_quality_check_CueIssues | null;
+  selectedIssues: visualsubforge_quality_check_CueIssues_Serialize | null;
   previousCue: string | null;
   nextCue: string | null;
   draft: visualsubforge_quality_check_Metric | null;

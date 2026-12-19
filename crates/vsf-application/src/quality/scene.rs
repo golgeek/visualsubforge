@@ -183,6 +183,7 @@ impl Windows {
                     severity: Severity::Violation,
                     language: None,
                     measured: Some(time),
+                    expectation: None,
                     expected: format!("Endpoint outside ({left}, {right}) ms; outer edges allowed"),
                     explanation: format!(
                         "{endpoint} is strictly inside {evidence}. {coverage_note}"

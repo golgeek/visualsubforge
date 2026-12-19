@@ -1793,6 +1793,10 @@ export const statisticsView = {
     {
       cueId: '1',
       cueIndex: 0,
+      expectation: {
+        kind: 'minimumRs',
+        value: 5,
+      },
       expected: 'At least 5 RS',
       explanation:
         'Unrounded RS (reading speed after the 500 ms allowance) is below the inclusive minimum.',
@@ -1805,6 +1809,9 @@ export const statisticsView = {
     {
       cueId: '1',
       cueIndex: 0,
+      expectation: {
+        kind: 'disjoint',
+      },
       expected: 'Non-overlapping half-open cue intervals',
       explanation:
         'A preceding cue remains visible when this cue starts; this representative pair also detects nested overlaps.',
@@ -1817,6 +1824,10 @@ export const statisticsView = {
     {
       cueId: '2',
       cueIndex: 1,
+      expectation: {
+        kind: 'minimumMs',
+        value: 800,
+      },
       expected: 'At least 800 ms',
       explanation: 'Actual cue duration is below the inclusive minimum.',
       language: null,
@@ -1828,6 +1839,9 @@ export const statisticsView = {
     {
       cueId: '2',
       cueIndex: 1,
+      expectation: {
+        kind: 'finiteRs',
+      },
       expected: 'Finite RS',
       explanation:
         'Effective reading duration is too short for this metric; it is not a passing result.',
@@ -2137,6 +2151,10 @@ export const qualityView = {
     {
       cueId: '1',
       cueIndex: 0,
+      expectation: {
+        kind: 'maximumCps',
+        value: 20,
+      },
       expected: 'At most 20 CPS',
       explanation:
         "Unrounded CPS (characters per second) exceeds the profile's permitted range.",
@@ -2149,6 +2167,10 @@ export const qualityView = {
     {
       cueId: '1',
       cueIndex: 0,
+      expectation: {
+        kind: 'belowRs',
+        value: 35,
+      },
       expected: 'Below 35 RS',
       explanation:
         "Unrounded RS (reading speed after the 500 ms allowance) exceeds the profile's permitted range.",
@@ -2161,6 +2183,10 @@ export const qualityView = {
     {
       cueId: '1',
       cueIndex: 0,
+      expectation: {
+        kind: 'preferredCharacters',
+        value: 40,
+      },
       expected: 'Prefer at most 40 UTF-16 units',
       explanation:
         'The single line exceeds the preferred limit but remains within the strict limit.',
@@ -2173,6 +2199,10 @@ export const qualityView = {
     {
       cueId: '1',
       cueIndex: 0,
+      expectation: {
+        kind: 'minimumMs',
+        value: 80,
+      },
       expected: 'At least 80 ms',
       explanation:
         'Gap to the next chronological cue is below the profile minimum.',
@@ -2185,6 +2215,10 @@ export const qualityView = {
     {
       cueId: '2',
       cueIndex: 1,
+      expectation: {
+        kind: 'minimumMs',
+        value: 800,
+      },
       expected: 'At least 800 ms',
       explanation: 'Actual cue duration is below the inclusive minimum.',
       language: null,
@@ -2196,6 +2230,9 @@ export const qualityView = {
     {
       cueId: '2',
       cueIndex: 1,
+      expectation: {
+        kind: 'finiteRs',
+      },
       expected: 'Finite RS',
       explanation:
         'Effective reading duration is too short for this metric; it is not a passing result.',
@@ -2208,6 +2245,9 @@ export const qualityView = {
     {
       cueId: '2',
       cueIndex: 1,
+      expectation: {
+        kind: 'disjoint',
+      },
       expected: 'Non-overlapping half-open cue intervals',
       explanation:
         'A preceding cue remains visible when this cue starts; this representative pair also detects nested overlaps.',
@@ -2220,6 +2260,10 @@ export const qualityView = {
     {
       cueId: '3',
       cueIndex: 2,
+      expectation: {
+        kind: 'minimumRs',
+        value: 5,
+      },
       expected: 'At least 5 RS',
       explanation:
         'Unrounded RS (reading speed after the 500 ms allowance) is below the inclusive minimum.',
@@ -2464,6 +2508,10 @@ export const qualityView = {
           {
             cueId: '1',
             cueIndex: 0,
+            expectation: {
+              kind: 'maximumCps',
+              value: 20,
+            },
             expected: 'At most 20 CPS',
             explanation:
               "Unrounded CPS (characters per second) exceeds the profile's permitted range.",
@@ -2476,6 +2524,10 @@ export const qualityView = {
           {
             cueId: '1',
             cueIndex: 0,
+            expectation: {
+              kind: 'belowRs',
+              value: 35,
+            },
             expected: 'Below 35 RS',
             explanation:
               "Unrounded RS (reading speed after the 500 ms allowance) exceeds the profile's permitted range.",
@@ -2493,6 +2545,10 @@ export const qualityView = {
           {
             cueId: '1',
             cueIndex: 0,
+            expectation: {
+              kind: 'minimumMs',
+              value: 80,
+            },
             expected: 'At least 80 ms',
             explanation:
               'Gap to the next chronological cue is below the profile minimum.',
@@ -2510,6 +2566,10 @@ export const qualityView = {
           {
             cueId: '1',
             cueIndex: 0,
+            expectation: {
+              kind: 'preferredCharacters',
+              value: 40,
+            },
             expected: 'Prefer at most 40 UTF-16 units',
             explanation:
               'The single line exceeds the preferred limit but remains within the strict limit.',

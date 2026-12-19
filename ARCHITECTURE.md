@@ -1169,6 +1169,11 @@ one per severity. Later reads send the known report ID and fetch only the reques
 Problems page, selected cue and metric window. Draft jobs retain the accepted
 report ID. QualitySession caches up to 32 windows of 200 metrics.
 
+The checker captures each supported comparison with the finding that triggered it.
+Desktop Issues, selected-cue and Statistics pages serialize that evidence alongside
+the original report text. The UI can translate limits without parsing English or
+consulting a newer profile. The CLI report schema excludes this live evidence.
+
 The document store hands its language cache to the next accepted quality worker by
 value. A worker inserts a cue entry only after its full language analysis succeeds.
 Refresh can recover these entries from cancelled or superseded runs when generation

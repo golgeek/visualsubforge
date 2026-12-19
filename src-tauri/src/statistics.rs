@@ -30,6 +30,8 @@ pub(crate) struct StatisticsView {
     pub error: Option<String>,
     pub summary: Option<Summary>,
     pub offset: u32,
+    #[serde(serialize_with = "crate::quality_check::serialize_findings")]
+    #[specta(type = Vec<crate::quality_check::FindingView<'static>>)]
     pub findings: Vec<Finding>,
 }
 #[tauri::command]
