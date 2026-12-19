@@ -1,6 +1,7 @@
 //! One background checkpoint owner. Temporary writes stay outside the document
 //! mutex; the final version check and atomic promotion are serialized with edits.
-use super::{Documents, Result};
+use super::{Documents, RecoveryResult, Result};
+use crate::atomic_file::Prepared;
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -77,7 +78,7 @@ impl Documents {
                     if Some(&key) != previous.as_ref() {
                         // Serialization, temporary IO and fsync happen without
                         // the document lock. Only the atomic rename/clear holds it.
-                        let prepared = (|| -> Result<Option<crate::atomic_file::Prepared>> {
+                        let prepared = (|| -> RecoveryResult<Option<Prepared>> {
                             match image {
                                 Some((
                                     document,
@@ -94,7 +95,9 @@ impl Documents {
                                         source.format(),
                                         path.map(|path| path.to_string_lossy().into_owned()),
                                         saved,
-                                        source.serialize(&document)?,
+                                        source
+                                            .serialize(&document)
+                                            .map_err(|error| error.to_string())?,
                                         key.generation,
                                         key.revision,
                                     )?;

@@ -78,6 +78,18 @@ const recovery: RecoveryStatus = {
   ],
   error: null,
 };
+if (query.has('damaged')) {
+  if (!query.has('mixed')) recovery.entries = [];
+  recovery.entries.push({
+    id: 'session-damaged',
+    suggestedName: null,
+    videoFilename: null,
+    sourcePath: null,
+    capturedMs: null,
+    revision: null,
+    error: { kind: 'unreadable', detail: 'Été <b>東京</b> • JSON 1' },
+  });
+}
 function accepted(source: string | null, dirty = false): DocumentSnapshot {
   return {
     ...emptyDocument,
@@ -253,6 +265,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             ? { entries: [], error: null }
             : structuredClone(recovery);
         case 'recovery_discard':
+          if (query.has('damaged'))
+            throw { kind: 'inUse' } satisfies NonNullable<
+              RecoveryStatus['error']
+            >;
           recovery.entries = recovery.entries.filter(
             (entry) => entry.id !== args.id,
           );

@@ -239,3 +239,75 @@ for (const language of allLocales) {
     });
   }
 }
+
+for (const language of allLocales) {
+  const t = localeText(language).getFixedT(null, 'recovery');
+  const options =
+    language === 'pseudo' ? 'language=en&pseudo' : 'language=' + language;
+  for (const width of [400, 1100]) {
+    test(`damaged recovery ${language} at ${width}px`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: width === 400 ? 300 : 720 });
+      for (const mixed of [false, true]) {
+        const mode = mixed ? 'mixed' : 'single';
+        await page.goto(
+          '/tests/frontend/start-screen/?preview&recovery&damaged&' +
+            mode +
+            '&' +
+            options,
+        );
+        const card = page.locator('.start-screen .recovery');
+        const rows = card.locator('.recovery-row');
+        const bad = rows.last();
+        await expect(card.locator('h2')).toHaveText(
+          t(mixed ? 'title' : 'label'),
+        );
+        if (mixed)
+          await expect(rows.first().getByRole('button').first()).toBeEnabled();
+        await expect(bad.getByRole('button').first()).toBeDisabled();
+        await expect(bad).toContainText(
+          t('unreadable', { error: 'Été <b>東京</b> • JSON 1' }),
+        );
+        await expect(bad.locator('b')).toHaveCount(0);
+        for (const size of ['normal', 'large']) {
+          if (size === 'large')
+            await page.addStyleTag({
+              content: '.recovery,.recovery button {font-size:16px!important}',
+            });
+          const discard = bad.getByRole('button', {
+            name: t('discard'),
+            exact: true,
+          });
+          await discard.focus();
+          await expect(discard).toBeInViewport();
+          expect(
+            await card.evaluate((el) => el.scrollWidth - el.clientWidth),
+          ).toBeLessThanOrEqual(1);
+          await card.screenshot({
+            path: info.outputPath(mode + '-' + size + '.png'),
+          });
+        }
+        await bad.getByRole('button').last().click();
+        await expect(bad.getByRole('button').last()).toBeFocused();
+        await bad
+          .getByRole('button', { name: t('confirm'), exact: true })
+          .click();
+        await expect(page.locator('footer .message')).toContainText(t('inUse'));
+        const failure = bad.locator('.confirmation .failure');
+        await expect(failure).toHaveText(t('inUse'));
+        await expect(failure).toBeInViewport();
+        await expect(bad.getByRole('button').last()).toBeFocused();
+        await expect(bad.getByRole('button').last()).toBeInViewport({
+          ratio: 1,
+        });
+        await expect(rows).toHaveCount(mixed ? 2 : 1);
+        await bad
+          .getByRole('button', { name: t('cancel'), exact: true })
+          .click();
+        await expect(bad.getByRole('button').first()).toBeDisabled();
+        await expect(failure).toHaveCount(0);
+      }
+    });
+  }
+}

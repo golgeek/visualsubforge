@@ -69,8 +69,9 @@ Contributors can add translations without writing a new desktop workflow.
 
 The same test opens two fresh profiles for Automatic and an unavailable language
 (the private-use tag `qaa-ZZ`). Each receives a synthetic history file with
-an unsupported version. The test checks the warning, verifies that VSF left
-the file intact, replaces the fixture and reloads the list. A read-only probe
+an unsupported version and a damaged recovery snapshot. The test checks both
+warnings, verifies that VSF kept the files intact and disabled recovery for
+the damaged snapshot, then replaces the history fixture and reloads the list. A read-only probe
 in the instrumented build reads the attached native menu. The receipt includes
 the webview language preferences,
 formatting region, native titles and checkmarks. The test compares VSF labels

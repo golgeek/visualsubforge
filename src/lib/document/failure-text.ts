@@ -1,3 +1,4 @@
+import { recoveryMessage } from './recovery-text.ts';
 import type { DocumentCommandError } from '../client';
 import { english } from '../i18n/language.ts';
 
@@ -15,6 +16,8 @@ export function documentFailureText(
     case 'rejected': {
       const reason = error.reason;
       switch (reason?.kind) {
+        case 'recovery':
+          return recoveryMessage(reason.value, text);
         case 'saveChangedOnDisk':
         case 'saveAsRequired':
           return text.t(`workspace:${reason.kind}`, {

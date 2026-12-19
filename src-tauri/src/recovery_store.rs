@@ -8,7 +8,45 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-type Result<T> = std::result::Result<T, String>;
+pub(crate) type Result<T> = std::result::Result<T, RecoveryFailure>;
+
+/// Distinguish invalid contents, unavailable storage and a live session.
+/// The same reasons apply to discovery and to a later action on that entry.
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RecoveryFailure {
+    Unsupported,
+    InvalidOrigin,
+    InvalidSource,
+    InvalidSession,
+    TooLarge,
+    InUse,
+    Unavailable,
+    Unreadable { detail: String },
+    Detail { detail: String },
+}
+
+impl From<String> for RecoveryFailure {
+    fn from(detail: String) -> Self {
+        Self::Detail { detail }
+    }
+}
+
+impl std::fmt::Display for RecoveryFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Unsupported => "Unsupported recovery format; record retained",
+            Self::InvalidOrigin => "Invalid extraction provenance in recovery",
+            Self::InvalidSource => "Invalid recovery source path",
+            Self::InvalidSession => "Invalid recovery session",
+            Self::TooLarge => "Recovery record exceeds its size limit",
+            Self::InUse => "That recovery session is still running",
+            Self::Unavailable => "Recovery storage is unavailable",
+            Self::Unreadable { detail } | Self::Detail { detail } => detail,
+        })
+    }
+}
+
 // Five 16 MiB text budgets at 6x JSON expansion, plus event/identity metadata.
 const MAX_RECORD: u64 = 528 * 1024 * 1024;
 
@@ -84,7 +122,7 @@ impl Record {
                 .map_err(|e| e.to_string())?
                 .as_millis()
                 .try_into()
-                .map_err(|_| "Recovery timestamp exceeds range")?,
+                .map_err(|_| "Recovery timestamp exceeds range".to_owned())?,
         })
     }
     pub fn format_extension(&self) -> &str {
@@ -144,7 +182,7 @@ impl Record {
                     .and_then(subtitle_formats::Format::from_extension)
                     .is_none())
         {
-            return Err("Unsupported recovery format; record retained".into());
+            return Err(RecoveryFailure::Unsupported);
         }
         if let Some(origin) = &self.extracted_from
             && (self.version < 6
@@ -152,14 +190,14 @@ impl Record {
                 || origin.suggested_name.contains(['/', '\\', '\0'])
                 || origin.suggested_name.len() > 1024)
         {
-            return Err("Invalid extraction provenance in recovery".into());
+            return Err(RecoveryFailure::InvalidOrigin);
         }
         match &self.source_path {
             Some(path) if !Path::new(path).is_absolute() => {
-                return Err("Recovery source path must be absolute".into());
+                return Err(RecoveryFailure::InvalidSource);
             }
             None if self.version == 1 => {
-                return Err("Version 1 recovery requires a source path".into());
+                return Err(RecoveryFailure::InvalidSource);
             }
             _ => {}
         }
@@ -196,7 +234,7 @@ pub(crate) struct Session {
 }
 impl Session {
     pub fn create(root: &Path) -> Result<Self> {
-        fs::create_dir_all(root).map_err(|e| format!("Cannot create recovery directory: {e}"))?;
+        fs::create_dir_all(root).map_err(|e| e.to_string())?;
         let directory = tempfile::Builder::new()
             .prefix("session-")
             .tempdir_in(root)
@@ -217,9 +255,10 @@ impl Session {
         record.validate()?;
         let bytes = serde_json::to_vec(record).map_err(|e| e.to_string())?;
         if bytes.len() as u64 > MAX_RECORD {
-            return Err("Recovery record exceeds its size limit".into());
+            return Err(RecoveryFailure::TooLarge);
         }
         vsf_application::atomic_file::prepare_private(&self.directory.join("snapshot.json"), &bytes)
+            .map_err(Into::into)
     }
     pub fn clear(&self) -> Result<()> {
         remove_snapshot(&self.directory.join("snapshot.json"))
@@ -232,7 +271,7 @@ impl Session {
     pub fn write(&self, record: Option<&Record>) -> Result<()> {
         let target = self.directory.join("snapshot.json");
         match record {
-            Some(record) => self.prepare(record)?.commit(),
+            Some(record) => self.prepare(record)?.commit().map_err(Into::into),
             None => remove_snapshot(&target),
         }
     }
@@ -263,7 +302,7 @@ fn remove_snapshot(path: &Path) -> Result<()> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("Cannot clear recovery snapshot: {e}")),
+        Err(e) => Err(e.to_string().into()),
     }
 }
 fn directory(root: &Path, id: &str) -> Result<PathBuf> {
@@ -272,12 +311,12 @@ fn directory(root: &Path, id: &str) -> Result<PathBuf> {
         || id.len() > 80
         || !id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
     {
-        return Err("Invalid recovery identifier".into());
+        return Err(RecoveryFailure::InvalidSession);
     }
     let path = root.join(id);
     let metadata = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
     if !metadata.is_dir() || metadata.file_type().is_symlink() {
-        return Err("Recovery entry must be a real directory".into());
+        return Err(RecoveryFailure::InvalidSession);
     }
     Ok(path)
 }
@@ -287,7 +326,7 @@ fn lease(path: &Path) -> Result<Option<crate::file_lease::FileLease>> {
         .map_err(|e| e.to_string())?
         .is_file()
     {
-        return Err("Invalid recovery lease".into());
+        return Err(RecoveryFailure::InvalidSession);
     }
     let file = File::options()
         .read(true)
@@ -297,7 +336,7 @@ fn lease(path: &Path) -> Result<Option<crate::file_lease::FileLease>> {
     match crate::file_lease::FileLease::try_lock(file) {
         Ok(lease) => Ok(Some(lease)),
         Err(std::fs::TryLockError::WouldBlock) => Ok(None),
-        Err(e) => Err(format!("Cannot acquire recovery lease: {e}")),
+        Err(e) => Err(e.to_string().into()),
     }
 }
 pub(crate) struct Recovered {
@@ -313,9 +352,9 @@ fn open_snapshot(path: &Path) -> Result<File> {
         .map_err(|e| e.to_string())?
         .is_file()
     {
-        return Err("Recovery snapshot must be a regular file".into());
+        return Err(RecoveryFailure::InvalidSession);
     }
-    File::open(path).map_err(|e| e.to_string())
+    File::open(path).map_err(|e| e.to_string().into())
 }
 fn read_snapshot(file: File) -> Result<Recovered> {
     let mut bytes = Vec::new();
@@ -323,10 +362,12 @@ fn read_snapshot(file: File) -> Result<Recovered> {
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
     if bytes.len() as u64 > MAX_RECORD {
-        return Err("Recovery record exceeds its size limit".into());
+        return Err(RecoveryFailure::TooLarge);
     }
     let record: Record =
-        serde_json::from_slice(&bytes).map_err(|e| format!("Cannot read recovery record: {e}"))?;
+        serde_json::from_slice(&bytes).map_err(|e| RecoveryFailure::Unreadable {
+            detail: e.to_string(),
+        })?;
     let (parsed, translation, review) = record.validate()?;
     Ok(Recovered {
         record,
@@ -348,7 +389,7 @@ pub(crate) struct Entry {
     #[serde(with = "crate::ipc_number::optional")]
     #[specta(type = Option<crate::ipc_number::SafeU64>)]
     pub revision: Option<u64>,
-    pub error: Option<String>,
+    pub error: Option<RecoveryFailure>,
 }
 // Keep the Unix inode alive across polls. Windows replacement needs the read
 // handle closed, so keep the volume, file index and creation time there.
@@ -407,7 +448,7 @@ impl Inventory {
         let entries = match fs::read_dir(root) {
             Ok(entries) => entries,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(format!("Cannot list recovery records: {e}")),
+            Err(e) => return Err(e.to_string().into()),
         };
         let mut result = Vec::new();
         let mut next_cache = std::collections::HashMap::new();
@@ -511,13 +552,13 @@ impl Inventory {
 }
 pub(crate) fn recover(root: &Path, id: &str) -> Result<Recovered> {
     let path = directory(root, id)?;
-    let _lease = lease(&path)?.ok_or("That recovery session is still running")?;
+    let _lease = lease(&path)?.ok_or(RecoveryFailure::InUse)?;
     // Reading does not consume the only durable copy. Explicit discard is separate.
     read_snapshot(open_snapshot(&path)?)
 }
 pub(crate) fn discard(root: &Path, id: &str) -> Result<()> {
     let path = directory(root, id)?;
-    let _lease = lease(&path)?.ok_or("That recovery session is still running")?;
+    let _lease = lease(&path)?.ok_or(RecoveryFailure::InUse)?;
     remove_snapshot(&path.join("snapshot.json"))?;
     drop(_lease);
     cleanup_empty(&path);
@@ -758,7 +799,10 @@ mod tests {
         let path = session.directory.join("snapshot.json");
         let previous = fs::read(&path).unwrap();
         data.version = 999;
-        assert!(session.write(Some(&data)).is_err());
+        assert!(matches!(
+            session.write(Some(&data)),
+            Err(RecoveryFailure::Unsupported)
+        ));
         assert_eq!(fs::read(&path).unwrap(), previous);
         let id = session
             .directory
@@ -767,10 +811,21 @@ mod tests {
             .to_str()
             .unwrap()
             .to_owned();
+        assert!(matches!(
+            discard(root.path(), &id),
+            Err(RecoveryFailure::InUse)
+        ));
+        assert_eq!(fs::read(&path).unwrap(), previous);
         fs::write(&path, "broken JSON").unwrap();
         drop(session);
-        assert!(list(root.path()).unwrap()[0].error.is_some());
-        assert!(recover(root.path(), &id).is_err());
+        let entries = list(root.path()).unwrap();
+        let wire = serde_json::to_value(&entries[0]).unwrap();
+        assert_eq!(wire["error"]["kind"], "unreadable");
+        assert!(wire["error"]["detail"].as_str().unwrap().contains("line 1"));
+        assert!(matches!(
+            recover(root.path(), &id),
+            Err(RecoveryFailure::Unreadable { .. })
+        ));
         assert_eq!(fs::read_to_string(&path).unwrap(), "broken JSON");
         for invalid in ["../source.srt", "session-../outside", "/tmp/session-123456"] {
             assert!(discard(root.path(), invalid).is_err());

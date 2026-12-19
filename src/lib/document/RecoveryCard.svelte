@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tick } from 'svelte';
+  import { recoveryMessage } from './recovery-text';
   import { interfaceText } from '../i18n/interface.svelte';
   import { formatDateTime } from '../ui/date-format';
   import type { Recovery } from './recovery.svelte';
@@ -15,79 +17,117 @@
     disabled?: boolean;
     onchoose?: (id: string, copy: boolean) => Promise<void>;
   } = $props();
+  const available = $derived(
+    recovery.status.entries.some((entry) => !entry.error),
+  );
   const blocked = $derived(disabled ?? (workspace.busy || !workspace.ready));
 
-  // Discard replaces the focused button. Move focus to the safe choice and
-  // follow it if a resized window pushes the confirmation below the fold.
+  // Discard replaces the focused button. Move focus to the safe choice.
   function focusCancel(button: HTMLButtonElement) {
     button.focus();
+  }
+  async function discard(id: string, button: HTMLButtonElement) {
+    const confirmation = button.parentElement;
+    await onchoose(id, false);
+    await tick();
+    // The pending operation disables the buttons and may drop focus.
+    if (
+      recovery.discardError &&
+      confirmation?.isConnected &&
+      (document.activeElement === document.body ||
+        confirmation.contains(document.activeElement))
+    )
+      confirmation
+        .querySelector<HTMLButtonElement>('button:last-child')
+        ?.focus();
+  }
+
+  // A larger font can wrap a diagnostic and push an already focused action
+  // below the fold without a window resize or a new focus event.
+  function followFocus(list: HTMLElement) {
     const reveal = () => {
-      if (document.activeElement === button)
+      const button = document.activeElement;
+      if (button instanceof HTMLButtonElement && list.contains(button))
         button.scrollIntoView({ block: 'nearest' });
     };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
     window.addEventListener('resize', reveal);
-    return { destroy: () => window.removeEventListener('resize', reveal) };
+    return {
+      destroy() {
+        observer.disconnect();
+        window.removeEventListener('resize', reveal);
+      },
+    };
   }
 </script>
 
-{#if recovery.status.entries.length || recovery.status.error}
+{#if recovery.status.entries.length || recovery.warning}
   <aside class="recovery" aria-label={t('label')}>
-    <h2>{t('title')}</h2>
-    {#if recovery.status.error}<p role="alert">
-        {t('error', { error: recovery.status.error })}
+    <h2>{t(available ? 'title' : 'label')}</h2>
+    {#if recovery.warning}<p role="alert">
+        {recovery.warning}
       </p>{/if}
-    {#if recovery.status.entries.length}<p>
+    {#if available}<p>
         {t('explanation')}
       </p>{/if}
-    {#each recovery.status.entries as entry (entry.id)}
-      {@const label =
-        entry.sourcePath?.split(/[\\/]/).pop() ??
-        (entry.suggestedName
-          ? entry.videoFilename
-            ? t('fromVideo', {
-                name: entry.suggestedName,
-                video: entry.videoFilename,
-              })
-            : entry.suggestedName
-          : entry.error
-            ? entry.id
-            : t('untitled'))}
-      <div class="recovery-row">
-        <div class="identity" title={entry.sourcePath ?? label}>
-          <span class="label">{label}</span>
-          {#if entry.capturedMs !== null}
-            <time>{formatDateTime(entry.capturedMs)}</time>
-          {/if}
-          {#if entry.error}<span>{entry.error}</span>{/if}
-        </div>
-        <button
-          disabled={blocked || !!entry.error}
-          data-recovery-source={entry.sourcePath}
-          onclick={() => void onchoose(entry.id, true)}>{t('recover')}</button
-        >
-        {#if recovery.discardId === entry.id}
-          <div class="confirmation">
-            <span>{t('question')}</span>
-            <button
-              disabled={blocked}
-              onclick={() => void onchoose(entry.id, false)}
-              >{t('confirm')}</button
-            >
-            <button
-              disabled={blocked}
-              use:focusCancel
-              onclick={() => (recovery.discardId = null)}>{t('cancel')}</button
-            >
+    <div use:followFocus>
+      {#each recovery.status.entries as entry (entry.id)}
+        {@const label =
+          entry.sourcePath?.split(/[\\/]/).pop() ??
+          (entry.suggestedName
+            ? entry.videoFilename
+              ? t('fromVideo', {
+                  name: entry.suggestedName,
+                  video: entry.videoFilename,
+                })
+              : entry.suggestedName
+            : entry.error
+              ? entry.id
+              : t('untitled'))}
+        <div class="recovery-row">
+          <div class="identity" title={entry.sourcePath ?? label}>
+            <span class="label">{label}</span>
+            {#if entry.capturedMs !== null}
+              <time>{formatDateTime(entry.capturedMs)}</time>
+            {/if}
+            {#if entry.error}<span
+                >{recoveryMessage(entry.error, interfaceText())}</span
+              >{/if}
           </div>
-        {:else}
           <button
-            disabled={blocked}
-            onclick={() => (recovery.discardId = entry.id)}
-            >{t('discard')}</button
+            disabled={blocked || !!entry.error}
+            data-recovery-source={entry.sourcePath}
+            onclick={() => void onchoose(entry.id, true)}>{t('recover')}</button
           >
-        {/if}
-      </div>
-    {/each}
+          {#if recovery.discardId === entry.id}
+            <div class="confirmation">
+              {#if recovery.discardError}
+                <span class="failure">{recovery.discardError}</span>
+              {/if}
+              <span>{t('question')}</span>
+              <button
+                disabled={blocked}
+                onclick={(event) => void discard(entry.id, event.currentTarget)}
+                >{t('confirm')}</button
+              >
+              <button
+                disabled={blocked}
+                use:focusCancel
+                onclick={() => recovery.confirmDiscard(null)}
+                >{t('cancel')}</button
+              >
+            </div>
+          {:else}
+            <button
+              disabled={blocked}
+              onclick={() => recovery.confirmDiscard(entry.id)}
+              >{t('discard')}</button
+            >
+          {/if}
+        </div>
+      {/each}
+    </div>
   </aside>
 {/if}
 
@@ -103,6 +143,7 @@
     background: var(--surface-panel);
   }
   .recovery button {
+    scroll-margin-block: 8px;
     white-space: normal;
     max-width: 100%;
     overflow-wrap: anywhere;
@@ -117,6 +158,7 @@
     }
   }
   .recovery p {
+    overflow-wrap: anywhere;
     margin: 4px 0;
   }
   .recovery-row {
@@ -142,6 +184,9 @@
   .confirmation span {
     flex-basis: 100%;
     overflow-wrap: anywhere;
+  }
+  .failure {
+    color: var(--err);
   }
   @media (max-width: 500px) {
     .identity {

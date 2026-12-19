@@ -944,7 +944,7 @@
       !recovery.ready ||
       recovery.active ||
       !!recovery.status.entries.length ||
-      !!recovery.status.error,
+      !!recovery.warning,
     () => tooltips.hide(),
     (path) => {
       gestures.cancelHeld();
@@ -1506,7 +1506,7 @@
       : null}
     onissues={() => view.openReview('issues')}
     recoveryAvailable={!startVisible &&
-      (recovery.status.entries.length > 0 || !!recovery.status.error)}
+      (recovery.status.entries.length > 0 || !!recovery.warning)}
     onrecovery={() => void workspaceModal.open('recovery')}
     {chrome}
     ongroup={(group) => {

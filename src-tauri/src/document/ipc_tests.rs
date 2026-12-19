@@ -47,7 +47,9 @@ pub(crate) fn samples() -> Vec<(&'static str, &'static str, Value)> {
                 source_path: None,
                 captured_ms: None,
                 revision: None,
-                error: Some("Corrupt record".into()),
+                error: Some(RecoveryFailure::Unreadable {
+                    detail: "Corrupt record".into(),
+                }),
             },
         ],
         error: None,

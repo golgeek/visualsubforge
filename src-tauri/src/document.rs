@@ -59,6 +59,7 @@ mod limits_tests;
 mod save_tests;
 #[cfg(test)]
 mod webvtt_tests;
+use crate::recovery_store::{RecoveryFailure, Result as RecoveryResult};
 use autosave::RecoveryControl;
 
 type Result<T> = std::result::Result<T, String>;
@@ -93,6 +94,7 @@ pub enum Rejection {
     SaveDestination,
     SaveReplace(String),
     SaveFailed,
+    Recovery(RecoveryFailure),
     ClipboardBusy,
     ClipboardEmpty,
     ClipboardLimit,
@@ -187,7 +189,7 @@ struct Store {
     generation: u64,
     loaded: Option<Loaded>,
     recovery_root: Option<PathBuf>,
-    recovery_error: Option<String>,
+    recovery_error: Option<RecoveryFailure>,
     quality: quality::State,
     checks: checks::Checks,
     timing_metrics: Option<timing_metrics::Prepared>,
@@ -634,6 +636,39 @@ impl Store {
                 .map(|warning| (self.generation, warning));
             return Ok(self.snapshot());
         }
+        if let Action::Recover { id, discard } = action {
+            self.check_discard(discard)
+                .map_err(CommandError::rejected)?;
+            let root = self
+                .recovery_root
+                .as_ref()
+                .ok_or(RecoveryFailure::Unavailable);
+            let crate::recovery_store::Recovered {
+                record,
+                parsed,
+                translation,
+                review,
+            } = root
+                .and_then(|root| crate::recovery_store::recover(root, &id))
+                .map_err(|failure| {
+                    let message = failure.to_string();
+                    CommandError::refusal(Rejection::Recovery(failure), message)
+                })?;
+            self.loaded = Some(Loaded {
+                editor: Editor::with_properties(parsed.document, parsed.source),
+                path: record.source_path.map(|path| {
+                    save_path(Path::new(&path)).unwrap_or_else(|_| PathBuf::from(path))
+                }),
+                saved_bytes: record.saved_srt.into_bytes(),
+                recovered: true,
+                resynced: record.resynced,
+                translation,
+                extracted_from: record.extracted_from,
+                review,
+            });
+            self.generation += 1;
+            return Ok(self.snapshot());
+        }
         self.apply_current(action, revision, text_session)
             .map_err(CommandError::rejected)
     }
@@ -680,34 +715,8 @@ impl Store {
                     text_session,
                 )?;
             }
-            Action::Status | Action::Open { .. } | Action::Save { .. } => {
+            Action::Status | Action::Open { .. } | Action::Save { .. } | Action::Recover { .. } => {
                 unreachable!("handled at admission")
-            }
-            Action::Recover { id, discard } => {
-                self.check_discard(discard)?;
-                let root = self
-                    .recovery_root
-                    .as_ref()
-                    .ok_or("Recovery storage is unavailable")?;
-                let crate::recovery_store::Recovered {
-                    record,
-                    parsed,
-                    translation,
-                    review,
-                } = crate::recovery_store::recover(root, &id)?;
-                self.loaded = Some(Loaded {
-                    editor: Editor::with_properties(parsed.document, parsed.source),
-                    path: record.source_path.map(|path| {
-                        save_path(Path::new(&path)).unwrap_or_else(|_| PathBuf::from(path))
-                    }),
-                    saved_bytes: record.saved_srt.into_bytes(),
-                    recovered: true,
-                    resynced: record.resynced,
-                    translation,
-                    extracted_from: record.extracted_from,
-                    review,
-                });
-                self.generation += 1;
             }
             Action::Close { discard } => {
                 self.check_discard(discard)?;
@@ -1022,7 +1031,7 @@ impl Store {
         key: &CheckpointKey,
         prepared: Option<crate::atomic_file::Prepared>,
         session: &crate::recovery_store::Session,
-    ) -> Result<bool> {
+    ) -> RecoveryResult<bool> {
         let mut current = self.checkpoint_key();
         // Only a dirty image can lag behind edits. Every other identity,
         // including the saved baseline, must still match under this lock.
@@ -1064,18 +1073,20 @@ impl Store {
 #[serde(rename_all = "camelCase")]
 pub struct RecoveryStatus {
     entries: Vec<crate::recovery_store::Entry>,
-    error: Option<String>,
+    error: Option<RecoveryFailure>,
 }
 #[tauri::command]
 #[specta::specta]
-pub async fn recovery_status(documents: tauri::State<'_, Documents>) -> Result<RecoveryStatus> {
+pub async fn recovery_status(
+    documents: tauri::State<'_, Documents>,
+) -> RecoveryResult<RecoveryStatus> {
     let documents = documents.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let (root, error) = {
             let store = documents
                 .0
                 .lock()
-                .map_err(|_| "Document worker unavailable")?;
+                .map_err(|_| RecoveryFailure::Unavailable)?;
             (store.recovery_root.clone(), store.recovery_error.clone())
         };
         let entries = match root {
@@ -1083,7 +1094,7 @@ pub async fn recovery_status(documents: tauri::State<'_, Documents>) -> Result<R
                 .1
                 .inventory
                 .lock()
-                .map_err(|_| "Recovery inventory unavailable")?
+                .map_err(|_| RecoveryFailure::Unavailable)?
                 .list(&root)?,
             None => Vec::new(),
         };
@@ -1094,16 +1105,19 @@ pub async fn recovery_status(documents: tauri::State<'_, Documents>) -> Result<R
 }
 #[tauri::command]
 #[specta::specta]
-pub async fn recovery_discard(documents: tauri::State<'_, Documents>, id: String) -> Result<()> {
+pub async fn recovery_discard(
+    documents: tauri::State<'_, Documents>,
+    id: String,
+) -> RecoveryResult<()> {
     let documents = documents.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let root = documents
             .0
             .lock()
-            .map_err(|_| "Document worker unavailable")?
+            .map_err(|_| RecoveryFailure::Unavailable)?
             .recovery_root
             .clone()
-            .ok_or("Recovery storage is unavailable")?;
+            .ok_or(RecoveryFailure::Unavailable)?;
         crate::recovery_store::discard(&root, &id)
     })
     .await

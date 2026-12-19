@@ -293,7 +293,10 @@ export const recovery = {
     },
     {
       capturedMs: null,
-      error: 'Corrupt record',
+      error: {
+        detail: 'Corrupt record',
+        kind: 'unreadable',
+      },
       id: 'session-corrupt',
       revision: null,
       sourcePath: null,

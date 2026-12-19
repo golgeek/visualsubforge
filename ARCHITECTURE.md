@@ -968,6 +968,10 @@ Relative project references use forward slashes.
 A recovery worker captures accepted state, prepares temporary output off-lock,
 and validates the complete record once before writing. Under the document lock it can publish an older accepted revision while edits continue if the document is still dirty and the generation, path, saved-state identity, resync flag and context epochs still match. It retries after 250 ms to capture the newer revision. Clearing a checkpoint requires an exact match. Recovery restores
 accepted content and relevant context, not frontend drafts or undo history.
+Snapshot listing, autosave, recovery and discard share typed failure reasons.
+The UI translates those reasons and preserves parser and filesystem diagnostics
+as plain text. An unreadable entry cannot be restored and still requires explicit
+confirmation and a free session lease before deletion.
 Projects separately persist references, effective settings, completed scene data and the edit cursor in the existing position field. Project preflight/restoration precedes attachment; failed
 restoration cannot adopt the old project's save identity for the new workspace.
 See the [recovery owner](src-tauri/src/document/autosave.rs) and

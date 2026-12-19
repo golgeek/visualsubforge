@@ -2053,7 +2053,7 @@ export type visualsubforge_recovery_store_Entry_Deserialize = {
   sourcePath: string | null;
   capturedMs: number | null;
   revision: number | null;
-  error: string | null;
+  error: visualsubforge_recovery_store_RecoveryFailure | null;
 };
 
 export type visualsubforge_recovery_store_Entry_Serialize = {
@@ -2063,7 +2063,7 @@ export type visualsubforge_recovery_store_Entry_Serialize = {
   sourcePath: string | null;
   capturedMs: number | null;
   revision: number | null;
-  error: string | null;
+  error: visualsubforge_recovery_store_RecoveryFailure | null;
 };
 
 export type vsf_application_review_package_threads_Event =
@@ -3589,18 +3589,33 @@ export type visualsubforge_recent_RecentSummary_Serialize = {
   checkedAtMs: number;
 };
 
+/**
+ *  Distinguish invalid contents, unavailable storage and a live session.
+ *  The same reasons apply to discovery and to a later action on that entry.
+ */
+export type visualsubforge_recovery_store_RecoveryFailure =
+  | { kind: 'unsupported' }
+  | { kind: 'invalidOrigin' }
+  | { kind: 'invalidSource' }
+  | { kind: 'invalidSession' }
+  | { kind: 'tooLarge' }
+  | { kind: 'inUse' }
+  | { kind: 'unavailable' }
+  | { kind: 'unreadable'; detail: string }
+  | { kind: 'detail'; detail: string };
+
 export type visualsubforge_document_RecoveryStatus =
   | visualsubforge_document_RecoveryStatus_Serialize
   | visualsubforge_document_RecoveryStatus_Deserialize;
 
 export type visualsubforge_document_RecoveryStatus_Deserialize = {
   entries: visualsubforge_recovery_store_Entry_Deserialize[];
-  error: string | null;
+  error: visualsubforge_recovery_store_RecoveryFailure | null;
 };
 
 export type visualsubforge_document_RecoveryStatus_Serialize = {
   entries: visualsubforge_recovery_store_Entry_Serialize[];
-  error: string | null;
+  error: visualsubforge_recovery_store_RecoveryFailure | null;
 };
 
 export type visualsubforge_document_translation_ReferenceInfo = {
@@ -3643,6 +3658,7 @@ export type visualsubforge_document_Rejection =
   | { kind: 'saveDestination' }
   | { kind: 'saveReplace'; value: string }
   | { kind: 'saveFailed' }
+  | { kind: 'recovery'; value: visualsubforge_recovery_store_RecoveryFailure }
   | { kind: 'clipboardBusy' }
   | { kind: 'clipboardEmpty' }
   | { kind: 'clipboardLimit' }

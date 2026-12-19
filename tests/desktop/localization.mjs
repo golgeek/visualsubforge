@@ -294,6 +294,11 @@ export async function localization({
     const history = join(profile, 'recent-work-v1.json');
     const unsupported = JSON.stringify({ version: 2, entries: [] });
     await writeFile(history, unsupported, { flag: 'wx' });
+    const session = join(profile, 'recovery-v1', 'session-damaged');
+    const damaged = join(session, 'snapshot.json');
+    await mkdir(session, { recursive: true });
+    await writeFile(join(session, 'lease'), '', { flag: 'wx' });
+    await writeFile(damaged, '{', { flag: 'wx' });
     const browser = await launch([], profile);
     await until('localized Start', () =>
       browser.$('.start-screen').isExisting(),
@@ -304,7 +309,30 @@ export async function localization({
     );
     await nativeMenus(browser, preference, { invoke, until, record });
     const language = await browser.execute(() => document.documentElement.lang);
-    const t = createTranslator(language).getFixedT(null, 'start');
+    const text = createTranslator(language);
+    const card = browser.$('.start-screen .recovery');
+    await until('unreadable recovery snapshot', () => card.isExisting());
+    const snapshot = (await invoke('recovery_status')).entries.find(
+      (entry) => entry.id === 'session-damaged',
+    );
+    assert.equal(snapshot.error.kind, 'unreadable');
+    assert.equal(await card.$('h2').getText(), text.t('recovery:label'));
+    assert.ok(
+      (await card.$('.identity').getText()).includes(
+        text.t('recovery:unreadable', { error: snapshot.error.detail }),
+      ),
+    );
+    assert.equal(
+      await card.$('button=' + text.t('recovery:recover')).isEnabled(),
+      false,
+    );
+    assert.equal(await readFile(damaged, 'utf8'), '{');
+    await record({
+      step: 'retained unreadable recovery snapshot',
+      preference,
+      language,
+    });
+    const t = text.getFixedT(null, 'start');
     const list = browser.$('.start-screen .recent');
     const alert = list.$('[role=alert]');
     await until('unsupported recent history', () => alert.isExisting());
