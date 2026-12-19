@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { profileName } from '../quality/profile-text';
   import { languageNames } from '../i18n/catalogs';
   import { interfaceText } from '../i18n/interface.svelte';
   import { english, resolveLanguage } from '../i18n/language';
@@ -67,12 +68,16 @@
             invalid.labels?.[0]?.textContent?.trim() || t('setting');
           const reason =
             invalid instanceof HTMLInputElement &&
-            invalid.closest('[data-snapping]')
+            invalid.type === 'number' &&
+            invalid.closest('[data-snapping],[data-profile-rules]')
               ? interfaceText().t('snapping:range', {
                   min: invalid.min,
                   max: invalid.max,
                 })
-              : invalid.validationMessage;
+              : invalid.closest('[data-profile-rules]') &&
+                  invalid.validity.valueMissing
+                ? interfaceText().t('profiles:required')
+                : invalid.validationMessage;
           return t('invalid', { label, reason });
         },
       ),
@@ -247,7 +252,9 @@
           const result = await importQualityProfile(path);
           if (!alive) return;
           profile(copyProfile(result));
-          transferNotice = t('imported', { name: result.name });
+          transferNotice = t('imported', {
+            name: profileName(result, interfaceText()),
+          });
         }
       } else if (kind === 'timing') {
         await exportTimingPreset(path, {

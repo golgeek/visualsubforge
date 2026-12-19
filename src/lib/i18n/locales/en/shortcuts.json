@@ -21,7 +21,7 @@
   "single": "Single-key editing is opt-in. Single keys act only in the list or waveform. Tab plays in cue text and Shift+Tab replays. Other fields keep normal Tab navigation. Escape commits the cue and returns to the waveform.",
   "classic": "Classic maps available VSS actions. F1 plays from the start, F2 loops, Ctrl/⌘+O opens a project, Ctrl/⌘+D shifts cues and Ctrl/⌘+Y redoes an edit. VSF keeps its cue editing and protected navigation keys.",
   "instructions": "Type a chord such as CmdOrCtrl+Shift+J, or choose Record and press it. Empty removes a binding. Everywhere overlaps both focus modes. Native menus show the primary Everywhere binding. Text history, Escape, formatting and OS keys retain their behavior.",
-  "unsaved": "{{error}} — not saved.",
+  "unsaved": "Changes not saved. {{error}}",
   "invalid": "Unknown action or duplicate focus mode",
   "clipboard": "Copy and paste use the platform clipboard shortcuts",
   "order": "Use CmdOrCtrl, Alt, Shift and a supported key, in that order",

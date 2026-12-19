@@ -1,6 +1,6 @@
 import { hookList } from '../plugins/hook-sample';
 import { PluginList } from '../../../src/lib/authoring/plugin-batch.svelte';
-import { pluginReview } from '../ipc-contract-samples';
+import { builtinQualityProfiles, pluginReview } from '../ipc-contract-samples';
 import { languageNames } from '../../../src/lib/i18n/catalogs';
 import { startInterface } from '../../../src/lib/i18n/interface.svelte';
 import { qualitySettingsData } from '../quality-settings-data';
@@ -55,11 +55,31 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'quality_settings':
           return qualitySettingsData(
             { epoch, profile: saved.quality, timing: saved.timing },
-            [saved.quality],
+            builtinQualityProfiles,
             sample.has('project')
               ? { profile: saved.quality, timing: saved.timing }
               : undefined,
           );
+        case 'language_notices':
+          if (host.dataset.holdNotices) {
+            host.dataset.pending = 'yes';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-notices', () => resolve(), {
+                once: true,
+              }),
+            );
+            delete host.dataset.holdNotices;
+            delete host.dataset.pending;
+          }
+          return {
+            english: 'SCOWL <sample>',
+            french: 'Grammalecte • été',
+            mpl: 'MPL-2.0',
+            sources: 'LibreOffice — ' + 'ab'.repeat(32),
+          };
+        case 'quality_profile_save':
+          host.dataset.export = JSON.stringify(args);
+          return null;
         case 'language_words':
           return {
             epoch,
@@ -99,6 +119,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (args.epoch !== epoch) throw new Error('Stale settings');
           saved = JSON.parse(JSON.stringify(args.draft)) as Preferences;
           ++saves;
+          host.dataset.profile = saved.quality.id;
+          host.dataset.dictionary = saved.quality.languageTools?.dictionary;
           host.dataset.gap = String(saved.timing.cueGapMs);
           host.dataset.saves = String(saves);
           return {

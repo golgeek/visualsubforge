@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { onDestroy } from 'svelte';
   import { getLanguageNotices, type LanguageNotices } from '../client';
+  const t = $derived(interfaceText().getFixedT(null, 'profiles'));
   let notices = $state.raw<LanguageNotices | null>(null);
   let error = $state('');
   let pending = $state(false);
@@ -11,6 +13,7 @@
   async function load() {
     if (pending || notices) return;
     pending = true;
+    error = '';
     try {
       const value = await getLanguageNotices();
       if (alive) notices = value;
@@ -23,25 +26,18 @@
 </script>
 
 <details>
-  <summary>Dictionary sources, licenses and limitations</summary>
-  <p>
-    English (US): SCOWL 2020.12.07, size 60. French: Grammalecte Classique 7.7
-    (MPL-2.0). Bundled immutable data from LibreOffice dictionaries. Spellbook
-    0.4.2 (MPL-2.0) is an alpha Hunspell-compatible engine; some compound and
-    phonetic behavior differs. Suggestions are limited to eight and exclude
-    dictionary-wide ngram guesses.
-  </p>
-  <p>
-    Words are normalized only for lookup. Names and dialect variants may need
-    personal words. Unknown tags, drawings and karaoke require manual review.
-    These are editorial aids, not a grammar or broadcaster compliance check.
-  </p>
-  <button type="button" disabled={pending} onclick={() => void load()}
-    >Read bundled license notices</button
+  <summary>{t('sources')}</summary>
+  <p>{t('versions')}</p>
+  <p>{t('limitations')}</p>
+  <button
+    type="button"
+    aria-disabled={pending || !!notices}
+    aria-busy={pending}
+    onclick={() => void load()}>{t('read')}</button
   >
   {#if error}<p role="alert">{error}</p>{/if}
   {#if notices}
-    {#each [['English dictionary', notices.english], ['French dictionary', notices.french], ['Mozilla Public License 2.0', notices.mpl], ['Pinned sources and hashes', notices.sources]] as [title, text] (title)}
+    {#each [[t('englishNotice'), notices.english], [t('frenchNotice'), notices.french], ['Mozilla Public License 2.0', notices.mpl], [t('hashes'), notices.sources]] as [title, text] (title)}
       <details>
         <summary>{title}</summary>
         <pre>{text}</pre>
@@ -51,6 +47,15 @@
 </details>
 
 <style>
+  button {
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  summary {
+    cursor: pointer;
+    margin-block: 8px;
+  }
   pre {
     white-space: pre-wrap;
     overflow-wrap: anywhere;

@@ -21,7 +21,7 @@
   "single": "Les raccourcis à une touche sont facultatifs et limités à la liste et à la forme d’onde. Dans le texte, Tab lance la lecture et Maj+Tab la relance. Dans les autres champs, Tab déplace le focus. Échap valide le sous-titre et revient à la forme d’onde.",
   "classic": "Le préréglage classique reprend les actions VSS disponibles. F1 lit depuis le début, F2 lit en boucle, Ctrl/⌘+O ouvre un projet, Ctrl/⌘+D décale les sous-titres et Ctrl/⌘+Y rétablit une modification. VSF conserve ses touches d’édition et de navigation protégées.",
   "instructions": "Saisissez une combinaison comme CmdOrCtrl+Shift+J ou cliquez sur Enregistrer puis appuyez sur les touches. Videz le champ pour supprimer le raccourci. Le mode Partout couvre les deux contextes. Les menus natifs affichent le raccourci principal de ce mode. L’historique du texte, Échap, la mise en forme et les touches du système conservent leur fonction.",
-  "unsaved": "{{error}} — modification non enregistrée.",
+  "unsaved": "Modification non enregistrée. {{error}}",
   "invalid": "Action inconnue ou mode en double",
   "clipboard": "Copier et coller utilisent les raccourcis du presse-papiers du système",
   "order": "Utilisez CmdOrCtrl, Alt, Shift et une touche prise en charge, dans cet ordre",
