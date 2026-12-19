@@ -1864,7 +1864,7 @@
         {quality}
         {workspace}
         metrics={preferences.showQualityMetrics}
-        draftMetricError={workspaceQuality.draft.error}
+        draftTimeError={workspaceQuality.draft.error}
         bind:textEditor
         oneditorfocus={(value) => (navigation.editorFocused = value)}
         onmeasure={(part, height) => layout.measureEditor(part, height)}

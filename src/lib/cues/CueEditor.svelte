@@ -39,7 +39,7 @@
     quality,
     workspace,
     metrics: showQualityMetrics,
-    draftMetricError,
+    draftTimeError,
     textEditor = $bindable(),
     oneditorfocus,
     onmeasure,
@@ -57,7 +57,7 @@
     quality: QualitySession;
     workspace: Workspace;
     metrics: boolean;
-    draftMetricError: string;
+    draftTimeError: string;
     textEditor: HTMLTextAreaElement | undefined;
     oneditorfocus: (focused: boolean) => void;
     editorAbove?: boolean;
@@ -120,7 +120,7 @@
     draftMetric || (!acceptedMetric && draftDirty) ? t('draft') : t('accepted'),
   );
   const metricError = $derived(
-    (draftDirty && (draftMetricError || quality.view?.draftError)) ||
+    (draftDirty && (draftTimeError || quality.view?.draftError)) ||
       (!lineMetric && quality.error) ||
       quality.view?.error,
   );
@@ -368,6 +368,7 @@
     {#if showQualityMetrics && cue}
       <div
         class="metric-slot"
+        class:invalidTime={!!draftTimeError}
         aria-busy={pausedMetricStale || updating.showUpdating}
       >
         {#if metricError}<span role="alert"
@@ -375,14 +376,15 @@
               error: metricError,
             })}</span
           >
-        {:else if lineMetric && report}
+        {/if}
+        {#if lineMetric && report && (!metricError || draftTimeError)}
           {#if pausedMetricStale}<span>{t('lastChecked')}</span>{/if}
           <CueMetrics
             value={lineMetric}
             profile={report.profile}
             label={metricLabel}
           />
-        {:else}<span
+        {:else if !metricError}<span
             >{t(quality.paused ? 'paused' : 'pending', {
               label: metricLabel,
             })}</span
@@ -512,7 +514,10 @@
       onmousedown={(e) => e.preventDefault()}
       onclick={() => void editing.discard()}>{t('discard')}</button
     >
-    <div class="edit-status" class:recovery={!!subtitles.editError}>
+    <div
+      class="edit-status"
+      class:recovery={!!subtitles.editError && !draftTimeError}
+    >
       {#if subtitles.editError}
         <span id={errorId} role="alert" title={subtitles.editError}
           >{subtitles.editError}</span
@@ -561,14 +566,27 @@
     flex-basis: 36rem;
   }
 
+  /* Typing an invalid time must not move the text area or footer buttons.
+     Size the normal and validation states from the same two lines. */
+  .edit-status:not(.recovery) span {
+    line-height: 1.25;
+    height: 2lh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    align-content: center;
+  }
+
   #cue-commit-error {
     flex: 1;
     line-height: 1.25;
-    height: 3lh;
     overflow-y: auto;
     color: var(--err);
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  .recovery #cue-commit-error {
+    height: 3lh;
   }
 
   .panel {
@@ -585,7 +603,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    flex: 1 1 11rem;
+    flex: 1 1 22rem;
     min-width: 0;
     min-height: var(--control-height);
   }
@@ -698,6 +716,18 @@
     align-items: center;
     overflow-wrap: anywhere;
   }
+  /* Keep the last reading as a size reference while parsing a time.
+     Its wrapped meters can be several lines taller than the error. */
+  .metric-slot.invalidTime {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .invalidTime > :global(*) {
+    grid-area: 1 / 1;
+  }
+  .invalidTime > :global(:not([role='alert'])) {
+    visibility: hidden;
+  }
   .metric-slot[aria-busy='true'] {
     opacity: 0.65;
   }
@@ -730,7 +760,13 @@
   }
 
   @container (max-width: 42rem) {
-    #cue-commit-error {
+    .edit-status:not(.recovery) {
+      flex-basis: 100%;
+    }
+    .edit-status:not(.recovery) span {
+      height: 3lh;
+    }
+    .recovery #cue-commit-error {
       height: 5lh;
       flex-basis: 100%;
       order: 1;

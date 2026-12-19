@@ -1,3 +1,4 @@
+import { expectStableLayout } from './stable-layout';
 import { layoutLocales, localeText } from './locale-cases';
 import { expect, test } from '@playwright/test';
 for (const language of layoutLocales) {
@@ -182,13 +183,23 @@ for (const language of layoutLocales) {
       await expect(
         panel.getByRole('button', { name: text.t('issues:allDetails') }),
       ).toBeFocused();
-      await start.fill('00:63:00,000');
-      await expect(panel.locator('#cue-commit-error')).toBeVisible();
-      if (fr)
-        await expect(panel.locator('#cue-commit-error')).toContainText(
-          text.t('editor:timeRange'),
-        );
-      await capture('invalid');
+      const invalidTime = async (name: string) => {
+        await start.focus();
+        const fixed =
+          '.editorbar, .quality-readout, textarea, .editorfooter, .editorfooter > button';
+        const message = panel.locator('#cue-commit-error');
+        await expectStableLayout(panel, fixed, async () => {
+          await start.fill('00:63:00,000');
+          await expect(message).toHaveText(text.t('editor:timeRange'));
+          await expect(start).toBeFocused();
+          await expect(panel.locator('.cue-metrics')).toBeHidden();
+          expect(
+            await message.evaluate((el) => el.scrollHeight - el.clientHeight),
+          ).toBeLessThanOrEqual(1);
+        });
+        await capture(name);
+      };
+      await invalidTime('invalid');
       await start.press('Escape');
       await expect(start).toHaveValue('00:63:00,000');
       await panel
@@ -232,6 +243,7 @@ for (const language of layoutLocales) {
       await review('large-');
       await dialog.locator('footer button').last().click();
       await expect(dialog).toHaveCount(0);
+      await invalidTime('invalid-large');
     });
   }
 
