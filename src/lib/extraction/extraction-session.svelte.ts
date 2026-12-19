@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { languageName } from './language';
 import { chooseFile, extractionAction, type ExtractionReply } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -123,19 +124,23 @@ export class ExtractionSession {
         if (!this.alive || epoch !== this.epoch) return;
       }
       if (!(await this.subtitles.acceptExtraction(reply.id, expected))) return;
+      const text = interfaceText();
+      const t = text.getFixedT(null, 'extraction');
+      const messages = [
+        t('result', {
+          count: reply.cueCount,
+          index,
+          language: languageName(reply.provenance?.language, text),
+        }),
+      ];
+      if (reply.provenance?.codec === 'mov_text') messages.push(t('converted'));
+      if (reply.fontCount)
+        messages.push(t('fonts', { count: reply.fontCount }));
+      if (reply.repairedCues.length)
+        messages.push(t('repaired', { ids: reply.repairedCues.join(', ') }));
       this.result = {
         generation: this.subtitles.snapshot.generation,
-        message:
-          `Extracted ${reply.cueCount} cue${reply.cueCount === 1 ? '' : 's'} from track ${index} (${languageName(reply.provenance?.language)}).` +
-          (reply.provenance?.codec === 'mov_text'
-            ? ' Converted from MP4 text; styling may differ.'
-            : '') +
-          (reply.fontCount
-            ? ` This video has ${reply.fontCount} font attachment${reply.fontCount === 1 ? '' : 's'}.`
-            : '') +
-          (reply.repairedCues.length
-            ? ` Repaired missing durations for cues ${reply.repairedCues.join(', ')}.`
-            : ''),
+        message: messages.join(' '),
       };
       await this.modal.close();
       if (this.alive) await this.openMedia(path);

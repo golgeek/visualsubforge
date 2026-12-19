@@ -7,5 +7,16 @@
   "manual": "Manual scene changes",
   "quick": "Quick results",
   "complete": "Completed Standard scan",
-  "reduced": "Completed Reduced scan"
+  "reduced": "Completed Reduced scan",
+  "full": "Full scan",
+  "checking": "Checking candidates",
+  "finding": "Finding candidates",
+  "progress": "{{phase}} {{percent}}%",
+  "starting": "{{phase}}…",
+  "changes_one": "{{count}} scene change",
+  "changes_other": "{{count}} scene changes",
+  "zoom": "Zoom for all",
+  "older": "Older scan",
+  "rescan": "Rescan",
+  "detection": "Scene detection"
 }

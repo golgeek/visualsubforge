@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import type { ExtractionSession } from '../extraction/extraction-session.svelte';
   import type { Workspace } from './workspace.svelte';
   import type { MediaSession } from '../media/media-session.svelte';
   import type { TimingGesture } from '../timing/timing-gesture.svelte';
   import type { TimelineView } from '../timeline/timeline-view.svelte';
   import { formatTime } from '../timeline/timeline';
+  const t = $derived(interfaceText().getFixedT(null, 'workspace'));
   let {
     workspace,
     media,
@@ -28,17 +30,18 @@
     showExtraction?: boolean;
     checkError?: string | null;
   } = $props();
+  const extract = $derived(interfaceText().getFixedT(null, 'extraction'));
   const status = $derived(media.status);
   const primaryError = $derived(
     workspace.error || status.error || status.subtitlePreviewError,
   );
   const qualityError = $derived(
-    checkError && !primaryError ? 'Checks unavailable: ' + checkError : '',
+    checkError && !primaryError ? t('checks', { error: checkError }) : '',
   );
 </script>
 
 <footer>
-  {#if markersDirty}<span>Unsaved scene changes</span>{/if}
+  {#if markersDirty}<span>{t('unsavedScenes')}</span>{/if}
   {#if saveWarning}<span role="status">{saveWarning}</span>{/if}
   <span class="activity-slot" class:visible={workspace.activity.visible}>
     <span class="spinner" aria-hidden="true"></span>
@@ -47,28 +50,25 @@
     <span class="result" role="status">{extraction.result.message}</span>
     <button
       class="notice-action"
-      aria-label="Dismiss extraction result"
+      aria-label={extract('dismissResult')}
       onclick={() => {
         if (extraction) extraction.result = null;
-      }}>Dismiss</button
+      }}>{t('dismiss')}</button
     >
   {/if}
   {#if showExtraction && extraction?.notice}
     <span role="status"
-      >This video contains {extraction.notice.count} subtitle track{extraction
-        .notice.count === 1
-        ? ''
-        : 's'}.</span
+      >{extract('tracks', { count: extraction.notice.count })}</span
     >
     <button
       class="notice-action"
       onclick={() => void extraction?.open(extraction.notice?.path)}
-      >Extract…</button
+      >{extract('open')}</button
     >
     <button
       class="notice-action"
-      aria-label="Dismiss subtitle extraction notice"
-      onclick={() => extraction?.dismiss()}>Dismiss</button
+      aria-label={extract('dismissNotice')}
+      onclick={() => extraction?.dismiss()}>{t('dismiss')}</button
     >
   {/if}
   <span
@@ -76,34 +76,36 @@
     class:check-error={!!qualityError && !workspace.activity.visible}
     role="status"
     title={primaryError || qualityError || undefined}
-    >{#if workspace.activity.visible}Working…{:else if primaryError || qualityError}{primaryError ||
+    >{#if workspace.activity.visible}{t(
+        'working',
+      )}{:else if primaryError || qualityError}{primaryError ||
         qualityError}{:else if gestures.fitPreview}<span
         title={gestures.fitPreview.message}
-        >Scene evidence is incomplete · {gestures.fitPreview.message}</span
+        >{t('incomplete', { message: gestures.fitPreview.message })}</span
       >{:else if workspace.notice}<span title={workspace.notice}
         >{workspace.notice}</span
-      >{:else}Ready{/if}</span
+      >{:else}{t('ready')}{/if}</span
   >{#if gestures.fitPreview}
     <button
       class="notice-action"
       disabled={!workspace.canAct}
-      onclick={() => void gestures.confirmFitEnd()}>Apply cue end</button
+      onclick={() => void gestures.confirmFitEnd()}>{t('applyEnd')}</button
     >
     <button
       class="notice-action"
       disabled={workspace.busy}
-      onclick={() => gestures.cancelFitEnd()}>Cancel</button
+      onclick={() => gestures.cancelFitEnd()}>{t('cancel')}</button
     >
   {/if}{#if gestures.edit}<span
-      >{gestures.snapHint || 'Timing preview'}
+      >{gestures.snapHint || t('preview')}
       {formatTime(gestures.edit.preview.startMs)}–{formatTime(
         gestures.edit.preview.endMs,
       )}</span
-    >{/if}{#if timeline.range}<span
-      >Range {timeline.range[0].toFixed(3)}–{timeline.range[1].toFixed(3)} s · {timeline.boundCueId ===
-      null
-        ? 'Free'
-        : 'Cue-bound'}</span
+    >{/if}{#if timeline.range}<span>
+      {t(timeline.boundCueId === null ? 'freeRange' : 'boundRange', {
+        start: timeline.range[0].toFixed(3),
+        end: timeline.range[1].toFixed(3),
+      })}</span
     >{/if}
 </footer>
 
@@ -111,7 +113,9 @@
   footer {
     min-width: 0;
     display: flex;
-    gap: 16px;
+    gap: 4px 16px;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
     align-items: center;
     padding: 0 12px;
     background: var(--surface-raised);
@@ -150,25 +154,30 @@
     }
   }
   .result {
+    flex: 4 1 24rem;
     min-width: 0;
     overflow-wrap: anywhere;
   }
   .notice-action {
+    white-space: normal;
     padding: 0 4px;
+    max-width: 100%;
     font-size: inherit;
+  }
+  .result ~ .message {
+    white-space: normal;
   }
   .check-error {
     color: var(--err);
   }
   .message {
-    flex: 1;
+    flex: 1 1 9rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   @media (max-width: 799px), (max-height: 609px) {
     footer {
-      flex-wrap: wrap;
       padding: 8px;
       gap: 8px;
     }

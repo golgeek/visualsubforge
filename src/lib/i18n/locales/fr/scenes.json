@@ -7,5 +7,17 @@
   "manual": "Changements de plan définis manuellement",
   "quick": "Résultats de l’analyse rapide",
   "complete": "Analyse standard terminée",
-  "reduced": "Analyse réduite terminée"
+  "reduced": "Analyse réduite terminée",
+  "full": "Analyse complète",
+  "checking": "Vérification des plans possibles",
+  "finding": "Recherche de plans possibles",
+  "progress": "{{phase}} à {{percent}} %",
+  "starting": "{{phase}}…",
+  "changes_one": "{{count}} changement de plan",
+  "changes_many": "{{count}} changements de plan",
+  "changes_other": "{{count}} changements de plan",
+  "zoom": "Zoomez pour tout afficher",
+  "older": "Analyse précédente",
+  "rescan": "Relancer l’analyse",
+  "detection": "Détection des changements de plan"
 }

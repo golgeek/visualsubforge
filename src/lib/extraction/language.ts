@@ -1,3 +1,4 @@
+import type { i18n } from 'i18next';
 const codes: Record<string, string> = {
   fra: 'fr',
   fre: 'fr',
@@ -15,11 +16,14 @@ const codes: Record<string, string> = {
   nld: 'nl',
   dut: 'nl',
 };
-export function languageName(code: string | null | undefined): string {
-  if (!code || code === 'und') return 'Unknown language';
+export function languageName(
+  code: string | null | undefined,
+  text: i18n,
+): string {
+  if (!code || code === 'und') return text.t('extraction:unknown');
   try {
     return (
-      new Intl.DisplayNames(['en'], { type: 'language' }).of(
+      new Intl.DisplayNames([text.language], { type: 'language' }).of(
         codes[code] ?? code,
       ) ?? code
     );

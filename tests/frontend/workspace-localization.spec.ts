@@ -1,0 +1,209 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+async function fits(area: Locator) {
+  await expect(area).toBeVisible();
+  expect(
+    await area.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+}
+async function enlarge(page: Page) {
+  await page.addStyleTag({
+    content: `
+    :is(.toolbar, main > footer, .updates, dialog[open], .settings-content),
+    :is(.toolbar, main > footer, .updates, dialog[open], .settings-content) :is(span,button,label,small,p) {
+      font-size:16px !important;
+    }
+  `,
+  });
+}
+for (const language of ['en', 'fr', 'pseudo']) {
+  const fr = language === 'fr';
+  const github = language === 'pseudo' ? 'GiitHuub' : 'GitHub';
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  for (const [width, height] of [
+    [1100, 720],
+    [400, 300],
+  ] as const) {
+    test(`localized workspace updates ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(
+        '/tests/frontend/start-screen/?preview&consent&answer=failed&language=' +
+          query,
+      );
+      const toolbar = page.locator('header.toolbar');
+      const footer = page.locator('main > footer');
+      const updates = page.locator('.updates');
+      await expect(updates).toBeVisible();
+      await expect(toolbar.locator('nav button').first()).toBeEnabled();
+      if (fr) {
+        await expect(toolbar).toContainText('Aucun sous-titre');
+        await expect(footer.locator('.message')).toHaveText('Prêt');
+        await expect(updates).toHaveAccessibleName('Mises à jour');
+        await expect(updates).toContainText('adresse IP');
+      }
+      await fits(toolbar);
+      await fits(footer);
+      await fits(updates);
+      await page.screenshot({
+        path: info.outputPath('start.png'),
+        fullPage: true,
+      });
+      await enlarge(page);
+      await fits(toolbar);
+      await fits(updates);
+      const image = await updates.screenshot({
+        path: info.outputPath('consent.png'),
+      });
+      // A transparent native-video backdrop can hide clickable DOM nodes.
+      const contrast = await page.evaluate(async (png) => {
+        const bitmap = await createImageBitmap(
+          new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], {
+            type: 'image/png',
+          }),
+        );
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(bitmap, 0, 0);
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let low = 255,
+          high = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          low = Math.min(low, pixels[i]!);
+          high = Math.max(high, pixels[i]!);
+        }
+        return high - low;
+      }, image.toString('base64'));
+      expect(contrast).toBeGreaterThan(60);
+      await expect(page.locator('#test')).not.toHaveAttribute(
+        'data-update-checks',
+        /.+/,
+      );
+      await updates.locator('button').nth(1).click();
+      await expect(updates).toHaveCount(0);
+      await page.keyboard.press('Control+k');
+      const dialog = page.locator('dialog[open]');
+      await dialog.locator('input').first().fill('Check for Updates');
+      await dialog.locator('[data-action="checkUpdates"]').click();
+      await expect(updates.getByRole('status')).toContainText(github);
+      if (fr) await expect(updates).toContainText('limite de requêtes');
+      await fits(updates);
+      await updates.screenshot({ path: info.outputPath('failed.png') });
+      await updates.locator('button').click();
+      await page.keyboard.press('Control+k');
+      await dialog.locator('input').first().fill('Settings');
+      await dialog.locator('[data-action="settings"]').click();
+      const content = page.locator('.settings-content');
+      const search = page.locator('dialog[open] input[type=search]').first();
+      await search.fill(fr ? 'mises à jour' : 'updates');
+      const setting = content
+        .locator('section:visible')
+        .filter({ hasText: github })
+        .first();
+      await expect(setting.getByRole('checkbox').last()).toBeEnabled();
+      await setting.locator('label').last().scrollIntoViewIfNeeded();
+      await fits(content);
+      await expect(setting.getByRole('checkbox').last()).toBeInViewport();
+      await page.screenshot({ path: info.outputPath('settings.png') });
+      await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }),
+      );
+      await page.goto(
+        '/tests/frontend/start-screen/?preview&captions&answer=newer&language=' +
+          query,
+      );
+      await expect(toolbar.locator('.captions button').last()).toBeEnabled();
+      if (fr)
+        await expect(
+          toolbar.locator('.captions button').last(),
+        ).toHaveAccessibleName('Fermer la fenêtre');
+      await enlarge(page);
+      await fits(toolbar);
+      await toolbar.screenshot({ path: info.outputPath('captions.png') });
+      await page.keyboard.press('Control+k');
+      await dialog.locator('input').first().fill('Check for Updates');
+      await dialog.locator('[data-action="checkUpdates"]').click();
+      await expect(updates.getByRole('status')).toContainText('0.2.0');
+      await fits(updates);
+      await updates.screenshot({ path: info.outputPath('release.png') });
+      await updates.locator('button').first().click();
+      await expect(page.locator('#test')).toHaveAttribute(
+        'data-opened-version',
+        '0.2.0',
+      );
+    });
+
+    test(`localized workspace extraction ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/tests/frontend/extraction/?preview=' + query);
+      const toolbar = page.locator('header.toolbar');
+      await expect(toolbar.locator('nav button').first()).toBeEnabled();
+      const open = async () =>
+        page.locator('#test').dispatchEvent('fixture-extract');
+      await open();
+      const dialog = page.locator('dialog[open]');
+      const radio = dialog.getByRole('radio');
+      await expect(radio.first()).toBeChecked();
+      await expect(radio.last()).toBeDisabled();
+      await expect(dialog).toContainText('Épisode 02 · 旅の始まり · العربية');
+      if (fr) {
+        await expect(dialog).toHaveAccessibleName(
+          'Ouvrir les sous-titres d’une vidéo',
+        );
+        await expect(radio.first()).toHaveAccessibleName(/français.*fra.*SDH/);
+      }
+      await fits(dialog);
+      const submit = dialog.locator('footer button').last();
+      await expect(submit).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: info.outputPath('tracks.png') });
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(toolbar.locator('nav button').first()).toBeEnabled();
+      await open();
+      await enlarge(page);
+      await expect(radio.first()).toBeChecked();
+      await submit.focus();
+      await expect(submit).toBeInViewport({ ratio: 1 });
+      await fits(dialog);
+      await page.screenshot({ path: info.outputPath('large.png') });
+      await page.keyboard.press('Enter');
+      await expect(dialog).toHaveCount(0);
+      const footer = page.locator('main > footer');
+      await expect(footer.locator('.result')).toContainText('MP4');
+      await expect(toolbar).toContainText('video.fr.srt');
+      if (fr) {
+        await expect(footer.locator('.result')).toContainText(
+          '1 sous-titre extrait de la piste 2 (français)',
+        );
+        await expect(footer.locator('.result')).toContainText(
+          '1 police intégrée',
+        );
+        await expect(toolbar).toContainText('Enregistrer sous');
+      }
+      if (fr)
+        await expect(footer.locator('.message')).toContainText(
+          '0 changement de plan',
+        );
+      await fits(toolbar);
+      await fits(footer);
+      await fits(toolbar.locator('.filename'));
+      await toolbar.screenshot({ path: info.outputPath('toolbar.png') });
+      await footer.screenshot({ path: info.outputPath('result.png') });
+      const scenes = page.locator('.scenes .status');
+      await fits(scenes);
+      expect(
+        await scenes.evaluate((el) => el.scrollHeight - el.clientHeight),
+      ).toBeLessThanOrEqual(1);
+      await scenes
+        .locator('..')
+        .screenshot({ path: info.outputPath('scenes.png') });
+      await footer.locator('.notice-action').first().click();
+      await expect(footer.locator('.result')).toHaveCount(0);
+    });
+  }
+}

@@ -25,6 +25,7 @@ if (isTauri()) throw new Error('Run this fixture in an ordinary browser.');
 const host = document.getElementById('test')!;
 const heading = document.getElementById('result')!;
 const output = document.getElementById('checks')!;
+const preview = new URLSearchParams(location.search).get('preview');
 let snapshot: DocumentSnapshot = structuredClone(emptyDocument);
 const destination: string | null = null;
 const failSave = false;
@@ -98,8 +99,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         state?: Parameters<typeof updateMenu>[0];
       },
     ) {
-      if (command === 'preferences_get')
-        return structuredClone(defaultPreferences);
+      if (command === 'preferences_get') {
+        const saved = structuredClone(defaultPreferences);
+        if (preview) {
+          saved.appearance.uiLanguage = preview;
+          saved.automaticUpdates = false;
+        }
+        return saved;
+      }
       switch (command) {
         case 'recent_list':
         case 'recent_capture':
@@ -425,7 +432,19 @@ async function run() {
     await unmount(app);
   }
 }
-void run().catch((error) => {
-  heading.textContent = `FAIL: ${String(error)}`;
-  console.error(error);
-});
+if (preview) {
+  heading.hidden = true;
+  output.hidden = true;
+  staleSelection = false;
+  listing.tracks[0]!.title = 'Épisode 02 · 旅の始まり · العربية';
+  listing.tracks[0]!.hearing_impaired = true;
+  listing.tracks[0]!.forced = true;
+  host.addEventListener('fixture-extract', () =>
+    menuAction('extractSubtitles'),
+  );
+  mount(App, { target: host });
+} else
+  void run().catch((error) => {
+    heading.textContent = `FAIL: ${String(error)}`;
+    console.error(error);
+  });
