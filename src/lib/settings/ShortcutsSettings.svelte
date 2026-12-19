@@ -43,11 +43,20 @@
       ),
     ),
   );
+  // Keep rejected edits beside the source row without moving other shortcuts.
+  let rejected = $state.raw<{ item: PluginAction; reason: string }>();
+  function conflict(key: string, item: PluginAction) {
+    return pluginConflict(key, item, plugins!.actions, value, interfaceText());
+  }
   function bindPlugin(item: PluginAction, key: string) {
-    recordError = pluginConflict(key, item, plugins!.actions, value);
-    if (recordError) return;
-    if (key) item.plugin.shortcuts[item.id] = key;
-    else delete item.plugin.shortcuts[item.id];
+    const reason = conflict(key, item);
+    rejected = reason ? { item, reason } : undefined;
+    if (reason) return;
+
+    // Publish a new map so a previously absent key also refreshes registered actions.
+    const shortcuts = { ...item.plugin.shortcuts, [item.id]: key };
+    if (!key) delete shortcuts[item.id];
+    item.plugin.shortcuts = shortcuts;
   }
   const binding = (action: ActionId, mode: ShortcutMode) => {
     const item = value.bindings.find(
@@ -128,57 +137,60 @@
   {#if recordError}<p role="alert" class="error">{recordError}</p>{/if}
   <div class="bindings">
     {#if registered.length}
-      <h3>VSS actions</h3>
+      <h3>{t('plugins')}</h3>
       <p>
-        Type CmdOrCtrl+Shift and a letter, or F2–F9 with optional Shift. These
-        shortcuts apply in cue text, the list and the waveform. Leave blank to
-        remove a binding. Native shortcuts take priority.
+        {t('pluginInstructions', { chord: 'CmdOrCtrl+Shift', keys: 'F2–F9' })}
       </p>
-      {#each registered as item (item)}
+      {#each registered as item (JSON.stringify([item.source, item.id]))}
         {@const suggestion = suggestedKey(item.suggestion)}
-        {@const issue = pluginConflict(item.key, item, plugins!.actions, value)}
-        {@const suggestedConflict = pluginConflict(
-          suggestion,
-          item,
-          plugins!.actions,
-          value,
-        )}
-        <div class="binding-row">
+        {@const issue = conflict(item.key, item)}
+        {@const suggestedConflict = conflict(suggestion, item)}
+        <div class="binding-row plugin-row">
           <strong
             >{item.label}<small title={item.plugin.path}>{item.source}</small
             ></strong
           >
           <label
-            >VSS shortcut<span>
+            >{t('pluginShortcut')}<span>
               <input
-                aria-label={item.label + ' — ' + item.source}
+                aria-label={t('binding', {
+                  action: item.label,
+                  mode: item.source,
+                })}
                 value={item.key}
-                placeholder="Unassigned"
+                placeholder={t('unassigned')}
+                oninput={() => (rejected = undefined)}
                 maxlength="48"
                 {disabled}
                 onchange={(event) => {
                   bindPlugin(item, event.currentTarget.value.trim());
-                  if (recordError) event.currentTarget.value = item.key;
+                  if (rejected) event.currentTarget.value = item.key;
                 }}
               />
             </span></label
           >
           {#if item.suggestion}
             <p>
-              Suggested · {item.suggestion}
+              {t('pluginSuggested', { key: item.suggestion })}
               {#if suggestedConflict}
                 · {suggestedConflict}
-              {:else if suggestion && item.key !== suggestion}
+              {:else if suggestion}
                 <button
                   type="button"
-                  {disabled}
+                  disabled={disabled || item.key === suggestion}
                   onclick={() => bindPlugin(item, suggestion)}
-                  >Use {suggestion}</button
+                  >{t('pluginUse', { key: suggestion })}</button
                 >
               {/if}
             </p>
           {/if}
-          {#if issue}<p class="error">{issue}. Binding inactive.</p>{/if}
+          <div class="plugin-feedback">
+            {#if rejected?.item === item}
+              <p role="alert" class="error">{rejected.reason}</p>
+            {:else if issue}
+              <p class="error">{t('pluginInactive', { reason: issue })}</p>
+            {/if}
+          </div>
         </div>
       {/each}
     {/if}
@@ -274,6 +286,21 @@
     padding: 12px 0;
     border-bottom: 1px solid var(--line);
   }
+  .plugin-row p {
+    margin: 0;
+  }
+  .plugin-row button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .plugin-feedback {
+    grid-column: 1 / -1;
+    font-size: 12px;
+    line-height: 1.5;
+    height: 2lh;
+    overflow: auto;
+  }
   strong {
     grid-column: 1 / -1;
     font-size: 13px;
@@ -309,6 +336,9 @@
     flex-wrap: wrap;
   }
   @container (max-width: 480px) {
+    .plugin-feedback {
+      height: 3lh;
+    }
     .binding-row {
       grid-template-columns: minmax(0, 1fr);
     }

@@ -1,4 +1,5 @@
 import type { ShortcutPreferences } from '../client';
+import { english } from '../i18n/language.ts';
 import { actions, platformKey } from '../workspace/action-registry.ts';
 import type { Checker } from './plugin-batch.svelte';
 
@@ -35,16 +36,18 @@ export function pluginConflict(
   action: PluginAction,
   commands: PluginAction[],
   settings: ShortcutPreferences,
+  text = english,
 ) {
   if (!key) return '';
   const native = settings.bindings.find((b) =>
     [platformKey(b, false), platformKey(b, true)].includes(key),
   );
-  if (native)
-    return (
-      'Assigned to ' +
-      (actions.find((a) => a.id === native.action)?.label ?? native.action)
-    );
+  if (native) {
+    const id = actions.find((a) => a.id === native.action)?.id;
+    return text.t('shortcuts:pluginNative', {
+      action: id ? text.t(`actions:${id}`) : native.action,
+    });
+  }
   if (
     !/^(?:CmdOrCtrl\+Shift\+[A-Z]|(?:Shift\+)?F[2-9])$/.test(key) ||
     [
@@ -57,7 +60,12 @@ export function pluginConflict(
       'CmdOrCtrl+Shift+C',
     ].includes(key)
   )
-    return 'Reserved or unsupported shortcut';
+    return text.t('shortcuts:pluginReserved');
   const other = commands.find((c) => c !== action && c.key === key);
-  return other ? 'Assigned to ' + other.label + ' · ' + other.source : '';
+  return other
+    ? text.t('shortcuts:pluginDuplicate', {
+        action: other.label,
+        source: other.source,
+      })
+    : '';
 }

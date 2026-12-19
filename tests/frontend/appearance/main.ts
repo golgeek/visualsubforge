@@ -1,3 +1,5 @@
+import { PluginList } from '../../../src/lib/authoring/plugin-batch.svelte';
+import { pluginReview } from '../ipc-contract-samples';
 import { languageNames } from '../../../src/lib/i18n/catalogs';
 import { startInterface } from '../../../src/lib/i18n/interface.svelte';
 import { qualitySettingsData } from '../quality-settings-data';
@@ -106,10 +108,11 @@ async function select(label: string, value: string) {
   input.dispatchEvent(new Event('change', { bubbles: true }));
   await tick();
 }
-function open() {
+function open(plugins?: PluginList) {
   closed = false;
   return mount(SettingsDialog, {
     target: host,
+    context: new Map(plugins ? [[PluginList, plugins]] : []),
     props: {
       updates: new UpdateSession(
         (enabled) => {
@@ -262,7 +265,28 @@ if (preview) {
   }
   saved.appearance.uiLanguage = preview;
   startInterface(preview);
-  open();
+  if (new URLSearchParams(location.search).has('pluginShortcuts')) {
+    const plugins = new PluginList();
+    plugins.current.shortcuts = { Upper: 'F8', Split: 'CmdOrCtrl+Shift+J' };
+    plugins.register(plugins.current, {
+      ...pluginReview,
+      name: 'Été & Tools',
+      general: {
+        actions: {
+          Trim: 'Trim lines',
+          Upper: 'Uppercase',
+          Split: 'Split at cursor',
+        },
+        suggestions: { Trim: 'F9', Split: 'Ctrl+Shift+J' },
+        columns: [],
+        widths: [],
+        grid: [],
+        cueIndex: null,
+        status: '',
+      },
+    });
+    open(plugins);
+  } else open();
 } else
   run().catch((error) => {
     document.querySelector('#result')!.textContent = 'FAIL: ' + String(error);
