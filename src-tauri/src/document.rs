@@ -78,6 +78,11 @@ fn page_offset(offset: u32, count: u32, limit: u32) -> u32 {
 pub enum Rejection {
     WorkerUnavailable,
     InvalidSession,
+    OpenMissing,
+    OpenFailed(String),
+    OpenInput,
+    OpenEncoding,
+    OpenWorkspaceChanged,
     ClipboardBusy,
     ClipboardEmpty,
     ClipboardLimit,
@@ -336,15 +341,37 @@ struct StyleView {
 }
 
 impl Loaded {
-    fn read(path: &Path) -> Result<Self> {
-        let path = path
-            .canonicalize()
-            .map_err(|e| format!("Cannot open subtitles: {e}"))?;
-        let bytes = read_file(&path)?;
+    fn read(path: &Path) -> std::result::Result<Self, CommandError> {
+        let failure = |error: std::io::Error, opening: bool| {
+            let message = if opening {
+                format!("Cannot open subtitles: {error}")
+            } else {
+                error.to_string()
+            };
+            let reason = if error.kind() == std::io::ErrorKind::NotFound {
+                Rejection::OpenMissing
+            } else {
+                Rejection::OpenFailed(error.to_string())
+            };
+            CommandError::refusal(reason, message)
+        };
+        let path = path.canonicalize().map_err(|e| failure(e, true))?;
+        let bytes =
+            vsf_application::subtitle_file::read_bounded(&path).map_err(|e| failure(e, false))?;
         let parsed = vsf_application::subtitle_file::parse_document(
             &bytes,
             path.extension().and_then(|s| s.to_str()),
-        )?;
+        )
+        .map_err(|message| {
+            // Only recheck encoding on a failed parse. The shared parser owns
+            // format detection and its original diagnostic stays available.
+            let reason = if std::str::from_utf8(&bytes).is_err() {
+                Rejection::OpenEncoding
+            } else {
+                Rejection::OpenInput
+            };
+            CommandError::refusal(reason, message)
+        })?;
         Ok(Self {
             editor: Editor::with_properties(parsed.document, parsed.source),
             path: Some(path),
@@ -542,7 +569,8 @@ impl Store {
             self.check_version(generation, revision)
                 .map_err(|e| e.message().to_owned())?;
             self.check_discard(discard)?;
-            return Ok(self.adopt_open(Loaded::read(Path::new(&path))?));
+            return Ok(self
+                .adopt_open(Loaded::read(Path::new(&path)).map_err(|e| e.message().to_owned())?));
         }
         self.apply_command_with_session(action, generation, revision, None)
             .map_err(|error| error.message().to_owned())
@@ -878,7 +906,7 @@ impl Documents {
         generation: u64,
         revision: u64,
         discard: bool,
-        read: impl FnOnce() -> Result<Loaded>,
+        read: impl FnOnce() -> std::result::Result<Loaded, CommandError>,
     ) -> std::result::Result<Snapshot, CommandError> {
         let lock = || self.0.lock().map_err(|_| CommandError::unavailable());
         let rejected = CommandError::rejected;
@@ -895,13 +923,14 @@ impl Documents {
             store.check_discard(discard).map_err(rejected)?;
             replacement_key(&store)
         };
-        let loaded = read().map_err(rejected)?;
+        let loaded = read()?;
         let mut store = lock()?;
         store.check_version(generation, revision)?;
         // Translation, review, Save As and project rules can change without a cue edit.
         if replacement_key(&store) != before {
-            return Err(rejected(
-                "The workspace changed while opening subtitles; open the file again".into(),
+            return Err(CommandError::refusal(
+                Rejection::OpenWorkspaceChanged,
+                "The workspace changed while opening subtitles; open the file again",
             ));
         }
         store.check_discard(discard).map_err(rejected)?;

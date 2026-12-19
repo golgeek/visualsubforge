@@ -192,6 +192,56 @@ fn response_codecs_reject_lossy_ids_times_revisions_and_optional_metadata() {
 }
 
 #[test]
+fn open_errors_leave_the_active_document_and_undo_history_intact() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("épisode-東京.srt");
+    let docs = Documents::default();
+    let original = docs
+        .apply_command(
+            Action::Create {
+                after_id: None,
+                start_ms: 1000,
+                end_ms: 2000,
+                text: "Keep me".into(),
+            },
+            0,
+            0,
+        )
+        .unwrap();
+    for (bytes, reason) in [
+        (None, "openMissing"),
+        (Some(&b"\xff\xfe"[..]), "openEncoding"),
+        (Some(&b"1\nnot a timing line\ntext\n"[..]), "openInput"),
+    ] {
+        if let Some(bytes) = bytes {
+            fs::write(&path, bytes).unwrap();
+        }
+        let result = docs.apply_command(
+            Action::Open {
+                path: path.to_string_lossy().into_owned(),
+                discard: true,
+            },
+            original.generation,
+            original.revision,
+        );
+        let Err(err) = result else {
+            panic!("unexpectedly opened {reason}")
+        };
+        let wire = serde_json::to_value(&err).unwrap();
+        assert_eq!(wire["kind"], "rejected");
+        assert_eq!(wire["reason"]["kind"], reason);
+        assert!(!err.message().is_empty());
+        let after = docs.apply_command(Action::Status, 0, 0).unwrap();
+        assert_eq!(
+            (after.generation, after.revision),
+            (original.generation, original.revision)
+        );
+        assert_eq!(after.cues[0].text, "Keep me");
+        assert!(after.can_undo && after.dirty);
+    }
+}
+
+#[test]
 fn open_reader_releases_store_and_checks_generation_and_revision_before_adopting() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("replacement.srt");
@@ -221,7 +271,8 @@ fn open_reader_releases_store_and_checks_generation_and_revision_before_adopting
                     text: "Keep this edit".into(),
                 }
             };
-            docs.apply(action, opened.generation, opened.revision)?;
+            docs.apply(action, opened.generation, opened.revision)
+                .map_err(CommandError::rejected)?;
             Loaded::read(&path)
         });
         let snapshot = docs.apply(Action::Status, 0, 0).unwrap();
@@ -254,12 +305,23 @@ fn open_rechecks_discard_context_and_refuses_dirty_state_before_reading() {
         .unwrap();
     let result = docs.open_with(opened.generation, opened.revision, true, || {
         let mut store = docs.0.try_lock().expect("Open released the document lock");
-        store.loaded_mut()?.review.reference.dirty = true;
+        store
+            .loaded_mut()
+            .map_err(CommandError::rejected)?
+            .review
+            .reference
+            .dirty = true;
         store.review.epoch += 1;
         drop(store);
         Loaded::read(&path)
     });
-    assert!(matches!(result, Err(CommandError::Rejected { .. })));
+    assert!(matches!(
+        result,
+        Err(CommandError::Rejected {
+            reason: Some(Rejection::OpenWorkspaceChanged),
+            ..
+        })
+    ));
     assert!(
         docs.0
             .lock()

@@ -3589,6 +3589,11 @@ export type visualsubforge_document_translation_project_ReferenceOverride = {
 export type visualsubforge_document_Rejection =
   | { kind: 'workerUnavailable' }
   | { kind: 'invalidSession' }
+  | { kind: 'openMissing' }
+  | { kind: 'openFailed'; value: string }
+  | { kind: 'openInput' }
+  | { kind: 'openEncoding' }
+  | { kind: 'openWorkspaceChanged' }
   | { kind: 'clipboardBusy' }
   | { kind: 'clipboardEmpty' }
   | { kind: 'clipboardLimit' }
