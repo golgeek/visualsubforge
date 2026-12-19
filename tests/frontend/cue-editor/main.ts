@@ -134,6 +134,7 @@ if (metricLayoutTrial === 'minimum') {
   original.cues[1]!.endMs = 12000;
   original.cues[1]!.text = 'Dialogue for timing. '.repeat(10);
 }
+const missingIndex = new URLSearchParams(location.search).has('missingIndex');
 const groupTrial = new URLSearchParams(location.search).has('groupMenu');
 const fitTrial = new URLSearchParams(location.search).get('fitEnd');
 let fitCalls = 0;
@@ -622,6 +623,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           } satisfies TimingMetric;
         }
         case 'quality_read': {
+          if (missingIndex && !host.dataset.indexPending) {
+            host.dataset.indexPending = 'true';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-index', () => resolve(), {
+                once: true,
+              }),
+            );
+          }
           if (
             (inspectorTrial || coupledTrial) &&
             args.request?.revision &&
@@ -689,7 +698,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   scenePendingCues: snapshot.cues.length,
                 }
               : {}),
-            issueIndex: fixtureIssueIndex(args, findings),
+            issueIndex: missingIndex ? null : fixtureIssueIndex(args, findings),
             selectedIssues: projection,
             findingsCount: findings.length,
             timingFindingsCount: findings.filter(

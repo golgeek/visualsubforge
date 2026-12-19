@@ -101,5 +101,6 @@
   "remaining": "À vérifier : {{value}}",
   "fixesChanged": "Les sous-titres ou le brouillon ont changé. Vérifiez à nouveau les corrections.",
   "fixesApplied": "Corrections sûres appliquées au sous-titre",
-  "fixesExpired": "Corrections expirées. Relancez la vérification."
+  "fixesExpired": "Corrections expirées. Relancez la vérification.",
+  "missingIndex": "Index des problèmes absent"
 }

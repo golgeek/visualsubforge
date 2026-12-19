@@ -31,5 +31,6 @@
   "busy": "L’espace de travail est occupé. Réessayez de publier.",
   "wait": "La révision a changé. Réessayez de publier après la comparaison.",
   "changed": "La révision a changé. Réessayez de publier.",
-  "count_many": "{{count}} discussions"
+  "count_many": "{{count}} discussions",
+  "nameSaveFailed": "Nom non enregistré"
 }

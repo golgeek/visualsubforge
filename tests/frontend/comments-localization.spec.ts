@@ -91,6 +91,19 @@ for (const language of layoutLocales) {
           await field.fill('REJECT · Le soleil se couche.');
         });
         await capture('draft');
+        const host = page.locator('#test');
+        await host.evaluate((el) =>
+          el.setAttribute('data-reject-name', 'true'),
+        );
+        await expectStableLayout(form, 'input,textarea,button', async () => {
+          await post.click();
+          await expect(form.getByRole('alert')).toHaveText(t('nameSaveFailed'));
+        });
+        await expect(name).toHaveValue('Camille');
+        await expect(field).toHaveValue('REJECT · Le soleil se couche.');
+        await expect(thread).toHaveCount(0);
+        await capture('name-error');
+        await host.evaluate((el) => el.removeAttribute('data-reject-name'));
         await expectStableLayout(form, 'textarea,button', async () => {
           await post.click();
           await expect(form.getByRole('alert')).toContainText(

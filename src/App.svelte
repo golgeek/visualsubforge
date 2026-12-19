@@ -710,10 +710,13 @@
     );
     try {
       await session.load();
-      if (!session.ready) throw new Error(session.error);
-      session.draft.reviewName = name;
-      if (!(await session.flush()))
-        throw new Error(session.error || 'Could not save review name');
+      if (session.ready) session.draft.reviewName = name;
+      if (!session.ready || !(await session.flush()))
+        throw new Error(
+          session.error ||
+            session.validation ||
+            interfaceText().t('comments:nameSaveFailed'),
+        );
     } finally {
       session.dispose();
     }

@@ -196,11 +196,18 @@
       gap: 8px;
     }
     .message {
+      /* Keep the editor still when a delayed check replaces Ready. */
+      min-height: 2lh;
       flex-basis: 100%;
       white-space: normal;
       overflow-wrap: anywhere;
     }
-    .message.check-error,
+    .message.check-error {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+    }
     .color-warning {
       white-space: nowrap;
     }

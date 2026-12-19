@@ -96,5 +96,6 @@
   "remaining": "{{value}} left to review",
   "fixesChanged": "The subtitles or draft changed. Check the fixes again.",
   "fixesApplied": "Safe cue fixes applied",
-  "fixesExpired": "Cue fixes expired. Check again."
+  "fixesExpired": "Cue fixes expired. Check again.",
+  "missingIndex": "Missing issue index"
 }

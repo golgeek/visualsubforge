@@ -1,4 +1,6 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- Collections are replaced as immutable projections; the private metric cache is not reactive state. */
+import { interfaceText } from '../i18n/interface.svelte';
+import { errorMessage } from '../ui/error-message';
 import { SvelteMap } from 'svelte/reactivity';
 import { reconcileCueIssues, type IssueSeverity } from './cue-issues';
 import {
@@ -308,7 +310,7 @@ export class QualitySession {
     const sequence = this.sequence;
     try {
       if (!this.issueIndexComplete)
-        throw new Error('Ready report omitted its issue index');
+        throw new Error(interfaceText().t('issues:missingIndex'));
       let offset = this.missingMetricWindow();
       while (offset !== undefined) {
         const page = await this.api.readQuality({
@@ -349,7 +351,7 @@ export class QualitySession {
         version === this.version &&
         identity === this.reportKey
       )
-        this.projectionError = String(error);
+        this.projectionError = errorMessage(error);
     }
   }
   private clearTimer() {
