@@ -39,28 +39,33 @@ export function clipboardReason(
 export function cursorAnchor(
   clickedMs: number | null,
   positionSeconds: number | null,
+  text = english,
 ) {
   if (clickedMs !== null) return clickedMs;
-  if (positionSeconds === null) throw new Error('Place the edit cursor first');
+  if (positionSeconds === null) throw new Error(text.t('availability:cursor'));
   return Math.round(positionSeconds * 1000);
 }
 
-export function transferLossNotice(loss: CuePasteReply['loss']) {
+export function transferLossNotice(
+  loss: CuePasteReply['loss'],
+  text = english,
+) {
+  const t = text.getFixedT(null, 'cueMenu');
   if (!loss) return '';
   const omitted: string[] = [];
-  if (loss.styles) omitted.push('styles');
-  if (loss.scriptInfo) omitted.push('script info');
-  if (loss.layers) omitted.push(`layer/marked (${loss.layers})`);
-  if (loss.margins) omitted.push(`margins (${loss.margins})`);
-  if (loss.actors) omitted.push(`actor/name (${loss.actors})`);
-  if (loss.effects) omitted.push(`effects (${loss.effects})`);
+  if (loss.styles) omitted.push(t('styles'));
+  if (loss.scriptInfo) omitted.push(t('info'));
+  if (loss.layers) omitted.push(t('layers', { total: loss.layers }));
+  if (loss.margins) omitted.push(t('margins', { total: loss.margins }));
+  if (loss.actors) omitted.push(t('actors', { total: loss.actors }));
+  if (loss.effects) omitted.push(t('effects', { total: loss.effects }));
   if (loss.bracedComments)
-    omitted.push(`braced comments (${loss.bracedComments})`);
+    omitted.push(t('bracedComments', { total: loss.bracedComments }));
   const notes = [];
-  if (omitted.length) notes.push('SRT omits ' + omitted.join(', '));
-  if (loss.comments) notes.push(`Skipped Comment records: ${loss.comments}`);
-  if (loss.emptyEvents) notes.push(`Skipped empty events: ${loss.emptyEvents}`);
-  if (loss.nonzeroWrapStyle)
-    notes.push('Nonzero WrapStyle: soft breaks may render differently');
+  if (omitted.length) notes.push(t('omitted', { items: omitted.join(', ') }));
+  if (loss.comments) notes.push(t('comments', { total: loss.comments }));
+  if (loss.emptyEvents)
+    notes.push(t('emptyEvents', { total: loss.emptyEvents }));
+  if (loss.nonzeroWrapStyle) notes.push(t('wrap'));
   return notes.map((note) => ' · ' + note).join('');
 }

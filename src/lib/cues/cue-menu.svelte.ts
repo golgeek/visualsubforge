@@ -25,8 +25,7 @@ import {
 
 import { clipboardActions, isCueClipboardAction } from './cue-clipboard';
 import type { CueClipboard } from './cue-clipboard-session';
-import { countLabel } from '../ui/count-label';
-import { actionDescription } from '../workspace/action-registry';
+import { interfaceText } from '../i18n/interface.svelte';
 
 interface MenuContext {
   x: number;
@@ -88,12 +87,18 @@ export class CueMenu {
     return this.context ? this.itemsFor(this.context) : [];
   }
   private cursorSplit(menu: MenuContext, draftDirty = this.subtitles.dirty) {
-    return cursorSplitItem(menu, {
-      ...this.effects.operationContext(),
-      draftDirty,
-    });
+    return cursorSplitItem(
+      menu,
+      {
+        ...this.effects.operationContext(),
+        draftDirty,
+      },
+      interfaceText(),
+    );
   }
   private itemsFor(menu: MenuContext) {
+    const text = interfaceText();
+    const t = text.getFixedT(null, 'cueMenu');
     const ids = menu.tableIds;
     const group = menu.group;
     const items: { id: string; label: string; reason?: string | null }[] =
@@ -101,13 +106,16 @@ export class CueMenu {
         .filter((id) => ids || id !== 'copyCues')
         .map((id) => ({
           id,
-          label: actionDescription(id).label,
+          label: text.t(`actions:${id}`),
           reason: this.effects.clipboard.reason(id, menu.cursorMs),
         }));
     if (ids) {
       items.push({
         id: 'shiftCues',
-        label: `${actionDescription('shiftCues').label} (${countLabel(ids.length, 'cue')})`,
+        label: t('shift', {
+          action: text.t('actions:shiftCues'),
+          count: ids.length,
+        }),
       });
     }
     if (menu.markers) {
@@ -117,18 +125,27 @@ export class CueMenu {
         {
           id: 'addMarker',
           label: target
-            ? `Add scene change at ${time(target.atUs)}${target.measured ? '' : ' (frame unmeasured)'}`
-            : 'Add scene change',
+            ? t(target.measured ? 'addAt' : 'addEstimate', {
+                time: time(target.atUs),
+              })
+            : t('add'),
           reason,
         },
         {
           id: 'removeMarker',
           label: target?.remove
-            ? `${target.remove.source === 'manual' ? 'Remove manual' : 'Suppress detected'} scene change at ${time(target.remove.atUs)}${target.remove.measured ? '' : ' (frame unmeasured)'}`
-            : 'Remove scene change',
-          reason:
-            reason ??
-            (target?.remove ? null : 'No scene change within snap distance'),
+            ? t(
+                target.remove.source === 'manual'
+                  ? target.remove.measured
+                    ? 'manual'
+                    : 'manualEstimate'
+                  : target.remove.measured
+                    ? 'detected'
+                    : 'detectedEstimate',
+                { time: time(target.remove.atUs) },
+              )
+            : t('remove'),
+          reason: reason ?? (target?.remove ? null : t('noMarker')),
         },
       );
     }
@@ -136,9 +153,9 @@ export class CueMenu {
       items.push(
         ...(
           [
-            ['mergeRun', 'Merge'],
-            ['mergeAsDialog', 'Merge as dialog'],
-            ['deleteMany', `Delete ${ids.length} cues`],
+            ['mergeRun', t('merge')],
+            ['mergeAsDialog', t('dialog')],
+            ['deleteMany', t('delete', { count: ids.length })],
           ] as const
         ).map(([id, label]) => ({
           id,
@@ -148,17 +165,16 @@ export class CueMenu {
       );
       return items;
     }
-    if (menu.range)
-      items.push({ id: 'create', label: 'Create cue from selection' });
+    if (menu.range) items.push({ id: 'create', label: t('create') });
     if (menu.cueId !== null) {
-      items.push({ id: 'edit', label: 'Edit cue text' });
+      items.push({ id: 'edit', label: t('edit') });
       items.push({
         id: 'fitCueEnd',
-        label: actionDescription('fitCueEnd').label,
+        label: text.t('actions:fitCueEnd'),
       });
       items.push({
         id: 'splitInHalf',
-        label: 'Split in half',
+        label: t('half'),
         reason: menu.midpointReason,
       });
       // Menu commands settle pending fields before dispatch.
@@ -166,8 +182,8 @@ export class CueMenu {
       if (cursorSplit) items.push(cursorSplit);
       if (ids) {
         for (const [id, label] of [
-          ['mergePrevious', 'Merge with previous'],
-          ['mergeNext', 'Merge with next'],
+          ['mergePrevious', text.t('operations:mergePrevious')],
+          ['mergeNext', text.t('operations:mergeNext')],
         ] as const) {
           let reason: string | null = null;
           try {
@@ -178,16 +194,20 @@ export class CueMenu {
           items.push({ id, label, reason });
         }
       }
-      items.push({ id: 'delete', label: 'Delete cue' });
+      items.push({ id: 'delete', label: text.t('operations:deleteCue') });
     }
     return items;
   }
   private singlePlan(action: CueOperation, id: number) {
-    return planCueOperation(action, {
-      ...this.effects.operationContext(),
-      selected: id,
-      draftDirty: false,
-    });
+    return planCueOperation(
+      action,
+      {
+        ...this.effects.operationContext(),
+        selected: id,
+        draftDirty: false,
+      },
+      interfaceText(),
+    );
   }
   async open(
     x: number,
@@ -244,9 +264,7 @@ export class CueMenu {
           this.subtitles.snapshot.generation !== doc.generation ||
           this.media.status.session !== session
         )
-          throw new Error(
-            'The document or media changed; open the menu again.',
-          );
+          throw new Error(interfaceText().t('cueMenu:stale'));
         this.navigation.suspendFollowing();
         if (!this.subtitles.selectedIds.has(cueId))
           this.subtitles.select(cueId);
@@ -259,8 +277,8 @@ export class CueMenu {
             : {
                 target: null,
                 reason: anchor
-                  ? 'Locating frame…'
-                  : 'No cursor or playback time available',
+                  ? interfaceText().t('cueMenu:locating')
+                  : interfaceText().t('cueMenu:noPosition'),
               },
         cursorMs,
         group: null,
@@ -281,9 +299,7 @@ export class CueMenu {
           candidate.revision !== current.revision ||
           session !== this.media.status.session
         )
-          throw new Error(
-            'The document or media changed; open the menu again.',
-          );
+          throw new Error(interfaceText().t('cueMenu:stale'));
       };
       if (tableIds && tableIds.length > 1) {
         candidate.group = await cueGroupActions(
@@ -385,7 +401,7 @@ export class CueMenu {
         context.revision !== doc.revision ||
         context.session !== this.media.status.session
       )
-        throw new Error('The document or media changed; open the menu again.');
+        throw new Error(interfaceText().t('cueMenu:stale'));
       if (isCueClipboardAction(action)) {
         await this.effects.clipboard.run(action, context.cursorMs);
         return;
@@ -395,7 +411,7 @@ export class CueMenu {
         context.generation !== this.subtitles.snapshot.generation ||
         context.session !== this.media.status.session
       )
-        throw new Error('The document or media changed; open the menu again.');
+        throw new Error(interfaceText().t('cueMenu:stale'));
       if (action === 'addMarker' || action === 'removeMarker') {
         if (!context.markers?.target) return;
         await this.effects.markers.edit(
@@ -407,7 +423,7 @@ export class CueMenu {
       this.navigation.suspendFollowing();
       if (action === 'shiftCues' && context.tableIds) {
         if (context.revision !== this.subtitles.snapshot.revision)
-          throw new Error('The document changed; open the menu again.');
+          throw new Error(interfaceText().t('cueMenu:changed'));
         const ids = orderedGroupIds(
           context.tableIds,
           this.subtitles.snapshot.cues,
@@ -417,11 +433,15 @@ export class CueMenu {
         returnFocus?.();
         await this.effects.openShift(ids);
       } else if (action === 'create' && context.range) {
-        const plan = planCueOperation('createCue', {
-          ...this.effects.operationContext(),
-          range: context.range,
-          draftDirty: false,
-        });
+        const plan = planCueOperation(
+          'createCue',
+          {
+            ...this.effects.operationContext(),
+            range: context.range,
+            draftDirty: false,
+          },
+          interfaceText(),
+        );
         await this.subtitles.command(plan.action, { plan });
         if (this.video.disposed) return;
         await this.navigation.revealSelection();
@@ -442,7 +462,7 @@ export class CueMenu {
         if (
           !this.subtitles.snapshot.cues.some((cue) => cue.id === context.cueId)
         )
-          throw new Error('This cue no longer exists.');
+          throw new Error(interfaceText().t('cueMenu:gone'));
         if (action === 'fitCueEnd') {
           await this.gestures.fitSettledEnd(context.cueId);
           if (!this.video.disposed) returnFocus?.();

@@ -4,6 +4,8 @@ import issues from './locales/en/issues.json' with { type: 'json' };
 import frIssues from './locales/fr/issues.json' with { type: 'json' };
 import table from './locales/en/table.json' with { type: 'json' };
 import frTable from './locales/fr/table.json' with { type: 'json' };
+import cueMenu from './locales/en/cueMenu.json' with { type: 'json' };
+import frCueMenu from './locales/fr/cueMenu.json' with { type: 'json' };
 import measurements from './locales/en/measurements.json' with { type: 'json' };
 import frMeasurements from './locales/fr/measurements.json' with { type: 'json' };
 import waveform from './locales/en/waveform.json' with { type: 'json' };
@@ -49,6 +51,7 @@ const aliases = Object.fromEntries(
 
 export const catalogs = {
   en: {
+    cueMenu,
     table,
     issues,
     editor,
@@ -70,6 +73,7 @@ export const catalogs = {
     start,
   },
   fr: {
+    cueMenu: frCueMenu,
     table: frTable,
     issues: frIssues,
     editor: frEditor,

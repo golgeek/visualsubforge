@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { onMount } from 'svelte';
   let {
     x,
@@ -62,7 +63,7 @@
   class="cue-menu"
   role="menu"
   tabindex="-1"
-  aria-label="Subtitle actions"
+  aria-label={interfaceText().t('cueMenu:title')}
   style:left={`${left}px`}
   style:top={`${top}px`}
   onkeydown={key}
@@ -100,7 +101,9 @@
   button {
     display: block;
     width: 100%;
-    text-align: left;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
     background: transparent;
     border: 0;
     padding: 9px 12px;
