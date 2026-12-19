@@ -3,22 +3,6 @@ import type { Cue, Preferences } from '../client';
 export type CueColumns = Preferences['layout']['timing']['columns'];
 export type CueColumn = CueColumns['items'][number];
 export type ColumnId = CueColumn['id'];
-export const columnLabels: Record<ColumnId, string> = {
-  issue: 'Issues',
-  number: '#',
-  start: 'Start',
-  end: 'End',
-  duration: 'Duration',
-  cps: 'CPS',
-  rs: 'RS',
-  longestLine: 'Longest line',
-  lineCount: 'Line count',
-  gap: 'Gap to next',
-  style: 'Style',
-  actor: 'Actor',
-  original: 'Original',
-  text: 'Text',
-};
 export const metricColumns = new Set<ColumnId>([
   'duration',
   'cps',
@@ -27,14 +11,15 @@ export const metricColumns = new Set<ColumnId>([
   'lineCount',
   'gap',
 ]);
+export const defaultTimeWidth = 104;
 export function defaultColumns(): CueColumns {
   return {
     density: 'compact',
     items: [
       { id: 'issue', visible: true, width: 24 },
       { id: 'number', visible: true, width: 44 },
-      { id: 'start', visible: true, width: 104 },
-      { id: 'end', visible: true, width: 104 },
+      { id: 'start', visible: true, width: defaultTimeWidth },
+      { id: 'end', visible: true, width: defaultTimeWidth },
       { id: 'duration', visible: false, width: 80 },
       { id: 'cps', visible: false, width: 76 },
       { id: 'rs', visible: false, width: 64 },

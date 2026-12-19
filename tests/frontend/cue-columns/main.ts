@@ -15,6 +15,8 @@ import {
 
 // Production workspace, modeled IPC. Visibility follows accepted media status;
 // no requests or document ownership are replaced by UI-only action flags.
+const params = new URLSearchParams(location.search);
+const language = params.get('language');
 const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
 const output = document.querySelector('#checks')!;
@@ -119,6 +121,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'preferences_get':
           return {
             ...structuredClone(defaultPreferences),
+            ...(language && {
+              appearance: {
+                ...defaultPreferences.appearance,
+                uiLanguage: language,
+              },
+              automaticUpdates: false,
+            }),
             layout: structuredClone(stored),
           };
         case 'layout_save':
@@ -395,7 +404,15 @@ async function run() {
     await unmount(app);
   }
 }
-run().catch((error) => {
-  heading.textContent = 'FAIL: ' + String(error);
-  console.error(error);
-});
+if (language) {
+  heading.setAttribute('hidden', '');
+  output.setAttribute('hidden', '');
+  if (params.has('styled'))
+    snapshot.format = structuredClone(styledDocument.format);
+  if (params.has('empty')) snapshot.cues = [];
+  mount(App, { target: host });
+} else
+  run().catch((error) => {
+    heading.textContent = 'FAIL: ' + String(error);
+    console.error(error);
+  });

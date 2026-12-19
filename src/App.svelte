@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaceText } from './lib/i18n/interface.svelte';
   import { untrack } from 'svelte';
   import { ExtractionSession } from './lib/extraction/extraction-session.svelte';
   import ExtractionDialog from './lib/extraction/ExtractionDialog.svelte';
@@ -1382,7 +1383,10 @@
         {scenes}
       />
     </div>
-    <section class="subtitle-panel panel" aria-label="Subtitle table">
+    <section
+      class="subtitle-panel panel"
+      aria-label={interfaceText().t('table:region')}
+    >
       <div
         class="subtitle-review"
         class:with-problems={view.problemsOpen || view.translationOpen}
