@@ -94,5 +94,12 @@
   "keepVisible": "Garder uniquement les sous-titres visibles",
   "selected": "Sélection : {{total}}",
   "filteredCount": "{{shown}} / {{total}}",
-  "scope": "Sélection : {{selected}} · Masqués : {{hidden}}"
+  "scope": "Sélection : {{selected}} · Masqués : {{hidden}}",
+  "vssGroup": "{{source}} · VSS",
+  "vssShow": "Afficher la colonne VSS {{label}}",
+  "vssHint": "≈ Largeurs estimées. Vérifiez les sauts de ligne sur la vidéo.",
+  "vssColumn": "Colonne {{number}}",
+  "vssHeader": "VSS {{label}}",
+  "vssTitle": "{{source}} · {{label}}",
+  "vssValue": "{{label}} · {{value}}"
 }

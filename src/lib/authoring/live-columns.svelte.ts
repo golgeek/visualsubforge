@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import type { PluginReview } from '../client';
 
@@ -41,7 +42,8 @@ export class LiveColumns {
     this.items = summary.columns.map(([title], index) => {
       const choice = choices[index];
       const same = Array.isArray(choice) && choice[0] === title;
-      const name = title || 'Column ' + (index + 1);
+      const name =
+        title || interfaceText().t('table:vssColumn', { number: index + 1 });
       const suffix =
         summary.columns.filter(([t]) => t === title).length > 1
           ? ' #' + (index + 1)
@@ -94,7 +96,7 @@ export class LiveColumns {
           id !== requested[index] || cells.length !== this.items.length,
       )
     )
-      throw new Error('Plugin columns changed. Run the checker again.');
+      throw new Error(interfaceText().t('plugins:changed'));
     for (const [id, cells] of summary.grid) this.cells.set(id, cells);
     // Hits are absent from this batch. Protect them as well as arriving
     // rows, or scrolling back to old cells can evict part of the viewport.

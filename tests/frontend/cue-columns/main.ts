@@ -22,6 +22,7 @@ import {
 // no requests or document ownership are replaced by UI-only action flags.
 const params = new URLSearchParams(location.search);
 const language = params.get('language');
+const livePreview = params.has('feedback');
 const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
 const output = document.querySelector('#checks')!;
@@ -101,23 +102,40 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'plugin_start':
           pluginInput = args.input;
           return ++pluginId;
-        case 'plugin_view':
+        case 'plugin_view': {
+          const statusRequest =
+            livePreview &&
+            pluginInput?.feedback &&
+            !pluginInput.feedback.columns;
+          const response = statusRequest ? host.dataset.response : undefined;
+          if (response) {
+            delete host.dataset.response;
+            host.dataset.pending = response;
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-feedback', () => resolve(), {
+                once: true,
+              }),
+            );
+            delete host.dataset.pending;
+          }
           return {
             ...pluginReview,
             id: pluginId,
             mode: 'check',
-            phase: 'reviewing',
+            phase: response === 'failure' ? 'failed' : 'reviewing',
+            error: null,
             name: 'Reading speed',
             changesTotal: 0,
             rows: [],
             findings: [],
             findingsTotal: 0,
             general: {
-              status: 'RS 14 · CPS 10 · Good',
+              status: response === 'empty' ? '' : 'RS 14 · CPS 10 · Good',
               actions: {},
               columns: [
                 ['Rating', 'Good'],
                 ['Pixels', '128'],
+                ...(livePreview ? [['', '42']] : []),
               ],
               widths: [80, 70],
               cueIndex: 1,
@@ -127,11 +145,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                     [
                       ['Good', 0x99ff99],
                       [id, null],
+                      ...(livePreview ? [['42', null]] : []),
                     ],
                   ])
                 : [],
             },
           };
+        }
         case 'plugin_cancel':
           return;
         case 'recent_list':
@@ -529,6 +549,9 @@ async function run() {
   }
 }
 if (language) {
+  host.addEventListener('open-plugins', () =>
+    callbacks.get(listener)?.({ payload: 'plugins' }),
+  );
   heading.setAttribute('hidden', '');
   output.setAttribute('hidden', '');
   if (params.has('styled'))

@@ -1,4 +1,5 @@
 import { localeFiles } from '#locale-files';
+import plugins from './locales/en/plugins.json' with { type: 'json' };
 import editor from './locales/en/editor.json' with { type: 'json' };
 import issues from './locales/en/issues.json' with { type: 'json' };
 import table from './locales/en/table.json' with { type: 'json' };
@@ -35,6 +36,7 @@ const aliases = Object.fromEntries(
 ) as Partial<Record<Command, string>>;
 
 const reference = {
+  plugins,
   statistics,
   findings,
   repair,

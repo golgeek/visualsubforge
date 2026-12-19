@@ -91,5 +91,12 @@
   "keepVisible": "Keep visible only",
   "selected": "{{total}} selected",
   "filteredCount": "{{shown}} / {{total}}",
-  "scope": "{{selected}} selected · {{hidden}} hidden"
+  "scope": "{{selected}} selected · {{hidden}} hidden",
+  "vssGroup": "{{source}} · VSS",
+  "vssShow": "Show VSS {{label}}",
+  "vssHint": "≈ Estimated widths. Review line breaks against the video.",
+  "vssColumn": "Column {{number}}",
+  "vssHeader": "VSS {{label}}",
+  "vssTitle": "{{source}} · {{label}}",
+  "vssValue": "{{label}} · {{value}}"
 }

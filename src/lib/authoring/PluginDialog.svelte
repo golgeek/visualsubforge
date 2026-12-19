@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { chooseFile, pluginInspect, type PluginChoice } from '../client';
   import type { PluginTrigger } from './plugin-trigger';
   import CheckerResults from './CheckerResults.svelte';
@@ -11,6 +12,7 @@
   import type { MediaSession } from '../media/media-session.svelte';
   import { PluginSession } from './plugin-session.svelte';
   import { formatTime } from '../timeline/timeline';
+  const t = $derived(interfaceText().getFixedT(null, 'plugins'));
   let {
     list = new PluginList(),
     preview = null,
@@ -202,9 +204,9 @@
         >
       </div>
     {:else}
-      <h2 id="plugin-title">Subtitle plugins</h2>
+      <h2 id="plugin-title">{t('title')}</h2>
       <button disabled={!session.canClose} onclick={onclose}
-        >Close plugins</button
+        >{t('close')}</button
       >
     {/if}
   </header>
@@ -343,7 +345,7 @@
       >
       {#if !multi && !root}
         <button disabled={!session.canStart} onclick={() => void session.pick()}
-          >Choose plugin…</button
+          >{t('choose')}</button
         >
       {/if}
       {#if session.path}
@@ -648,7 +650,7 @@
       {/if}
       <button
         disabled={!session.canRun}
-        onclick={() => void session.start('check')}>Run checker</button
+        onclick={() => void session.start('check')}>{t('run')}</button
       >
       <button
         disabled={session.batch?.running
@@ -770,12 +772,12 @@
       {#if general && preview}
         {#if general.status}<p class="note">{general.status}</p>{/if}
       {:else if general}
-        <section aria-label="VSS selection tools" class="general">
+        <section aria-label={t('selection')} class="general">
           {#if feedback && view.mode === 'check' && view.fingerprint}
             <label>
               <input
                 type="checkbox"
-                aria-label="Live feedback for this document"
+                aria-label={t('enable')}
                 disabled={!list.current.enabled}
                 checked={feedback.enabled === list.current}
                 onchange={(e) =>
@@ -783,21 +785,23 @@
                     ? feedback.enable(list, view)
                     : feedback.disable()}
               />
-              Live feedback for this document
+              {t('enable')}
             </label>
             <p class="note">
-              Run this script read-only when you select a cue or commit edits.
-              {#if feedback.enabled && feedback.enabled !== list.current}Replaces
-                {feedback.source}.{/if}
+              {t('how')}
+              {#if feedback.enabled && feedback.enabled !== list.current}{t(
+                  'replaces',
+                  { source: feedback.source },
+                )}{/if}
             </p>
           {/if}
           {#if session.action}<h4>
-              Preview · {general.actions[session.action]}
+              {t('preview', { action: general.actions[session.action] })}
             </h4>
           {:else if general.cueIndex !== null}<h4>
-              Cue {general.cueIndex} · First selected
+              {t('first', { number: general.cueIndex })}
             </h4>
-          {:else}<p>Select a cue in the editor for selection details.</p>{/if}
+          {:else}<p>{t('details')}</p>{/if}
           {#if general.status}<p class="status-text">{general.status}</p>{/if}
           {#if general.columns.length}
             <dl class="values">

@@ -177,6 +177,22 @@
   );
   const activeIds = $derived(tableView.activeIds);
   let horizontal = $state(0);
+  // The list owns horizontal scrolling. Keyboard focus must reveal the
+  // column and its cells together, even when the resize handle is offscreen.
+  function revealColumn(event: FocusEvent) {
+    if (!list || !(event.target instanceof HTMLButtonElement)) return;
+    const edge = event.target.getBoundingClientRect();
+    const viewport = list.getBoundingClientRect();
+    const right = viewport.left + list.clientWidth;
+    if (edge.right > right) list.scrollLeft += Math.ceil(edge.right - right);
+    else if (edge.left < viewport.left) {
+      const column = event.target.parentElement!.getBoundingClientRect();
+      list.scrollLeft += Math.floor(
+        Math.max(column.left - viewport.left, edge.right - right),
+      );
+    }
+    horizontal = list.scrollLeft;
+  }
   let drag: {
     id: ColumnId | number;
     pointer: number;
@@ -492,6 +508,7 @@
       class="table-head"
       role="toolbar"
       tabindex="-1"
+      onfocusin={revealColumn}
       aria-label={t('headers')}
       style:transform={`translateX(${-horizontal}px)`}
       oncontextmenu={(event) => {
@@ -533,14 +550,20 @@
       {/each}
       {#each extra as item (item.index)}
         <div class="column-heading" data-column={item.index}>
-          <span title={feedback?.source + ' · ' + item.label}
+          <span
+            title={t('vssTitle', {
+              source: feedback?.source,
+              label: item.label,
+            })}
             >{item.label.startsWith('≈ ')
               ? item.label
-              : 'VSS ' + item.label}</span
+              : t('vssHeader', { label: item.label })}</span
           >
           <button
             class="resize-edge"
-            aria-label={t('resize', { label: 'VSS ' + item.label })}
+            aria-label={t('resize', {
+              label: t('vssHeader', { label: item.label }),
+            })}
             onpointerdown={(e) => startResize(e, item.index)}
             onpointermove={moveResize}
             onpointerup={() => (drag = null)}
@@ -822,7 +845,10 @@
                   <span
                     data-cell={column.index}
                     class="plugin-value"
-                    title={column.label + ' · ' + (value?.[0] || '—')}
+                    title={t('vssValue', {
+                      label: column.label,
+                      value: value?.[0] || '—',
+                    })}
                     style:border-left-color={color == null
                       ? 'transparent'
                       : '#' + color.toString(16).padStart(6, '0')}
@@ -1145,7 +1171,7 @@
     max-width: 100%;
   }
   .header-clip {
-    overflow: hidden;
+    overflow: clip;
     flex-shrink: 0;
     height: 25px;
     background: var(--surface-raised);

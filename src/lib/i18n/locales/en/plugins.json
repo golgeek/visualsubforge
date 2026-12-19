@@ -1,0 +1,20 @@
+{
+  "title": "Subtitle plugins",
+  "close": "Close plugins",
+  "choose": "Choose plugin…",
+  "run": "Run checker",
+  "selection": "VSS selection tools",
+  "enable": "Live feedback for this document",
+  "how": "Run this script read-only when you select a cue or commit edits.",
+  "replaces": "Replaces {{source}}.",
+  "preview": "Preview · {{action}}",
+  "first": "Cue {{number}} · First selected",
+  "details": "Select a cue in the editor for selection details.",
+  "source": "{{source}} · Accepted",
+  "noStatus": "No status",
+  "select": "Select a cue",
+  "retry": "Retry",
+  "off": "Off",
+  "unavailable": "Live feedback unavailable. Check this plugin again.",
+  "changed": "Plugin columns changed. Run the checker again."
+}

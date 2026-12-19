@@ -92,19 +92,19 @@
   </ol>
   {#if feedback?.columns?.items.length}
     <fieldset>
-      <legend>{feedback.source} · VSS</legend>
+      <legend>{t('vssGroup', { source: feedback.source })}</legend>
       {#each feedback.columns.items as item (item.index)}
         <label
           ><input
             type="checkbox"
-            aria-label={'Show VSS ' + item.label}
+            aria-label={t('vssShow', { label: item.label })}
             checked={item.visible}
             onchange={(e) =>
               feedback.columns?.toggle(item.index, e.currentTarget.checked)}
           />{item.label}</label
         >
       {/each}
-      <p>≈ Estimated widths. Review line breaks against the video.</p>
+      <p>{t('vssHint')}</p>
     </fieldset>
   {/if}
   <fieldset>
@@ -181,9 +181,7 @@
     padding: 0 7px;
   }
   fieldset {
-    min-width: 0;
     overflow-wrap: anywhere;
-    flex-wrap: wrap;
     display: flex;
     flex-wrap: wrap;
     min-width: 0;

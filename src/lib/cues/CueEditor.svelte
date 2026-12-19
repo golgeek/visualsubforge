@@ -70,6 +70,7 @@
       formatText: (style: TextFormat) => Promise<void>;
     };
   } = $props();
+  const plugin = $derived(interfaceText().getFixedT(null, 'plugins'));
   const feedback = getContext<LiveFeedback | undefined>(LiveFeedback);
   let qualityHeight = $state(0);
   let readout = $state<HTMLDivElement>();
@@ -331,22 +332,26 @@
     use:measurePaneControl={(height) => (qualityHeight = height)}
   >
     {#if feedback?.source}
+      {@const source = plugin('source', { source: feedback.source })}
+      {@const message =
+        feedback.error ||
+        (cue
+          ? feedback.status === undefined
+            ? '…'
+            : feedback.status || plugin('noStatus')
+          : plugin('select'))}
       <div class="live" aria-label={t('liveFeedback')} role="group">
-        <strong title={feedback.source}>{feedback.source} · Accepted</strong>
-        <span title={feedback.error || feedback.status}>
-          {feedback.error ||
-            (cue
-              ? feedback.status === undefined
-                ? '…'
-                : feedback.status || 'No status'
-              : 'Select a cue')}
-        </span>
-        {#if feedback.error}
-          <button onclick={() => feedback.retry()}>Retry</button>
-        {/if}
+        <strong title={source}>{source}</strong>
+        <span title={message}>{message}</span>
+        <!-- Keep the retry slot when an error clears so the status and Off button stay put. -->
+        <button
+          class:reserved={!feedback.error}
+          disabled={!feedback.error}
+          onclick={() => feedback.retry()}>{plugin('retry')}</button
+        >
         <button
           aria-label={t('disableFeedback')}
-          onclick={() => feedback.disable()}>Off</button
+          onclick={() => feedback.disable()}>{plugin('off')}</button
         >
       </div>
     {/if}
@@ -626,6 +631,8 @@
   }
   .live strong,
   .live span {
+    /* The status may switch between scripts with different font metrics. */
+    line-height: 1.5;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -636,8 +643,35 @@
   .live span {
     flex: 1;
   }
+  .live .reserved {
+    visibility: hidden;
+  }
   .live button {
     height: 100%;
+  }
+
+  @container (max-width: 36rem) {
+    .quality-readout.with-feedback {
+      max-height: calc(103px + var(--control-height) + 3em);
+    }
+    .live {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      grid-template-rows: var(--control-height) 2.5em;
+      row-gap: 2px;
+      height: auto;
+    }
+    .live strong {
+      max-width: none;
+    }
+    .live span {
+      grid-area: 2 / 1 / 3 / -1;
+      align-self: stretch;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.25;
+      overflow: auto;
+    }
   }
 
   .metric-slot {

@@ -1,0 +1,20 @@
+{
+  "title": "Extensions de sous-titrage",
+  "close": "Fermer les extensions",
+  "choose": "Choisir une extension…",
+  "run": "Lancer la vérification",
+  "selection": "Outils de sélection VSS",
+  "enable": "Commentaires en direct pour ce document",
+  "how": "Exécuter ce script en lecture seule à la sélection d’un sous-titre ou à la validation des modifications.",
+  "replaces": "Remplace {{source}}.",
+  "preview": "Aperçu · {{action}}",
+  "first": "Sous-titre {{number}} · Premier de la sélection",
+  "details": "Sélectionnez un sous-titre dans l’éditeur pour afficher les détails de la sélection.",
+  "source": "{{source}} · Texte validé",
+  "noStatus": "Aucun état",
+  "select": "Sélectionnez un sous-titre",
+  "retry": "Réessayer",
+  "off": "Arrêt",
+  "unavailable": "Commentaires indisponibles. Relancez la vérification de l’extension.",
+  "changed": "Les colonnes de l’extension ont changé. Relancez la vérification."
+}
