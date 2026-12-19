@@ -338,7 +338,7 @@
   }
   nav button {
     flex: 1 1 auto;
-    padding: 5px 2px;
+    padding: 3px 2px;
     font-size: 11px;
   }
   nav button[aria-pressed='true'] {
