@@ -11,7 +11,7 @@ import type {
   LegacyImportRequest,
   LegacyImportReview,
 } from '../../../src/lib/client';
-import { legacyImportReview } from '../ipc-contract-samples';
+import { legacyImportReview, textView } from '../ipc-contract-samples';
 
 const params = new URLSearchParams(location.search);
 const preview = params.has('preview');
@@ -314,6 +314,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           view = review();
           if (preview) {
             view.report!.sourcePath = request.path;
+            view.report!.qualityProfileName = textView.profileName;
+            view.report!.qualityProfileHash = textView.profileHash;
             view.report!.cueCount = request.subtitlePath ? 12345 : 1;
             view.report!.media.resolved =
               '/archives/' + 'Été'.repeat(30) + '/movie.mkv';

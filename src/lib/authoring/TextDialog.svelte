@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recordedProfileName } from '../quality/profile-text';
   import { interfaceText } from '../i18n/interface.svelte';
   import { onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
@@ -255,7 +256,11 @@
       {:else}
         <p>
           {t('quality', {
-            profile: view.profileName,
+            profile: recordedProfileName(
+              view.profileName,
+              view.profileHash,
+              ui,
+            ),
             before: view.beforeFindings,
             after: view.afterFindings,
           })}

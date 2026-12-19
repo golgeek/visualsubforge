@@ -134,6 +134,12 @@ for (const language of layoutLocales) {
         await expect(report).toContainText(
           t('line', { field: 'Dictionary', line: '8' }),
         );
+        const defaults = report.getByText(
+          t('defaults', { profile: text.t('profiles:defaultName') }),
+          { exact: true },
+        );
+        await expect(defaults).toBeVisible();
+        await capture('profile', defaults);
         await capture('paths', report);
         await capture(
           'details',

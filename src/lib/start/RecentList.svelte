@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recordedProfileName } from '../quality/profile-text';
   import { interfaceText } from '../i18n/interface.svelte';
   import { formatDateTime } from '../ui/date-format';
   import type { RecentWork } from './recent-work.svelte';
@@ -59,9 +60,12 @@
             >
               {t('lastChecked', {
                 date: formatDateTime(entry.summary.checkedAtMs),
-              })} · {entry.summary.profileName}{entry.summary.complete
-                ? ''
-                : ' · ' + t('partial')}{entry.summary.sceneSnapshot
+              })} · {recordedProfileName(
+                entry.summary.profileName,
+                entry.summary.profileHash,
+                interfaceText(),
+              )}{entry.summary.complete ? '' : ' · ' + t('partial')}{entry
+                .summary.sceneSnapshot
                 ? ' · ' + sceneText(entry.summary.sceneSnapshot.coverage)
                 : ''}
             </small>

@@ -1,3 +1,4 @@
+import { textView } from '../ipc-contract-samples';
 import { catalogs } from '../../../src/lib/i18n/catalogs';
 import { setDateRegion } from '../../../src/lib/ui/date-format';
 import { snapshot as sceneSnapshot } from '../provisional-scenes';
@@ -51,8 +52,8 @@ const samples: RecentEntry[] = [0, 1, 2].map((count) => {
       issues: count,
       complete: count === 0,
       sceneSnapshot: count === 1 ? sceneSnapshot('quickEmpty') : null,
-      profileName: 'VSF',
-      profileHash: 'a'.repeat(64),
+      profileName: textView.profileName,
+      profileHash: count === 0 ? textView.profileHash : 'a'.repeat(64),
       sourceSha256: 'b'.repeat(64),
       checkedAtMs: usedAtMs,
     },

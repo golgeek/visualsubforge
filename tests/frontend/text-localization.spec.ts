@@ -80,6 +80,11 @@ for (const language of layoutLocales) {
         await expect(accept).toBeEnabled();
       });
       await capture('counts', status);
+      const profile = dialog
+        .locator('p')
+        .filter({ hasText: ui.t('profiles:defaultName') });
+      await expect(profile).toBeVisible();
+      await capture('profile', profile);
       const row = proposal.locator('.row').first();
       await expect(row.locator('pre')).toHaveText([
         '{\\an8}<i>ÉTÉ 😀 été</i>',
@@ -88,6 +93,7 @@ for (const language of layoutLocales) {
       await capture('review', row.locator('.comparison'));
       await capture('matches', button(t('goMatch', { match: 2, cue: 1 })));
       await large();
+      await capture('profile-large', profile);
       await capture('large', row.locator('.match').first());
       await capture('inputs-large', dialog.locator('select'));
       await dialog.locator('summary').click();

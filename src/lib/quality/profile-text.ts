@@ -1,3 +1,4 @@
+import { builtinProfileNames } from '../generated/quality-defaults.ts';
 import type { QualityProfile } from '../client';
 import { english } from '../i18n/language.ts';
 
@@ -37,4 +38,16 @@ export function profileLimitations(
   return profile.limitations.map((_, index) =>
     text.t(`profiles:${limitations[index]!}`),
   );
+}
+
+// A recorded name alone is ambiguous. Custom profiles can have the same title.
+export function recordedProfileName(
+  name: string,
+  hash: string,
+  text = english,
+) {
+  const match = builtinProfileNames.find(
+    (profile) => profile.hash === hash && profile.name === name,
+  );
+  return match ? profileName(match, text) : name;
 }

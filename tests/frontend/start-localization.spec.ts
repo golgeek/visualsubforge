@@ -1,3 +1,4 @@
+import { textView } from './ipc-contract-samples';
 import { allLocales, localeText } from './locale-cases';
 import { expect, test } from '@playwright/test';
 
@@ -41,6 +42,16 @@ for (const language of allLocales) {
         );
       }
       await expect(entries.nth(1)).toContainText(text.t('scenes:quickEmpty'));
+      const profile = entries.first().locator('small[title]');
+      await expect(profile).toContainText(text.t('profiles:defaultName'));
+      await expect(entries.nth(1)).toContainText(textView.profileName);
+      const captureName = async (suffix: string) => {
+        await profile.scrollIntoViewIfNeeded();
+        await expect(profile).toBeInViewport();
+        await entries
+          .first()
+          .screenshot({ path: info.outputPath('profile' + suffix + '.png') });
+      };
       const overflow = async () => {
         for (const area of [start, list, start.locator('.welcome')]) {
           expect(
@@ -53,6 +64,7 @@ for (const language of allLocales) {
         path: info.outputPath('start.png'),
         fullPage: true,
       });
+      await captureName('');
       for (const button of await buttons.all()) {
         await button.focus();
         await expect(button).toBeInViewport();
@@ -62,6 +74,7 @@ for (const language of allLocales) {
           '.start-screen {font-size: 1.25em} .start-screen h1 {font-size:40px} .start-screen .lead {font-size:20px}',
       });
       await overflow();
+      await captureName('-large');
       const remove = entries.nth(1).locator('.forget');
       await remove.focus();
       await expect(remove).toBeInViewport();

@@ -522,7 +522,11 @@ Settings persistence epochs and picker guards remain in the dialog.
 Legacy import and project decisions share WorkspaceDecision presentation.
 Import publication stays separate from save and exit. Rust reports typed
 compatibility warnings and file issues. The dialog translates those reasons
-while preserving INI fields, values, paths and external diagnostics as data. CueMenu retains its captured context and focus lifetime over the shared HideVideo lifecycle.
+while preserving INI fields, values, paths and external diagnostics as data.
+Recent work, text previews and legacy import identify bundled quality profiles
+by matching both their saved fingerprint and name to Rust-generated metadata.
+The UI translates the matching revision only. Custom and historical names
+remain literal, and the recent history format stays unchanged. CueMenu retains its captured context and focus lifetime over the shared HideVideo lifecycle.
 
 CueNavigation applies drafts before explicit selection. A list click loads the row. Waveform activation also binds the interval and places the edit cursor. List activation frames that interval using the saved zoom preference. Selection for following can move the clean editor independently of a disjoint batch, with no transport command or DOM focus change. Edit Next/Previous Cue loads the adjacent row and focuses its text. Comparison
 navigation extends the range only on success, and ReviewSession.select then

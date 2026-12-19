@@ -1360,6 +1360,8 @@ export const legacyImportReview = {
       resolved: '/fixture/movie.mkv',
     },
     positionMs: 1501,
+    qualityProfileHash:
+      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     qualityProfileName: 'Balanced',
     sourcePath: '/fixture/legacy.vssprj',
     subtitleFormat: 'ass',

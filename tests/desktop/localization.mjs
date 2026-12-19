@@ -36,6 +36,10 @@ async function capture(
       document
         .querySelector('footer .message')
         .scrollIntoView({ block: 'end' });
+    if (view === 'import-profile')
+      document
+        .querySelector('dialog[open] .note')
+        .previousElementSibling.scrollIntoView({ block: 'center' });
     if (view === 'import-notices')
       document
         .querySelector('dialog[open] li')
@@ -168,6 +172,14 @@ export async function localization({
       ),
     );
     assert.equal(notices.length, 2);
+    assert.equal(
+      await browser.execute(
+        () =>
+          document.querySelector('dialog[open] .note').previousElementSibling
+            .textContent,
+      ),
+      label('defaults', { profile: text.t('profiles:defaultName') }),
+    );
     assert.ok(
       notices[0].includes(label('dictionary')) &&
         notices[0].includes('Français'),
@@ -186,6 +198,7 @@ export async function localization({
       [400, 300],
     ]) {
       await photo('import-reference', w, h);
+      await photo('import-profile', w, h);
       await photo('import-notices', w, h);
     }
     await browser.setWindowSize(1100, 720);

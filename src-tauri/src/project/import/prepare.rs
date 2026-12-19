@@ -89,8 +89,7 @@ pub(super) fn inspect(
     if let Some(project) = &project {
         project.validate()?;
     }
-    let report =
-        ImportReport::from_inspection(&inspection, policy.profile.name, project.is_some())?;
+    let report = ImportReport::from_inspection(&inspection, &policy.profile, project.is_some())?;
     Ok(Prepared {
         report,
         inspection,

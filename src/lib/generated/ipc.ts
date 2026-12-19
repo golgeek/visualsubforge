@@ -2718,6 +2718,7 @@ export type visualsubforge_project_import_api_LegacyImportReport = {
   waveformStartMs: number;
   waveformSpanMs: number;
   qualityProfileName: string;
+  qualityProfileHash: string;
   warnings: visualsubforge_project_import_api_LegacyImportWarning[];
   canPublish: boolean;
 };

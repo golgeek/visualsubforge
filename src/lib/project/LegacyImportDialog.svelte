@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { recordedProfileName } from '../quality/profile-text';
   import { interfaceText } from '../i18n/interface.svelte';
   import { importWarningText, importReferenceText } from './legacy-import-text';
   import { LegacyImportSession } from './legacy-import-session.svelte';
@@ -181,7 +182,15 @@
             span: number.format(report.waveformSpanMs),
           })}
         </p>
-        <p>{t('defaults', { profile: report.qualityProfileName })}</p>
+        <p>
+          {t('defaults', {
+            profile: recordedProfileName(
+              report.qualityProfileName,
+              report.qualityProfileHash,
+              text,
+            ),
+          })}
+        </p>
         <p class="note">{t('note')}</p>
         {#if report.warnings.length}
           <h4>

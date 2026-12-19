@@ -87,13 +87,14 @@ pub struct LegacyImportReport {
     pub waveform_start_ms: SafeU64,
     pub waveform_span_ms: SafeU64,
     pub quality_profile_name: String,
+    pub quality_profile_hash: String,
     pub warnings: Vec<LegacyImportWarning>,
     pub can_publish: bool,
 }
 impl LegacyImportReport {
     pub(super) fn from_inspection(
         input: &engine::Inspection,
-        quality_profile_name: String,
+        profile: &crate::quality_profile::Profile,
         can_publish: bool,
     ) -> Result<Self> {
         Ok(Self {
@@ -118,7 +119,8 @@ impl LegacyImportReport {
             position_ms: u64::from(input.project.view.focused_ms.unwrap_or(0)).try_into()?,
             waveform_start_ms: u64::from(input.project.view.start_ms).try_into()?,
             waveform_span_ms: u64::from(input.project.view.span_ms).try_into()?,
-            quality_profile_name,
+            quality_profile_hash: profile.fingerprint().map_err(|error| error.to_string())?,
+            quality_profile_name: profile.name.clone(),
             warnings: input
                 .project
                 .warnings
@@ -229,6 +231,7 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
             waveform_start_ms: 1000.try_into().unwrap(),
             waveform_span_ms: 15000.try_into().unwrap(),
             quality_profile_name: "Balanced".into(),
+            quality_profile_hash: "a".repeat(64),
             warnings: vec![LegacyImportWarning {
                 field: "Dictionary".into(),
                 line: Some(8),

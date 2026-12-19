@@ -1,8 +1,13 @@
+import { builtinProfileNames } from '../generated/quality-defaults.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { builtinQualityProfiles } from '../../../tests/frontend/ipc-contract-samples.ts';
 import { createTranslator } from '../i18n/language.ts';
-import { profileName, profileLimitations } from './profile-text.ts';
+import {
+  profileName,
+  profileLimitations,
+  recordedProfileName,
+} from './profile-text.ts';
 const fr = createTranslator('fr');
 test('immutable pack names and limitation order agree with the Rust IPC samples', () => {
   const descriptions = [
@@ -35,5 +40,23 @@ test('custom metadata and unknown revisions stay as supplied', () => {
   ]) {
     assert.equal(profileName(profile, fr), profile.name);
     assert.deepEqual(profileLimitations(profile, fr), profile.limitations);
+  }
+});
+
+test('recorded titles require an exact name and bundled fingerprint', () => {
+  assert.equal(builtinProfileNames.length, builtinQualityProfiles.length);
+  for (const profile of builtinQualityProfiles) {
+    const found = builtinProfileNames.find((p) => p.id === profile.id)!;
+    assert.equal(found.name, profile.name);
+    assert.equal(found.revision, profile.revision);
+    assert.equal(
+      recordedProfileName(profile.name, found.hash, fr),
+      profileName(profile, fr),
+    );
+    assert.equal(
+      recordedProfileName(profile.name, '0'.repeat(64), fr),
+      profile.name,
+    );
+    assert.equal(recordedProfileName('Été', found.hash, fr), 'Été');
   }
 });
