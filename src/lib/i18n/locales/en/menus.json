@@ -1,0 +1,19 @@
+{
+  "File": "File",
+  "Edit": "Edit",
+  "Cue": "Cue",
+  "View": "View",
+  "Playback": "Playback",
+  "Tools": "Tools",
+  "Review": "Review",
+  "Help": "Help",
+  "Layout": "Layout",
+  "Theme": "Theme",
+  "Density": "Density",
+  "editCut": "Cut",
+  "editCopy": "Copy",
+  "editPaste": "Paste",
+  "editSelectAll": "Select All",
+  "cueText": "cue text",
+  "application": "Application menus"
+}

@@ -65,3 +65,5 @@ export function createTranslator(language: Language, expand = false) {
   });
   return instance;
 }
+
+export const english = createTranslator('en');

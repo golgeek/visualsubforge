@@ -35,7 +35,10 @@ for (const [language, catalog] of Object.entries(catalogs)) {
     }
   }
   for (const [feature, reference] of Object.entries(catalogs.en)) {
-    const path = language + '/' + feature + '.json';
+    const path =
+      language === 'en' && ['actions', 'aliases'].includes(feature)
+        ? 'workspace/action-descriptions.json (' + feature + ')'
+        : language + '/' + feature + '.json';
     const { total, missing, errors } = checkMessages(
       reference,
       catalog[feature] ?? {},

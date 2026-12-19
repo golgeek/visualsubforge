@@ -1,0 +1,19 @@
+{
+  "File": "Fichier",
+  "Edit": "Édition",
+  "Cue": "Sous-titre",
+  "View": "Affichage",
+  "Playback": "Lecture",
+  "Tools": "Outils",
+  "Review": "Révision",
+  "Help": "Aide",
+  "Layout": "Disposition",
+  "Theme": "Thème",
+  "Density": "Densité",
+  "editCut": "Couper",
+  "editCopy": "Copier",
+  "editPaste": "Coller",
+  "editSelectAll": "Tout sélectionner",
+  "cueText": "texte du sous-titre",
+  "application": "Menus de l’application"
+}
