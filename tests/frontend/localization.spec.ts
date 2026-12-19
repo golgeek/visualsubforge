@@ -62,6 +62,12 @@ for (const language of ['en', 'fr', 'pseudo']) {
         await content.evaluate((el) => el.scrollWidth - el.clientWidth),
       ).toBeLessThanOrEqual(1);
       await page.screenshot({ path: info.outputPath('larger.png') });
+      const restart = page
+        .getByRole('status')
+        .filter({ hasText: /Redémarrez|Reestaart|Restart VisualSubForge/ });
+      await restart.scrollIntoViewIfNeeded();
+      await expect(restart).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: info.outputPath('restart.png') });
     });
   }
 }

@@ -1,3 +1,4 @@
+import { languageNames } from '../../../src/lib/i18n/catalogs';
 import { startInterface } from '../../../src/lib/i18n/interface.svelte';
 import { qualitySettingsData } from '../quality-settings-data';
 import { mount, tick, unmount } from 'svelte';
@@ -255,6 +256,10 @@ async function run() {
 }
 const preview = new URLSearchParams(location.search).get('preview');
 if (preview) {
+  // Exercise a longer regional name in the isolated pseudo-locale fixture.
+  if (new URLSearchParams(location.search).has('pseudo')) {
+    languageNames.fr = 'Français (Canada)';
+  }
   saved.appearance.uiLanguage = preview;
   startInterface(preview);
   open();
