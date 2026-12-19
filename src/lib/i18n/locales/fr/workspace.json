@@ -77,5 +77,14 @@
   "openFailed": "VSF ne peut pas lire le fichier de sous-titres. {{detail}}",
   "openInput": "Vérifiez le format et le minutage des sous-titres. {{detail}}",
   "openEncoding": "Convertissez le fichier de sous-titres en UTF-8, puis ouvrez-le à nouveau.",
-  "openWorkspaceChanged": "L’espace de travail a changé pendant l’ouverture des sous-titres. Ouvrez à nouveau le fichier."
+  "openWorkspaceChanged": "L’espace de travail a changé pendant l’ouverture des sous-titres. Ouvrez à nouveau le fichier.",
+  "saveChangedOnDisk": "Le fichier a changé sur le disque. Choisissez « {{action}} » pour garder les deux versions.",
+  "saveBusy": "VSF enregistre déjà ce fichier dans une autre fenêtre. Attendez la fin, puis réessayez.",
+  "saveAsRequired": "Choisissez « {{action}} » et donnez un nouveau nom au fichier.",
+  "saveProtected": "Choisissez un autre nom de fichier pour préserver l’original.",
+  "saveFormat": "Enregistrez ce fichier en .{{extension}}. Pour changer de format, utilisez la conversion.",
+  "saveDestination": "Vérifiez le dossier et le nom du fichier. {{detail}}",
+  "saveReplace": "Fermez les applications qui utilisent ce fichier ou enregistrez une copie. {{detail}}",
+  "saveFailed": "VSF n’a pas pu enregistrer les sous-titres. {{detail}}",
+  "saveTargetChanged": "Les sous-titres ont changé. Choisissez à nouveau la destination."
 }

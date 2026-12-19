@@ -103,3 +103,29 @@ test('open failures use the refusal kind and preserve external and parser detail
     );
   }
 });
+
+test('save guidance uses the actual action label and preserves extensions and diagnostics', () => {
+  for (const text of [english, createTranslator('fr')]) {
+    const detail = '読取専用 / Épisode 1.srt\nOS 5';
+    const reject = (
+      reason: Extract<DocumentCommandError, { kind: 'rejected' }>['reason'],
+    ) =>
+      documentFailureText(
+        { kind: 'rejected', message: detail, reason: reason ?? null },
+        text,
+      );
+    for (const kind of ['saveChangedOnDisk', 'saveAsRequired'] as const)
+      assert.ok(reject({ kind }).includes(text.t('actions:saveAs')));
+    for (const kind of ['saveBusy', 'saveProtected'] as const)
+      assert.equal(reject({ kind }), text.t(`workspace:${kind}`));
+    for (const extension of ['srt', 'ass', 'ssa', 'vtt'])
+      assert.ok(
+        reject({ kind: 'saveFormat', value: extension }).includes(extension),
+      );
+    for (const kind of ['saveDestination', 'saveFailed'] as const)
+      assert.ok(reject({ kind }).includes(detail));
+    assert.ok(
+      reject({ kind: 'saveReplace', value: 'OS 32' }).includes('OS 32'),
+    );
+  }
+});

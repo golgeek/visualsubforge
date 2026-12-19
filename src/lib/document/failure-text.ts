@@ -15,14 +15,26 @@ export function documentFailureText(
     case 'rejected': {
       const reason = error.reason;
       switch (reason?.kind) {
+        case 'saveChangedOnDisk':
+        case 'saveAsRequired':
+          return text.t(`workspace:${reason.kind}`, {
+            action: text.t('actions:saveAs'),
+          });
+        case 'saveFormat':
+          return text.t('workspace:saveFormat', { extension: reason.value });
+        case 'saveBusy':
+        case 'saveProtected':
         case 'openMissing':
         case 'openEncoding':
         case 'openWorkspaceChanged':
           return text.t(`workspace:${reason.kind}`);
+        case 'saveReplace':
         case 'openFailed':
-          return text.t('workspace:openFailed', { detail: reason.value });
+          return text.t(`workspace:${reason.kind}`, { detail: reason.value });
+        case 'saveDestination':
+        case 'saveFailed':
         case 'openInput':
-          return text.t('workspace:openInput', { detail: error.message });
+          return text.t(`workspace:${reason.kind}`, { detail: error.message });
         case 'workerUnavailable':
         case 'invalidSession':
           return text.t(`editor:${reason.kind}`);

@@ -687,6 +687,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           if (saving && action.kind === 'save') {
             document.body.dataset.subtitleWrites = String(++subtitleWrites);
+            const { saveError, saveDetail } = document.body.dataset;
+            if (saveError)
+              throw {
+                kind: 'rejected',
+                reason: {
+                  kind: saveError,
+                  value: saveError === 'saveFormat' ? 'srt' : saveDetail,
+                },
+                message: saveDetail ?? 'Legacy diagnostic',
+              };
             if (query.has('conflict'))
               throw new Error('Subtitle file changed on disk');
             doc.requiresSaveAs = doc.dirty = false;

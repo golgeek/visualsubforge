@@ -734,7 +734,7 @@ export class DocumentSession {
     if (!this.alive || (choose && !path)) return null;
     const publish = () => {
       if (this.accepted !== document || this.dirty)
-        throw new Error('Subtitles changed. Choose the destination again.');
+        throw new Error(interfaceText().t('workspace:saveTargetChanged'));
       return this.command({ kind: 'save', path }, { version: document });
     };
     return { document, destination: path ?? document.path, publish };
