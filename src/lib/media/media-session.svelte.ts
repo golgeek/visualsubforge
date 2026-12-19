@@ -1,10 +1,35 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   emptyStatus,
   mediaAction,
   type MediaAction,
   type MediaStatus,
 } from '../client';
+import { errorMessage } from '../ui/error-message';
 import { LiveLoop } from './live-loop';
+
+function openFailureText(status: MediaStatus, path: string, hadMedia: boolean) {
+  const t = interfaceText().getFixedT(null, 'playback');
+  let reason: string;
+  switch (status.openReason) {
+    case 'missing':
+      reason = t('openMissing', { path });
+      break;
+    case 'denied':
+      reason = t('openDenied', { path });
+      break;
+    case 'changed':
+      reason = t('changed');
+      break;
+    case 'timedOut':
+      reason = t('timedOut');
+      break;
+    default:
+      reason = t('openFailed', { detail: status.error || path }).trimEnd();
+  }
+  if (status.openFailure === 'cleared') return t('cleared', { reason });
+  return hadMedia ? t('stillOpen', { reason }) : reason;
+}
 
 function sameStatus(current: MediaStatus, next: MediaStatus) {
   return (Object.keys(next) as (keyof MediaStatus)[]).every((key) => {
@@ -107,7 +132,12 @@ export class MediaSession {
         }
       },
       (error) => {
-        if (this.alive) failed(`Playback range: ${String(error)}`);
+        if (this.alive)
+          failed(
+            interfaceText().t('playback:rangeFailed', {
+              detail: errorMessage(error),
+            }),
+          );
       },
     );
   }
@@ -388,7 +418,7 @@ export class MediaSession {
         };
       }
       if (discard && this.value.session !== discard.session)
-        throw new Error('Media changed after confirming discard.');
+        throw new Error(interfaceText().t('playback:discardChanged'));
       const next = await this.send(
         action,
         this.value.session,
@@ -397,20 +427,32 @@ export class MediaSession {
       if (!this.current(request)) return false;
       if (next.openFailure === 'superseded') return false;
       if (next.openFailure === 'previousSurvived')
-        throw new Error(next.error ?? 'Cannot open media');
+        throw new Error(
+          openFailureText(
+            next,
+            action.kind === 'open' ? action.path : '',
+            this.value.loaded,
+          ),
+        );
       if (action.kind === 'open') {
         await this.loop.stop();
         if (!this.current(request)) return false;
+      }
+      if (next.openFailure === 'cleared') {
+        const error = openFailureText(
+          next,
+          action.kind === 'open' ? action.path : '',
+          this.value.loaded,
+        );
+        this.publish({ ...next, error });
+        this.path = '';
+        throw new ClearedMediaError(error);
       }
       this.publish(
         action.kind === 'step' || action.kind === 'seek'
           ? { ...next, displayedFrameSeconds: null }
           : next,
       );
-      if (next.openFailure === 'cleared') {
-        this.path = '';
-        throw new ClearedMediaError(next.error ?? 'Cannot load media');
-      }
       if (
         next.runState !== 'idle' &&
         (action.kind === 'loop' ||
@@ -469,11 +511,11 @@ export class MediaSession {
       !this.value.error
     ) {
       if (performance.now() >= deadline)
-        throw new Error('Timed out waiting for media to load');
+        throw new Error(interfaceText().t('playback:timedOut'));
       await new Promise<void>((resolve) => setTimeout(resolve, 50));
     }
     if (!this.alive || this.value.session !== session)
-      throw new Error('Media changed while loading');
+      throw new Error(interfaceText().t('playback:changed'));
     if (this.value.error) throw new Error(this.value.error);
   }
   async occlude(occluded: boolean) {

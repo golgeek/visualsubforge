@@ -19,5 +19,7 @@
   "zoom": "Zoomez pour tout afficher",
   "older": "Analyse précédente",
   "rescan": "Relancer l’analyse",
-  "detection": "Détection des changements de plan"
+  "detection": "Détection des changements de plan",
+  "readChanged": "Le média a changé pendant la lecture des changements de plan. Vérifiez le fichier actuel.",
+  "menuChanged": "Le média a changé. Rouvrez le menu de la forme d’onde."
 }

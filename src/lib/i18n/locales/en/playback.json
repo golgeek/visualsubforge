@@ -68,5 +68,15 @@
   "drop": "Drop video here",
   "mediaAction": "Open media…",
   "cursorLabel": "Cursor",
-  "pausedLabel": "Paused"
+  "pausedLabel": "Paused",
+  "openMissing": "Media file not found. Check its location. {{path}}",
+  "openDenied": "Check that you have permission to read this file. {{path}}",
+  "openFailed": "Could not open the media file. {{detail}}",
+  "stillOpen": "The previous file is still open. {{reason}}",
+  "cleared": "No media is open. {{reason}}",
+  "changed": "The media changed while loading. Open it again.",
+  "timedOut": "Loading the media took too long. Try again.",
+  "discardChanged": "The media changed after you confirmed the discard. Check the current file.",
+  "nativeRequired": "Opening media requires a build with native playback enabled.",
+  "rangeFailed": "Could not update the playback range. {{detail}}"
 }

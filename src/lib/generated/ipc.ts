@@ -2964,6 +2964,9 @@ export type visualsubforge_language_tools_Notices = {
 export type visualsubforge_media_OpenFailure =
   'previousSurvived' | 'cleared' | 'superseded';
 
+export type visualsubforge_media_OpenReason =
+  'missing' | 'denied' | 'changed' | 'timedOut';
+
 export type visualsubforge_project_store_Opened =
   | visualsubforge_project_store_Opened_Serialize
   | visualsubforge_project_store_Opened_Deserialize;
@@ -4491,6 +4494,7 @@ export type visualsubforge_media_Status_Deserialize = {
   outputDrops: number | null;
   error: string | null;
   openFailure: visualsubforge_media_OpenFailure | null;
+  openReason: visualsubforge_media_OpenReason | null;
   subtitlePreviewError: string | null;
   subtitleFontDiagnostics?: string[];
   previewDocumentGeneration?: number | null;
@@ -4528,6 +4532,7 @@ export type visualsubforge_media_Status_Serialize = {
   outputDrops: number | null;
   error: string | null;
   openFailure?: visualsubforge_media_OpenFailure | null;
+  openReason?: visualsubforge_media_OpenReason | null;
   subtitlePreviewError: string | null;
   subtitleFontDiagnostics: string[];
   previewDocumentGeneration: number | null;

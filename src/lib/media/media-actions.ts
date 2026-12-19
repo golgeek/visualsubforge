@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import type { Workspace } from '../workspace/workspace.svelte';
 import {
   ClearedMediaError,
@@ -174,9 +175,7 @@ export async function openMediaPath(
   const { workspace, media, timeline, projects, scenes, preferences } = owners;
   if (workspace.disposed) return false;
   if (!media.status.available)
-    throw new Error(
-      'Opening media requires a build with native playback enabled.',
-    );
+    throw new Error(interfaceText().t('playback:nativeRequired'));
   const approval = await projects.protectMediaChanges();
   if (!approval) return false;
   try {

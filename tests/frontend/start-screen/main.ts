@@ -274,9 +274,27 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (args.kind !== 'workspace')
             throw new Error('Expected unified Open picker');
           return path;
+        case 'scene_marker_status':
+          return { generation: 1, revision: 1, dirty: false };
+        case 'project_detach':
+          return false;
         case 'media_action':
+          if (args.action?.kind === 'open' && host.dataset.mediaFailure) {
+            return {
+              ...emptyStatus,
+              available: true,
+              surfaceAboveWebview: true,
+              openFailure: host.dataset.mediaFailure,
+              openReason: host.dataset.reason,
+              error: host.dataset.detail ?? null,
+            };
+          }
           if (args.action?.kind === 'occlude') occluded = args.action.occluded;
-          return { ...emptyStatus, available: true, surfaceAboveWebview: true };
+          return {
+            ...emptyStatus,
+            available: !query.has('noPlayback'),
+            surfaceAboveWebview: true,
+          };
         case 'document_action': {
           const action = args.action as DocumentAction;
           if (action.kind === 'create') {

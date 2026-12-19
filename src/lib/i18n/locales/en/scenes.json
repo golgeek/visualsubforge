@@ -18,5 +18,7 @@
   "zoom": "Zoom for all",
   "older": "Older scan",
   "rescan": "Rescan",
-  "detection": "Scene detection"
+  "detection": "Scene detection",
+  "readChanged": "The media changed while reading scene changes. Check the current file.",
+  "menuChanged": "Media changed. Open the waveform menu again."
 }

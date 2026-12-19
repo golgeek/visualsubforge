@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   sceneMarkerEdit,
   sceneMarkerStatus,
@@ -30,14 +31,14 @@ export class SceneMarkers {
     const epoch = ++this.epoch;
     const status = await sceneMarkerStatus(session);
     if (this.media.status.session !== session)
-      throw new Error('Media changed while reading scene changes.');
+      throw new Error(interfaceText().t('scenes:readChanged'));
     if (epoch === this.epoch) this.value = { ...status, session };
     return status;
   }
   async edit(target: MarkerTarget, action: 'add' | 'remove') {
     const session = target.session;
     if (this.media.status.session !== session)
-      throw new Error('Media changed. Open the waveform menu again.');
+      throw new Error(interfaceText().t('scenes:menuChanged'));
     this.session = session;
     const epoch = ++this.epoch;
     try {

@@ -218,6 +218,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return first ? query.getAll('match') : ['/synthetic/Next.srt'];
         }
         case 'media_action':
+          if (args.action?.kind === 'open' && host.dataset.missingMedia)
+            return {
+              ...emptyStatus,
+              openFailure: 'previousSurvived',
+              openReason: 'missing',
+              error: 'ENOENT',
+            };
           if (firstCue && args.action?.kind === 'open') {
             media.loaded = true;
             media.positionSeconds = 5;

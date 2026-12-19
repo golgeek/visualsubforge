@@ -68,5 +68,15 @@
   "drop": "Déposez la vidéo ici",
   "mediaAction": "Ouvrir un média…",
   "cursorLabel": "Curseur",
-  "pausedLabel": "En pause"
+  "pausedLabel": "En pause",
+  "openMissing": "Fichier multimédia introuvable. Vérifiez son emplacement. {{path}}",
+  "openDenied": "Vérifiez que vous avez le droit de lire ce fichier. {{path}}",
+  "openFailed": "Impossible d’ouvrir le fichier multimédia. {{detail}}",
+  "stillOpen": "Le fichier précédent reste ouvert. {{reason}}",
+  "cleared": "Aucun média ouvert. {{reason}}",
+  "changed": "Le média a changé pendant le chargement. Rouvrez-le.",
+  "timedOut": "Le chargement du média a pris trop de temps. Réessayez.",
+  "discardChanged": "Le média a changé depuis votre confirmation d’abandon des modifications. Vérifiez le fichier actuel.",
+  "nativeRequired": "Pour ouvrir un média, utilisez une version de VSF avec lecture native.",
+  "rangeFailed": "Impossible de mettre à jour la plage de lecture. {{detail}}"
 }
