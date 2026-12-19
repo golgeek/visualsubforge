@@ -1,6 +1,6 @@
 //! Cue-local language work from successful accepted quality evaluations.
-use super::{Analysis, Detail, Lexicon, analysis::push};
-use crate::quality::{Finding, Result, Rule};
+use super::{Analysis, Detail, LanguageAdvice, Lexicon, analysis::push};
+use crate::quality::{Expectation, Finding, Result};
 use std::collections::HashMap;
 use subtitle_core::Cue;
 use subtitle_formats::Format;
@@ -9,8 +9,7 @@ const MAX_ENTRIES: usize = 16_384;
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 
 struct Advisory {
-    rule: Rule,
-    explanation: String,
+    advice: LanguageAdvice,
     detail: Option<Detail>,
 }
 
@@ -80,7 +79,7 @@ impl LanguageCache {
             entry.visited = true;
             for f in &entry.findings {
                 checkpoint()?;
-                push(out, cue, index, f.rule, &f.explanation, f.detail.clone())?;
+                push(out, cue, index, f.advice, f.detail.clone())?;
             }
             analysis.coverage.checked_words += entry.checked_words;
             analysis.coverage.skipped_words += entry.skipped_words;
@@ -102,7 +101,6 @@ impl LanguageCache {
                 .iter()
                 .map(|f| {
                     size_of::<Advisory>()
-                        + f.explanation.len()
                         + f.language.as_ref().map_or(0, |d| {
                             d.word.len()
                                 + d.manual_reason.as_ref().map_or(0, String::len)
@@ -113,17 +111,21 @@ impl LanguageCache {
         if self.bytes + bytes > MAX_BYTES {
             return Ok(());
         }
+        let mut cached = Vec::with_capacity(findings.len());
+        for finding in findings {
+            let Some(Expectation::Language(advice)) = finding.expectation else {
+                // A future uncached rule must never produce a partial replay.
+                return Ok(());
+            };
+            cached.push(Advisory {
+                advice,
+                detail: finding.language.clone(),
+            });
+        }
         self.entries[entering].insert(
             cue.text().into(),
             Entry {
-                findings: findings
-                    .iter()
-                    .map(|f| Advisory {
-                        rule: f.rule,
-                        explanation: f.explanation.clone(),
-                        detail: f.language.clone(),
-                    })
-                    .collect(),
+                findings: cached,
                 checked_words: analysis.coverage.checked_words - before.checked_words,
                 skipped_words: analysis.coverage.skipped_words - before.skipped_words,
                 skipped_cues: analysis.coverage.skipped_cues - before.skipped_cues,

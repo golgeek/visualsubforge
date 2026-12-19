@@ -17,25 +17,28 @@ pub(super) fn row(
     if join && !(if p.ass_document { &p.visible } else { source }).contains('\n') {
         return row;
     }
-    let reason = p.ambiguous.or_else(|| {
-        if !profile.rules.lines.enabled {
-            Some("Line rules are disabled in the active quality profile.")
-        } else if p.layout {
-            Some("Positioned or animated text needs manual line-layout review.")
-        } else if p.escapes && !p.ass_document {
-            Some("ASS text escapes need manual reflow; source counting differs from rendering.")
-        } else if p
-            .visible
-            .lines()
-            .any(|l| l.trim_start().starts_with(['-', '–', '—', '>']))
-        {
-            Some("Dialogue or list markers need manual line-layout review.")
-        } else if p.visible.contains("\n\n") || p.visible.contains('\t') {
-            Some("Blank lines or tabs need manual spacing review.")
-        } else {
-            None
-        }
-    });
+    let reason = p
+        .ambiguous
+        .map(|warning| warning.description())
+        .or_else(|| {
+            if !profile.rules.lines.enabled {
+                Some("Line rules are disabled in the active quality profile.")
+            } else if p.layout {
+                Some("Positioned or animated text needs manual line-layout review.")
+            } else if p.escapes && !p.ass_document {
+                Some("ASS text escapes need manual reflow; source counting differs from rendering.")
+            } else if p
+                .visible
+                .lines()
+                .any(|l| l.trim_start().starts_with(['-', '–', '—', '>']))
+            {
+                Some("Dialogue or list markers need manual line-layout review.")
+            } else if p.visible.contains("\n\n") || p.visible.contains('\t') {
+                Some("Blank lines or tabs need manual spacing review.")
+            } else {
+                None
+            }
+        });
     if let Some(reason) = reason {
         row.skipped = Some(reason);
         return row;

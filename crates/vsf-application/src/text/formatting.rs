@@ -95,7 +95,7 @@ fn format_selection_inherited(
     let projection = |text: &str| Projection::for_format(text, format);
     let p = projection(source);
     if let Some(reason) = p.ambiguous {
-        return Err(Error::Invalid(reason.into()));
+        return Err(Error::Invalid(reason.description().into()));
     }
     if !p.safe_range(source, a..b) {
         return Err(Error::Invalid(

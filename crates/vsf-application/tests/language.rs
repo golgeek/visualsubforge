@@ -1,8 +1,8 @@
 use subtitle_core::{Cue, CueId, Document, Milliseconds};
 use subtitle_formats::Format;
 use vsf_application::{
-    language::{Language, Lexicon, Settings, WordLists},
-    quality::{self, Evaluation, Profile, Rule},
+    language::{Language, LanguageAdvice, Lexicon, MarkupWarning, Settings, WordLists},
+    quality::{self, Evaluation, Expectation, Profile, Rule},
 };
 
 fn profile(language: Language) -> Profile {
@@ -67,6 +67,19 @@ fn spelling_keeps_original_unicode_offsets_and_markup_boundaries() {
         .filter(|f| f.rule == Rule::Spelling)
         .collect();
     assert_eq!(findings.len(), 3);
+    for f in &findings {
+        assert_eq!(
+            f.expectation,
+            Some(Expectation::Language(LanguageAdvice::Spelling))
+        );
+        let json = serde_json::to_value(f).unwrap();
+        assert!(json.get("expectation").is_none());
+        assert_eq!(json["expected"], "Review the selected language policy");
+        assert_eq!(
+            json["explanation"],
+            "Word is absent from the selected dictionary and current personal/ignored words."
+        );
+    }
     let first = findings[0].language.as_ref().unwrap();
     assert_eq!(
         (first.start, first.end, first.word.as_str()),
@@ -128,6 +141,26 @@ fn unsupported_text_has_explicit_incomplete_coverage_and_never_spells_drawing_co
         );
         assert_eq!(r.language_coverage.skipped_cues, 4);
         assert!(r.language_coverage.skipped_words > 2);
+        let coverage: Vec<_> = r
+            .findings
+            .iter()
+            .filter(|f| f.rule == Rule::LanguageCoverage)
+            .map(|f| f.expectation.as_ref().unwrap())
+            .collect();
+        assert_eq!(
+            coverage[0],
+            &Expectation::Language(LanguageAdvice::Markup(MarkupWarning::ComplexOverrides))
+        );
+        assert_eq!(
+            coverage[3],
+            &Expectation::Language(LanguageAdvice::OversizedCue)
+        );
+        assert_eq!(
+            coverage[4],
+            &Expectation::Language(LanguageAdvice::SkippedWords(
+                r.language_coverage.skipped_words
+            ))
+        );
         assert!(!r.complete);
         assert!(!r.findings.iter().any(|f| f.rule == Rule::Spelling));
         assert_eq!(
@@ -194,6 +227,21 @@ fn editorial_rules_are_conservative_optional_and_source_mapped() {
         Format::Srt,
         None,
     );
+    for advice in [
+        LanguageAdvice::Apostrophe,
+        LanguageAdvice::Ellipsis,
+        LanguageAdvice::Capitalization,
+        LanguageAdvice::InsertSpace,
+        LanguageAdvice::ReplaceSpace,
+        LanguageAdvice::DialogueMarker,
+    ] {
+        assert!(
+            r.findings
+                .iter()
+                .any(|f| f.expectation == Some(Expectation::Language(advice))),
+            "missing {advice:?}"
+        );
+    }
     let fixes: Vec<_> = r
         .findings
         .iter()
@@ -637,6 +685,8 @@ fn cached_reports_match_fresh_bytes_through_edits_and_undo() {
                 |_, _| Ok(()),
             )
             .unwrap();
+            // Live evidence is intentionally excluded from the saved schema.
+            assert_eq!(cached.findings, fresh.findings, "seed {seed}, step {step}");
             assert_eq!(
                 serde_json::to_vec(&cached).unwrap(),
                 serde_json::to_vec(&fresh).unwrap(),
@@ -752,4 +802,39 @@ fn sequential_scan_larger_than_the_entry_cap_keeps_warm_hits() {
         "second sequential scan did all {cold} cold checkpoints"
     );
     assert_eq!(bytes, replay);
+}
+
+#[test]
+fn markup_warnings_and_english_spacing_have_specific_advice() {
+    let mut p = profile(Language::EnglishUs);
+    p.language_tools.typography = true;
+    p.language_tools.spelling = false;
+    for (format, text, reason) in [
+        (Format::WebVtt, "<i>hello", MarkupWarning::UnbalancedWebVtt),
+        (
+            Format::WebVtt,
+            "<bad>hello",
+            MarkupWarning::UnsupportedWebVtt,
+        ),
+        (Format::Srt, "<i>hello", MarkupWarning::UnbalancedHtml),
+        (Format::Srt, "<bad>hello", MarkupWarning::UnsupportedHtml),
+        (Format::Ass, r"{\pos(100,100)", MarkupWarning::IncompleteAss),
+    ] {
+        let report = check(&[text], &p, format, None);
+        let advice = LanguageAdvice::Markup(reason);
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|f| f.expectation == Some(Expectation::Language(advice))),
+            "{text} {reason:?}"
+        );
+    }
+    let report = check(&["Hello !"], &p, Format::Srt, None);
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|f| f.expectation == Some(Expectation::Language(LanguageAdvice::RemoveSpaces)))
+    );
 }

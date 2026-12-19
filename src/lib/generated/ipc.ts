@@ -2046,6 +2046,7 @@ export type vsf_application_review_package_threads_Event =
  *  and the machine-readable comparison come from the same value.
  */
 export type vsf_application_quality_check_Expectation =
+  | { kind: 'language'; value: vsf_application_language_advice_LanguageAdvice }
   | { kind: 'scene'; value: vsf_application_quality_scene_SceneWindow }
   | { kind: 'nonempty' }
   | { kind: 'disjoint' }
@@ -2561,6 +2562,23 @@ export type vsf_application_quality_profile_Kind = 'quality';
 
 export type vsf_application_language_Language = 'en-US' | 'fr';
 
+/**
+ *  Keep the reason with each finding, even after a cached check. Desktop
+ *  clients can translate it independently of the selected dictionary.
+ */
+export type vsf_application_language_advice_LanguageAdvice =
+  | { kind: 'spelling' }
+  | { kind: 'capitalization' }
+  | { kind: 'apostrophe' }
+  | { kind: 'ellipsis' }
+  | { kind: 'replaceSpace' }
+  | { kind: 'insertSpace' }
+  | { kind: 'removeSpaces' }
+  | { kind: 'dialogueMarker' }
+  | { kind: 'oversizedCue' }
+  | { kind: 'skippedWords'; value: number }
+  | { kind: 'markup'; value: vsf_application_subtitle_markup_MarkupWarning };
+
 export type visualsubforge_preferences_layout_LayoutPreferences =
   | visualsubforge_preferences_layout_LayoutPreferences_Serialize
   | visualsubforge_preferences_layout_LayoutPreferences_Deserialize;
@@ -2785,6 +2803,15 @@ export type visualsubforge_scenes_markers_MarkerTarget_Serialize = {
  *  A missing track never authorizes applying corrections to a different track.
  */
 export type visualsubforge_scenes_markers_MarkerTrack = number | null;
+
+export type vsf_application_subtitle_markup_MarkupWarning =
+  | 'unbalancedHtml'
+  | 'incompleteAss'
+  | 'unsupportedHtml'
+  | 'complexOverrides'
+  | 'unsupportedWebVtt'
+  | 'unbalancedWebVtt'
+  | 'nestedWebVtt';
 
 export type visualsubforge_text_review_Match = {
   start: number;

@@ -246,7 +246,7 @@ impl Reference {
         let projection = Projection::for_format(cue.text(), self.format());
         Ok(Reading {
             text: projection.visible,
-            warning: projection.ambiguous,
+            warning: projection.ambiguous.map(|warning| warning.description()),
             timed: projection.timed
                 || cue
                     .metadata()

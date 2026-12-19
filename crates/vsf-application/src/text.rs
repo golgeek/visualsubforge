@@ -522,11 +522,14 @@ fn replace_row(
             ));
         }
         let range = projection.source_range(found.range());
-        let skipped = projection.ambiguous.or_else(|| {
-            (!projection.safe_range(source, range.clone())).then_some(
-                "Match crosses a tag or ASS escape; replace manually to choose its formatting.",
-            )
-        });
+        let skipped = projection
+            .ambiguous
+            .map(|warning| warning.description())
+            .or_else(|| {
+                (!projection.safe_range(source, range.clone())).then_some(
+                    "Match crosses a tag or ASS escape; replace manually to choose its formatting.",
+                )
+            });
         row.matches.push(Match {
             start: utf16[range.start],
             end: utf16[range.end],

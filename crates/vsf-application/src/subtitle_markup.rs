@@ -5,6 +5,38 @@ pub(crate) mod webvtt;
 
 pub(crate) const MAX_CUE_BYTES: usize = 64 * 1024;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum MarkupWarning {
+    UnbalancedHtml,
+    IncompleteAss,
+    UnsupportedHtml,
+    ComplexOverrides,
+    UnsupportedWebVtt,
+    UnbalancedWebVtt,
+    NestedWebVtt,
+}
+impl MarkupWarning {
+    pub(crate) fn description(self) -> &'static str {
+        match self {
+            Self::UnbalancedHtml => "Unbalanced HTML formatting needs manual review.",
+            Self::IncompleteAss => "An incomplete ASS override needs manual review.",
+            Self::UnsupportedHtml => "Unsupported HTML syntax needs manual review.",
+            Self::ComplexOverrides => {
+                "Karaoke, drawings, transforms or unknown overrides need manual review."
+            }
+            Self::UnsupportedWebVtt => {
+                "Unsupported or malformed WebVTT markup needs manual review."
+            }
+            Self::UnbalancedWebVtt => "Unbalanced WebVTT markup needs manual review.",
+            Self::NestedWebVtt => {
+                "WebVTT nesting exceeds the 64-level text-tool limit; review manually."
+            }
+        }
+    }
+}
+
 /// Timing changes cannot safely reinterpret cue-relative effects or unknown tags.
 pub(crate) fn retiming_is_ambiguous(
     cue: &subtitle_core::Cue,
@@ -51,7 +83,7 @@ pub(super) struct Projection {
     pub visible: String,
     pub units: Vec<Unit>,
     pub protected: Vec<Range<usize>>,
-    pub ambiguous: Option<&'static str>,
+    pub ambiguous: Option<MarkupWarning>,
     pub layout: bool,
     pub escapes: bool,
     pub timed: bool,
@@ -69,7 +101,7 @@ impl Projection {
         let mut result = Self::parse(source, true, false);
         if result.unbalanced {
             result = Self::parse(source, false, false);
-            result.ambiguous = Some("Unbalanced HTML formatting needs manual review.");
+            result.ambiguous = Some(MarkupWarning::UnbalancedHtml);
         }
         result
     }
@@ -150,7 +182,7 @@ impl Projection {
                     at += end + 1;
                     continue;
                 }
-                result.ambiguous = Some("An incomplete ASS override needs manual review.");
+                result.ambiguous = Some(MarkupWarning::IncompleteAss);
                 for (offset, c) in rest.char_indices() {
                     result.push(c, at + offset..at + offset + c.len_utf8());
                 }
@@ -159,7 +191,7 @@ impl Projection {
             if hide_html && let Some((length, style, closing)) = html(rest) {
                 if closing {
                     if styles.pop() != Some(style) {
-                        result.ambiguous = Some("Unbalanced HTML formatting needs manual review.");
+                        result.ambiguous = Some(MarkupWarning::UnbalancedHtml);
                         result.unbalanced = true;
                     }
                 } else {
@@ -172,7 +204,7 @@ impl Projection {
             // Unknown HTML is visible in preview, but edits must not alter its syntax.
             if !ass_document && rest.starts_with('<') && !no_angle_closer {
                 if let Some(end) = rest.find('>') {
-                    result.ambiguous = Some("Unsupported HTML syntax needs manual review.");
+                    result.ambiguous = Some(MarkupWarning::UnsupportedHtml);
                     result.protected.push(at..at + end + 1);
                     for (offset, c) in rest[..=end].char_indices() {
                         result.push(c, at + offset..at + offset + c.len_utf8());
@@ -211,7 +243,7 @@ impl Projection {
             at += length;
         }
         if !styles.is_empty() {
-            result.ambiguous = Some("Unbalanced HTML formatting needs manual review.");
+            result.ambiguous = Some(MarkupWarning::UnbalancedHtml);
             result.unbalanced = true;
         }
         result
@@ -245,11 +277,7 @@ impl Projection {
                 | "fax" | "fay" | "fad" | "fade" | "q" => {
                     self.layout = true;
                 }
-                _ => {
-                    self.ambiguous = Some(
-                        "Karaoke, drawings, transforms or unknown overrides need manual review.",
-                    )
-                }
+                _ => self.ambiguous = Some(MarkupWarning::ComplexOverrides),
             }
             // SSA alignment is layout, even though \1a is alpha.
             if command.starts_with('a') && name == "a" {

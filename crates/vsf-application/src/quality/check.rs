@@ -321,6 +321,7 @@ fn evaluate_report(
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", content = "value", rename_all = "camelCase")]
 pub enum Expectation {
+    Language(crate::language::LanguageAdvice),
     Scene(Box<super::scene::SceneWindow>),
     Nonempty,
     Disjoint,
@@ -337,8 +338,9 @@ pub enum Expectation {
     PreferredCharacters(u32),
 }
 impl Expectation {
-    pub(super) fn description(&self) -> String {
+    pub(crate) fn description(&self) -> String {
         match self {
+            Self::Language(_) => "Review the selected language policy".into(),
             Self::Scene(window) => format!(
                 "Endpoint outside ({}, {}) ms; outer edges allowed",
                 window.left_ms, window.right_ms
