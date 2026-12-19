@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { expectedText, explanationText } from './finding-text';
   import { profileName, profileLimitations } from './profile-text';
   import { interfaceText } from '../i18n/interface.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
@@ -14,12 +15,7 @@
     type TextOperation,
     type QualityView,
   } from '../client';
-  import {
-    qualityRules,
-    qualityText,
-    timingFamily,
-    sceneCoverage,
-  } from './quality-display';
+  import { qualityRules, timingFamily, sceneCoverage } from './quality-display';
   const t = $derived(interfaceText().getFixedT(null, 'findings'));
   let {
     session,
@@ -496,7 +492,7 @@
                 finding.measured === null
                   ? t('unavailable')
                   : Number(finding.measured.toFixed(3)),
-              expected: qualityText(finding.expected),
+              expected: expectedText(finding, interfaceText()),
             })}</span
           >
           {#if finding.relatedCueId}<button
@@ -506,7 +502,7 @@
                 onnavigate(finding.relatedCueId!, event.currentTarget)}
               >{t('related')}</button
             >{/if}
-          <small>{qualityText(finding.explanation)}</small>
+          <small>{explanationText(finding, interfaceText())}</small>
           {#if followed?.key === key && followed.generation === view.key.generation && String(selected) === finding.cueId}
             {#if onreviewcue && timingFamily(finding.rule)}
               <button

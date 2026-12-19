@@ -57,7 +57,21 @@ for (const language of layoutLocales) {
       await page.evaluate(async () => {
         await document.fonts.ready;
       });
+      const finding = list.locator('.finding').first();
+      await expect(finding).toContainText(
+        text.t('findings:maximumCps', { value: 20 }),
+      );
+      await expect(finding.locator('small')).toHaveText(
+        text.t('findings:why_cps_high'),
+      );
+      const checkText = async (suffix: string) => {
+        const note = finding.locator('small');
+        await note.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+        await expect(note).toBeInViewport();
+        await photo('reason' + suffix);
+      };
       await photo('first');
+      await checkText('');
       await expect(summary.getByRole('button')).toHaveAttribute(
         'title',
         notes.join(' · '),
@@ -106,6 +120,7 @@ for (const language of layoutLocales) {
       });
       await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
       await photo('large');
+      await checkText('-large');
       await host.evaluate((el) => el.removeAttribute('data-read-state'));
       await expectStableLayout(dock, controls, async () => {
         await rule.selectOption('gap');

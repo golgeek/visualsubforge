@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { expectedText, explanationText } from './finding-text';
   import { profileName, profileLimitations } from './profile-text';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
-  import { qualityText, sceneCoverage, rating } from './quality-display';
+  import { sceneCoverage, rating } from './quality-display';
   import { onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import { StatisticsSession } from './statistics-session.svelte';
@@ -338,7 +339,7 @@
           <span
             >{text.t(`findings:level_${finding.severity}`)} · {number(
               finding.measured,
-            )} · {qualityText(finding.expected)}</span
+            )} · {expectedText(finding, text)}</span
           >
           {#if finding.relatedCueId}
             <button
@@ -349,7 +350,7 @@
               >{t('related')}</button
             >
           {/if}
-          <small>{qualityText(finding.explanation)}</small>
+          <small>{explanationText(finding, text)}</small>
         </div>
       {/each}
     </div>

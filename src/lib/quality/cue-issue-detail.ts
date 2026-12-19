@@ -1,6 +1,7 @@
 import type { CueFixesView, QualityRule, QualityView } from '../client';
 import { english } from '../i18n/language.ts';
-import { qualityText, timingFamily } from './quality-display.ts';
+import { expectedText } from './finding-text.ts';
+import { timingFamily } from './quality-display.ts';
 
 type Finding = QualityView['findings'][number];
 type Issue = NonNullable<QualityView['selectedIssues']>['issues'][number];
@@ -87,14 +88,12 @@ export function issueDetail(issue: Issue, text = english) {
     return issue.findings[0]?.explanation ?? t('manual') + '.';
   return [
     ...issue.findings.map((finding) => {
-      const expected = qualityText(finding.expected);
       const measured = measurement(finding, text);
       if (finding.rule.startsWith('cps_') || finding.rule.startsWith('rs_')) {
-        // Keep Rust's inclusive/exclusive wording, omit the repeated unit.
-        const limit = expected.replace(/ (CPS|RS)$/, '').toLowerCase();
+        const limit = expectedText(finding, text, true);
         return `${measured} (${limit})`;
       }
-      return `${measured} · ${expected}`;
+      return `${measured} · ${expectedText(finding, text)}`;
     }),
     nextStep(issue, text),
   ].join(' · ');

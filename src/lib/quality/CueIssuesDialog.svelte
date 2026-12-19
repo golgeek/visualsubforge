@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { expectedText, explanationText } from './finding-text';
   import { interfaceText } from '../i18n/interface.svelte';
   import { measurement } from './cue-issue-detail';
   import { onMount } from 'svelte';
   import type { QualitySession } from './quality-session.svelte';
-  import { cueIssueLabel, qualityText, sceneCoverage } from './quality-display';
+  import { cueIssueLabel, sceneCoverage } from './quality-display';
   const t = $derived(interfaceText().getFixedT(null, 'issues'));
   let {
     quality,
@@ -49,10 +50,11 @@
           <strong>{cueIssueLabel(issue.rule, interfaceText())}</strong>
           {#each issue.findings as finding, findingIndex (findingIndex)}
             <p>
-              {measurement(finding, interfaceText())} · {qualityText(
-                finding.expected,
+              {measurement(finding, interfaceText())} · {expectedText(
+                finding,
+                interfaceText(),
               )}
-              <br />{qualityText(finding.explanation)}
+              <br />{explanationText(finding, interfaceText())}
             </p>
           {/each}
         </li>

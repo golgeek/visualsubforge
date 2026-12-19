@@ -128,13 +128,55 @@ for (const language of layoutLocales) {
           }),
         );
       }
+      const detail = panel.locator('.issue-strip .detail span');
+      await expect(detail).toContainText(
+        text.t('findings:atMost', { value: 20 }),
+      );
+      await expect(detail).toContainText(
+        text.t('findings:below', { value: 35 }),
+      );
       await capture('rest');
       await panel
         .getByRole('button', { name: text.t('issues:allDetails') })
         .click();
       const dialog = page.locator('dialog[open]');
       await expect(dialog.locator('li')).toHaveCount(5);
-      await dialog.screenshot({ path: info.outputPath('issues.png') });
+      const review = async (prefix: string) => {
+        const items = dialog.locator('li');
+        const speed = items.first();
+        await expect(speed).toContainText(
+          text.t('findings:maximumCps', { value: 20 }),
+        );
+        await expect(speed).toContainText(
+          text.t('findings:belowRs', { value: 35 }),
+        );
+        await expect(speed).toContainText(text.t('findings:why_rs_high'));
+        await expect(
+          items.filter({ hasText: text.t('issues:line_length') }),
+        ).toContainText(text.t('findings:why_preferred'));
+        await expect(items.last()).toContainText(
+          text.t('findings:why_overlap'),
+        );
+        for (const [key, item] of [
+          ['issues', speed],
+          ['overlap', items.last()],
+        ] as const) {
+          await item.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+          await expect(item).toBeInViewport();
+          await expect(dialog.locator('footer button').last()).toBeInViewport();
+          expect(
+            await dialog.evaluate((el) =>
+              [el, ...el.querySelectorAll('ol, li, button')].every(
+                (item) => item.scrollWidth <= item.clientWidth + 1,
+              ),
+            ),
+          ).toBe(true);
+          await dialog.screenshot({
+            path: info.outputPath(prefix + key + '.png'),
+          });
+        }
+      };
+      await review('');
       await expect(dialog.locator('footer button').last()).toBeInViewport();
       await dialog.press('Escape');
       await expect(
@@ -187,7 +229,7 @@ for (const language of layoutLocales) {
         .click();
       await expect(dialog.locator('li')).toHaveCount(5);
       await expect(dialog.locator('footer button').last()).toBeInViewport();
-      await dialog.screenshot({ path: info.outputPath('large-issues.png') });
+      await review('large-');
       await dialog.locator('footer button').last().click();
       await expect(dialog).toHaveCount(0);
     });

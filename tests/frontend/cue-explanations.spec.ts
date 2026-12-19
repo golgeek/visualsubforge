@@ -147,6 +147,59 @@ for (const language of layoutLocales)
     });
   }
 
+for (const language of layoutLocales) {
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  const text = localeText(language);
+  test(`pending scene coverage stays clear of the cue detail in ${language}`, async ({
+    page,
+  }, info) => {
+    await page.goto(
+      '/tests/frontend/cue-editor/?explanations&provisional&language=' + query,
+    );
+    await page.locator('[data-cue-id="35"]').click();
+    const strip = page.locator('.issue-strip');
+    const pending = strip.getByText(text.t('issues:scenePending'));
+    await expect(pending).toBeVisible();
+    await expect(strip.locator('.plan button')).toBeEnabled();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    for (const [width, height] of [
+      [1100, 720],
+      [400, 300],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      for (const size of ['normal', 'large']) {
+        const style =
+          size === 'large'
+            ? await page.addStyleTag({
+                content:
+                  '.editor :is(button,span,strong,select,small,label,input){font-size:16px!important}',
+              })
+            : null;
+        await strip.screenshot({
+          path: info.outputPath(`pending-${width}-${size}.png`),
+        });
+        const bottom = await strip
+          .locator('.detail')
+          .evaluate((el) => el.getBoundingClientRect().top);
+        for (const item of [pending, strip.locator('.explain')]) {
+          const bounds = await item.evaluate((el) => ({
+            edge: el.getBoundingClientRect().bottom,
+            overflow: el.scrollWidth - el.clientWidth,
+          }));
+          expect.soft(bounds.edge).toBeLessThanOrEqual(bottom);
+          expect.soft(bounds.overflow).toBeLessThanOrEqual(1);
+        }
+        if (style)
+          await style.evaluate((el) => {
+            el.parentNode?.removeChild(el);
+          });
+      }
+    }
+  });
+}
+
 test('a provisional cue fix and pending scene counts share the Quick capture', async ({
   page,
 }) => {

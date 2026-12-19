@@ -91,6 +91,13 @@ for (const language of layoutLocales) {
       await capture('coverage', panel.locator('details'));
       await capture('limits', limits.first());
       await capture('width', limits.last());
+      const first = list.locator('.finding').first();
+      await expect(first).toContainText(
+        text.t('findings:minimumRs', { value: 5 }),
+      );
+      await expect(first.locator('small')).toHaveText(
+        text.t('findings:why_rs_low'),
+      );
       await capture('outliers', list);
       await page.addStyleTag({
         content:
@@ -101,6 +108,7 @@ for (const language of layoutLocales) {
       await capture('width-large', limits.last());
       await capture('large', metrics);
       await capture('large-rates', distribution);
+      await capture('outliers-large', first);
       await capture('paging', nav);
       await host.evaluate((el) => el.setAttribute('data-delay', ''));
       await expectStableLayout(

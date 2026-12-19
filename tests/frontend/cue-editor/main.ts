@@ -235,6 +235,26 @@ function fitSceneSnapshot(revision: number) {
 function issueProjection(
   cueId: number,
 ): NonNullable<QualityView['selectedIssues']> {
+  if (editorTrial && language && cueId === 3) {
+    // Exercise the generated comparison payloads in a five-group layout.
+    const groups = qualityView.selectedIssues.issues;
+    const extras = qualityView.findings.filter(
+      (row) => row.rule === 'duration_short' || row.rule === 'overlap',
+    );
+    const issues = [
+      ...groups,
+      ...extras.map((row) => ({ rule: row.rule, findings: [row] })),
+    ].map((issue) => ({
+      rule: issue.rule,
+      findings: issue.findings.map((row) => ({
+        ...row,
+        cueId: String(cueId),
+        cueIndex: cueId - 1,
+        relatedCueId: row.relatedCueId ? '2' : null,
+      })),
+    }));
+    return { cueId: String(cueId), count: issues.length, offset: 0, issues };
+  }
   if (inspectorTrial)
     return inspectorProjection(cueId, snapshot.cues[8]!.startMs === 138255);
   if (coupledTrial && cueId === 35) {

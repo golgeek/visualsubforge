@@ -140,17 +140,22 @@
                 : t('checking')}</span
       >
     {/if}
-    {#if projection && pendingScenes}<span
-        title={sceneCoverage(
-          quality.displayedList?.sceneCoverage,
-          quality.displayedList?.sceneSnapshot,
-          interfaceText(),
-        )}>{t('scenePending')}</span
-      >{/if}
-    <span class="spacer"></span>
-    {#if projection?.count}<button class="explain" {disabled} onclick={explain}
-        >{t('allDetails')}</button
-      >{/if}
+    <div class="coverage">
+      {#if projection && pendingScenes}<span
+          class="pending"
+          title={sceneCoverage(
+            quality.displayedList?.sceneCoverage,
+            quality.displayedList?.sceneSnapshot,
+            interfaceText(),
+          )}>{t('scenePending')}</span
+        >{/if}
+      <span class="spacer"></span>
+      {#if projection?.count}<button
+          class="explain"
+          {disabled}
+          onclick={explain}>{t('allDetails')}</button
+        >{/if}
+    </div>
   </div>
   <div class="detail">
     <span title={detail}>{detail}</span>
@@ -190,6 +195,9 @@
 <style>
   .issue-strip[aria-busy='true'] {
     opacity: 0.65;
+  }
+  .coverage {
+    display: contents;
   }
   .spacer {
     flex: 1;
@@ -308,15 +316,27 @@
     .chips {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
-      grid-template-rows: 28px 24px;
-      height: 55px;
+      /* The status and explanation action share a reserved second row,
+         including when a fourth issue fills the last column above. */
+      grid-template-rows: 28px 42px;
+      height: 73px;
     }
-    .chips .spacer {
-      display: none;
-    }
-    .chips .explain {
+    .coverage {
       grid-area: 2 / 1 / 3 / -1;
-      justify-self: end;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .coverage .pending,
+    .coverage .explain {
+      min-width: 0;
+      line-height: 1.1;
+      white-space: normal;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+    }
+    .coverage .explain {
+      flex-shrink: 1;
     }
     .actions {
       display: grid;

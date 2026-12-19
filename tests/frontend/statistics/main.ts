@@ -40,6 +40,7 @@ let starts = 0,
   edits = 0;
 let publicationRace = false;
 let failApply = false;
+let rejectedEdits = 0;
 let failScope = false;
 let heldStart: Promise<number> | null = null;
 const cancelled: number[] = [];
@@ -235,8 +236,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'document_action': {
           const action = args.action!;
           if (action.kind === 'edit') {
-            if (failApply)
+            if (failApply) {
+              rejectedEdits++;
               throw { kind: 'rejected', message: 'Injected draft failure' };
+            }
             edits++;
             doc = {
               ...doc,
@@ -314,10 +317,16 @@ async function runWorkflow() {
   };
   const before = JSON.stringify(doc);
   let staleAlert = false;
-  const observer = new MutationObserver(() => {
-    staleAlert ||= [...host.querySelectorAll('[role="alert"]')].some((el) =>
-      el.textContent?.includes('Recalculate statistics.'),
+  // A slow refresh can cross the editor's idle commit. Only the injected
+  // draft rejection is expected, and it belongs to the editor.
+  const unexpectedAlert = () =>
+    [...host.querySelectorAll('[role="alert"]')].some(
+      (el) =>
+        el.id !== 'cue-commit-error' ||
+        el.textContent?.trim() !== 'Injected draft failure',
     );
+  const observer = new MutationObserver(() => {
+    staleAlert ||= unexpectedAlert();
   });
   observer.observe(host, {
     subtree: true,
@@ -328,10 +337,7 @@ async function runWorkflow() {
   await open();
   await report();
   assert(
-    !staleAlert &&
-      !publicationRace &&
-      starts >= 2 &&
-      !host.querySelector('[role="alert"]'),
+    !staleAlert && !publicationRace && starts >= 2 && !unexpectedAlert(),
     'Statistics publication race must automatically refresh without an alert',
   );
   observer.disconnect();
@@ -366,9 +372,12 @@ async function runWorkflow() {
   await open();
   await report();
   failApply = true;
+  const rejectionsBeforeNavigation = rejectedEdits;
   await navigate(2);
   await until(
-    () => host.textContent?.includes('Injected draft failure') ?? false,
+    () =>
+      rejectedEdits > rejectionsBeforeNavigation &&
+      !!host.textContent?.includes('Injected draft failure'),
   );
   assert(
     JSON.stringify(doc) === before,
