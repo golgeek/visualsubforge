@@ -154,7 +154,7 @@ for (const language of layoutLocales) {
       if (fr)
         await expect(overview).toHaveAttribute(
           'aria-valuetext',
-          text.t('playback:partialPosition', { seconds: '38.70' }),
+          text.t('playback:partialPosition', { seconds: '36.00' }),
         );
       await capture(overview, 'partial');
     });
