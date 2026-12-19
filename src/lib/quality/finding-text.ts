@@ -14,6 +14,11 @@ export function expectedText(
   const limit = finding.expectation;
   if (limit) {
     switch (limit.kind) {
+      case 'scene':
+        return t('sceneWindow', {
+          left: limit.value.leftMs,
+          right: limit.value.rightMs,
+        });
       case 'nonempty':
       case 'disjoint':
       case 'finiteCps':
@@ -42,6 +47,27 @@ export function expectedText(
 export function explanationText(finding: Finding, text = english) {
   if (finding.expectation) {
     switch (finding.rule) {
+      case 'scene_start':
+      case 'scene_end': {
+        if (finding.expectation.kind !== 'scene') break;
+        const { timecodes, cutCount, provisional } = finding.expectation.value;
+        const first = timecodes[0];
+        const last = timecodes.at(-1);
+        if (!first || !last) break;
+        const t = text.getFixedT(null, 'findings');
+        const edge = finding.rule === 'scene_start' ? 'Start' : 'End';
+        const evidence =
+          cutCount === 1
+            ? t(`cut${edge}`, { time: first })
+            : cutCount > timecodes.length
+              ? t(`chain${edge}`, { total: cutCount, first, last })
+              : t(`merged${edge}`, {
+                  times: new Intl.ListFormat(text.language).format(timecodes),
+                });
+        return (
+          evidence + ' ' + t(provisional ? 'provisionalCuts' : 'checkedCuts')
+        );
+      }
       case 'line_length':
         return text.t(
           finding.expectation.kind === 'preferredCharacters'

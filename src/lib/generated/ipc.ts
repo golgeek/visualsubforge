@@ -2046,6 +2046,7 @@ export type vsf_application_review_package_threads_Event =
  *  and the machine-readable comparison come from the same value.
  */
 export type vsf_application_quality_check_Expectation =
+  | { kind: 'scene'; value: vsf_application_quality_scene_SceneWindow }
   | { kind: 'nonempty' }
   | { kind: 'disjoint' }
   | { kind: 'minimumMs'; value: number }
@@ -4134,6 +4135,19 @@ export type visualsubforge_scenes_SceneView_Serialize = {
   partial: boolean;
   olderScan: boolean;
   note: string | null;
+};
+
+/**
+ *  The interval includes format rounding, while the timecodes identify
+ *  actual cuts. Preserve signed decimal bounds and the full cut count even
+ *  when only the first and last timecodes are shown for a dense chain.
+ */
+export type vsf_application_quality_scene_SceneWindow = {
+  leftMs: string;
+  rightMs: string;
+  cutCount: number;
+  timecodes: string[];
+  provisional: boolean;
 };
 
 export type visualsubforge_batch_timing_Scope =

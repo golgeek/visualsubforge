@@ -98,7 +98,19 @@ for (const language of layoutLocales) {
       await expect(first.locator('small')).toHaveText(
         text.t('findings:why_rs_low'),
       );
+      const scene = list
+        .locator('.finding')
+        .filter({ hasText: '00:00:04,000' })
+        .first();
+      await expect(scene).toContainText(
+        text.t('findings:sceneWindow', { left: '3870', right: '4130' }),
+      );
+      await expect(scene).toContainText(
+        text.t('findings:cutStart', { time: '00:00:04,000' }),
+      );
+      await expect(scene).toContainText(text.t('findings:checkedCuts'));
       await capture('outliers', list);
+      await capture('cut', scene);
       await page.addStyleTag({
         content:
           '.review-dock :is(button,select,span,td,th,p,summary,label,small,li,strong) {font-size:16px!important}',
@@ -109,6 +121,8 @@ for (const language of layoutLocales) {
       await capture('large', metrics);
       await capture('large-rates', distribution);
       await capture('outliers-large', first);
+      await capture('cut-large', scene);
+      await capture('cut-note', scene.locator('small'));
       await capture('paging', nav);
       await host.evaluate((el) => el.setAttribute('data-delay', ''));
       await expectStableLayout(

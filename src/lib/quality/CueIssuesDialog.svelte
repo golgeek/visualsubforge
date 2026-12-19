@@ -33,48 +33,51 @@
   }}
 >
   <h2>{t('heading')}</h2>
-  {#if projection}
-    <p>{t('groups', { count: projection.count })}</p>
-    {#if quality.view && quality.view.scenePendingCues > 0}
-      <p>
-        {sceneCoverage(
-          quality.view.sceneCoverage,
-          quality.view.sceneSnapshot,
-          interfaceText(),
-        )}
-      </p>
-    {/if}
-    <ol start={projection.offset + 1}>
-      {#each projection.issues as issue, index (index)}
-        <li>
-          <strong>{cueIssueLabel(issue.rule, interfaceText())}</strong>
-          {#each issue.findings as finding, findingIndex (findingIndex)}
-            <p>
-              {measurement(finding, interfaceText())} · {expectedText(
-                finding,
-                interfaceText(),
-              )}
-              <br />{explanationText(finding, interfaceText())}
-            </p>
-          {/each}
-        </li>
-      {/each}
-    </ol>
-    {#if projection.count > 200}
-      <button
-        disabled={projection.offset === 0}
-        onclick={() =>
-          (quality.selectedOffset = Math.max(0, projection.offset - 200))}
-        >{t('previous')}</button
-      >
-      <button
-        disabled={projection.offset + projection.issues.length >=
-          projection.count}
-        onclick={() => (quality.selectedOffset = projection.offset + 200)}
-        >{t('next')}</button
-      >
-    {/if}
-  {:else}<p>{quality.error || t('updating')}</p>{/if}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need focus here to scroll through the findings.) -->
+  <div class="content" role="region" aria-label={t('heading')} tabindex="0">
+    {#if projection}
+      <p>{t('groups', { count: projection.count })}</p>
+      {#if quality.view && quality.view.scenePendingCues > 0}
+        <p>
+          {sceneCoverage(
+            quality.view.sceneCoverage,
+            quality.view.sceneSnapshot,
+            interfaceText(),
+          )}
+        </p>
+      {/if}
+      <ol start={projection.offset + 1}>
+        {#each projection.issues as issue, index (index)}
+          <li>
+            <strong>{cueIssueLabel(issue.rule, interfaceText())}</strong>
+            {#each issue.findings as finding, findingIndex (findingIndex)}
+              <p>
+                {measurement(finding, interfaceText())} · {expectedText(
+                  finding,
+                  interfaceText(),
+                )}
+                <br />{explanationText(finding, interfaceText())}
+              </p>
+            {/each}
+          </li>
+        {/each}
+      </ol>
+      {#if projection.count > 200}
+        <button
+          disabled={projection.offset === 0}
+          onclick={() =>
+            (quality.selectedOffset = Math.max(0, projection.offset - 200))}
+          >{t('previous')}</button
+        >
+        <button
+          disabled={projection.offset + projection.issues.length >=
+            projection.count}
+          onclick={() => (quality.selectedOffset = projection.offset + 200)}
+          >{t('next')}</button
+        >
+      {/if}
+    {:else}<p>{quality.error || t('updating')}</p>{/if}
+  </div>
   <footer>
     <button onclick={() => void onclose(true)}>{t('file')}</button>
     <button onclick={() => void onclose()}>{t('close')}</button>
@@ -90,6 +93,14 @@
   dialog[open] {
     display: flex;
     flex-direction: column;
+  }
+  h2,
+  footer {
+    flex: none;
+  }
+  .content {
+    min-height: 0;
+    overflow: auto;
   }
   h2,
   p,
@@ -113,13 +124,8 @@
     h2 {
       font-size: 1.05em;
     }
-    ol {
-      min-height: 4em;
-    }
   }
   ol {
-    max-height: 55vh;
-    overflow: auto;
     padding-inline-start: 25px;
   }
   li {

@@ -140,7 +140,7 @@ fn findings_use_exact_duration_speed_line_and_gap_limits() {
         report
             .findings
             .iter()
-            .filter_map(|f| f.expectation)
+            .filter_map(|f| f.expectation.clone())
             .collect::<Vec<_>>(),
         [Expectation::MinimumMs(1000), Expectation::MaximumMs(6000)]
     );
@@ -180,7 +180,7 @@ fn findings_use_exact_duration_speed_line_and_gap_limits() {
         let r = check(vec![cue(1, 0, 2500, &"x".repeat(length))], &p);
         assert_eq!(r.findings.first().map(|f| f.severity), severity);
         assert_eq!(
-            r.findings.first().and_then(|f| f.expectation),
+            r.findings.first().and_then(|f| f.expectation.clone()),
             severity.map(|level| match level {
                 Severity::Advisory => Expectation::PreferredCharacters(37),
                 Severity::Violation => Expectation::MaximumCharacters(40),

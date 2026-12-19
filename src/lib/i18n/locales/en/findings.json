@@ -93,5 +93,14 @@
   "why_line_length": "The longest stripped line exceeds the strict character limit.",
   "why_preferred": "The single line exceeds the preferred limit but remains within the strict limit.",
   "why_overlap": "A preceding cue is still visible when this cue starts. This pair also identifies an overlap when one cue falls entirely within another.",
-  "why_gap": "Gap to the next chronological cue is below the profile minimum."
+  "why_gap": "Gap to the next chronological cue is below the profile minimum.",
+  "sceneWindow": "At most {{left}} ms or at least {{right}} ms",
+  "cutStart": "The cue starts inside the buffer around the cut at {{time}}.",
+  "cutEnd": "The cue ends inside the buffer around the cut at {{time}}.",
+  "mergedStart": "The cue starts inside the combined buffer for the cuts at {{times}}.",
+  "mergedEnd": "The cue ends inside the combined buffer for the cuts at {{times}}.",
+  "chainStart": "The cue starts inside the combined buffer for {{total}} consecutive cuts from {{first}} to {{last}}.",
+  "chainEnd": "The cue ends inside the combined buffer for {{total}} consecutive cuts from {{first}} to {{last}}.",
+  "provisionalCuts": "Only known provisional cuts were checked. A cue may span a cut.",
+  "checkedCuts": "The completed scan may have missed cuts. A cue may span a cut."
 }

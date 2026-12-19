@@ -1,3 +1,4 @@
+import { localeText } from './locale-cases';
 import { test, expect } from '@playwright/test';
 
 test('Issues inspects cut evidence, applies a prepared cue fix after a status refresh, follows the next finding and restores with Undo', async ({
@@ -16,10 +17,14 @@ test('Issues inspects cut evidence, applies a prepared cue fix after a status re
     panel.getByText('2 affected cues', { exact: true }),
   ).toBeVisible();
   await scene.click();
+  const t = localeText('en').getFixedT(null, 'findings');
   await expect(scene.locator('..')).toContainText(
-    'Start is strictly inside the buffer around cut 00:02:18,125. Completed visual detection is heuristic; crossing a cut alone is allowed.',
+    t('cutStart', { time: '00:02:18,125' }),
   );
-  await expect(scene.locator('..')).toContainText('(137995, 138255) ms');
+  await expect(scene.locator('..')).toContainText(t('checkedCuts'));
+  await expect(scene.locator('..')).toContainText(
+    t('sceneWindow', { left: '137995', right: '138255' }),
+  );
   await expect(
     panel.getByRole('button', { name: 'Review cue timing…' }),
   ).toBeEnabled();

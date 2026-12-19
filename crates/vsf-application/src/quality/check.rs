@@ -317,10 +317,11 @@ fn evaluate_report(
 
 /// Numeric limits are captured at evaluation time. The reported English text
 /// and the machine-readable comparison come from the same value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", content = "value", rename_all = "camelCase")]
 pub enum Expectation {
+    Scene(Box<super::scene::SceneWindow>),
     Nonempty,
     Disjoint,
     MinimumMs(u32),
@@ -336,8 +337,12 @@ pub enum Expectation {
     PreferredCharacters(u32),
 }
 impl Expectation {
-    fn description(self) -> String {
+    pub(super) fn description(&self) -> String {
         match self {
+            Self::Scene(window) => format!(
+                "Endpoint outside ({}, {}) ms; outer edges allowed",
+                window.left_ms, window.right_ms
+            ),
             Self::Nonempty => "Nonempty text under the selected counting policy".into(),
             Self::Disjoint => "Non-overlapping half-open cue intervals".into(),
             Self::MinimumMs(n) => format!("At least {n} ms"),

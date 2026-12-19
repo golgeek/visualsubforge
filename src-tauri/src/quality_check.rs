@@ -143,7 +143,7 @@ pub(crate) struct FindingView<'a> {
     #[serde(flatten)]
     finding: &'a Finding,
     #[serde(skip_serializing_if = "Option::is_none")]
-    expectation: Option<vsf_application::quality::Expectation>,
+    expectation: Option<&'a vsf_application::quality::Expectation>,
 }
 
 pub(crate) fn serialize_findings<S: serde::Serializer>(
@@ -152,7 +152,7 @@ pub(crate) fn serialize_findings<S: serde::Serializer>(
 ) -> Result<S::Ok, S::Error> {
     serializer.collect_seq(findings.iter().map(|finding| FindingView {
         finding,
-        expectation: finding.expectation,
+        expectation: finding.expectation.as_ref(),
     }))
 }
 

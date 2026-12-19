@@ -327,6 +327,35 @@ function issueProjection(
       ? (['scene_start', 'scene_end', 'gap', 'line_length'] as const)
       : (['rs_high', 'line_length', 'cps_high', 'gap', 'scene_end'] as const);
   const count = cueId === 35 ? 4 : cueId === 1 ? 1 : cueId === 2 ? 3 : 5;
+  const provisional: Partial<
+    Record<
+      (typeof rules)[number],
+      QualityView['findings'][number]['expectation']
+    >
+  > = {
+    scene_start: {
+      kind: 'scene',
+      value: {
+        leftMs: '8870',
+        rightMs: '9320',
+        cutCount: 20,
+        timecodes: ['00:00:09,000', '00:00:09,190'],
+        provisional: true,
+      },
+    },
+    scene_end: {
+      kind: 'scene',
+      value: {
+        leftMs: '11820',
+        rightMs: '12180',
+        cutCount: 2,
+        timecodes: ['00:00:11,950', '00:00:12,050'],
+        provisional: true,
+      },
+    },
+    gap: { kind: 'minimumMs', value: 80 },
+    line_length: { kind: 'maximumCharacters', value: 42 },
+  };
   return {
     cueId: String(cueId),
     count,
@@ -341,6 +370,17 @@ function issueProjection(
           relatedCueId: null,
           severity: 'violation',
           measured: 50,
+          ...(provisionalTrial && cueId === 35
+            ? {
+                measured:
+                  rule === 'scene_start'
+                    ? 9000
+                    : rule === 'scene_end'
+                      ? 12000
+                      : 50,
+                expectation: provisional[rule]!,
+              }
+            : {}),
           expected: 'Review the active profile',
           explanation: `${rule} detail for cue ${cueId}`,
           language: null,

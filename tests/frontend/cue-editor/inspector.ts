@@ -19,6 +19,16 @@ export function inspectorProjection(
       ...row,
       rule: 'scene_start',
       measured: 138000,
+      expectation: {
+        kind: 'scene',
+        value: {
+          leftMs: '137995',
+          rightMs: '138255',
+          cutCount: 1,
+          timecodes: ['00:02:18,125'],
+          provisional: false,
+        },
+      },
       expected: 'Endpoint outside (137995, 138255) ms; outer edges allowed',
       explanation:
         'Start is strictly inside the buffer around cut 00:02:18,125. Completed visual detection is heuristic; crossing a cut alone is allowed.',

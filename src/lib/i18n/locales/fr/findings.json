@@ -104,5 +104,14 @@
   "why_line_length": "Une fois les balises retirées, la ligne la plus longue dépasse la limite de caractères autorisée.",
   "why_preferred": "La ligne unique dépasse la longueur conseillée, mais respecte la limite autorisée.",
   "why_overlap": "Un sous-titre précédent est encore visible au début de celui-ci. Ce contrôle détecte aussi les sous-titres entièrement compris dans un autre.",
-  "why_gap": "L’intervalle avant le sous-titre suivant est inférieur au minimum du profil."
+  "why_gap": "L’intervalle avant le sous-titre suivant est inférieur au minimum du profil.",
+  "sceneWindow": "Au plus {{left}} ms ou au moins {{right}} ms",
+  "cutStart": "Le sous-titre commence dans la zone tampon du changement de plan à {{time}}.",
+  "cutEnd": "Le sous-titre se termine dans la zone tampon du changement de plan à {{time}}.",
+  "mergedStart": "Le sous-titre commence dans la zone tampon commune aux changements de plan à {{times}}.",
+  "mergedEnd": "Le sous-titre se termine dans la zone tampon commune aux changements de plan à {{times}}.",
+  "chainStart": "Le sous-titre commence dans la zone tampon de {{total}} changements de plan consécutifs, de {{first}} à {{last}}.",
+  "chainEnd": "Le sous-titre se termine dans la zone tampon de {{total}} changements de plan consécutifs, de {{first}} à {{last}}.",
+  "provisionalCuts": "Seuls les changements de plan provisoires connus ont été vérifiés. Un sous-titre peut rester affiché pendant un changement de plan.",
+  "checkedCuts": "L’analyse terminée a pu manquer des changements de plan. Un sous-titre peut rester affiché pendant un changement de plan."
 }
