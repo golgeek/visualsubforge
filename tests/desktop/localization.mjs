@@ -1,7 +1,8 @@
 import { Buffer } from 'node:buffer';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { nativeMenus, historyMenu } from './native-menus.mjs';
 import { recoveryPaths } from './recovery-driver.mjs';
 import { preferences } from '../frontend/ipc-contract-samples.ts';
 import { createTranslator } from '../../src/lib/i18n/language.ts';
@@ -103,10 +104,7 @@ export async function localization({
     await until('localized Start', () =>
       browser.$('.start-screen').isExisting(),
     );
-    assert.equal(
-      await browser.$('.start-screen').getAttribute('aria-label'),
-      text.t('start:title'),
-    );
+    await nativeMenus(browser, language, { invoke, until, record });
     assert.equal(
       await browser.$('.editor textarea').getAttribute('aria-label'),
       text.t('editor:text'),
@@ -124,6 +122,7 @@ export async function localization({
     await browser.setWindowSize(1100, 720);
     const changed = 'Été שלום 世界';
     await edit(changed);
+    await historyMenu({ invoke, until }, true, false);
     await browser
       .$('.editor')
       .$('button=' + text.t('actions:undo'))
@@ -132,6 +131,7 @@ export async function localization({
       'undo localized edit',
       (doc) => doc.cues[0]?.text === '<i>世界</i>',
     );
+    await historyMenu({ invoke, until }, false, true);
     await browser
       .$('.editor')
       .$('button=' + text.t('actions:redo'))
@@ -276,6 +276,27 @@ export async function localization({
       language,
       next,
     });
+    await quit();
+  }
+
+  for (const preference of [null, 'qaa-ZZ']) {
+    const profile = join(root, preference ?? 'automatic');
+    await mkdir(profile);
+    initial.appearance.uiLanguage = preference;
+    await writeFile(
+      join(profile, 'settings-v1.json'),
+      JSON.stringify(initial),
+      { flag: 'wx' },
+    );
+    const browser = await launch([], profile);
+    await until('localized Start', () =>
+      browser.$('.start-screen').isExisting(),
+    );
+    assert.equal(
+      (await invoke('preferences_get')).appearance.uiLanguage,
+      preference,
+    );
+    await nativeMenus(browser, preference, { invoke, until, record });
     await quit();
   }
 }

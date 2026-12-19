@@ -67,6 +67,14 @@ checks that saving over the external edit is refused and saves to a new file.
 It compares the original, external edit and recovered file byte for byte.
 Contributors can add translations without writing a new desktop workflow.
 
+The same test opens two fresh profiles for Automatic and an unavailable language
+(the private-use tag `qaa-ZZ`). A read-only probe in the instrumented build reads
+the attached native menu. The receipt includes the webview language preferences,
+formatting region, native titles and checkmarks. The test compares VSF labels
+with the catalogs, checks the theme, density and Undo/Redo states, and records
+predefined Edit roles on Windows and macOS separately. Check the visible menus,
+shortcut legends and native role behavior on each OS as well.
+
 The desktop CI jobs retain screenshots of Start, the editor, both save errors,
 recovery and Settings at requested window sizes of 1100×720 and 400×300 in
 `desktop-workflow-results-<os>` for seven days. The receipt records the actual

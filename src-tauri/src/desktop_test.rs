@@ -7,11 +7,81 @@ use std::{
     path::{Component, Path, PathBuf},
     sync::Mutex,
 };
+use tauri::{ipc::Invoke, menu::MenuItemKind};
 
 #[derive(Deserialize)]
 struct Choice {
     kind: FileChoice,
     path: Option<String>,
+}
+
+// Keep test-only inspection outside the application command contract.
+pub fn with_menu_probe(application: impl Fn(Invoke) -> bool) -> impl Fn(Invoke) -> bool {
+    let probe: fn(Invoke) -> bool = tauri::generate_handler![desktop_menu_snapshot];
+    move |invoke| {
+        if invoke.message.command() == "desktop_menu_snapshot" {
+            probe(invoke)
+        } else {
+            application(invoke)
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct MenuEntry {
+    parent: String,
+    id: String,
+    text: String,
+    enabled: Option<bool>,
+    checked: Option<bool>,
+    predefined: bool,
+}
+
+// Read the attached menu on its UI thread without taking the shortcut
+// publication lock. A worker holding that lock can be waiting for this thread.
+#[tauri::command]
+fn desktop_menu_snapshot(app: tauri::AppHandle) -> Result<Vec<MenuEntry>, String> {
+    fn visit(
+        entries: &mut Vec<MenuEntry>,
+        parent: &str,
+        items: Vec<MenuItemKind<tauri::Wry>>,
+    ) -> tauri::Result<()> {
+        for item in items {
+            let id = item.id().as_ref().to_owned();
+            let (text, enabled, checked) = match &item {
+                MenuItemKind::Submenu(menu) => {
+                    visit(entries, &id, menu.items()?)?;
+                    (menu.text()?, None, None)
+                }
+                MenuItemKind::MenuItem(action) => {
+                    (action.text()?, Some(action.is_enabled()?), None)
+                }
+                MenuItemKind::Check(check) => (
+                    check.text()?,
+                    Some(check.is_enabled()?),
+                    Some(check.is_checked()?),
+                ),
+                MenuItemKind::Predefined(role) => (role.text()?, None, None),
+                MenuItemKind::Icon(icon) => (icon.text()?, Some(icon.is_enabled()?), None),
+            };
+            entries.push(MenuEntry {
+                parent: parent.to_owned(),
+                id,
+                text,
+                enabled,
+                checked,
+                predefined: matches!(item, MenuItemKind::Predefined(_)),
+            });
+        }
+        Ok(())
+    }
+    let mut entries = Vec::new();
+    if let Some(menu) = app.menu() {
+        menu.items()
+            .and_then(|items| visit(&mut entries, "", items))
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(entries)
 }
 
 pub struct Driver {

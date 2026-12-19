@@ -117,8 +117,11 @@ fn main() {
     let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
     #[cfg(not(target_os = "linux"))]
     let builder = builder.plugin(tauri_plugin_dialog::init());
+    let handler = ipc.invoke_handler();
+    #[cfg(feature = "desktop-e2e")]
+    let handler = desktop_test::with_menu_probe(handler);
     let app = builder
-        .invoke_handler(ipc.invoke_handler())
+        .invoke_handler(handler)
         .setup(move |app| {
             ipc.mount_events(app);
             #[cfg(feature = "desktop-e2e")]
