@@ -117,9 +117,7 @@ export class WorkspaceDialogsState {
 
   async closeResync(accepted = false) {
     if (!this.alive || this.modal.identity !== 'resync') return;
-    if (accepted)
-      this.workspace.notice =
-        'Timings accepted. Save will ask for a new subtitle file.';
+    if (accepted) this.workspace.notice = interfaceText().t('resync:accepted');
     await this.modal.close();
   }
 

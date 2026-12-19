@@ -713,6 +713,11 @@ desktop callers are responsible for dispatching them correctly.
 
 Checks, statistics, timing repairs, text tools, translation, review, plugins and resync each manage their own worker slot, cancellation and phase. A shared single-slot worker type is a possible refactor once those patterns stabilize.
 
+The desktop resync view maps analysis stages and unresolved cue reasons to
+typed IPC values. The webview uses the interface language and the proposal
+format to explain them, including the specific WebVTT timing warning. The CLI
+keeps its own progress reporting and the shared matcher has no UI dependency.
+
 Document jobs capture immutable inputs under the owner lock, then evaluate
 outside it. Revision/context checks protect result publication and acceptance.
 Explicit review services use bounded admission rather than unbounded queues;

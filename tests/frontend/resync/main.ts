@@ -72,7 +72,7 @@ function view(
   return {
     id: 1,
     phase,
-    stage: 'Matching content',
+    stage: 'match',
     error: null,
     complete: true,
     format: doc.format?.name ?? 'srt',
@@ -406,7 +406,13 @@ async function ownerCases() {
 }
 
 async function appCases() {
+  const params = new URLSearchParams(location.search);
+  const language = params.get('language');
   let doc = snapshot(205);
+  if (language && params.has('vtt')) {
+    doc.path = '/original.vtt';
+    doc.format = { name: 'vtt', timeStepMs: 1, styles: [], scriptInfo: [] };
+  }
   const original = JSON.stringify(doc.cues);
   let media = {
     ...emptyStatus,
@@ -471,7 +477,17 @@ async function appCases() {
           case 'quality_cancel':
             return null;
           case 'preferences_get':
-            return { ...defaultPreferences, autoScanScenes: false };
+            return {
+              ...defaultPreferences,
+              autoScanScenes: false,
+              ...(language && {
+                automaticUpdates: false,
+                appearance: {
+                  ...defaultPreferences.appearance,
+                  uiLanguage: language,
+                },
+              }),
+            };
           case 'plugin:event|listen':
             if (args.event !== 'workspace-action') return 2;
             listener = args.handler!;
@@ -524,12 +540,19 @@ async function appCases() {
           }
           case 'resync_start':
             assert(occluded, 'Analysis started without modal occlusion');
+            if (language) {
+              phase = id === 0 ? 'analyzing' : 'reviewing';
+              incomplete = id === 1;
+            }
             captured = structuredClone(doc);
             return ++id;
           case 'resync_view':
+            if (language && args.cueOffset)
+              await new Promise((resolve) => setTimeout(resolve, 120));
             return {
               ...view(captured, phase, args.cueOffset),
               id,
+              stage: host.dataset.stage ?? 'match',
               complete: !incomplete,
               unresolvedCues: incomplete ? 1 : 0,
               cues: view(captured, phase, args.cueOffset).cues.map((cue, i) =>
@@ -538,7 +561,9 @@ async function appCases() {
                       ...cue,
                       startMs: null,
                       endMs: null,
-                      issue: 'No reliable matching content',
+                      issue: language
+                        ? 'timedEffectsNeedReview'
+                        : 'unsupportedCoverage',
                     }
                   : cue,
               ),
@@ -563,6 +588,13 @@ async function appCases() {
               })),
             };
             after = structuredClone(doc);
+            if (language)
+              host.dataset.accepted = JSON.stringify({
+                count: doc.cues.length,
+                start: doc.cues[0]?.startMs,
+                text: doc.cues[0]?.text,
+                protected: doc.requiresSaveAs,
+              });
             phase = 'accepted';
             return structuredClone(doc);
           }
@@ -661,6 +693,15 @@ async function appCases() {
       () =>
         !!menu && !!menu!.enabled.includes('settings') && media.session === 2,
     );
+    if (language) {
+      heading.hidden = output.hidden = true;
+      const editor = host.querySelector<HTMLTextAreaElement>('textarea')!;
+      editor.value = 'Été — 字幕';
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+      await tick();
+      dispatch('resync');
+      await new Promise<void>(() => {});
+    }
     if (new URLSearchParams(location.search).has('review')) {
       await open();
       await analyze();

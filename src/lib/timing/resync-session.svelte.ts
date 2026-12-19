@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   chooseFile,
   resyncStart,
@@ -133,8 +134,7 @@ export class ResyncSession {
       !media.loaded ||
       this.subtitles.dirty
     ) {
-      this.error =
-        'Choose a source video and resolve the cue draft before analysis.';
+      this.error = interfaceText().t('resync:resolve');
       return;
     }
     this.pending = true;
@@ -154,7 +154,7 @@ export class ResyncSession {
         // Closing during start cannot leave an orphaned backend job.
         await this.api.resyncCancel(id);
         if (this.active(epoch))
-          this.error = 'Subtitles or target video changed; analyze again.';
+          this.error = interfaceText().t('resync:changed');
         return;
       }
       this.id = id;
@@ -171,7 +171,7 @@ export class ResyncSession {
       await this.api.resyncCancel(this.id);
       if (this.active(epoch)) {
         this.view = null;
-        this.error = 'Subtitles or target video changed; analyze again.';
+        this.error = interfaceText().t('resync:changed');
         this.id = null;
       }
       return;
@@ -186,7 +186,7 @@ export class ResyncSession {
       await this.api.resyncCancel(view.id);
       if (this.active(epoch)) {
         this.view = null;
-        this.error = 'Subtitles or target video changed; analyze again.';
+        this.error = interfaceText().t('resync:changed');
         this.id = null;
       }
       return;

@@ -1239,6 +1239,18 @@ export type vsf_application_quality_statistics_Aggregate = {
   mean: number | null;
 };
 
+export type visualsubforge_resync_view_AnalysisStage =
+  | 'readInputs'
+  | 'toolVersions'
+  | 'sourceCuts'
+  | 'sourceSamples'
+  | 'targetCuts'
+  | 'targetSamples'
+  | 'match'
+  | 'verifySamples'
+  | 'propose'
+  | 'verifyInputs';
+
 export type vsf_application_review_package_threads_Anchor =
   | vsf_application_review_package_threads_Anchor_Serialize
   | vsf_application_review_package_threads_Anchor_Deserialize;
@@ -1823,7 +1835,7 @@ export type visualsubforge_resync_view_CueRow = {
   sourceEndMs: number;
   startMs: number | null;
   endMs: number | null;
-  issue: string | null;
+  issue: visualsubforge_resync_view_MappingIssue | null;
 };
 
 export type vsf_application_comparison_CueSnapshot = {
@@ -2636,6 +2648,13 @@ export type vsf_application_quality_timing_fix_review_ManualRow = {
   cueNumber: number;
   detail: vsf_application_quality_timing_fix_Manual;
 };
+
+export type visualsubforge_resync_view_MappingIssue =
+  | 'reorderedContent'
+  | 'unsupportedCoverage'
+  | 'crossesDiscontinuity'
+  | 'timedEffectsNeedReview'
+  | 'invalidMappedRange';
 
 export type visualsubforge_scenes_markers_MarkerAction = 'add' | 'remove';
 
@@ -4655,7 +4674,7 @@ export type visualsubforge_quality_check_View =
 export type visualsubforge_resync_view_View = {
   id: number;
   phase: visualsubforge_resync_view_Phase;
-  stage: string;
+  stage: visualsubforge_resync_view_AnalysisStage;
   error: string | null;
   complete: boolean;
   format: string;

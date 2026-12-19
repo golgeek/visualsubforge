@@ -395,7 +395,7 @@ export class DocumentSession {
   acceptResync(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
       return Promise.reject(
-        new Error('Subtitles or the cue draft changed; analyze again.'),
+        new Error(interfaceText().t('resync:draftChanged')),
       );
     return this.update(() => this.client.resyncAccept(id));
   }

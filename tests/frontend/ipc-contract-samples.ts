@@ -2951,7 +2951,7 @@ export const resyncView = {
     {
       endMs: null,
       id: '2',
-      issue: 'No reliable matching content',
+      issue: 'unsupportedCoverage',
       sourceEndMs: 7000,
       sourceStartMs: 6000,
       startMs: null,
@@ -2973,7 +2973,7 @@ export const resyncView = {
       targetStartUs: 2000000,
     },
   ],
-  stage: 'Calculating subtitle timings',
+  stage: 'propose',
   timeStepMs: 1,
   totalCues: 2,
   totalSections: 1,
