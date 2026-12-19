@@ -95,5 +95,20 @@
   "projectSaved": "Project saved",
   "bothRefreshFailed": "Subtitles and project saved. Unable to refresh the workspace. {{detail}}",
   "projectRefreshFailed": "Project saved. Unable to refresh the workspace. {{detail}}",
-  "markersUnsaved": "Other project changes saved. Your marker edits remain unsaved."
+  "markersUnsaved": "Other project changes saved. Your marker edits remain unsaved.",
+  "changedOnDisk": "The project changed on disk. Choose “{{action}}” to keep both versions.",
+  "restoreMarkers": "Reopen the project with its video to restore the saved scene changes before saving.",
+  "translationTarget": "Save the translation target before saving the project.",
+  "resynced": "Save the resynchronized subtitles to a new file before saving the project.",
+  "subtitleChanged": "The subtitle path changed. Retry with the current document.",
+  "tooLarge": "The project exceeds the 128 MiB limit.",
+  "saveDestination": "Cannot access the project destination. Choose a writable folder. {{detail}}",
+  "saveSubtitle": "Cannot access the subtitle file. Check its location and permissions. {{detail}}",
+  "saveReference": "Cannot verify the translation reference. Check the original file. {{detail}}",
+  "saveReview": "Cannot verify the review source. Check the original file. {{detail}}",
+  "saveWrite": "Cannot write the project. Check file permissions and available space. {{detail}}",
+  "saveDetail": "Unable to save the project. {{detail}}",
+  "attachmentChanged": "The active project changed. Try again from the current workspace.",
+  "referenceCheck": "Cannot check the project references. {{detail}}",
+  "afterSubtitleSave": "The project changed on disk. Choose “{{dismiss}}”, then “{{action}}” to keep both versions."
 }

@@ -17,6 +17,8 @@ pub(crate) mod import;
 mod markers;
 use markers::ManualMarkers;
 pub(crate) use markers::marker_media_digest;
+mod save_failure;
+pub(crate) use save_failure::{ProjectSaveFailure, SaveResult};
 mod store;
 #[cfg(test)]
 mod translation_tests;
@@ -730,7 +732,7 @@ pub async fn project_subtitle_reference(
     token: crate::ipc_number::SafeU64,
     subtitle: Option<String>,
     media: Option<String>,
-) -> Result<SubtitleReference> {
+) -> SaveResult<SubtitleReference> {
     tauri::async_runtime::spawn_blocking(move || {
         // Start Review can name an output which does not exist yet.
         let subtitle = subtitle
@@ -797,17 +799,18 @@ pub struct WorkspaceInput {
 }
 #[tauri::command]
 #[specta::specta]
-pub async fn project_save(app: tauri::AppHandle, request: SaveRequest) -> Result<SaveOutcome> {
+pub async fn project_save(app: tauri::AppHandle, request: SaveRequest) -> SaveResult<SaveOutcome> {
     tauri::async_runtime::spawn_blocking(move || save(&app, request))
         .await
         .map_err(|e| e.to_string())?
 }
-fn save(app: &tauri::AppHandle, request: SaveRequest) -> Result<SaveOutcome> {
+fn save(app: &tauri::AppHandle, request: SaveRequest) -> SaveResult<SaveOutcome> {
     let path = Path::new(&request.path);
     if !vsf_application::create_project::has_project_extension(path) {
-        return Err("Project filename must end in .vsfproject".into());
+        return Err(ProjectSaveFailure::Extension);
     }
-    let destination = destination(path)?;
+    let destination =
+        destination(path).map_err(|detail| ProjectSaveFailure::Destination { detail })?;
     let subtitle = request
         .workspace
         .subtitle_path
@@ -815,25 +818,29 @@ fn save(app: &tauri::AppHandle, request: SaveRequest) -> Result<SaveOutcome> {
         .map(Path::new)
         .map(Path::canonicalize)
         .transpose()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| ProjectSaveFailure::Subtitle {
+            detail: e.to_string(),
+        })?;
+    // Keep the typed save result inside the shared media guard. Only an
+    // actual write can advance the scene checkpoint, including on retry.
     with_workspace(
         app,
         request.workspace,
         &destination,
         subtitle.as_deref(),
-        |identity| Ok(SaveOutcome::MarkerMediaChanged { identity }),
-        |outcome| matches!(outcome, SaveOutcome::Saved { .. }),
+        |identity| Ok(Ok(SaveOutcome::MarkerMediaChanged { identity })),
+        |outcome| matches!(outcome, Ok(SaveOutcome::Saved { .. })),
         |project| {
-            app.state::<Projects>().save_document(
+            Ok(app.state::<Projects>().save_document(
                 &app.state::<crate::document::Documents>(),
                 subtitle.as_deref(),
                 &destination,
                 request.token,
                 project,
                 request.update_subtitle_reference,
-            )
+            ))
         },
-    )
+    )?
 }
 fn with_workspace<T>(
     app: &tauri::AppHandle,
@@ -924,7 +931,7 @@ impl Projects {
         token: Option<u64>,
         project: Project,
         update_reference: bool,
-    ) -> Result<SaveOutcome> {
+    ) -> SaveResult<SaveOutcome> {
         // Only successful publication may clear dirty translation/review state.
         // publish rechecks this attachment token under the project lock.
         if let Some(token) = token {
@@ -954,7 +961,7 @@ impl Project {
         format: Option<subtitle_formats::Format>,
         translation: &TranslationContext,
         review: &crate::document::review::Context,
-    ) -> Result<Self> {
+    ) -> SaveResult<Self> {
         let base = destination.parent().ok_or("Project path has no parent")?;
         // Only Rust's accepted effective rules may be persisted.
         // Ignore optional frontend profile and stale timing fields.
@@ -962,10 +969,14 @@ impl Project {
         self.options.timing = context.timing.clone();
         self.subtitle_format = format.map(|format| format.extension().into());
         translation.protect(destination)?;
-        translation.verify_project_reference()?;
+        translation
+            .verify_project_reference()
+            .map_err(|detail| ProjectSaveFailure::Reference { detail })?;
         self.translation = translation.project_description(base)?;
         review.reference.protect(destination)?;
-        review.verify_source()?;
+        review
+            .verify_source()
+            .map_err(|detail| ProjectSaveFailure::Review { detail })?;
         self.review = review.project_description(base)?;
         self.version = self.version_for_save();
         Ok(self)
@@ -983,9 +994,9 @@ fn destination(path: &Path) -> Result<PathBuf> {
     }
 }
 fn serialize(path: &Path, project: &Project) -> Result<Vec<u8>> {
-    serialize_for_save(path, project, false)
+    serialize_for_save(path, project, false).map_err(|error| error.to_string())
 }
-fn serialize_for_save(path: &Path, project: &Project, media_offline: bool) -> Result<Vec<u8>> {
+fn serialize_for_save(path: &Path, project: &Project, media_offline: bool) -> SaveResult<Vec<u8>> {
     project.validate()?;
     let base = path.parent().ok_or("Project has no parent")?;
     for (reference, offline) in [
@@ -996,13 +1007,13 @@ fn serialize_for_save(path: &Path, project: &Project, media_offline: bool) -> Re
         let source = absolute(base, reference);
         if offline {
             vsf_application::new_output::protect_source(path, &source)
-                .map_err(|_| "Project destination must differ from its saved media")?;
+                .map_err(|_| ProjectSaveFailure::ProtectedSource)?;
         }
         match source.canonicalize() {
             Ok(source) if source == path => {
-                return Err("Project destination must differ from media and subtitle files".into());
+                return Err(ProjectSaveFailure::ProtectedSource);
             }
-            Err(error) if !offline => return Err(error.to_string()),
+            Err(error) if !offline => return Err(error.to_string().into()),
             _ => {}
         }
     }
@@ -1014,7 +1025,7 @@ fn serialize_for_save(path: &Path, project: &Project, media_offline: bool) -> Re
     }
     let bytes = serde_json::to_vec_pretty(project).map_err(|e| e.to_string())?;
     if bytes.len() > 128 * 1024 * 1024 {
-        return Err("Project exceeds 128 MiB limit".into());
+        return Err(ProjectSaveFailure::TooLarge);
     }
     Ok(bytes)
 }

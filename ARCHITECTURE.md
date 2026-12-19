@@ -952,6 +952,10 @@ pickers and confirmations. Rust checks the active token during reference
 comparison, the document version at subtitle save and the token and saved path
 at project publication. The two files remain separate atomic writes. Retry
 resubmits only the project request. Layout saves skip subtitle publication.
+Attached project writes return typed reasons for a changed baseline, lease
+contention and invalid references. The client translates these at the IPC
+boundary and keeps external details literal. A failed write cannot advance
+the document or scene checkpoints.
 The toolbar compares the displayed working path with the last attached or
 published path. Rust remains authoritative for canonical reference changes.
 

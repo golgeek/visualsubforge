@@ -95,5 +95,20 @@
   "projectSaved": "Projet enregistré",
   "bothRefreshFailed": "Sous-titres et projet enregistrés. Impossible d’actualiser l’espace de travail. {{detail}}",
   "projectRefreshFailed": "Projet enregistré. Impossible d’actualiser l’espace de travail. {{detail}}",
-  "markersUnsaved": "Les autres modifications du projet ont été enregistrées. Les modifications des repères restent à enregistrer."
+  "markersUnsaved": "Les autres modifications du projet ont été enregistrées. Les modifications des repères restent à enregistrer.",
+  "changedOnDisk": "Le projet a changé sur le disque. Choisissez « {{action}} » pour conserver les deux versions.",
+  "restoreMarkers": "Rouvrez le projet avec sa vidéo pour retrouver les changements de scène avant d’enregistrer.",
+  "translationTarget": "Enregistrez les sous-titres traduits avant d’enregistrer le projet.",
+  "resynced": "Enregistrez les sous-titres resynchronisés dans un nouveau fichier avant d’enregistrer le projet.",
+  "subtitleChanged": "Le chemin des sous-titres a changé. Réessayez avec le document actuel.",
+  "tooLarge": "Le projet dépasse la limite de 128 Mio.",
+  "saveDestination": "Impossible d’accéder à la destination du projet. Choisissez un dossier accessible en écriture. {{detail}}",
+  "saveSubtitle": "Impossible d’accéder au fichier de sous-titres. Vérifiez son emplacement et ses autorisations. {{detail}}",
+  "saveReference": "Impossible de vérifier la référence de traduction. Vérifiez le fichier d’origine. {{detail}}",
+  "saveReview": "Impossible de vérifier la source de la révision. Vérifiez le fichier d’origine. {{detail}}",
+  "saveWrite": "Impossible d’écrire le projet. Vérifiez les autorisations du fichier et l’espace disponible. {{detail}}",
+  "saveDetail": "Impossible d’enregistrer le projet. {{detail}}",
+  "attachmentChanged": "Le projet actif a changé. Réessayez depuis l’espace de travail actuel.",
+  "referenceCheck": "Impossible de vérifier les références du projet. {{detail}}",
+  "afterSubtitleSave": "Le projet a changé sur le disque. Choisissez « {{dismiss}} », puis « {{action}} » pour conserver les deux versions."
 }

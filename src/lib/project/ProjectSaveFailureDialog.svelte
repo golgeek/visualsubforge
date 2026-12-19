@@ -70,6 +70,10 @@
 </dialog>
 
 <style>
+  /* The WebKit overlay scrollbar can cover the last letters of a long path. */
+  section {
+    padding-inline-end: 8px;
+  }
   .error {
     color: var(--err);
   }

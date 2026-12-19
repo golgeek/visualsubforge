@@ -282,7 +282,7 @@ fn failed_project_publication_keeps_context_dirty_and_success_cleans_only_contex
     let docs = Documents::default();
     let before = open_target(&docs, &target);
     attach(&projects, &docs, opened.token).unwrap();
-    let failed: Result<()> =
+    let failed: SaveResult<()> =
         docs.with_project_subtitle(Some(&target), |_, _, _, _| Err("write failed".into()));
     assert!(failed.is_err());
     assert!(snapshot(&docs).translation.unwrap().dirty);

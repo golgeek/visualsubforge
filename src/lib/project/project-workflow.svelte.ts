@@ -796,7 +796,10 @@ export class ProjectWorkflow {
       check();
       let outcome;
       try {
-        outcome = await this.client.saveProject(request);
+        outcome = await this.client.saveProject(
+          request,
+          savedSubtitles ? 'afterSubtitleSave' : 'save',
+        );
       } catch (error) {
         check();
         if (!savedSubtitles) throw error;

@@ -65,6 +65,10 @@ After a second edit reaches the recovery checkpoint, the runner stops its own
 test process and changes the copy on disk. It restarts VSF, recovers the edit,
 checks that saving over the external edit is refused and saves to a new file.
 It compares the original, external edit and recovered file byte for byte.
+It then creates a project in each language and compares the stored settings
+and references after accounting for the different subtitle filenames.
+An external edit to the project forces a partial save. Retrying after the
+conflict is resolved must preserve a newer edit to the subtitle file.
 Contributors can add translations without writing a new desktop workflow.
 
 The same test opens two fresh profiles for Automatic and an unavailable language

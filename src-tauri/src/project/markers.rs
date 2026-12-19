@@ -284,7 +284,11 @@ mod tests {
             &scenes,
             session,
             capture.checkpoint,
-            || projects.save(&path, Some(token), &project),
+            || {
+                projects
+                    .save(&path, Some(token), &project)
+                    .map_err(|error| error.to_string())
+            },
             |_| true,
         )
         .unwrap();
@@ -481,7 +485,11 @@ mod tests {
                 &scenes,
                 session,
                 Some((stream, sets.clone())),
-                || projects.save(destination, Some(token), &project),
+                || {
+                    projects
+                        .save(destination, Some(token), &project)
+                        .map_err(|error| error.to_string())
+                },
                 |_| true,
             )
         };

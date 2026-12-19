@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { nativeMenus, historyMenu } from './native-menus.mjs';
 import { timingRedraw } from './localized-redraw.mjs';
 import { recoveryPaths } from './recovery-driver.mjs';
+import { submitCreateProject } from './create-project.mjs';
 import { preferences } from '../frontend/ipc-contract-samples.ts';
 import { createTranslator } from '../../src/lib/i18n/language.ts';
 
@@ -35,6 +36,10 @@ async function capture(
       document
         .querySelector('footer .message')
         .scrollIntoView({ block: 'end' });
+    if (view === 'project-conflict')
+      document
+        .querySelector('dialog[open] .error')
+        .scrollIntoView({ block: 'end' });
     return {
       language: document.documentElement.lang,
       region: Intl.DateTimeFormat().resolvedOptions().locale,
@@ -42,7 +47,7 @@ async function capture(
       scale: devicePixelRatio,
       overflow: [
         ...document.querySelectorAll(
-          '.toolbar,.start-screen,.welcome,.settings-content,.recovery,.recovery-row',
+          '.toolbar,.start-screen,.welcome,.settings-content,.recovery,.recovery-row,dialog.project-reference[open],dialog.project-reference[open] :is(section,.actions)',
         ),
       ]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -89,6 +94,7 @@ export async function localization({
   const original =
     '\uFEFF1\r\n00:00:01,000 --> 00:00:02,000\r\n<i>世界</i>\r\n\r\n';
   await writeFile(file, original, { flag: 'wx' });
+  let projectTemplate;
   for (const language of ['en', 'fr']) {
     const text = createTranslator(language);
     const output = join(root, `copy-${language}.srt`);
@@ -237,6 +243,70 @@ export async function localization({
     await record({
       step: 'failed Save As, restart recovery, external conflict and exact separate copy',
       language,
+    });
+
+    // VSF writes subtitles before the project. Change each file independently
+    // to prove a failed project write and its retry protect the newer bytes.
+    const project = join(root, 'Travail 東京-' + language + '.vsfproject');
+    await menu('saveProjectAs');
+    await submitCreateProject(browser, project);
+    await until('localized project created', () =>
+      browser.execute(
+        (filename) =>
+          document
+            .querySelector('footer .message')
+            ?.textContent.includes(filename),
+        'Travail 東京-' + language + '.vsfproject',
+      ),
+    );
+    const baseline = await readFile(project);
+    const data = JSON.parse(baseline.toString());
+    assert.equal(data.subtitlePath, 'recovered-' + language + '.srt');
+    const normalized = { ...data, subtitlePath: 'recovered.srt' };
+    if (projectTemplate) assert.deepEqual(normalized, projectTemplate);
+    else projectTemplate = normalized;
+    const otherProject = Buffer.concat([baseline, Buffer.from('\n')]);
+    await writeFile(project, otherProject);
+    const revision = 'Projet 東京 שלום';
+    await edit(revision);
+    await menu('saveProject');
+    const dialog = browser.$(
+      'dialog[open][aria-labelledby="project-save-failure-title"]',
+    );
+    await until('localized project conflict', () => dialog.isDisplayed());
+    assert.equal(
+      await browser.execute(
+        () => document.querySelector('dialog[open] .error').textContent,
+      ),
+      text.t('project:afterSubtitleSave', {
+        dismiss: text.t('project:dismiss'),
+        action: text.t('actions:saveProjectAs'),
+      }),
+    );
+    assert.equal(await dialog.$('h2').getText(), text.t('project:failure'));
+    assert.deepEqual(await readFile(project), otherProject);
+    const saved = Buffer.from(original.replace('<i>世界</i>', revision));
+    assert.deepEqual(await readFile(copy), saved);
+    await photo('project-conflict', 1100, 720);
+    await photo('project-conflict', 400, 300);
+    await browser.setWindowSize(1100, 720);
+    await writeFile(project, baseline);
+    await writeFile(copy, newer);
+    await dialog.$('button=' + text.t('project:retryProject')).click();
+    await until('project retry complete', () =>
+      browser.execute(
+        (expected) =>
+          document.querySelector('footer .message')?.textContent === expected,
+        text.t('project:bothSaved'),
+      ),
+    );
+    assert.deepEqual(await readFile(copy), newer);
+    assert.deepEqual(await readFile(project), baseline);
+    await writeFile(copy, saved);
+    await record({
+      step: 'project conflict after saving subtitles and project-only retry',
+      language,
+      version: data.version,
     });
 
     await menu('settings');

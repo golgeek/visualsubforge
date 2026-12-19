@@ -26,7 +26,7 @@ pub fn acquire_with_wait(path: &Path, wait: Duration) -> Result<SaveLease, Strin
     acquire_detailed(path, wait).map_err(AcquireError::message)
 }
 
-pub(crate) enum AcquireError {
+pub enum AcquireError {
     Busy,
     Other(String),
 }
@@ -46,7 +46,7 @@ impl From<String> for AcquireError {
     }
 }
 
-pub(crate) fn acquire_detailed(path: &Path, wait: Duration) -> Result<SaveLease, AcquireError> {
+pub fn acquire_detailed(path: &Path, wait: Duration) -> Result<SaveLease, AcquireError> {
     match fs::metadata(path) {
         Ok(metadata) if !metadata.is_file() => {
             return Err(AcquireError::Other(

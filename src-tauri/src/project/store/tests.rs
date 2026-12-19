@@ -25,6 +25,28 @@ fn save_and_reopen_full_length_project_names() {
 }
 
 #[test]
+fn competing_save_preserves_the_project_and_allows_retry_after_release() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut project = fixture(dir.path());
+    let path = dir.path().join("busy.vsfproject");
+    write(&path, &project).unwrap();
+    let projects = Projects::default();
+    let token = attach(&projects, &path);
+    let bytes = fs::read(&path).unwrap();
+    project.position_seconds = 12.;
+    let held = crate::save_lease::acquire(&path.canonicalize().unwrap()).unwrap();
+    let error = projects.save(&path, Some(token), &project).err().unwrap();
+    assert_eq!(
+        serde_json::to_value(error).unwrap(),
+        serde_json::json!({"kind":"busy"})
+    );
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    drop(held);
+    projects.save(&path, Some(token), &project).unwrap();
+    assert_eq!(read(&path).unwrap().position_seconds, 12.);
+}
+
+#[test]
 fn stale_writer_preserves_newer_metadata_and_can_save_a_separate_copy() {
     let directory = tempfile::tempdir().unwrap();
     let original = fixture(directory.path());
@@ -39,12 +61,10 @@ fn stale_writer_preserves_newer_metadata_and_can_save_a_separate_copy() {
     newer.position_seconds = 42.;
     b.save(&path, Some(b_token), &newer).unwrap();
     let saved = fs::read(&path).unwrap();
-    assert!(
-        a.save(&path, Some(a_token), &original)
-            .err()
-            .unwrap()
-            .contains("changed on disk")
-    );
+    assert!(matches!(
+        a.save(&path, Some(a_token), &original),
+        Err(ProjectSaveFailure::ChangedOnDisk)
+    ));
     assert_eq!(fs::read(&path).unwrap(), saved);
     let copy = directory.path().join("my-copy.vsfproject");
     let copied = a.save(&copy, Some(a_token), &original).unwrap();
@@ -53,7 +73,10 @@ fn stale_writer_preserves_newer_metadata_and_can_save_a_separate_copy() {
         original.position_seconds
     );
     assert_eq!(fs::read(&path).unwrap(), saved);
-    assert!(a.save(&copy, Some(a_token), &original).is_err());
+    assert!(matches!(
+        a.save(&copy, Some(a_token), &original),
+        Err(ProjectSaveFailure::AttachmentChanged)
+    ));
     a.save(&copy, Some(copied.token), &newer).unwrap();
     let reloaded = attach(&a, &path);
     a.save(&path, Some(reloaded), &newer).unwrap();
@@ -137,7 +160,10 @@ fn failed_write_and_external_deletion_preserve_the_attachment() {
     );
     assert_eq!(fs::read(&path).unwrap(), original);
     fs::remove_file(&path).unwrap();
-    assert!(projects.save(&path, Some(token), &project).is_err());
+    assert!(matches!(
+        projects.save(&path, Some(token), &project),
+        Err(ProjectSaveFailure::Destination { .. })
+    ));
     assert!(!path.exists());
     fs::write(&path, &original).unwrap();
     projects.save(&path, Some(token), &project).unwrap();

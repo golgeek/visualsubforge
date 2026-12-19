@@ -396,8 +396,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'project_save':
           if (saving) {
             document.body.dataset.projectWrites = String(++projectWrites);
-            if (query.has('partial') && projectWrites === 1)
+            if (query.has('partial') && projectWrites === 1) {
+              if (query.has('partialConflict')) throw { kind: 'changedOnDisk' };
+              if (query.has('busy')) throw { kind: 'busy' };
+              if (query.has('writeFailure'))
+                throw { kind: 'write', detail: 'Été <b>東京</b> • EACCES' };
               throw new Error('No project write access');
+            }
           }
           if (
             referenceTrial === 'changedMarkerMedia' ||
@@ -411,6 +416,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             detachedMarkers = true;
             document.body.dataset.omittedMarkers = 'true';
           }
+          if (projectSaveError && query.has('diskConflict'))
+            throw { kind: 'changedOnDisk' };
           if (projectSaveError) throw new Error(projectSaveError);
           if (
             referenceTrial &&

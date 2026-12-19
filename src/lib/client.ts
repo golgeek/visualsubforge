@@ -1,3 +1,4 @@
+import { projectFailureText } from './project/save-failure';
 import { documentFailureText } from './document/failure-text';
 import { interfaceText } from './i18n/interface.svelte';
 import { documentDir } from '@tauri-apps/api/path';
@@ -675,8 +676,25 @@ export const abortProjectRestore = commands.projectAbortRestore;
 export const detachProject = commands.projectDetach;
 export const createProject = commands.createProject;
 export type CreateProjectOutcome = Awaited<ReturnType<typeof createProject>>;
-export const saveProject = commands.projectSave;
-export const projectSubtitleReference = commands.projectSubtitleReference;
+export function saveProject(
+  request: Parameters<typeof commands.projectSave>[0],
+  operation: 'save' | 'afterSubtitleSave' = 'save',
+) {
+  return commands.projectSave(request).catch((cause: unknown) => {
+    throw new Error(projectFailureText(cause, interfaceText(), operation), {
+      cause,
+    });
+  });
+}
+export function projectSubtitleReference(
+  ...args: Parameters<typeof commands.projectSubtitleReference>
+) {
+  return commands.projectSubtitleReference(...args).catch((cause: unknown) => {
+    throw new Error(projectFailureText(cause, interfaceText(), 'reference'), {
+      cause,
+    });
+  });
+}
 export function restoreScenes(
   path: string,
   session: number,

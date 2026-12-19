@@ -121,3 +121,112 @@ for (const language of layoutLocales) {
     });
   }
 }
+
+for (const language of layoutLocales) {
+  const ui = localeText(language);
+  const t = ui.getFixedT(null, 'project');
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  for (const [width, height] of [
+    [400, 300],
+    [1100, 720],
+  ] as const) {
+    test(`project save refusal ${language} at ${width}px`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const state = page.locator('body');
+      const base =
+        '/tests/frontend/projects/?language=' + query + '&referenceTrial=';
+      for (const mode of [
+        'busy',
+        'writeFailure',
+        'partialConflict',
+        'diskConflict',
+      ]) {
+        const quitting = mode === 'diskConflict';
+        await page.goto(
+          base +
+            (quitting
+              ? 'failedQuit&diskConflict'
+              : 'destinations&protected&partial&rules&' + mode),
+        );
+        if (!quitting) {
+          await page
+            .getByLabel(ui.t('workspace:saveMenu'), { exact: true })
+            .selectOption('saveProjectAs');
+          await page
+            .getByRole('button', { name: t('saveBoth'), exact: true })
+            .click();
+        }
+        const dialog = page.getByRole('dialog', {
+          name: t('failure'),
+          exact: true,
+        });
+        const cancel = dialog.getByRole('button', {
+          name: t(quitting ? 'cancelQuit' : 'dismiss'),
+          exact: true,
+        });
+        await expect(cancel).toBeFocused();
+        const error = dialog.locator('.error');
+        await expect(error).toHaveText(
+          quitting
+            ? t('changedOnDisk', { action: ui.t('actions:saveProjectAs') })
+            : mode === 'partialConflict'
+              ? t('afterSubtitleSave', {
+                  dismiss: t('dismiss'),
+                  action: ui.t('actions:saveProjectAs'),
+                })
+              : mode === 'busy'
+                ? ui.t('workspace:saveBusy')
+                : t('saveWrite', { detail: 'Été <b>東京</b> • EACCES' }),
+        );
+        await expect(error.locator('b')).toHaveCount(0);
+        if (!quitting)
+          await expect(dialog).toContainText(
+            t('partial', { path: '/copy.srt', project: '/copy.vsfproject' }),
+          );
+        await page.evaluate(() => document.fonts.ready);
+        for (const size of ['normal', 'large']) {
+          if (size === 'large')
+            await page.addStyleTag({
+              content:
+                'dialog[open],dialog[open] :is(p,button){font-size:16px!important}dialog[open] h2{font-size:1.35em!important}',
+            });
+          await expect(cancel).toBeFocused();
+          for (const button of await dialog.getByRole('button').all())
+            await expect(button).toBeInViewport({ ratio: 1 });
+          expect(
+            await dialog.evaluate((el) =>
+              [el, ...el.querySelectorAll('section,.actions,button,h2,p')]
+                .filter((n) => n.scrollWidth > n.clientWidth + 1)
+                .map((n) => n.textContent),
+            ),
+          ).toEqual([]);
+          await expectStableLayout(dialog, '.actions,button', async () => {
+            await error.scrollIntoViewIfNeeded();
+            await expect(error).toBeInViewport();
+            await dialog.screenshot({
+              path: info.outputPath(mode + '-' + size + '.png'),
+            });
+          });
+        }
+        if (quitting) {
+          await cancel.click();
+          await expect(dialog).toBeHidden();
+          await expect(state).not.toHaveAttribute('data-exited', 'yes');
+        } else {
+          await dialog
+            .getByRole('button', { name: t('retryProject'), exact: true })
+            .click();
+          await expect(page.locator('footer')).toContainText(t('bothSaved'));
+          await expect(state).toHaveAttribute('data-subtitle-writes', '1');
+          await expect(state).toHaveAttribute('data-project-writes', '2');
+          await expect(state).toHaveAttribute(
+            'data-saved-subtitle',
+            '/copy.srt',
+          );
+        }
+      }
+    });
+  }
+}

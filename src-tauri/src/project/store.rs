@@ -77,13 +77,13 @@ impl Projects {
         token: u64,
         subtitle: Option<&Path>,
         media: Option<&Path>,
-    ) -> Result<SubtitleReference> {
+    ) -> SaveResult<SubtitleReference> {
         let store = self.state.lock().map_err(|_| "Project state unavailable")?;
         let saved = store
             .active
             .as_ref()
             .filter(|saved| saved.token == token)
-            .ok_or("Project attachment changed; retry from the current workspace")?;
+            .ok_or(ProjectSaveFailure::AttachmentChanged)?;
         let referenced_media = saved.saved_media.as_ref().and_then(|reference| {
             saved
                 .path
@@ -340,10 +340,15 @@ impl Projects {
         store.pending = None;
         Ok(attached)
     }
-    pub fn save(&self, path: &Path, token: Option<u64>, project: &Project) -> Result<Attachment> {
+    pub fn save(
+        &self,
+        path: &Path,
+        token: Option<u64>,
+        project: &Project,
+    ) -> SaveResult<Attachment> {
         self.publish(path, token, project, false)
     }
-    pub(super) fn require_unattached(&self) -> Result<()> {
+    pub(super) fn require_unattached(&self) -> SaveResult<()> {
         if self
             .state
             .lock()
@@ -351,7 +356,7 @@ impl Projects {
             .active
             .is_some()
         {
-            return Err("The workspace already has a project".into());
+            return Err(ProjectSaveFailure::AttachmentChanged);
         }
         Ok(())
     }
@@ -361,7 +366,7 @@ impl Projects {
         token: Option<u64>,
         project: &Project,
         creating: bool,
-    ) -> Result<Attachment> {
+    ) -> SaveResult<Attachment> {
         let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
         let active = match token {
             Some(token) => Some(
@@ -369,19 +374,17 @@ impl Projects {
                     .active
                     .as_ref()
                     .filter(|saved| saved.token == token)
-                    .ok_or(
-                        "Project changed; reopen it or use Save As from the current workspace",
-                    )?,
+                    .ok_or(ProjectSaveFailure::AttachmentChanged)?,
             ),
             None if store.active.is_some() => {
-                return Err("The workspace already has a project".into());
+                return Err(ProjectSaveFailure::AttachmentChanged);
             }
             None => None,
         };
         let path = if creating {
             vsf_application::new_output::resolve(path).map_err(|e| e.to_string())?
         } else {
-            destination(path)?
+            destination(path).map_err(|detail| ProjectSaveFailure::Destination { detail })?
         };
         let offline = active
             .filter(|_| project.media_path.is_none())
@@ -394,7 +397,7 @@ impl Projects {
                 .is_some_and(|media| media.manual_markers.is_some())
             && active.marker_session != project.marker_session
         {
-            return Err("Restore the saved scene changes by reopening the project with its video before saving".into());
+            return Err(ProjectSaveFailure::RestoreMarkers);
         }
         let mut persisted = std::borrow::Cow::Borrowed(project);
         if let Some((old_base, media)) = offline {
@@ -408,21 +411,34 @@ impl Projects {
             project.version = project.version_for_save();
         }
         let bytes = serialize_for_save(&path, &persisted, offline.is_some())?;
-        let _lease = crate::save_lease::acquire(&path)?;
-        if let Some(saved) = active.filter(|saved| saved.path == path)
-            && read_bytes(&path).ok().as_ref() != Some(&saved.bytes)
-        {
-            return Err("Project changed on disk. Reopen it or use Save Project As to preserve both versions".into());
+        let _lease = crate::save_lease::acquire_detailed(&path, std::time::Duration::ZERO)
+            .map_err(|error| match error {
+                crate::save_lease::AcquireError::Busy => ProjectSaveFailure::Busy,
+                crate::save_lease::AcquireError::Other(detail) => {
+                    ProjectSaveFailure::Destination { detail }
+                }
+            })?;
+        if let Some(saved) = active.filter(|saved| saved.path == path) {
+            let current =
+                read_bytes(&path).map_err(|detail| ProjectSaveFailure::Destination { detail })?;
+            if current != saved.bytes {
+                return Err(ProjectSaveFailure::ChangedOnDisk);
+            }
         }
         // Selecting a different destination through Save As explicitly permits
         // replacing that file. The attached path always retains conflict checking.
         let policy = project.policy()?;
         let token = store.token()?;
-        let prepared = crate::atomic_file::prepare(&path, &bytes)?;
+        let prepared = crate::atomic_file::prepare(&path, &bytes)
+            .map_err(|detail| ProjectSaveFailure::Write { detail })?;
         if creating {
-            prepared.commit_new()?;
+            prepared
+                .commit_new()
+                .map_err(|detail| ProjectSaveFailure::Write { detail })?;
         } else {
-            prepared.commit()?;
+            prepared
+                .commit()
+                .map_err(|detail| ProjectSaveFailure::Write { detail })?;
         }
         let saved = Baseline {
             marker_session: project.marker_session,

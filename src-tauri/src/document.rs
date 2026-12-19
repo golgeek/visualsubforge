@@ -1322,7 +1322,8 @@ mod tests {
         let retry = Targets::new(dir.path(), "work.vsfproject", None).unwrap();
         let result = documents
             .create_project(version, Some(path), &retry, |_, _, _, _| {
-                crate::atomic_file::prepare(&retry.project, b"project")?.commit_new()
+                crate::atomic_file::prepare(&retry.project, b"project")?.commit_new()?;
+                Ok(())
             })
             .unwrap();
         assert!(matches!(result, Outcome::Created { .. }));

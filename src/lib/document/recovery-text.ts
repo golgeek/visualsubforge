@@ -1,3 +1,4 @@
+import { diagnosticDetail } from '../ui/error-message.ts';
 import type { i18n } from 'i18next';
 import type { RecoveryStatus } from '../client';
 type Failure = NonNullable<RecoveryStatus['error']>;
@@ -23,15 +24,6 @@ export function recoveryMessage(
       if (typeof failure.detail === 'string')
         return t('unreadable', { error: failure.detail });
   }
-  let error = '';
-  if (cause instanceof Error) error = cause.message;
-  else if (typeof cause === 'string') error = cause;
-  else if (
-    cause &&
-    typeof cause === 'object' &&
-    'detail' in cause &&
-    typeof cause.detail === 'string'
-  )
-    error = cause.detail;
+  const error = diagnosticDetail(cause);
   return t(operation, { error }).trim();
 }

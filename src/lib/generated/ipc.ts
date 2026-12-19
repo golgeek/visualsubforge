@@ -3460,6 +3460,24 @@ export type visualsubforge_document_translation_project_ProjectReference = {
   offsetMs: number;
 };
 
+export type visualsubforge_project_save_failure_ProjectSaveFailure =
+  | { kind: 'extension' }
+  | { kind: 'changedOnDisk' }
+  | { kind: 'busy' }
+  | { kind: 'attachmentChanged' }
+  | { kind: 'restoreMarkers' }
+  | { kind: 'protectedSource' }
+  | { kind: 'translationTarget' }
+  | { kind: 'resynced' }
+  | { kind: 'subtitleChanged' }
+  | { kind: 'tooLarge' }
+  | { kind: 'destination'; detail: string }
+  | { kind: 'subtitle'; detail: string }
+  | { kind: 'reference'; detail: string }
+  | { kind: 'review'; detail: string }
+  | { kind: 'write'; detail: string }
+  | { kind: 'detail'; detail: string };
+
 export type visualsubforge_project_Project_Deserialize = {
   version: number;
   mediaPath: string | null;

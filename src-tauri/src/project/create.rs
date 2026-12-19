@@ -56,7 +56,9 @@ fn create(app: &tauri::AppHandle, request: CreateRequest) -> Result<CreateRespon
         },
         |project| {
             let projects = app.state::<Projects>();
-            projects.require_unattached()?;
+            projects
+                .require_unattached()
+                .map_err(|error| error.to_string())?;
             app.state::<crate::document::Documents>()
                 .create_project(
                     (request.generation.get(), request.revision.get()),

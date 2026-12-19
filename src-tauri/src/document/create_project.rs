@@ -12,7 +12,7 @@ impl Documents {
             Option<subtitle_formats::Format>,
             &translation::Context,
             &review::Context,
-        ) -> Result<T>,
+        ) -> crate::project::SaveResult<T>,
     ) -> Result<Outcome<T>> {
         let mut store = self.0.lock().map_err(|_| "Document worker unavailable")?;
         let (generation, revision) = version;
@@ -46,7 +46,11 @@ impl Documents {
                 }
                 Ok(None)
             },
-            |store| store.with_project_subtitle(targets.companion.as_deref().or(original), publish),
+            |store| {
+                store
+                    .with_project_subtitle(targets.companion.as_deref().or(original), publish)
+                    .map_err(|error| error.to_string())
+            },
         );
         Ok(result)
     }

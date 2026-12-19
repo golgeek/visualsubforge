@@ -1,3 +1,4 @@
+import { diagnosticDetail } from '../ui/error-message.ts';
 import type { i18n } from 'i18next';
 import type { RecentFailure } from '../client';
 
@@ -24,16 +25,6 @@ export function recentMessage({ operation, cause }: RecentProblem, text: i18n) {
       if (typeof failure.detail === 'string')
         return t('recentInvalidFile', { detail: failure.detail });
   }
-  const detail =
-    cause instanceof Error
-      ? cause.message
-      : typeof cause === 'string'
-        ? cause
-        : cause &&
-            typeof cause === 'object' &&
-            'detail' in cause &&
-            typeof cause.detail === 'string'
-          ? cause.detail
-          : '';
+  const detail = diagnosticDetail(cause);
   return detail ? t(operation) + ' ' + detail : t(operation);
 }
