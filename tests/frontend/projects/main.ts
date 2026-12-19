@@ -834,6 +834,10 @@ async function run() {
     if (referenceTrial) {
       chosenPath = '/other.srt';
       switch (referenceTrial) {
+        case 'failedQuit':
+          projectSaveError = 'Cannot save project: permission denied';
+          menuAction('quit');
+          break;
         case 'changedReference':
         case 'skipRelink':
         case 'destinations':

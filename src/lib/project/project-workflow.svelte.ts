@@ -1,3 +1,5 @@
+import { interfaceText } from '../i18n/interface.svelte';
+import { errorMessage } from '../ui/error-message';
 import { hasProjectExtension } from '../start/file-kinds';
 import {
   projectDefaults,
@@ -131,17 +133,15 @@ export class ProjectWorkflow {
   }
   private check(operation: number, session?: number) {
     if (!this.alive || operation !== this.operation)
-      throw new Error('Project operation cancelled');
+      throw new Error(interfaceText().t('project:cancelled'));
     if (session !== undefined && this.media.status.session !== session)
-      throw new Error('Media changed during project operation');
+      throw new Error(interfaceText().t('project:mediaChanged'));
   }
   private async waitForCueCommit() {
     const operation = this.operation;
     const session = this.media.status.session;
     if (!(await this.document.waitForCommit()))
-      throw new Error(
-        'The cue edit could not settle. Try the project operation again.',
-      );
+      throw new Error(interfaceText().t('project:editPending'));
     this.check(operation, session);
   }
   async protectMediaChanges(saveProjectToReplace?: () => Promise<boolean>) {
@@ -334,9 +334,7 @@ export class ProjectWorkflow {
           : project.referenceIssue;
         if (!issue) {
           if (project.mediaPath && !this.media.status.available)
-            throw new Error(
-              'This project includes media and requires a build with native playback enabled',
-            );
+            throw new Error(interfaceText().t('project:playbackRequired'));
           return project;
         }
         if (!this.workspace.referenceIssue) throw new Error(issue.message);
@@ -483,10 +481,10 @@ export class ProjectWorkflow {
       completed = true;
       this.workspace.notify(
         !project.mediaPath
-          ? 'Subtitle project restored'
+          ? interfaceText().t('project:subtitlesRestored')
           : project.scenes?.mode === 'keyframes'
-            ? 'Project restored · playback paused · keyframe markers skipped; run a visual scan'
-            : 'Project restored · playback paused',
+            ? interfaceText().t('project:skippedMarkers')
+            : interfaceText().t('project:restored'),
       );
     } finally {
       if (!completed && stagedToken !== null && this.alive) {
@@ -519,7 +517,7 @@ export class ProjectWorkflow {
     }
   }
   async saveView() {
-    if (!this.path) throw new Error('Save a project before saving its layout.');
+    if (!this.path) throw new Error(interfaceText().t('project:saveFirst'));
     return this.saveAt(++this.operation, false, false);
   }
   async save(as: boolean) {
@@ -555,7 +553,7 @@ export class ProjectWorkflow {
     if (!(await this.document.save(as))) return false;
     const { generation, path } = this.document.snapshot;
     if (!this.path && path) this.standalone = { generation, path };
-    this.workspace.notify('Subtitles saved');
+    this.workspace.notify(interfaceText().t('project:subtitleSuccess'));
     return true;
   }
   saveWorkspace() {
@@ -593,7 +591,7 @@ export class ProjectWorkflow {
       defaults.folder = await defaultProjectFolder();
       this.check(operation, session);
       if (opening !== this.document.snapshot)
-        throw new Error('The workspace changed. Try Save again.');
+        throw new Error(interfaceText().t('project:workChanged'));
     }
     let partial: { path: string; revision: number } | null = null;
     let omitted = false;
@@ -605,12 +603,10 @@ export class ProjectWorkflow {
       submit: async (names, omitMarkersFor) => {
         this.check(operation, session);
         if (expected !== this.document.snapshot || this.attachment)
-          throw new Error(
-            'The subtitle document changed; reopen Create Project.',
-          );
+          throw new Error(interfaceText().t('project:documentChanged'));
         if (!partial && !(await this.document.apply()))
           throw new Error(
-            this.document.editError || 'The cue draft could not be applied',
+            this.document.editError || interfaceText().t('project:draftFailed'),
           );
         this.check(operation, session);
         const version = this.document.snapshot;
@@ -618,9 +614,7 @@ export class ProjectWorkflow {
           version.generation !== opening.generation ||
           (partial && version.revision !== partial.revision)
         )
-          throw new Error(
-            'The subtitle document changed; reopen Create Project.',
-          );
+          throw new Error(interfaceText().t('project:documentChanged'));
         expected = version;
         const outcome = await this.client.createProject({
           ...names,
@@ -656,17 +650,23 @@ export class ProjectWorkflow {
             if (outcome.kind === 'subtitleSavedProjectFailed')
               return {
                 ...outcome,
-                error: outcome.error + ' · ' + String(error),
+                error: outcome.error + ' · ' + errorMessage(error),
               };
-            this.workspace.notify('Project created · ' + String(error));
+            this.workspace.notify(
+              interfaceText().t('project:createdRefreshFailed', {
+                detail: errorMessage(error),
+              }),
+            );
             return outcome;
           }
           this.check(operation, session);
           if (outcome.kind === 'created')
             this.workspace.notify(
               omitted
-                ? 'Project created without scene changes. The current scene changes remain unsaved.'
-                : `Project created · ${outcome.attachment.path}`,
+                ? interfaceText().t('project:createdWithoutScenes')
+                : interfaceText().t('project:created', {
+                    path: outcome.attachment.path,
+                  }),
             );
         }
         return outcome;
@@ -681,7 +681,7 @@ export class ProjectWorkflow {
         this.needsProject() ||
         expected !== this.document.snapshot
       )
-        throw new Error('The workspace changed. Try Save again.');
+        throw new Error(interfaceText().t('project:workChanged'));
       return this.saveSubtitles(!expected.path);
     }
     return choice === 'created' && !omitted;
@@ -701,9 +701,7 @@ export class ProjectWorkflow {
     const check = () => {
       this.check(operation, session);
       if (token !== this.token || this.document.snapshot !== doc)
-        throw new Error(
-          'The workspace changed. Choose the destinations again.',
-        );
+        throw new Error(interfaceText().t('project:destinationsChanged'));
     };
     if (!this.path && !this.media.status.loaded && !doc.loaded) return false;
     const path =
@@ -720,7 +718,7 @@ export class ProjectWorkflow {
     check();
     if (!path) return false;
     if (!hasProjectExtension(path))
-      throw new Error('Project filename must end in .vsfproject');
+      throw new Error(interfaceText().t('project:extension'));
 
     const write =
       saveSubtitles &&
@@ -732,7 +730,7 @@ export class ProjectWorkflow {
     check();
     const subtitle = plan?.destination ?? doc.path;
     if (subtitle && (path === subtitle || (plan && subtitle === this.path)))
-      throw new Error('Choose different files for the project and subtitles.');
+      throw new Error(interfaceText().t('project:collision'));
     const copy = as && path !== this.path;
     const reference =
       token !== null && (plan || (copy && subtitle))
@@ -773,9 +771,7 @@ export class ProjectWorkflow {
           current.changed !== reference?.changed ||
           current.from !== reference.from
         )
-          throw new Error(
-            'Project reference changed. Choose the destinations again.',
-          );
+          throw new Error(interfaceText().t('project:referenceChanged'));
         check();
       }
       if (!(await plan.publish())) return false;
@@ -786,7 +782,7 @@ export class ProjectWorkflow {
     const partial = () => {
       if (savedSubtitles)
         this.workspace.notify(
-          `Subtitles saved to ${savedSubtitles}. Project not saved.`,
+          interfaceText().t('project:onlySaved', { path: savedSubtitles }),
         );
       return false;
     };
@@ -805,7 +801,7 @@ export class ProjectWorkflow {
         check();
         if (!savedSubtitles) throw error;
         const choice = await this.workspace.saveFailed({
-          error: String(error),
+          error: errorMessage(error),
           savedSubtitles,
           project: path,
         });
@@ -839,8 +835,8 @@ export class ProjectWorkflow {
       else request.updateSubtitleReference = true;
     }
     const notice = savedSubtitles
-      ? 'Subtitles and project saved'
-      : 'Project saved';
+      ? interfaceText().t('project:bothSaved')
+      : interfaceText().t('project:projectSaved');
     let markers;
     try {
       markers = await this.workspace.refreshMarkers?.();
@@ -849,15 +845,18 @@ export class ProjectWorkflow {
     } catch (error) {
       this.check(operation, session);
       this.workspace.notify(
-        `${notice}. Unable to refresh the workspace. ${String(error)}`,
+        interfaceText().t(
+          savedSubtitles
+            ? 'project:bothRefreshFailed'
+            : 'project:projectRefreshFailed',
+          { detail: errorMessage(error) },
+        ),
       );
       return false;
     }
     this.check(operation, session);
     if (request.omitMarkersFor && markers?.dirty !== false) {
-      this.workspace.notify(
-        'Other project changes saved. Your marker edits remain unsaved.',
-      );
+      this.workspace.notify(interfaceText().t('project:markersUnsaved'));
       return false; // Keep the workspace open after a partial save.
     }
     this.workspace.notify(notice);
@@ -919,7 +918,7 @@ export class ProjectWorkflow {
         } catch (error) {
           this.check(operation);
           const choice = await this.workspace.saveFailed({
-            error: String(error),
+            error: errorMessage(error),
           });
           this.check(operation);
           if (choice === 'cancel') return;
