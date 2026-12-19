@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   chooseFile,
   projectImportStart,
@@ -153,7 +154,9 @@ export class LegacyImportSession {
     } catch (e) {
       if (this.active(epoch)) {
         if (this.publishing)
-          this.error = `Project creation status is unavailable; checking again. ${String(e)}`;
+          this.error = interfaceText().t('legacyImport:retryStatus', {
+            detail: String(e),
+          });
         else {
           this.retire();
           this.error = String(e);
@@ -201,7 +204,7 @@ export class LegacyImportSession {
     } catch (e) {
       if (this.active(epoch))
         this.error = this.publishing
-          ? `Project creation status is unavailable; checking again. ${String(e)}`
+          ? interfaceText().t('legacyImport:retryStatus', { detail: String(e) })
           : String(e);
     } finally {
       if (this.active(epoch)) this.pending = this.picking = false;

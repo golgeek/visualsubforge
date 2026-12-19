@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { tick } from 'svelte';
 import {
   WorkspaceDecision,
@@ -27,7 +28,10 @@ export class LegacyImportDecision extends WorkspaceDecision<
     return this.show({ path });
   }
   async finish(projects: ProjectWorkflow, outputPath?: string, open = false) {
-    if (outputPath) this.controls.notice = `Project created at ${outputPath}`;
+    if (outputPath)
+      this.controls.notice = interfaceText().t('legacyImport:receipt', {
+        path: outputPath,
+      });
     await this.controls.task(
       async () => {
         await this.answer({ outputPath, open });

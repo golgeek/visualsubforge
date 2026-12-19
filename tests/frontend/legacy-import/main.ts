@@ -1,3 +1,7 @@
+import '@fontsource-variable/inter/wght.css';
+import '../../../src/lib/ui/tokens.css';
+import '../../../src/lib/ui/base.css';
+import { startInterface } from '../../../src/lib/i18n/interface.svelte';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, unmount, tick } from 'svelte';
 import LegacyImportDialog from '../../../src/lib/project/LegacyImportDialog.svelte';
@@ -9,6 +13,8 @@ import type {
 } from '../../../src/lib/client';
 import { legacyImportReview } from '../ipc-contract-samples';
 
+const params = new URLSearchParams(location.search);
+const preview = params.has('preview');
 const host = document.querySelector('#test')!;
 const output = document.querySelector('#checks')!;
 function assert(ok: unknown, message: string) {
@@ -296,10 +302,22 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       switch (command) {
         case 'choose_file':
           pickerKind = args.kind;
+          if (preview) {
+            if (args.kind === 'saveProject') return '/new/Été.vsfproject';
+            if (args.kind === 'subtitles') return '/new/字幕.ass';
+            if (args.kind === 'media')
+              return '/archives/' + 'Été'.repeat(90) + '/movie.mkv';
+          }
           return picked;
         case 'project_import_start':
           request = args.request!;
           view = review();
+          if (preview) {
+            view.report!.sourcePath = request.path;
+            view.report!.cueCount = request.subtitlePath ? 12345 : 1;
+            view.report!.media.resolved =
+              '/archives/' + 'Été'.repeat(30) + '/movie.mkv';
+          }
           if (!request.subtitlePath) {
             view.report!.canPublish = false;
             view.report!.subtitles.resolved = null;
@@ -309,12 +327,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             view.report!.subtitles.overridden = true;
             view.report!.subtitles.resolved = request.subtitlePath;
           }
-          view.report!.warnings.push({
-            field: 'Unknown',
-            line: null,
-            value: '<img src=x onerror=alert(1)>',
-            message: 'This setting is not imported.',
-          });
+          if (!preview)
+            view.report!.warnings.push({
+              field: 'Unknown',
+              line: null,
+              value: '<img src=x onerror=alert(1)>',
+              message: 'This setting is not imported.',
+            });
           return 1;
         case 'project_import_view':
           return structuredClone(view);
@@ -471,4 +490,18 @@ async function run() {
     if (app) await unmount(app);
   }
 }
-void run();
+if (preview) {
+  startInterface(params.get('language'));
+  mount(LegacyImportDialog, {
+    target: host,
+    props: {
+      canOpen: !params.has('noPlayback'),
+      onclose: (path, open) => {
+        host.setAttribute(
+          'data-saved',
+          JSON.stringify({ path, open, publications }),
+        );
+      },
+    },
+  });
+} else void run();
