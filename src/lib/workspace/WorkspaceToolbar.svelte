@@ -1,6 +1,5 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
-  import { countLabel } from '../ui/count-label';
   import type { WindowChrome } from './window-chrome.svelte';
   import type { ActionGroup } from './action-registry';
   const groups: ActionGroup[] = [
@@ -16,6 +15,7 @@
   import type { MediaSession } from '../media/media-session.svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { ProjectWorkflow } from '../project/project-workflow.svelte';
+  const t = $derived(interfaceText().getFixedT(null, 'workspace'));
   let {
     workspace,
     chrome,
@@ -52,7 +52,18 @@
   const menu = $derived(interfaceText().getFixedT(null, 'menus'));
   const doc = $derived(subtitles.snapshot);
   const status = $derived(media.status);
-  const draftDirty = $derived(subtitles.dirty);
+  const documentName = $derived(
+    doc.path?.split(/[\\/]/).pop() ??
+      doc.extractedFrom?.suggested_name ??
+      (doc.loaded ? interfaceText().t('recovery:untitled') : t('noSubtitles')),
+  );
+  const displayName = $derived(
+    documentName + (doc.dirty || subtitles.dirty ? ' •' : ''),
+  );
+  const filename = $derived(
+    doc.requiresSaveAs ? t('saveAs', { name: displayName }) : displayName,
+  );
+  const comparisonFile = $derived(doc.review?.path?.split(/[\\/]/).pop());
 </script>
 
 <header
@@ -76,77 +87,77 @@
       onclick={onrecovery}>{interfaceText().t('recovery:action')}</button
     >{/if}
   {#if doc.loaded}<button disabled={!workspace.canAct} onclick={onissues}
-      >{countLabel(issueCount ?? '—', 'issue')}</button
+      >{issueCount === null
+        ? t('issuesPending')
+        : interfaceText().t('start:issues', { count: issueCount })}</button
     >{/if}
   {#if !nativeMenus}
     <button
       disabled={workspace.busy || !workspace.ready}
-      onclick={() => void workspace.run('openProject')}>Open Project</button
+      onclick={() => void workspace.run('openProject')}
+      >{t('openProject')}</button
     >
     <button
       disabled={!workspace.canAct}
       onclick={() => void workspace.run('importLegacyProject')}
-      >Import VisualSubSync Project</button
+      >{t('importProject')}</button
     >
     <button
       disabled={workspace.busy ||
         !workspace.ready ||
         (!projects.path && !status.loaded && !doc.loaded)}
-      title={projects.path ??
-        'Save subtitle references, media, scene results and workspace options'}
-      onclick={() => void workspace.run('saveProject')}>Save Project</button
+      title={projects.path ?? t('saveProjectHint')}
+      onclick={() => void workspace.run('saveProject')}
+      >{t('saveProject')}</button
     >
     <button
       disabled={workspace.busy || !workspace.ready || !status.available}
-      onclick={() => void workspace.run('openMedia')}>Open Media</button
+      onclick={() => void workspace.run('openMedia')}>{t('openMedia')}</button
     >
     <button
       disabled={workspace.busy || !workspace.ready}
-      onclick={() => void workspace.run('openSubtitles')}>Open Subtitles</button
+      onclick={() => void workspace.run('openSubtitles')}
+      >{t('openSubtitles')}</button
     >
     <button
       disabled={workspace.busy || !doc.loaded}
-      onclick={() => void workspace.run('save')}>Save</button
+      onclick={() => void workspace.run('save')}>{t('save')}</button
     >
   {/if}
-  {#if doc.review?.path}<button onclick={onchanges}
-      >compared with {doc.review.path
-        .split(/[\\/]/)
-        .pop()}{#if doc.review.round}
-        · round {doc.review.round}{/if}</button
-    >{/if}
-  {#snippet filename()}
-    {doc.path?.split(/[\\/]/).pop() ??
-      doc.extractedFrom?.suggested_name ??
-      (doc.loaded ? 'Untitled subtitles' : 'No subtitles')}{doc.dirty ||
-    draftDirty
-      ? ' •'
-      : ''}{doc.requiresSaveAs ? ' (Save As required)' : ''}
-  {/snippet}
+  {#if comparisonFile}
+    <button onclick={onchanges}>
+      {doc.review?.round
+        ? t('compareRound', { file: comparisonFile, round: doc.review.round })
+        : t('compare', { file: comparisonFile })}
+    </button>
+  {/if}
   {#if chrome?.overlay}
     <button
       class="filename drag-region"
+      class:save-as={doc.requiresSaveAs}
       data-window-drag
-      aria-label="Move window"
-      title={`${doc.path ?? 'VisualSubForge'} · Drag to move; double-click to maximize or restore`}
+      aria-label={t('move')}
+      title={t('drag', { name: doc.path ?? filename })}
       onmousedown={(event) => void chrome?.drag(event)}
-      ondblclick={() => void chrome?.maximize()}>{@render filename()}</button
+      ondblclick={() => void chrome?.maximize()}>{filename}</button
     >
   {:else}
-    <span class="filename" title={doc.path ?? ''}>{@render filename()}</span>
+    <span
+      class="filename"
+      class:save-as={doc.requiresSaveAs}
+      title={doc.path ?? filename}>{filename}</span
+    >
   {/if}
   {#if chrome?.custom}
-    <div class="captions" aria-label="Window controls">
-      <button
-        aria-label="Minimize window"
-        onclick={() => void chrome?.minimize()}>—</button
+    <div class="captions" aria-label={t('controls')}>
+      <button aria-label={t('minimize')} onclick={() => void chrome?.minimize()}
+        >—</button
+      >
+      <button aria-label={t('maximize')} onclick={() => void chrome?.maximize()}
+        >□</button
       >
       <button
-        aria-label="Maximize or restore window"
-        onclick={() => void chrome?.maximize()}>□</button
-      >
-      <button
-        aria-label="Close window"
+        aria-label={t('close')}
         disabled={!workspace.canAct}
         onclick={() => void workspace.run('quit')}>×</button
       >
@@ -156,11 +167,12 @@
     <button
       class="quiet"
       onclick={() => void workspace.run('diagnostics')}
-      aria-pressed={diagnostics}>Diagnostics</button
+      aria-pressed={diagnostics}>{t('diagnostics')}</button
     >
     <button
       disabled={!workspace.canAct}
-      onclick={() => void workspace.run('settings')}>Settings…</button
+      onclick={() => void workspace.run('settings')}
+      >{interfaceText().t('actions:settings')}</button
     >
     <button
       disabled={workspace.busy ||
@@ -168,8 +180,7 @@
         !workspace.ready ||
         !status.loaded ||
         !doc.cues.length}
-      onclick={() => void workspace.run('resync')}
-      >Resynchronize subtitles…</button
+      onclick={() => void workspace.run('resync')}>{t('resync')}</button
     >
     <button
       disabled={!status.loaded ||
@@ -179,17 +190,20 @@
       onclick={() =>
         void workspace.run(
           sceneState.running ? 'cancelSceneScan' : 'scanScenes',
-        )}
-      >{sceneState.running ? 'Cancel scene scan' : 'Scan scene changes'}</button
+        )}>{t(sceneState.running ? 'cancelScan' : 'scan')}</button
     >
     <label
-      ><input type="checkbox" bind:checked={showScenes} /> Show scene changes</label
+      ><input type="checkbox" bind:checked={showScenes} />
+      {t('showScenes')}</label
     >
   {/if}
 </header>
 
 <style>
   .toolbar {
+    min-width: 0;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -197,6 +211,10 @@
     background: var(--surface-panel);
     z-index: 2;
     border-bottom: 1px solid var(--line);
+  }
+  .toolbar button:not(.filename) {
+    white-space: normal;
+    max-width: 100%;
   }
   .mac-overlay {
     padding-left: 88px;
@@ -236,35 +254,11 @@
   }
   @media (max-width: 799px), (max-height: 609px) {
     .toolbar {
-      flex-wrap: wrap;
       min-height: 48px;
       padding: 8px;
     }
     .mac-overlay {
       padding-left: 88px;
-    }
-    nav,
-    .captions {
-      display: flex;
-      gap: 2px;
-      flex-shrink: 0;
-    }
-    nav button {
-      background: transparent;
-      border-color: transparent;
-      padding: 4px 5px;
-    }
-    .captions button {
-      width: 32px;
-      padding: 4px;
-    }
-    .drag-region {
-      min-width: 40px;
-      text-align: left;
-      background: transparent;
-      border-color: transparent;
-      cursor: move;
-      color: var(--text-muted);
     }
     .toolbar strong {
       flex-basis: 100%;
@@ -274,7 +268,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    flex: 1;
+    flex: 1 1 9rem;
     min-width: 0;
     color: var(--text-muted);
   }
@@ -282,5 +276,15 @@
     .filename {
       flex-basis: 100%;
     }
+    .filename:has(+ .captions) {
+      flex-basis: 9rem;
+    }
+    .captions {
+      margin-left: auto;
+    }
+  }
+  .filename.save-as {
+    flex-basis: auto;
+    max-width: 100%;
   }
 </style>

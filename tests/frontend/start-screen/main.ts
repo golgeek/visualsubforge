@@ -94,6 +94,7 @@ Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', {
 Object.defineProperty(window, '__TAURI_INTERNALS__', {
   configurable: true,
   value: {
+    metadata: { currentWindow: { label: 'main' } },
     transformCallback(callback: (value: unknown) => void) {
       const id = callbacks.size + 1;
       callbacks.set(id, callback);
@@ -125,6 +126,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           events.set(args.event!, args.handler!);
           return args.handler;
         case 'plugin:event|unlisten':
+        case 'plugin:window|set_decorations':
         case 'update_menu':
           return;
         case 'update_consent':
@@ -163,12 +165,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           return {
             ...saved,
-            automaticUpdates: uiLanguage
-              ? false
-              : JSON.parse(sessionStorage.getItem('update-consent') ?? 'null'),
+            automaticUpdates:
+              uiLanguage && !query.has('consent')
+                ? false
+                : JSON.parse(
+                    sessionStorage.getItem('update-consent') ?? 'null',
+                  ),
             appearance: {
               ...defaultPreferences.appearance,
               uiLanguage,
+              customTitleBar: query.has('captions'),
               theme:
                 new URLSearchParams(location.search).get('theme') === 'light'
                   ? 'light'

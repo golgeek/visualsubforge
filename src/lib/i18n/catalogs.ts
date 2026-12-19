@@ -1,3 +1,9 @@
+import frExtraction from './locales/fr/extraction.json' with { type: 'json' };
+import extraction from './locales/en/extraction.json' with { type: 'json' };
+import frUpdates from './locales/fr/updates.json' with { type: 'json' };
+import updates from './locales/en/updates.json' with { type: 'json' };
+import frWorkspace from './locales/fr/workspace.json' with { type: 'json' };
+import workspace from './locales/en/workspace.json' with { type: 'json' };
 import shortcuts from './locales/en/shortcuts.json' with { type: 'json' };
 import frShortcuts from './locales/fr/shortcuts.json' with { type: 'json' };
 import availability from './locales/en/availability.json' with { type: 'json' };
@@ -29,6 +35,9 @@ const aliases = Object.fromEntries(
 
 export const catalogs = {
   en: {
+    extraction,
+    updates,
+    workspace,
     shortcuts,
     availability,
     menus,
@@ -40,6 +49,9 @@ export const catalogs = {
     start,
   },
   fr: {
+    extraction: frExtraction,
+    updates: frUpdates,
+    workspace: frWorkspace,
     shortcuts: frShortcuts,
     availability: frAvailability,
     menus: frMenus,

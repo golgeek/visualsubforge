@@ -108,6 +108,7 @@
       ? (checks.view.ruleCues ?? [])
       : null,
   );
+  const updateText = $derived(interfaceText().getFixedT(null, 'updates'));
   const appearanceText = $derived(
     interfaceText().getFixedT(null, 'appearance'),
   );
@@ -157,7 +158,8 @@
       id: 'advanced',
       label: 'Advanced',
       keywords:
-        'updates version automatic GitHub counting units utf16 source rendered speed calculation coverage',
+        'updates version automatic GitHub counting units utf16 source rendered speed calculation coverage ' +
+        updateText('keywords'),
     },
   ] as const);
   type Page = (typeof pages)[number]['id'];
@@ -368,7 +370,7 @@
           </section>
         {/if}
         <section hidden={!!project || !shown('advanced')}>
-          <h3>Version updates</h3>
+          <h3>{updateText('title')}</h3>
           <label
             ><input
               type="checkbox"
@@ -380,12 +382,12 @@
                   preferences.automaticUpdates === true;
                 void updates.consent(enabled);
               }}
-            /> Check for new versions automatically</label
+            />
+            {updateText('setting')}</label
           >
           {#if updates.error}<p role="alert">{updates.error}</p>{/if}
           <p>
-            GitHub sees your IP address when VSF checks. Updates are never
-            downloaded or installed.
+            {updateText('details')}
           </p>
         </section>
         <div
@@ -693,6 +695,7 @@
     background: var(--accent-soft);
   }
   .settings-content {
+    overflow-wrap: anywhere;
     flex: 1;
     min-width: 0;
     overflow: auto;

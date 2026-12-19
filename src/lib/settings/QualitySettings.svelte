@@ -389,13 +389,15 @@
   }
   .rules {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px 18px;
   }
   [hidden] {
     display: none !important;
   }
   .wide {
+    min-width: 0;
+    overflow-wrap: anywhere;
     grid-column: 1 / -1;
   }
   input[type='number'] {
@@ -415,8 +417,20 @@
     margin: 12px 0;
   }
   @media (max-width: 600px) {
-    .rules {
-      grid-template-columns: 1fr;
+    label:has(select) {
+      flex-wrap: wrap;
     }
+    select {
+      max-width: 100%;
+      width: 100%;
+    }
+    .rules {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  button {
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 </style>

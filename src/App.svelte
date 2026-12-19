@@ -1737,13 +1737,17 @@
     height: 100dvh;
     min-height: 610px;
     display: grid;
-    grid-template-rows: 40px minmax(var(--workspace-min-height), 1fr) 20px auto;
+    grid-template-rows:
+      minmax(40px, auto) minmax(var(--workspace-min-height), 1fr)
+      minmax(20px, auto) auto;
     isolation: isolate;
     overflow: auto;
   }
 
   main.start-visible {
-    grid-template-rows: 40px minmax(0, 1fr) 20px auto;
+    grid-template-rows:
+      minmax(40px, auto) minmax(0, 1fr) minmax(20px, auto)
+      auto;
   }
   .workspace.start-hidden {
     position: absolute;
