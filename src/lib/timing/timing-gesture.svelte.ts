@@ -1,3 +1,4 @@
+import { errorMessage } from '../ui/error-message';
 import { interfaceText } from '../i18n/interface.svelte';
 import type { CueNavigation } from '../cues/cue-navigation.svelte';
 import type { CueMenu } from '../cues/cue-menu.svelte';
@@ -197,7 +198,7 @@ export class TimingGesture {
       this.navigation.focusWaveform();
       this.workspace.notice = interfaceText().t('waveform:created');
     } catch (e) {
-      if (this.alive) this.workspace.error = String(e);
+      if (this.alive) this.workspace.error = errorMessage(e);
     } finally {
       if (this.alive) this.active = false;
     }
@@ -218,6 +219,7 @@ export class TimingGesture {
         this.subtitles.selected,
         this.media.status.session,
         this.subtitles.dirty,
+        interfaceText(),
       );
       this.rangeBefore = this.timeline.range;
       this.boundCueBefore = this.timeline.boundCueId;
@@ -248,7 +250,7 @@ export class TimingGesture {
       this.workspace.notice = interfaceText().t('waveform:preview');
       return true;
     } catch (e) {
-      if (this.alive) this.workspace.error = String(e);
+      if (this.alive) this.workspace.error = errorMessage(e);
       return false;
     }
   }
@@ -377,7 +379,12 @@ export class TimingGesture {
       this.snapHint = this.snap
         ? interfaceText().t('waveform:snapped', { target: this.snap.label })
         : '';
-      const next = previewBoundary(this.edit, boundary, result.milliseconds);
+      const next = previewBoundary(
+        this.edit,
+        boundary,
+        result.milliseconds,
+        interfaceText(),
+      );
       const changed = this.edit !== next || this.metricBoundary !== boundary;
       this.edit = next;
       this.metricBoundary = boundary;
@@ -467,6 +474,7 @@ export class TimingGesture {
             this.subtitles.snapshot,
             this.media.status.session,
             this.subtitles.selected,
+            interfaceText(),
           )
         : null;
       if (action) {
@@ -485,7 +493,7 @@ export class TimingGesture {
         commit ? 'waveform:applied' : 'waveform:cancelled',
       );
     } catch (e) {
-      if (this.alive) this.workspace.error = String(e);
+      if (this.alive) this.workspace.error = errorMessage(e);
     } finally {
       if (this.alive) {
         const finalCue = accepted ? edit.preview : edit.original;

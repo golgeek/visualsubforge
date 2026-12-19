@@ -16,5 +16,11 @@
   "atPlayhead": "Create cue at playhead",
   "atStart": "Create cue at start",
   "markRange": "Drag across the waveform to mark a range.",
-  "openSubtitles": "Open subtitles…"
+  "openSubtitles": "Open subtitles…",
+  "groupChanged": "The selected cues changed",
+  "selectGroup": "Select cues first",
+  "timingDraft": "Apply or revert the current draft before changing timing.",
+  "timingInteger": "Enter the cue boundary in whole milliseconds.",
+  "timingChanged": "The document, selection or media changed. Timing gesture cancelled.",
+  "timingOrder": "The start must be before the end. Move the playhead and try again."
 }

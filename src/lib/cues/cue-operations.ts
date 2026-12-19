@@ -121,13 +121,14 @@ export type GroupOperation = 'mergeRun' | 'mergeAsDialog' | 'deleteMany';
 export function orderedGroupIds(
   ids: readonly number[],
   cues: readonly Cue[],
+  text = english,
 ): number[] {
   const selected = new Set(ids);
   const ordered = cues
     .filter((cue) => selected.has(cue.id))
     .map((cue) => cue.id);
   if (ordered.length !== ids.length)
-    throw new Error('The selected cues changed');
+    throw new Error(text.t('operations:groupChanged'));
   return ordered;
 }
 
@@ -135,10 +136,11 @@ export function planGroupOperation(
   operation: GroupOperation,
   ids: readonly number[],
   cues: readonly Cue[],
+  text = english,
 ): CueOperationPlan {
-  const ordered = orderedGroupIds(ids, cues);
+  const ordered = orderedGroupIds(ids, cues, text);
   const first = ordered[0];
-  if (first === undefined) throw new Error('Select cues first');
+  if (first === undefined) throw new Error(text.t('operations:selectGroup'));
   if (operation === 'deleteMany') {
     const selected = new Set(ordered);
     const index = cues.findIndex((cue) => cue.id === first);

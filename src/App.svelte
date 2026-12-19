@@ -1294,6 +1294,7 @@
     return true;
   }
   const keys = {
+    interfaceText,
     pluginShortcut,
     workspace,
     gestures,

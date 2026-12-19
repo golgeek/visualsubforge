@@ -220,7 +220,12 @@ export class WorkspaceDialogsState {
     this.workspace.error = '';
     this.effects.suspendFollowing();
     const ids =
-      contextIds ?? orderedGroupIds([...this.subtitles.selectedIds], doc.cues);
+      contextIds ??
+      orderedGroupIds(
+        [...this.subtitles.selectedIds],
+        doc.cues,
+        interfaceText(),
+      );
     const target: ShiftTarget = {
       ...this.effects.shiftMedia(),
       generation: doc.generation,

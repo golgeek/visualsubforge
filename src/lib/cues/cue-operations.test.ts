@@ -1,3 +1,5 @@
+import { catalogs } from '../i18n/catalogs.ts';
+import { createTranslator } from '../i18n/language.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -169,4 +171,16 @@ test('group requests use document order and preserve intervening cues', () => {
     action: { kind: 'deleteMany', ids: [8, 12] },
     selection: 3,
   });
+});
+
+test('group edits explain stale and empty selections in the active language', () => {
+  for (const language of Object.keys(catalogs)) {
+    const text = createTranslator(language);
+    assert.throws(() => planGroupOperation('mergeRun', [8, 99], cues, text), {
+      message: text.t('operations:groupChanged'),
+    });
+    assert.throws(() => planGroupOperation('deleteMany', [], cues, text), {
+      message: text.t('operations:selectGroup'),
+    });
+  }
 });

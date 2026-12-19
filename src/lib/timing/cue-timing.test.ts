@@ -1,3 +1,5 @@
+import { catalogs } from '../i18n/catalogs.ts';
+import { createTranslator } from '../i18n/language.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DocumentSnapshot } from '../client';
@@ -91,4 +93,25 @@ test('Boundary constraints keep positive integer intervals without moving the op
   );
   for (const time of [NaN, Infinity, 1.1])
     assert.throws(() => previewBoundary(edit, 'end', time));
+});
+
+test('timing guards report the active language and leave the cue intact', () => {
+  for (const language of Object.keys(catalogs)) {
+    const text = createTranslator(language);
+    const original = structuredClone(document);
+    const edit = beginTimingEdit(document, 27, 2, false, text);
+    assert.throws(() => beginTimingEdit(document, 27, 2, true, text), {
+      message: text.t('operations:timingDraft'),
+    });
+    assert.throws(() => beginTimingEdit(document, null, 2, false, text), {
+      message: text.t('availability:selected'),
+    });
+    assert.throws(() => previewBoundary(edit, 'start', 0.5, text), {
+      message: text.t('operations:timingInteger'),
+    });
+    assert.throws(() => timingAction(edit, document, 3, 27, text), {
+      message: text.t('operations:timingChanged'),
+    });
+    assert.deepEqual(document, original);
+  }
 });

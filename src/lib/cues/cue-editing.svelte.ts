@@ -243,7 +243,7 @@ export class CueEditing {
       ids:
         selected.size === 1
           ? [...selected]
-          : orderedGroupIds([...selected], cues),
+          : orderedGroupIds([...selected], cues, interfaceText()),
     };
   });
   private selectionReply = $state.raw<{

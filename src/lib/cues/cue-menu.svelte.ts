@@ -307,7 +307,11 @@ export class CueMenu {
       if (tableIds && tableIds.length > 1) {
         candidate.group = await cueGroupActions(
           candidate,
-          orderedGroupIds(tableIds, this.subtitles.snapshot.cues),
+          orderedGroupIds(
+            tableIds,
+            this.subtitles.snapshot.cues,
+            interfaceText(),
+          ),
         );
         if (this.video.disposed) return;
         verify();
@@ -430,6 +434,7 @@ export class CueMenu {
         const ids = orderedGroupIds(
           context.tableIds,
           this.subtitles.snapshot.cues,
+          interfaceText(),
         );
         // Return focus to the invoking row so the dialog can restore it on close.
         this.committing = false;

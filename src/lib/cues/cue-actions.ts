@@ -57,7 +57,12 @@ export async function commitCueGroup(
   ids: readonly number[],
   subtitles: DocumentSession,
 ) {
-  const plan = planGroupOperation(operation, ids, subtitles.snapshot.cues);
+  const plan = planGroupOperation(
+    operation,
+    ids,
+    subtitles.snapshot.cues,
+    interfaceText(),
+  );
   return subtitles.command(plan.action, { plan });
 }
 
