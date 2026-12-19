@@ -1,3 +1,4 @@
+import { startInterface } from '../../../src/lib/i18n/interface.svelte';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, unmount, tick } from 'svelte';
 import ConversionDialog from '../../../src/lib/authoring/ConversionDialog.svelte';
@@ -16,7 +17,8 @@ import {
   styledDocument,
 } from '../ipc-contract-samples';
 
-const host = document.querySelector('#test')!;
+const language = new URLSearchParams(location.search).get('language');
+const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
 const output = document.querySelector('#checks')!;
 function assert(value: unknown, message: string) {
@@ -127,11 +129,28 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             !doc.format && args.options!.precision === 'exact',
           );
           view.id = requested;
-          if (holdPreparation) {
+          if (language) {
+            await new Promise((resolve) => setTimeout(resolve, 120));
+            if (args.options?.precision === 'nearest') {
+              view.report!.issues.push({
+                code: 'rounded',
+                severity: 'loss',
+                message: 'Timing',
+                count: 1,
+                examples: [
+                  { cueId: '1', detail: '1001–2001 ms → 1000–2000 ms' },
+                ],
+              });
+            }
+          }
+          if (holdPreparation || (language && requested === 1)) {
             view.phase = 'preparing';
             view.report = null;
-          } else if (view.report) {
-            view.report.issues.push({
+          } else if (
+            view.report &&
+            (!language || args.options?.precision === 'nearest')
+          ) {
+            view.report.issues.unshift({
               code: 'fixture_text',
               severity: 'loss',
               message: 'Style <b>opaque</b> is not portable',
@@ -154,11 +173,26 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             view = { ...view, phase: 'cancelled' };
           return;
         case 'choose_file':
+          if (language) {
+            host.dataset.picker = 'open';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('pick', () => resolve(), { once: true }),
+            );
+            delete host.dataset.picker;
+            return host.dataset.path || null;
+          }
           chosenKind = args.kind!;
           suggested = args.current!;
           return pickerCancel ? null : `/fixture/export.${view.options.target}`;
         case 'conversion_publish':
           published++;
+          if (language) {
+            host.dataset.publishing = args.path;
+            await new Promise<void>((resolve) =>
+              host.addEventListener('finish', () => resolve(), { once: true }),
+            );
+            delete host.dataset.publishing;
+          }
           if (failPublish) {
             view = {
               ...view,
@@ -214,6 +248,7 @@ async function show() {
       onclose: (path) => {
         closed = true;
         closePath = path;
+        if (language) host.dataset.receipt = path ?? '';
       },
     },
   });
@@ -539,10 +574,12 @@ async function lifecycle() {
 
 async function run() {
   try {
+    if (language) startInterface(language);
     await subtitles.command({ kind: 'status' });
     subtitles.select(1);
     subtitles.text = 'unapplied';
     await show();
+    if (language) return;
     assert(
       button('Review conversion').disabled,
       'Cue draft did not block review',
@@ -707,8 +744,10 @@ async function run() {
     heading.textContent = `FAIL: ${String(error)}`;
     console.error(error);
   } finally {
-    if (app) await unmount(app);
-    subtitles.dispose();
+    if (!language) {
+      if (app) await unmount(app);
+      subtitles.dispose();
+    }
   }
 }
 void run();

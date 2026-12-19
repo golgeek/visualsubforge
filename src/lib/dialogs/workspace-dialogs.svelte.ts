@@ -196,7 +196,9 @@ export class WorkspaceDialogsState {
           ? 'Font'
           : 'Style';
     if (outputPath)
-      this.workspace.notice = `Converted subtitles exported to ${outputPath}`;
+      this.workspace.notice = interfaceText().t('conversion:receipt', {
+        path: outputPath,
+      });
     if (accepted) {
       this.workspace.notice = `${kind} changes accepted. Undo restores the whole change.`;
       this.quality.restart();

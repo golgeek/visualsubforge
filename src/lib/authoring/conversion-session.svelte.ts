@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   chooseFile,
   conversionStart,
@@ -166,17 +167,14 @@ export class ConversionSession {
     if (this.publishing && ['publishing', 'cancelling'].includes(view.phase)) {
       this.view = view;
       if (!this.current) {
-        this.error =
-          'Subtitles changed during export; waiting for its final status.';
+        this.error = interfaceText().t('conversion:changed');
         await this.api.conversionCancel(this.id);
       }
       return;
     }
     this.publishing = false;
     if (!this.current) {
-      this.fail(
-        'Subtitles, the cue draft or conversion options changed; review again.',
-      );
+      this.fail(interfaceText().t('conversion:invalid'));
       return;
     }
     this.view = view;
@@ -191,7 +189,9 @@ export class ConversionSession {
     } catch (e) {
       if (this.active(epoch)) {
         if (this.publishing)
-          this.error = `Export status is unavailable; checking again. ${String(e)}`;
+          this.error = interfaceText().t('conversion:retry', {
+            error: String(e),
+          });
         else this.fail(e);
       }
     } finally {
@@ -222,9 +222,7 @@ export class ConversionSession {
       );
       if (!this.active(epoch)) return;
       if (!this.current)
-        throw new Error(
-          'Subtitles changed while choosing an output file; review again.',
-        );
+        throw new Error(interfaceText().t('conversion:pickerChanged'));
       if (!path) return;
       this.picking = false;
       this.publishing = true;
@@ -244,7 +242,7 @@ export class ConversionSession {
     } catch (e) {
       if (this.active(epoch))
         this.error = this.publishing
-          ? `Export status is unavailable; checking again. ${String(e)}`
+          ? interfaceText().t('conversion:retry', { error: String(e) })
           : String(e);
     } finally {
       if (this.active(epoch)) this.pending = this.picking = false;
