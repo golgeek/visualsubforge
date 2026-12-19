@@ -150,8 +150,7 @@
             : 'text';
       session.settings.push({ key, type, value: String(decoded) });
     } catch {
-      session.error =
-        'Run checker and choose Edit effective settings to use this script’s default.';
+      session.error = t('defaultError');
     }
   }
   // A superseded live check may still be releasing the single helper slot.
@@ -497,137 +496,143 @@
         </fieldset>
       {/if}
       <fieldset disabled={!session.canStart}>
-        <legend>Run options</legend>
+        <legend>{t('runOptions')}</legend>
         {#if root}
-          <p class="note">
-            {list.current.description} Pixel widths are estimates. Check scene coverage
-            and the RS target before relying on results.
-          </p>
+          <p class="note">{list.current.description} {t('estimates')}</p>
         {/if}
-        <label
-          >Scope <select bind:value={session.scope}
-            ><option value="all">All cues</option><option value="selected"
-              >Selected cues ({subtitles.selectedIds.size})</option
-            ></select
-          ></label
-        >
-        <label
-          ><input type="checkbox" bind:checked={session.includeCursor} /> Provide
-          paused playhead</label
-        >
-        <p class="note">
-          Cursor: {session.includeCursor && media.pausedCursorMs !== null
-            ? formatTime(media.pausedCursorMs)
-            : 'unavailable'}. Pause playback before opening this dialog to
-          provide its position. Completed scene results and the active quality
-          profile are included when available.
+        <div class="scope">
+          <label
+            >{t('scope')}
+            <select bind:value={session.scope}>
+              <option value="all">{t('allCues')}</option>
+              <option value="selected"
+                >{t('selectedCues', {
+                  total: subtitles.selectedIds.size,
+                })}</option
+              >
+            </select></label
+          >
+          <label
+            ><input type="checkbox" bind:checked={session.includeCursor} />{t(
+              'provideCursor',
+            )}</label
+          >
+        </div>
+        <p class="note cursor">
+          {#if session.includeCursor && media.pausedCursorMs !== null}
+            {t('cursor', { position: formatTime(media.pausedCursorMs) })}
+          {:else}
+            {t('noCursor')}
+          {/if}
         </p>
+        <p class="note">{t('cursorHint')}</p>
         <details>
-          <summary>Plugin preferences and settings</summary>
+          <summary>{t('preferences')}</summary>
           {#if list.current.parameters.length}
             <p class="note">
-              Script defaults from source. Run checker to verify effective
-              settings. Remove an override to restore its default.
+              {t('defaults')}
             </p>
             {#each list.current.parameters as [key, value, unit], index (index)}
               {@const i = session.settings.findIndex((s) => s.key === key)}
               <div class="parameter">
                 <span>{key} · {value} {unit}</span>
-                {#if i < 0}
-                  <button onclick={() => override(key, value)}>Override</button>
-                {:else}
-                  <button onclick={() => session.settings.splice(i, 1)}
-                    >Reset</button
-                  >
-                {/if}
+                <button
+                  data-alternate={i < 0 ? t('reset') : t('override')}
+                  onclick={() => {
+                    if (i < 0) override(key, value);
+                    else session.settings.splice(i, 1);
+                  }}><span>{i < 0 ? t('override') : t('reset')}</span></button
+                >
               </div>
             {/each}
           {/if}
           <div class="preferences">
             <label
-              >CPS target <input
-                aria-label="Plugin CPS target"
+              >{t('cps')}
+              <input
+                aria-label={t('pluginCps')}
                 bind:value={list.current.cps}
-                placeholder="Use active profile"
+                placeholder={t('useProfile')}
                 inputmode="decimal"
               /></label
             >
             <label
-              >VSS RS target index <input
-                aria-label="Plugin RS target index"
+              >{t('rs')}
+              <input
+                aria-label={t('pluginRs')}
                 bind:value={list.current.rs}
-                placeholder="Unavailable"
+                placeholder={t('noTarget')}
                 inputmode="numeric"
               /></label
             >
             <label
-              >Scene filter offset (ms) <input
-                aria-label="Plugin scene filter offset"
+              >{t('sceneFilter')}
+              <input
+                aria-label={t('pluginFilter')}
                 bind:value={list.current.filter}
                 inputmode="numeric"
               /></label
             >
           </div>
           <p class="note">
-            Leave CPS blank to use the profile. Supply an RS index only if the
-            plugin requires it. Scene filter offset is separate from the
-            profile's before/after scene offsets.
+            {t('targetsHint')}
           </p>
           <div class="actions">
             <button
               onclick={() =>
                 session.settings.push({ key: '', type: 'text', value: '' })}
-              >Add setting</button
+              >{t('addSetting')}</button
             >
             <button
               disabled={!session.effective ||
                 !Object.keys(session.effective).length}
-              onclick={() => session.useSettings()}
-              >Edit effective settings</button
+              onclick={() => session.useSettings()}>{t('editSettings')}</button
             >
           </div>
           <p class="note">
-            A first check reports the plugin's effective settings. Overrides
-            must use a declared setting name and its original type.
+            {t('settingsHint')}
           </p>
           {#each session.settings as setting, index (index)}<div
               class="setting"
             >
               <label
-                >Name <input
-                  aria-label={`Setting ${index + 1} name`}
+                >{t('name')}
+                <input
+                  aria-label={t('settingName', { number: index + 1 })}
                   bind:value={setting.key}
                   maxlength={128}
                 /></label
               >
               <label
-                >Type <select
-                  aria-label={`Setting ${index + 1} type`}
+                >{t('type')}
+                <select
+                  aria-label={t('settingType', { number: index + 1 })}
                   bind:value={setting.type}
                   onchange={(event) => {
                     if (event.currentTarget.value === 'boolean')
                       setting.value = 'false';
                   }}
-                  ><option value="text">Text</option><option value="number"
-                    >Number</option
-                  ><option value="boolean">Boolean</option></select
+                  ><option value="text">{t('text')}</option><option
+                    value="number">{t('number')}</option
+                  ><option value="boolean">{t('boolean')}</option></select
                 ></label
               >
               <label
-                >Value {#if setting.type === 'boolean'}<select
-                    aria-label={`Setting ${index + 1} value`}
+                >{t('value')}
+                {#if setting.type === 'boolean'}<select
+                    aria-label={t('settingValue', { number: index + 1 })}
                     bind:value={setting.value}
-                    ><option value="true">True</option><option value="false"
-                      >False</option
+                    ><option value="true">{t('true')}</option><option
+                      value="false">{t('false')}</option
                     ></select
                   >{:else}<input
-                    aria-label={`Setting ${index + 1} value`}
+                    aria-label={t('settingValue', { number: index + 1 })}
                     bind:value={setting.value}
                     maxlength={4096}
                   />{/if}</label
               >
               <button
-                aria-label={`Remove setting ${index + 1}`}
+                aria-label={t('removeSetting', { number: index + 1 })}
                 onclick={() => session.settings.splice(index, 1)}
                 >{t('remove')}</button
               >
@@ -635,7 +640,6 @@
         </details>
       </fieldset>
     </div>
-    {#if session.validation}<p role="alert">{session.validation}</p>{/if}
     <div class="actions">
       {#if multi}
         <button
@@ -684,6 +688,7 @@
         >
       {/if}
     </div>
+    {#if session.validation}<p role="alert">{session.validation}</p>{/if}
   {/if}
   {#if session.pending}<p role="status">Preparing plugin review…</p>{/if}
   {#if session.accepting}<p role="status">Accepting plugin changes…</p>{/if}
@@ -979,7 +984,8 @@
     margin-top: 8px;
   }
   .review,
-  .parameter {
+  .options,
+  [role='alert'] {
     overflow-wrap: anywhere;
   }
   .capacity {
@@ -1012,6 +1018,23 @@
     justify-content: space-between;
     gap: 8px;
     margin-block: 4px;
+  }
+
+  /* Keep focus and reserve space for the longer action in either state. */
+  .parameter button {
+    display: grid;
+    flex-shrink: 0;
+    max-width: 60%;
+    overflow-wrap: anywhere;
+  }
+  .parameter button::before,
+  .parameter button span {
+    grid-area: 1 / 1;
+    align-self: center;
+  }
+  .parameter button::before {
+    content: attr(data-alternate);
+    visibility: hidden;
   }
 
   dialog {
@@ -1165,9 +1188,7 @@
     background: var(--scrim);
   }
   header,
-  .actions,
-  .setting,
-  .preferences {
+  .actions {
     display: flex;
     gap: 10px;
     align-items: center;
@@ -1197,11 +1218,47 @@
     align-items: center;
     margin: 6px 10px 6px 0;
   }
-  input:not([type='checkbox']) {
-    width: 150px;
+  .scope,
+  .preferences,
+  .setting {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 208px), 1fr));
+    align-items: end;
+    gap: 10px;
+    margin-block: 12px;
   }
-  .setting input {
-    width: 130px;
+  .setting {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  }
+  .scope label,
+  .preferences label,
+  .setting label {
+    display: grid;
+    min-width: 0;
+    margin: 0;
+  }
+  .scope label:last-child {
+    display: flex;
+    align-self: center;
+  }
+  .scope input {
+    flex-shrink: 0;
+  }
+  .cursor {
+    font-variant-numeric: tabular-nums;
+  }
+  .options input:not([type='checkbox']),
+  .options select {
+    min-width: 0;
+    width: 100%;
+  }
+  @media (max-width: 760px) {
+    .setting {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .setting button {
+      justify-self: start;
+    }
   }
   .comparison {
     display: grid;

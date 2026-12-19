@@ -353,7 +353,10 @@ async function run() {
       props: {
         list,
         subtitles,
-        media: { status: emptyStatus, pausedCursorMs: null },
+        media: {
+          status: emptyStatus,
+          pausedCursorMs: params.has('paused') ? 61000 : null,
+        },
         context: () => 'profile/scene',
         onclose: () => {},
         oncue: (id) => subtitles.inspectCue(id),

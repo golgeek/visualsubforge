@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import type { PluginAction } from './plugin-actions';
 import {
   chooseFile,
@@ -89,51 +90,45 @@ export class PluginSession {
     plugin = this.list.current,
     selection = [...this.subtitles.selectedIds].map(String),
   ): PluginInput {
-    const uint = (value: string, name: string) => {
+    const t = interfaceText().getFixedT(null, 'plugins');
+    const uint = (value: string, error: 'invalidRs' | 'invalidFilter') => {
       const n = Number(value);
       if (!/^\d+$/.test(value) || !Number.isSafeInteger(n) || n > 0xffff_ffff)
-        throw new Error(
-          `${name} must be a whole number between 0 and 4294967295.`,
-        );
+        throw new Error(t(error));
       return n;
     };
     const cps = plugin.cps.trim() === '' ? null : Number(plugin.cps);
     if (cps !== null && (!Number.isFinite(cps) || cps <= 0))
-      throw new Error(
-        'CPS target must be a positive number, or blank to use the profile.',
-      );
+      throw new Error(t('invalidCps'));
     const settings: PluginInput['settings'] = {};
-    if (plugin.settings.length > 64)
-      throw new Error('A plugin supports at most 64 settings.');
+    if (plugin.settings.length > 64) throw new Error(t('tooManySettings'));
     for (const item of plugin.settings) {
       if (
         !/^[A-Za-z0-9_]{1,128}$/.test(item.key) ||
         ['constructor', 'prototype', '__proto__'].includes(item.key)
       )
-        throw new Error(
-          'Setting names need 1–128 letters, numbers or underscores; prototype names are reserved.',
-        );
+        throw new Error(t('invalidName'));
       if (Object.hasOwn(settings, item.key))
-        throw new Error(`Duplicate setting: ${item.key}`);
+        throw new Error(t('duplicateSetting', { name: item.key }));
       if (item.type === 'number') {
         if (
           item.value.trim() === '' ||
           !Number.isFinite(Number(item.value)) ||
           Math.abs(Number(item.value)) > Number.MAX_SAFE_INTEGER
         )
-          throw new Error(`Setting ${item.key} needs a finite number.`);
+          throw new Error(t('invalidNumber', { name: item.key }));
         settings[item.key] = Number(item.value);
       } else if (item.type === 'boolean')
         settings[item.key] = item.value === 'true';
       else {
         if (new TextEncoder().encode(item.value).length > 4096)
-          throw new Error(`Setting ${item.key} exceeds 4096 UTF-8 bytes.`);
+          throw new Error(t('tooLong', { name: item.key }));
         settings[item.key] = item.value;
       }
     }
 
     if (this.scope === 'selected' && !selection.length)
-      throw new Error('Select at least one cue.');
+      throw new Error(t('selectCues'));
     return {
       mode: this.mode,
       previousCheck: null,
@@ -149,8 +144,8 @@ export class PluginSession {
       settings,
       cpsTarget: cps,
       rsTargetIndex:
-        plugin.rs.trim() === '' ? null : uint(plugin.rs, 'RS target index'),
-      sceneFilterOffsetMs: uint(plugin.filter, 'Scene filter offset'),
+        plugin.rs.trim() === '' ? null : uint(plugin.rs, 'invalidRs'),
+      sceneFilterOffsetMs: uint(plugin.filter, 'invalidFilter'),
     };
   }
   private invocation(): PluginInput {
@@ -173,7 +168,7 @@ export class PluginSession {
       this.invocation();
       return '';
     } catch (e) {
-      return String(e);
+      return e instanceof Error ? e.message : String(e);
     }
   }
   get current() {
