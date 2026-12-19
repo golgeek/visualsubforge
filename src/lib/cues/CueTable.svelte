@@ -354,9 +354,16 @@
       <Chip
         active={tableView.issuesOnly}
         onclick={() => (tableView.issuesOnly = !tableView.issuesOnly)}
-        >{quality.issueIndexComplete || quality.retainingIndex
-          ? t('issues', { count: quality.displayedIssues.size })
-          : t('issuesWaiting')}</Chip
+        ><span
+          class="counter"
+          data-size={t('issues', { count: Math.max(2, doc.cues.length) })}
+        >
+          <span
+            >{quality.issueIndexComplete || quality.retainingIndex
+              ? t('issues', { count: quality.displayedIssues.size })
+              : t('issuesWaiting')}</span
+          >
+        </span></Chip
       >
       {#if quality.displayedList && quality.displayedList.scenePendingCues > 0}
         <span class="cue-count"
@@ -365,12 +372,21 @@
           })}</span
         >
       {/if}
-      <span class="cue-count"
-        >{t('selection', {
-          shown: tableView.rows.length,
+      <span
+        class="cue-count counter"
+        data-size={t('selection', {
+          shown: doc.cues.length,
           total: doc.cues.length,
-          selected: subtitles.selectedIds.size,
-        })}</span
+          selected: doc.cues.length,
+        })}
+      >
+        <span
+          >{t('selection', {
+            shown: tableView.rows.length,
+            total: doc.cues.length,
+            selected: subtitles.selectedIds.size,
+          })}</span
+        ></span
       >
       {@render controls?.()}
     </div>
@@ -932,6 +948,19 @@
     padding: 1px 5px;
     flex: 0 1 130px;
   }
+  /* Filtering and selection can change several digit counts in a single paint. */
+  .counter {
+    display: grid;
+    font-variant-numeric: tabular-nums;
+  }
+  .counter > span,
+  .counter::before {
+    grid-area: 1/1;
+  }
+  .counter::before {
+    content: attr(data-size);
+    visibility: hidden;
+  }
   .cue-count {
     color: var(--text-muted);
     flex: 1 0 auto;
@@ -1043,6 +1072,11 @@
   .empty {
     padding: 16px;
     color: var(--text-muted);
+  }
+  @container cue-table (max-width: 1180px) {
+    .table-tools:has(.review-controls) .cue-count {
+      display: none;
+    }
   }
   @container cue-table (max-width: 900px) {
     .cue-count {

@@ -1,3 +1,4 @@
+import { expectStableLayout } from './stable-layout';
 import { expect, test } from '@playwright/test';
 for (const language of ['en', 'fr', 'pseudo']) {
   const fr = language === 'fr';
@@ -29,6 +30,7 @@ for (const language of ['en', 'fr', 'pseudo']) {
           )!;
           return {
             hidden: tools.scrollWidth - tools.clientWidth,
+            vertical: tools.scrollHeight - tools.clientHeight,
             clipped: time ? time.scrollWidth - time.clientWidth : 0,
             height: list.clientHeight,
             offset: time
@@ -39,6 +41,8 @@ for (const language of ['en', 'fr', 'pseudo']) {
               : 0,
           };
         });
+        if (width === 1100)
+          expect.soft(sizes.vertical, name).toBeLessThanOrEqual(1);
         expect.soft(sizes.hidden, name).toBeLessThanOrEqual(1);
         expect.soft(sizes.clipped, name).toBeLessThanOrEqual(1);
         expect.soft(sizes.offset, name).toBeLessThanOrEqual(1);
@@ -55,22 +59,43 @@ for (const language of ['en', 'fr', 'pseudo']) {
         await expect(filter).toHaveAccessibleName(/Filtrer les sous-titres/);
       }
       const list = table.locator('.cue-list');
-      await list.evaluate((el) => (el.scrollTop = 1000));
-      const jump = table.locator('.cue-followbar button');
-      await expect(jump).toBeVisible();
+      const jump = table.locator('.cue-followbar').getByRole('button');
+      const steady = (action: () => Promise<void>) =>
+        expectStableLayout(
+          table,
+          '.list-controls > button,.list-filter,.cue-followbar label,.header-clip,.cue-list',
+          action,
+        );
+      // A pane screenshot can scroll its ancestors to centre a tall pane.
+      // Position the controls first and capture outside the sampled frames.
+      const align = () =>
+        table.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await align();
+      await steady(async () => {
+        await list.evaluate((el) => (el.scrollTop = 1000));
+        await expect(jump).toBeVisible();
+      });
       await capture('paused');
-      await jump.click();
-      await expect(jump).toHaveCount(0);
-      await filter.fill('#9000');
-      await expect(table.locator('.cue-row')).toHaveCount(1);
-      await expect(table.locator('.cue-row')).toContainText('Subtitle 9000');
-      await chip.click();
-      await expect(chip).toHaveAttribute('aria-pressed', 'true');
-      await filter.fill('#1');
-      await expect(table.locator('.empty')).toBeVisible();
+      await align();
+      await steady(async () => {
+        await jump.click();
+        await expect(jump).toHaveCount(0);
+      });
+      await steady(async () => {
+        await filter.fill('#9000');
+        await expect(table.locator('.cue-row')).toHaveCount(1);
+        await expect(table.locator('.cue-row')).toContainText('Subtitle 9000');
+        await chip.click();
+        await expect(chip).toHaveAttribute('aria-pressed', 'true');
+        await filter.fill('#1');
+        await expect(table.locator('.empty')).toBeVisible();
+      });
       await capture('no-match');
-      await filter.clear();
-      await expect(table.locator('.cue-row')).toHaveCount(3);
+      await align();
+      await steady(async () => {
+        await filter.clear();
+        await expect(table.locator('.cue-row')).toHaveCount(3);
+      });
       await columns.click();
       await expect(dialog).toBeVisible();
       const option = (id: string) =>

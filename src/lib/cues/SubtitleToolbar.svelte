@@ -16,6 +16,8 @@
     preferences: WorkspacePreferences;
     navigation: CueNavigation;
   } = $props();
+  const statusId = $props.id();
+  const suspended = $derived(navigation.following === 'suspended');
   const draftDirty = $derived(subtitles.dirty);
 </script>
 
@@ -42,19 +44,32 @@
       class="compact">{t('shortFollow')}</span
     ></label
   >
-  {#if navigation.following === 'suspended'}
+  <!-- Keep the same footprint while following is paused or a draft is pending. -->
+  <span
+    id={statusId}
+    class="status"
+    class:reserve={!suspended}
+    data-draft={t('draft')}
+  >
     <span>{draftDirty ? t('draft') : t('paused')}</span>
-    <button
-      aria-label={t('jump')}
-      disabled={draftDirty || workspace.busy || workspace.confirming}
-      onclick={() => {
-        navigation.resumeFollowing();
-      }}
-      ><span class="full">{t('jump')}</span><span class="compact"
-        >{t('shortJump')}</span
-      ></button
+  </span>
+  <button
+    class:reserve={!suspended}
+    aria-describedby={suspended ? statusId : undefined}
+    title={suspended ? (draftDirty ? t('draft') : t('jump')) : undefined}
+    aria-label={suspended ? t('jump') : undefined}
+    disabled={!suspended ||
+      draftDirty ||
+      workspace.busy ||
+      workspace.confirming}
+    onclick={() => navigation.resumeFollowing()}
+  >
+    <span class="full" data-label={t('jump')}>{suspended ? t('jump') : ''}</span
     >
-  {/if}
+    <span class="compact" data-label={t('shortJump')}
+      >{suspended ? t('shortJump') : ''}</span
+    >
+  </button>
 </div>
 
 <style>
@@ -78,14 +93,29 @@
     padding: 2px 6px;
     white-space: normal;
   }
-  .cue-followbar > span {
+  .status {
+    display: grid;
     max-width: 18em;
+  }
+  .status > span,
+  .status::before {
+    grid-area: 1/1;
+  }
+  .status::before {
+    content: attr(data-draft);
+  }
+  .reserve,
+  .status::before {
+    visibility: hidden;
+  }
+  .reserve [data-label]::before {
+    content: attr(data-label);
   }
 
   .compact {
     display: none;
   }
-  @container cue-table (max-width: 900px) {
+  @container cue-table (max-width: 1180px) {
     .compact {
       display: inline;
     }
@@ -93,7 +123,7 @@
     .full {
       display: none;
     }
-    .cue-followbar > span {
+    .status {
       position: absolute;
       width: 1px;
       height: 1px;
