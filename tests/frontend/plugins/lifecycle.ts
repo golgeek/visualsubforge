@@ -112,6 +112,29 @@ export async function lifecycle(passed: (message: string) => void) {
   );
   recovery.dispose();
   passed('Only an explicit retry of the current preview requests extra time');
+  const diagnostic = 'Plugin changed <b>its own label</b>';
+  const failure = new PluginSession(owner, () => context, {
+    ...api,
+    pluginView: async () => ({ ...view, phase: 'failed', error: diagnostic }),
+  });
+  failure.path = '/fixture/manifest.json';
+  let forgotten = 0;
+  failure.list.forgetActions = () => {
+    forgotten++;
+  };
+  await failure.start('fix');
+  assert(
+    failure.error === diagnostic && !forgotten,
+    'Plugin text invalidated an action',
+  );
+  view = { ...view, problem: { kind: 'packageChanged' } };
+  await failure.start('fix');
+  assert(
+    forgotten === 1 && failure.error !== diagnostic,
+    'Package change retained an action',
+  );
+  failure.dispose();
+  view = structuredClone(pluginReview);
   const session = new PluginSession(owner, () => context, api);
   session.path = '/fixture/manifest.json';
   await session.start('fix');

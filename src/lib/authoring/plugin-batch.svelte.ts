@@ -1,3 +1,4 @@
+import { pluginFailure } from './plugin-failure';
 import { interfaceText } from '../i18n/interface.svelte';
 import { pluginChoices, pluginChoicesSave, type PluginChoice } from '../client';
 import { SvelteMap } from 'svelte/reactivity';
@@ -479,7 +480,7 @@ export class PluginBatch {
           }
           if (view.phase !== 'reviewing' && view.phase !== 'failed')
             throw new Error(
-              view.error ||
+              pluginFailure(view) ||
                 t('checkerStopped', { phase: t(`phase_${view.phase}`) }),
             );
           for (const finding of view.findings) {
@@ -494,7 +495,9 @@ export class PluginBatch {
           if (this.truncated || offset >= view.findingsTotal) {
             const { name, findingsTotal, settings, sceneCoverage } = view;
             const error =
-              view.phase === 'failed' ? view.error || t('checkerFailed') : null;
+              view.phase === 'failed'
+                ? pluginFailure(view) || t('checkerFailed')
+                : null;
             this.reports = [
               ...this.reports,
               {

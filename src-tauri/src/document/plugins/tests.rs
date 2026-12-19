@@ -190,6 +190,7 @@ fn action_registration_pins_code_before_execution() {
     f.script("throw new Error('must never run')");
     let view = finished(&f.docs, f.start(request));
     assert_eq!(view.phase, Phase::Failed);
+    assert_eq!(view.problem, Some(view::PluginProblem::PackageChanged));
     assert!(view.error.unwrap().starts_with("Plugin changed"));
 }
 
@@ -1170,9 +1171,16 @@ fn only_the_same_timed_out_preview_can_request_one_longer_run() {
         };
         let expired = finished(&f.docs, start(check, 1).unwrap());
         assert!(!expired.can_retry_preview);
+        assert!(
+            matches!(expired.problem, Some(view::PluginProblem::Timeout { name, seconds: 1 }) if !name.is_empty())
+        );
         let id = start(input(), 1).unwrap();
         let expired = finished(&f.docs, id);
         assert!(expired.can_retry_preview);
+        assert!(matches!(
+            expired.problem,
+            Some(view::PluginProblem::Timeout { seconds: 1, .. })
+        ));
         assert!(expired.error.unwrap().contains("preview execution"));
         assert!(f.docs.plugin_begin_accept(id, &input()).is_err());
         let retry = Input {
@@ -1196,6 +1204,11 @@ fn only_the_same_timed_out_preview_can_request_one_longer_run() {
         let failed = finished(&f.docs, next);
         assert_eq!(failed.phase, Phase::Failed);
         assert!(!failed.can_retry_preview);
+        assert!(matches!(
+            (changed, failed.problem),
+            (true, Some(view::PluginProblem::RetryChanged))
+                | (false, Some(view::PluginProblem::Timeout { seconds: 3, .. }))
+        ));
         assert!(failed.error.unwrap().contains(if changed {
             "files changed"
         } else {

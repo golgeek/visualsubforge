@@ -3250,6 +3250,11 @@ export type visualsubforge_plugin_choices_PluginOverride = {
   value: string;
 };
 
+export type visualsubforge_plugin_review_PluginProblem =
+  | { kind: 'packageChanged' }
+  | { kind: 'retryChanged' }
+  | { kind: 'timeout'; name: string; seconds: number };
+
 export type visualsubforge_plugin_choices_PluginSettingType =
   'text' | 'number' | 'boolean';
 
@@ -4854,6 +4859,7 @@ export type visualsubforge_plugin_review_View = {
   canFix: boolean;
   approximateTextWidth: boolean;
   canRetryPreview: boolean;
+  problem: visualsubforge_plugin_review_PluginProblem | null;
   error: string | null;
   scopeCount: number;
   selectionCount: number;

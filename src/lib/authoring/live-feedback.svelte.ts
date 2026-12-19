@@ -1,3 +1,4 @@
+import { pluginFailure } from './plugin-failure';
 import { interfaceText } from '../i18n/interface.svelte';
 import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
@@ -223,7 +224,7 @@ export class LiveFeedback {
           view.mode !== 'check'
         )
           throw new Error(
-            view.error || interfaceText().t('plugins:unavailable'),
+            pluginFailure(view) || interfaceText().t('plugins:unavailable'),
           );
         if (rows.length) current.columns.update(view.general, rows, visible);
         if (cue !== null) {

@@ -1,3 +1,4 @@
+import { pluginFailure } from './plugin-failure';
 import { interfaceText } from '../i18n/interface.svelte';
 import { errorMessage } from '../ui/error-message';
 import { pluginStart, pluginView, pluginCancel } from '../client';
@@ -154,7 +155,7 @@ export class DirectGesture {
           !view.general ||
           !Object.hasOwn(view.general.actions, action.id)
         )
-          throw new Error(view.error || t('gestureUnavailable'));
+          throw new Error(pluginFailure(view) || t('gestureUnavailable'));
         if (!view.changesTotal) {
           workspace.notice = t('gestureEmpty');
           return;

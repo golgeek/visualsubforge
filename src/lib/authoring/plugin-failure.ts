@@ -1,0 +1,19 @@
+import type { PluginReview } from '../client';
+import { interfaceText } from '../i18n/interface.svelte';
+
+export function pluginFailure({ problem, mode, error }: PluginReview) {
+  const t = interfaceText().getFixedT(null, 'plugins');
+  switch (problem?.kind) {
+    case 'packageChanged':
+      return t('packageChanged');
+    case 'retryChanged':
+      return t('retryChanged');
+    case 'timeout':
+      return t(mode === 'fix' ? 'previewTimeout' : 'checkerTimeout', {
+        name: problem.name,
+        seconds: problem.seconds,
+      });
+    default:
+      return error;
+  }
+}

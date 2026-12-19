@@ -1712,6 +1712,7 @@ export const pluginReview = {
     minimumDurationMs: 800,
     rsTargetIndex: null,
   },
+  problem: null,
   rows: [
     {
       after: {

@@ -1,3 +1,4 @@
+import { pluginFailure } from './plugin-failure';
 import { interfaceText } from '../i18n/interface.svelte';
 import type { PluginAction } from './plugin-actions';
 import {
@@ -514,11 +515,12 @@ export class PluginSession {
       this.list.register(this.list.current, view);
     this.view = view;
     if (view.error) {
-      if (view.error.includes('Plugin changed'))
+      if (view.problem?.kind === 'packageChanged')
         this.list.forgetActions(this.list.current);
-      this.error = view.error.includes('Audio cursor is unavailable')
-        ? interfaceText().t('plugins:pauseForPreview')
-        : view.error;
+      this.error =
+        !view.problem && view.error.includes('Audio cursor is unavailable')
+          ? interfaceText().t('plugins:pauseForPreview')
+          : (pluginFailure(view) ?? view.error);
     }
   }
   async poll() {

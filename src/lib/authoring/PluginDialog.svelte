@@ -75,9 +75,20 @@
   // Keep the focused checkbox mounted when re-enabling a sole manifest.
   let toggled = $state<string>();
   let picked = $state('');
+  let runControls = $state<HTMLDivElement>();
+  let reviewSpace = $state(0);
+  function keepRunPosition() {
+    if (!runControls) return;
+    // A shorter result can clamp scrollTop. Keep the visible space below
+    // the controls scrollable while the previous review is replaced.
+    reviewSpace = Math.max(
+      0,
+      dialog.getBoundingClientRect().bottom -
+        runControls.getBoundingClientRect().bottom,
+    );
+  }
   // The old review is retired during a preview. Keep its picker mounted
   // and disabled until the replacement arrives, without exposing stale results.
-  let previewSpace = $state(0);
   let previewChoices = $state.raw<Record<string, string>>();
   const choicesForPicker = $derived(
     general?.actions ??
@@ -661,18 +672,27 @@
         </details>
       </fieldset>
     </div>
-    <div class="actions run-controls">
+    <div
+      class="actions run-controls"
+      bind:this={runControls}
+      style:--review-space={reviewSpace + 'px'}
+    >
       {#if multi}
         <button
           data-variant="primary"
           disabled={!session.canRunEnabled || !enabled}
-          onclick={() => void session.runEnabled()}
-          >{t('runEnabled', { total: enabled })}</button
+          onclick={() => {
+            keepRunPosition();
+            void session.runEnabled();
+          }}>{t('runEnabled', { total: enabled })}</button
         >
       {/if}
       <button
         disabled={!session.canRun}
-        onclick={() => void session.start('check')}>{t('run')}</button
+        onclick={() => {
+          keepRunPosition();
+          void session.start('check');
+        }}>{t('run')}</button
       >
       <button
         data-alternate={session.batch ? t('cancelPlugin') : t('cancelChecks')}
@@ -689,7 +709,10 @@
       {#if !choicesForPicker}
         <button
           disabled={!session.canRun}
-          onclick={() => void session.start('fix')}>{t('previewFixes')}</button
+          onclick={() => {
+            keepRunPosition();
+            void session.start('fix');
+          }}>{t('previewFixes')}</button
         >
       {:else if Object.keys(choicesForPicker).length}
         {@const caption =
@@ -715,14 +738,8 @@
         <button
           data-variant="primary"
           disabled={!session.canRun || !Object.hasOwn(choicesForPicker, picked)}
-          onclick={(event) => {
-            // Keep the visible portion of the retired review scrollable so
-            // the browser doesn't clamp scrollTop and move the trigger.
-            previewSpace = Math.max(
-              0,
-              dialog.getBoundingClientRect().bottom -
-                event.currentTarget.getBoundingClientRect().bottom,
-            );
+          onclick={() => {
+            keepRunPosition();
             previewChoices = choicesForPicker;
             void session.start('fix', picked);
           }}>{t('previewAction')}</button
@@ -737,7 +754,10 @@
   {#if view?.canRetryPreview && session.current}
     <button
       disabled={!session.canRun}
-      onclick={() => void session.retryPreview()}
+      onclick={() => {
+        keepRunPosition();
+        void session.retryPreview();
+      }}
     >
       {t('retryPreview')}</button
     >
@@ -993,9 +1013,6 @@
         </details>{/if}
     {/if}
   {/if}
-  {#if choicesForPicker && !general}
-    <div aria-hidden="true" style:height={previewSpace + 'px'}></div>
-  {/if}
 </dialog>
 
 <style>
@@ -1192,7 +1209,17 @@
     overflow-wrap: anywhere;
   }
   .actions.run-controls {
+    position: relative;
     align-items: flex-start;
+  }
+  /* Overlap the replacement content instead of adding space after it. */
+  .run-controls::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    width: 1px;
+    height: var(--review-space);
+    pointer-events: none;
   }
   /* Native selects only paint one line. Let long captions wrap in a
      fixed-height display while the select handles focus and interaction. */

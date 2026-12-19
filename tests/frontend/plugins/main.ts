@@ -271,6 +271,30 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         if (singlePreview) {
           view.approximateTextWidth = true;
           view.settings['extra_setting_'.repeat(5)] = 'Été';
+          if (params.has('failures')) {
+            const timeout =
+              starts === 1 || (input.mode === 'fix' && !input.retryPreview);
+            view = {
+              ...view,
+              phase: 'failed',
+              name: null,
+              canFix: false,
+              problem: timeout
+                ? { kind: 'timeout', name: 'Contrôle <b>東京</b>', seconds: 1 }
+                : {
+                    kind: input.retryPreview
+                      ? 'retryChanged'
+                      : 'packageChanged',
+                  },
+              error: 'Worker diagnostic',
+              canRetryPreview: timeout && input.mode === 'fix',
+              rows: [],
+              changesTotal: 0,
+              findings: [],
+              findingsTotal: 0,
+            };
+            return starts;
+          }
           if (input.mode === 'fix' && !input.retryPreview)
             failNextPreview = true;
           if (input.mode === 'check' && starts > 1) {

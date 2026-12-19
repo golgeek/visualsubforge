@@ -118,6 +118,13 @@ pub(crate) struct General {
     pub grid: Vec<vsf_application::plugins::ColumnRow>,
     pub cue_index: Option<u32>,
 }
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum PluginProblem {
+    PackageChanged,
+    RetryChanged,
+    Timeout { name: String, seconds: u8 },
+}
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct View {
@@ -134,6 +141,7 @@ pub(crate) struct View {
     pub can_fix: bool,
     pub approximate_text_width: bool,
     pub can_retry_preview: bool,
+    pub problem: Option<PluginProblem>,
     pub error: Option<String>,
     pub scope_count: u32,
     pub selection_count: u32,

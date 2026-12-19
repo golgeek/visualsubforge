@@ -822,6 +822,10 @@ After a helper timeout the Rust job keeps the package fingerprint and original
 input. An explicit retry must name that failed preview and match both captures.
 The retry uses a fresh helper with a three-second cap and cannot be extended
 again. Checker batches and default previews retain their one-second deadline.
+The worker identifies package changes and timeouts in the review response.
+The UI translates these reasons using the operation, plugin name and time
+limit. Only a confirmed package change invalidates cached actions on failure.
+Unrecognized failures retain the original diagnostic.
 
 The same private choice file stores one optional binding per timing gesture.
 Each belongs to a trusted folder, entry and fingerprint. A new window reads
