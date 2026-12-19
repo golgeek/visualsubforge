@@ -3261,6 +3261,9 @@ export type visualsubforge_plugin_choices_PluginOverride = {
 };
 
 export type visualsubforge_plugin_review_PluginProblem =
+  | { kind: 'cursorUnavailable' }
+  | { kind: 'scenesUnavailable' }
+  | { kind: 'rsTargetUnavailable' }
   | { kind: 'packageChanged' }
   | { kind: 'retryChanged' }
   | { kind: 'timeout'; name: string; seconds: number };

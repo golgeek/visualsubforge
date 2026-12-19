@@ -517,10 +517,7 @@ export class PluginSession {
     if (view.error) {
       if (view.problem?.kind === 'packageChanged')
         this.list.forgetActions(this.list.current);
-      this.error =
-        !view.problem && view.error.includes('Audio cursor is unavailable')
-          ? interfaceText().t('plugins:pauseForPreview')
-          : (pluginFailure(view) ?? view.error);
+      this.error = pluginFailure(view) ?? view.error;
     }
   }
   async poll() {

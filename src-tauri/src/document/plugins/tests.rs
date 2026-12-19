@@ -327,6 +327,43 @@ fn modern_vss_four_format_fixes_use_one_history_entry_and_existing_save_recovery
 }
 
 #[test]
+fn adapter_identifies_missing_context_without_matching_script_diagnostics() {
+    for (script, expected) in [
+        (
+            "VSSCore.GetAudioCursorPosition()",
+            Some(view::PluginProblem::CursorUnavailable),
+        ),
+        (
+            "try { VSSCore.GetAudioCursorPosition() } catch (_) {}",
+            Some(view::PluginProblem::CursorUnavailable),
+        ),
+        (
+            "VSSCore.RsTargetIndex",
+            Some(view::PluginProblem::RsTargetUnavailable),
+        ),
+        (
+            "SceneChange.GetCount()",
+            Some(view::PluginProblem::ScenesUnavailable),
+        ),
+        ("throw Error('Audio cursor is unavailable')", None),
+    ] {
+        let mut f = Fixture::new("srt", true);
+        f.scenes = SceneOwner::default();
+        f.script(&format!("VSSPlugin={{Name:'Probe',HasError(){{{script};return 'fix'}},FixError(c){{c.Text='changed'}}}}"));
+        let before = value(&f.docs);
+        let mut request = input();
+        request.cursor_ms = None;
+        let id = f.start(request);
+        let reply = finished(&f.docs, id);
+        assert_eq!(reply.phase, Phase::Failed, "{script}");
+        assert_eq!(reply.problem, expected, "{script}: {:?}", reply.error);
+        assert!(reply.error.unwrap().contains("unavailable"));
+        assert!(!reply.can_retry_preview);
+        assert_eq!(value(&f.docs), before);
+    }
+}
+
+#[test]
 fn explicit_scene_selection_preferences_and_neighbor_review_are_captured() {
     let f = Fixture::new("srt", true);
     f.script("VSSPlugin={Name:'Neighbor',ParamMode:{Value:1},HasError(c){if(VSSCore.GetFirstSelected().Index!==2||VSSCore.GetSelectedCount()!==1||VSSCore.GetAudioCursorPosition()!==1234||VSSCore.MinimumBlank!==80||VSSCore.CpsTarget!==18||VSSCore.RsTargetIndex!==2||SceneChange.StartOffset!==130||SceneChange.StopOffset!==130||SceneChange.FilterOffset!==25||SceneChange.GetNext(1000)!==1500||this.ParamMode.Value!==3)throw Error('bad context');return 'neighbor'},FixError(c,p,n){n.Text+='!';ScriptLog('neighbor changed')}}");

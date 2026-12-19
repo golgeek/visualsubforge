@@ -121,6 +121,9 @@ pub(crate) struct General {
 #[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum PluginProblem {
+    CursorUnavailable,
+    ScenesUnavailable,
+    RsTargetUnavailable,
     PackageChanged,
     RetryChanged,
     Timeout { name: String, seconds: u8 },

@@ -112,7 +112,8 @@ export async function lifecycle(passed: (message: string) => void) {
   );
   recovery.dispose();
   passed('Only an explicit retry of the current preview requests extra time');
-  const diagnostic = 'Plugin changed <b>its own label</b>';
+  const diagnostic =
+    'Plugin changed <b>its own label</b>. Audio cursor is unavailable';
   const failure = new PluginSession(owner, () => context, {
     ...api,
     pluginView: async () => ({ ...view, phase: 'failed', error: diagnostic }),

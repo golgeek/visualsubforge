@@ -4,6 +4,12 @@ import { interfaceText } from '../i18n/interface.svelte';
 export function pluginFailure({ problem, mode, error }: PluginReview) {
   const t = interfaceText().getFixedT(null, 'plugins');
   switch (problem?.kind) {
+    case 'cursorUnavailable':
+      return t('pauseForPreview');
+    case 'rsTargetUnavailable':
+      return t('provideRs');
+    case 'scenesUnavailable':
+      return t('scanScenes');
     case 'packageChanged':
       return t('packageChanged');
     case 'retryChanged':

@@ -35,6 +35,7 @@ struct Prepared {
     request: engine::Request,
 }
 enum WorkerError {
+    Missing(engine::MissingInput),
     PackageChanged,
     RetryChanged,
     Timeout {
@@ -503,7 +504,7 @@ impl Documents {
                 };
                 let limit = if retry.is_some() { 3 } else { 1 };
                 let remaining = budget.remaining().map_err(|e| e.to_string())?;
-                let value = execute(execution, &token, remaining.min(Duration::from_secs(limit.into())))
+                let value = execute(execution.report_missing_inputs(), &token, remaining.min(Duration::from_secs(limit.into())))
                     .map_err(|e| match e {
                         vsf_plugin_host::Failure::Timeout => WorkerError::Timeout {
                             name: package.package().manifest.name.clone(),
@@ -513,6 +514,9 @@ impl Documents {
                         other => WorkerError::Other(other.to_string()),
                     })?;
                 check()?;
+                if let Some(missing) = capture.missing_input(&value) {
+                    return Err(WorkerError::Missing(missing));
+                }
                 let proposal = capture.validate(value, check)?;
                 if let Some(index) = edge_index
                     && (proposal.general().is_none()
@@ -814,6 +818,23 @@ fn project(
     // Preserve the diagnostic for older clients and external failures. Only
     // the worker can identify VSF errors independently of plugin output.
     let (problem, error) = match &job.error {
+        Some(WorkerError::Missing(missing)) => {
+            let (problem, detail) = match missing {
+                engine::MissingInput::Cursor => (
+                    view::PluginProblem::CursorUnavailable,
+                    "Audio cursor is unavailable",
+                ),
+                engine::MissingInput::Scenes => (
+                    view::PluginProblem::ScenesUnavailable,
+                    "Completed scene metadata is unavailable",
+                ),
+                engine::MissingInput::RsTarget => (
+                    view::PluginProblem::RsTargetUnavailable,
+                    "RS target index is unavailable",
+                ),
+            };
+            (Some(problem), Some(detail.into()))
+        }
         Some(WorkerError::PackageChanged) => (
             Some(view::PluginProblem::PackageChanged),
             Some("Plugin changed. Review the package and run the checker again.".into()),

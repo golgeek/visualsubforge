@@ -848,7 +848,12 @@ plugin review owner. The Rust worker checks the discovered package fingerprint
 before starting the helper, in addition to the ordinary acceptance check.
 
 The plugin host creates a fresh helper process/runtime for each invocation.
-JavaScript values stay on that helper's execution thread. The adapter indexes the
+JavaScript values stay on that helper's execution thread. The desktop requests structured
+failures when a script reads a missing cursor, RS target or scene list. The
+adapter records the first failed lookup even when a script catches it.
+Rust checks that this input was absent from the capture. A failure cannot
+carry a proposal. Script exceptions remain diagnostic text and the CLI
+retains its normal exception path. The adapter indexes the
 captured selection by file position once per invocation. The adapter copies a cue on its first write and compares final fields in file order. Modern accessors copy
 current cue fields into frozen snapshots. VSS accessors resolve the same positions
 to stable wrappers that read current fields. General VSS checks produce a bounded

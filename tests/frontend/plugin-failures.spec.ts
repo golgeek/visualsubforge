@@ -36,6 +36,9 @@ for (const language of layoutLocales) {
           ['run', 'packageChanged'],
           ['previewFixes', 'previewTimeout'],
           ['retryPreview', 'retryChanged'],
+          ['previewFixes', 'pauseForPreview'],
+          ['run', 'provideRs'],
+          ['run', 'scanScenes'],
         ] as const) {
           const control = button(t(action));
           await control.scrollIntoViewIfNeeded();
@@ -62,7 +65,7 @@ for (const language of layoutLocales) {
             path: info.outputPath(scale + '-' + problem + '.png'),
           });
         }
-        await expect(page.locator('#test')).toHaveAttribute('data-starts', '4');
+        await expect(page.locator('#test')).toHaveAttribute('data-starts', '7');
       }
     });
   }

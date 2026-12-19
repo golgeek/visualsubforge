@@ -72,6 +72,20 @@ pub struct Execution {
     pub script: String,
     pub input: Value,
 }
+impl Execution {
+    /// Opt in to structured adapter failures. The CLI keeps the original
+    /// thrown diagnostics and execution exit status.
+    pub fn report_missing_inputs(mut self) -> Self {
+        self.input["reportMissingInputs"] = Value::Bool(true);
+        self
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingInput {
+    Cursor,
+    Scenes,
+    RsTarget,
+}
 pub struct Capture {
     split: Option<split::Split>,
     document: Document,
@@ -436,6 +450,24 @@ impl Capture {
         checkpoint()?;
         Ok(execution)
     }
+    /// Recognize only failure-only replies consistent with this capture.
+    /// Everything else still goes through full proposal validation.
+    pub fn missing_input(&self, value: &Value) -> Option<MissingInput> {
+        let reply = value.as_object()?;
+        if reply.len() != 1 {
+            return None;
+        }
+        let context = &self.request.context;
+        match reply.get("missing")?.as_str()? {
+            "cursor" if context.cursor.is_none() => Some(MissingInput::Cursor),
+            "scenes" if context.scenes.is_none() => Some(MissingInput::Scenes),
+            "rsTarget" if context.preferences.rs_target_index.is_none() => {
+                Some(MissingInput::RsTarget)
+            }
+            _ => None,
+        }
+    }
+
     pub fn validate(
         self,
         value: Value,
