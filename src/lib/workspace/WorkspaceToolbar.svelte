@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { countLabel } from '../ui/count-label';
   import type { WindowChrome } from './window-chrome.svelte';
   import type { ActionGroup } from './action-registry';
@@ -71,7 +72,7 @@
   {/if}
   {#if recoveryAvailable}<button
       disabled={!workspace.canAct}
-      onclick={onrecovery}>Recovery</button
+      onclick={onrecovery}>{interfaceText().t('recovery:action')}</button
     >{/if}
   {#if doc.loaded}<button disabled={!workspace.canAct} onclick={onissues}
       >{countLabel(issueCount ?? '—', 'issue')}</button

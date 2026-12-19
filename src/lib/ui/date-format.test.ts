@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDateTime, setDateRegion } from './date-format.ts';
+import {
+  formatDateTime,
+  setDateRegion,
+  setDateLanguage,
+} from './date-format.ts';
 
 test('English words follow the system region, with local hours and no seconds', () => {
   const ms = new Date(2027, 3, 20, 15, 22, 51).getTime();
@@ -18,4 +22,26 @@ test('English words follow the system region, with local hours and no seconds', 
   }
   setDateRegion('MV');
   assert.match(formatDateTime(ms), /Apr/);
+});
+
+test('French date wording preserves regional order and clock including with no region', () => {
+  const ms = new Date(2027, 3, 20, 15, 22, 51).getTime();
+  setDateLanguage('fr');
+  try {
+    for (const [region, expected] of [
+      ['US', 'avr. 20, 2027, 3:22 PM'],
+      ['GB', '20 avr. 2027, 15:22'],
+      ['FR', '20 avr. 2027, 15:22'],
+      [null, '20 avr. 2027, 15:22'],
+    ] as const) {
+      setDateRegion(region);
+      assert.equal(
+        formatDateTime(ms).replace(/[\u202f\u00a0]/gu, ' '),
+        expected,
+      );
+    }
+  } finally {
+    setDateLanguage('en');
+    setDateRegion(null);
+  }
 });

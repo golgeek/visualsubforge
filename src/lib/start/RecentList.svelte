@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { formatDateTime } from '../ui/date-format';
-  import { sceneEvidence } from '../quality/quality-display';
-  import { countLabel } from '../ui/count-label';
   import type { RecentWork } from './recent-work.svelte';
   import type { RecentEntry } from '../client';
+  const t = $derived(interfaceText().getFixedT(null, 'start'));
+  const sceneText = $derived(interfaceText().getFixedT(null, 'scenes'));
   let {
     recent,
     disabled,
@@ -16,15 +17,15 @@
   const name = (path: string) => path.split(/[\\/]/).pop() || path;
 </script>
 
-<section class="recent" aria-label="Recent work">
-  <h2>Recent work</h2>
+<section class="recent" aria-label={t('recent')}>
+  <h2>{t('recent')}</h2>
   {#if recent.error}<p role="alert">{recent.error}</p>
     <button disabled={recent.loading} onclick={() => void recent.load()}
-      >Reload recent work</button
+      >{t('reload')}</button
     >{/if}
-  {#if recent.loading}<p>Loading recent work…</p>{/if}
+  {#if recent.loading}<p>{t('loading')}</p>{/if}
   {#if !recent.entries.length && !recent.loading}<p>
-      Opened work will appear here.
+      {t('empty')}
     </p>{/if}
   <ul>
     {#each recent.entries as entry (`${entry.kind}:${entry.path}`)}
@@ -37,46 +38,46 @@
         >
           <strong>{name(entry.path)}</strong>
           <span
-            >{entry.kind === 'project'
-              ? 'VSF project'
-              : entry.kind === 'media'
-                ? 'Video / audio'
-                : 'Subtitles'}{entry.mediaPath
+            >{t(entry.kind)}{entry.mediaPath
               ? ` · ${name(entry.mediaPath)}`
               : ''}</span
           >
-          <small>Last used {formatDateTime(entry.usedAtMs)}</small>
+          <small
+            >{t('lastUsed', { date: formatDateTime(entry.usedAtMs) })}</small
+          >
           {#if entry.summary}
             <span
-              >{countLabel(entry.summary.cues, 'cue')} · {countLabel(
-                entry.summary.issues,
-                'issue',
-              )}</span
+              >{t('cues', { count: entry.summary.cues })} · {t('issues', {
+                count: entry.summary.issues,
+              })}</span
             >
             <small
-              title={`Source SHA-256: ${entry.summary.sourceSha256}\nProfile: ${entry.summary.profileHash}`}
+              title={t('details', {
+                source: entry.summary.sourceSha256,
+                profile: entry.summary.profileHash,
+              })}
             >
-              Last checked {formatDateTime(entry.summary.checkedAtMs)} · {entry
-                .summary.profileName}{entry.summary.complete
+              {t('lastChecked', {
+                date: formatDateTime(entry.summary.checkedAtMs),
+              })} · {entry.summary.profileName}{entry.summary.complete
                 ? ''
-                : ' · partial coverage'}{entry.summary.sceneSnapshot
-                ? ' · ' + sceneEvidence(entry.summary.sceneSnapshot)
+                : ' · ' + t('partial')}{entry.summary.sceneSnapshot
+                ? ' · ' + sceneText(entry.summary.sceneSnapshot.coverage)
                 : ''}
             </small>
-          {:else}<small>Issue count unavailable</small>{/if}
+          {:else}<small>{t('unavailable')}</small>{/if}
         </button>
         <button
           class="forget"
-          aria-label={`Remove ${name(entry.path)} from recent work`}
+          aria-label={t('forget', { filename: name(entry.path) })}
           disabled={disabled || recent.removing}
-          onclick={() => void recent.forget(entry)}>Remove</button
+          onclick={() => void recent.forget(entry)}>{t('remove')}</button
         >
       </li>
     {/each}
   </ul>
   {#if recent.entries.length}<p class="hint">
-      Counts describe the last recorded saved file, not a fresh check. Remove
-      only clears this list entry.
+      {t('hint')}
     </p>{/if}
 </section>
 
@@ -87,6 +88,7 @@
     padding: 16px;
     background: var(--surface-panel);
     max-height: 380px;
+    overflow-wrap: anywhere;
     overflow: auto;
   }
   h2 {
@@ -128,6 +130,10 @@
   }
   .open span {
     color: var(--text-muted);
+  }
+  button:not(.open) {
+    max-width: 100%;
+    white-space: normal;
   }
   .forget {
     font-size: var(--font-size-xs);

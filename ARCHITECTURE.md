@@ -169,7 +169,7 @@ and English fallback for partial translations. `npm run locales:check` compares
 the registered catalogs, target plural forms and named parameters in CI.
 The interface preference is independent of subtitle text and dictionaries.
 
-App dates use the UI language for words and the OS formatting region for date order and hour cycle, with a fixed English day–month–year, 24-hour fallback.
+App dates use the UI language for words and the OS formatting region for date order and hour cycle, with a fixed day–month–year, 24-hour fallback.
 
 RecentWork keeps a bounded historical projection, not another document/checker
 owner. Rust captures version-checked paths and completed checker metadata from

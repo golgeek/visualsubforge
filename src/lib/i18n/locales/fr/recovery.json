@@ -1,0 +1,16 @@
+{
+  "label": "Récupération des sous-titres",
+  "title": "Travail non enregistré retrouvé",
+  "error": "Récupération : {{error}}",
+  "explanation": "Des copies de secours sont disponibles. Récupérer ouvre une copie non enregistrée et conserve le fichier original.",
+  "fromVideo": "{{name}} extrait de {{video}}",
+  "untitled": "Sous-titres sans titre",
+  "recover": "Récupérer",
+  "discard": "Supprimer…",
+  "question": "Supprimer cette copie de secours ?",
+  "confirm": "Confirmer la suppression",
+  "cancel": "Annuler",
+  "close": "Fermer la récupération",
+  "action": "Récupération",
+  "recovered": "Une copie non enregistrée a été ouverte. Choisissez sa destination avec Enregistrer sous. La copie de secours est conservée."
+}

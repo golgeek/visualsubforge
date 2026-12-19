@@ -1,0 +1,16 @@
+{
+  "label": "Subtitle recovery",
+  "title": "Unsaved work recovered",
+  "error": "Recovery: {{error}}",
+  "explanation": "Recovery snapshots are available. Recover opens an unsaved copy; originals stay unchanged.",
+  "fromVideo": "{{name}} from {{video}}",
+  "untitled": "Untitled subtitles",
+  "recover": "Recover",
+  "discard": "Discard…",
+  "question": "Discard this recovery snapshot?",
+  "confirm": "Confirm discard",
+  "cancel": "Cancel",
+  "close": "Close recovery",
+  "action": "Recovery",
+  "recovered": "Recovered as an unsaved copy. Save As chooses its destination; the recovery snapshot is retained."
+}

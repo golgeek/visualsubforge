@@ -1,0 +1,11 @@
+{
+  "noMedia": "No video attached",
+  "unavailable": "No scene scan available",
+  "pending": "Awaiting Quick results",
+  "quickUnsupported": "Quick analysis unsupported",
+  "quickEmpty": "Quick found no cuts",
+  "manual": "Manual scene changes",
+  "quick": "Quick results",
+  "complete": "Completed Standard scan",
+  "reduced": "Completed Reduced scan"
+}

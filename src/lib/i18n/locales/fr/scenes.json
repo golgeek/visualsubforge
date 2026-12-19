@@ -1,0 +1,11 @@
+{
+  "noMedia": "Aucune vidéo associée",
+  "unavailable": "Aucune analyse des plans disponible",
+  "pending": "En attente de l’analyse rapide",
+  "quickUnsupported": "Analyse rapide non prise en charge",
+  "quickEmpty": "Aucun changement de plan détecté par l’analyse rapide",
+  "manual": "Changements de plan définis manuellement",
+  "quick": "Résultats de l’analyse rapide",
+  "complete": "Analyse standard terminée",
+  "reduced": "Analyse réduite terminée"
+}

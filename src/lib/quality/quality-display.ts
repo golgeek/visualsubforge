@@ -1,3 +1,4 @@
+import sceneLabels from '../i18n/locales/en/scenes.json' with { type: 'json' };
 import type {
   QualityMetric,
   QualityRule,
@@ -61,26 +62,7 @@ export function sceneSnapshotKey(
 }
 
 export function sceneEvidence(snapshot: SceneSnapshot): string {
-  switch (snapshot.coverage) {
-    case 'noMedia':
-      return 'No video attached';
-    case 'unavailable':
-      return 'No scene scan available';
-    case 'pending':
-      return 'Awaiting Quick results';
-    case 'quickUnsupported':
-      return 'Quick analysis unsupported';
-    case 'quickEmpty':
-      return 'Quick found no cuts';
-    case 'manual':
-      return 'Manual scene changes';
-    case 'quick':
-      return 'Quick results';
-    case 'complete':
-      return 'Completed Standard scan';
-    case 'reduced':
-      return 'Completed Reduced scan';
-  }
+  return sceneLabels[snapshot.coverage];
 }
 
 export function provisionalScenes(

@@ -1,3 +1,4 @@
+import { setDateLanguage } from '../ui/date-format';
 import { SvelteURLSearchParams } from 'svelte/reactivity';
 import { createTranslator, resolveLanguage } from './language.ts';
 
@@ -14,6 +15,7 @@ export function startInterface(preference: string | null | undefined) {
   const expand =
     import.meta.env.DEV &&
     new SvelteURLSearchParams(location.search).has('pseudo');
+  setDateLanguage(language);
   current = createTranslator(language, expand);
   document.documentElement.lang = language;
   document.documentElement.dir = current.dir();

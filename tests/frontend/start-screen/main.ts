@@ -1,3 +1,6 @@
+import { catalogs } from '../../../src/lib/i18n/catalogs';
+import { setDateRegion } from '../../../src/lib/ui/date-format';
+import { snapshot as sceneSnapshot } from '../provisional-scenes';
 import { qualitySettingsData } from '../quality-settings-data';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { openingCases } from './owners';
@@ -12,6 +15,7 @@ import {
   type DocumentAction,
   type DocumentSnapshot,
   type MediaAction,
+  type RecentEntry,
   type RecoveryStatus,
 } from '../../../src/lib/client';
 import { emptyQuality } from '../empty-quality';
@@ -23,7 +27,34 @@ let recovered = 0;
 let occluded = false;
 const callbacks = new Map<number, (value: unknown) => void>();
 const events = new Map<string, number>();
-const createTrial = new URLSearchParams(location.search).get('createProject');
+const query = new URLSearchParams(location.search);
+const createTrial = query.get('createProject');
+const uiLanguage = query.get('language');
+if (query.has('partial')) Reflect.deleteProperty(catalogs.fr.start, 'new');
+if (query.has('region')) setDateRegion(query.get('region'));
+const usedAtMs = new Date(2027, 3, 20, 15, 22).getTime();
+const samples: RecentEntry[] = [0, 1, 2].map((count) => {
+  const path = count
+    ? '/work/' + 'Épisode_字幕_'.repeat(6) + count + '.srt'
+    : '/work/Été.srt';
+  return {
+    kind: 'subtitles',
+    path,
+    subtitlePath: path,
+    mediaPath: null,
+    usedAtMs,
+    summary: {
+      cues: count,
+      issues: count,
+      complete: count === 0,
+      sceneSnapshot: count === 1 ? sceneSnapshot('quickEmpty') : null,
+      profileName: 'VSF',
+      profileHash: 'a'.repeat(64),
+      sourceSha256: 'b'.repeat(64),
+      checkedAtMs: usedAtMs,
+    },
+  };
+});
 if (createTrial)
   host.addEventListener('fixture-save-project', () =>
     callbacks.get(events.get('workspace-action')!)?.({
@@ -85,6 +116,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     ) {
       switch (command) {
         case 'recent_list':
+          if (query.has('recentError')) throw new Error('EIO');
+          return query.has('recent') ? samples : [];
         case 'recent_capture':
         case 'recent_forget':
           return [];
@@ -122,11 +155,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'preferences_get':
           return {
             ...structuredClone(defaultPreferences),
-            automaticUpdates: JSON.parse(
-              sessionStorage.getItem('update-consent') ?? 'null',
-            ),
+            automaticUpdates: uiLanguage
+              ? false
+              : JSON.parse(sessionStorage.getItem('update-consent') ?? 'null'),
             appearance: {
               ...defaultPreferences.appearance,
+              uiLanguage,
               theme:
                 new URLSearchParams(location.search).get('theme') === 'light'
                   ? 'light'
@@ -153,7 +187,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             ignored: { englishUs: [], french: [] },
           };
         case 'recovery_status':
-          return structuredClone(recovery);
+          return uiLanguage && !query.has('recovery')
+            ? { entries: [], error: null }
+            : structuredClone(recovery);
         case 'recovery_discard':
           recovery.entries = recovery.entries.filter(
             (entry) => entry.id !== args.id,

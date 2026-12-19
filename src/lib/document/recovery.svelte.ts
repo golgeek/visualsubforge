@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   recoveryStatus,
   discardRecovery,
@@ -51,8 +52,7 @@ export class Recovery {
         await this.subtitles.command({ kind: 'recover', id, discard: true });
         if (!this.alive) return;
         this.effects.suspendFollowing();
-        this.workspace.notice =
-          'Recovered as an unsaved copy. Save As chooses its destination; the recovery snapshot is retained.';
+        this.workspace.notice = interfaceText().t('recovery:recovered');
       } else {
         ++this.request;
         await discardRecovery(id);

@@ -25,6 +25,21 @@ export function setDateRegion(region: string | null) {
         });
 }
 
+// Keep the regional field order, punctuation and clock. Only the words come
+// from the interface language, which may not have an Intl locale for that region.
+let words: Intl.DateTimeFormat | undefined;
+export function setDateLanguage(language: string) {
+  words =
+    language === 'en'
+      ? undefined
+      : new Intl.DateTimeFormat(language, {
+          day: 'numeric',
+          month: 'short',
+          hour: 'numeric',
+          hour12: true,
+        });
+}
+
 const months = [
   'Jan',
   'Feb',
@@ -43,8 +58,21 @@ const months = [
 export function formatDateTime(ms: number): string {
   const date = new Date(ms);
   if (Number.isNaN(date.getTime())) return 'Invalid Date';
-  if (formatter) return formatter.format(date);
+  if (formatter && !words) return formatter.format(date);
+  const parts = words?.formatToParts(date);
+  if (formatter) {
+    return formatter
+      .formatToParts(date)
+      .map(({ type, value }) => {
+        if (type !== 'month' && type !== 'dayPeriod') return value;
+        return parts?.find((part) => part.type === type)?.value ?? value;
+      })
+      .join('');
+  }
+  const month =
+    parts?.find((part) => part.type === 'month')?.value ??
+    months[date.getMonth()];
   const hh = String(date.getHours()).padStart(2, '0');
   const mm = String(date.getMinutes()).padStart(2, '0');
-  return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}, ${hh}:${mm}`;
+  return `${date.getDate()} ${month} ${date.getFullYear()}, ${hh}:${mm}`;
 }
