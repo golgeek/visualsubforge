@@ -1,3 +1,4 @@
+import { expectStableLayout } from './stable-layout';
 import { expect, test } from '@playwright/test';
 
 for (const language of ['en', 'fr', 'pseudo']) {
@@ -71,28 +72,37 @@ for (const language of ['en', 'fr', 'pseudo']) {
       await page.locator('.zoom > button').last().click();
       await wave.scrollIntoViewIfNeeded();
       const box = (await wave.boundingBox())!;
-      const openWave = async () => {
+      await host.evaluate((el) => el.setAttribute('data-hold-marker', 'true'));
+      const openWave = async (name: string) => {
         await wave.click({
           button: 'right',
           position: { x: Math.round(box.width * 0.115), y: 35 },
         });
-        await expect(menu).toContainText('00:00:');
+        const paste = menu.getByRole('menuitem').nth(1);
+        await expect(menu.getByRole('menuitem').nth(2)).toBeDisabled();
+        await page.keyboard.press('ArrowDown');
+        await expect(paste).toBeFocused();
+        await menu.screenshot({ path: info.outputPath(name + '-pending.png') });
+        await expectStableLayout(menu, 'button', async () => {
+          await host.dispatchEvent('release-marker');
+          await expect(menu).toContainText('00:00:');
+        });
+        await expect.soft(paste).toBeFocused();
         if (fr)
           await expect(
             menu.getByRole('menuitem', { name: 'Scinder au curseur' }),
           ).toBeVisible();
       };
-      await openWave();
+      await openWave('wave');
       await capture('wave');
       await page.keyboard.press('Escape');
       await page.addStyleTag({
         content: '.cue-menu :is(button,small){font-size:16px!important}',
       });
-      await openWave();
+      await openWave('wave-large');
       await capture('wave-large');
       await page.keyboard.press('Escape');
-      await row(1).click();
-      await row(1).click({ button: 'right' });
+      await row(1).press('Shift+F10');
       await capture('large');
       await page.keyboard.press('Escape');
       await expect(menu).toHaveCount(0);

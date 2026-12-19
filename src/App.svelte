@@ -1708,7 +1708,7 @@
     />
   {/if}
   {#if cueMenu.context && cueMenu.items.length}
-    {#key cueMenu.context}
+    {#key cueMenu.context.invocation}
       <CueContextMenu
         x={cueMenu.context.x}
         y={cueMenu.context.y}

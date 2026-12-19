@@ -15,6 +15,27 @@
     onclose: () => void;
   } = $props();
   const menuId = $props.id();
+  // Measure the possible labels in the current font and locale, in the same
+  // grid cell as the live item. A late scene lookup must not move the target.
+  const markerSizes = $derived.by(() => {
+    const t = interfaceText().getFixedT(null, 'cueMenu');
+    const at = { time: '00:00:00.000' };
+    return {
+      addMarker: [
+        { label: t('add'), reason: t('locating') },
+        { label: t('addAt', at) },
+        { label: t('addEstimate', at) },
+      ],
+      removeMarker: [
+        { label: t('remove'), reason: t('locating') },
+        { label: t('remove'), reason: t('noMarker') },
+        { label: t('manual', at) },
+        { label: t('detected', at) },
+        { label: t('manualEstimate', at) },
+        { label: t('detectedEstimate', at) },
+      ],
+    };
+  });
   let menu: HTMLDivElement;
   let left = $state(0),
     top = $state(0);
@@ -77,9 +98,18 @@
       aria-describedby={item.reason ? menuId + '-' + item.id : undefined}
       onclick={() => onchoose(item.id)}
     >
-      {item.label}
-      {#if item.reason}<small id={menuId + '-' + item.id}>{item.reason}</small
-        >{/if}
+      <span
+        >{item.label}
+        {#if item.reason}<small id={menuId + '-' + item.id}>{item.reason}</small
+          >{/if}</span
+      >
+      {#if item.id === 'addMarker' || item.id === 'removeMarker'}
+        {#each markerSizes[item.id] as sample (sample)}
+          <span class="measure" aria-hidden="true" data-label={sample.label}>
+            {#if sample.reason}<small data-label={sample.reason}></small>{/if}
+          </span>
+        {/each}
+      {/if}
     </button>
   {/each}
 </div>
@@ -89,7 +119,7 @@
     position: fixed;
     z-index: 100;
     min-width: 210px;
-    max-width: calc(100vw - 16px);
+    max-width: min(32em, 100vw - 16px);
     max-height: calc(100vh - 16px);
     overflow: auto;
     padding: 5px;
@@ -99,7 +129,7 @@
     box-shadow: var(--shadow-pop);
   }
   button {
-    display: block;
+    display: grid;
     width: 100%;
     text-align: start;
     white-space: normal;
@@ -110,6 +140,17 @@
     color: var(--text);
     cursor: pointer;
     border-radius: 3px;
+  }
+  button > span {
+    grid-area: 1/1;
+    min-width: 0;
+  }
+  .measure {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  [data-label]::before {
+    content: attr(data-label);
   }
   small {
     display: block;

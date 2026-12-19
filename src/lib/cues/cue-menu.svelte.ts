@@ -28,6 +28,8 @@ import type { CueClipboard } from './cue-clipboard-session';
 import { interfaceText } from '../i18n/interface.svelte';
 
 interface MenuContext {
+  // A frame lookup updates the current menu without remounting its buttons.
+  invocation: symbol;
   x: number;
   y: number;
   cueId: number | null;
@@ -270,6 +272,7 @@ export class CueMenu {
           this.subtitles.select(cueId);
       }
       const candidate: MenuContext = {
+        invocation: Symbol(),
         clickedMs,
         markers:
           row || !this.media.status.loaded

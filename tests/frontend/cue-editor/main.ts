@@ -531,6 +531,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           host.dataset.markerLookups = String(++markerLookups);
           host.dataset.markerAnchor = String(args.anchorMs);
           host.dataset.markerSource = args.source;
+          if (host.dataset.holdMarker)
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-marker', () => resolve(), {
+                once: true,
+              }),
+            );
           const atUs = Math.round(args.anchorMs! * 1000);
           return {
             session: media.session,
