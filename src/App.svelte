@@ -2189,8 +2189,14 @@
     }
 
     /* The stacked review dock needs its own scrollable space below the table. */
-    .subtitle-panel:has(.slot-review) {
+    .subtitle-panel:has(.slot-review, .slot-translation) {
       height: 544px;
+    }
+    /* Loading a reference or expanding a cue must not resize the cue list. */
+    .workspace:not(.custom) .slot-translation > :global(.translation) {
+      flex: 0 0 264px;
+      min-width: 0;
+      width: 100%;
     }
     .subtitle-review {
       flex-direction: column;

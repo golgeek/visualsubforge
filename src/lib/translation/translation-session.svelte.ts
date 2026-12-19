@@ -1,3 +1,5 @@
+import { errorMessage } from '../ui/error-message';
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   translationAction,
   type TranslationReply,
@@ -191,19 +193,20 @@ export class TranslationSession {
         if (!this.current(serial)) continue;
         const reply = await this.send({ kind: 'query', ...input, limit: 100 });
         const job = reply.job;
-        if (!job) throw new Error('Reference query returned no operation');
+        if (!job)
+          throw new Error(interfaceText().t('translation:missingQuery'));
         this.id = job.id;
         const final = await this.finish(job, serial);
         if (!this.current(serial)) continue;
         if (!final || final.phase !== 'ready' || !same(final.key, input.key))
           throw new Error(
-            final?.error ?? 'Reference query was cancelled or became stale',
+            final?.error ?? interfaceText().t('translation:queryCancelled'),
           );
         this.page = final.page;
         this.published = name;
       } catch (error) {
         if (this.current(serial)) {
-          this.queryError = String(error);
+          this.queryError = errorMessage(error);
           this.published = name;
         }
       } finally {
@@ -262,10 +265,10 @@ export class TranslationSession {
         status.key.revision !== expected.revision ||
         (expected.loaded && !same(status.key, referenceKey(expected)))
       )
-        throw new Error('The target or reference changed; try again.');
+        throw new Error(interfaceText().t('translation:targetChanged'));
       return await operation(status.key, serial, expected);
     } catch (error) {
-      if (this.alive) this.actionError = String(error);
+      if (this.alive) this.actionError = errorMessage(error);
       return false;
     } finally {
       this.loading = this.mutation = false;
@@ -276,13 +279,14 @@ export class TranslationSession {
   load(path: string, copy: boolean) {
     return this.change(async (key, serial, expected) => {
       const reply = await this.send({ kind: 'load', key, path, copy });
-      if (!reply.job) throw new Error('Reference load returned no operation');
+      if (!reply.job)
+        throw new Error(interfaceText().t('translation:missingLoad'));
       this.id = reply.job.id;
       const ready = await this.finish(reply.job, serial);
       if (!this.current(serial)) return false;
       if (ready?.phase !== 'ready')
         throw new Error(
-          ready?.error ?? 'Reference load was cancelled or became stale',
+          ready?.error ?? interfaceText().t('translation:loadCancelled'),
         );
       // App protects replacement before a copy load; an attachment preserves drafts.
       const accepted = await this.document.changeTranslation(

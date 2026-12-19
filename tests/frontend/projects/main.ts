@@ -180,8 +180,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       },
     ) {
       calls.push(command);
-      if (command === 'preferences_get')
-        return structuredClone(defaultPreferences);
+      if (command === 'preferences_get') {
+        const preferences = structuredClone(defaultPreferences);
+        const language = query.get('language');
+        if (language) preferences.appearance.uiLanguage = language;
+        return preferences;
+      }
       switch (command) {
         case 'matching_subtitles':
           document.body.dataset.scans = String(

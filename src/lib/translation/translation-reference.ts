@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { chooseFile } from '../client';
 import type { Workspace } from '../workspace/workspace.svelte';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -24,7 +25,7 @@ export class TranslationReference {
         const epoch = this.subtitles.snapshot.translation?.epoch;
         if (!(await this.subtitles.waitForCommit())) return;
         if (epoch !== this.subtitles.snapshot.translation?.epoch)
-          throw new Error('The reference changed. Try again.');
+          throw new Error(interfaceText().t('translation:changed'));
       }
       if (!this.alive) return;
       if (operation === 'attach' || operation === 'copy') {
@@ -43,8 +44,8 @@ export class TranslationReference {
         if (await this.translation.load(path, operation === 'copy')) {
           this.workspace.notice =
             operation === 'copy'
-              ? 'Translation target created · Save will ask for a new file'
-              : 'Reference attached';
+              ? interfaceText().t('translation:copied')
+              : interfaceText().t('translation:attached');
           this.preferences.invalidateQuality();
         }
       } else if (operation === 'offset')
