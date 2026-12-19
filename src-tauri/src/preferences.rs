@@ -85,6 +85,14 @@ impl Preferences {
         if !self.review_name.is_empty() {
             vsf_application::review_package::validate_name(&self.review_name)?;
         }
+        if let Some(tag) = &self.appearance.ui_language
+            && (tag.len() > 64
+                || tag.split('-').any(|part| {
+                    part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                }))
+        {
+            return Err("Invalid interface language".into());
+        }
         self.timing_repair.validate().map_err(|e| e.to_string())?;
         self.layout.validate()?;
         self.shortcuts.validate()?;
@@ -643,6 +651,32 @@ mod tests {
         fs::write(&path, serde_json::to_vec(&invalid).unwrap()).unwrap();
         assert!(read(&path).is_err());
     }
+    #[test]
+    fn interface_language_defaults_to_automatic_and_survives_other_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut old = serde_json::to_value(Preferences::default()).unwrap();
+        old["appearance"]
+            .as_object_mut()
+            .unwrap()
+            .remove("uiLanguage");
+        fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
+        assert_eq!(read(&path).unwrap().appearance.ui_language, None);
+        for code in ["fr", "fr-CA", "zz"] {
+            update(&path, |p| p.appearance.ui_language = Some(code.into())).unwrap();
+            save_consent(&path, true).unwrap();
+            assert_eq!(
+                read(&path).unwrap().appearance.ui_language.as_deref(),
+                Some(code)
+            );
+        }
+        assert!(update(&path, |p| p.appearance.ui_language = Some("../fr".into())).is_err());
+        assert_eq!(
+            read(&path).unwrap().appearance.ui_language.as_deref(),
+            Some("zz")
+        );
+    }
+
     #[test]
     fn version_four_layout_migrates_without_rewriting_or_losing_preferences() {
         let dir = tempfile::tempdir().unwrap();

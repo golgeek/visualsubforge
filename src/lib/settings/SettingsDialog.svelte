@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { languageNames } from '../i18n/catalogs';
+  import { interfaceText } from '../i18n/interface.svelte';
+  import { resolveLanguage } from '../i18n/language';
   import { windowPlatform } from '../client';
   import { onMount, untrack } from 'svelte';
   import TimingSettingsPanel from './TimingSettings.svelte';
@@ -105,6 +108,9 @@
       ? (checks.view.ruleCues ?? [])
       : null,
   );
+  const appearanceText = $derived(
+    interfaceText().getFixedT(null, 'appearance'),
+  );
   const pages = [
     {
       id: 'editing',
@@ -142,7 +148,8 @@
     {
       id: 'appearance',
       label: 'Appearance',
-      keywords: 'layout density columns theme fonts',
+      keywords:
+        'layout density columns theme fonts interface language langue français english',
     },
     {
       id: 'advanced',
@@ -471,6 +478,30 @@
         </div>
         <section hidden={!shown('appearance')}>
           <h3>Appearance</h3>
+          <label class="language-choice">
+            {appearanceText('language')}
+            <select
+              aria-label={appearanceText('language')}
+              bind:value={
+                () =>
+                  draft.appearance.uiLanguage
+                    ? resolveLanguage(draft.appearance.uiLanguage, [])
+                    : '',
+                (value) => (draft.appearance.uiLanguage = value || null)
+              }
+              {disabled}
+            >
+              <option value="">{appearanceText('automatic')}</option>
+              {#each Object.entries(languageNames) as [code, name] (code)}
+                <option value={code} lang={code}>{name}</option>
+              {/each}
+            </select>
+          </label>
+          {#if resolveLanguage(draft.appearance.uiLanguage, navigator.languages) !== interfaceText().language}
+            <p role="status">{appearanceText('restart')}</p>
+          {:else if !draft.appearance.uiLanguage}
+            <p>{appearanceText('system')}</p>
+          {/if}
           <label
             >Theme
             <select
@@ -641,6 +672,8 @@
     margin-bottom: 12px;
   }
   nav button {
+    white-space: normal;
+    overflow-wrap: anywhere;
     display: block;
     width: 100%;
     text-align: left;
@@ -688,6 +721,12 @@
     gap: 8px;
     margin-bottom: 12px;
     font-size: 12px;
+  }
+  .language-choice {
+    flex-wrap: wrap;
+  }
+  .language-choice select {
+    max-width: 100%;
   }
   label:has(textarea) {
     display: block;
@@ -738,6 +777,15 @@
     color: var(--accent);
     font-variant-numeric: tabular-nums;
     margin: 0;
+  }
+  @media (max-height: 450px) {
+    header,
+    footer {
+      padding: 6px 12px;
+    }
+    .settings-content section {
+      padding: 8px;
+    }
   }
   @media (max-width: 650px) {
     nav {

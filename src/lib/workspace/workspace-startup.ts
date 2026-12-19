@@ -1,3 +1,4 @@
+import { startInterface } from '../i18n/interface.svelte';
 import { defaultPreferences, getPreferences } from '../client';
 import type { Workspace } from './workspace.svelte';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -19,6 +20,7 @@ export class WorkspaceStartup {
     ])
       .then(([, saved]) => {
         if (this.alive) {
+          startInterface(saved.appearance.uiLanguage);
           this.preferences.initialize(saved);
         }
       })

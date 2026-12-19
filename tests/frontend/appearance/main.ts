@@ -1,3 +1,4 @@
+import { startInterface } from '../../../src/lib/i18n/interface.svelte';
 import { qualitySettingsData } from '../quality-settings-data';
 import { mount, tick, unmount } from 'svelte';
 import { UpdateSession } from '../../../src/lib/updates/update-session.svelte';
@@ -153,6 +154,19 @@ async function run() {
     await until(() => root.dataset.theme === 'dark');
     assert(saved.appearance.theme === 'dark', 'Undo persisted');
     passed('Settings Undo restores the previous confirmed theme');
+    await select('Interface language', 'fr');
+    await until(() => saved.appearance.uiLanguage === 'fr');
+    assert(
+      host.textContent?.includes('Restart VisualSubForge'),
+      'Language change requires restart',
+    );
+    button('Undo settings change').click();
+    await until(() => saved.appearance.uiLanguage === null);
+    assert(
+      !host.textContent?.includes('Restart VisualSubForge'),
+      'Language Undo restores automatic',
+    );
+    passed('Interface language saves and Undo restores the system preference');
     const columns = JSON.stringify(saved.layout);
     const compactPadding = getComputedStyle(button('Close')).paddingTop;
     await select('Control density', 'comfortable');
@@ -233,13 +247,19 @@ async function run() {
       'Disposal removes the system listener and prevents late publication',
     );
     document.querySelector('#result')!.textContent =
-      'PASS: all 7 appearance checks';
+      'PASS: all 8 appearance checks';
   } finally {
     await unmount(dialog);
     owner.dispose();
   }
 }
-run().catch((error) => {
-  document.querySelector('#result')!.textContent = 'FAIL: ' + String(error);
-  console.error(error);
-});
+const preview = new URLSearchParams(location.search).get('preview');
+if (preview) {
+  saved.appearance.uiLanguage = preview;
+  startInterface(preview);
+  open();
+} else
+  run().catch((error) => {
+    document.querySelector('#result')!.textContent = 'FAIL: ' + String(error);
+    console.error(error);
+  });

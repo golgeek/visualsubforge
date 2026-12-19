@@ -227,6 +227,7 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm run lint
+      - run: npm run locales:check
       - run: npm test
       - run: npm run tauri -- build --debug --no-bundle -- --locked
       - run: npm run ipc:check

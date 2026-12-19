@@ -58,7 +58,19 @@ export function frontendInventory(): Plugin {
   function owner(file: string): string | undefined {
     let directory = path.dirname(file);
     while (directory !== root && directory !== path.dirname(directory)) {
-      if (existsSync(path.join(directory, 'package.json'))) return directory;
+      if (path.basename(directory) === 'node_modules') return undefined;
+      const manifest = path.join(directory, 'package.json');
+      if (existsSync(manifest)) {
+        // A nested module-format marker (e.g. i18next/dist/esm) is part
+        // of its enclosing npm package. Keep auditing the published root.
+        const metadata = JSON.parse(readFileSync(manifest, 'utf8'));
+        const marker =
+          ['module', 'commonjs'].includes(metadata.type) &&
+          Object.keys(metadata).every(
+            (key) => key === 'type' || key === 'version',
+          );
+        if (!marker) return directory;
+      }
       directory = path.dirname(directory);
     }
     return undefined;

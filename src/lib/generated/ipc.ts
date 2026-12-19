@@ -1263,6 +1263,8 @@ export type visualsubforge_preferences_appearance_Appearance = {
   theme: visualsubforge_preferences_appearance_Theme;
   density: visualsubforge_preferences_appearance_Density;
   customTitleBar: boolean;
+  /**  None follows the webview's preferred languages at startup. */
+  uiLanguage?: string | null;
 };
 
 export type visualsubforge_preferences_layout_arrangement_Arrangement =

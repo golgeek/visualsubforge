@@ -686,7 +686,12 @@ export const defaultPreferences: Preferences = {
   reviewName: '',
   automaticUpdates: null,
   version: 6,
-  appearance: { theme: 'dark', density: 'compact', customTitleBar: false },
+  appearance: {
+    theme: 'dark',
+    density: 'compact',
+    customTitleBar: false,
+    uiLanguage: null,
+  },
   shortcuts: shortcutPreset('current'),
   layout: defaultLayout(),
   autoScanScenes: true,

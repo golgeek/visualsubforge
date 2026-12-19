@@ -3107,6 +3107,7 @@ export const preferences = {
     customTitleBar: false,
     density: 'compact',
     theme: 'dark',
+    uiLanguage: null,
   },
   autoScanScenes: true,
   automaticUpdates: null,

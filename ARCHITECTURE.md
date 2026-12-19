@@ -158,6 +158,17 @@ and legacy paths preselect the existing explicit import review. Late picker and
 listener replies cannot reopen work after disposal. client.ts owns the native
 subscription boundary.
 
+The Appearance section of version-6 preferences stores an optional interface
+language tag. Rust validates the stored value and the existing section merge
+handles saves, conflicts and undo. At startup, the webview resolves the saved
+override or the first supported browser language, sets the document language
+and direction, and publishes one i18next instance before workspace readiness.
+Changes take effect on restart. Svelte interpolates translated messages as text.
+The offline catalogs in `src/lib/i18n/locales` use English keys for type checking
+and English fallback for partial translations. `npm run locales:check` compares
+the registered catalogs, target plural forms and named parameters in CI.
+The interface preference is independent of subtitle text and dictionaries.
+
 App dates use the UI language for words and the OS formatting region for date order and hour cycle, with a fixed English day–month–year, 24-hour fallback.
 
 RecentWork keeps a bounded historical projection, not another document/checker

@@ -123,7 +123,7 @@ fn stale_appearance_save_publishes_merged_shortcuts_words_and_defaults() {
             })
         })
         .unwrap();
-    other.appearance = draft.appearance;
+    other.appearance = draft.appearance.clone();
     assert_eq!(result.preferences, other);
     assert_eq!(a.language_words().unwrap().personal, other.personal_words);
     assert_eq!(a.quality_settings().unwrap().current.profile, other.quality);

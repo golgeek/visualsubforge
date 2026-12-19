@@ -124,6 +124,12 @@ restart persistence and both menu and keyboard invocation on your platform.
 
 ## Appearance
 
+**Interface language** defaults to Automatic, which follows your system’s
+preferred languages. Choose English or Français to override it. Wait for
+Settings to save and restart VisualSubForge. The French interface is partial.
+Untranslated messages appear in English. Changing this setting leaves subtitle
+content, spelling dictionaries and reference tracks unchanged.
+
 Settings → Appearance selects System, Dark or Light and comfortable or compact
 control spacing. Changes use the same confirmed-save and Undo flow as other
 settings. System follows the operating system without rewriting the preference
