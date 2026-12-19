@@ -268,6 +268,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               reply = { ...reply, status: 'cancelled' };
           }
           if (action.kind === 'accept') {
+            if (host.dataset.missingDocument) {
+              host.addEventListener('fixture-release', pause('accept'), {
+                once: true,
+              });
+              await waitAt('accept');
+              return { ...reply, snapshot: null, status: 'accepted' };
+            }
             accepts++;
             await waitAt('accept');
             snapshot = {

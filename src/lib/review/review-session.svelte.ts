@@ -949,6 +949,7 @@ export class ReviewSession {
         ? () => this.unsaved.decide(this.saveProject, losesReview)
         : null,
       () => this.subtitles.apply(),
+      interfaceText(),
     );
   }
   run = async (

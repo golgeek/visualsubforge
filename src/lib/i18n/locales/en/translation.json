@@ -56,5 +56,6 @@
   "loadCancelled": "Reference load was cancelled or became stale",
   "changed": "The reference changed. Try again.",
   "copied": "Translation target created · Save will ask for a new file",
-  "attached": "Reference attached"
+  "attached": "Reference attached",
+  "reopenTarget": "The target changed while updating the reference. Reopen the current target."
 }

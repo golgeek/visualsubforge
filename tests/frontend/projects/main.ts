@@ -433,6 +433,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             epoch: doc.translation?.epoch ?? 0,
           });
           let replacement = false;
+          if (
+            action.kind === 'setOffset' &&
+            document.body.dataset.staleOffset
+          ) {
+            return {
+              key: { ...key(), revision: doc.revision + 1 },
+              context: null,
+              job: null,
+              document: null,
+            } satisfies TranslationReply;
+          }
           if (action.kind === 'load') {
             if (action.path === '/invalid.srt')
               throw new Error('Invalid reference file');

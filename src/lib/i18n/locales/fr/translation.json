@@ -59,5 +59,6 @@
   "loadCancelled": "Le chargement de la référence a été annulé ou n’est plus à jour.",
   "changed": "La référence a changé. Réessayez.",
   "copied": "Fichier cible créé · À l’enregistrement, choisissez un nouveau fichier",
-  "attached": "Référence jointe"
+  "attached": "Référence jointe",
+  "reopenTarget": "La cible a changé pendant la mise à jour de la référence. Rouvrez la cible actuelle."
 }

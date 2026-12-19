@@ -1,4 +1,5 @@
 import { interfaceText } from '../i18n/interface.svelte';
+import { errorMessage } from '../ui/error-message';
 import { languageName } from './language';
 import { chooseFile, extractionAction, type ExtractionReply } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -87,7 +88,7 @@ export class ExtractionSession {
         (usable.find((t) => t.default) ?? usable[0])?.index ?? null;
     } catch (error) {
       if (this.current(epoch)) {
-        this.error = String(error);
+        this.error = errorMessage(error);
         if (this.modal.identity !== 'extraction')
           this.workspace.error = this.error;
       }
@@ -183,7 +184,7 @@ export class ExtractionSession {
     } catch (error) {
       if (!ownsView()) return;
       if (accepted || this.extracting === null) {
-        this.workspace.error = String(error);
+        this.workspace.error = errorMessage(error);
         return;
       }
       this.accepting = false;
@@ -192,7 +193,7 @@ export class ExtractionSession {
         chooserOpen = true;
         if (!ownsView()) return;
       }
-      await this.load(path, String(error));
+      await this.load(path, errorMessage(error));
     } finally {
       if (this.current(epoch)) {
         this.busy = false;

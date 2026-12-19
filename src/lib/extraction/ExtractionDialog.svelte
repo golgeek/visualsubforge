@@ -81,8 +81,9 @@
 
 <style>
   dialog {
-    max-width: min(48rem, 90vw);
-    max-height: 90dvh;
+    /* Keep actions under the pointer as progress and recovery text wrap. */
+    width: min(48rem, 90vw);
+    height: min(24rem, 90dvh);
     overflow: auto;
     overflow-wrap: anywhere;
   }
@@ -91,6 +92,7 @@
     flex-direction: column;
   }
   .tracks {
+    flex: 1;
     overflow: auto;
   }
   .track {

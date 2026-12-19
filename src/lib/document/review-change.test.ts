@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createTranslator } from '../i18n/language.ts';
 import { confirmReviewChange } from './review-change.ts';
 
 const key = { generation: 1, revision: 2, epoch: 3 };
@@ -15,6 +16,7 @@ test('cancel returns no permission to send a destructive review command', async 
   );
 });
 test('consent cannot move to another review epoch during the prompt', async () => {
+  const fr = createTranslator('fr');
   let current = key;
   await assert.rejects(
     confirmReviewChange(
@@ -25,8 +27,9 @@ test('consent cannot move to another review epoch during the prompt', async () =
         return 'discard';
       },
       () => assert.fail('Discard applied a draft'),
+      fr,
     ),
-    /review changed/,
+    { message: fr.t('changes:changed') },
   );
 });
 test('Save binds consent to the revision accepted for the pending cue draft', async () => {

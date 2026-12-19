@@ -30,5 +30,7 @@
   "textTracks_other": "{{count}} pistes de texte",
   "noTextTracks": "Aucune piste de texte utilisable",
   "chooseTrack": "Choisir une piste…",
-  "viewTracks": "Voir les pistes…"
+  "viewTracks": "Voir les pistes…",
+  "changed": "Les sous-titres ont changé pendant l’extraction. Sélectionnez à nouveau la piste.",
+  "missingDocument": "Aucun sous-titre reçu. Vérifiez le document actuel avant de réessayer."
 }

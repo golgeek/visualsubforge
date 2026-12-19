@@ -285,7 +285,7 @@ export class DocumentSession {
     confirmation: CueEndFitConfirmation | null,
   ) {
     if (this.accepted !== expected || this.dirty)
-      throw new Error('Subtitles changed. Fit the cue end again.');
+      throw new Error(interfaceText().t('waveform:changed'));
     const selected = this.selected;
     let reply: Awaited<ReturnType<typeof fitCueEnd>> | undefined;
     try {
@@ -318,7 +318,7 @@ export class DocumentSession {
     onNotice?: (notice: string) => void,
   ): Promise<boolean> {
     if (this.accepted !== expected)
-      throw new Error('The review changed; refresh first.');
+      throw new Error(interfaceText().t('changes:changed'));
     try {
       return await this.update(
         async (before) => {
@@ -329,7 +329,7 @@ export class DocumentSession {
             reply.key.generation !== before.generation ||
             reply.key.revision !== before.revision
           )
-            throw new Error('Document changed during review operation');
+            throw new Error(interfaceText().t('changes:changed'));
           return { ...before, review: reply.context };
         },
         { preserveDraft: true },
@@ -349,7 +349,7 @@ export class DocumentSession {
   ): Promise<boolean> {
     if (this.accepted !== expected)
       return Promise.reject(
-        new Error('The target or reference changed; try again.'),
+        new Error(interfaceText().t('translation:targetChanged')),
       );
     try {
       return await this.update(
@@ -362,9 +362,7 @@ export class DocumentSession {
             reply.key.generation !== before.generation ||
             reply.key.revision !== before.revision
           )
-            throw new Error(
-              'The target changed during the reference operation; reopen its current state.',
-            );
+            throw new Error(interfaceText().t('translation:reopenTarget'));
           return { ...before, translation: reply.context };
         },
         { preserveDraft: true },
@@ -382,11 +380,12 @@ export class DocumentSession {
     expected: DocumentSnapshot,
   ): Promise<boolean> {
     if (this.accepted !== expected)
-      throw new Error('Subtitles changed during extraction.');
+      throw new Error(interfaceText().t('extraction:changed'));
     try {
       return await this.update(async () => {
         const reply = await extractionAction({ kind: 'accept', id });
-        if (!reply.snapshot) throw new Error('Extraction returned no document');
+        if (!reply.snapshot)
+          throw new Error(interfaceText().t('extraction:missingDocument'));
         return reply.snapshot;
       });
     } catch (error) {
@@ -459,7 +458,7 @@ export class DocumentSession {
     expected: DocumentSnapshot,
   ): Promise<boolean> {
     if (this.accepted !== expected || this.dirty || !this.stateConfirmed)
-      throw new Error('Subtitles or the cue edit changed; check fixes again.');
+      throw new Error(interfaceText().t('issues:fixesChanged'));
     const selected = this.selection;
     let dispatched = false;
     try {

@@ -26,5 +26,7 @@
   "textTracks_other": "{{count}} text tracks",
   "noTextTracks": "No usable text tracks",
   "chooseTrack": "Choose track…",
-  "viewTracks": "View tracks…"
+  "viewTracks": "View tracks…",
+  "changed": "Subtitles changed during extraction. Select the track again.",
+  "missingDocument": "No subtitles were returned. Check the current document before trying again."
 }

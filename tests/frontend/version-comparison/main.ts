@@ -493,6 +493,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return { ...reply(), document: structuredClone(doc) };
           }
           if (a.kind === 'options') {
+            if (host.dataset.staleReview) {
+              const stale = reply();
+              return {
+                ...stale,
+                key: { ...stale.key, revision: doc.revision + 1 },
+              };
+            }
             doc.review = { ...doc.review!, options: a.options, epoch: ++epoch };
             return { ...reply(), document: structuredClone(doc) };
           }
