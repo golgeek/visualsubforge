@@ -48,6 +48,7 @@ const anchorTrial = new URLSearchParams(location.search).get('anchor');
 const largeTrial = new URLSearchParams(location.search).has('large');
 const deleteTrial = new URLSearchParams(location.search).has('deleteTrial');
 const rowBodyTrial = new URLSearchParams(location.search).has('rowBody');
+const language = new URLSearchParams(location.search).get('language');
 const editorTrial = new URLSearchParams(location.search).get('editor');
 if (editorTrial !== null) {
   heading.setAttribute('hidden', '');
@@ -238,6 +239,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'preferences_get':
           return {
             ...structuredClone(defaultPreferences),
+            ...(language && {
+              appearance: {
+                ...defaultPreferences.appearance,
+                uiLanguage: language,
+              },
+              automaticUpdates: false,
+            }),
             showQualityMetrics: true,
           };
         case 'quality_settings':
@@ -366,7 +374,7 @@ async function run() {
   try {
     if (anchorTrial !== null || editorTrial !== null) {
       await until(
-        () => !!host.querySelector('[aria-label="Accepted cue metrics"]'),
+        () => !!host.querySelector('.cue-metrics'),
         'waiting for metrics',
       );
       await chooseCommand(host, 'problems');
