@@ -675,6 +675,7 @@
         onclick={() => void session.start('check')}>{t('run')}</button
       >
       <button
+        data-alternate={session.batch ? t('cancelPlugin') : t('cancelChecks')}
         disabled={session.batch?.running
           ? session.batch.cancelled
           : !session.running || session.pending || session.accepting}
@@ -682,7 +683,8 @@
           session.batch?.running
             ? session.batch.cancel()
             : void session.cancel()}
-        >{session.batch ? t('cancelChecks') : t('cancelPlugin')}</button
+        ><span>{session.batch ? t('cancelChecks') : t('cancelPlugin')}</span
+        ></button
       >
       {#if !choicesForPicker}
         <button
@@ -1068,19 +1070,21 @@
     margin-block: 4px;
   }
 
-  /* Keep focus and reserve space for the longer action in either state. */
   .parameter button {
-    display: grid;
     flex-shrink: 0;
     max-width: 60%;
     overflow-wrap: anywhere;
   }
-  .parameter button::before,
-  .parameter button span {
+  /* Reserve space for the longer action in either state. */
+  button[data-alternate] {
+    display: grid;
+  }
+  button[data-alternate]::before,
+  button[data-alternate] span {
     grid-area: 1 / 1;
     align-self: center;
   }
-  .parameter button::before {
+  button[data-alternate]::before {
     content: attr(data-alternate);
     visibility: hidden;
   }

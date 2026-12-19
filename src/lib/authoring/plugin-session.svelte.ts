@@ -522,7 +522,7 @@ export class PluginSession {
         return;
       }
       this.retireBatch();
-      this.error = 'Checker inputs changed. Run again.';
+      this.error = interfaceText().t('plugins:inputsChanged');
     }
     if (
       !this.alive ||

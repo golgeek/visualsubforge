@@ -75,7 +75,8 @@ const imported = {
 } satisfies PluginChoice;
 let inspected: PluginChoice[] = [imported];
 let pickerPath = '/fixtures/plugin/manifest.json';
-let batchMode = false;
+const batchPreview = language && params.has('batch');
+let batchMode = !!batchPreview;
 let generalMode = false;
 const requests: { id: number; input: PluginInput; path: string }[] = [];
 let doc: DocumentSnapshot = structuredClone(styledDocument);
@@ -192,6 +193,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         cancelled = false;
         if (batchMode) {
           const path = args.path!;
+          if (batchPreview && starts === 1)
+            await new Promise<void>((resolve) =>
+              host.addEventListener('finish-check', () => resolve(), {
+                once: true,
+              }),
+            );
           requests.push({ id: starts, input, path });
           const failed = path.includes('broken');
           view = {
@@ -203,7 +210,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             approximateTextWidth: path.includes('vss-'),
             name: path.split('/')[2]!,
             error: failed ? 'Missing script' : null,
-            findingsTotal: failed ? 0 : 10000,
+            findingsTotal: failed ? 0 : batchPreview ? doc.cues.length : 10000,
             findings: [],
             changesTotal: 0,
             rows: [],
@@ -285,10 +292,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           findingsOffset: offset,
           findings: view.error
             ? []
-            : Array.from({ length: 200 }, (_, i) => ({
-                cueId: String(offset + i + 1),
-                message: '<b>literal</b> ' + (offset + i + 1),
-              })),
+            : Array.from(
+                { length: Math.min(200, view.findingsTotal - offset) },
+                (_, i) => ({
+                  cueId: String(offset + i + 1),
+                  message: '<b>literal</b> ' + (offset + i + 1),
+                }),
+              ),
         };
       }
       if (command === 'plugin_view')
@@ -348,6 +358,11 @@ const subtitles = new DocumentSession({
 let app: ReturnType<typeof mount> | null = null;
 async function run() {
   try {
+    if (batchPreview)
+      doc.cues = Array.from({ length: 101 }, (_, i) => ({
+        ...doc.cues[0]!,
+        id: i + 1,
+      }));
     await subtitles.command({ kind: 'status' });
     let list = new PluginList();
     if (language) {
@@ -362,7 +377,11 @@ async function run() {
       host.dataset.saved = '';
     }
     let preview = null;
-    if (language && params.has('hooks')) {
+    if (batchPreview) {
+      for (const name of ['vss-speed', 'broken', 'duration'])
+        list.choose('/fixtures/' + name + '/manifest.json', true);
+      list.active = 0;
+    } else if (language && params.has('hooks')) {
       list = hookList();
       if (params.has('palette')) {
         app = mount(ActionBrowser, {

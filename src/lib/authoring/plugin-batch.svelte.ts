@@ -441,16 +441,22 @@ export class PluginBatch {
     }
   }
   private checking() {
-    if (!this.current()) throw new Error('Checker inputs changed. Run again.');
+    if (!this.current())
+      throw new Error(interfaceText().t('plugins:inputsChanged'));
     return !this.cancelled;
   }
   async run(session: number, document: DocumentSnapshot, requests: Request[]) {
+    const t = interfaceText().getFixedT(null, 'plugins');
     this.running = true;
     const findings: Finding[] = [];
     let remaining = 4 * 1024 * 1024;
     try {
       for (const [index, { number, path, input }] of requests.entries()) {
-        this.progress = `Checking ${index + 1} of ${requests.length} · ${checkerLabel(path)}`;
+        this.progress = t('checking', {
+          current: index + 1,
+          total: requests.length,
+          checker: checkerLabel(path),
+        });
         await pause(0);
         if (!this.checking()) return;
         const previousCheck = this.id;
@@ -473,7 +479,8 @@ export class PluginBatch {
           }
           if (view.phase !== 'reviewing' && view.phase !== 'failed')
             throw new Error(
-              view.error || `Checker is ${view.phase}. Run again.`,
+              view.error ||
+                t('checkerStopped', { phase: t(`phase_${view.phase}`) }),
             );
           for (const finding of view.findings) {
             remaining -= finding.message.length;
@@ -487,7 +494,7 @@ export class PluginBatch {
           if (this.truncated || offset >= view.findingsTotal) {
             const { name, findingsTotal, settings, sceneCoverage } = view;
             const error =
-              view.phase === 'failed' ? view.error || 'Checker failed' : null;
+              view.phase === 'failed' ? view.error || t('checkerFailed') : null;
             this.reports = [
               ...this.reports,
               {
@@ -503,13 +510,13 @@ export class PluginBatch {
             ];
             break;
           }
-          if (!view.findings.length) throw new Error('Missing findings page.');
+          if (!view.findings.length) throw new Error(t('missingPage'));
           if (offset % 1000 === 0) await pause(0);
         }
       }
       if (this.checking()) this.findings = findings;
     } catch (e) {
-      this.error = `${this.progress} · ${String(e)}`;
+      this.error = `${this.progress} · ${e instanceof Error ? e.message : String(e)}`;
       this.cancel();
     } finally {
       if (this.cancellation) await this.cancellation;
