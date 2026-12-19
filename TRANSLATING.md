@@ -40,7 +40,7 @@ Follow step 3 above. A partial translation is welcome. Omit unfinished entries a
 
 ## Checks and optional preview
 
-CI validates the files and reports missing entries by feature. Invalid JSON, unknown keys, empty values and changed placeholders need a correction. Missing translations are allowed. The [coverage tracker](https://github.com/golgeek/visualsubforge/issues/413) also lists parts of the UI that still need to be made translatable.
+The pull request checks report missing entries by feature. Missing translations are allowed. For a failed check, open **Details** and find the file and key in the log. If a key appears twice, keep just one translation. Use hyphens in language folders (`pt-BR`). Invalid JSON, unknown keys, empty values and changed placeholders also need a correction. The [coverage tracker](https://github.com/golgeek/visualsubforge/issues/413) lists which parts of the UI have been migrated.
 
 Compare languages using the **messages** count. A count label such as `cues` counts as one complete message when all the forms your language needs are present and valid. The **entries** count includes each form separately, so the same label takes two entries in English and three in French. English fallback never fills gaps in the report.
 

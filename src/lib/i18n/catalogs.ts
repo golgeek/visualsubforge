@@ -99,16 +99,24 @@ type Catalog = Record<string, Record<string, string>>;
 export const catalogs: { en: typeof reference } & Record<string, Catalog> = {
   en: reference,
 };
+
+function canonicalTag(code: string) {
+  if (code === 'pseudo' || code.length > 64) return false;
+  try {
+    return new Intl.Locale(code).baseName === code;
+  } catch {
+    return false;
+  }
+}
+
 for (const [path, messages] of Object.entries(localeFiles)) {
   const [, , code, file] = path.split('/');
   if (!code || !file || code === 'en') continue;
   const feature = file.slice(0, -'.json'.length);
-  if (
-    code === 'pseudo' ||
-    code.length > 64 ||
-    new Intl.Locale(code).baseName !== code
-  ) {
-    throw new Error('Expected a canonical language tag in ' + path);
+  if (!canonicalTag(code)) {
+    throw new Error(
+      `${path} needs a canonical language folder name such as it or pt-BR`,
+    );
   }
   if (
     !Object.hasOwn(reference, feature) ||
