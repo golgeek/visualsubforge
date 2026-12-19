@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { untrack } from 'svelte';
 import {
   SceneReviewFailure,
@@ -211,7 +212,7 @@ export class StatisticsSession {
       this.view = null;
       this.id = null;
       this.capture = null;
-      this.error = 'Scope or workspace changed; calculate statistics again.';
+      this.error = interfaceText().t('statistics:changed');
       return;
     }
     this.view = view;

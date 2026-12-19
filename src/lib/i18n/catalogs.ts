@@ -6,6 +6,7 @@ import cueMenu from './locales/en/cueMenu.json' with { type: 'json' };
 import timing from './locales/en/timing.json' with { type: 'json' };
 import repair from './locales/en/repair.json' with { type: 'json' };
 import findings from './locales/en/findings.json' with { type: 'json' };
+import statistics from './locales/en/statistics.json' with { type: 'json' };
 import measurements from './locales/en/measurements.json' with { type: 'json' };
 import waveform from './locales/en/waveform.json' with { type: 'json' };
 import operations from './locales/en/operations.json' with { type: 'json' };
@@ -34,6 +35,7 @@ const aliases = Object.fromEntries(
 ) as Partial<Record<Command, string>>;
 
 const reference = {
+  statistics,
   findings,
   repair,
   timing,

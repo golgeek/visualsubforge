@@ -1,0 +1,127 @@
+import { expect, test, type Locator } from '@playwright/test';
+import { layoutLocales, localeText } from './locale-cases';
+import { expectStableLayout } from './stable-layout';
+import { expectStableUnderPointer } from './stable-under-pointer';
+
+for (const language of layoutLocales) {
+  const text = localeText(language);
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  for (const [width, height] of [
+    [1100, 720],
+    [400, 300],
+  ] as const) {
+    test(`localized statistics ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/tests/frontend/statistics/?language=' + query);
+      const host = page.locator('#test');
+      const dock = page.locator('.review-dock');
+      const panel = dock.locator('.statistics');
+      const metrics = panel.getByRole('table', {
+        name: text.t('statistics:metrics'),
+      });
+      const distribution = panel.getByRole('table', {
+        name: text.t('statistics:distribution'),
+      });
+      const nav = panel.locator('nav');
+      const next = nav.getByRole('button', { name: text.t('statistics:next') });
+      const list = panel.locator('.findings');
+      const link = metrics.locator('[data-nav-key=duration-minimum-2]');
+      await expect(metrics).toBeVisible();
+      await expect(panel).toHaveAccessibleName(text.t('statistics:title'));
+      await expect(link).toHaveAttribute(
+        'title',
+        text.t('statistics:go', { number: 2 }),
+      );
+      await expect(metrics.locator('tbody tr')).toHaveCount(6);
+      await expect(distribution.locator('tbody tr')).toHaveCount(9);
+      await expect(metrics.locator('tbody tr').first()).toContainText(
+        new Intl.NumberFormat(text.language, {
+          maximumFractionDigits: 3,
+        }).format(1633.333333),
+      );
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      const capture = async (key: string, target?: Locator) => {
+        if (target)
+          await target.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+        await dock.scrollIntoViewIfNeeded();
+        await dock.screenshot({ path: info.outputPath(key + '.png') });
+        const overflow = await dock.evaluate((el) =>
+          [
+            el,
+            ...el.querySelectorAll(
+              'header,nav,button,select,.statistics,table,th,td,.finding,details,.review-options',
+            ),
+          ]
+            .filter((e) => e.scrollWidth > e.clientWidth + 1)
+            .slice(0, 4)
+            .map((e) => [
+              e.tagName,
+              e.className,
+              e.scrollWidth - e.clientWidth,
+            ]),
+        );
+        expect.soft(overflow, key).toEqual([]);
+      };
+      await capture('initial');
+      await capture('metrics', metrics);
+      await expectStableUnderPointer(
+        page,
+        link,
+        () => link.click(),
+        async () => {
+          await expect(link).toBeFocused();
+          await expect(panel).toBeVisible();
+        },
+      );
+      await capture('rates', distribution);
+      await panel.locator('summary').click();
+      await capture('coverage', panel.locator('details'));
+      await capture('outliers', list);
+      await page.addStyleTag({
+        content:
+          '.review-dock :is(button,select,span,td,th,p,summary,label,small) {font-size:16px!important}',
+      });
+      await capture('large', metrics);
+      await capture('large-rates', distribution);
+      await capture('paging', nav);
+      await host.evaluate((el) => el.setAttribute('data-delay', ''));
+      await expectStableLayout(
+        dock,
+        'header button,.scope select,.statistics nav button',
+        async () => {
+          await expectStableUnderPointer(
+            page,
+            next,
+            () => next.click(),
+            async () => {
+              await expect(host).toHaveAttribute('data-reading', '');
+              await expect(list).toHaveAttribute('aria-busy', 'true');
+              await expect(next).toBeFocused();
+              await capture('pending');
+              await host.dispatchEvent('resume');
+              await expect(nav).toContainText(
+                text.t('findings:page', { first: 101, last: 200, total: 205 }),
+              );
+              await expect(next).toBeFocused();
+            },
+          );
+        },
+      );
+      await capture('settled');
+      await next.press('Enter');
+      await expect(next).toBeDisabled();
+      await expect(list.locator('.finding')).toHaveCount(5);
+      await capture('last');
+      await panel
+        .getByRole('button', { name: text.t('statistics:back') })
+        .click();
+      await expect(
+        nav.getByRole('button', { name: text.t('statistics:previous') }),
+      ).toBeFocused();
+    });
+  }
+}

@@ -17,6 +17,7 @@ import {
   qualityView as qualitySample,
 } from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
+const language = new URLSearchParams(location.search).get('language');
 const host = document.querySelector('#test')!;
 const heading = document.querySelector('#result')!;
 const output = document.querySelector('#checks')!;
@@ -152,7 +153,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'update_menu':
           return;
         case 'preferences_get':
-          return structuredClone(defaultPreferences);
+          return {
+            ...structuredClone(defaultPreferences),
+            ...(language && {
+              appearance: {
+                ...defaultPreferences.appearance,
+                uiLanguage: language,
+              },
+              automaticUpdates: false,
+            }),
+          };
         case 'recovery_status':
           return { entries: [], error: null };
         case 'media_action':
@@ -177,6 +187,18 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             );
           return heldStart ?? starts;
         case 'statistics_view':
+          if (
+            language &&
+            args.offset === 100 &&
+            host.hasAttribute('data-delay')
+          ) {
+            host.setAttribute('data-reading', '');
+            await new Promise<void>((resolve) =>
+              host.addEventListener('resume', () => resolve(), { once: true }),
+            );
+            host.removeAttribute('data-reading');
+            host.removeAttribute('data-delay');
+          }
           if (publicationRace) {
             publicationRace = false;
             throw {
@@ -242,7 +264,38 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
   },
 });
 let app = mount(App, { target: host });
-try {
+if (language) {
+  heading.remove();
+  output.remove();
+  view.findings = Array.from({ length: 205 }, (_, index) => ({
+    ...sample.findings[index % sample.findings.length]!,
+  }));
+  view.summary!.findingsCount = view.findings.length;
+  view.summary!.complete = false;
+  view.summary!.languageCoverage = {
+    ...view.summary!.languageCoverage,
+    enabled: true,
+    checkedWords: 24,
+    skippedWords: 3,
+    skippedCues: 1,
+    personalized: true,
+  };
+  await open();
+} else {
+  try {
+    await runWorkflow();
+  } catch (error) {
+    heading.textContent = 'FAILED';
+    const li = document.createElement('li');
+    li.textContent = `FAIL: ${String(error)}`;
+    output.append(li);
+    console.error(error);
+  } finally {
+    await unmount(app);
+  }
+}
+
+async function runWorkflow() {
   await until(
     () => host.querySelector('main')?.getAttribute('aria-busy') === 'false',
   );
@@ -504,12 +557,4 @@ try {
   );
   await lifecycle(sample, original, passed);
   heading.textContent = `PASS: all ${output.children.length} statistics workflow checks`;
-} catch (error) {
-  heading.textContent = 'FAILED';
-  const li = document.createElement('li');
-  li.textContent = `FAIL: ${String(error)}`;
-  output.append(li);
-  console.error(error);
-} finally {
-  await unmount(app);
 }
