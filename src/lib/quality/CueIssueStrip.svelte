@@ -239,8 +239,6 @@
     text-align: right;
   }
   .actions {
-    /* A retry temporarily clears the preview. Keep its line box reserved. */
-    min-height: 24px;
     gap: 12px;
   }
   .detail span,

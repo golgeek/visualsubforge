@@ -35,5 +35,9 @@
   "needHeight": "Cette disposition nécessite une hauteur de {{required}} px. Seuls {{available}} px sont disponibles. Masquez un panneau ou placez deux panneaux sur la même ligne.",
   "keepOne": "Gardez au moins un panneau visible.",
   "gone": "Le panneau de destination n’est plus visible.",
-  "full": "Une ligne peut contenir deux panneaux au maximum. Permutez les panneaux ou insérez une ligne."
+  "full": "Une ligne peut contenir deux panneaux au maximum. Permutez les panneaux ou insérez une ligne.",
+  "resize_waveform": "Redimensionner la forme d’onde et la vidéo",
+  "resize_preview": "Redimensionner l’aperçu et la liste des sous-titres",
+  "resize_editor": "Redimensionner la liste des sous-titres et l’éditeur",
+  "resizeHint": "{{label}} (faites glisser ou utilisez les touches fléchées)"
 }

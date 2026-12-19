@@ -1594,8 +1594,7 @@
       <Splitter
         onstart={() => layout.beginDrag()}
         onend={() => layout.endDrag()}
-        label="Resize waveform and video"
-        vertical
+        pane="waveform"
         value={layout.wavePct}
         onchange={(v) => layout.resizeWaveform(v)}
       />
@@ -1629,7 +1628,7 @@
     <Splitter
       onstart={() => layout.beginDrag()}
       onend={() => layout.endDrag()}
-      label="Resize preview and subtitle list"
+      pane="preview"
       value={(layout.panes.topPixels / layout.panes.paneHeight) * 100}
       onchange={(v) => layout.resizePreview(v)}
     />
@@ -1814,7 +1813,7 @@
     <Splitter
       onstart={() => layout.beginDrag()}
       onend={() => layout.endDrag()}
-      label="Resize subtitle list and editor"
+      pane="editor"
       value={layout.preset === 'editorAbove'
         ? (layout.panes.editorPixels / layout.panes.paneHeight) * 100
         : 100 - (layout.panes.editorPixels / layout.panes.paneHeight) * 100}
@@ -2119,10 +2118,10 @@
   .workspace :global(.editor) {
     grid-area: editor;
   }
-  .workspace > :global([aria-label='Resize preview and subtitle list']) {
+  .workspace > :global([data-splitter='preview']) {
     grid-area: previewResize;
   }
-  .workspace > :global([aria-label='Resize subtitle list and editor']) {
+  .workspace > :global([data-splitter='editor']) {
     grid-area: editorResize;
   }
   .top {

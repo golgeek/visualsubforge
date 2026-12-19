@@ -332,7 +332,7 @@ async function run() {
     }
     await choose('Timing');
     const splitter = host.querySelector<HTMLButtonElement>(
-      '[aria-label="Resize waveform and video"]',
+      '[data-splitter="waveform"]',
     )!;
     // Synthetic pointer events cannot take OS capture in a browser fixture.
     splitter.setPointerCapture = () => {};

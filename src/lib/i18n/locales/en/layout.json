@@ -35,5 +35,9 @@
   "needHeight": "This arrangement needs {{required}} px of height. Only {{available}} px are available. Hide a panel or place two panels in one row.",
   "keepOne": "Keep at least one panel visible.",
   "gone": "The destination panel is no longer visible.",
-  "full": "A row has at most two panels. Swap or insert a row instead."
+  "full": "A row has at most two panels. Swap or insert a row instead.",
+  "resize_waveform": "Resize waveform and video",
+  "resize_preview": "Resize preview and subtitle list",
+  "resize_editor": "Resize subtitle list and editor",
+  "resizeHint": "{{label}} (drag or use arrow keys)"
 }

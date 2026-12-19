@@ -1,20 +1,22 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { interfaceText } from '../i18n/interface.svelte';
   let {
-    label,
-    vertical = false,
+    pane,
     value,
     onchange,
     onstart,
     onend,
   }: {
-    label: string;
-    vertical?: boolean;
+    pane: 'waveform' | 'preview' | 'editor';
     value: number;
     onstart: () => void;
     onend: () => void;
     onchange: (value: number) => void;
   } = $props();
+  const vertical = $derived(pane === 'waveform');
+  const t = $derived(interfaceText().getFixedT(null, 'layout'));
+  const label = $derived(t(`resize_${pane}`));
   let pointer: number | null = null;
   function end(e?: PointerEvent) {
     if (pointer !== null && (!e || pointer === e.pointerId)) {
@@ -52,8 +54,9 @@
 <button
   class:vertical
   class="splitter"
+  data-splitter={pane}
   aria-label={label}
-  title={`${label} (drag or use arrow keys)`}
+  title={t('resizeHint', { label })}
   onpointerdown={begin}
   onpointermove={move}
   onpointerup={end}
