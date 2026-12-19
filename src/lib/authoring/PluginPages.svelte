@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import { interfaceText } from '../i18n/interface.svelte';
   let {
+    kind = 'findings',
     offset,
     shown,
     total,
@@ -9,6 +10,7 @@
     onpage,
     children,
   }: {
+    kind?: 'findings' | 'changes' | 'text';
     offset: number;
     shown: number;
     total: number;
@@ -18,11 +20,18 @@
   } = $props();
 
   const t = $derived(interfaceText().getFixedT(null, 'plugins'));
+  const labels = {
+    findings: ['previousFindings', 'nextFindings'],
+    changes: ['previousChanges', 'nextChanges'],
+    text: ['firstChunk', 'nextChunk'],
+  } as const;
+  const text = $derived(kind === 'text');
+  const paged = $derived(text || total > 50);
   let pager = $state<HTMLDivElement>();
   let rows = $state<HTMLDivElement>();
   let pagerHeight = $state(0);
   let pageSpace = $state(0);
-  function turnPage(delta: number) {
+  function turnPage(start: number) {
     const dialog = pager?.closest('dialog');
     if (dialog && pager && rows) {
       // A short last page must not force the dialog to scroll back. If the
@@ -34,38 +43,41 @@
         rows.getBoundingClientRect().top - bottom,
       );
     }
-    onpage(offset + delta);
+    onpage(start);
   }
 </script>
 
 <div>
-  {#if total > 50}
+  {#if paged}
     <div
       class="toolbar pager"
+      class:changes={kind === 'changes'}
       bind:this={pager}
       bind:offsetHeight={pagerHeight}
     >
-      <button disabled={disabled || offset === 0} onclick={() => turnPage(-50)}
-        >{t('previousFindings')}</button
+      <button
+        disabled={disabled || offset === 0}
+        onclick={() => turnPage(text ? 0 : Math.max(0, offset - 50))}
+        >{t(labels[kind][0])}</button
       >
       <span
-        >{t('page', {
+        >{t(text ? 'byteRange' : 'page', {
           first: offset + 1,
           last: offset + shown,
           total,
         })}</span
       >
       <button
-        disabled={disabled || offset + 50 >= total}
-        onclick={() => turnPage(50)}>{t('nextFindings')}</button
+        disabled={disabled || offset + shown >= total}
+        onclick={() => turnPage(offset + shown)}>{t(labels[kind][1])}</button
       >
     </div>
   {/if}
   <div
     class="rows"
     bind:this={rows}
-    style:--pager-height={(total > 50 ? pagerHeight : 0) + 'px'}
-    style:min-height={total > 50 ? pageSpace + 'px' : undefined}
+    style:--pager-height={(paged ? pagerHeight : 0) + 'px'}
+    style:min-height={paged ? pageSpace + 'px' : undefined}
   >
     {@render children()}
   </div>
@@ -92,8 +104,20 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  /* The compact preview already pins the accept/cancel header. */
+  :global(dialog.compact) .pager {
+    position: static;
+  }
+  /* On short screens a pinned toolbar can obscure the Before / After labels. */
+  @media (max-height: 450px) {
+    .pager.changes {
+      position: static;
+    }
+  }
   .rows :global(li),
-  .rows :global(li button) {
+  .rows :global(button),
+  .rows :global(article),
+  .rows :global(pre) {
     scroll-margin-top: var(--pager-height);
   }
   @media (max-width: 800px) {

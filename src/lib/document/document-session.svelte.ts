@@ -430,9 +430,7 @@ export class DocumentSession {
     input: PluginInput,
   ): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
-      return Promise.reject(
-        new Error('Subtitles or the cue draft changed; run the plugin again.'),
-      );
+      return Promise.reject(new Error(interfaceText().t('plugins:draftStale')));
     const request = this.update(() =>
       (this.client.pluginAccept ?? pluginAccept)(id, input),
     );

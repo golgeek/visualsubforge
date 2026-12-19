@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PluginFindings from './PluginFindings.svelte';
+  import PluginPages from './PluginPages.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import { type PluginBatch, checkerLabel } from './plugin-batch.svelte';
@@ -97,7 +97,7 @@
       {/if}
     </p>
     {#if matches.length}
-      <PluginFindings
+      <PluginPages
         {offset}
         shown={page.length}
         total={matches.length}
@@ -120,7 +120,7 @@
             </li>
           {/each}
         </ul>
-      </PluginFindings>
+      </PluginPages>
     {:else}
       <p>{t('emptyFilter')}</p>
     {/if}

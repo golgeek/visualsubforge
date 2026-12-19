@@ -609,7 +609,9 @@ export class PluginSession {
       if (this.alive) this.uncertain = false;
     } catch (e) {
       if (this.alive)
-        this.error = `Could not refresh accepted subtitles: ${String(e)}`;
+        this.error = interfaceText().t('plugins:refreshFailed', {
+          error: e instanceof Error ? e.message : String(e),
+        });
     } finally {
       if (this.alive) this.pending = false;
     }

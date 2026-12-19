@@ -6,7 +6,7 @@
   import CheckerResults from './CheckerResults.svelte';
   import { PluginList, checkerLabel, maxPackages } from './plugin-batch.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
-  import PluginFindings from './PluginFindings.svelte';
+  import PluginPages from './PluginPages.svelte';
   import { LiveFeedback } from './live-feedback.svelte';
   import { getContext, onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
@@ -732,7 +732,7 @@
     {#if session.validation}<p role="alert">{session.validation}</p>{/if}
   {/if}
   {#if session.pending && !view}<p role="status">{t('preparing')}</p>{/if}
-  {#if session.accepting}<p role="status">Accepting plugin changes…</p>{/if}
+  {#if session.accepting && preview}<p role="status">{t('accepting')}</p>{/if}
   {#if session.error}<p role="alert">{session.error}</p>{/if}
   {#if view?.canRetryPreview && session.current}
     <button
@@ -744,13 +744,11 @@
   {/if}
   {#if session.uncertain}<section role="alert">
       <p>
-        The acceptance reply could not be confirmed. Refresh accepted subtitles
-        before continuing.
+        {t('uncertain')}
       </p>
       <button
         disabled={session.pending || session.accepting}
-        onclick={() => void session.reconcile()}
-        >Refresh accepted subtitles</button
+        onclick={() => void session.reconcile()}>{t('refreshAccepted')}</button
       >
     </section>{/if}
   {#if session.batch}
@@ -870,7 +868,7 @@
         <section aria-label={t('pluginFindings')} aria-busy={session.pending}>
           <h3>{t('findings', { total: view.findingsTotal })}</h3>
           {#if !view.findingsTotal}<p>{t('noFindings')}</p>{:else}
-            <PluginFindings
+            <PluginPages
               offset={view.findingsOffset}
               shown={view.findings.length}
               total={view.findingsTotal}
@@ -885,118 +883,106 @@
                     })}
                   </li>{/each}
               </ol>
-            </PluginFindings>
+            </PluginPages>
           {/if}
         </section>
       {/if}
       {#if !general || view.mode === 'fix'}
-        <section aria-label="Plugin changes">
-          <h3>Proposed changes ({view.changesTotal})</h3>
+        <section
+          class="changes"
+          aria-label={t('changes')}
+          aria-busy={session.pending || session.accepting}
+        >
+          <h3>{t('proposals', { total: view.changesTotal })}</h3>
           {#if preview && view.changesTotal > view.rows.length}
             <p class="note">
-              Apply includes every page and any changes outside the selection.
+              {t('allPages')}
             </p>
           {/if}
           {#if view.mode === 'fix' && view.changesTotal && view.approximateTextWidth}
             <p class="note">
-              Pixel widths are estimates. Check line breaks against the video
-              before accepting.
+              {t('lineBreaks')}
             </p>
           {/if}
           {#if view.mode === 'check'}<p>
-              Checking does not change subtitles. Preview fixes to review any
-              proposed changes.
-            </p>{:else if !view.changesTotal}<p>No changes to accept.</p>{/if}
-          {#each view.rows as row, index (row.cueId)}<article>
-              <h4>
-                Cue {row.cueIndex + 1} · ID {row.cueId}{row.outsideScope
-                  ? ' · Outside selected scope'
-                  : ''}
-              </h4>
-              {#if row.warning}<p role="note">{row.warning}</p>{/if}
-              <div class="comparison">
-                {#each [false, true] as after (after)}{@const value = after
-                    ? row.after
-                    : row.before}
-                  <div>
-                    <strong>{after ? 'After' : 'Before'}</strong>
-                    <p>
-                      {formatTime(value.startMs)} → {formatTime(value.endMs)}
-                    </p>
-                    <pre>{value.text.text}</pre>
-                    {#if value.text.truncated}<p>
-                        Preview truncated ({value.text.totalBytes} bytes total).
+              {t('readOnly')}
+            </p>{:else if !view.changesTotal}<p>{t('noChanges')}</p>{/if}
+          <PluginPages
+            kind="changes"
+            offset={view.changesOffset}
+            total={view.changesTotal}
+            shown={view.rows.length}
+            disabled={!session.canStart}
+            onpage={(start) => void session.page(view.findingsOffset, start)}
+          >
+            {#each view.rows as row, index (row.cueId)}<article>
+                <h4>
+                  {t('cueId', {
+                    number: row.cueIndex + 1,
+                    id: row.cueId,
+                  })}{#if row.outsideScope}
+                    · {t('outside')}{/if}
+                </h4>
+                {#if row.warning}<p role="note">{row.warning}</p>{/if}
+                <div class="comparison">
+                  {#each [false, true] as after (after)}{@const value = after
+                      ? row.after
+                      : row.before}
+                    <div>
+                      <strong>{t(after ? 'after' : 'before')}</strong>
+                      <p>
+                        {formatTime(value.startMs)} → {formatTime(value.endMs)}
                       </p>
-                      <button
-                        disabled={!session.canStart}
-                        onclick={() =>
-                          void session.text(view.changesOffset + index, after)}
-                        >Read full {after ? 'after' : 'before'} text for cue {row.cueIndex +
-                          1}</button
-                      >{/if}
-                  </div>{/each}
-              </div>
-            </article>{/each}
-          {#if view.changesTotal && (!preview || view.changesTotal > view.rows.length)}<div
-              class="actions"
-            >
-              <button
-                disabled={!session.canStart || view.changesOffset === 0}
-                onclick={() =>
-                  void session.page(
-                    view.findingsOffset,
-                    Math.max(0, view.changesOffset - 50),
-                  )}>Previous changes</button
-              >
-              <span
-                >{view.changesOffset + 1}–{view.changesOffset +
-                  view.rows.length} of
-                {view.changesTotal}</span
-              >
-              <button
-                disabled={!session.canStart ||
-                  view.changesOffset + view.rows.length >= view.changesTotal}
-                onclick={() =>
-                  void session.page(
-                    view.findingsOffset,
-                    view.changesOffset + 50,
-                  )}>Next changes</button
-              >
-            </div>{/if}
+                      <pre>{value.text.text}</pre>
+                      {#if value.text.truncated}<p>
+                          {t('truncatedText', { total: value.text.totalBytes })}
+                        </p>
+                        <button
+                          disabled={!session.canStart}
+                          onclick={() =>
+                            void session.text(
+                              view.changesOffset + index,
+                              after,
+                            )}
+                          >{t(after ? 'readAfter' : 'readBefore', {
+                            number: row.cueIndex + 1,
+                          })}</button
+                        >{/if}
+                    </div>{/each}
+                </div>
+              </article>{/each}
+          </PluginPages>
           {#if session.detail}{@const detail = session.detail}
-            <section aria-label="Full plugin text">
+            <section aria-label={t('fullText')}>
               <h4>
-                {detail.after ? 'After' : 'Before'} text · change {detail.row +
-                  1}
+                {t(detail.after ? 'modifiedText' : 'originalText', {
+                  number: detail.row + 1,
+                })}
               </h4>
-              <p>
-                Bytes {detail.chunk.offset}–{detail.chunk.nextOffset} of {detail
-                  .chunk.totalBytes}
-              </p>
-              <pre>{detail.chunk.text}</pre>
-              <button
-                disabled={!session.canStart || detail.chunk.offset === 0}
-                onclick={() => void session.text(detail.row, detail.after)}
-                >First text chunk</button
+              <PluginPages
+                kind="text"
+                offset={detail.chunk.offset}
+                total={detail.chunk.totalBytes}
+                shown={detail.chunk.nextOffset - detail.chunk.offset}
+                disabled={!session.canStart}
+                onpage={(start) =>
+                  void session.text(detail.row, detail.after, start)}
               >
-              <button
-                disabled={!session.canStart ||
-                  detail.chunk.nextOffset >= detail.chunk.totalBytes}
-                onclick={() =>
-                  void session.text(
-                    detail.row,
-                    detail.after,
-                    detail.chunk.nextOffset,
-                  )}>Next text chunk</button
-              >
+                <pre>{detail.chunk.text}</pre>
+              </PluginPages>
             </section>{/if}
           {#if view.mode === 'fix' && view.changesTotal && !preview}<p>
-              Accept includes every proposed change across all pages, including
-              changes outside the selected scope.
+              {t('acceptNotice')}
             </p>
-            <button disabled={!session.canAccept} onclick={() => void accept()}
-              >Accept plugin changes</button
-            >{/if}
+            <button
+              disabled={!session.canAccept}
+              onclick={() => void accept()}
+              data-alternate={session.accepting ? t('accept') : t('accepting')}
+            >
+              <span aria-live="polite"
+                >{session.accepting ? t('accepting') : t('accept')}</span
+              >
+            </button>{/if}
         </section>
       {/if}
       {#if view.logs.length}<details
@@ -1035,6 +1021,8 @@
     visibility: hidden;
   }
   .review label,
+  .changes button,
+  [role='alert'] button,
   dialog > button,
   .review button,
   .actions button {
@@ -1403,6 +1391,7 @@
     grid-template-columns: 150px minmax(0, 1fr);
     gap: 6px;
   }
+  .changes,
   .effective,
   .review-scope,
   .plugin-name,

@@ -75,6 +75,8 @@ const imported = {
 } satisfies PluginChoice;
 let inspected: PluginChoice[] = [imported];
 let pickerPath = '/fixtures/plugin/manifest.json';
+const changesPreview = language && params.has('changes');
+let failedRefreshes = 0;
 const singlePreview = language && params.has('single');
 let delayPage = !!singlePreview;
 const batchPreview = language && params.has('batch');
@@ -255,6 +257,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           changesTotal: input.mode === 'fix' ? 2 : 0,
           rows: input.mode === 'fix' ? structuredClone(pluginReview.rows) : [],
         };
+        if (changesPreview && input.mode === 'fix') {
+          view.approximateTextWidth = true;
+          view.changesTotal = starts === 1 ? 51 : 0;
+          view.rows = Array.from({ length: view.changesTotal }, (_, i) => ({
+            ...structuredClone(pluginReview.rows[i % 2]!),
+            cueIndex: i,
+            cueId: String(i + 1),
+          }));
+          view.findings = [];
+          view.findingsTotal = 0;
+        }
         if (singlePreview) {
           view.approximateTextWidth = true;
           view.settings['extra_setting_'.repeat(5)] = 'Été';
@@ -288,6 +301,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             totalBytes: bytes.length,
             truncated: true,
           };
+          if (changesPreview) {
+            view.rows[1]!.after.text = structuredClone(
+              view.rows[0]!.before.text,
+            );
+          }
           view.rows[1]!.outsideScope = true;
           view.rows[1]!.warning = 'Markup is preserved in the raw text.';
         }
@@ -331,6 +349,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           phase: cancelled ? 'cancelled' : view.phase,
           findingsOffset: args.findingsOffset ?? 0,
           changesOffset: args.changesOffset ?? 0,
+          rows: view.rows.slice(
+            args.changesOffset ?? 0,
+            (args.changesOffset ?? 0) + 50,
+          ),
           findings: view.findings.slice(
             args.findingsOffset ?? 0,
             (args.findingsOffset ?? 0) + 50,
@@ -359,6 +381,10 @@ const subtitles = new DocumentSession({
   resyncAccept: async () => doc,
   timingFixAccept: async () => doc,
   documentAction: async (action) => {
+    if (action.kind === 'status' && failedRefreshes > 0) {
+      failedRefreshes--;
+      throw new Error('Offline');
+    }
     if (action.kind === 'edit' || action.kind === 'editStyled') {
       doc = {
         ...doc,
@@ -375,6 +401,13 @@ const subtitles = new DocumentSession({
       JSON.stringify(current) === JSON.stringify(input),
       'Acceptance changed invocation',
     );
+    if (changesPreview) {
+      await new Promise<void>((resolve) =>
+        host.addEventListener('finish-accept', () => resolve(), { once: true }),
+      );
+      failedRefreshes = 2;
+      throw new Error('Lost reply');
+    }
     doc = { ...doc, revision: doc.revision + 1, dirty: true, canUndo: true };
     return structuredClone(doc);
   },
@@ -382,7 +415,7 @@ const subtitles = new DocumentSession({
 let app: ReturnType<typeof mount> | null = null;
 async function run() {
   try {
-    if (batchPreview)
+    if (batchPreview || changesPreview)
       doc.cues = Array.from({ length: 101 }, (_, i) => ({
         ...doc.cues[0]!,
         id: i + 1,
@@ -405,7 +438,7 @@ async function run() {
       for (const name of ['vss-speed', 'broken', 'duration'])
         list.choose('/fixtures/' + name + '/manifest.json', true);
       list.active = 0;
-    } else if (singlePreview) {
+    } else if (singlePreview || changesPreview) {
       list.choose(pickerPath, false);
     } else if (language && params.has('hooks')) {
       list = hookList();
