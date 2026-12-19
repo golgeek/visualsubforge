@@ -42,6 +42,12 @@ for (const locale of ['en', 'fr', 'pseudo']) {
         await expect(view).toBeEnabled();
       };
       await checkWidth(nav);
+      const host = page.locator('#test');
+      await expect(host).toHaveAttribute('data-label-updates', '1');
+      await expect(host).toHaveAttribute(
+        'data-view-title',
+        (await view.innerText()).trim(),
+      );
       await view.click();
       await expect(
         dialog.locator('[data-action="layoutTiming"]'),
@@ -88,6 +94,9 @@ for (const locale of ['en', 'fr', 'pseudo']) {
       await expect(split).toContainText('Ctrl+Shift+K');
       if (fr) await expect(split).toContainText('Scinder à la tête de lecture');
       await checkWidth(dialog);
+      const nativeLabel = await host.getAttribute('data-split-title');
+      expect(nativeLabel).toBeTruthy();
+      await expect(split).toContainText(nativeLabel!);
       await capture('sheet');
       await close();
       const tooltip = page.getByRole('tooltip');
@@ -134,6 +143,7 @@ for (const locale of ['en', 'fr', 'pseudo']) {
         dialog.locator('.footer-actions button').last(),
       ).toBeInViewport({ ratio: 1 });
       await expect(conflict).toBeInViewport({ ratio: 1 });
+      await expect(host).toHaveAttribute('data-label-updates', '1');
       await capture('conflict');
       await checkWidth(dialog.locator('.settings-content'));
     });

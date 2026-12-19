@@ -71,6 +71,33 @@ export function actionDescription(
       .map((binding) => platformKey(binding)),
   };
 }
+// Send only VSF-owned titles. Native Edit roles outside Linux stay OS-owned.
+export function nativeMenuLabels(text: i18n): Record<string, string> {
+  const action = text.getFixedT(null, 'actions');
+  const menu = text.getFixedT(null, 'menus');
+  const groups = [
+    'File',
+    'Edit',
+    'Cue',
+    'View',
+    'Playback',
+    'Review',
+    'Help',
+    'Layout',
+    'Theme',
+    'Density',
+    'editCut',
+    'editCopy',
+    'editPaste',
+    'editSelectAll',
+    'cueText',
+  ] as const;
+  return Object.fromEntries([
+    ...actions.filter(({ native }) => native).map(({ id }) => [id, action(id)]),
+    ...groups.map((id) => [id, menu(id)]),
+  ]);
+}
+
 // Group ids and English search terms stay stable even when display names change.
 export function actionsFor(text: i18n, shortcuts?: ShortcutPreferences) {
   const label = text.getFixedT(null, 'actions');

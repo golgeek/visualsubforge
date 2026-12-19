@@ -42,6 +42,7 @@ let menuState: Parameters<typeof updateMenu>[0] = {
   enabled: [],
   checked: [],
   splitInHalfReason: null,
+  labels: null,
 };
 function assert(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
@@ -107,6 +108,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'update_menu':
           menuState = args.state!;
+          if (menuState.labels) {
+            host.dataset.labelUpdates = String(
+              Number(host.dataset.labelUpdates ?? 0) + 1,
+            );
+            host.dataset.splitTitle = menuState.labels.splitCue;
+            host.dataset.viewTitle = menuState.labels.View;
+          }
           return;
         case 'preferences_get':
           return structuredClone(preferences);

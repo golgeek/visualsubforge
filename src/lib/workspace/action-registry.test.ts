@@ -6,6 +6,7 @@ import {
   actions,
   actionsFor,
   matchingActions,
+  nativeMenuLabels,
   actionDescription,
   unavailable,
   shortcutLabel,
@@ -218,5 +219,26 @@ test('French display labels keep English and translated search terms and stable 
   assert.equal(
     commands.find((a) => a.id === 'save')!.label,
     'Enregistrer les sous-titres',
+  );
+});
+
+test('native menu projection uses the same lookup, fallback and test expansion', () => {
+  const fr = createTranslator('fr');
+  const labels = nativeMenuLabels(fr);
+  for (const action of actions) {
+    assert.equal(
+      labels[action.id],
+      action.native ? fr.getFixedT(null, 'actions')(action.id) : undefined,
+    );
+  }
+  assert.equal(labels.File, 'Fichier');
+  assert.equal(labels.editSelectAll, 'Tout sélectionner');
+  const partial = fr.cloneInstance({ forkResourceStore: true });
+  partial.removeResourceBundle('fr', 'actions');
+  assert.equal(nativeMenuLabels(partial).openSubtitles, 'Open Subtitles…');
+  assert.equal(nativeMenuLabels(partial).Layout, 'Disposition');
+  assert.match(
+    nativeMenuLabels(createTranslator('en', true)).save!,
+    /^［.*］$/,
   );
 });

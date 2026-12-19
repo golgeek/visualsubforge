@@ -192,6 +192,21 @@ English action labels, aliases and shortcut descriptions live in
 Rust's native menu builder. The English actions and aliases catalogs are derived
 from that registry. Translations use the same command IDs. Search indexes both
 languages, while menu grouping and dispatch use stable identifiers.
+
+After startup resolves the language, WorkspaceMenus sends the localized native
+labels once with the current enabled and checked states. It coalesces updates
+while a request is in flight. Subsequent updates carry only state and the
+current split explanation. The Rust shortcut runtime retains the labels and
+explanation under its publication lock so changing or rolling back a binding
+rebuilds the title in the same language. Only a blocking worker waits for that
+lock, since native menu changes dispatch back to the UI thread.
+
+GTK renders submenu headings when it builds the menu bar. Linux attaches the
+bar after the labels arrive. Headings can shrink with the window and have
+full-text tooltips. The four WebKit editing commands use catalog labels.
+Predefined Edit roles on Windows and macOS keep their system titles, as do
+standard macOS application items.
+
 Version-6 preferences hold validated bindings by
 focus mode; bundled presets share one JSON source across Rust and TypeScript.
 The pure workspace router resolves those bindings while retaining composition,

@@ -155,7 +155,6 @@ fn action_descriptions() -> tauri::Result<std::collections::BTreeMap<String, Act
 }
 
 pub fn install(app: &tauri::App) -> tauri::Result<()> {
-    app.manage(shortcuts::Runtime::default());
     let descriptions = action_descriptions()?;
     let description = |id: &str| {
         descriptions.get(id).ok_or_else(|| {
@@ -208,7 +207,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
     ordered.sort_by_key(|(_, action)| action.order);
     let mut groups = Vec::new();
     for name in ["File", "Edit", "Cue", "Playback", "Review", "View", "Help"] {
-        let mut group = SubmenuBuilder::new(app, name);
+        let mut group = SubmenuBuilder::with_id(app, name, name);
         if name == "Edit" {
             group = group.item(&item("undo")?).item(&item("redo")?).separator();
             #[cfg(target_os = "linux")]
@@ -257,7 +256,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
             }
         }
         if name == "View" {
-            let mut layout = SubmenuBuilder::new(app, "Layout");
+            let mut layout = SubmenuBuilder::with_id(app, "Layout", "Layout");
             for id in [
                 "layoutTiming",
                 "layoutEditorAbove",
@@ -278,7 +277,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 ("Theme", vec!["themeSystem", "themeDark", "themeLight"]),
                 ("Density", vec!["densityCompact", "densityComfortable"]),
             ] {
-                let mut submenu = SubmenuBuilder::new(app, name);
+                let mut submenu = SubmenuBuilder::with_id(app, name, name);
                 for id in ids {
                     submenu = submenu.item(
                         &CheckMenuItemBuilder::with_id(id, &description(id)?.label).build(app)?,
@@ -298,7 +297,12 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
     for group in &groups {
         menu = menu.item(group);
     }
-    app.set_menu(menu.build()?)?;
+    let menu = menu.build()?;
+    // GTK builds headings from the model when first attached. Wait until the
+    // webview supplies its resolved language. Shortcuts can load in the meantime.
+    #[cfg(not(target_os = "linux"))]
+    app.set_menu(menu.clone())?;
+    app.manage(shortcuts::Runtime::new(descriptions, menu));
     #[cfg(target_os = "macos")]
     if let Some(help) = groups.last() {
         help.set_as_help_menu_for_nsapp()?;
@@ -330,18 +334,27 @@ pub struct MenuState {
     enabled: Vec<String>,
     checked: Vec<String>,
     split_in_half_reason: Option<String>,
+    labels: Option<std::collections::BTreeMap<String, String>>,
 }
 fn sync_menu(
     items: Vec<tauri::menu::MenuItemKind<tauri::Wry>>,
     state: &MenuState,
+    label: &impl Fn(&str) -> Option<String>,
 ) -> Result<(), String> {
     for item in items {
+        let title = label(item.id().as_ref());
         let enabled = state.enabled.iter().any(|id| id == item.id().as_ref());
         match item {
             tauri::menu::MenuItemKind::Submenu(menu) => {
-                sync_menu(menu.items().map_err(|e| e.to_string())?, state)?
+                if let Some(text) = title {
+                    menu.set_text(text).map_err(|e| e.to_string())?;
+                }
+                sync_menu(menu.items().map_err(|e| e.to_string())?, state, label)?
             }
             tauri::menu::MenuItemKind::MenuItem(item) => {
+                if let Some(text) = title {
+                    item.set_text(text).map_err(|e| e.to_string())?;
+                }
                 #[cfg(target_os = "linux")]
                 if WEBKIT_EDIT_ITEMS
                     .iter()
@@ -349,23 +362,12 @@ fn sync_menu(
                 {
                     continue;
                 }
-                if item.id().as_ref() == "splitInHalf" {
-                    // Keep any key hint published by the shortcut owner.
-                    let current = item.text().map_err(|e| e.to_string())?;
-                    let label = current
-                        .split_once(" — ")
-                        .map_or(current.as_str(), |(base, _)| base);
-                    let text = match state.split_in_half_reason.as_deref() {
-                        Some(reason) => format!("{label} — {reason}"),
-                        None => label.to_owned(),
-                    };
-                    if text != current {
-                        item.set_text(&text).map_err(|e| e.to_string())?;
-                    }
-                }
                 item.set_enabled(enabled).map_err(|e| e.to_string())?
             }
             tauri::menu::MenuItemKind::Check(item) => {
+                if let Some(text) = title {
+                    item.set_text(text).map_err(|e| e.to_string())?;
+                }
                 item.set_enabled(enabled).map_err(|e| e.to_string())?;
                 item.set_checked(state.checked.iter().any(|id| id == item.id().as_ref()))
                     .map_err(|e| e.to_string())?;
@@ -377,11 +379,12 @@ fn sync_menu(
 }
 #[tauri::command]
 #[specta::specta]
-pub fn update_menu(app: tauri::AppHandle, state: MenuState) -> Result<(), String> {
-    if let Some(menu) = app.menu() {
-        sync_menu(menu.items().map_err(|e| e.to_string())?, &state)?;
-    }
-    Ok(())
+pub async fn update_menu(app: tauri::AppHandle, state: MenuState) -> Result<(), String> {
+    // Shortcut publication holds the same lock while it calls the UI thread.
+    // Never wait for that lock from the UI thread itself.
+    tauri::async_runtime::spawn_blocking(move || shortcuts::sync(&app, state))
+        .await
+        .map_err(|e| e.to_string())?
 }
 #[derive(Debug, PartialEq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

@@ -2710,6 +2710,7 @@ export type visualsubforge_desktop_MenuState = {
   enabled: string[];
   checked: string[];
   splitInHalfReason: string | null;
+  labels: { [key in string]: string } | null;
 };
 
 export type vsf_application_review_package_threads_Message =
