@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import TimelineStrip from '../timeline/TimelineStrip.svelte';
   import type { TimelineView } from '../timeline/timeline-view.svelte';
   import type { Cue } from '../client';
   import type { MediaSession } from './media-session.svelte';
+  const t = $derived(interfaceText().getFixedT(null, 'playback'));
   let {
     media,
     timeline,
@@ -31,9 +33,9 @@
   const status = $derived(media.status);
 </script>
 
-<section class="video-panel" aria-label="Video preview">
+<section class="video-panel" aria-label={t('preview')}>
   <div class="panelbar">
-    <strong>Video</strong><span class="filename" title={media.path}
+    <strong>{t('video')}</strong><span class="filename" title={media.path}
       >{media.path.split(/[\\/]/).pop()}</span
     >
   </div>
@@ -41,17 +43,15 @@
     bind:this={video}
     class="video-space"
     class:covered={status.surfaceAboveWebview || !status.loaded}
-    aria-label="Native video surface"
+    aria-label={t('surface')}
   >
     {#if !status.loaded}<p>
-        {status.available
-          ? 'Open media to preview video'
-          : 'Video playback unavailable'}
+        {t(status.available ? 'open' : 'noVideo')}
       </p>{/if}
   </div>
   {#if timeline}<div class="scrubber">
       <button
-        aria-label="Seek to previous scene change"
+        aria-label={t('previous')}
         disabled={disabled || !previousCut}
         onclick={() => oncut(true)}>◂</button
       >
@@ -71,7 +71,7 @@
         }}
       />
       <button
-        aria-label="Seek to next scene change"
+        aria-label={t('next')}
         disabled={disabled || !nextCut}
         onclick={() => oncut(false)}>▸</button
       >
@@ -151,7 +151,8 @@
     align-items: center;
     justify-content: center;
     font-size: 11px;
-    line-height: 14px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
     overflow: hidden;
     text-align: center;
     color: var(--text-on-video);

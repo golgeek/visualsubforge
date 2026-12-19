@@ -1,5 +1,7 @@
 import operations from './locales/en/operations.json' with { type: 'json' };
 import frOperations from './locales/fr/operations.json' with { type: 'json' };
+import playback from './locales/en/playback.json' with { type: 'json' };
+import frPlayback from './locales/fr/playback.json' with { type: 'json' };
 import frExtraction from './locales/fr/extraction.json' with { type: 'json' };
 import extraction from './locales/en/extraction.json' with { type: 'json' };
 import frUpdates from './locales/fr/updates.json' with { type: 'json' };
@@ -38,6 +40,7 @@ const aliases = Object.fromEntries(
 export const catalogs = {
   en: {
     operations,
+    playback,
     extraction,
     updates,
     workspace,
@@ -53,6 +56,7 @@ export const catalogs = {
   },
   fr: {
     operations: frOperations,
+    playback: frPlayback,
     extraction: frExtraction,
     updates: frUpdates,
     workspace: frWorkspace,

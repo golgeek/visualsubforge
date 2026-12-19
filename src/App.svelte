@@ -1918,6 +1918,9 @@
     min-height: 0;
     width: auto;
   }
+  .custom .slot.slot-transport > :global(.transport) {
+    flex: none;
+  }
   .custom
     .slot.slot-video.concealed
     :global(.video-panel > :not(.video-space)) {

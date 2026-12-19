@@ -20,7 +20,9 @@ const host = document.getElementById('test')!;
 const heading = document.getElementById('result')!;
 const output = document.getElementById('checks')!;
 let snapshot: DocumentSnapshot = structuredClone(emptyDocument);
-const media = {
+const params = new URLSearchParams(location.search);
+const preview = params.get('preview');
+const media: MediaStatus = {
   ...emptyStatus,
   available: true,
   surfaceAboveWebview: true,
@@ -111,6 +113,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       if (command === 'preferences_get')
         return structuredClone({
           ...defaultPreferences,
+          ...(preview
+            ? {
+                appearance: {
+                  ...defaultPreferences.appearance,
+                  uiLanguage: preview,
+                },
+                automaticUpdates: false,
+              }
+            : {}),
           zoomWaveformToCue: false,
         });
       switch (command) {
@@ -135,6 +146,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (args.action?.kind === 'occlude') occluded = args.action.occluded;
           const action = args.action as MediaAction;
           modelPlayback(media, action);
+          if (action.kind === 'track') media.audioTrack = action.id;
           if (action.kind === 'startRun' || action.kind === 'retargetRun') {
             if (action.end !== null) loops.push([action.start, action.end]);
           }
@@ -847,4 +859,20 @@ async function run() {
     Reflect.deleteProperty(window, 'isTauri');
   }
 }
-void run();
+if (preview) {
+  heading.hidden = true;
+  output.hidden = true;
+  if (params.has('empty')) {
+    media.loaded = false;
+    media.runState = 'idle';
+    media.available = !params.has('unavailable');
+    snapshot = { ...snapshot, loaded: true, generation: 1 };
+  } else {
+    media.audioTrack = 1;
+    media.audioTracks = [
+      { id: 1, audioOrdinal: 0, title: 'Français' },
+      { id: 2, audioOrdinal: 1, title: '日本語' },
+    ];
+  }
+  mount(App, { target: host });
+} else void run();

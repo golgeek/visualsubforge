@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import type { Workspace } from '../workspace/workspace.svelte';
   import type { MediaSession } from './media-session.svelte';
   import type { TimelineView } from '../timeline/timeline-view.svelte';
+  const t = $derived(interfaceText().getFixedT(null, 'playback'));
   let {
     workspace,
     media,
@@ -18,47 +20,62 @@
   const status = $derived(media.status);
 </script>
 
-{#if diagnostics}<aside
-    class="diagnostics panel"
-    aria-label="Playback diagnostics"
-  >
+{#if diagnostics}
+  <aside class="diagnostics panel" aria-label={t('diagnostics')}>
     <div class="panelbar">
-      <strong>Playback diagnostics</strong><button
-        onclick={() => void workspace.run('diagnostics')}
-        >Close diagnostics</button
+      <strong>{t('diagnostics')}</strong>
+      <button onclick={() => void workspace.run('diagnostics')}
+        >{t('close')}</button
       >
     </div>
-    <label
-      >Decode on next Open <select bind:value={hardware}
-        ><option value={true}>Prefer hardware (software fallback)</option
-        ><option value={false}>Software</option></select
-      ></label
-    >
+    <label>
+      {t('decode')}
+      <select
+        bind:value={hardware}
+        aria-describedby={hardware ? 'decoder-fallback' : undefined}
+      >
+        <option value={true}>{t('hardware')}</option>
+        <option value={false}>{t('software')}</option>
+      </select>
+    </label>
+    {#if hardware}<p id="decoder-fallback">{t('fallback')}</p>{/if}
     <p>
-      Decoder {status.hardwareDecoder || 'none'} · Drops {status.decoderDrops ??
-        '—'} / {status.outputDrops ?? '—'} · GPU swaps {status.swapCounterAvailable
-        ? status.renderedFrames
-        : 'unavailable'} · Session {status.session} · Audio clock {status.queuedAudioClock
-        ? 'queued timeline (experimental)'
-        : 'legacy'}
+      {t('decoder', { name: status.hardwareDecoder || t('none') })} ·
+      {t('drops', {
+        decoder: status.decoderDrops ?? '—',
+        output: status.outputDrops ?? '—',
+      })} ·
+      {t('swaps', {
+        value: status.swapCounterAvailable
+          ? status.renderedFrames
+          : t('unavailable'),
+      })} ·
+      {t('session', { id: status.session })} ·
+      {t('clock', { mode: t(status.queuedAudioClock ? 'queued' : 'legacy') })}
     </p>
     {#if status.loaded}
       <p>
-        Edit cursor {media.editCursorSeconds.toFixed(3)} s · Transport {status.runState}
-        · Paused frame PTS {media.displayedFrameSeconds === null
-          ? 'unavailable'
-          : `${media.displayedFrameSeconds.toFixed(6)} s`}
+        {t('cursor', { seconds: media.editCursorSeconds.toFixed(3) })} ·
+        {t('transport', { state: t(status.runState) })} ·
+        {media.displayedFrameSeconds === null
+          ? t('noFrame')
+          : t('frame', { seconds: media.displayedFrameSeconds.toFixed(6) })}
       </p>
     {/if}
     <p>
-      Waveform stream {timeline.wave?.audioStreamIndex ?? '—'} · container origin
-      {timeline.wave?.containerOriginSeconds ?? '—'} s
+      {t('stream', { index: timeline.wave?.audioStreamIndex ?? '—' })} ·
+      {t('origin', { seconds: timeline.wave?.containerOriginSeconds ?? '—' })}
     </p>
-    <p>{timeline.error || timeline.wave?.error || ''}</p>
-  </aside>{/if}
+    {#if timeline.error || timeline.wave?.error}<p>
+        {timeline.error || timeline.wave?.error}
+      </p>{/if}
+  </aside>
+{/if}
 
 <style>
   .diagnostics {
+    background: var(--surface-panel);
+    overflow-wrap: anywhere;
     position: absolute;
     right: 12px;
     top: 52px;
@@ -72,6 +89,7 @@
   }
   .diagnostics label {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 10px;
   }
@@ -82,19 +100,20 @@
       max-height: calc(100dvh - 24px);
     }
   }
-  .panel {
-    background: var(--surface-panel);
-    position: relative;
-    z-index: 2;
+  #decoder-fallback {
+    margin: 4px 0;
+    color: var(--text-muted);
+  }
+  .diagnostics select {
     min-width: 0;
-    min-height: 0;
-    overflow: hidden;
+    max-width: 100%;
   }
   .panelbar {
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 32px;
+    flex-wrap: wrap;
+    min-height: 32px;
     padding: 4px 8px;
     background: var(--surface-raised);
     flex-shrink: 0;
@@ -104,5 +123,7 @@
   }
   .panelbar button {
     padding: 1px 8px;
+    max-width: 100%;
+    white-space: normal;
   }
 </style>

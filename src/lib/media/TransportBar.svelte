@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import CueOperationsBar from '../cues/CueOperationsBar.svelte';
   import type { CueEditing } from '../cues/cue-editing.svelte';
   import type { TimingGesture } from '../timing/timing-gesture.svelte';
@@ -11,6 +12,10 @@
   import type { MediaSession } from './media-session.svelte';
   import type { TimelineView } from '../timeline/timeline-view.svelte';
   import type { WorkspaceLayout } from '../layout/workspace-layout.svelte';
+  import { selectAudioTrack } from './media-actions';
+  import { formatTime } from '../timeline/timeline';
+  import { measurePaneControl } from '../layout/measure-pane-control';
+  const t = $derived(interfaceText().getFixedT(null, 'playback'));
   let {
     workspace,
     media,
@@ -34,9 +39,6 @@
     layout: WorkspaceLayout;
     mediaActions: Parameters<typeof selectAudioTrack>[0];
   } = $props();
-  import { selectAudioTrack } from './media-actions';
-  import { formatTime } from '../timeline/timeline';
-  import { measurePaneControl } from '../layout/measure-pane-control';
   const status = $derived(media.status);
 </script>
 
@@ -47,7 +49,7 @@
   <Tooltip action="restartPlayback"
     ><button
       class="transport-icon"
-      aria-label="Play"
+      aria-label={t('play')}
       aria-describedby="workspace-tooltip"
       disabled={!status.loaded || workspace.busy}
       onclick={() => void workspace.run('restartPlayback')}
@@ -60,7 +62,7 @@
   <Tooltip action="play"
     ><button
       class="transport-icon"
-      aria-label={status.runState === 'paused' ? 'Resume' : 'Pause'}
+      aria-label={t(status.runState === 'paused' ? 'resume' : 'pause')}
       aria-describedby="workspace-tooltip"
       disabled={!status.loaded || workspace.busy}
       onclick={() => void workspace.run('play')}
@@ -78,7 +80,7 @@
   <Tooltip action="stopPlayback"
     ><button
       class="transport-icon"
-      aria-label="Stop"
+      aria-label={interfaceText().t('actions:stopPlayback')}
       aria-describedby="workspace-tooltip"
       disabled={!status.loaded || workspace.busy || status.runState === 'idle'}
       onclick={() => void workspace.run('stopPlayback')}
@@ -91,7 +93,7 @@
   <Tooltip action={status.loopActive ? 'clearLoop' : 'playRange'}
     ><button
       class="transport-icon"
-      aria-label={status.loopActive ? 'Clear loop' : 'Loop range'}
+      aria-label={t(status.loopActive ? 'clearLoop' : 'loop')}
       aria-pressed={status.loopActive}
       aria-describedby="workspace-tooltip"
       disabled={!status.loaded || workspace.busy}
@@ -115,7 +117,7 @@
   >
   {#if status.audioTracks.length > 1}
     <select
-      aria-label="Audio track"
+      aria-label={t('track')}
       value={status.audioTrack ?? ''}
       disabled={!status.loaded || workspace.busy}
       onchange={(e) =>
@@ -126,17 +128,18 @@
         >{/each}
     </select>
   {/if}
-  <span class="range" aria-label="Selection start, end and length">
+  <span class="range" aria-label={t('range')}>
     <span
-      >In <b>{timeline.range ? formatTime(timeline.range[0] * 1000) : '—'}</b
-      ></span
+      >{t('in')}
+      <b>{timeline.range ? formatTime(timeline.range[0] * 1000) : '—'}</b></span
     >
     <span
-      >Out <b>{timeline.range ? formatTime(timeline.range[1] * 1000) : '—'}</b
-      ></span
+      >{t('out')}
+      <b>{timeline.range ? formatTime(timeline.range[1] * 1000) : '—'}</b></span
     >
     <span
-      >Length <b
+      >{t('length')}
+      <b
         >{timeline.range
           ? formatTime((timeline.range[1] - timeline.range[0]) * 1000)
           : '—'}</b
@@ -145,16 +148,18 @@
   </span>
   <label
     ><input
-      aria-label="Tap-to-time · hold Space"
+      aria-label={t('hold')}
       type="checkbox"
       checked={gestures.mode}
       disabled={workspace.busy || workspace.confirming}
       onchange={(e) =>
         setTimingMode(gestures, navigation, e.currentTarget.checked)}
-    />Timing<span class="sr-only"> · Tap-to-time · hold Space</span></label
+    />{t('timing')}<span class="sr-only"> · {t('hold')}</span></label
   >
   <label
-    ><input type="checkbox" bind:checked={scenes.showScenes} />Scene changes</label
+    ><input type="checkbox" bind:checked={scenes.showScenes} />{t(
+      'changes',
+    )}</label
   >
   <label
     ><input
@@ -162,7 +167,7 @@
       checked={preferences.timingSettings.enabled}
       disabled={!workspace.canAct}
       onchange={(e) => preferences.setSnapping(e.currentTarget.checked)}
-    />Snap</label
+    />{t('snap')}</label
   >
   <span class="spacer"></span>
   <CueOperationsBar {workspace} {cueEditing} />
@@ -170,6 +175,10 @@
 
 <style>
   .transport {
+    /* Let the resize observer measure every wrapped row, independently of
+       the space the parent grid reserved on the previous frame. */
+    height: max-content;
+    min-height: 38px;
     position: relative;
     z-index: 2;
     display: flex;
@@ -203,17 +212,17 @@
     display: flex;
     gap: 5px;
     align-items: center;
+    font-size: 11px;
+    overflow-wrap: anywhere;
   }
 
   .transport select {
     max-width: 90px;
   }
 
-  .transport label {
-    font-size: 11px;
-    white-space: nowrap;
-  }
   .range {
+    flex-wrap: wrap;
+    max-width: 100%;
     display: flex;
     gap: 8px;
     font-size: 9px;
