@@ -307,6 +307,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             snapshot.requiresSaveAs = false;
           }
           if (action.kind === 'open') {
+            if (host.dataset.openFailure)
+              throw {
+                kind: 'rejected',
+                message: host.dataset.openDetail ?? 'Raw refusal',
+                reason: {
+                  kind: host.dataset.openFailure,
+                  value: host.dataset.openDetail,
+                },
+              };
             ++opened;
             snapshot = accepted(action.path);
           }

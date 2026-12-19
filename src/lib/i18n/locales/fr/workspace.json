@@ -72,5 +72,10 @@
   "saveSubtitleEdits": "Enregistrer les sous-titres",
   "saveProjectEdits": "Enregistrer le projet",
   "saveChanges": "Enregistrer les modifications",
-  "unsentWarning_many": "Si vous continuez, vous perdrez {{count}} commentaires de révision non envoyés, même si vous enregistrez. Annulez pour publier ou copier le texte dans le panneau Modifications."
+  "unsentWarning_many": "Si vous continuez, vous perdrez {{count}} commentaires de révision non envoyés, même si vous enregistrez. Annulez pour publier ou copier le texte dans le panneau Modifications.",
+  "openMissing": "Fichier de sous-titres introuvable. Vérifiez son emplacement et ouvrez-le à nouveau.",
+  "openFailed": "VSF ne peut pas lire le fichier de sous-titres. {{detail}}",
+  "openInput": "Vérifiez le format et le minutage des sous-titres. {{detail}}",
+  "openEncoding": "Convertissez le fichier de sous-titres en UTF-8, puis ouvrez-le à nouveau.",
+  "openWorkspaceChanged": "L’espace de travail a changé pendant l’ouverture des sous-titres. Ouvrez à nouveau le fichier."
 }

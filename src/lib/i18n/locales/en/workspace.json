@@ -71,5 +71,10 @@
   "discardChanges": "Discard changes",
   "saveSubtitleEdits": "Save subtitles",
   "saveProjectEdits": "Save project",
-  "saveChanges": "Save changes"
+  "saveChanges": "Save changes",
+  "openMissing": "Subtitle file not found. Check its location and open it again.",
+  "openFailed": "VSF could not read the subtitle file. {{detail}}",
+  "openInput": "Check the subtitle format and timing. {{detail}}",
+  "openEncoding": "Convert the subtitle file to UTF-8, then open it again.",
+  "openWorkspaceChanged": "The workspace changed while opening subtitles. Open the file again."
 }

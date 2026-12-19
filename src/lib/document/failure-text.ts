@@ -15,6 +15,14 @@ export function documentFailureText(
     case 'rejected': {
       const reason = error.reason;
       switch (reason?.kind) {
+        case 'openMissing':
+        case 'openEncoding':
+        case 'openWorkspaceChanged':
+          return text.t(`workspace:${reason.kind}`);
+        case 'openFailed':
+          return text.t('workspace:openFailed', { detail: reason.value });
+        case 'openInput':
+          return text.t('workspace:openInput', { detail: error.message });
         case 'workerUnavailable':
         case 'invalidSession':
           return text.t(`editor:${reason.kind}`);

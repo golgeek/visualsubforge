@@ -66,3 +66,40 @@ test('clipboard messages keep format, parser details and external multiline cont
       assert.notEqual(reject({ kind }), detail);
   }
 });
+
+test('open failures use the refusal kind and preserve external and parser details', () => {
+  const detail = 'Line 3 — 旅.srt\n{{detail}} <b>text</b>';
+  for (const text of [english, createTranslator('fr')]) {
+    for (const kind of [
+      'openMissing',
+      'openEncoding',
+      'openWorkspaceChanged',
+    ] as const) {
+      assert.equal(
+        documentFailureText(
+          { kind: 'rejected', message: detail, reason: { kind } },
+          text,
+        ),
+        text.t(`workspace:${kind}`),
+      );
+    }
+    assert.equal(
+      documentFailureText(
+        {
+          kind: 'rejected',
+          message: 'File error',
+          reason: { kind: 'openFailed', value: detail },
+        },
+        text,
+      ),
+      text.t('workspace:openFailed', { detail }),
+    );
+    assert.equal(
+      documentFailureText(
+        { kind: 'rejected', message: detail, reason: { kind: 'openInput' } },
+        text,
+      ),
+      text.t('workspace:openInput', { detail }),
+    );
+  }
+});
