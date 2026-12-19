@@ -25,5 +25,11 @@
   "unavailable": "Issue count unavailable",
   "forget": "Remove {{filename}} from recent work",
   "remove": "Remove",
-  "hint": "Counts describe the last recorded saved file, not a fresh check. Remove only clears this list entry."
+  "hint": "Counts describe the last recorded saved file, not a fresh check. Remove only clears this list entry.",
+  "matches_one": "{{count}} matching subtitle",
+  "matches_other": "{{count}} matching subtitles",
+  "matchList": "Matching subtitles",
+  "openMatch": "Open {{filename}}",
+  "openSelected": "Open",
+  "dismissMatches": "Dismiss matching subtitles"
 }

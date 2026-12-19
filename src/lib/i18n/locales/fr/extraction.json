@@ -24,5 +24,11 @@
   "fonts_many": "Cette vidéo contient {{count}} polices intégrées.",
   "fonts_other": "Cette vidéo contient {{count}} polices intégrées.",
   "repaired": "Durées manquantes corrigées pour les sous-titres suivants : {{ids}}.",
-  "opening": "Ouverture des sous-titres…"
+  "opening": "Ouverture des sous-titres…",
+  "textTracks_one": "{{count}} piste de texte",
+  "textTracks_many": "{{count}} pistes de texte",
+  "textTracks_other": "{{count}} pistes de texte",
+  "noTextTracks": "Aucune piste de texte utilisable",
+  "chooseTrack": "Choisir une piste…",
+  "viewTracks": "Voir les pistes…"
 }

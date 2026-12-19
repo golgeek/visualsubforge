@@ -11,5 +11,10 @@
   "mergePreviousDone": "Merge with previous applied",
   "mergeNextDone": "Merge with next applied",
   "applied": "Edit applied",
-  "formatted": "Formatting applied"
+  "formatted": "Formatting applied",
+  "fromRange": "Create cue from range",
+  "atPlayhead": "Create cue at playhead",
+  "atStart": "Create cue at start",
+  "markRange": "Drag across the waveform to mark a range.",
+  "openSubtitles": "Open subtitles…"
 }

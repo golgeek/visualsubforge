@@ -11,5 +11,10 @@
   "mergePreviousDone": "Sous-titre fusionné avec le précédent",
   "mergeNextDone": "Sous-titre fusionné avec le suivant",
   "applied": "Modification appliquée",
-  "formatted": "Mise en forme appliquée"
+  "formatted": "Mise en forme appliquée",
+  "fromRange": "Créer un sous-titre sur la plage",
+  "atPlayhead": "Créer un sous-titre à la tête de lecture",
+  "atStart": "Créer un sous-titre au début",
+  "markRange": "Faites glisser le pointeur sur la forme d’onde pour délimiter une plage.",
+  "openSubtitles": "Ouvrir des sous-titres…"
 }

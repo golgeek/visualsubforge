@@ -141,6 +141,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           saved.appearance.uiLanguage = preview;
           saved.automaticUpdates = false;
         }
+        if (query.has('hideCues')) {
+          saved.layout.custom = {
+            version: 1,
+            rows: [{ panels: ['waveform', 'video'], weight: 1, split: 55 }],
+          };
+        }
         return saved;
       }
       switch (command) {
@@ -659,7 +665,7 @@ async function run() {
     await unmount(app);
   }
 }
-if (preview) {
+if (preview && !firstCue) {
   heading.hidden = true;
   output.hidden = true;
   staleSelection = false;

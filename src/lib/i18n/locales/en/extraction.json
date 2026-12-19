@@ -21,5 +21,10 @@
   "fonts_one": "This video has {{count}} font attachment.",
   "fonts_other": "This video has {{count}} font attachments.",
   "repaired": "Repaired missing durations for cues {{ids}}.",
-  "opening": "Opening subtitles…"
+  "opening": "Opening subtitles…",
+  "textTracks_one": "{{count}} text track",
+  "textTracks_other": "{{count}} text tracks",
+  "noTextTracks": "No usable text tracks",
+  "chooseTrack": "Choose track…",
+  "viewTracks": "View tracks…"
 }

@@ -27,5 +27,12 @@
   "unavailable": "Nombre de problèmes indisponible",
   "forget": "Retirer {{filename}} des fichiers récents",
   "remove": "Retirer",
-  "hint": "Les chiffres correspondent à la dernière version enregistrée du fichier. Aucune nouvelle vérification n’a été effectuée. Retirer un fichier de cette liste ne le supprime pas."
+  "hint": "Les chiffres correspondent à la dernière version enregistrée du fichier. Aucune nouvelle vérification n’a été effectuée. Retirer un fichier de cette liste ne le supprime pas.",
+  "matches_one": "{{count}} fichier de sous-titres correspondant",
+  "matches_many": "{{count}} fichiers de sous-titres correspondants",
+  "matches_other": "{{count}} fichiers de sous-titres correspondants",
+  "matchList": "Sous-titres correspondants",
+  "openMatch": "Ouvrir {{filename}}",
+  "openSelected": "Ouvrir",
+  "dismissMatches": "Masquer les sous-titres correspondants"
 }
