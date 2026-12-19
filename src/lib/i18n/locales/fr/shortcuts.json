@@ -41,7 +41,7 @@
   "cues": "Sous-titres",
   "empty": "Aucune action ni aucun sous-titre correspondant.",
   "note": "Les touches seules de la liste et de la forme d’onde restent disponibles pour la saisie. Consultez les modes dans Paramètres → Raccourcis. Dans l’éditeur, Espace insère une espace. En mode Synchronisation, maintenez Espace pendant la lecture pour créer un sous-titre. Les raccourcis des menus natifs et l’historique de saisie conservent le comportement du système.",
-  "keywords": "raccourci clavier touches conflit préréglage",
+  "keywords": "raccourci clavier touches conflit préréglage réaffecter classique défaut",
   "selectHint": "Sélectionner",
   "runHint": "Exécuter",
   "jumpHint": "Aller au sous-titre",

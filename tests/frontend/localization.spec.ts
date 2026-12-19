@@ -16,7 +16,9 @@ for (const language of allLocales) {
       await page.goto('/tests/frontend/appearance/?' + options);
       await expect(page.locator('html')).toHaveAttribute('lang', text.language);
       await expect(page.locator('html')).toHaveAttribute('dir', text.dir());
-      await page.getByRole('button', { name: 'Appearance' }).click();
+      await page
+        .getByRole('button', { name: text.t('settings:appearance') })
+        .click();
       const select = page.locator('.language-choice select');
       await expect(select).toBeEnabled();
       await expect(select).toHaveValue(text.language);
@@ -36,7 +38,10 @@ for (const language of allLocales) {
         .filter({ hasText: text.t('appearance:restart') });
       await expect(restart).toBeVisible();
       await expect(
-        page.getByRole('button', { name: 'Close', exact: true }),
+        page.getByRole('button', {
+          name: text.t('settings:close'),
+          exact: true,
+        }),
       ).toBeEnabled();
       await select.scrollIntoViewIfNeeded();
       await expect(select).toBeInViewport({ ratio: 1 });

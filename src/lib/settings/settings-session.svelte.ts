@@ -127,9 +127,7 @@ export class SettingsSession {
       ]);
       if (!this.alive || sequence !== this.sequence) return;
       if (data.current.epoch !== words.epoch)
-        throw new Error(
-          'Settings changed while opening; close and reopen Settings.',
-        );
+        throw new Error(interfaceText().t('settings:openingError'));
       this.draft = copy({
         ...this.confirmed,
         quality: data.defaults.profile,
@@ -142,7 +140,8 @@ export class SettingsSession {
       this.builtins = data.builtins;
       this.ready = true;
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive)
+        this.error = error instanceof Error ? error.message : String(error);
     } finally {
       if (this.alive) this.loading = false;
     }
@@ -229,20 +228,20 @@ export class SettingsSession {
           receipt.epoch <= this.epoch! ||
           !receipt.preferences
         )
-          throw new Error(
-            'Missing confirmed settings identity. Check saved settings before retrying.',
-          );
+          throw new Error(interfaceText().t('settings:identityError'));
         this.epoch = receipt.epoch;
         this.draft = carryEdits(value, this.draft, receipt.preferences);
         this.confirmed = copy(receipt.preferences);
         this.retryRequired = false;
         this.undoValue = remember && receipt.previous ? receipt : null;
-        this.notice = remember ? 'Settings saved' : 'Settings change undone';
+        this.notice = remember
+          ? interfaceText().t('settings:saved')
+          : interfaceText().t('settings:undone');
         this.accepted(copy(this.confirmed), this.projectOwned);
         return true;
       } catch (error) {
         if (this.alive) {
-          this.error = String(error);
+          this.error = error instanceof Error ? error.message : String(error);
           this.uncertain = true;
           this.retryRequired = true;
           this.failedId = id;
@@ -285,7 +284,7 @@ export class SettingsSession {
       ]);
       if (!this.alive) return;
       if (data.current.epoch !== words.epoch)
-        throw new Error('Settings changed during refresh; check again.');
+        throw new Error(interfaceText().t('settings:refreshError'));
       const current = copy({
         ...saved,
         quality: data.defaults.profile,
@@ -319,13 +318,14 @@ export class SettingsSession {
       this.accepted(copy(current), this.projectOwned);
       this.error = '';
       this.notice = this.dirty
-        ? 'Saved settings checked. Your draft is retained; review it, then retry.'
+        ? interfaceText().t('settings:retained')
         : wasAccepted
-          ? 'The settings change was saved. No retry was sent.'
-          : 'Saved settings checked. Your draft matches the saved settings.';
+          ? interfaceText().t('settings:confirmed')
+          : interfaceText().t('settings:matched');
       // Deliberately do not schedule a retry from this read-only recovery.
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive)
+        this.error = error instanceof Error ? error.message : String(error);
     } finally {
       if (this.alive) this.loading = false;
     }

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { languageNames } from '../i18n/catalogs';
   import { interfaceText } from '../i18n/interface.svelte';
-  import { resolveLanguage } from '../i18n/language';
+  import { english, resolveLanguage } from '../i18n/language';
   import { windowPlatform } from '../client';
   import { onMount, untrack } from 'svelte';
   import TimingSettingsPanel from './TimingSettings.svelte';
@@ -51,19 +51,29 @@
   let transferError = $state('');
   let transferNotice = $state('');
   let alive = true;
+  const t = $derived(interfaceText().getFixedT(null, 'settings'));
   const session = untrack(
     () =>
       new SettingsSession(
         preferences,
         (value, projectOwned) => onapply(value, projectOwned),
         () => {
-          if (importing) return 'Wait for the profile transfer to finish';
+          if (importing) return t('transferWait');
           const invalid = form?.querySelector<
             HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-          >(':invalid');
-          return invalid
-            ? `${invalid.labels?.[0]?.textContent?.trim() ?? 'Setting'}: ${invalid.validationMessage}`
-            : null;
+          >('input:invalid, select:invalid, textarea:invalid');
+          if (!invalid) return null;
+          const label =
+            invalid.labels?.[0]?.textContent?.trim() || t('setting');
+          const reason =
+            invalid instanceof HTMLInputElement &&
+            invalid.closest('[data-snapping]')
+              ? interfaceText().t('snapping:range', {
+                  min: invalid.min,
+                  max: invalid.max,
+                })
+              : invalid.validationMessage;
+          return t('invalid', { label, reason });
         },
       ),
   );
@@ -72,7 +82,11 @@
   let applying = $state(false);
   const ruleProfile = $derived(project?.profile ?? draft.quality);
   const ruleTiming = $derived(project?.timing ?? draft.timing);
-  function changed() {
+  function changed(event?: Event) {
+    if (event?.target instanceof Element && event.target.closest('main')) {
+      transferNotice = '';
+      transferError = '';
+    }
     if (!project) void session.changed();
   }
   async function editProject() {
@@ -112,68 +126,52 @@
   const appearanceText = $derived(
     interfaceText().getFixedT(null, 'appearance'),
   );
-  const pages = $derived([
-    {
-      id: 'editing',
-      label: 'Editing',
-      keywords:
-        'cue metrics auto commit text undo history escape discard draft',
-    },
-    {
-      id: 'timing',
-      label: 'Timing and snapping',
-      keywords:
-        'gap before after cut scene buffer snap distance import export preset',
-    },
-    {
-      id: 'quality',
-      label: 'Quality profile',
-      keywords:
-        'duration minimum maximum cps rs speed lines characters empty overlaps rules import export',
-    },
-    {
-      id: 'language',
-      label: 'Spelling and language',
-      keywords:
-        'dictionary personal words typography capitalization dialogue french english license',
-    },
-    {
-      id: 'video',
-      label: 'Video and scene changes',
-      keywords: 'scan scene shot cut detail reduced standard media',
-    },
-    {
-      id: 'shortcuts',
-      label: interfaceText().t('shortcuts:title'),
-      keywords:
-        'shortcuts keyboard rebind conflict preset classic default keys ' +
-        interfaceText().t('shortcuts:keywords'),
-    },
-    {
-      id: 'appearance',
-      label: 'Appearance',
-      keywords:
-        'layout density columns theme fonts interface language langue français english',
-    },
-    {
-      id: 'advanced',
-      label: 'Advanced',
-      keywords:
-        'updates version automatic GitHub counting units utf16 source rendered speed calculation coverage ' +
-        updateText('keywords'),
-    },
-  ] as const);
-  type Page = (typeof pages)[number]['id'];
+  const pageIds = [
+    'editing',
+    'timing',
+    'quality',
+    'language',
+    'video',
+    'shortcuts',
+    'appearance',
+    'advanced',
+  ] as const;
+  function searchable(value: string) {
+    return value
+      .toLocaleLowerCase(interfaceText().language)
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '');
+  }
+  const pages = $derived(
+    pageIds.map((id) => {
+      const label =
+        id === 'shortcuts' ? interfaceText().t('shortcuts:title') : t(id);
+      const terms: string[] =
+        id === 'shortcuts'
+          ? [
+              interfaceText().t('shortcuts:keywords'),
+              english.t('shortcuts:keywords'),
+              english.t('shortcuts:title'),
+            ]
+          : [
+              t(`${id}Terms`),
+              english.t(`settings:${id}Terms`),
+              english.t(`settings:${id}`),
+            ];
+      if (id === 'advanced') terms.push(updateText('keywords'));
+      return { id, label, index: searchable([label, ...terms].join(' ')) };
+    }),
+  );
+  type Page = (typeof pageIds)[number];
   let page = $state<Page>('editing');
   let query = $state('');
+  const needle = $derived(searchable(query.trim()));
   const matching = $derived(
     pages.filter(
       (item) =>
         (!project ||
           ['quality', 'language', 'timing', 'advanced'].includes(item.id)) &&
-        `${item.label} ${item.keywords}`
-          .toLocaleLowerCase()
-          .includes(query.trim().toLocaleLowerCase()),
+        item.index.includes(needle),
     ),
   );
   $effect(() => {
@@ -181,10 +179,7 @@
       page = matching[0]!.id;
   });
   const shown = (id: Page) => page === id && matching.length > 0;
-  const wordLanguages = [
-    ['englishUs', 'English (US) personal words'],
-    ['french', 'French personal words'],
-  ] as const;
+  const wordLanguages = ['englishUs', 'french'] as const;
   onMount(() => {
     dialog.showModal();
     void session.load();
@@ -242,12 +237,17 @@
           const result = await importTimingPreset(path);
           if (!alive) return;
           updateTiming({ ...result.preset.timing });
-          transferNotice = `Imported ${result.preset.name}${result.warnings.length ? ' · ' + result.warnings.join(' · ') : ''}.`;
+          transferNotice = result.warnings.length
+            ? t('importWarning', {
+                name: result.preset.name,
+                warnings: result.warnings.join(' · '),
+              })
+            : t('imported', { name: result.preset.name });
         } else {
           const result = await importQualityProfile(path);
           if (!alive) return;
           profile(copyProfile(result));
-          transferNotice = `Imported ${result.name}.`;
+          transferNotice = t('imported', { name: result.name });
         }
       } else if (kind === 'timing') {
         await exportTimingPreset(path, {
@@ -255,10 +255,10 @@
           name: 'Custom timing',
           timing: ruleTiming,
         });
-        if (alive) transferNotice = 'Timing preset exported';
+        if (alive) transferNotice = t('timingExport');
       } else {
         await exportQualityProfile(path, $state.snapshot(ruleProfile));
-        if (alive) transferNotice = 'Quality profile exported';
+        if (alive) transferNotice = t('qualityExport');
       }
     } catch (error) {
       if (alive) transferError = String(error);
@@ -287,24 +287,20 @@
   >
     <header>
       <h2 id="settings-title">
-        {project ? 'Rules for this project' : 'Settings'}
+        {project ? t('project') : t('title')}
       </h2>
-      <span
-        >{project
-          ? 'Saved with the project'
-          : 'Changes save automatically'}</span
-      >
+      <span>{project ? t('projectSaved') : t('automatic')}</span>
     </header>
     <div class="body" class:shortcut-page={shown('shortcuts')}>
-      <nav aria-label="Settings pages">
+      <nav aria-label={t('pages')}>
         <input
           autocomplete="off"
           autocorrect="off"
           autocapitalize="off"
           spellcheck="false"
           type="search"
-          aria-label="Search settings"
-          placeholder="Search settings"
+          aria-label={t('search')}
+          placeholder={t('searchHint')}
           bind:value={query}
         />
         {#each matching as item (item.id)}<button
@@ -312,16 +308,18 @@
             aria-current={page === item.id ? 'page' : undefined}
             onclick={() => (page = item.id)}>{item.label}</button
           >{/each}
-        {#if !matching.length}<p>No matching settings.</p>{/if}
+        {#if !matching.length}<p>{t('none')}</p>{/if}
       </nav>
       <main class="settings-content">
         {#if session.loading}<p role="status">
-            Loading current workspace settings…
+            {t('loading')}
           </p>{/if}
         <section hidden={!shown('editing')}>
-          <h3>Editing</h3>
+          <h3>{t('editing')}</h3>
           <label
-            >Your name on review comments <input
+            >{t('reviewer')}
+            <input
+              type="text"
               {disabled}
               bind:value={draft.reviewName}
             /></label
@@ -329,23 +327,19 @@
           <label
             ><input
               type="checkbox"
+              {disabled}
               bind:checked={draft.zoomWaveformToCue}
-            />Zoom waveform to the selected cue</label
+            />{t('zoom')}</label
           >
           <label
             ><input
               type="checkbox"
               {disabled}
               bind:checked={draft.showQualityMetrics}
-            /> Show cue metrics by default</label
+            />
+            {t('metrics')}</label
           >
-          <p>
-            Escape commits the cue and returns to the waveform. Edits also
-            commit after a 700 ms pause, when you leave a field or before a cue
-            command. Use Discard draft for uncommitted edits. Typing in the same
-            cue shares one Undo step until you leave the field or pause for five
-            seconds. Save the subtitle file separately.
-          </p>
+          <p>{t('editingHelp')}</p>
         </section>
         <div hidden={!shown('timing')}>
           <TimingSettingsPanel
@@ -358,16 +352,16 @@
         </div>
         {#if !project && (shown('quality') || shown('timing') || shown('language'))}
           <section>
-            <h3>Default rules</h3>
+            <h3>{t('defaults')}</h3>
             {#if session.projectOwned}
-              <p>The attached project uses its own rules.</p>
+              <p>{t('ownsRules')}</p>
               <button
                 type="button"
                 disabled={disabled || session.uncertain || session.saving}
-                onclick={editProject}>Edit project rules</button
+                onclick={editProject}>{t('editProject')}</button
               >
             {:else}
-              <p>Used for new media and new projects.</p>
+              <p>{t('defaultHelp')}</p>
             {/if}
           </section>
         {/if}
@@ -410,17 +404,13 @@
           />
         </div>
         <section hidden={!shown('quality')} class="rule-counts">
-          <h4>Cues flagged now</h4>
-          <p>
-            Counts describe the effective workspace rules and accepted subtitle
-            document, including related cues. Unsaved or invalid settings are
-            not included.
-          </p>
+          <h4>{t('flagged')}</h4>
+          <p>{t('countHelp')}</p>
           {#if counts === null}<p role="status">
-              {checks?.error || 'Waiting for an accepted quality report…'}
+              {checks?.error || t('waiting')}
             </p>{:else}<dl>
               {#each qualityRules as rule (rule.id)}<div>
-                  <dt>{rule.label}</dt>
+                  <dt>{interfaceText().t(`issues:${rule.id}`)}</dt>
                   <dd>
                     {counts.find((count) => count.rule === rule.id)?.cues ?? 0}
                   </dd>
@@ -428,12 +418,9 @@
             </dl>{/if}
         </section>
         <section hidden={!!project || !shown('language')}>
-          <h4>Personal spelling words</h4>
-          <p>
-            One word per line, up to 32 characters each and 2048 total. Saved
-            for this user; session ignores remain separate.
-          </p>
-          {#each wordLanguages as [key, label] (key)}<label
+          <h4>{t('words')}</h4>
+          <p>{t('wordsHelp')}</p>
+          {#each wordLanguages as key (key)}{@const label = t(key)}<label
               >{label}<textarea
                 aria-label={label}
                 rows="4"
@@ -451,27 +438,23 @@
             >{/each}
         </section>
         <section hidden={!shown('video')}>
-          <h3>Video and scene changes</h3>
+          <h3>{t('video')}</h3>
           <fieldset {disabled}>
             <label
-              ><input type="checkbox" bind:checked={draft.autoScanScenes} /> Scan
-              when opening video</label
+              ><input type="checkbox" bind:checked={draft.autoScanScenes} />
+              {t('autoScan')}</label
             ><label
-              >Scan detail <select
-                aria-label="Scene scan detail"
+              >{t('detail')}
+              <select
+                aria-label={t('detailLabel')}
                 bind:value={draft.sceneDetail}
-                ><option value="reduced">Reduced</option><option
-                  value="standard">Standard</option
+                ><option value="reduced">{t('reduced')}</option><option
+                  value="standard">{t('standard')}</option
                 ></select
               ></label
             >
           </fieldset>
-          <p>
-            Automatic scans reuse matching results when available. Saved project
-            results take priority. Use Scan scene changes to run detection
-            again. Reduced detail may miss subtle cuts. Changing detail leaves
-            cue timings unchanged.
-          </p>
+          <p>{t('scanHelp')}</p>
         </section>
         <div hidden={!shown('shortcuts')}>
           <ShortcutsSettings
@@ -484,7 +467,7 @@
           />
         </div>
         <section hidden={!shown('appearance')}>
-          <h3>Appearance</h3>
+          <h3>{t('appearance')}</h3>
           <label class="language-choice">
             {appearanceText('language')}
             <select
@@ -510,26 +493,26 @@
             <p>{appearanceText('system')}</p>
           {/if}
           <label
-            >Theme
+            >{t('theme')}
             <select
-              aria-label="Theme"
+              aria-label={t('theme')}
               bind:value={draft.appearance.theme}
               {disabled}
             >
-              <option value="system">System</option>
-              <option value="dark">Dark</option>
-              <option value="light">Light</option>
+              <option value="system">{t('system')}</option>
+              <option value="dark">{t('dark')}</option>
+              <option value="light">{t('light')}</option>
             </select>
           </label>
           <label
-            >Control density
+            >{t('density')}
             <select
-              aria-label="Control density"
+              aria-label={t('density')}
               bind:value={draft.appearance.density}
               {disabled}
             >
-              <option value="comfortable">Comfortable</option>
-              <option value="compact">Compact</option>
+              <option value="comfortable">{t('comfortable')}</option>
+              <option value="compact">{t('compact')}</option>
             </select>
           </label>
           {#if windowPlatform() === 'linux'}
@@ -538,32 +521,17 @@
                 type="checkbox"
                 bind:checked={draft.appearance.customTitleBar}
                 {disabled}
-              /> Custom title bar (after restart)</label
+              />
+              {t('titleBar')}</label
             >
-            <p>
-              Native window decorations remain the default. Restart to apply or
-              remove custom caption buttons.
-            </p>
+            <p>{t('titleHelp')}</p>
           {/if}
-          <p>
-            System follows your operating system’s appearance. Control density
-            does not change cue-row density.
-          </p>
-          <p>
-            Use Layout to choose Timing, Editor above list, Review, Translation
-            or Big picture. Each preset remembers its pane sizes and cue
-            columns.
-          </p>
-          <p>
-            Columns → Row density selects compact or comfortable cue rows for
-            the active preset. Font choices for subtitle rendering remain in
-            Fonts.
-          </p>
+          <p>{t('densityHelp')}</p>
+          <p>{t('layoutHelp')}</p>
+          <p>{t('columnHelp')}</p>
         </section>
 
-        {#if !matching.length}<p>
-            No matching settings. Try “duration”, “snapping” or “shortcuts”.
-          </p>{/if}
+        {#if !matching.length}<p>{t('try')}</p>{/if}
       </main>
     </div>
     <footer>
@@ -578,50 +546,54 @@
           >
             {session.error || transferError}
           </p>{/if}
-        {#if !session.validation}<p>
+        {#if !session.validation && !session.error && !transferError}<p>
             {project
               ? transferNotice
               : session.saving
-                ? 'Saving…'
-                : session.notice ||
-                  transferNotice ||
-                  (session.dirty
-                    ? 'Unsaved changes'
-                    : 'Settings are up to date')}
+                ? t('saving')
+                : transferNotice ||
+                  session.notice ||
+                  (session.dirty ? t('unsaved') : t('current'))}
           </p>{/if}
       </div>
       <div class="footer-actions">
         {#if project}
-          <button type="button" {disabled} onclick={close}>Cancel</button>
+          <button type="button" {disabled} onclick={close}>{t('cancel')}</button
+          >
           <button type="button" {disabled} onclick={applyProject}
-            >Apply project rules</button
+            >{t('applyProject')}</button
           >
         {:else}
           <button
             type="button"
             disabled={!session.canUndo || importing}
-            onclick={() => void session.undo()}>Undo settings change</button
+            onclick={() => {
+              transferNotice = '';
+              void session.undo();
+            }}>{t('undo')}</button
           >
           {#if session.uncertain}<button
               type="button"
               disabled={session.loading}
-              onclick={() => void session.reconcile()}
-              >Check saved settings</button
+              onclick={() => {
+                transferError = '';
+                transferNotice = '';
+                void session.reconcile();
+              }}>{t('check')}</button
             >{:else if session.needsRetry}<button
               type="button"
               disabled={disabled || session.saving}
-              onclick={() => void session.flush(true)}>Retry save</button
+              onclick={() => void session.flush(true)}>{t('retry')}</button
             >{/if}
           {#if session.validation || session.error || session.uncertain || session.needsRetry}<button
               type="button"
               disabled={session.saving || importing}
-              onclick={() => onclose(session.uncertain)}
-              >Close without saving draft</button
+              onclick={() => onclose(session.uncertain)}>{t('discard')}</button
             >{/if}
           <button
             type="button"
             disabled={session.saving || importing}
-            onclick={() => void close()}>Close</button
+            onclick={() => void close()}>{t('close')}</button
           >
         {/if}
       </div>
@@ -631,6 +603,7 @@
 
 <style>
   dialog {
+    overflow-wrap: anywhere;
     width: min(960px, calc(100vw - 32px));
     height: min(720px, calc(100dvh - 40px));
     max-height: calc(100dvh - 40px);
@@ -660,6 +633,8 @@
   }
   h2 {
     margin: 0;
+    flex-shrink: 0;
+    max-width: 50%;
     font-size: 20px;
   }
   header span {
@@ -672,12 +647,13 @@
     min-height: 0;
   }
   nav {
-    flex: 0 0 190px;
+    flex: 0 0 210px;
     overflow: auto;
     padding: 12px;
     border-right: 1px solid var(--line);
   }
   nav input {
+    font-size: var(--font-size-sm);
     width: 100%;
     min-width: 0;
     margin-bottom: 12px;
@@ -702,6 +678,8 @@
     flex: 1;
     min-width: 0;
     overflow: auto;
+    scroll-padding-block: 6px;
+    scrollbar-gutter: stable;
     padding: 18px;
   }
   [hidden] {
@@ -723,6 +701,7 @@
     font-size: 13px;
   }
   fieldset {
+    min-width: 0;
     border: 0;
     padding: 0;
     margin: 0;
@@ -734,11 +713,19 @@
     margin-bottom: 12px;
     font-size: 12px;
   }
-  .language-choice {
+  label:has(select),
+  label:has(input[type='text']) {
     flex-wrap: wrap;
   }
-  .language-choice select {
+  select,
+  input[type='text'] {
+    min-width: 0;
     max-width: 100%;
+  }
+  button {
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
   label:has(textarea) {
     display: block;
@@ -759,6 +746,7 @@
     flex-shrink: 0;
   }
   .feedback {
+    min-height: 2em;
     max-height: 72px;
     overflow: auto;
   }
@@ -811,6 +799,25 @@
     }
   }
   @media (max-width: 480px) {
+    nav {
+      flex-basis: 137px;
+      padding: 5px;
+    }
+    nav button,
+    nav input {
+      padding-inline: 4px;
+    }
+    .settings-content {
+      padding: 5px;
+    }
+    select,
+    input[type='text'] {
+      width: 100%;
+    }
+    .footer-actions {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
     .shortcut-page nav {
       flex-basis: 112px;
       padding: 4px;
@@ -820,21 +827,36 @@
     }
   }
   @media (max-height: 450px) {
+    dialog {
+      height: calc(100dvh - 12px);
+      max-height: calc(100dvh - 12px);
+      width: calc(100vw - 12px);
+    }
+    h2 {
+      font-size: 16px;
+    }
     footer {
-      max-height: 60%;
+      max-height: calc(100% - 94px);
+      padding: 4px 8px;
       display: flex;
       flex-direction: column;
       overflow: auto;
     }
     .feedback {
-      min-height: 2em;
+      flex-shrink: 0;
       overflow-wrap: anywhere;
+    }
+    .feedback p {
+      line-height: 1.2;
+      margin-bottom: 3px;
     }
     .footer-actions {
       gap: 4px;
       flex-shrink: 0;
     }
     .footer-actions button {
+      padding: 2px 3px;
+      line-height: 1.1;
       max-width: 100%;
       white-space: normal;
       overflow-wrap: anywhere;

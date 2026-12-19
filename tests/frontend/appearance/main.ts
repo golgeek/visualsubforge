@@ -9,10 +9,12 @@ import { UpdateSession } from '../../../src/lib/updates/update-session.svelte';
 import SettingsDialog from '../../../src/lib/settings/SettingsDialog.svelte';
 import { Appearance } from '../../../src/lib/ui/appearance';
 import { defaultPreferences, type Preferences } from '../../../src/lib/client';
+import '@fontsource-variable/inter/wght.css';
 import '../../../src/lib/ui/tokens.css';
 import '../../../src/lib/ui/base.css';
 
 const host = document.querySelector<HTMLElement>('#test')!;
+const sample = new URLSearchParams(location.search);
 const root = document.documentElement;
 let saved = structuredClone(defaultPreferences);
 let epoch = 1;
@@ -54,6 +56,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return qualitySettingsData(
             { epoch, profile: saved.quality, timing: saved.timing },
             [saved.quality],
+            sample.has('project')
+              ? { profile: saved.quality, timing: saved.timing }
+              : undefined,
           );
         case 'language_words':
           return {
@@ -61,11 +66,41 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             personal: saved.personalWords,
             ignored: { englishUs: [], french: [] },
           };
+        case 'choose_file':
+          return '/fixture/timing.vsfpreset';
+        case 'timing_preset_open':
+          return {
+            preset: {
+              version: 1,
+              name: 'Guide été',
+              timing: { ...saved.timing, cueGapMs: 200 },
+            },
+            warnings: [],
+          };
+        case 'timing_preset_save':
+          host.dataset.export = JSON.stringify(args);
+          return null;
         case 'preferences_save':
+          if (host.dataset.holdSave) {
+            host.dataset.waiting = 'yes';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-save', () => resolve(), {
+                once: true,
+              }),
+            );
+            delete host.dataset.waiting;
+            delete host.dataset.holdSave;
+          }
+          if (host.dataset.missingReceipt) {
+            delete host.dataset.missingReceipt;
+            return {};
+          }
           if (failure) throw new Error('Appearance save rejected');
           if (args.epoch !== epoch) throw new Error('Stale settings');
           saved = JSON.parse(JSON.stringify(args.draft)) as Preferences;
           ++saves;
+          host.dataset.gap = String(saved.timing.cueGapMs);
+          host.dataset.saves = String(saves);
           return {
             epoch: ++epoch,
             preferences: saved,
@@ -258,16 +293,16 @@ async function run() {
     owner.dispose();
   }
 }
-const preview = new URLSearchParams(location.search).get('preview');
+const preview = sample.get('preview');
 if (preview) {
   // Exercise a longer regional name in the isolated pseudo-locale fixture.
-  if (new URLSearchParams(location.search).has('pseudo')) {
+  if (sample.has('pseudo')) {
     languageNames.fr = 'Français (Canada)';
   }
   saved.appearance.uiLanguage = preview;
   startInterface(preview);
-  if (new URLSearchParams(location.search).has('hooks')) open(hookList());
-  else if (new URLSearchParams(location.search).has('pluginShortcuts')) {
+  if (sample.has('hooks')) open(hookList());
+  else if (sample.has('pluginShortcuts')) {
     const plugins = new PluginList();
     plugins.current.shortcuts = { Upper: 'F8', Split: 'CmdOrCtrl+Shift+J' };
     plugins.register(plugins.current, {

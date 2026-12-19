@@ -1,4 +1,6 @@
 import { localeFiles } from '#locale-files';
+import snapping from './locales/en/snapping.json' with { type: 'json' };
+import settings from './locales/en/settings.json' with { type: 'json' };
 import styles from './locales/en/styles.json' with { type: 'json' };
 import fonts from './locales/en/fonts.json' with { type: 'json' };
 import changes from './locales/en/changes.json' with { type: 'json' };
@@ -49,6 +51,8 @@ const aliases = Object.fromEntries(
 ) as Partial<Record<Command, string>>;
 
 const reference = {
+  snapping,
+  settings,
   styles,
   fonts,
   changes,
