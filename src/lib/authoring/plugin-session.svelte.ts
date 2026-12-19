@@ -251,7 +251,7 @@ export class PluginSession {
   }
   private fail(error: unknown) {
     this.retire();
-    this.error = String(error);
+    this.error = error instanceof Error ? error.message : String(error);
   }
   async pick(append = false) {
     if (!this.canStart) return;
@@ -469,7 +469,7 @@ export class PluginSession {
       this.id = null;
       this.capture = capture;
       if (!this.current)
-        throw new Error('Subtitles or plugin context changed; run again.');
+        throw new Error(interfaceText().t('plugins:reviewChanged'));
       const id = await this.api.pluginStart(
         capture.session,
         capture.document,
@@ -497,7 +497,7 @@ export class PluginSession {
     const view = await this.api.pluginView(this.id, findings, changes, 50);
     if (!this.active(epoch)) return;
     if (!this.current) {
-      this.fail('Subtitles, selection or plugin context changed; run again.');
+      this.fail(interfaceText().t('plugins:reviewChanged'));
       return;
     }
     if (
@@ -511,7 +511,7 @@ export class PluginSession {
       if (view.error.includes('Plugin changed'))
         this.list.forgetActions(this.list.current);
       this.error = view.error.includes('Audio cursor is unavailable')
-        ? 'Open media and pause playback at the desired time, then preview again.'
+        ? interfaceText().t('plugins:pauseForPreview')
         : view.error;
     }
   }
@@ -534,7 +534,7 @@ export class PluginSession {
       return;
     const epoch = this.epoch;
     if (!this.current) {
-      this.fail('Subtitles, selection or plugin context changed; run again.');
+      this.fail(interfaceText().t('plugins:reviewChanged'));
       return;
     }
     if (
@@ -577,7 +577,8 @@ export class PluginSession {
         16384,
       );
       if (!this.active(epoch)) return;
-      if (!this.current) throw new Error('Plugin review changed; run again.');
+      if (!this.current)
+        throw new Error(interfaceText().t('plugins:reviewChanged'));
       this.detail = { row, after, chunk };
     } catch (e) {
       if (this.active(epoch)) this.fail(e);

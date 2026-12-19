@@ -6,7 +6,7 @@
   import CheckerResults from './CheckerResults.svelte';
   import { PluginList, checkerLabel, maxPackages } from './plugin-batch.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
-  import { countLabel } from '../ui/count-label';
+  import PluginFindings from './PluginFindings.svelte';
   import { LiveFeedback } from './live-feedback.svelte';
   import { getContext, onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
@@ -731,7 +731,7 @@
     </div>
     {#if session.validation}<p role="alert">{session.validation}</p>{/if}
   {/if}
-  {#if session.pending}<p role="status">{t('preparing')}</p>{/if}
+  {#if session.pending && !view}<p role="status">{t('preparing')}</p>{/if}
   {#if session.accepting}<p role="status">Accepting plugin changes…</p>{/if}
   {#if session.error}<p role="alert">{session.error}</p>{/if}
   {#if view?.canRetryPreview && session.current}
@@ -739,7 +739,7 @@
       disabled={!session.canRun}
       onclick={() => void session.retryPreview()}
     >
-      Retry this preview with a 3 s limit</button
+      {t('retryPreview')}</button
     >
   {/if}
   {#if session.uncertain}<section role="alert">
@@ -762,49 +762,49 @@
   {/if}
   {#if view}
     {#if !general}
-      <p role="status">Plugin: {view.phase}</p>
-      {#if view.name}<h3>{view.name}</h3>{/if}
+      <p role="status">
+        {t('reviewStatus', { phase: t(`phase_${view.phase}`) })}
+      </p>
+      {#if view.name}<h3 class="plugin-name">{view.name}</h3>{/if}
     {/if}
     {#if !session.current}<p role="alert">
-        Context changed; run the plugin again before accepting.
+        {t('contextChanged')}
       </p>{/if}
     {#if view.phase === 'reviewing' && session.current}
-      <p class="note">
+      <p class="note review-scope">
         {#if general && !preview}<strong>{view.name}</strong> ·
         {/if}
-        {countLabel(view.scopeCount, 'cue')} in scope · {view.selectionCount} selected
-        ·
-        {view.sceneCoverage === 'noMedia'
-          ? 'No media'
-          : view.sceneCoverage === 'notRequired'
-            ? 'Scenes not required'
-            : 'Scene coverage · ' + view.sceneCoverage}
+        {interfaceText().t('timing:scopeCount', { count: view.scopeCount })} · {t(
+          'selectedCues',
+          { total: view.selectionCount },
+        )} ·
+        {t(`coverage_${view.sceneCoverage}`)}
         <OlderSceneScan />
         {#if view.mode === 'check' && view.approximateTextWidth}
-          · Pixel widths are estimates.
+          · {t('approximate')}
         {/if}
         {#if view.cursorMs !== null}
-          · Cursor {formatTime(view.cursorMs)}{/if}
+          · {t('cursor', { position: formatTime(view.cursorMs) })}{/if}
       </p>
-      <details hidden={!!preview}>
-        <summary>Effective preferences and package</summary>
+      <details class="effective" hidden={!!preview}>
+        <summary>{t('effective')}</summary>
         <dl>
-          <dt>Minimum gap</dt>
+          <dt>{t('minimumGap')}</dt>
           <dd>{view.preferences.minimumBlankMs} ms</dd>
-          <dt>Duration range</dt>
+          <dt>{t('durationRange')}</dt>
           <dd>
             {view.preferences.minimumDurationMs}–{view.preferences
               .maximumDurationMs} ms
           </dd>
-          <dt>CPS target</dt>
+          <dt>{t('cps')}</dt>
           <dd>{view.preferences.cpsTarget}</dd>
-          <dt>RS target index</dt>
-          <dd>{view.preferences.rsTargetIndex ?? 'Unavailable'}</dd>
-          <dt>Scene filter offset</dt>
+          <dt>{t('rs')}</dt>
+          <dd>{view.preferences.rsTargetIndex ?? t('noTarget')}</dd>
+          <dt>{t('filterOffset')}</dt>
           <dd>{view.sceneFilterOffsetMs} ms</dd>
-          <dt>Package</dt>
+          <dt>{t('packageName')}</dt>
           <dd>{view.packageId}</dd>
-          <dt>Fingerprint</dt>
+          <dt>{t('fingerprint')}</dt>
           <dd>{view.fingerprint}</dd>
           {#each Object.entries(view.settings) as [name, value] (name)}<dt>
               {name}
@@ -867,38 +867,25 @@
           {/if}
         </section>
       {:else}
-        <section aria-label="Plugin findings">
-          <h3>Findings ({view.findingsTotal})</h3>
-          {#if !view.findingsTotal}<p>No findings.</p>{:else}
-            <ol start={view.findingsOffset + 1}>
-              {#each view.findings as finding, index (index)}<li>
-                  Cue ID {finding.cueId}: {finding.message}
-                </li>{/each}
-            </ol>
-            <div class="actions">
-              <button
-                disabled={!session.canStart || view.findingsOffset === 0}
-                onclick={() =>
-                  void session.page(
-                    Math.max(0, view.findingsOffset - 50),
-                    view.changesOffset,
-                  )}>Previous findings</button
-              >
-              <span
-                >{view.findingsOffset + 1}–{view.findingsOffset +
-                  view.findings.length} of {view.findingsTotal}</span
-              >
-              <button
-                disabled={!session.canStart ||
-                  view.findingsOffset + view.findings.length >=
-                    view.findingsTotal}
-                onclick={() =>
-                  void session.page(
-                    view.findingsOffset + 50,
-                    view.changesOffset,
-                  )}>Next findings</button
-              >
-            </div>
+        <section aria-label={t('pluginFindings')} aria-busy={session.pending}>
+          <h3>{t('findings', { total: view.findingsTotal })}</h3>
+          {#if !view.findingsTotal}<p>{t('noFindings')}</p>{:else}
+            <PluginFindings
+              offset={view.findingsOffset}
+              shown={view.findings.length}
+              total={view.findingsTotal}
+              disabled={!session.canStart}
+              onpage={(start) => void session.page(start, view.changesOffset)}
+            >
+              <ol start={view.findingsOffset + 1}>
+                {#each view.findings as finding, index (index)}<li>
+                    {t('finding', {
+                      id: finding.cueId,
+                      message: finding.message,
+                    })}
+                  </li>{/each}
+              </ol>
+            </PluginFindings>
           {/if}
         </section>
       {/if}
@@ -1015,7 +1002,7 @@
       {#if view.logs.length}<details
           open={!!general && view.mode === 'fix' && !view.changesTotal}
         >
-          <summary>Plugin log ({view.logs.length})</summary>
+          <summary>{t('log', { total: view.logs.length })}</summary>
           <pre>{view.logs.join('\n')}</pre>
         </details>{/if}
     {/if}
@@ -1048,6 +1035,7 @@
     visibility: hidden;
   }
   .review label,
+  dialog > button,
   .review button,
   .actions button {
     max-width: 100%;
@@ -1414,6 +1402,27 @@
     display: grid;
     grid-template-columns: 150px minmax(0, 1fr);
     gap: 6px;
+  }
+  .effective,
+  .review-scope,
+  .plugin-name,
+  [role='status'],
+  ol {
+    overflow-wrap: anywhere;
+  }
+  .effective dl {
+    grid-template-columns: minmax(0, min(42%, 14rem)) minmax(0, 1fr);
+    gap: 8px 14px;
+  }
+  .effective dd {
+    font-variant-numeric: tabular-nums;
+  }
+  ol {
+    margin: 0;
+    padding-inline-start: 4em;
+  }
+  ol li {
+    padding-block: 4px;
   }
   dd {
     margin: 0;

@@ -75,6 +75,8 @@ const imported = {
 } satisfies PluginChoice;
 let inspected: PluginChoice[] = [imported];
 let pickerPath = '/fixtures/plugin/manifest.json';
+const singlePreview = language && params.has('single');
+let delayPage = !!singlePreview;
 const batchPreview = language && params.has('batch');
 let batchMode = !!batchPreview;
 let generalMode = false;
@@ -253,6 +255,18 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           changesTotal: input.mode === 'fix' ? 2 : 0,
           rows: input.mode === 'fix' ? structuredClone(pluginReview.rows) : [],
         };
+        if (singlePreview) {
+          view.approximateTextWidth = true;
+          view.settings['extra_setting_'.repeat(5)] = 'Été';
+          if (input.mode === 'fix' && !input.retryPreview)
+            failNextPreview = true;
+          if (input.mode === 'check' && starts > 1) {
+            view.findings = [];
+            view.findingsTotal = 0;
+            view.scopeCount = view.selectionCount = 1;
+            view.sceneCoverage = 'noMedia';
+          }
+        }
         if (language && params.has('hooks'))
           view.general = structuredClone(hookSample.general);
         if (failNextPreview) {
@@ -300,6 +314,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 }),
               ),
         };
+      }
+      if (
+        command === 'plugin_view' &&
+        delayPage &&
+        args.findingsOffset === 50
+      ) {
+        delayPage = false;
+        await new Promise<void>((resolve) =>
+          host.addEventListener('finish-page', () => resolve(), { once: true }),
+        );
       }
       if (command === 'plugin_view')
         return {
@@ -381,6 +405,8 @@ async function run() {
       for (const name of ['vss-speed', 'broken', 'duration'])
         list.choose('/fixtures/' + name + '/manifest.json', true);
       list.active = 0;
+    } else if (singlePreview) {
+      list.choose(pickerPath, false);
     } else if (language && params.has('hooks')) {
       list = hookList();
       if (params.has('palette')) {

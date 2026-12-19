@@ -175,5 +175,20 @@
   "nextFindings": "Next findings",
   "page": "{{first}}–{{last}} of {{total}}",
   "cue": "Cue {{number}}",
-  "emptyFilter": "No findings to show for this filter."
+  "emptyFilter": "No findings to show for this filter.",
+  "reviewStatus": "Plugin: {{phase}}",
+  "retryPreview": "Retry this preview with a 3 s limit",
+  "contextChanged": "The context changed. Run the plugin again before accepting.",
+  "reviewChanged": "Subtitles, selection or plugin context changed. Run the plugin again.",
+  "pauseForPreview": "Open media and pause playback at the desired time, then preview again.",
+  "effective": "Effective preferences and package",
+  "minimumGap": "Minimum gap",
+  "durationRange": "Duration range",
+  "filterOffset": "Scene filter offset",
+  "packageName": "Package",
+  "fingerprint": "Fingerprint",
+  "pluginFindings": "Plugin findings",
+  "noFindings": "No findings.",
+  "finding": "Cue ID {{id}}: {{message}}",
+  "log": "Plugin log ({{total}})"
 }
