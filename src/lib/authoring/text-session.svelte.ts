@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   textStart,
   textView,
@@ -175,7 +176,7 @@ export class TextSession {
       this.view = null;
       this.id = null;
       this.capture = null;
-      this.error = 'Workspace or cue draft changed; preview again.';
+      this.error = interfaceText().t('find:previewAgain');
       return;
     }
     this.view = view;
@@ -237,11 +238,11 @@ export class TextSession {
   }
   async matches(cueIndex: number, offset: number) {
     if (!this.current || this.id === null || this.view?.phase !== 'reviewing')
-      throw new Error('Search changed; search again.');
+      throw new Error(interfaceText().t('find:changed'));
     const epoch = this.epoch;
     const found = await this.api.textMatches(this.id, cueIndex, offset, 100);
     if (!this.active(epoch) || !this.current)
-      throw new Error('Search changed; search again.');
+      throw new Error(interfaceText().t('find:changed'));
     return found;
   }
   async refreshOutcome() {
@@ -254,7 +255,7 @@ export class TextSession {
       }
     } catch (e) {
       if (this.alive)
-        this.error = 'Could not refresh accepted subtitles: ' + String(e);
+        this.error = interfaceText().t('find:refresh', { detail: String(e) });
     } finally {
       if (this.alive) this.pending = false;
     }

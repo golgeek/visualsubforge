@@ -156,6 +156,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'preferences_get': {
           const preferences = structuredClone(defaultPreferences);
+          const language = new URLSearchParams(location.search).get('language');
+          if (language) preferences.appearance.uiLanguage = language;
           if (find === 'hidden' || find === 'small') {
             preferences.layout.custom = {
               version: 1,
@@ -269,6 +271,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           };
           if (args.operation?.kind === 'find' && find) {
             const { query, caseSensitive } = args.operation;
+            if (query === 'unavailable') throw new Error('Worker unavailable');
             const rows = doc.cues.flatMap((cue, cueIndex) => {
               const matches = [
                 ...cue.text.matchAll(caseSensitive ? /été/g : /été/gi),

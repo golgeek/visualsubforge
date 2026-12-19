@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import { TextSession } from './text-session.svelte';
   import { FindResults, type FindMatch } from './find-results';
-  import { countLabel } from '../ui/count-label';
+  import { interfaceText } from '../i18n/interface.svelte';
   import { errorMessage } from '../ui/error-message';
   import { settled } from '../ui/settled.svelte';
   import type { Workspace } from '../workspace/workspace.svelte';
@@ -26,6 +26,7 @@
     editor: HTMLTextAreaElement | undefined;
   } = $props();
 
+  const t = $derived(interfaceText().getFixedT(null, 'find'));
   let field: HTMLInputElement;
   const dirty = $derived(subtitles.dirty);
   const revision = $derived(subtitles.snapshot.revision);
@@ -51,14 +52,14 @@
       : null,
   );
   const status = $derived.by(() => {
-    if (subtitles.editError) return 'Check draft';
-    if (error) return 'Search failed';
-    if (progress.showUpdating) return 'Searching…';
+    if (subtitles.editError) return t('draft');
+    if (error) return t('failed');
+    if (progress.showUpdating) return t('searching');
     if (total === null) return '';
-    if (!total) return 'No matches';
+    if (!total) return t('none');
     return active
-      ? `${active.position + 1} of ${total}`
-      : countLabel(total, 'match', 'matches');
+      ? t('position', { position: active.position + 1, total })
+      : t('matches', { count: total });
   });
 
   $effect(() => {
@@ -111,7 +112,7 @@
         }
         if (retired) return null;
         if (session.view?.phase !== 'reviewing' || !session.current)
-          throw new Error(session.error || 'Search changed. Try again.');
+          throw new Error(session.error || t('changed'));
         total = session.view.matches;
         return new FindResults(session);
       } catch (failure) {
@@ -231,53 +232,53 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape is scoped to the controls inside this search region.) -->
-<div
-  class="find-bar"
-  role="search"
-  aria-label="Find in subtitles"
-  onkeydown={keydown}
->
-  <label
-    ><span class="full">Find</span><input
-      bind:this={field}
-      aria-label="Find text"
-      autocomplete="off"
-      autocorrect="off"
-      autocapitalize="off"
-      spellcheck="false"
-      bind:value={inputs.query}
-    /></label
-  >
-  <span
-    role="status"
-    class:failed={!!error || !!subtitles.editError}
-    title={error || subtitles.editError || undefined}>{status}</span
-  >
+<div class="find-bar" role="search" aria-label={t('title')} onkeydown={keydown}>
+  <div class="query">
+    <label
+      ><span class="full">{t('label')}</span><input
+        bind:this={field}
+        aria-label={t('field')}
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        bind:value={inputs.query}
+      /></label
+    >
+    <span
+      role="status"
+      class:failed={!!error || !!subtitles.editError}
+      title={error || subtitles.editError || status || undefined}>{status}</span
+    >
+  </div>
   <button
-    aria-label="Previous match"
-    title="Previous match (Shift+Enter)"
+    aria-label={t('previous')}
+    title={t('previousKey')}
     disabled={!inputs.query}
     onclick={() => void step(true, true)}>↑</button
   >
   <button
-    aria-label="Next match"
-    title="Next match (Enter)"
+    aria-label={t('next')}
+    title={t('nextKey')}
     disabled={!inputs.query}
     onclick={() => void step(false, true)}>↓</button
   >
-  <label title="Match case"
+  <label title={t('matchCase')}
     ><input
       type="checkbox"
-      aria-label="Match case"
+      aria-label={t('matchCase')}
       bind:checked={inputs.caseSensitive}
-    /><span class="full">Match case</span><span class="short" aria-hidden="true"
-      >Aa</span
+    /><span class="full">{t('matchCase')}</span><span
+      class="short"
+      aria-hidden="true">Aa</span
     ></label
   >
-  <button onclick={() => void dialogs.openText('replace')}>Replace…</button>
+  <button onclick={() => void dialogs.openText('replace')}
+    >{t('replace')}</button
+  >
   <button
-    aria-label="Close Find"
-    title="Close Find (Escape)"
+    aria-label={t('close')}
+    title={t('closeKey')}
     onclick={() => dialogs.closeFind()}>×</button
   >
 </div>
@@ -300,19 +301,33 @@
     align-items: center;
     gap: 6px;
   }
-  label:first-child {
+  .query {
+    display: flex;
+    flex: 1 1 480px;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 580px;
+  }
+  .query label {
     min-width: 120px;
     flex: 1 1 250px;
     max-width: 380px;
     font-weight: 600;
   }
-  label:first-child input {
+  .query input {
     min-width: 0;
     flex: 1;
     padding: 2px 6px;
   }
   [role='status'] {
-    flex: 0 0 16ch;
+    min-width: 0;
+    flex: 0 0 min(56%, 20ch);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* A fresh query clears the count before the delayed progress appears. */
+    min-height: 1lh;
+    line-height: 1.4;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
     text-align: center;
@@ -330,13 +345,13 @@
   .short {
     display: none;
   }
-  @container cue-table (max-width: 555px) {
+  @container cue-table (max-width: 840px) {
     .find-bar {
       gap: 3px;
       padding-inline: 5px;
       font-size: 11px;
     }
-    label:first-child {
+    .query label {
       min-width: 60px;
     }
     .short {
@@ -345,17 +360,27 @@
     .full {
       display: none;
     }
-    [role='status'] {
-      flex-basis: 12ch;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
+
     button {
       padding-inline: 4px;
       font-size: 11px;
     }
     label {
       gap: 2px;
+    }
+  }
+  @container cue-table (max-width: 610px) {
+    .find-bar {
+      flex-wrap: wrap;
+    }
+    .query {
+      flex: 0 0 100%;
+    }
+    .query label {
+      max-width: none;
+    }
+    button:last-child {
+      margin-inline-start: auto;
     }
   }
 </style>
