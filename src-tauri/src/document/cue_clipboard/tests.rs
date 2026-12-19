@@ -297,28 +297,49 @@ fn clipboard_failures_preserve_state_and_history() {
     let (_root, docs, view) = open("sub.srt", LATE);
     let before = state(&docs);
     let clip = Fake::default();
-    for failure in [
-        clipboard::Error::Busy,
-        clipboard::Error::NoText,
-        clipboard::Error::TooLarge,
-        clipboard::Error::Unavailable("offline".into()),
+    for (failure, kind) in [
+        (clipboard::Error::Busy, "clipboardBusy"),
+        (clipboard::Error::NoText, "clipboardEmpty"),
+        (clipboard::Error::TooLarge, "clipboardLimit"),
+        (
+            clipboard::Error::Unavailable("offline".into()),
+            "clipboardUnavailable",
+        ),
+        (
+            clipboard::Error::Other("OS detail".into()),
+            "clipboardFailed",
+        ),
     ] {
+        let diagnostic = failure.to_string();
         clip.failure.replace(Some(failure));
-        assert!(matches!(
-            docs.paste_from(&clip, view.generation, 0, Placement::Original),
-            Err(CommandError::Rejected { .. })
-        ));
+        let error = docs
+            .paste_from(&clip, view.generation, 0, Placement::Original)
+            .err()
+            .unwrap();
+        let wire = serde_json::to_value(&error).unwrap();
+        assert_eq!(wire["kind"], "rejected");
+        assert_eq!(wire["reason"]["kind"], kind);
+        assert_eq!(wire["message"], diagnostic);
         assert_eq!(state(&docs), before);
     }
+    clip.failure.replace(Some(clipboard::Error::ReplyLost));
+    assert!(matches!(
+        docs.paste_from(&clip, view.generation, 0, Placement::Original),
+        Err(CommandError::OutcomeUnknown { .. })
+    ));
+    assert_eq!(state(&docs), before);
     for text in [
         "".to_string(),
         "x".repeat(vsf_application::srt_limits::MAX_BYTES + 1),
     ] {
         clip.text.replace(text);
-        assert!(
-            docs.paste_from(&clip, view.generation, 0, Placement::Original)
-                .is_err()
-        );
+        assert!(matches!(
+            docs.paste_from(&clip, view.generation, 0, Placement::Original),
+            Err(CommandError::Rejected {
+                reason: Some(Rejection::ClipboardInput),
+                ..
+            })
+        ));
         assert_eq!(state(&docs), before);
     }
 }

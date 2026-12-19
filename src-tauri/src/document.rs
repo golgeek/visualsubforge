@@ -71,6 +71,27 @@ fn page_offset(offset: u32, count: u32, limit: u32) -> u32 {
     count.saturating_sub(1) / limit * limit
 }
 
+/// Optional desktop guidance for a known refusal. Keep the diagnostic on
+/// CommandError for older clients and support, including external details.
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+pub enum Rejection {
+    WorkerUnavailable,
+    InvalidSession,
+    ClipboardBusy,
+    ClipboardEmpty,
+    ClipboardLimit,
+    ClipboardUnavailable(String),
+    ClipboardFailed(String),
+    ClipboardInput,
+    ClipboardShift,
+    CopyFormat,
+    PasteFormat(String),
+    MissingCue,
+    NoSelection,
+    CueTooLarge(u32),
+}
+
 /// Structured failures for the document IPC command. Other adapters retain their
 /// existing text contracts. Version refusal is determined under the store lock,
 /// before any mutation. Worker failures do not establish whether a commit occurred.
@@ -81,17 +102,45 @@ fn page_offset(offset: u32, count: u32, limit: u32) -> u32 {
     rename_all_fields = "camelCase"
 )]
 pub enum CommandError {
-    StaleRevision { message: String },
-    DocumentReplaced { message: String },
-    Rejected { message: String },
-    OutcomeUnknown { message: String },
+    StaleRevision {
+        message: String,
+    },
+    DocumentReplaced {
+        message: String,
+    },
+    Rejected {
+        message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reason: Option<Rejection>,
+    },
+    OutcomeUnknown {
+        message: String,
+    },
 }
 impl CommandError {
+    fn rejected(message: String) -> Self {
+        Self::Rejected {
+            message,
+            reason: None,
+        }
+    }
+    fn refusal(reason: Rejection, message: impl ToString) -> Self {
+        Self::Rejected {
+            message: message.to_string(),
+            reason: Some(reason),
+        }
+    }
+    fn unavailable() -> Self {
+        Self::refusal(
+            Rejection::WorkerUnavailable,
+            "Document worker state is unavailable",
+        )
+    }
     fn message(&self) -> &str {
         match self {
             Self::StaleRevision { message }
             | Self::DocumentReplaced { message }
-            | Self::Rejected { message }
+            | Self::Rejected { message, .. }
             | Self::OutcomeUnknown { message } => message,
         }
     }
@@ -513,16 +562,17 @@ impl Store {
                     .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
                 || !matches!(&action, Action::Edit { .. } | Action::EditStyled { .. }))
         {
-            return Err(CommandError::Rejected {
-                message: "Invalid text editing session".into(),
-            });
+            return Err(CommandError::refusal(
+                Rejection::InvalidSession,
+                "Invalid text editing session",
+            ));
         }
         if matches!(action, Action::Status) {
             return Ok(self.snapshot());
         }
         self.check_version(generation, revision)?;
         self.apply_current(action, revision, text_session)
-            .map_err(|message| CommandError::Rejected { message })
+            .map_err(CommandError::rejected)
     }
     // Called only after the version check, under the same document lock.
     fn apply_current(
@@ -830,12 +880,8 @@ impl Documents {
         discard: bool,
         read: impl FnOnce() -> Result<Loaded>,
     ) -> std::result::Result<Snapshot, CommandError> {
-        let lock = || {
-            self.0.lock().map_err(|_| CommandError::Rejected {
-                message: "Document worker state is unavailable".into(),
-            })
-        };
-        let rejected = |message| CommandError::Rejected { message };
+        let lock = || self.0.lock().map_err(|_| CommandError::unavailable());
+        let rejected = CommandError::rejected;
         let replacement_key = |store: &Store| {
             let unsaved_rules = store
                 .quality
@@ -885,9 +931,7 @@ impl Documents {
                 Loaded::read(Path::new(&path))
             });
         }
-        let mut store = self.0.lock().map_err(|_| CommandError::Rejected {
-            message: "Document worker state is unavailable".into(),
-        })?;
+        let mut store = self.0.lock().map_err(|_| CommandError::unavailable())?;
         let result = store.apply_command_with_session(action, generation, revision, text_session);
         store.invalidate_checks();
         result
@@ -1038,7 +1082,7 @@ pub async fn document_action(
                             ))
                         })
                 })
-                .map_err(|message| CommandError::Rejected { message })?;
+                .map_err(CommandError::rejected)?;
         }
         documents.apply_command_with_session(action, generation.get(), revision.get(), text_session)
     })

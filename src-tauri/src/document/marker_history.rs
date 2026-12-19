@@ -172,7 +172,7 @@ impl Documents {
         revision: u64,
         apply_marker: impl FnOnce(MarkerDelta) -> Result<()>,
     ) -> std::result::Result<Snapshot, CommandError> {
-        let rejected = |message: String| CommandError::Rejected { message };
+        let rejected = CommandError::rejected;
         let mut store = self
             .0
             .lock()

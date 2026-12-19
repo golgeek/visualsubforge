@@ -1549,10 +1549,38 @@ export type visualsubforge_preferences_layout_columns_Columns_Serialize = {
  *  before any mutation. Worker failures do not establish whether a commit occurred.
  */
 export type visualsubforge_document_CommandError =
-  | { kind: 'staleRevision'; message: string }
-  | { kind: 'documentReplaced'; message: string }
-  | { kind: 'rejected'; message: string }
-  | { kind: 'outcomeUnknown'; message: string };
+  | visualsubforge_document_CommandError_Serialize
+  | visualsubforge_document_CommandError_Deserialize;
+
+/**
+ *  Structured failures for the document IPC command. Other adapters retain their
+ *  existing text contracts. Version refusal is determined under the store lock,
+ *  before any mutation. Worker failures do not establish whether a commit occurred.
+ */
+export type visualsubforge_document_CommandError_Deserialize =
+  | ({ kind: 'staleRevision'; message: string } & { reason?: never })
+  | ({ kind: 'documentReplaced'; message: string } & { reason?: never })
+  | {
+      kind: 'rejected';
+      message: string;
+      reason: visualsubforge_document_Rejection | null;
+    }
+  | ({ kind: 'outcomeUnknown'; message: string } & { reason?: never });
+
+/**
+ *  Structured failures for the document IPC command. Other adapters retain their
+ *  existing text contracts. Version refusal is determined under the store lock,
+ *  before any mutation. Worker failures do not establish whether a commit occurred.
+ */
+export type visualsubforge_document_CommandError_Serialize =
+  | ({ kind: 'staleRevision'; message: string } & { reason?: never })
+  | ({ kind: 'documentReplaced'; message: string } & { reason?: never })
+  | {
+      kind: 'rejected';
+      message: string;
+      reason?: visualsubforge_document_Rejection | null;
+    }
+  | ({ kind: 'outcomeUnknown'; message: string } & { reason?: never });
 
 export type visualsubforge_document_review_discussion_CommentEdit =
   | { kind: 'post'; changeKey: string; sourceIndex: number; text: string }
@@ -3553,6 +3581,26 @@ export type visualsubforge_document_translation_project_ReferenceOverride = {
   path: string | null;
   reload?: boolean;
 };
+
+/**
+ *  Optional desktop guidance for a known refusal. Keep the diagnostic on
+ *  CommandError for older clients and support, including external details.
+ */
+export type visualsubforge_document_Rejection =
+  | { kind: 'workerUnavailable' }
+  | { kind: 'invalidSession' }
+  | { kind: 'clipboardBusy' }
+  | { kind: 'clipboardEmpty' }
+  | { kind: 'clipboardLimit' }
+  | { kind: 'clipboardUnavailable'; value: string }
+  | { kind: 'clipboardFailed'; value: string }
+  | { kind: 'clipboardInput' }
+  | { kind: 'clipboardShift' }
+  | { kind: 'copyFormat' }
+  | { kind: 'pasteFormat'; value: string }
+  | { kind: 'missingCue' }
+  | { kind: 'noSelection' }
+  | { kind: 'cueTooLarge'; value: number };
 
 export type visualsubforge_scenes_markers_RemoveTarget =
   | visualsubforge_scenes_markers_RemoveTarget_Serialize

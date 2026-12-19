@@ -47,7 +47,7 @@ pub(crate) async fn fit_cue_end(
             CueId(cue_id.get()),
             confirmation,
         )
-        .map_err(|message| CommandError::Rejected { message })
+        .map_err(CommandError::rejected)
     })
     .await
     .map_err(|error| CommandError::OutcomeUnknown {

@@ -132,6 +132,21 @@ export const documentCommandErrors = [
     message: 'Invalid edit',
   },
   {
+    kind: 'rejected',
+    message: 'Clipboard is busy',
+    reason: {
+      kind: 'clipboardBusy',
+    },
+  },
+  {
+    kind: 'rejected',
+    message: 'Cue 17: cue text exceeds 64 KiB',
+    reason: {
+      kind: 'cueTooLarge',
+      value: 17,
+    },
+  },
+  {
     kind: 'outcomeUnknown',
     message: 'Worker failed',
   },

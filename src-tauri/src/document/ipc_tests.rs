@@ -77,9 +77,12 @@ pub(crate) fn samples() -> Vec<(&'static str, &'static str, Value)> {
                 CommandError::DocumentReplaced {
                     message: "Replaced".into(),
                 },
-                CommandError::Rejected {
-                    message: "Invalid edit".into(),
-                },
+                CommandError::rejected("Invalid edit".into()),
+                CommandError::refusal(super::Rejection::ClipboardBusy, "Clipboard is busy"),
+                CommandError::refusal(
+                    super::Rejection::CueTooLarge(17),
+                    "Cue 17: cue text exceeds 64 KiB",
+                ),
                 CommandError::OutcomeUnknown {
                     message: "Worker failed".into(),
                 },
