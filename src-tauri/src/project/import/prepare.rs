@@ -46,7 +46,8 @@ pub(super) fn inspect(
         match project::identify(path) {
             Ok(identity) => Some(identity),
             Err(error) => {
-                inspection.media.issue = Some(error);
+                inspection.media.issue =
+                    Some(engine::ReferenceIssue::MediaIdentity { detail: error });
                 None
             }
         }

@@ -144,12 +144,12 @@ fn settings(text: &str) -> Result<Vec<Setting>> {
     Ok(settings)
 }
 
-fn warn(warnings: &mut Vec<Warning>, setting: &Setting, message: &str) {
+fn warn(warnings: &mut Vec<Warning>, setting: &Setting, kind: WarningKind) {
     warnings.push(Warning {
         field: format!("[{}] {}", setting.section, setting.key),
         line: Some(setting.line),
         value: Some(setting.value.clone()),
-        message: message.into(),
+        kind,
     });
 }
 
@@ -161,11 +161,7 @@ fn time(setting: Option<&Setting>, warnings: &mut Vec<Warning>) -> Option<u32> {
     match setting.value.parse::<i32>() {
         Ok(value) if value >= 0 => Some(value as u32),
         _ => {
-            warn(
-                warnings,
-                setting,
-                "Invalid legacy millisecond position; use the default instead",
-            );
+            warn(warnings, setting, WarningKind::InvalidPosition);
             None
         }
     }
@@ -187,7 +183,7 @@ pub fn parse(bytes: &[u8]) -> Result<LegacyProject> {
             warn(
                 &mut project.warnings,
                 setting,
-                "This section/setting is not imported",
+                WarningKind::UnsupportedSection,
             );
             continue;
         }
@@ -217,25 +213,15 @@ pub fn parse(bytes: &[u8]) -> Result<LegacyProject> {
             | "wavdisplayerpositionstartms"
             | "wavdisplayerpositionstopms" => None,
             "wavmode" => Some(if matches!(setting.value.as_str(), "0" | "1" | "2") {
-                "Legacy waveform mode is not imported; VSF generates waveform data from the selected media"
+                WarningKind::WaveformMode
             } else {
-                "Invalid legacy waveform mode; VSF generates waveform data from the selected media"
+                WarningKind::InvalidWaveform
             }),
-            "peakfile" => Some(
-                "Legacy peak caches are not imported; waveform data is generated from the selected media",
-            ),
-            "subtitlesvo" => Some(
-                "Reference subtitles are not attached by this import; the reference path remains available in this review",
-            ),
-            "textpipesource" | "textpipeposition" => {
-                Some("Text-pipe/script contents and cursor positions are not imported or executed")
-            }
-            "dictionary" => Some(
-                "Legacy dictionary names are not mapped; select English or French in VSF settings",
-            ),
-            "presets" => Some(
-                "Legacy presets/plugins are not loaded; import a supported timing or quality profile separately",
-            ),
+            "peakfile" => Some(WarningKind::PeakCache),
+            "subtitlesvo" => Some(WarningKind::ReferenceSubtitles),
+            "textpipesource" | "textpipeposition" => Some(WarningKind::TextPipe),
+            "dictionary" => Some(WarningKind::Dictionary),
+            "presets" => Some(WarningKind::Presets),
             "showvideo"
             | "showvo"
             | "detachedvideo"
@@ -244,10 +230,8 @@ pub fn parse(bytes: &[u8]) -> Result<LegacyProject> {
             | "videowindownormalleft"
             | "videowindownormaltop"
             | "videowindownormalwidth"
-            | "videowindownormalheight" => {
-                Some("Legacy window geometry and display flags are not imported")
-            }
-            _ => Some("This setting is not imported"),
+            | "videowindownormalheight" => Some(WarningKind::Window),
+            _ => Some(WarningKind::UnsupportedSetting),
         };
         if let Some(message) = message
             && (!setting.value.is_empty() || kind.is_none())
@@ -269,32 +253,23 @@ pub fn parse(bytes: &[u8]) -> Result<LegacyProject> {
         }
         (None, None) => {}
         _ => project.warnings.push(Warning {
-            field: "Waveform interval".into(),
+            field: String::new(),
             line: None,
             value: None,
-            message: "Incomplete or reversed waveform interval; use the default 0–15 seconds"
-                .into(),
+            kind: WarningKind::Interval,
         }),
     }
     project.view.focused_ms = time(get("focusedtimems"), &mut project.warnings);
     if project.view.focused_ms.is_some()
         && let Some(setting) = get("focusedtimems")
     {
-        warn(
-            &mut project.warnings,
-            setting,
-            "Use the legacy focused cue time as the paused resume position; exact cue selection is not imported",
-        );
+        warn(&mut project.warnings, setting, WarningKind::Resume);
     }
     if project.reference(ReferenceKind::Video).is_some()
         && project.reference(ReferenceKind::Audio).is_some()
         && let Some(setting) = get("wavfile")
     {
-        warn(
-            &mut project.warnings,
-            setting,
-            "Separate external audio is not attached; playback and waveform use the selected media's audio",
-        );
+        warn(&mut project.warnings, setting, WarningKind::SeparateAudio);
     }
     Ok(project)
 }

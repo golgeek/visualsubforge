@@ -61,6 +61,9 @@ On headless Linux, append `-- --localization` to the virtual display command abo
 The test starts in English, selects French in Settings and reopens the same
 isolated profile. In both languages it checks the labels, editing, Undo, Redo
 and a failed Save As to a missing folder before saving a Unicode SRT copy.
+A legacy project with missing media cannot be imported. The test checks the
+localized reason, the original settings and the active subtitle after closing
+the review without publishing.
 After a second edit reaches the recovery checkpoint, the runner stops its own
 test process and changes the copy on disk. It restarts VSF, recovers the edit,
 checks that saving over the external edit is refused and saves to a new file.

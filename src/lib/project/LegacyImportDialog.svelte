@@ -8,6 +8,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { interfaceText } from '../i18n/interface.svelte';
+  import { importWarningText, importReferenceText } from './legacy-import-text';
   import { LegacyImportSession } from './legacy-import-session.svelte';
   let {
     onclose,
@@ -156,7 +157,9 @@
                 {reference.resolved || reference.candidate || t('chooseLocal')}
               </dd>
             </dl>
-            {#if reference.issue}<p role="alert">{reference.issue}</p>{/if}
+            {#if reference.issue}<p role="alert">
+                {importReferenceText(reference.issue, text)}
+              </p>{/if}
           </article>
         {/each}
         {#if report.subtitleFormat}
@@ -188,14 +191,16 @@
             {#each report.warnings as warning, index (index)}
               <li>
                 <strong
-                  >{warning.line === null
-                    ? warning.field
-                    : t('line', {
-                        field: warning.field,
-                        line: number.format(warning.line),
-                      })}</strong
+                  >{warning.kind === 'interval'
+                    ? t('intervalLabel')
+                    : warning.line === null
+                      ? warning.field
+                      : t('line', {
+                          field: warning.field,
+                          line: number.format(warning.line),
+                        })}</strong
                 >
-                {warning.message}
+                {importWarningText(warning.kind, text)}
                 {#if warning.value !== null}<span class="value"
                     >{warning.value}</span
                   >{/if}

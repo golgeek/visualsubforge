@@ -46,7 +46,7 @@ pub struct LegacyImportReference {
     pub candidate: Option<String>,
     pub resolved: Option<String>,
     pub overridden: bool,
-    pub issue: Option<String>,
+    pub issue: Option<engine::ReferenceIssue>,
 }
 impl From<&engine::ReferenceStatus> for LegacyImportReference {
     fn from(value: &engine::ReferenceStatus) -> Self {
@@ -72,7 +72,7 @@ pub struct LegacyImportWarning {
     pub field: String,
     pub line: Option<u32>,
     pub value: Option<String>,
-    pub message: String,
+    pub kind: engine::WarningKind,
 }
 #[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -132,7 +132,7 @@ impl LegacyImportReport {
                             .transpose()
                             .map_err(|e| e.to_string())?,
                         value: w.value.clone(),
-                        message: w.message.clone(),
+                        kind: w.kind,
                     })
                 })
                 .collect::<Result<_>>()?,
@@ -233,9 +233,7 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
                 field: "Dictionary".into(),
                 line: Some(8),
                 value: Some("French".into()),
-                message:
-                    "Legacy dictionary selection is not imported; choose language settings in VSF."
-                        .into(),
+                kind: engine::WarningKind::Dictionary,
             }],
             can_publish: true,
         }),

@@ -1374,9 +1374,8 @@ export const legacyImportReview = {
     warnings: [
       {
         field: 'Dictionary',
+        kind: 'dictionary',
         line: 8,
-        message:
-          'Legacy dictionary selection is not imported; choose language settings in VSF.',
         value: 'French',
       },
     ],

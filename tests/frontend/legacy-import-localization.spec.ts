@@ -98,7 +98,12 @@ for (const language of layoutLocales) {
         await expect(create).toBeDisabled();
         await expect(report).toContainText(cues(1));
         await expect(report.getByRole('alert')).toHaveCount(2);
-        await capture('missing', report.locator('article').last());
+        const unavailable = report.locator('article').last().getByRole('alert');
+        await expect(unavailable).toHaveText(
+          t('fileUnavailable', { detail: 'ENOENT • 字幕.ass' }),
+        );
+        await capture('missing', unavailable);
+
         // Return to the file controls before changing the source. Discarding
         // the old report also removes its scroll range.
         await dialog.locator('.content').evaluate((el) => (el.scrollTop = 0));
@@ -134,6 +139,17 @@ for (const language of layoutLocales) {
           'details',
           report.getByText(cues(12345), { exact: true }),
         );
+        const notices = report.getByRole('listitem');
+        await expect(notices.first()).toContainText(t('dictionary'));
+        await expect(notices.nth(1)).toContainText(t('intervalLabel'));
+        await expect(notices.nth(1)).toContainText(t('interval'));
+        await expect(notices.last()).toContainText(t('textPipe'));
+        await expect(notices.last()).toContainText(
+          '<img src=x onerror=alert(1)>',
+        );
+        await expect(report.locator('img')).toHaveCount(0);
+        await capture('notice', notices.first());
+        await capture('literal', notices.last());
         await capture('create', create);
         await create.click();
         await expect(receipt).toContainText('/new/Été.vsfproject');

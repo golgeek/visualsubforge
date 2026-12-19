@@ -321,18 +321,30 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (!request.subtitlePath) {
             view.report!.canPublish = false;
             view.report!.subtitles.resolved = null;
-            view.report!.subtitles.issue =
-              'Subtitles are missing; choose the relocated file.';
+            view.report!.subtitles.issue = {
+              kind: 'unavailable',
+              detail: 'ENOENT • 字幕.ass',
+            };
           } else {
             view.report!.subtitles.overridden = true;
             view.report!.subtitles.resolved = request.subtitlePath;
           }
-          if (!preview)
+          if (preview)
+            view.report!.warnings.push(
+              { field: '', line: null, value: null, kind: 'interval' },
+              {
+                field: 'TextPipeSource',
+                line: 9,
+                value: '<img src=x onerror=alert(1)>',
+                kind: 'textPipe',
+              },
+            );
+          else
             view.report!.warnings.push({
               field: 'Unknown',
               line: null,
               value: '<img src=x onerror=alert(1)>',
-              message: 'This setting is not imported.',
+              kind: 'unsupportedSetting',
             });
           return 1;
         case 'project_import_view':
@@ -383,7 +395,7 @@ async function run() {
     await until(() => !button('Review import').disabled);
     assert(pickerKind === 'legacyProject', 'Wrong project picker');
     button('Review import').click();
-    await until(() => host.textContent!.includes('Subtitles are missing'));
+    await until(() => host.textContent!.includes('ENOENT • 字幕.ass'));
     assert(
       button('Create new VSF project…').disabled && publications === 0,
       'Missing reference allowed publication',

@@ -519,9 +519,10 @@ A read-only refresh at the same generation and revision preserves Find results.
 Replacement and repair acceptance still require the captured snapshot.
 
 Settings persistence epochs and picker guards remain in the dialog.
-Legacy import and project decisions
-share WorkspaceDecision presentation; publication and save/exit continuations
-remain separate. CueMenu retains its captured context and focus lifetime over the shared HideVideo lifecycle.
+Legacy import and project decisions share WorkspaceDecision presentation.
+Import publication stays separate from save and exit. Rust reports typed
+compatibility warnings and file issues. The dialog translates those reasons
+while preserving INI fields, values, paths and external diagnostics as data. CueMenu retains its captured context and focus lifetime over the shared HideVideo lifecycle.
 
 CueNavigation applies drafts before explicit selection. A list click loads the row. Waveform activation also binds the interval and places the edit cursor. List activation frames that interval using the saved zoom preference. Selection for following can move the clean editor independently of a disjoint batch, with no transport command or DOM focus change. Edit Next/Previous Cue loads the adjacent row and focuses its text. Comparison
 navigation extends the range only on success, and ReviewSession.select then

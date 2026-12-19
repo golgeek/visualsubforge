@@ -51,13 +51,13 @@ fn utf8_and_both_utf16_orders_preserve_unicode_paths_and_millisecond_positions()
             parsed
                 .warnings
                 .iter()
-                .any(|w| w.message.contains("Separate external audio"))
+                .any(|w| w.kind == WarningKind::SeparateAudio)
         );
         assert!(
             parsed
                 .warnings
                 .iter()
-                .any(|w| w.message.contains("paused resume"))
+                .any(|w| w.kind == WarningKind::Resume)
         );
     }
     assert_eq!(
@@ -123,7 +123,22 @@ fn invalid_or_partial_positions_reset_with_diagnostics_and_never_wrap() {
 #[test]
 fn every_unsupported_setting_is_diagnosed_and_reference_paths_remain_available() {
     let p = parse(b"[VisualSubsync]\nPeakFile=old.peak\nSubtitlesVO=reference.srt\nTextPipeSource=script.vssscript\nTextPipePosition=4\nDictionary=fr-custom\nPresets=old.ini\nShowVO=1\nWAVMode=2\nUnknown=kept\n[Plugin]\nScript=never.js").unwrap();
-    assert_eq!(p.warnings.len(), 10);
+    use WarningKind::*;
+    assert_eq!(
+        p.warnings.iter().map(|w| w.kind).collect::<Vec<_>>(),
+        [
+            PeakCache,
+            ReferenceSubtitles,
+            TextPipe,
+            TextPipe,
+            Dictionary,
+            Presets,
+            Window,
+            WaveformMode,
+            UnsupportedSetting,
+            UnsupportedSection
+        ]
+    );
     assert_eq!(p.references.len(), 3);
     assert_eq!(
         p.reference(ReferenceKind::ReferenceSubtitles)
@@ -247,7 +262,10 @@ fn missing_and_foreign_references_need_explicit_relocation_without_basename_fall
     );
     let broken = inspect(&source, &Overrides::default(), || Ok(())).unwrap();
     assert!(!broken.ready());
-    assert!(broken.media.issue.unwrap().contains("current location"));
+    assert!(matches!(
+        broken.media.issue,
+        Some(ReferenceIssue::Unavailable { .. })
+    ));
     assert!(broken.subtitles.issue.is_some());
     let repaired = inspect(
         &source,
@@ -289,7 +307,10 @@ fn audio_only_uses_explicit_wav_reference_and_invalid_subtitles_remain_blocking(
     fs::write(dir.path().join("captions.srt"), "broken").unwrap();
     let bad = inspect(&source, &Overrides::default(), || Ok(())).unwrap();
     assert!(!bad.ready());
-    assert!(bad.subtitles.issue.unwrap().contains("Invalid subtitles"));
+    assert!(matches!(
+        bad.subtitles.issue,
+        Some(ReferenceIssue::InvalidSubtitles { .. })
+    ));
     let relative = inspect(
         &source,
         &Overrides {
@@ -299,7 +320,10 @@ fn audio_only_uses_explicit_wav_reference_and_invalid_subtitles_remain_blocking(
         || Ok(()),
     )
     .unwrap();
-    assert!(relative.media.issue.unwrap().contains("absolute"));
+    assert!(matches!(
+        relative.media.issue,
+        Some(ReferenceIssue::AbsolutePath)
+    ));
     let folder = inspect(
         &source,
         &Overrides {
@@ -309,7 +333,7 @@ fn audio_only_uses_explicit_wav_reference_and_invalid_subtitles_remain_blocking(
         || Ok(()),
     )
     .unwrap();
-    assert!(folder.media.issue.unwrap().contains("regular file"));
+    assert!(matches!(folder.media.issue, Some(ReferenceIssue::NotFile)));
 }
 
 #[test]
@@ -447,6 +471,9 @@ fn source_size_regular_file_and_explicit_project_type_are_enforced() {
     fs::write(&upper, "[VisualSubsync]").unwrap();
     let empty = inspect(&upper, &Overrides::default(), || Ok(())).unwrap();
     assert!(!empty.ready());
-    assert!(empty.media.issue.unwrap().contains("No file"));
-    assert!(empty.subtitles.issue.unwrap().contains("No file"));
+    assert!(matches!(empty.media.issue, Some(ReferenceIssue::Missing)));
+    assert!(matches!(
+        empty.subtitles.issue,
+        Some(ReferenceIssue::Missing)
+    ));
 }

@@ -2704,7 +2704,7 @@ export type visualsubforge_project_import_api_LegacyImportReference = {
   candidate: string | null;
   resolved: string | null;
   overridden: boolean;
-  issue: string | null;
+  issue: vsf_application_legacy_project_ReferenceIssue | null;
 };
 
 export type visualsubforge_project_import_api_LegacyImportReport = {
@@ -2741,7 +2741,7 @@ export type visualsubforge_project_import_api_LegacyImportWarning = {
   field: string;
   line: number | null;
   value: string | null;
-  message: string;
+  kind: vsf_application_legacy_project_WarningKind;
 };
 
 export type vsf_application_quality_profile_LineRule = {
@@ -3689,6 +3689,18 @@ export type visualsubforge_document_translation_project_ReferenceIssue = {
   message: string;
   canReload: boolean;
 };
+
+export type vsf_application_legacy_project_ReferenceIssue =
+  | { kind: 'invalidPath' }
+  | { kind: 'absolutePath' }
+  | { kind: 'missing' }
+  | { kind: 'driveRelative' }
+  | { kind: 'deviceOrUrl' }
+  | { kind: 'otherPlatform' }
+  | { kind: 'notFile' }
+  | { kind: 'unavailable'; detail: string }
+  | { kind: 'invalidSubtitles'; detail: string }
+  | { kind: 'mediaIdentity'; detail: string };
 
 export type visualsubforge_document_translation_project_ReferenceOverride = {
   path: string | null;
@@ -5068,6 +5080,23 @@ export type visualsubforge_quality_check_View_Serialize = {
   draftChecking: boolean;
   draftError: string | null;
 };
+
+/**  Keep the INI key, line and untrusted value separate from the explanation. */
+export type vsf_application_legacy_project_WarningKind =
+  | 'invalidPosition'
+  | 'unsupportedSection'
+  | 'waveformMode'
+  | 'invalidWaveform'
+  | 'peakCache'
+  | 'referenceSubtitles'
+  | 'textPipe'
+  | 'dictionary'
+  | 'presets'
+  | 'window'
+  | 'unsupportedSetting'
+  | 'interval'
+  | 'resume'
+  | 'separateAudio';
 
 export type visualsubforge_waveform_WaveformView =
   | visualsubforge_waveform_WaveformView_Serialize

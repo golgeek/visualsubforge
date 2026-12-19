@@ -36,6 +36,14 @@ async function capture(
       document
         .querySelector('footer .message')
         .scrollIntoView({ block: 'end' });
+    if (view === 'import-notices')
+      document
+        .querySelector('dialog[open] li')
+        .scrollIntoView({ block: 'start' });
+    if (view === 'import-reference')
+      document
+        .querySelector('dialog[open] article [role=alert]')
+        .scrollIntoView({ block: 'center' });
     if (view === 'create-conflict')
       document
         .querySelector('dialog[open] [role=alert]')
@@ -51,7 +59,7 @@ async function capture(
       scale: devicePixelRatio,
       overflow: [
         ...document.querySelectorAll(
-          '.toolbar,.start-screen,.welcome,.settings-content,.recovery,.recovery-row,dialog.project-reference[open],dialog.project-reference[open] :is(section,.actions),dialog[open] :is(.fields,.actions,[role=alert])',
+          '.toolbar,.start-screen,.welcome,.settings-content,.recovery,.recovery-row,dialog.project-reference[open],dialog.project-reference[open] :is(section,.actions),dialog[open] :is(.fields,.actions,[role=alert],.content,li,article)',
         ),
       ]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -98,12 +106,17 @@ export async function localization({
   const original =
     '\uFEFF1\r\n00:00:01,000 --> 00:00:02,000\r\n<i>世界</i>\r\n\r\n';
   await writeFile(file, original, { flag: 'wx' });
+  const legacy = join(root, 'Import 東京.vssprj');
+  const legacyText =
+    '[VisualSubSync]\r\nSubtitlesFile=Épisode 東京.srt\r\nDictionary=Français\r\nTextPipeSource=<b>東京</b>\r\n';
+  await writeFile(legacy, legacyText, { flag: 'wx' });
   let projectTemplate;
   for (const language of ['en', 'fr']) {
     const text = createTranslator(language);
     const output = join(root, `copy-${language}.srt`);
     let browser = await launch([
       { kind: 'subtitles', path: file },
+      { kind: 'legacyProject', path: legacy },
       {
         kind: 'saveSubtitles',
         path: join(root, 'missing-parent', 'épisode.srt'),
@@ -133,6 +146,59 @@ export async function localization({
     await photo('editor', 400, 300);
     await timingRedraw(browser, text, { until, record, evidence });
     await browser.setWindowSize(1100, 720);
+    await menu('importLegacyProject');
+    const review = browser.$(
+      'dialog[open][aria-labelledby="legacy-import-title"]',
+    );
+    const label = text.getFixedT(null, 'legacyImport');
+    await until('legacy review opened', () => review.isDisplayed());
+    await review.$('button=' + label('choose')).click();
+    const inspect = review.$('button=' + label('review'));
+    await until('legacy source selected', () => inspect.isEnabled());
+    await inspect.click();
+    await until('legacy notices', () => review.$('li').isExisting());
+    assert.equal(
+      await review.$('article [role=alert]').getText(),
+      label('missing'),
+    );
+    const notices = await browser.execute(() =>
+      Array.from(
+        document.querySelectorAll('dialog[open] li'),
+        (li) => li.textContent,
+      ),
+    );
+    assert.equal(notices.length, 2);
+    assert.ok(
+      notices[0].includes(label('dictionary')) &&
+        notices[0].includes('Français'),
+    );
+    assert.ok(
+      notices[1].includes(label('textPipe')) &&
+        notices[1].includes('<b>東京</b>'),
+    );
+    assert.equal(await review.$('li b').isExisting(), false);
+    assert.equal(
+      await review.$('button=' + label('create')).isEnabled(),
+      false,
+    );
+    for (const [w, h] of [
+      [1100, 720],
+      [400, 300],
+    ]) {
+      await photo('import-reference', w, h);
+      await photo('import-notices', w, h);
+    }
+    await browser.setWindowSize(1100, 720);
+    await review.$('header button').click();
+    await until(
+      'legacy review closed',
+      async () => !(await review.isExisting()),
+    );
+    assert.equal(await readFile(legacy, 'utf8'), legacyText);
+    await documentIs(
+      'legacy review kept the active subtitle',
+      (doc) => doc.loaded && doc.cues[0]?.text === '<i>世界</i>',
+    );
     const changed = 'Été שלום 世界';
     await edit(changed);
     await historyMenu({ invoke, until }, true, false);

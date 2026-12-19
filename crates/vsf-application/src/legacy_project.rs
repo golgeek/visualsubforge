@@ -52,12 +52,48 @@ pub struct Reference {
     pub value: String,
     pub line: usize,
 }
+/// Keep the INI key, line and untrusted value separate from the explanation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum WarningKind {
+    InvalidPosition,
+    UnsupportedSection,
+    WaveformMode,
+    InvalidWaveform,
+    PeakCache,
+    ReferenceSubtitles,
+    TextPipe,
+    Dictionary,
+    Presets,
+    Window,
+    UnsupportedSetting,
+    Interval,
+    Resume,
+    SeparateAudio,
+}
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ReferenceIssue {
+    InvalidPath,
+    AbsolutePath,
+    Missing,
+    DriveRelative,
+    DeviceOrUrl,
+    OtherPlatform,
+    NotFile,
+    Unavailable { detail: String },
+    InvalidSubtitles { detail: String },
+    MediaIdentity { detail: String },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Warning {
     pub field: String,
     pub line: Option<usize>,
     pub value: Option<String>,
-    pub message: String,
+    pub kind: WarningKind,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct View {
@@ -99,7 +135,7 @@ pub struct ReferenceStatus {
     pub candidate: Option<PathBuf>,
     pub resolved: Option<PathBuf>,
     pub overridden: bool,
-    pub issue: Option<String>,
+    pub issue: Option<ReferenceIssue>,
 }
 /// Owned immutable review inputs. The project service must check these bytes and
 /// its selected media identity again before publishing any output.
@@ -158,29 +194,28 @@ fn inspect_reference(
         overridden: override_path.is_some(),
         issue: None,
     };
-    let inspected = (|| -> Result<PathBuf> {
+    let inspected = (|| -> std::result::Result<PathBuf, ReferenceIssue> {
         let candidate = if let Some(path) = override_path {
             if !path.is_absolute() {
-                return Err("Choose an absolute local file path".into());
+                return Err(ReferenceIssue::AbsolutePath);
             }
             path.to_path_buf()
         } else {
-            local_path(
-                base,
-                &reference
-                    .ok_or("No file is specified; choose a local file")?
-                    .value,
-            )?
+            local_path(base, &reference.ok_or(ReferenceIssue::Missing)?.value)?
         };
         status.candidate = Some(candidate.clone());
         let resolved = candidate
             .canonicalize()
-            .map_err(|e| format!("File is unavailable: {e}. Choose its current location"))?;
+            .map_err(|e| ReferenceIssue::Unavailable {
+                detail: e.to_string(),
+            })?;
         if !fs::metadata(&resolved)
-            .map_err(|e| e.to_string())?
+            .map_err(|e| ReferenceIssue::Unavailable {
+                detail: e.to_string(),
+            })?
             .is_file()
         {
-            return Err("Reference must be a regular file; choose another file".into());
+            return Err(ReferenceIssue::NotFile);
         }
         Ok(resolved)
     })();
@@ -256,9 +291,7 @@ pub fn inspect(
                 subtitle_cues = Some(cues);
             }
             Err(error) => {
-                subtitles.issue = Some(format!(
-                    "Invalid subtitles: {error}. Choose a supported UTF-8 subtitle file"
-                ))
+                subtitles.issue = Some(ReferenceIssue::InvalidSubtitles { detail: error })
             }
         }
     }
