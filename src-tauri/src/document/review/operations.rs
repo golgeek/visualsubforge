@@ -101,8 +101,8 @@ impl Store {
         block: Option<u32>,
     ) -> Result<()> {
         self.check_review_key(key)?;
-        if let Some(reason) = self.loaded_mut()?.revert_disabled_reason() {
-            return Err(reason);
+        if let Some(mismatch) = self.loaded_mut()?.revert_mismatch() {
+            return Err(ReviewSource::Original.reason(&mismatch));
         }
         let current_len = self.loaded_mut()?.editor.document().cues().len();
         let result = self.comparison(key)?;

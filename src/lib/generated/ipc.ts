@@ -3483,6 +3483,24 @@ export type visualsubforge_scenes_markers_RemoveTarget_Serialize = {
   source: visualsubforge_scenes_markers_MarkerSource;
 };
 
+/**  Declaration order is the serialized and displayed order of a notice. */
+export type vsf_application_comparison_rendering_RenderingCategory =
+  | 'style_definitions'
+  | 'script_info'
+  | 'cue_layers'
+  | 'cue_margins'
+  | 'cue_effects'
+  | 'style_blocks'
+  | 'region_blocks'
+  | 'cue_layout';
+
+export type vsf_application_comparison_rendering_RenderingNotice =
+  | {
+      kind: 'changed';
+      categories: vsf_application_comparison_rendering_RenderingCategory[];
+    }
+  | { kind: 'across_formats' };
+
 export type visualsubforge_document_translation_Reply =
   | visualsubforge_document_translation_Reply_Serialize
   | visualsubforge_document_translation_Reply_Deserialize;
@@ -3650,6 +3668,11 @@ export type visualsubforge_document_review_ReviewAction =
       filter: vsf_application_comparison_Kind | null;
     };
 
+export type visualsubforge_document_review_presentation_ReviewBandChange = {
+  original: (vsf_application_quality_metrics_Rating | null)[];
+  revised: (vsf_application_quality_metrics_Rating | null)[];
+};
+
 export type visualsubforge_document_review_ReviewFormatMismatch = {
   working: string;
   other: string;
@@ -3671,7 +3694,7 @@ export type visualsubforge_document_review_presentation_ReviewIndexEntry_Deseria
     nextCue: number | null;
     hasThreads: boolean;
     open: boolean;
-    bandChange: string | null;
+    bandChange: visualsubforge_document_review_presentation_ReviewBandChange | null;
     block: number | null;
     shiftMs: number | null;
   };
@@ -3687,7 +3710,7 @@ export type visualsubforge_document_review_presentation_ReviewIndexEntry_Seriali
     nextCue: number | null;
     hasThreads: boolean;
     open: boolean;
-    bandChange?: string | null;
+    bandChange?: visualsubforge_document_review_presentation_ReviewBandChange | null;
     block: number | null;
     shiftMs: number | null;
   };
@@ -3733,7 +3756,7 @@ export type visualsubforge_document_review_ReviewReply_Deserialize = {
   document: visualsubforge_document_Snapshot_Deserialize | null;
   working: boolean;
   statistics: vsf_application_comparison_Statistics | null;
-  renderingNotice: string | null;
+  renderingNotice: vsf_application_comparison_rendering_RenderingNotice | null;
   rows: vsf_application_comparison_Change[];
   total: number;
   position: number | null;
@@ -3755,7 +3778,7 @@ export type visualsubforge_document_review_ReviewReply_Serialize = {
   document: visualsubforge_document_Snapshot_Serialize | null;
   working: boolean;
   statistics: vsf_application_comparison_Statistics | null;
-  renderingNotice?: string | null;
+  renderingNotice?: vsf_application_comparison_rendering_RenderingNotice | null;
   rows: vsf_application_comparison_Change[];
   total: number;
   position?: number | null;
@@ -3769,7 +3792,7 @@ export type visualsubforge_document_review_ReviewSummary =
   | visualsubforge_document_review_ReviewSummary_Deserialize;
 
 export type visualsubforge_document_review_ReviewSummary_Deserialize = {
-  revertDisabledReason: string | null;
+  revertMismatch: visualsubforge_document_review_ReviewFormatMismatch | null;
   hasDiscussion: boolean;
   round: number | null;
   epoch: number;
@@ -3779,7 +3802,7 @@ export type visualsubforge_document_review_ReviewSummary_Deserialize = {
 };
 
 export type visualsubforge_document_review_ReviewSummary_Serialize = {
-  revertDisabledReason?: string | null;
+  revertMismatch?: visualsubforge_document_review_ReviewFormatMismatch | null;
   hasDiscussion?: boolean;
   round?: number | null;
   epoch: number;

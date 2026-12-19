@@ -393,7 +393,7 @@ async function startReviewWorkflow() {
     browser.execute(
       () =>
         document
-          .querySelector('section[aria-label="Changes"] > p')
+          .querySelector('section[data-comment-pane] .overview > p')
           ?.innerText.trim()
           .startsWith('1 change ·') === true,
     ),

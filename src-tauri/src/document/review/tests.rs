@@ -1248,7 +1248,17 @@ fn cross_format_reverts_preserve_history_and_review_context() {
                 .expect("mixed formats must be rejected");
             assert!(reason.contains("same format"), "{reason}");
             assert_eq!(reason.contains("Export Subtitles"), original_ext != "vtt");
-            assert_eq!(before["review"]["revertDisabledReason"], reason);
+            let mismatch = &before["review"]["revertMismatch"];
+            assert_eq!(mismatch["working"], working_ext.to_ascii_uppercase());
+            assert_eq!(
+                mismatch["other"],
+                if original_ext == "vtt" {
+                    "WebVTT".to_owned()
+                } else {
+                    original_ext.to_ascii_uppercase()
+                }
+            );
+            assert_eq!(mismatch["canConvert"], original_ext != "vtt");
             assert_eq!(serde_json::to_value(snapshot(&d)).unwrap(), before);
         }
     }
@@ -1393,8 +1403,10 @@ fn rendering_notice_tracks_current_style_properties_and_survives_reanchoring() {
     let style_page = ready(&d);
     assert_eq!(style_page.statistics.unwrap().changes, 0);
     assert_eq!(
-        style_page.rendering_notice.as_deref(),
-        Some("Rendering changed: style definitions")
+        style_page.rendering_notice,
+        Some(engine::RenderingNotice::Changed {
+            categories: [engine::RenderingCategory::StyleDefinitions].into(),
+        })
     );
     assert_eq!(fs::read_to_string(working).unwrap(), source);
 
@@ -1879,5 +1891,36 @@ fn import_preserves_srt_record_order() {
         subtitle_formats::Format::Srt,
         &format!("{a}\n{b}\n"),
         &format!("{b}\n{a}\n"),
+    );
+}
+
+#[test]
+fn review_presentation_exposes_rating_codes_in_cue_order() {
+    let (_dir, d, original, _) = fixture();
+    fs::write(&original, ORIGINAL.replace("Original", &"x".repeat(100))).unwrap();
+    attach(&d, &original);
+    let page = ready(&d);
+    let change = &page.rows[0];
+    assert_ne!(
+        change.original[0].duration_rating(),
+        change.revised[0].duration_rating()
+    );
+    let result = d
+        .review_action(ReviewAction::Query {
+            presentation: true,
+            expanded: vec![],
+            key: key(&d),
+            offset: 0,
+            limit: 100,
+            filter: None,
+        })
+        .unwrap();
+    let rows = serde_json::to_value(result.presentation.unwrap()).unwrap();
+    assert_eq!(
+        rows["rows"][0]["bandChange"],
+        serde_json::json!({
+            "original": [change.original[0].duration_rating()],
+            "revised": [change.revised[0].duration_rating()]
+        })
     );
 }

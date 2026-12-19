@@ -589,11 +589,12 @@
     flex-shrink: 0;
     font-size: 11px;
   }
+  /* Let the composer below set its own height even on a comparison row. */
+  .original:has(:global(:where(.removal-nav, .compare))) {
+    max-height: clamp(9rem, 22vh, 12rem);
+  }
   .original:has(:global(form)) {
     max-height: clamp(calc(5rem + 6 * var(--font-size-sm)), 22vh, 12rem);
-  }
-  .original:has(.removal-nav) {
-    max-height: clamp(9rem, 22vh, 12rem);
   }
   .quality-readout {
     display: flex;

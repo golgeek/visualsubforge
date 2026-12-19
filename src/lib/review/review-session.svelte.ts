@@ -296,9 +296,7 @@ export class ReviewSession {
             this.subtitles.snapshot.revision !== revision) ||
           this.subtitles.snapshot.review?.epoch !== epoch
         )
-          throw new Error(
-            'The review changed. Try again with the current comparison.',
-          );
+          throw new Error(interfaceText().t('changes:changed'));
       }
       await run();
     });
@@ -371,14 +369,20 @@ export class ReviewSession {
     return this.subtitles.snapshot.review?.options;
   }
   get revertDisabledReason() {
-    return this.subtitles.snapshot.review?.revertDisabledReason;
+    const mismatch = this.subtitles.snapshot.review?.revertMismatch;
+    if (!mismatch) return undefined;
+    const t = interfaceText().getFixedT(null, 'changes');
+    return (
+      t('mismatch', { working: mismatch.working, other: mismatch.other }) +
+      (mismatch.canConvert ? ' ' + t('convert', { other: mismatch.other }) : '')
+    );
   }
   get canRevert() {
     return (
       this.workspace.canAct &&
       !this.subtitles.dirty &&
       !!this.page?.statistics &&
-      !this.revertDisabledReason
+      !this.subtitles.snapshot.review?.revertMismatch
     );
   }
   get selectedChange() {
@@ -969,8 +973,7 @@ export class ReviewSession {
         )
           return;
         const original = this.subtitles.snapshot.path;
-        if (!original)
-          throw new Error('Save the subtitles before starting a review');
+        if (!original) throw new Error(interfaceText().t('changes:saveFirst'));
         // Discard reloads accepted saved content; the Rust copy command preserves attached contexts.
         const proposal = original.replace(/(\.[^./\\]+)$/u, '.reviewed$1');
         const path = await chooseFile('saveSubtitles', proposal);
@@ -1058,8 +1061,7 @@ export class ReviewSession {
       if (this.alive) {
         this.view.openReview('changes');
         if (!this.subtitles.snapshot.path)
-          this.workspace.notice =
-            'Save the subtitles before saving a review project.';
+          this.workspace.notice = interfaceText().t('changes:saveProject');
       }
     });
   };

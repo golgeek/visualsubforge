@@ -485,4 +485,9 @@
     min-height: 26px;
     padding: 0 8px;
   }
+  @container composer (width < 24em) {
+    .actions button {
+      padding-inline: 4px;
+    }
+  }
 </style>

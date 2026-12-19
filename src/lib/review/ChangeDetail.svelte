@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import type { ReviewChange } from '../client';
   import type { ReviewSession } from './review-session.svelte';
   import { checkKey, signedDelta, cueWords } from './presentation';
@@ -14,7 +15,21 @@
     review?: ReviewSession | undefined;
     editor?: boolean;
   } = $props();
+  const text = $derived(interfaceText());
+  const t = $derived(text.getFixedT(null, 'changes'));
   const row = $derived(review?.rowSummary(change));
+  const band = $derived.by(() => {
+    const change = row?.bandChange;
+    if (!change) return null;
+    const describe = (ratings: typeof change.original) =>
+      ratings
+        .map((r) => (r ? text.t(`measurements:${r}`) : t('unrated')))
+        .join(' / ');
+    return t('transition', {
+      original: describe(change.original),
+      revised: describe(change.revised),
+    });
+  });
   const deltas = $derived.by(() => {
     if (
       !change.timing_changed ||
@@ -28,8 +43,8 @@
     ];
     const a = span(change.original),
       b = span(change.revised);
-    return ['In', 'Out'].flatMap((name, i) =>
-      b[i] !== a[i] ? [name + ' ' + signedDelta(b[i]! - a[i]!)] : [],
+    return (['in', 'out'] as const).flatMap((name, i) =>
+      b[i] !== a[i] ? [t(name, { delta: signedDelta(b[i]! - a[i]!) })] : [],
     );
   });
 </script>
@@ -43,21 +58,23 @@
             type="checkbox"
             checked={review.checked.has(checkKey(row))}
             onchange={() => review?.toggleCheck(row!)}
-          /> Checked</label
+          />
+          {t('checked')}</label
         >{/if}
       <button
         title={review?.revertDisabledReason}
         disabled={!review?.canRevert}
-        onclick={() => void review?.revert(change)}>Revert</button
+        onclick={() => void review?.revert(change)}>{t('revert')}</button
       >
     </header>
   {/if}
   <div class:columns={editor} class:lines={!editor}>
     {#each ['original', 'revised'] as const as side (side)}
       <div class:orig={side === 'original'}>
-        {#if editor}<span class="label"
-            >{side === 'original' ? 'Original' : 'Revised'}</span
-          >{:else}<span class="sign" aria-label={side}
+        {#if editor}<span class="label">{t(side)}</span>{:else}<span
+            class="sign"
+            role="img"
+            aria-label={t(side === 'original' ? 'originalText' : 'revisedText')}
             >{side === 'original' ? '−' : '+'}</span
           >{/if}
         <div>
@@ -76,23 +93,31 @@
             {#if change.style_changed}<small
                 >{cue.style ?? ''} {cue.actor ?? ''}</small
               >{/if}
-          {:else}<small
-              >{side === 'original' ? 'Not in the original' : 'Removed'}</small
+          {:else}<small>{t(side === 'original' ? 'missing' : 'removed')}</small
             >{/each}
         </div>
       </div>
     {/each}
   </div>
-  {#if deltas.length || row?.bandChange}
+  {#if deltas.length || band}
     <footer>
-      {#each deltas as delta (delta)}<span>{delta}</span
-        >{/each}{#if row?.bandChange}<span class="band">{row.bandChange}</span
+      {#each deltas as delta (delta)}<span>{delta}</span>{/each}{#if band}<span
+          class="band">{band}</span
         >{/if}
     </footer>
   {/if}
 </div>
 
 <style>
+  .compare,
+  .lines,
+  footer {
+    overflow-wrap: anywhere;
+  }
+  button {
+    white-space: normal;
+    max-width: 100%;
+  }
   .compare {
     border: 1px solid var(--line);
     border-radius: var(--radius);

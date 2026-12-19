@@ -1,23 +1,29 @@
 <script lang="ts">
   import type { ReviewChange } from '../client';
-  import { kindLabel } from './presentation';
+  import { interfaceText } from '../i18n/interface.svelte';
+  const t = $derived(interfaceText().getFixedT(null, 'exchange'));
   let { kind }: { kind: ReviewChange['kind'] } = $props();
 </script>
 
 <span class="kinds" data-kind={kind}>
   {#each kind === 'text_and_timing' ? (['text', 'timing'] as const) : [kind] as labels (labels)}
-    <b class={labels}>{kindLabel(labels)}</b>
+    <b class={labels}>{t(`kind_${labels}`)}</b>
   {/each}
 </span>
 
 <style>
   .kinds {
     display: inline-flex;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
     gap: 3px;
   }
   .kinds b {
     border-radius: 999px;
     padding: 1px 7px;
+    white-space: normal;
+    overflow-wrap: anywhere;
     font-size: 10.5px;
     font-weight: 600;
   }

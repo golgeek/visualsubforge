@@ -112,7 +112,7 @@ pub struct NavigationStop {
 #[serde(rename_all = "camelCase")]
 pub struct ReviewSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub revert_disabled_reason: Option<String>,
+    pub revert_mismatch: Option<ReviewFormatMismatch>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_discussion: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -255,7 +255,7 @@ pub struct ReviewReply {
     working: bool,
     statistics: Option<engine::Statistics>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    rendering_notice: Option<String>,
+    rendering_notice: Option<engine::RenderingNotice>,
     rows: Vec<engine::Change>,
     total: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -321,7 +321,7 @@ enum ReviewSource {
     Original,
     Package,
 }
-#[derive(Clone, Serialize, specta::Type)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewFormatMismatch {
     working: String,
@@ -346,15 +346,6 @@ impl ReviewFormatMismatch {
     }
 }
 impl ReviewSource {
-    fn disabled_reason(
-        &self,
-        working: subtitle_formats::Format,
-        other: subtitle_formats::Format,
-    ) -> Option<String> {
-        let mismatch = ReviewFormatMismatch::between(working, other)?;
-        Some(self.reason(&mismatch))
-    }
-
     fn reason(&self, mismatch: &ReviewFormatMismatch) -> String {
         let (action, source, retry) = match self {
             Self::Original => ("Revert", "original", "choose Compare with Original again"),
@@ -378,9 +369,9 @@ impl ReviewSource {
     }
 }
 impl Loaded {
-    fn revert_disabled_reason(&self) -> Option<String> {
+    fn revert_mismatch(&self) -> Option<ReviewFormatMismatch> {
         let original = &self.review.reference.reference.as_ref()?.reference;
-        ReviewSource::Original.disabled_reason(self.source().format(), original.format())
+        ReviewFormatMismatch::between(self.source().format(), original.format())
     }
 }
 impl Store {
@@ -409,7 +400,7 @@ impl Store {
             return None;
         }
         Some(ReviewSummary {
-            revert_disabled_reason: loaded.revert_disabled_reason(),
+            revert_mismatch: loaded.revert_mismatch(),
             has_discussion: context.has_discussion(),
             round: (context.discussion.round > 0).then_some(context.discussion.round),
             epoch: self.review.epoch.try_into().ok()?,
@@ -500,8 +491,7 @@ impl Store {
             if job.key == key {
                 reply.error = job.error.clone();
                 if let (Some(result), Some(index)) = (&job.result, &job.threads) {
-                    reply.rendering_notice =
-                        result.rendering_notice.as_ref().map(ToString::to_string);
+                    reply.rendering_notice = result.rendering_notice.clone();
                     reply.statistics = Some(result.statistics.clone());
                     let discussion = &self
                         .loaded

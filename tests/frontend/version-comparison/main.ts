@@ -24,7 +24,8 @@ let doc: DocumentSnapshot = structuredClone(emptyDocument);
 let storedLayout = structuredClone(defaultPreferences.layout);
 let media = { ...emptyStatus, available: true };
 let newer = false;
-let renderingNotice: string | undefined;
+const reviewLayout = new URLSearchParams(location.search).get('reviewLayout');
+let renderingNotice: ReviewReply['renderingNotice'];
 let exported = false;
 let importCase: 'same' | 'new' | 'different' = 'same';
 const imports: string[] = [];
@@ -151,13 +152,13 @@ function reply(): ReviewReply {
       original_cues: 201,
       changes: rows.length,
       added_cues: 0,
-      text_cues: 200,
+      text_cues: reviewLayout ? Math.max(0, rows.length - 1) : 200,
       timing_cues: 1,
       style_cues: 0,
       changed_cues: 201,
-      text_percent: 99.5,
-      timing_percent: 0.5,
-      total_percent: 100,
+      text_percent: reviewLayout ? (rows.length ? 80.5 : 0) : 99.5,
+      timing_percent: reviewLayout ? (rows.length ? 19.5 : 0) : 0.5,
+      total_percent: rows.length ? 100 : 0,
     },
     rows: structuredClone(rows),
     total: rows.length,
@@ -181,19 +182,34 @@ function presentation(): NonNullable<ReviewReply['presentation']> {
     hasThreads: !!discussion && c.key === commentedKey,
     open: c.key === commentedKey && discussionPage().open > 0,
     block: blockMode && index < 3 ? 0 : null,
+    ...(reviewLayout &&
+      c.kind === 'split' && {
+        bandChange: {
+          original: ['perfect' as const],
+          revised: ['too_fast' as const, null],
+        },
+      }),
     shiftMs: blockMode && index < 3 ? 400 : null,
   }));
   return {
     rows: entries.filter((row) => row.kind !== 'unchanged' || row.hasThreads),
     overview: {
       width_ms: 10000,
-      buckets: [
-        {
-          total: entries.length,
-          kinds: [0, 0, 0, entries.length - 1, 0, 1],
-          first: 0,
-        },
-      ],
+      buckets: !entries.length
+        ? []
+        : reviewLayout
+          ? [
+              { total: 2, kinds: [0, 0, 0, 0, 0, 2], first: 0 },
+              { total: 1, kinds: [0, 0, 0, 0, 0, 1], first: 2 },
+              { total: 3, kinds: [0, 0, 3, 0, 0, 0], first: 3 },
+            ]
+          : [
+              {
+                total: entries.length,
+                kinds: [0, 0, 0, entries.length - 1, 0, 1],
+                first: 0,
+              },
+            ],
     },
   };
 }
@@ -450,7 +466,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               dirty: true,
               path: a.path,
               options,
-              ...(mixedOriginal && { revertDisabledReason: revertReason }),
+              ...(mixedOriginal && {
+                revertMismatch: {
+                  working: 'SRT',
+                  other: 'WebVTT',
+                  canConvert: false,
+                },
+              }),
             };
             return { ...reply(), document: structuredClone(doc) };
           }
@@ -934,7 +956,7 @@ async function run() {
       'Opening media mid-review adds original timing ghosts without recomputing',
     );
     rows = [];
-    renderingNotice = 'Rendering changed: cue layout';
+    renderingNotice = { kind: 'changed', categories: ['cue_layout'] };
     const refreshOptions = () =>
       host
         .querySelector<HTMLInputElement>(
@@ -1524,6 +1546,39 @@ if (safety) {
       original: [cue(7, 'Part A'), cue(8, 'Part B')],
     },
   ];
+  if (reviewLayout) {
+    for (const c of rows.slice(0, 3)) {
+      c.kind = 'timing';
+      c.text_changed = false;
+      c.timing_changed = true;
+      c.original = [cue(c.original[0]!.cue_id, 'Bonjour, Camille !', 1000)];
+      c.revised = [cue(c.original[0]!.cue_id, 'Bonjour, Camille !', 1400)];
+      c.words = [{ kind: 'equal', text: 'Bonjour, Camille !' }];
+    }
+    rows[3]!.words = [
+      { kind: 'removed', text: 'Original' },
+      { kind: 'added', text: 'Part A\nPart B' },
+    ];
+    rows[4]!.words = [
+      { kind: 'removed', text: 'Part A\nPart B' },
+      { kind: 'added', text: 'Revised' },
+    ];
+  }
+  if (reviewLayout === 'mixed' || reviewLayout === 'vtt') {
+    doc.review.revertMismatch = {
+      working: 'SRT',
+      other: reviewLayout === 'mixed' ? 'ASS' : 'WebVTT',
+      canConvert: reviewLayout === 'mixed',
+    };
+    renderingNotice = { kind: 'across_formats' };
+  } else if (reviewLayout === 'style') {
+    renderingNotice = {
+      kind: 'changed',
+      categories: ['style_definitions', 'cue_layout', 'region_blocks'],
+    };
+    rows = [];
+    blockMode = false;
+  }
   if (reviewDrafts) {
     blockMode = false;
     rows = [change(1), change(2), { ...change(3), key: 'change2' }];
