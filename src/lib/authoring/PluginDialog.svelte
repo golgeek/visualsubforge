@@ -1,6 +1,7 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
   import { chooseFile, pluginInspect, type PluginChoice } from '../client';
+  import { pluginCaption } from './plugin-actions';
   import type { PluginTrigger } from './plugin-trigger';
   import CheckerResults from './CheckerResults.svelte';
   import { PluginList, checkerLabel, maxPackages } from './plugin-batch.svelte';
@@ -74,6 +75,16 @@
   // Keep the focused checkbox mounted when re-enabling a sole manifest.
   let toggled = $state<string>();
   let picked = $state('');
+  // The old review is retired during a preview. Keep its picker mounted
+  // and disabled until the replacement arrives, without exposing stale results.
+  let previewSpace = $state(0);
+  let previewChoices = $state.raw<Record<string, string>>();
+  const choicesForPicker = $derived(
+    general?.actions ??
+      (session.action && (session.pending || session.running)
+        ? previewChoices
+        : undefined),
+  );
   let dialog: HTMLDialogElement;
   let folder = $state<Awaited<ReturnType<typeof pluginInspect>> | null>(null);
   let previous = $state<string>();
@@ -162,8 +173,7 @@
     }
   }
   // A superseded live check may still be releasing the single helper slot.
-  const staleTrigger =
-    'Subtitles, selection or timing context changed. Choose the action again.';
+  const staleTrigger = $derived(t('staleTrigger'));
   let previewStarted = false;
   $effect(() => {
     if (!preview || previewStarted || list.feedbackRunning) return;
@@ -200,14 +210,16 @@
   <header>
     {#if preview}
       <h2 id="plugin-title" title={preview.action.label}>
-        Preview · {preview.action.label}
+        {t('preview', { action: preview.action.label })}
       </h2>
       <div class="actions">
-        <button disabled={!session.canClose} onclick={onclose}>Cancel</button>
+        <button disabled={!session.canClose} onclick={onclose}
+          >{t('cancel')}</button
+        >
         <button
           data-variant="primary"
           disabled={!session.canAccept}
-          onclick={() => void accept()}>Apply all changes</button
+          onclick={() => void accept()}>{t('applyAll')}</button
         >
       </div>
     {:else}
@@ -232,15 +244,14 @@
           } catch (e) {
             session.error = String(e);
           }
-        }}>Cancel and restore VSF for this gesture</button
+        }}>{t('restoreGesture')}</button
       >
     {/if}
     {#if subtitles.dirty && !session.applyingDraft && !preview.current() && !session.error}
       <p role="alert">{staleTrigger}</p>
     {:else if subtitles.dirty && preview.current()}
       <p>
-        Apply your cue draft to preview this action. Cancelling leaves the draft
-        unchanged.
+        {t('draftPreviewHint')}
       </p>
       <button
         disabled={!session.canStart}
@@ -253,7 +264,7 @@
           if (!(await session.applyDraft())) return;
           if (!request.current(true)) session.error = staleTrigger;
           else await session.preview(request.action);
-        }}>Apply draft and preview</button
+        }}>{t('draftPreview')}</button
       >
     {/if}
   {:else}
@@ -650,7 +661,7 @@
         </details>
       </fieldset>
     </div>
-    <div class="actions">
+    <div class="actions run-controls">
       {#if multi}
         <button
           data-variant="primary"
@@ -671,36 +682,54 @@
           session.batch?.running
             ? session.batch.cancel()
             : void session.cancel()}
-        >{session.batch ? 'Cancel checks' : 'Cancel plugin'}</button
+        >{session.batch ? t('cancelChecks') : t('cancelPlugin')}</button
       >
-      {#if !general}
+      {#if !choicesForPicker}
         <button
           disabled={!session.canRun}
-          onclick={() => void session.start('fix')}>Preview plugin fixes</button
+          onclick={() => void session.start('fix')}>{t('previewFixes')}</button
         >
-      {:else if Object.keys(general.actions).length}
-        <select
-          class="action-picker"
-          aria-label="VSS action"
-          bind:value={picked}
-          disabled={!session.canRun}
-        >
-          <option value="">Choose an action…</option>
-          {#each Object.entries(general.actions) as [id, caption] (id)}
-            <option value={id}>{caption}</option>
-          {/each}
-        </select>
+      {:else if Object.keys(choicesForPicker).length}
+        {@const caption =
+          picked && Object.hasOwn(choicesForPicker, picked)
+            ? pluginCaption(picked, choicesForPicker[picked]!, interfaceText())
+            : t('chooseAction')}
+        <div class="action-picker">
+          <select
+            aria-label={t('picker')}
+            title={caption}
+            bind:value={picked}
+            disabled={!session.canRun}
+          >
+            <option value="">{t('chooseAction')}</option>
+            {#each Object.entries(choicesForPicker) as [id, label] (id)}
+              <option value={id}
+                >{pluginCaption(id, label, interfaceText())}</option
+              >
+            {/each}
+          </select>
+          <span aria-hidden="true"><span>{caption}</span>▾</span>
+        </div>
         <button
           data-variant="primary"
-          disabled={!session.canRun || !Object.hasOwn(general.actions, picked)}
-          onclick={() => void session.start('fix', picked)}
-          >Preview action</button
+          disabled={!session.canRun || !Object.hasOwn(choicesForPicker, picked)}
+          onclick={(event) => {
+            // Keep the visible portion of the retired review scrollable so
+            // the browser doesn't clamp scrollTop and move the trigger.
+            previewSpace = Math.max(
+              0,
+              dialog.getBoundingClientRect().bottom -
+                event.currentTarget.getBoundingClientRect().bottom,
+            );
+            previewChoices = choicesForPicker;
+            void session.start('fix', picked);
+          }}>{t('previewAction')}</button
         >
       {/if}
     </div>
     {#if session.validation}<p role="alert">{session.validation}</p>{/if}
   {/if}
-  {#if session.pending}<p role="status">Preparing plugin review…</p>{/if}
+  {#if session.pending}<p role="status">{t('preparing')}</p>{/if}
   {#if session.accepting}<p role="status">Accepting plugin changes…</p>{/if}
   {#if session.error}<p role="alert">{session.error}</p>{/if}
   {#if view?.canRetryPreview && session.current}
@@ -808,7 +837,13 @@
             </p>
           {/if}
           {#if session.action}<h4>
-              {t('preview', { action: general.actions[session.action] })}
+              {t('preview', {
+                action: pluginCaption(
+                  session.action,
+                  general.actions[session.action] ?? session.action,
+                  interfaceText(),
+                ),
+              })}
             </h4>
           {:else if general.cueIndex !== null}<h4>
               {t('first', { number: general.cueIndex })}
@@ -983,6 +1018,9 @@
         </details>{/if}
     {/if}
   {/if}
+  {#if choicesForPicker && !general}
+    <div aria-hidden="true" style:height={previewSpace + 'px'}></div>
+  {/if}
 </dialog>
 
 <style>
@@ -1076,6 +1114,37 @@
     flex: 1 1 160px;
   }
   .compact h2,
+  .action-picker span span {
+    display: -webkit-box;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .compact button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+  }
+  @media (max-width: 640px) {
+    .compact header {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+      padding-block: 8px;
+    }
+    .compact h2 {
+      flex: none;
+      font-size: 16px;
+    }
+    .compact .actions {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    dialog.compact {
+      scroll-padding-top: 112px;
+    }
+  }
   .compact .source {
     white-space: nowrap;
     overflow: hidden;
@@ -1142,9 +1211,42 @@
     padding-block: 12px;
     overflow-wrap: anywhere;
   }
+  .actions.run-controls {
+    align-items: flex-start;
+  }
+  /* Native selects only paint one line. Let long captions wrap in a
+     fixed-height display while the select handles focus and interaction. */
   .action-picker {
-    max-width: 100%;
-    width: min(242px, 100%);
+    position: relative;
+    width: min(100%, 360px);
+  }
+  .action-picker select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+  }
+  .action-picker > span {
+    pointer-events: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    align-items: center;
+    padding: var(--field-pad-y) var(--field-pad-x);
+    border: 1px solid var(--line-strong);
+    background: var(--surface-field);
+    border-radius: var(--radius-sm);
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    min-height: calc(2.5em + 2 * var(--field-pad-y) + 2px);
+  }
+  .action-picker select:focus + span {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .action-picker select:disabled + span {
+    opacity: 0.42;
   }
   .general .status-text {
     white-space: pre-wrap;

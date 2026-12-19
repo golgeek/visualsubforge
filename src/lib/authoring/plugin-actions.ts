@@ -14,6 +14,30 @@ export type PluginAction = {
   key: string;
 };
 
+// The VSS adapter in vsf-application/src/plugins/general.js reserves these IDs.
+// Everything else is supplied by the script, even if the wording matches.
+export function pluginCaption(id: string, caption: string, text = english) {
+  switch (id) {
+    case 'OnSplitSubtitle':
+      return text.t('plugins:hookSplit');
+    case 'OnRangeStartDblClick':
+      return text.t('plugins:hookStart');
+    case 'OnRangeStopDblClick':
+      return text.t('plugins:hookEnd');
+    case 'OnSubtitleModification':
+      return text.t('plugins:hookModified');
+    default:
+      return caption;
+  }
+}
+
+export function matchesPluginAction(item: PluginAction, query: string) {
+  const search = query.trim().toLowerCase();
+  return [item.label, item.source, pluginCaption(item.id, item.label)].some(
+    (text) => text.toLowerCase().includes(search),
+  );
+}
+
 export function suggestedKey(text: string) {
   const parts = text.toUpperCase().split('+');
   const key = parts.pop();

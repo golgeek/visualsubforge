@@ -3,6 +3,7 @@
   import { getContext } from 'svelte';
   import { PluginList } from '../authoring/plugin-batch.svelte';
   import {
+    matchesPluginAction,
     pluginConflict,
     suggestedKey,
     type PluginAction,
@@ -37,11 +38,7 @@
   const commands = $derived(actionsFor(interfaceText()));
   const filtered = $derived(matchingActions(commands, query));
   const registered = $derived(
-    (plugins?.actions ?? []).filter((item) =>
-      [item.label, item.source].some((text) =>
-        text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-      ),
-    ),
+    (plugins?.actions ?? []).filter((item) => matchesPluginAction(item, query)),
   );
   // Keep rejected edits beside the source row without moving other shortcuts.
   let rejected = $state.raw<{ item: PluginAction; reason: string }>();

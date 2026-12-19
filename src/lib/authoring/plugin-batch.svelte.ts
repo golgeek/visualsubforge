@@ -1,7 +1,7 @@
 import { interfaceText } from '../i18n/interface.svelte';
 import { pluginChoices, pluginChoicesSave, type PluginChoice } from '../client';
 import { SvelteMap } from 'svelte/reactivity';
-import type { PluginAction } from './plugin-actions';
+import { pluginCaption, type PluginAction } from './plugin-actions';
 import type {
   DocumentSnapshot,
   PluginInput,
@@ -96,7 +96,7 @@ export class PluginList {
           continue;
         choices.push({
           id,
-          label: id,
+          label: pluginCaption(id, id, interfaceText()),
           plugin,
           fingerprint: plugin.trust.fingerprint,
           source: index + 1 + '. ' + (plugin.name || checkerLabel(plugin.path)),
@@ -190,7 +190,7 @@ export class PluginList {
       const { general, fingerprint, source } = registration;
       return Object.entries(general.actions).map(([id, label]) => ({
         id,
-        label,
+        label: pluginCaption(id, label, interfaceText()),
         plugin,
         fingerprint,
         source: index + 1 + '. ' + source,

@@ -369,15 +369,14 @@ export class PluginSession {
   }
   async preview(command: PluginAction) {
     if (!this.list.available(command)) {
-      this.error = 'Action unavailable. Run the general checker again.';
+      this.error = interfaceText().t('plugins:actionUnavailable');
       return;
     }
     if (
       this.list.handler(command.id) === command &&
       this.subtitles.soleSelectedId === null
     ) {
-      this.error =
-        'Select only the cue in the editor before using this gesture.';
+      this.error = interfaceText().t('plugins:onlyEdited');
       return;
     }
     if (command.id === 'OnSplitSubtitle') {
@@ -390,14 +389,13 @@ export class PluginSession {
         cursor <= cue.startMs ||
         cursor >= cue.endMs
       ) {
-        this.error =
-          'Select one cue and pause playback inside it before splitting.';
+        this.error = interfaceText().t('plugins:pauseInCue');
         return;
       }
     }
     this.list.active = this.list.items.indexOf(command.plugin);
     if (!this.canRun) {
-      this.error = this.validation || 'Apply the cue draft first.';
+      this.error = this.validation || interfaceText().t('plugins:applyFirst');
       return;
     }
     await this.start('fix', command.id, command);
@@ -423,7 +421,7 @@ export class PluginSession {
       // Its palette registration can be absent, but its reviewed code must match.
       const fingerprint = command?.fingerprint ?? this.view?.fingerprint;
       if (!fingerprint) {
-        this.error = 'Action unavailable. Run the general checker again.';
+        this.error = interfaceText().t('plugins:actionUnavailable');
         return;
       }
       this.registration = {

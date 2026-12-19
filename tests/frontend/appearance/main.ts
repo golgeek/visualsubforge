@@ -1,3 +1,4 @@
+import { hookList } from '../plugins/hook-sample';
 import { PluginList } from '../../../src/lib/authoring/plugin-batch.svelte';
 import { pluginReview } from '../ipc-contract-samples';
 import { languageNames } from '../../../src/lib/i18n/catalogs';
@@ -265,7 +266,8 @@ if (preview) {
   }
   saved.appearance.uiLanguage = preview;
   startInterface(preview);
-  if (new URLSearchParams(location.search).has('pluginShortcuts')) {
+  if (new URLSearchParams(location.search).has('hooks')) open(hookList());
+  else if (new URLSearchParams(location.search).has('pluginShortcuts')) {
     const plugins = new PluginList();
     plugins.current.shortcuts = { Upper: 'F8', Split: 'CmdOrCtrl+Shift+J' };
     plugins.register(plugins.current, {

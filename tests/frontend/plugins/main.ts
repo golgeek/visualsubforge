@@ -1,3 +1,5 @@
+import { hookList, hookSample } from './hook-sample';
+import ActionBrowser from '../../../src/lib/workspace/ActionBrowser.svelte';
 import { startInterface } from '../../../src/lib/i18n/interface.svelte';
 import { gesturePacks, testGestures } from './gestures';
 import { pluginTrigger } from '../../../src/lib/authoring/plugin-trigger';
@@ -178,6 +180,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         starts++;
         if (language) host.dataset.starts = String(starts);
         input = structuredClone(args.input!);
+        if (language) {
+          host.dataset.action = String(input.settings.Action ?? '');
+          if (params.has('delayed') && input.settings.Action)
+            await new Promise<void>((resolve) =>
+              host.addEventListener('finish-preview', () => resolve(), {
+                once: true,
+              }),
+            );
+        }
         cancelled = false;
         if (batchMode) {
           const path = args.path!;
@@ -218,8 +229,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 cueIndex: 1,
                 actions: {
                   Trim: 'Trim lines',
-                  OnSplitSubtitle: 'Split cue',
-                  OnRangeStopDblClick: 'Adjust end',
+                  OnSplitSubtitle: hookSample.general.actions.OnSplitSubtitle,
+                  OnRangeStopDblClick:
+                    hookSample.general.actions.OnRangeStopDblClick,
                 },
                 suggestions: { Trim: 'Shift+Ctrl+U' },
               }
@@ -234,6 +246,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           changesTotal: input.mode === 'fix' ? 2 : 0,
           rows: input.mode === 'fix' ? structuredClone(pluginReview.rows) : [],
         };
+        if (language && params.has('hooks'))
+          view.general = structuredClone(hookSample.general);
         if (failNextPreview) {
           failNextPreview = false;
           view = {
@@ -347,7 +361,63 @@ async function run() {
       host.dataset.starts = '0';
       host.dataset.saved = '';
     }
-    if (language && params.has('assign')) {
+    let preview = null;
+    if (language && params.has('hooks')) {
+      list = hookList();
+      if (params.has('palette')) {
+        app = mount(ActionBrowser, {
+          target: host,
+          props: {
+            mode: 'commands',
+            cues: [],
+            pluginActions: list.actions,
+            onaction: async () => {},
+            onclose: async () => {},
+            oncue: async () => {},
+            onplugin: async (item) => {
+              host.dataset.action = item.id;
+            },
+            context: {
+              ready: true,
+              busy: false,
+              document: true,
+              media: false,
+              available: true,
+              cue: true,
+              cues: true,
+              draft: false,
+              styled: false,
+              webvtt: false,
+              undo: false,
+              redo: false,
+              range: false,
+              scenesRunning: false,
+              scenesPending: false,
+              previousScene: false,
+              nextScene: false,
+              problems: false,
+              previousProblem: false,
+              nextProblem: false,
+              operations: {},
+            },
+          },
+        });
+        return;
+      }
+      if (params.has('compact')) {
+        const id = 'OnRangeStartDblClick';
+        list.useHandler(
+          id,
+          list.actions.find((item) => item.id === id),
+        );
+        subtitles.text += ' draft';
+        preview = pluginTrigger(list.handler(id)!, subtitles, () => ({
+          session: emptyStatus.session,
+          playhead: null,
+          quality: 'profile/scene',
+        }));
+      }
+    } else if (language && params.has('assign')) {
       const packs = await gesturePacks(imported);
       list = packs.list;
       subtitles.text += ' draft';
@@ -362,6 +432,7 @@ async function run() {
       target: host,
       props: {
         list,
+        preview,
         subtitles,
         media: {
           status: emptyStatus,
@@ -544,7 +615,7 @@ async function run() {
     split.dispatchEvent(new Event('change', { bubbles: true }));
     await tick();
     assert(
-      list.handler('OnSplitSubtitle')?.label === 'Split cue' &&
+      list.handler('OnSplitSubtitle')?.plugin === list.current &&
         !list.handler('OnRangeStopDblClick'),
       'Wrong gesture changed',
     );

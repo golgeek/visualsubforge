@@ -1,6 +1,7 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
   import {
+    matchesPluginAction,
     pluginConflict,
     type PluginAction,
   } from '../authoring/plugin-actions';
@@ -80,11 +81,7 @@
       search.startsWith('#') ||
       search.startsWith('text:')
       ? []
-      : pluginActions.filter((item) =>
-          [item.label, item.source].some((text) =>
-            text.toLowerCase().includes(search),
-          ),
-        ),
+      : pluginActions.filter((item) => matchesPluginAction(item, query)),
   );
   const pluginId = (item: PluginAction) =>
     'palette-plugin-' + pluginActions.indexOf(item);
