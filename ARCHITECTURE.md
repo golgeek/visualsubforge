@@ -1079,7 +1079,10 @@ reserves preview, transport, cue rows and two text lines before applying ratios.
 CSS slot placement keeps the waveform, native placeholder, table and editor
 mounted. Preset changes and splitter updates use `HideVideo`: acknowledge hiding,
 change placement, render, drain native layout and acknowledge current bounds,
-then restore remaining occlusion. Its activity joins the workspace admission gate;
+then restore remaining occlusion. Custom placements measure mounted controls after
+the first render and apply updated row minima before submitting native bounds.
+Ordinary resize observations still update the grid on the next frame.
+Layout activity joins the workspace admission gate;
 disposal retires queued changes, the save timer and late continuations.
 
 Pane saves debounce for 250 ms and serialize one write plus the newest pending

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { english } from '../../src/lib/i18n/language.ts';
 import { chooseCommand } from './commands.mjs';
 
 export async function workspaceLayouts({
@@ -189,6 +190,64 @@ export async function workspaceLayouts({
         document.querySelector('[data-panel="video"]').click();
       });
     }
+    // On short hosted displays the preset scrolls, but a new arrangement
+    // must fit. Verify that exact refusal before following its advice.
+    const budget = await browser.execute(() => ({
+      required:
+        parseFloat(
+          document
+            .querySelector('main')
+            .style.getPropertyValue('--workspace-min-height'),
+        ) - 16,
+      available: innerHeight - 60 - 16,
+      viewport: [innerWidth, innerHeight],
+    }));
+    const constrained = budget.required > budget.available + 1;
+    if (constrained) {
+      assert.ok(budget.viewport[1] < 693, JSON.stringify(budget));
+      const warning = english.t('layout:needHeight', {
+        required: budget.required,
+        available: budget.available,
+      });
+      await until('short viewport refuses swap', () =>
+        browser.execute(
+          (warning) =>
+            document.querySelector('dialog .feedback [role=alert]')
+              ?.textContent === warning &&
+            document.querySelector('dialog .tiles button')?.dataset.panel ===
+              'waveform' &&
+            document.querySelector('.video-space').getBoundingClientRect().x >
+              document.querySelector('.wave').getBoundingClientRect().x,
+          warning,
+        ),
+      );
+      const filename = `layout-short-${width}x${height}.png`;
+      await browser.saveScreenshot(join(evidence, filename));
+      screenshots.push(filename);
+      await browser.execute(() => {
+        const panel = document.querySelector('dialog .controls select');
+        panel.value = 'transport';
+        panel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await browser.execute(() =>
+        document.querySelector('dialog .controls button').click(),
+      );
+      await until('transport hidden', () =>
+        browser.execute(
+          () =>
+            !document.querySelector('dialog [data-panel=transport]') &&
+            !document.querySelector('dialog header button').disabled,
+        ),
+      );
+      await browser.execute(() => {
+        const panel = document.querySelector('dialog .controls select');
+        panel.value = 'waveform';
+        panel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await browser.execute(() =>
+        document.querySelector('dialog [data-panel=video]').click(),
+      );
+    }
     await until('waveform/video swapped', () =>
       browser.execute(() => {
         const video = document
@@ -245,6 +304,8 @@ export async function workspaceLayouts({
       preset: 'custom-swap',
       requestedWindow: { width, height },
       actualWindow,
+      budget,
+      hiddenAfterRefusal: constrained ? 'transport' : null,
       arranged,
       restored,
     });

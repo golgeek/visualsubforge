@@ -155,3 +155,83 @@ for (const language of layoutLocales) {
     });
   }
 }
+
+test('Done commits the final preview bounds when the narrower waveform toolbar wraps', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 695 });
+  await page.goto('/tests/frontend/arrange-panels/?language=fr');
+  const host = page.locator('#test');
+  await expect(host).toHaveAttribute('data-ready', 'true');
+  // Force the additional toolbar space independently of the host font metrics.
+  await page.addStyleTag({
+    content:
+      '@container (width < 450px) { .wave .panelbar { min-height: 100px !important } }',
+  });
+  await page.evaluate(() => document.fonts.ready);
+  await host.evaluate((el) =>
+    el.dispatchEvent(new CustomEvent('command', { detail: 'arrangePanels' })),
+  );
+  const dialog = page.getByRole('dialog', {
+    name: localeText('fr').t('layout:title'),
+  });
+  const done = dialog.getByRole('button', {
+    name: localeText('fr').t('layout:done'),
+    exact: true,
+  });
+  await expect(done).toBeEnabled();
+  // Observe the first moment Done is available, before WebDriver can wait
+  // through an extra ResizeObserver delivery and conceal a stale measurement.
+  const before = await done.evaluate(
+    (button) =>
+      new Promise<DOMRectInit>((resolve, reject) => {
+        const dialog = button.closest('dialog')!;
+        const observer = new MutationObserver(() => {
+          const error = dialog.querySelector('[role=alert]');
+          if (error) {
+            observer.disconnect();
+            reject(new Error(error.textContent ?? 'Swap failed'));
+            return;
+          }
+          if (
+            button.hasAttribute('disabled') ||
+            !dialog.querySelector(
+              '.tiles button:first-child[data-panel="video"]',
+            )
+          )
+            return;
+          observer.disconnect();
+          resolve(
+            document
+              .querySelector('.video-space')!
+              .getBoundingClientRect()
+              .toJSON(),
+          );
+          (button as HTMLButtonElement).click();
+        });
+        observer.observe(dialog, {
+          attributes: true,
+          childList: true,
+          subtree: true,
+        });
+        dialog
+          .querySelector<HTMLButtonElement>('[data-panel="video"]')!
+          .click();
+      }),
+  );
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.wave .panelbar')).toHaveCSS(
+    'min-height',
+    '100px',
+  );
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  const after = await page
+    .locator('.video-space')
+    .evaluate((el) => el.getBoundingClientRect().toJSON());
+  expect(after).toEqual(before);
+});

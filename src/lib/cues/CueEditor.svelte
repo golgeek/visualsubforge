@@ -16,7 +16,7 @@
   import TimecodeField from '../ui/TimecodeField.svelte';
   import CueMetrics from '../quality/CueMetrics.svelte';
   import { formatTime } from '../timeline/timeline';
-  import { measurePaneControl } from '../layout/measure-pane-control';
+  import { getPaneMeasurements } from '../layout/measure-pane-control';
   import {
     matchesShortcut,
     matchesBinding,
@@ -25,6 +25,7 @@
   import type { AuthoringModal } from '../dialogs/workspace-modal.svelte';
   import CommentThreads from '../review/CommentThreads.svelte';
   import type { ReviewSession } from '../review/review-session.svelte';
+  const measurePaneControl = getPaneMeasurements().observe;
 
   const t = $derived(interfaceText().getFixedT(null, 'editor'));
   let {

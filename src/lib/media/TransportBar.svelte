@@ -47,7 +47,8 @@
   } = $props();
   import { selectAudioTrack } from './media-actions';
   import { formatTime } from '../timeline/timeline';
-  import { measurePaneControl } from '../layout/measure-pane-control';
+  import { getPaneMeasurements } from '../layout/measure-pane-control';
+  const measurePaneControl = getPaneMeasurements().observe;
   const status = $derived(media.status);
   const playLabel = $derived(
     status.runState === 'idle'

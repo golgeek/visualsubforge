@@ -221,7 +221,7 @@ jobs:
         if: runner.os == 'Linux'
         uses: ./.github/actions/install-apt
         with:
-          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg
+          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg fonts-noto-cjk
       - name: Install pinned Rust
         run: rustup show
       - name: Cache compiled desktop dependencies

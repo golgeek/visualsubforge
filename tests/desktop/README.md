@@ -460,7 +460,11 @@ a clamped run does not establish acceptance at the requested larger size. Timing
 requires four rows in the smaller tested client area and eight when the host
 supplies the requested 900-pixel window. Exact-size browser cases cover the smaller
 and larger client budgets independently. Every preset checks two editor text
-lines and video-placeholder separation. Playback-free runs verify DOM bounds;
+lines and video-placeholder separation. When a client shorter than 693 pixels
+cannot fit a custom swap, the test verifies the exact height warning and unchanged
+panel order, captures it, hides Transport and repeats the swap. The receipt
+records the budget and any hidden panel. Closing Arrange must preserve the exact
+video bounds in both cases. Playback-free runs verify DOM bounds;
 the browser layout harness checks modeled hide/bounds acknowledgments. Neither
 establishes physical native-video composition acceptance.
 

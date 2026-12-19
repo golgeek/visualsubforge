@@ -100,6 +100,10 @@
   import { CueTableView } from './lib/cues/cue-table-view.svelte';
   import { Workspace } from './lib/workspace/workspace.svelte';
   import ArrangePanels from './lib/layout/ArrangePanels.svelte';
+  import {
+    PaneMeasurements,
+    setPaneMeasurements,
+  } from './lib/layout/measure-pane-control';
   import { WorkspaceLayout } from './lib/layout/workspace-layout.svelte';
   import ReviewShift from './lib/timing/ReviewShift.svelte';
   import ReviewDock from './lib/workspace/ReviewDock.svelte';
@@ -863,12 +867,19 @@
     }, subtitles),
   );
 
+  const paneMeasurements = setPaneMeasurements(new PaneMeasurements());
   const layout: WorkspaceLayout = disposeWithComponent(
     new WorkspaceLayout(preferences, subtitles, {
       occlude: occludeOverlay,
       remainingOcclusion: videoOccluded,
       afterRender: async () => {
         await tick();
+        // Swapping panels can wrap a toolbar. Commit its new minimum before
+        // acknowledging native bounds or enabling Done, even without a player.
+        if (layout.custom) {
+          paneMeasurements.flush();
+          await tick();
+        }
         await videoLayout.flush();
       },
       error: (error) => {

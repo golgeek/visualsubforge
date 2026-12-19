@@ -1,6 +1,6 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
-  import { measurePaneControl } from '../layout/measure-pane-control';
+  import { getPaneMeasurements } from '../layout/measure-pane-control';
   import TimelineStrip from './TimelineStrip.svelte';
   import { gapMarks } from './timeline-marks';
   import type { IssueSeverity } from '../quality/cue-issues';
@@ -25,6 +25,7 @@
   import type { TimingGesture } from '../timing/timing-gesture.svelte';
   import type { TimingSettings } from '../timing/magnetic-timing';
   import type { MarkerStatus, Preferences } from '../client';
+  const measurePaneControl = getPaneMeasurements().observe;
   const t = $derived(interfaceText().getFixedT(null, 'waveform'));
   const metrics = $derived(interfaceText().getFixedT(null, 'measurements'));
   let {
