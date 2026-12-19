@@ -191,3 +191,51 @@ test('localized start uses the saved command shortcut and omits an unbound hint'
   ).toBeEnabled();
   await expect(hint).toHaveCount(0);
 });
+
+for (const language of allLocales) {
+  const text = localeText(language);
+  const t = text.getFixedT(null, 'start');
+  const options =
+    language === 'pseudo' ? 'language=en&pseudo' : 'language=' + language;
+  for (const width of [400, 1100]) {
+    test(`recent history failures ${language} at ${width}px`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: width === 400 ? 300 : 720 });
+      for (const size of ['normal', 'large']) {
+        await page.goto(
+          '/tests/frontend/start-screen/?preview&recent&brokenHistory&' +
+            options,
+        );
+        if (size === 'large')
+          await page.addStyleTag({
+            content: '.recent :is(p,button,small){font-size:16px!important}',
+          });
+        const list = page.locator('.start-screen .recent');
+        const alert = list.getByRole('alert');
+        await expect(alert).toHaveText(t('recentVersion'));
+        await expect(list).not.toContainText(t('empty'));
+        const reload = list.getByRole('button', { name: t('reload') });
+        await reload.focus();
+        await expect(reload).toBeInViewport();
+        await list.screenshot({ path: info.outputPath(size + '-version.png') });
+        await reload.press('Enter');
+        await expect(alert).toHaveCount(0);
+        const rows = list.locator('li');
+        await expect(rows).toHaveCount(3);
+        await rows.first().locator('.forget').click();
+        await expect(alert).toHaveText(
+          t('recentForget') + ' Été <b>東京</b> • EACCES',
+        );
+        await expect(alert.locator('b')).toHaveCount(0);
+        await expect(rows).toHaveCount(3);
+        await alert.scrollIntoViewIfNeeded();
+        await expect(reload).toBeEnabled();
+        expect(
+          await list.evaluate((el) => el.scrollWidth - el.clientWidth),
+        ).toBeLessThanOrEqual(1);
+        await list.screenshot({ path: info.outputPath(size + '-remove.png') });
+      }
+    });
+  }
+}

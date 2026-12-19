@@ -24,7 +24,7 @@
       >{t('reload')}</button
     >{/if}
   {#if recent.loading}<p>{t('loading')}</p>{/if}
-  {#if !recent.entries.length && !recent.loading}<p>
+  {#if !recent.entries.length && !recent.loading && !recent.error}<p>
       {t('empty')}
     </p>{/if}
   <ul>

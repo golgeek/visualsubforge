@@ -242,6 +242,8 @@ Recorded source/profile hashes, completion coverage and check time describe the
 saved content at capture, not a fresh check of today's disk bytes. Reading the
 list never opens old documents or starts checking. Frontend capture is debounced
 and serialized, suppresses obsolete replies and does not retry failed mutations.
+Rust returns structured list validation failures. RecentWork retains the cause
+and operation until presentation so an early read uses the final UI language.
 Removal waits for pending capture and changes only metadata. Recent opens enter
 the same protected workspace operations as picker/drop actions.
 English action labels, aliases and shortcut descriptions live in

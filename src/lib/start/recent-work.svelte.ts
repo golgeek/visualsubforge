@@ -5,6 +5,8 @@ import {
   type RecentEntry,
   type RecentRequest,
 } from '../client';
+import { interfaceText } from '../i18n/interface.svelte';
+import { recentMessage, type RecentProblem } from './recent-error';
 const client = { listRecent, captureRecent, forgetRecent };
 interface Input {
   identity: string;
@@ -15,7 +17,11 @@ interface Input {
 /** Historical projection only. Rust captures paths, source identity and checker counts. */
 export class RecentWork {
   entries = $state.raw<RecentEntry[]>([]);
-  error = $state('');
+  // A list read may fail before startup publishes the saved UI language.
+  private problem = $state.raw<RecentProblem | null>(null);
+  get error() {
+    return this.problem ? recentMessage(this.problem, interfaceText()) : '';
+  }
   loading = $state(false);
   removing = $state(false);
   private alive = true;
@@ -36,10 +42,11 @@ export class RecentWork {
       const entries = await this.api.listRecent();
       if (this.alive && sequence === this.sequence) {
         this.entries = entries;
-        this.error = '';
+        this.problem = null;
       }
     } catch (error) {
-      if (this.alive && sequence === this.sequence) this.error = String(error);
+      if (this.alive && sequence === this.sequence)
+        this.problem = { operation: 'recentRead', cause: error };
     } finally {
       if (this.alive && loadSequence === this.loadSequence)
         this.loading = false;
@@ -101,11 +108,11 @@ export class RecentWork {
         const entries = await this.api.captureRecent(input.request);
         if (this.alive && sequence === this.sequence) {
           this.entries = entries;
-          this.error = '';
+          this.problem = null;
         }
       } catch (error) {
         if (this.alive && sequence === this.sequence)
-          this.error = String(error);
+          this.problem = { operation: 'recentWrite', cause: error };
       }
     })();
     try {
@@ -126,10 +133,11 @@ export class RecentWork {
       const entries = await this.api.forgetRecent(entry);
       if (this.alive && sequence === this.sequence) {
         this.entries = entries;
-        this.error = '';
+        this.problem = null;
       }
     } catch (error) {
-      if (this.alive && sequence === this.sequence) this.error = String(error);
+      if (this.alive && sequence === this.sequence)
+        this.problem = { operation: 'recentForget', cause: error };
     } finally {
       if (this.alive) {
         this.removing = false;

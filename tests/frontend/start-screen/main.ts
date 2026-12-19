@@ -18,6 +18,7 @@ import {
   type Preferences,
   type TimingSettings,
   type RecentEntry,
+  type RecentFailure,
   type RecoveryStatus,
 } from '../../../src/lib/client';
 import { emptyQuality } from '../empty-quality';
@@ -122,10 +123,20 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     ) {
       switch (command) {
         case 'recent_list':
+          if (query.has('brokenHistory') && !host.dataset.retried) {
+            host.dataset.retried = '1';
+            throw { kind: 'unsupportedVersion' } satisfies RecentFailure;
+          }
           if (query.has('recentError')) throw new Error('EIO');
           return query.has('recent') ? samples : [];
         case 'recent_capture':
+          return [];
         case 'recent_forget':
+          if (query.has('brokenHistory'))
+            throw {
+              kind: 'detail',
+              detail: 'Été <b>東京</b> • EACCES',
+            } satisfies RecentFailure;
           return [];
         case 'plugin:event|listen':
           events.set(args.event!, args.handler!);

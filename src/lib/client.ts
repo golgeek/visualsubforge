@@ -870,6 +870,7 @@ export function listenFileDrop(receive: (paths: string[]) => void) {
   );
 }
 
+export type RecentFailure = IPC.visualsubforge_recent_RecentFailure;
 export type RecentEntry = Awaited<
   ReturnType<typeof commands.recentList>
 >[number];

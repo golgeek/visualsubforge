@@ -291,6 +291,9 @@ export async function localization({
       JSON.stringify(initial),
       { flag: 'wx' },
     );
+    const history = join(profile, 'recent-work-v1.json');
+    const unsupported = JSON.stringify({ version: 2, entries: [] });
+    await writeFile(history, unsupported, { flag: 'wx' });
     const browser = await launch([], profile);
     await until('localized Start', () =>
       browser.$('.start-screen').isExisting(),
@@ -300,6 +303,24 @@ export async function localization({
       preference,
     );
     await nativeMenus(browser, preference, { invoke, until, record });
+    const language = await browser.execute(() => document.documentElement.lang);
+    const t = createTranslator(language).getFixedT(null, 'start');
+    const list = browser.$('.start-screen .recent');
+    const alert = list.$('[role=alert]');
+    await until('unsupported recent history', () => alert.isExisting());
+    assert.equal(await alert.getText(), t('recentVersion'));
+    assert.equal(await readFile(history, 'utf8'), unsupported);
+    await writeFile(history, JSON.stringify({ version: 1, entries: [] }));
+    await list.$('button=' + t('reload')).click();
+    await until('reloaded recent history', async () =>
+      (await list.getText()).includes(t('empty')),
+    );
+    assert.equal(await alert.isExisting(), false);
+    await record({
+      step: 'preserved and reloaded recent history',
+      preference,
+      language,
+    });
     await quit();
   }
 }

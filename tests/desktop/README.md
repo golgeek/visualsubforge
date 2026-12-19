@@ -68,8 +68,11 @@ It compares the original, external edit and recovered file byte for byte.
 Contributors can add translations without writing a new desktop workflow.
 
 The same test opens two fresh profiles for Automatic and an unavailable language
-(the private-use tag `qaa-ZZ`). A read-only probe in the instrumented build reads
-the attached native menu. The receipt includes the webview language preferences,
+(the private-use tag `qaa-ZZ`). Each receives a synthetic history file with
+an unsupported version. The test checks the warning, verifies that VSF left
+the file intact, replaces the fixture and reloads the list. A read-only probe
+in the instrumented build reads the attached native menu. The receipt includes
+the webview language preferences,
 formatting region, native titles and checkmarks. The test compares VSF labels
 with the catalogs, checks the theme, density and Undo/Redo states, and records
 predefined Edit roles on Windows and macOS separately. Check the visible menus,

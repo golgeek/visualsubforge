@@ -3550,6 +3550,19 @@ export type visualsubforge_recent_RecentEntry_Serialize = {
   summary: visualsubforge_recent_RecentSummary_Serialize | null;
 };
 
+/**
+ *  The historical list is independent of the current document. Preserve
+ *  parser, OS and capture details without asking the UI to parse diagnostics.
+ */
+export type visualsubforge_recent_RecentFailure =
+  | { kind: 'tooLarge' }
+  | { kind: 'invalidPath' }
+  | { kind: 'duplicate' }
+  | { kind: 'invalidSummary' }
+  | { kind: 'invalidFile'; detail: string }
+  | { kind: 'unsupportedVersion' }
+  | { kind: 'detail'; detail: string };
+
 export type visualsubforge_recent_RecentSummary =
   | visualsubforge_recent_RecentSummary_Serialize
   | visualsubforge_recent_RecentSummary_Deserialize;
