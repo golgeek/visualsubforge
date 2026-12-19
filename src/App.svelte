@@ -1243,6 +1243,7 @@
   />
   {#if startVisible}
     <StartScreen
+      shortcuts={preferences.preferences.shortcuts}
       {workspace}
       {recovery}
       {recent}

@@ -152,9 +152,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             default:
               return { kind: 'current' };
           }
-        case 'preferences_get':
+        case 'preferences_get': {
+          const saved = structuredClone(defaultPreferences);
+          const key = new URLSearchParams(location.search).get('paletteKey');
+          if (key !== null) {
+            const binding = saved.shortcuts.bindings.find(
+              (b) => b.action === 'commandPalette',
+            )!;
+            binding.key = key;
+          }
           return {
-            ...structuredClone(defaultPreferences),
+            ...saved,
             automaticUpdates: uiLanguage
               ? false
               : JSON.parse(sessionStorage.getItem('update-consent') ?? 'null'),
@@ -167,6 +175,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   : 'dark',
             },
           };
+        }
         case 'quality_read':
           return emptyQuality(args);
         case 'quality_cancel':

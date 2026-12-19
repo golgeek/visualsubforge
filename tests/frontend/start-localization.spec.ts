@@ -202,3 +202,17 @@ for (const language of ['en', 'fr', 'pseudo']) {
     await expect(dialog).not.toBeVisible();
   });
 }
+
+test('localized start uses the saved command shortcut and omits an unbound hint', async ({
+  page,
+}) => {
+  const url = '/tests/frontend/start-screen/?preview&language=fr&paletteKey=';
+  const hint = page.locator('.start-screen .welcome p:not(.lead)');
+  await page.goto(url + encodeURIComponent('CmdOrCtrl+Shift+Y'));
+  await expect(hint).toContainText(/Ctrl\+Shift\+Y|⇧⌘Y/);
+  await page.goto(url);
+  await expect(
+    page.locator('.start-screen .actions button').first(),
+  ).toBeEnabled();
+  await expect(hint).toHaveCount(0);
+});

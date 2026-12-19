@@ -2,13 +2,18 @@
   import { interfaceText } from '../i18n/interface.svelte';
   import RecentList from './RecentList.svelte';
   import type { RecentWork } from './recent-work.svelte';
-  import type { RecentEntry } from '../client';
+  import {
+    actionDescription,
+    shortcutLabel,
+  } from '../workspace/action-registry';
+  import type { RecentEntry, ShortcutPreferences } from '../client';
   import RecoveryCard from '../document/RecoveryCard.svelte';
   import type { Recovery } from '../document/recovery.svelte';
   import type { Workspace } from '../workspace/workspace.svelte';
   const t = $derived(interfaceText().getFixedT(null, 'start'));
   let {
     workspace,
+    shortcuts,
     recovery,
     onopen,
     onnew,
@@ -17,6 +22,7 @@
     onrecent,
   }: {
     workspace: Workspace;
+    shortcuts: ShortcutPreferences;
     recovery: Recovery;
     onopen: () => Promise<void>;
     onnew: () => Promise<void>;
@@ -24,6 +30,12 @@
     recent: RecentWork;
     onrecent: (entry: RecentEntry) => Promise<void>;
   } = $props();
+  const shortcut = $derived(
+    shortcutLabel(
+      actionDescription('commandPalette', shortcuts).shortcut,
+      navigator.platform.startsWith('Mac'),
+    ),
+  );
 </script>
 
 <section class="start-screen" aria-label={t('title')}>
@@ -44,11 +56,9 @@
       >
       <span>{t('choose')}</span>
     </button>
-    <p>
-      {t('commands', {
-        shortcut: navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl+K',
-      })}
-    </p>
+    {#if shortcut}
+      <p>{t('commands', { shortcut })}</p>
+    {/if}
     <div class="actions">
       <button
         data-variant="primary"
