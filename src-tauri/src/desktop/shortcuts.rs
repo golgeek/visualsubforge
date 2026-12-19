@@ -102,6 +102,18 @@ pub(crate) fn launch_dialog(
     })
 }
 
+// Menu publication calls the UI thread once per item. A test probe on that
+// thread can run between two calls. Never block it on the publishing worker.
+#[cfg(feature = "desktop-e2e")]
+pub(crate) fn menu_ready_for_snapshot(app: &tauri::AppHandle) -> Result<bool, String> {
+    let runtime = app.state::<Runtime>();
+    match runtime.current.try_lock() {
+        Ok(current) => Ok(!current.text.labels.is_empty()),
+        Err(std::sync::TryLockError::WouldBlock) => Ok(false),
+        Err(std::sync::TryLockError::Poisoned(_)) => Err("Shortcut state unavailable".into()),
+    }
+}
+
 pub(super) fn sync(app: &tauri::AppHandle, state: super::MenuState) -> Result<(), String> {
     let runtime = app.state::<Runtime>();
     let mut current = runtime

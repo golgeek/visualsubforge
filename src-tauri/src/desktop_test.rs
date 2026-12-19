@@ -37,8 +37,8 @@ struct MenuEntry {
     predefined: bool,
 }
 
-// Read the attached menu on its UI thread without taking the shortcut
-// publication lock. A worker holding that lock can be waiting for this thread.
+// The driver polls until there is an attached, fully published menu.
+// UI-thread mutations cannot interleave with this synchronous traversal.
 #[tauri::command]
 fn desktop_menu_snapshot(app: tauri::AppHandle) -> Result<Vec<MenuEntry>, String> {
     fn visit(
@@ -76,6 +76,9 @@ fn desktop_menu_snapshot(app: tauri::AppHandle) -> Result<Vec<MenuEntry>, String
         Ok(())
     }
     let mut entries = Vec::new();
+    if !crate::desktop::menu_ready_for_snapshot(&app)? {
+        return Ok(entries);
+    }
     if let Some(menu) = app.menu() {
         menu.items()
             .and_then(|items| visit(&mut entries, "", items))

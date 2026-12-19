@@ -5,6 +5,8 @@ mod subtitle_matches;
 use serde::{Deserialize, Serialize};
 #[cfg(target_os = "macos")]
 pub(crate) use shortcuts::launch_dialog;
+#[cfg(feature = "desktop-e2e")]
+pub(crate) use shortcuts::menu_ready_for_snapshot;
 pub(crate) use shortcuts::with_shortcuts;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
