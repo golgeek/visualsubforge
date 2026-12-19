@@ -61,6 +61,31 @@ test('pseudo-localization expands English without touching parameters', () => {
   );
 });
 
+test('one message requires every plural form in the target language', () => {
+  const reference = {
+    open: 'Open',
+    cues_one: '{{count}} cue',
+    cues_other: '{{count}} cues',
+  };
+  const english = checkMessages(reference, reference, 'en');
+  const french = checkMessages(
+    reference,
+    { ...reference, cues_many: '{{count}} sous-titres' },
+    'fr',
+  );
+  assert.equal(english.validEntries, 3);
+  assert.equal(french.validEntries, 4);
+  for (const report of [english, french]) {
+    assert.equal(report.messageTotal, 2);
+    assert.equal(report.completeMessages, 2);
+    assert.deepEqual(report.errors, []);
+  }
+  const partial = checkMessages(reference, reference, 'fr');
+  assert.deepEqual(partial.missing, ['cues_many']);
+  assert.equal(partial.messageTotal, 2);
+  assert.equal(partial.completeMessages, 1);
+});
+
 test('coverage follows target plural categories and counts untranslated keys as missing', () => {
   const reference = {
     open: 'Open',
@@ -73,6 +98,9 @@ test('coverage follows target plural categories and counts untranslated keys as 
     'pl',
   );
   assert.equal(report.total, 5);
+  assert.equal(report.validEntries, 1);
+  assert.equal(report.messageTotal, 2);
+  assert.equal(report.completeMessages, 0);
   assert.deepEqual(report.missing.sort(), [
     'cues_many',
     'cues_one',
@@ -105,6 +133,8 @@ test('translations reject unknown keys, malformed text and changed parameters', 
     'fr',
   );
   assert.equal(report.errors.length, 5);
+  assert.equal(report.validEntries, 0);
+  assert.equal(report.completeMessages, 0);
   assert.match(report.errors[0]!, /name.*file/);
   assert.deepEqual(
     checkMessages({ a: '{{one}} {{two}}' }, { a: '{{two}} {{one}}' }, 'fr')

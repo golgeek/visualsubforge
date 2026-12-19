@@ -26,6 +26,7 @@ export function checkMessages(
       errors.push(`${key} needs an English _other form`);
     }
   }
+  const valid = new Set<string>();
   for (const [key, text] of Object.entries(translation)) {
     const source = expected.get(key);
     if (source === undefined) errors.push(`${key} is unknown for ${language}`);
@@ -35,12 +36,25 @@ export function checkMessages(
       errors.push(`${key} must use plain text and {{name}} placeholders`);
     } else if (parameters(text) !== parameters(source)) {
       errors.push(`${key} expected placeholders [${parameters(source)}]`);
-    }
+    } else valid.add(key);
   }
-  const missing = [...expected.keys()].filter(
-    (key) => !Object.hasOwn(translation, key),
-  );
+  const missing: string[] = [];
+  const messages = new Set<string>();
+  const incomplete = new Set<string>();
+  for (const key of expected.keys()) {
+    const message = key.replace(plural, '');
+    messages.add(message);
+    if (!valid.has(key)) incomplete.add(message);
+    if (!Object.hasOwn(translation, key)) missing.push(key);
+  }
   if (language === 'en' && missing.length)
     errors.push(`missing ${missing.join(', ')}`);
-  return { total: expected.size, missing, errors };
+  return {
+    completeMessages: messages.size - incomplete.size,
+    messageTotal: messages.size,
+    validEntries: valid.size,
+    total: expected.size,
+    missing,
+    errors,
+  };
 }

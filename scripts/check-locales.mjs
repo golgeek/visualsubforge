@@ -4,6 +4,10 @@ import { catalogs, languageNames } from '../src/lib/i18n/catalogs.ts';
 import { checkMessages } from '../src/lib/i18n/catalog-check.ts';
 
 const root = new URL('../src/lib/i18n/locales/', import.meta.url);
+function coverage({ completeMessages, messageTotal, validEntries, total }) {
+  return `${completeMessages}/${messageTotal} messages (${validEntries}/${total} entries including plural forms)`;
+}
+
 function error(message) {
   console.error(message);
   process.exitCode = 1;
@@ -34,18 +38,23 @@ for (const [language, catalog] of Object.entries(catalogs)) {
       error(`${path} does not match the loaded catalog`);
     }
   }
+  const totals = {
+    completeMessages: 0,
+    messageTotal: 0,
+    validEntries: 0,
+    total: 0,
+  };
   for (const [feature, reference] of Object.entries(catalogs.en)) {
     const path =
       language === 'en' && ['actions', 'aliases'].includes(feature)
         ? 'workspace/action-descriptions.json (' + feature + ')'
         : language + '/' + feature + '.json';
-    const { total, missing, errors } = checkMessages(
-      reference,
-      catalog[feature] ?? {},
-      language,
-    );
-    for (const problem of errors) error(`${path}: ${problem}`);
-    console.log(`${path} ${total - missing.length}/${total}`);
-    if (missing.length) console.log('  Missing: ' + missing.join(', '));
+    const report = checkMessages(reference, catalog[feature] ?? {}, language);
+    for (const problem of report.errors) error(`${path}: ${problem}`);
+    for (const key of Object.keys(totals)) totals[key] += report[key];
+    console.log(`${path} ${coverage(report)}`);
+    if (report.missing.length)
+      console.log('  Missing: ' + report.missing.join(', '));
   }
+  console.log(`${language} total — ${coverage(totals)}`);
 }

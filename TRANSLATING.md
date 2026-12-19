@@ -42,6 +42,8 @@ Follow step 3 above. A partial translation is welcome. Omit unfinished entries a
 
 CI validates the files and reports missing entries by feature. Invalid JSON, unknown keys, empty values and changed placeholders need a correction. Missing translations are allowed. The [coverage tracker](https://github.com/golgeek/visualsubforge/issues/413) also lists parts of the UI that still need to be made translatable.
 
+Compare languages using the **messages** count. A count label such as `cues` counts as one complete message when all the forms your language needs are present and valid. The **entries** count includes each form separately, so the same label takes two entries in English and three in French. English fallback never fills gaps in the report.
+
 Shared browser tests exercise the Start screen, recovery and language picker for every language. Longer interaction tests use English, French and expanded English. Reviewers should check wording and inspect the affected view at normal and small sizes, including with enlarged text. Watch for clipped labels, lost focus and controls that move as values change.
 
 For a local check, follow [the development setup](CONTRIBUTING.md#install-and-launch), run `npm ci` and `npm run locales:check`. To preview, launch the development app, choose **Settings → Appearance → Interface language** and restart the app. This setting changes the interface independently of the subtitles and spelling dictionaries.
