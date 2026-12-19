@@ -1,6 +1,7 @@
 {
   "panel": "Waveform",
   "title": "Audio waveform",
+  "followShort": "Follow",
   "follow": "Follow playhead",
   "jump": "Jump to waveform playhead",
   "zoomIn": "Zoom in waveform",

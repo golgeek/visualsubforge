@@ -1,6 +1,7 @@
 {
   "panel": "Forme d’onde",
   "title": "Forme d’onde audio",
+  "followShort": "Suivre",
   "follow": "Suivre la tête de lecture",
   "jump": "Revenir à la tête de lecture",
   "zoomIn": "Agrandir la forme d’onde",

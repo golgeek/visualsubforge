@@ -30,10 +30,18 @@ for (const language of layoutLocales) {
       const preview = panel.locator('.timing-metrics');
       const row = page.locator('[data-cue-id="2"]');
       const first = panel.locator('.boundary').first();
+      const follow = panel.locator('.follow');
+      await expect(follow.getByRole('checkbox')).toHaveAccessibleName(
+        text.t('waveform:follow'),
+      );
+      await expect(follow).toHaveText(
+        text.t(
+          layout === 'minimum' ? 'waveform:followShort' : 'waveform:follow',
+        ),
+      );
       if (fr) {
         await expect(canvas).toHaveAccessibleName(text.t('waveform:canvas'));
         await expect(canvas).toHaveAttribute('title', text.t('waveform:hint'));
-        await expect(panel).toContainText(text.t('waveform:follow'));
       }
       await panel.screenshot({ path: info.outputPath('rest.png') });
       await panel

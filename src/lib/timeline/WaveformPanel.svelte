@@ -189,13 +189,14 @@
 <section class="wave panel" aria-label={t('panel')}>
   <div class="panelbar">
     <strong>{t('title')}</strong><span class="spacer"></span>
-    <label class="follow"
+    <label class="follow" title={t('follow')}
       ><input
         type="checkbox"
+        aria-label={t('follow')}
         bind:checked={follow}
         onchange={() => timeline.resumeFollowing()}
       />
-      {t('follow')}</label
+      {t(waveWidth > 0 && waveWidth < 220 ? 'followShort' : 'follow')}</label
     >
     {#if follow && timeline.suspended}
       <button
@@ -559,6 +560,12 @@
       padding-inline: 4px;
     }
   }
+  @container (width < 220px) {
+    .wave .panelbar {
+      padding-block: 2px;
+      row-gap: 2px;
+    }
+  }
   .spacer {
     flex: 1;
   }
@@ -591,6 +598,12 @@
     pointer-events: none;
     color: var(--text-muted);
     text-align: center;
+  }
+
+  @container (width < 220px) {
+    .wave-message {
+      line-height: 1;
+    }
   }
 
   .timing-metrics {
