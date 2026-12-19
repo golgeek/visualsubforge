@@ -1,0 +1,15 @@
+{
+  "title": "Opérations sur les sous-titres",
+  "createCue": "Créer un sous-titre",
+  "deleteCue": "Supprimer le sous-titre",
+  "splitCue": "Scinder à la tête de lecture",
+  "mergePrevious": "Fusionner avec le précédent",
+  "mergeNext": "Fusionner avec le suivant",
+  "createCueDone": "Sous-titre créé",
+  "deleteCueDone": "Sous-titre supprimé",
+  "splitCueDone": "Sous-titre scindé à la tête de lecture",
+  "mergePreviousDone": "Sous-titre fusionné avec le précédent",
+  "mergeNextDone": "Sous-titre fusionné avec le suivant",
+  "applied": "Modification appliquée",
+  "formatted": "Mise en forme appliquée"
+}

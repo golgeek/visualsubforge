@@ -9,10 +9,9 @@ import type { MediaSession } from '../media/media-session.svelte';
 import type { TimelineView } from '../timeline/timeline-view.svelte';
 import { errorMessage } from '../ui/error-message';
 import {
-  cueOperationLabels,
+  cueOperations,
   planCueOperation,
   orderedGroupIds,
-  type CueOperation,
 } from './cue-operations';
 export const AUTOCOMMIT_DELAY_MS = 700;
 
@@ -241,31 +240,30 @@ export class CueEditing {
   );
   operations = $derived.by(() => {
     const context = this.context;
-    return (Object.entries(cueOperationLabels) as [CueOperation, string][]).map(
-      ([operation, label]) => {
-        try {
-          return {
+    return cueOperations.map((operation) => {
+      const label = interfaceText().t(`operations:${operation}`);
+      try {
+        return {
+          operation,
+          label,
+          plan: planCueOperation(
             operation,
-            label,
-            plan: planCueOperation(
-              operation,
-              {
-                ...context,
-                draftDirty: false,
-              },
-              interfaceText(),
-            ),
-            reason: '',
-          };
-        } catch (error) {
-          return {
-            operation,
-            label,
-            plan: null,
-            reason: errorMessage(error),
-          };
-        }
-      },
-    );
+            {
+              ...context,
+              draftDirty: false,
+            },
+            interfaceText(),
+          ),
+          reason: '',
+        };
+      } catch (error) {
+        return {
+          operation,
+          label,
+          plan: null,
+          reason: errorMessage(error),
+        };
+      }
+    });
   });
 }

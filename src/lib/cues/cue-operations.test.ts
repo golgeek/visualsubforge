@@ -5,7 +5,7 @@ import {
   planGroupOperation,
   operationSelection,
   reconcileCueSelection,
-  cueOperationLabels,
+  cueOperations,
   type OperationContext,
 } from './cue-operations.ts';
 
@@ -83,9 +83,7 @@ test('Structural requests target stable IDs and round at the media boundary', ()
 });
 
 test('Drafts, missing cues, split boundaries and invalid ranges never become requests', () => {
-  for (const operation of Object.keys(
-    cueOperationLabels,
-  ) as (keyof typeof cueOperationLabels)[]) {
+  for (const operation of cueOperations) {
     assert.throws(
       () => planCueOperation(operation, { ...context, draftDirty: true }),
       /Apply or revert/,

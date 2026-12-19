@@ -1,15 +1,14 @@
 import { english } from '../i18n/language.ts';
 import type { Cue, DocumentAction } from '../client';
 
-export type CueOperation =
-  'createCue' | 'deleteCue' | 'splitCue' | 'mergePrevious' | 'mergeNext';
-export const cueOperationLabels: Record<CueOperation, string> = {
-  createCue: 'Create cue',
-  deleteCue: 'Delete cue',
-  splitCue: 'Split at playhead',
-  mergePrevious: 'Merge with previous',
-  mergeNext: 'Merge with next',
-};
+export const cueOperations = [
+  'createCue',
+  'deleteCue',
+  'splitCue',
+  'mergePrevious',
+  'mergeNext',
+] as const;
+export type CueOperation = (typeof cueOperations)[number];
 export interface OperationContext {
   cues: readonly Cue[];
   selected: number | null;
