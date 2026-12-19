@@ -20,8 +20,13 @@ import {
 } from '../ipc-contract-samples';
 const tickets = new TimingTickets();
 const host = document.querySelector<HTMLElement>('#test')!;
-const heading = document.querySelector('#result')!;
-const output = document.querySelector('#checks')!;
+const heading = document.querySelector<HTMLElement>('#result')!;
+const output = document.querySelector<HTMLElement>('#checks')!;
+const language = new URLSearchParams(location.search).get('language');
+if (language) {
+  heading.hidden = true;
+  output.hidden = true;
+}
 const pagedCueCount =
   new URLSearchParams(location.search).get('cues') === '250' ? 250 : 104;
 let doc = {
@@ -179,7 +184,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'update_menu':
           return;
         case 'preferences_get':
-          return structuredClone(defaultPreferences);
+          return {
+            ...structuredClone(defaultPreferences),
+            ...(language && {
+              appearance: {
+                ...defaultPreferences.appearance,
+                uiLanguage: language,
+              },
+              automaticUpdates: false,
+            }),
+          };
         case 'recovery_status':
           return { entries: [], error: null };
         case 'media_action': {

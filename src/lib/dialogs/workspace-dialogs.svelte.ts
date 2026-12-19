@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { tick } from 'svelte';
 import { orderedGroupIds } from '../cues/cue-operations';
 import type { ShiftTarget } from '../timing/batch-timing';
@@ -174,8 +175,7 @@ export class WorkspaceDialogsState {
   async closeShift(accepted = false) {
     if (!this.alive || this.modal.identity !== 'shift') return;
     if (accepted) {
-      this.workspace.notice =
-        'Timings accepted. Undo restores the whole change.';
+      this.workspace.notice = interfaceText().t('timing:accepted');
       this.quality.restart();
     }
     this.shiftTarget = null;

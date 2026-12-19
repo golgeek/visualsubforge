@@ -384,9 +384,7 @@ export class DocumentSession {
     target: TextTarget,
   ): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
-      return Promise.reject(
-        new Error('Subtitles or the cue draft changed; preview again.'),
-      );
+      return Promise.reject(new Error(interfaceText().t('timing:changed')));
     return this.update(() =>
       (this.client.textAccept ?? textAccept)(id, target),
     );
@@ -397,16 +395,12 @@ export class DocumentSession {
   }
   acceptStyle(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
-      return Promise.reject(
-        new Error('Subtitles or the cue draft changed; preview again.'),
-      );
+      return Promise.reject(new Error(interfaceText().t('timing:changed')));
     return this.update(() => (this.client.styleAccept ?? styleAccept)(id));
   }
   acceptFont(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
-      return Promise.reject(
-        new Error('Subtitles or the cue draft changed; preview again.'),
-      );
+      return Promise.reject(new Error(interfaceText().t('timing:changed')));
     return this.update(() => (this.client.fontAccept ?? fontAccept)(id));
   }
   acceptPlugin(
@@ -424,9 +418,7 @@ export class DocumentSession {
   }
   acceptTimingFix(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty || !this.stateConfirmed)
-      return Promise.reject(
-        new Error('Subtitles or the cue draft changed; preview again.'),
-      );
+      return Promise.reject(new Error(interfaceText().t('timing:changed')));
     return this.update(() =>
       (this.client.timingFixAccept ?? timingFixAccept)(id),
     );
@@ -463,9 +455,7 @@ export class DocumentSession {
   }
   acceptBatchTiming(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
-      return Promise.reject(
-        new Error('Subtitles or the cue draft changed; preview again.'),
-      );
+      return Promise.reject(new Error(interfaceText().t('timing:changed')));
     return this.update(() =>
       (this.client.batchTimingAccept ?? batchTimingAccept)(id),
     );

@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { untrack } from 'svelte';
 import {
   SceneReviewFailure,
@@ -497,19 +498,19 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     if (!this.current) {
       const reason =
         this.capture?.document !== this.subtitles.snapshot
-          ? 'Subtitles changed'
+          ? 'timing:changedDocument'
           : this.subtitles.dirty
-            ? 'Cue draft changed'
+            ? 'timing:changedDraft'
             : this.capture?.session !== this.mediaSession()
-              ? 'Media changed'
-              : 'Selection or scope changed';
+              ? 'timing:changedMedia'
+              : 'timing:changedScope';
       await this.api.cancel(this.id).catch(() => {});
       if (!this.active(epoch)) return;
       this.view = null;
       this.id = null;
       this.capture = null;
       if (!this.live?.retainDisplay || !this.liveDirty)
-        this.error = `${reason}; preview again.`;
+        this.error = interfaceText().t(reason);
       return;
     }
     if (this.released && view.phase === 'reviewing') return;
