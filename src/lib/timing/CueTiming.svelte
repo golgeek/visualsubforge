@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { onMount } from 'svelte';
   import type { Cue } from '../client';
   import type { CueBoundary } from './cue-timing';
   import { clamp, formatTime } from '../timeline/timeline';
+  const waveText = $derived(interfaceText().getFixedT(null, 'waveform'));
   let {
     cue,
     start,
@@ -177,9 +179,11 @@
         class:keyboard-only={keyboardOnly}
         class:end={boundary === 'end'}
         style:left={`clamp(2px, ${clamp(((time / 1000 - start) / span) * 100, 0, 100)}%, calc(100% - 2px))`}
-        aria-label={`Cue ${boundary} boundary ${formatTime(time)}`}
+        aria-label={waveText(boundary, { time: formatTime(time) })}
         aria-disabled={!enabled}
-        title={`${boundary === 'start' ? 'Start' : 'End'} ${formatTime(time)} · drag or Left/Right: 10 ms, Shift: 100 ms, Alt: 1 ms; Alt-drag bypasses snapping; Escape cancels`}
+        title={waveText(boundary === 'start' ? 'startHint' : 'endHint', {
+          time: formatTime(time),
+        })}
         onpointerdown={(e) => down(e, boundary)}
         onpointermove={move}
         onpointerup={(e) => {

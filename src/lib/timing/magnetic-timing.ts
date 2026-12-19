@@ -1,3 +1,4 @@
+import { english } from '../i18n/language.ts';
 import type { Cue, TimingSettings } from '../client';
 export type { TimingSettings } from '../client';
 import { maximumCueTimeMs, type CueBoundary } from './cue-timing.ts';
@@ -188,22 +189,27 @@ export interface SnapGuide {
 export function snapGuide(
   result: SnapResult,
   cueNumbers: ReadonlyMap<number, number>,
+  text = english,
 ): SnapGuide | null {
   if (!result.target || !result.reference) return null;
   const delta = result.milliseconds - result.reference.milliseconds;
+  const t = text.getFixedT(null, 'waveform');
   const target =
     result.reference.cueId === null
-      ? 'scene change'
+      ? t('scene')
       : cueNumbers.has(result.reference.cueId)
         ? `#${cueNumbers.get(result.reference.cueId)}`
-        : 'cue';
+        : t('cue');
   return {
     milliseconds: result.milliseconds,
     label:
       delta === 0
-        ? target === 'scene change'
-          ? 'Shot change'
+        ? result.reference.cueId === null
+          ? t('shot')
           : target
-        : `${Math.abs(delta)} ms ${delta > 0 ? 'after' : 'before'} ${target}`,
+        : t(delta > 0 ? 'afterTarget' : 'beforeTarget', {
+            ms: Math.abs(delta),
+            target,
+          }),
   };
 }

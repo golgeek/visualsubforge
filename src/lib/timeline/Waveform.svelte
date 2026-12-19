@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import {
     defaultTiming,
     buildSnapIndex,
@@ -45,6 +46,7 @@
   } from './waveform-navigation';
   import { windowPlatform, type Cue, type WaveformView } from '../client';
   import { clamp, orderedRange, timeToX, pointerTime } from './timeline';
+  const waveText = $derived(interfaceText().getFixedT(null, 'waveform'));
   let {
     view,
     start,
@@ -345,7 +347,7 @@
       context.fillStyle = colors.cueText;
       context.font = `11px ${colors.fontFamily}`;
       context.fillText(
-        cue.text.replaceAll('\n', ' ↵ ') || 'Untitled cue',
+        cue.text.replaceAll('\n', ' ↵ ') || waveText('untitled'),
         left + 5,
         plotHeight - 7,
       );
@@ -482,6 +484,7 @@
   function drawDecorations(context: CanvasRenderingContext2D) {
     paintBands(context);
     drawTimelineMarks(context, palette, {
+      edgeLabel: (ms, count) => waveText('edges', { ms, count }),
       width,
       height,
       start,
@@ -814,6 +817,7 @@
     void start;
     void span;
     void palette;
+    void waveText;
     void width;
     void height;
     void scale;
@@ -1157,8 +1161,8 @@
       e.altKey || (mapping.adjust && raw[1] === mapping.anchor),
     );
     mapping.guides = [
-      snapGuide(first, cueNumbers),
-      snapGuide(last, cueNumbers),
+      snapGuide(first, cueNumbers, interfaceText()),
+      snapGuide(last, cueNumbers, interfaceText()),
     ].filter((guide): guide is SnapGuide => guide !== null);
     return [first.milliseconds / 1000, last.milliseconds / 1000];
   }
@@ -1414,9 +1418,9 @@
       onclearrange();
     }
   }}
-  aria-label="Audio waveform: click to place the edit cursor, double-click a cue to edit or its end to fit reading speed, or drag to mark a range."
+  aria-label={waveText('canvas')}
   aria-describedby={guides.length ? snapId : undefined}
-  title="Click to place the edit cursor. Double-click a cue body to edit or its end to fit reading speed. Drag to mark a range, Shift to adjust its nearer edge. Scroll or middle-drag to pan, Ctrl/Cmd+wheel to zoom, Shift+wheel to scale amplitude."
+  title={waveText('hint')}
   tabindex="0"
   onclick={pointerClick}
   ondblclick={activate}
@@ -1432,7 +1436,9 @@
 ></canvas>
 
 <span id={snapId} class="snap-description" role="status"
-  >{guides.map((guide) => `Snapped to ${guide.label}`).join('; ')}</span
+  >{guides
+    .map((guide) => waveText('snapped', { target: guide.label }))
+    .join('; ')}</span
 >
 
 <style>
