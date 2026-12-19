@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { getQualitySettings, type TimingSettings } from '../client';
 import type { Workspace } from '../workspace/workspace.svelte';
 import type { DocumentSession } from './document-session.svelte';
@@ -27,7 +28,8 @@ export class UnsavedChanges {
   ) {}
   private saveSubtitles = async () => {
     const saved = await this.subtitles.save(false);
-    if (saved) this.workspace.notice = 'Subtitles saved';
+    if (saved)
+      this.workspace.notice = interfaceText().t('project:subtitleSuccess');
     return saved;
   };
   decide = async (

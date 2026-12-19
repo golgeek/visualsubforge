@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import type {
     UnsavedChoice,
     UnsavedScope,
@@ -32,6 +33,7 @@
     type ProjectSaveFailure,
   } from '../project/ProjectSaveFailureDialog.svelte';
   import ProjectReferenceDialog from '../project/ProjectReferenceDialog.svelte';
+  const t = $derived(interfaceText().getFixedT(null, 'workspace'));
   const unsentOnly = $derived(subtitleDecision.payload?.unsentOnly);
   const projectDirty = $derived(
     subtitleDecision.payload?.markers ||
@@ -56,76 +58,69 @@
     e.preventDefault();
     subtitleDecision.answer('cancel');
   }}
-  aria-label={unsentOnly
-    ? 'Unsent review comments'
-    : projectDirty
-      ? 'Unsaved project changes'
-      : 'Unsaved subtitle changes'}
+  aria-label={t(
+    unsentOnly
+      ? 'unsentLabel'
+      : projectDirty
+        ? 'projectLabel'
+        : 'subtitleLabel',
+  )}
 >
   <h2>
-    {unsentOnly
-      ? 'Discard unsent comments?'
-      : projectDirty
-        ? 'Save project changes?'
-        : 'Save subtitle changes?'}
+    {t(
+      unsentOnly
+        ? 'unsentTitle'
+        : projectDirty
+          ? 'projectTitle'
+          : 'subtitleTitle',
+    )}
   </h2>
-  {#if subtitleDecision.payload?.unsent}
-    <p>
-      Continuing discards {subtitleDecision.payload.unsent}
-      {subtitleDecision.payload.unsent === 1
-        ? 'unsent review comment'
-        : 'unsent review comments'}, even if you save. Cancel to post or copy
-      the text in Changes.
-    </p>
-  {/if}
-  {#if !subtitleDecision.payload?.mediaOnly && (doc.dirty || subtitles.dirty)}
-    <p>Discard will lose unsaved subtitle or cue-draft changes.</p>
-  {/if}
-  {#if subtitleDecision.payload?.markers}
-    <p>Discard will lose your added and removed scene changes.</p>
-  {/if}
-  {#if doc.projectRulesDirty}
-    <p>Discard will lose the edited project rules.</p>
-  {/if}
-  {#if !subtitleDecision.payload?.mediaOnly && doc.translation?.dirty}
-    <p>
-      Discard will lose unsaved changes to the translation reference and offset.
-    </p>
-  {/if}
-  {#if !subtitleDecision.payload?.mediaOnly && (doc.review?.dirty || subtitleDecision.payload?.review)}
-    <p>
-      Continuing removes the current review original and comparison options{doc
-        .review?.hasDiscussion
-        ? ', including its discussion and export history'
-        : ''}.
-    </p>
-  {/if}
-  {#if subtitleDecision.payload?.markers && !mediaLoaded}
-    <p>
-      Playback failed. Scene changes cannot be saved while the media is
-      unavailable.
-    </p>
-    {#if saveSubtitlesOnly}
+  <section>
+    {#if subtitleDecision.payload?.unsent}
+      <p>{t('unsentWarning', { count: subtitleDecision.payload.unsent })}</p>
+    {/if}
+    {#if !subtitleDecision.payload?.mediaOnly && (doc.dirty || subtitles.dirty)}
+      <p>{t('discardSubtitleWarning')}</p>
+    {/if}
+    {#if subtitleDecision.payload?.markers}
+      <p>{t('discardMarkersWarning')}</p>
+    {/if}
+    {#if doc.projectRulesDirty}
+      <p>{t('discardRulesWarning')}</p>
+    {/if}
+    {#if !subtitleDecision.payload?.mediaOnly && doc.translation?.dirty}
+      <p>{t('discardTranslationWarning')}</p>
+    {/if}
+    {#if !subtitleDecision.payload?.mediaOnly && (doc.review?.dirty || subtitleDecision.payload?.review)}
       <p>
-        Save subtitles to keep your subtitle edits and leave the workspace open.
-        Scene changes will still need a decision.
+        {t(doc.review?.hasDiscussion ? 'removeDiscussion' : 'removeReview')}
       </p>
     {/if}
-  {/if}
+    {#if subtitleDecision.payload?.markers && !mediaLoaded}
+      <p>{t('sceneSaveUnavailable')}</p>
+      {#if saveSubtitlesOnly}
+        <p>{t('keepWorkspace')}</p>
+      {/if}
+    {/if}
+  </section>
   <div class="dialog-actions">
-    <button onclick={() => subtitleDecision.answer('cancel')}>Cancel</button
-    ><button onclick={() => subtitleDecision.answer('discard')}
-      >{unsentOnly ? 'Discard comments' : 'Discard changes'}</button
+    <button onclick={() => subtitleDecision.answer('cancel')}
+      >{t('cancel')}</button
+    >
+    <button onclick={() => subtitleDecision.answer('discard')}
+      >{t(unsentOnly ? 'discardComments' : 'discardChanges')}</button
     >
     {#if saveSubtitlesOnly}
       <button onclick={() => subtitleDecision.answer('saveSubtitles')}
-        >Save subtitles</button
+        >{t('saveSubtitleEdits')}</button
       >
-    {:else if !unsentOnly}<button
+    {:else if !unsentOnly}
+      <button
         disabled={subtitleDecision.payload?.markers && !mediaLoaded}
         onclick={() => subtitleDecision.answer('save')}
-        >{projectDirty ? 'Save project' : 'Save changes'}</button
-      >{/if}
+        >{t(projectDirty ? 'saveProjectEdits' : 'saveChanges')}</button
+      >
+    {/if}
   </div>
 </dialog>
 {#if projectExitDecision.payload !== null}
@@ -143,26 +138,52 @@
 
 <style>
   dialog {
-    color: var(--text);
     background: var(--surface-raised);
     border: 1px solid var(--accent);
     border-radius: 8px;
-    max-width: 440px;
-    padding: 24px;
+    width: min(500px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: clamp(10px, 3dvh, 22px);
+    overflow-wrap: anywhere;
+    container-type: inline-size;
   }
-
-  dialog::backdrop {
-    background: var(--scrim);
-  }
-
-  .dialog-actions {
+  dialog[open] {
     display: flex;
-    gap: 8px;
-    justify-content: flex-end;
+    flex-direction: column;
+    gap: 12px;
   }
-
   h2 {
-    margin-top: 0;
-    font-size: 18px;
+    margin: 0;
+    font-size: 1.32em;
+  }
+  section {
+    min-height: 2.5em;
+    overflow: auto;
+  }
+  p {
+    margin: 0;
+  }
+  p + p {
+    margin-top: 0.75em;
+  }
+  .dialog-actions {
+    display: grid;
+    grid-template-columns: minmax(8em, 1fr) repeat(2, minmax(0, 2fr));
+    gap: 8px;
+    flex: none;
+  }
+  .dialog-actions:has(button:nth-child(2):last-child) {
+    grid-template-columns: minmax(8em, 1fr) minmax(0, 2fr);
+  }
+  button {
+    white-space: normal;
+  }
+  @container (max-width: 30em) {
+    .dialog-actions:has(button:nth-child(3)) {
+      grid-template-columns: minmax(8em, 1fr) minmax(0, 2fr);
+    }
+    button:nth-child(3) {
+      grid-column: 1/-1;
+    }
   }
 </style>
