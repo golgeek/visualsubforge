@@ -443,7 +443,7 @@ async function run() {
       'Native subtitle drop enters workspace',
     );
     drop(['/one.srt', '/two.srt']);
-    await until(() => !!host.textContent?.includes('pair one video/audio'));
+    await until(() => !!host.textContent?.includes(catalogs.en.start.filePair));
     assert(opened === 2, 'Ambiguous drop does not mutate accepted state');
     passed(
       'Native file drop classifies subtitles and rejects ambiguous groups before opening',
@@ -519,6 +519,9 @@ async function run() {
 if (new URLSearchParams(location.search).has('preview')) {
   document.querySelector<HTMLElement>('#result')!.hidden = true;
   document.querySelector<HTMLElement>('#checks')!.hidden = true;
+  host.addEventListener('fixture-drop', (event) =>
+    drop((event as CustomEvent<string[]>).detail),
+  );
   mount(App, { target: host });
 } else
   run().catch((error) => {

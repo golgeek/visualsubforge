@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { chooseFile, listenFileDrop, type RecentEntry } from '../client';
 import type { Workspace } from '../workspace/workspace.svelte';
 import { classifyFiles, type OpenFile } from './file-kinds';
@@ -33,17 +34,20 @@ export class WorkspaceOpen {
     if (!this.alive || !this.workspace.canAct) return;
     await this.workspace.task(async () => {
       const path = await this.api.chooseFile('workspace', null);
-      if (this.alive && path) await this.openFiles(classifyFiles([path]));
+      if (this.alive && path)
+        await this.openFiles(classifyFiles([path], interfaceText()));
     });
   }
   // No tooltip to dismiss at launch. Claim the workspace synchronously
   // while the readiness check still holds.
   async launch(paths: string[]) {
     if (!this.alive || !this.workspace.canAct) return;
-    await this.workspace.task(() => this.openFiles(classifyFiles(paths)));
+    await this.workspace.task(() =>
+      this.openFiles(classifyFiles(paths, interfaceText())),
+    );
   }
   paths(paths: string[]) {
-    return this.dispatch(() => classifyFiles(paths));
+    return this.dispatch(() => classifyFiles(paths, interfaceText()));
   }
   recent(entry: RecentEntry) {
     return this.dispatch(() => [

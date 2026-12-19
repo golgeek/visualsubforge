@@ -31,5 +31,9 @@
   "matchList": "Matching subtitles",
   "openMatch": "Open {{filename}}",
   "openSelected": "Open",
-  "dismissMatches": "Dismiss matching subtitles"
+  "dismissMatches": "Dismiss matching subtitles",
+  "fileCount": "Open one project, or one video/audio file and one subtitle file.",
+  "invalidPath": "Invalid file path.",
+  "unsupportedFile": "Unsupported file type. Choose SRT, ASS, SSA, VTT, a video/audio file, .vsfproject or .vssprj.",
+  "filePair": "Open a project by itself, or pair one video/audio file with one subtitle file."
 }
