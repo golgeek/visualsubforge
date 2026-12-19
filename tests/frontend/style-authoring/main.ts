@@ -1,4 +1,8 @@
 import { visualCheckpoint } from '../visual-checkpoint';
+import '@fontsource-variable/inter/wght.css';
+import '../../../src/lib/ui/tokens.css';
+import '../../../src/lib/ui/base.css';
+import { startInterface } from '../../../src/lib/i18n/interface.svelte';
 import { mount, unmount, tick } from 'svelte';
 import StyleInspector from '../../../src/lib/authoring/StyleInspector.svelte';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
@@ -18,6 +22,7 @@ import { lifecycle } from './lifecycle';
 const host = document.querySelector('#test')!;
 const heading = document.querySelector('#result')!;
 const output = document.querySelector('#checks')!;
+const language = new URLSearchParams(location.search).get('language');
 const assert = (v: unknown, m: string) => {
   if (!v) throw new Error(m);
 };
@@ -97,6 +102,39 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             revision: doc.revision,
           },
         };
+        if (language && view.summary) {
+          host.setAttribute('data-operation', JSON.stringify(operation));
+          view.summary.referenceReviewCues = 2;
+          if (operation.kind === 'create') {
+            view.summary.affectedCues = 0;
+            view.summary.referenceReviewCues = 0;
+            view.summary.created = true;
+            view.summary.name = operation.name;
+            view.summary.fields = [
+              { name: 'Name', before: null, after: operation.name },
+            ];
+          } else if (requested > 1) {
+            view.summary.affectedCues = 2500;
+            view.summary.changedCues = 2500;
+            view.summary.changedComments = 1;
+            view.summary.referenceReviewCues = 0;
+            view.summary.name =
+              operation.fields.find((f) => f.name === 'Name')?.value ??
+              operation.name;
+            view.summary.fields.unshift({
+              name: 'Name',
+              before: operation.name,
+              after: view.summary.name,
+            });
+          }
+          if (requested === 1) {
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-preview', () => resolve(), {
+                once: true,
+              }),
+            );
+          }
+        }
         return requested;
       }
       if (command === 'style_view') return structuredClone(view);
@@ -310,4 +348,14 @@ async function run() {
     subtitles.dispose();
   }
 }
-void run();
+async function preview() {
+  startInterface(language);
+  heading.remove();
+  output.remove();
+  await subtitles.command({ kind: 'status' });
+  subtitles.select(doc.cues[0]!.id);
+  subtitles.text = 'Brouillon';
+  await show();
+}
+if (language) void preview();
+else void run();

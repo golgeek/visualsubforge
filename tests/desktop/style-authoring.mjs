@@ -228,7 +228,7 @@ export async function styleAuthoring({
       );
       assert.match(
         reviewText,
-        /1\s+cue references and 1\s+Comment events change/,
+        /1\s+cue reference changes\.\s*1\s+Comment event changes/,
       );
       await browser.execute(() =>
         document

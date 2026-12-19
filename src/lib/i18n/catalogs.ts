@@ -1,4 +1,5 @@
 import { localeFiles } from '#locale-files';
+import styles from './locales/en/styles.json' with { type: 'json' };
 import fonts from './locales/en/fonts.json' with { type: 'json' };
 import changes from './locales/en/changes.json' with { type: 'json' };
 import comments from './locales/en/comments.json' with { type: 'json' };
@@ -48,6 +49,7 @@ const aliases = Object.fromEntries(
 ) as Partial<Record<Command, string>>;
 
 const reference = {
+  styles,
   fonts,
   changes,
   comments,

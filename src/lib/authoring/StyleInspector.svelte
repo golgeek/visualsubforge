@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { countLabel } from '../ui/count-label';
+  import { interfaceText } from '../i18n/interface.svelte';
+  import { catalogs } from '../i18n/catalogs';
   import { onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import { StyleSession } from './style-session.svelte';
@@ -14,6 +15,16 @@
     onclose: () => void;
     onaccepted: () => void;
   } = $props();
+  const text = $derived(interfaceText());
+  const t = $derived(text.getFixedT(null, 'styles'));
+  function known(key: string): key is keyof typeof catalogs.en.styles {
+    return Object.hasOwn(catalogs.en.styles, key);
+  }
+  // The file owns the original field names. Translate only recognized captions.
+  function caption(field: string, group: 'field' | 'script' = 'field') {
+    const key = group + '_' + field.toLowerCase().replaceAll(' ', '_');
+    return known(key) ? t(key) : field;
+  }
   const session = untrack(() => new StyleSession(subtitles));
   const format = $derived(subtitles.snapshot.format);
   let name = $state(
@@ -50,29 +61,28 @@
 >
   <header>
     <h2 id="style-inspector-title">
-      {format?.name.toUpperCase()} styles and script
+      {t('title', { format: format?.name.toUpperCase() ?? '' })}
     </h2>
-    <button disabled={!session.canClose} onclick={onclose}>Close styles</button>
+    <button disabled={!session.canClose} onclick={onclose}>{t('close')}</button>
   </header>
-  <p>
-    Create or edit a style, review the changes, then accept them as one Undo
-    step. Assign styles in the cue editor.
-  </p>
+  <p>{t('intro')}</p>
   {#if subtitles.dirty}
-    <section aria-label="Unapplied cue draft">
-      <p>Apply or discard the current cue draft before editing styles.</p>
+    <section class="draft" aria-label={text.t('fonts:draft')}>
+      <p>{t('draftHelp')}</p>
       <button
         disabled={!session.canStart}
-        onclick={() => void session.applyDraft()}>Apply cue draft</button
+        onclick={() => void session.applyDraft()}
+        >{text.t('fonts:apply')}</button
       >
       <button disabled={!session.canStart} onclick={() => subtitles.revert()}
-        >Discard cue draft</button
+        >{text.t('fonts:discard')}</button
       >
     </section>
   {/if}
   <label
-    >Inspect style <select
-      aria-label="Inspect style"
+    >{t('inspect')}
+    <select
+      aria-label={t('inspect')}
       bind:value={name}
       disabled={!!session.mode || session.pending || session.accepting}
     >
@@ -84,45 +94,33 @@
   <div class="actions">
     <button
       disabled={!session.canStart || subtitles.dirty || !style}
-      onclick={() => void session.begin('edit', name)}>Edit style</button
+      onclick={() => void session.begin('edit', name)}>{t('edit')}</button
     >
     <button
       disabled={!session.canStart || subtitles.dirty || !style}
-      onclick={() => void session.begin('copy', name)}>Copy style</button
+      onclick={() => void session.begin('copy', name)}>{t('copy')}</button
     >
     <button
       disabled={!session.canStart || subtitles.dirty}
-      onclick={() => void session.begin('new', name)}>New style</button
+      onclick={() => void session.begin('new', name)}>{t('new')}</button
     >
   </div>
   {#if session.mode}
-    <h3>
-      {session.mode === 'edit'
-        ? 'Edit'
-        : session.mode === 'copy'
-          ? 'Copy'
-          : 'Create'} style
-    </h3>
-    <p>
-      Inline overrides can change a cue's appearance. Renaming also updates
-      unambiguous assignments and named reset tags; review any refusal before
-      retrying.
-    </p>
-    {#if !session.formCurrent}<p role="alert">
-        Subtitles changed. Open the style form again before previewing.
-      </p>{/if}
-    <table aria-label="Edit style fields">
-      <thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>
+    <h3>{t(session.mode === 'new' ? 'create' : session.mode)}</h3>
+    <p>{t('help')}</p>
+    {#if !session.formCurrent}<p role="alert">{t('outdated')}</p>{/if}
+    <table aria-label={t('editFields')}>
+      <thead><tr><th>{t('field')}</th><th>{t('value')}</th></tr></thead><tbody>
         {#each session.fields as field (field.name)}
           <tr
-            ><th scope="row">{field.name}</th><td>
+            ><th scope="row" title={field.name}>{caption(field.name)}</th><td>
               {#if field.editable}<input
-                  aria-label={`Style ${field.name}`}
+                  aria-label={t('input', { field: caption(field.name) })}
                   bind:value={field.value}
                   maxlength={field.name.toLowerCase() === 'name' ? 128 : 1024}
                   disabled={session.pending || session.accepting}
                 />
-              {:else}{field.value}<small>Preserved, read only</small>{/if}
+              {:else}{field.value}<small>{t('preserved')}</small>{/if}
             </td></tr
           >
         {/each}
@@ -130,73 +128,86 @@
     </table>
     <div class="actions">
       <button
-        disabled={!session.canStart || !session.formCurrent || subtitles.dirty}
-        onclick={() => void session.start()}>Preview style changes</button
+        aria-disabled={!session.canStart ||
+          !session.formCurrent ||
+          subtitles.dirty}
+        onclick={() => void session.start()}>{t('preview')}</button
       >
       <button
         disabled={!session.running || session.pending || session.accepting}
-        onclick={() => void session.cancel()}>Cancel style preview</button
+        onclick={() => void session.cancel()}>{t('cancel')}</button
       >
       <button disabled={!session.canStart} onclick={() => session.discardForm()}
-        >Discard style draft</button
+        >{t('discard')}</button
       >
     </div>
   {:else if style}
-    <table aria-label="Style fields">
-      <thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>
+    <table aria-label={t('fields')}>
+      <thead><tr><th>{t('field')}</th><th>{t('value')}</th></tr></thead><tbody>
         {#each style.fields as [field, value] (field)}<tr
-            ><th scope="row">{field}</th><td>{value}</td></tr
+            ><th scope="row" title={field}>{caption(field)}</th><td>{value}</td
+            ></tr
           >{/each}
       </tbody>
     </table>
-  {:else}<p>No styles are defined in this document.</p>{/if}
-  {#if session.pending}<p role="status">Preparing style review…</p>{/if}
+  {:else}<p>{t('empty')}</p>{/if}
+  <p role="status">
+    {session.pending ? t('pending') : session.view ? t(session.view.phase) : ''}
+  </p>
   {#if session.error}<p role="alert">{session.error}</p>{/if}
-  {#if session.view}<p role="status">
-      Style preview: {session.view.phase}
-    </p>{/if}
   {#if summary && session.view?.phase === 'reviewing' && session.current}
-    <section aria-label="Style change review">
-      <h3>{summary.created ? 'Create' : 'Update'} {summary.name}</h3>
+    <section aria-label={t('review')}>
+      <h3>
+        {t(summary.created ? 'created' : 'updated', { name: summary.name })}
+      </h3>
       <p>
-        {countLabel(summary.affectedCues, 'cue')} have known direct references. {summary.changedCues}
-        cue references and {summary.changedComments} Comment events change. Inline
-        tags and fallback behavior can affect other rendered results.
+        {summary.affectedCues
+          ? t('direct', { count: summary.affectedCues })
+          : t('noDirect')}
+        {summary.changedCues
+          ? t('references', { count: summary.changedCues })
+          : t('noReferences')}
+        {summary.changedComments
+          ? t('comments', { count: summary.changedComments })
+          : t('noComments')}
+        {t('rendering')}
       </p>
       {#if summary.referenceReviewCues}<p>
-          {countLabel(summary.referenceReviewCues, 'cue')} contain ambiguous style
-          resets. They remain unchanged; inspect their preview.
+          {t('ambiguous', { count: summary.referenceReviewCues })}
         </p>{/if}
-      <table aria-label="Proposed style changes">
-        <thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead
+      <table aria-label={t('proposal')}>
+        <thead
+          ><tr
+            ><th>{t('field')}</th><th>{t('before')}</th><th>{t('after')}</th
+            ></tr
+          ></thead
         ><tbody>
           {#each summary.fields as field (field.name)}<tr
-              ><th scope="row">{field.name}</th><td
-                >{field.before ?? '(new)'}</td
+              ><th scope="row" title={field.name}>{caption(field.name)}</th><td
+                >{field.before ?? t('added')}</td
               ><td>{field.after}</td></tr
             >{/each}
         </tbody>
       </table>
-      {#if !session.view.changed}<p>No style changes to accept.</p>{/if}
+      {#if !session.view.changed}<p>{t('noChanges')}</p>{/if}
       <button disabled={!session.canAccept} onclick={() => void accept()}
-        >Accept style changes</button
+        >{t('accept')}</button
       >
     </section>
   {/if}
   <details>
-    <summary>Script settings</summary>
-    <table aria-label="Script settings">
+    <summary>{t('script')}</summary>
+    <table aria-label={t('script')}>
       <tbody>
         {#each format?.scriptInfo ?? [] as [field, value], index (index)}<tr
-            ><th scope="row">{field}</th><td>{value}</td></tr
+            ><th scope="row" title={field}>{caption(field, 'script')}</th><td
+              >{value}</td
+            ></tr
           >{/each}
       </tbody>
     </table>
   </details>
-  <p class="note">
-    Fonts must be available to the player; embedded-font availability is not
-    guaranteed. Unknown fields remain saved.
-  </p>
+  <p class="note">{t('note')}</p>
 </dialog>
 
 <style>
@@ -207,8 +218,17 @@
     border-radius: 8px;
     padding: 18px;
     width: min(620px, 90vw);
-    max-height: 85vh;
+    height: min(46rem, 85vh);
+    overflow-wrap: anywhere;
+    scrollbar-gutter: stable;
+    scroll-padding-block: 10px;
+    font-variant-numeric: tabular-nums;
     overflow: auto;
+  }
+  button {
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
   dialog::backdrop {
     background: var(--scrim);
@@ -228,6 +248,11 @@
     gap: 10px;
     align-items: center;
   }
+  .draft p {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .draft,
   .actions {
     display: flex;
     gap: 8px;
@@ -245,10 +270,12 @@
   }
   select {
     min-width: 0;
-    max-width: 65%;
+    flex: 1;
+    max-width: 100%;
   }
   table {
     width: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
     margin: 12px 0;
     font-size: 13px;
@@ -261,8 +288,25 @@
     overflow-wrap: anywhere;
     white-space: pre-wrap;
   }
-  th {
+  th:first-child {
     width: 40%;
+  }
+  @media (max-width: 560px) {
+    dialog {
+      padding: 12px;
+    }
+    label {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 5px;
+    }
+    .actions button {
+      flex: 1 1 9em;
+    }
+    th,
+    td {
+      padding-inline: 4px;
+    }
   }
   .note {
     font-size: 12px;

@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   styleForm,
   styleStart,
@@ -111,7 +112,7 @@ export class StyleSession {
       );
       if (!this.active(epoch)) return;
       if (document !== this.subtitles.snapshot || this.subtitles.dirty)
-        throw new Error('Subtitles changed; open the style form again.');
+        throw new Error(interfaceText().t('styles:changed'));
       this.mode = mode;
       this.selected = selected;
       this.formDocument = document;
@@ -119,6 +120,7 @@ export class StyleSession {
       this.fields = structuredClone(form.fields);
       if (mode !== 'edit') {
         const name = this.fields.find((f) => f.name.toLowerCase() === 'name');
+        // These initial values can become saved ASS/SSA identifiers. Keep them locale independent.
         if (name)
           name.value = mode === 'copy' ? `${selected} copy` : 'New style';
       }
@@ -178,7 +180,7 @@ export class StyleSession {
     const view = await this.api.styleView(this.id);
     if (!this.active(epoch)) return;
     if (!this.current) {
-      this.fail('Style form or subtitles changed; preview again.');
+      this.fail(interfaceText().t('styles:changedPreview'));
       return;
     }
     this.view = view;
