@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
+  const timing = $derived(interfaceText().getFixedT(null, 'timing'));
+  const t = $derived(interfaceText().getFixedT(null, 'repair'));
   import { onMount, tick, type Snippet } from 'svelte';
   import type { WorkspaceView } from './workspace-view.svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
@@ -148,9 +151,7 @@
         panel.querySelector<HTMLButtonElement>(
           '.finding[aria-current=true] .primary',
         ) ??
-        panel.querySelector<HTMLButtonElement>(
-          '[aria-label="Review timing fixes…"]',
-        );
+        panel.querySelector<HTMLButtonElement>('[data-review-timing]');
       anchor?.focus({ preventScroll: true });
     } finally {
       request.abort();
@@ -180,76 +181,88 @@
     if (view.timingSelection.selectionKey !== key)
       view.timingSelection = new TimingReviewSelection(key);
   });
-  const tabs = [
-    { id: 'issues', label: 'Issues' },
-    { id: 'statistics', label: 'Statistics' },
-    { id: 'changes', label: 'Changes' },
-  ] as const;
+  const tabs = ['issues', 'statistics', 'changes'] as const;
+  const summary = $derived.by(() => {
+    const priority = t(options.priority);
+    const edge = t(options.sceneEdges);
+    const ms = options.startToleranceMs;
+    return ms
+      ? t('summary', { priority, edge, ms })
+      : t('fixed', { priority, edge });
+  });
 </script>
 
-<aside bind:this={panel} class="review-dock" aria-label="Review panel">
+<aside bind:this={panel} class="review-dock" aria-label={t('panel')}>
   <header>
-    <strong>Review</strong>
-    <nav aria-label="Review tools">
-      {#each tabs as tab (tab.id)}<button
+    {#if view.reviewingFixes}
+      <button
+        data-nav-key="back-to-issues"
+        data-variant="quiet"
+        title={t('back')}
+        aria-label={t('back')}
+        disabled={busy || !enabled()}
+        onclick={backToIssues}><span>{t('back')}</span></button
+      >
+    {:else}
+      <strong>{t('review')}</strong>
+    {/if}
+    <nav aria-label={t('tools')}>
+      {#each tabs as tab (tab)}<button
           disabled={busy ||
-            (tab.id === 'issues' && view.reviewingFixes && !enabled())}
-          data-nav-key={tab.id === 'issues' && view.reviewingFixes
+            (tab === 'issues' && view.reviewingFixes && !enabled())}
+          data-nav-key={tab === 'issues' && view.reviewingFixes
             ? 'issues-tab-back'
             : undefined}
-          aria-pressed={view.reviewTab === tab.id}
+          aria-pressed={view.reviewTab === tab}
           onclick={() =>
-            tab.id === 'issues' && view.reviewingFixes
+            tab === 'issues' && view.reviewingFixes
               ? void backToIssues()
-              : view.openReview(tab.id)}
-          >{tab.label}{tab.id === 'issues' ? ' ' + issueCount : ''}</button
+              : view.openReview(tab)}
+          >{tab === 'issues'
+            ? t('issues', { total: issueCount })
+            : t(tab)}</button
         >{/each}
     </nav>
     <button
       data-variant="quiet"
       disabled={busy}
-      aria-label="Close review panel"
-      onclick={onclose}>Close</button
+      aria-label={t('closePanel')}
+      title={t('closePanel')}
+      onclick={onclose}><span>{timing('close')}</span></button
     >
   </header>
-  <div class="review-options">
-    {#if view.reviewingFixes}<button
-        data-nav-key="back-to-issues"
-        disabled={busy || !enabled()}
-        onclick={backToIssues}>Back to Issues</button
-      >{/if}
-    {#if view.reviewTab === 'statistics' || view.reviewingFixes}<label
-        class="scope"
-        >Scope <select
-          disabled={busy}
-          aria-label="Review scope"
-          onchange={(event) => {
-            if (view.reviewingFixes)
-              view.fixScope = event.currentTarget.value as typeof view.fixScope;
-            else scope = event.currentTarget.value as typeof scope;
-          }}
-          value={view.reviewingFixes ? view.fixScope : scope}
-          ><option value="all">Whole file</option><option value="selected"
-            >List selection</option
-          ><option value="filtered">Filtered list</option
-          >{#if view.reviewingFixes}<option value="current">Current cue</option
-            >{/if}</select
-        ></label
-      >{/if}
-    {#if view.reviewingFixes}<button
-        class="policy-button"
-        data-variant="quiet"
-        aria-expanded={view.policyOpen}
-        onclick={() => (view.policyOpen = !view.policyOpen)}
-        >{options.priority === 'spacing'
-          ? 'Keep spacing'
-          : 'Keep reading speed'} · {options.startToleranceMs
-          ? 'starts ±' + options.startToleranceMs + ' ms'
-          : 'start moves off'} · {options.sceneEdges === 'nearest'
-          ? 'nearest edge'
-          : 'inward'} ▾</button
-      >{/if}
-  </div>
+  {#snippet controls()}
+    <div class="review-options">
+      {#if view.reviewTab === 'statistics' || view.reviewingFixes}<label
+          class="scope"
+          >{timing('scope')}
+          <select
+            disabled={busy}
+            aria-label={timing('scopeLabel')}
+            onchange={(event) => {
+              if (view.reviewingFixes)
+                view.fixScope = event.currentTarget
+                  .value as typeof view.fixScope;
+              else scope = event.currentTarget.value as typeof scope;
+            }}
+            value={view.reviewingFixes ? view.fixScope : scope}
+            ><option value="all">{timing('all')}</option><option
+              value="selected">{timing('selected')}</option
+            ><option value="filtered">{timing('filtered')}</option
+            >{#if view.reviewingFixes}<option value="current"
+                >{timing('current')}</option
+              >{/if}</select
+          ></label
+        >{/if}
+      {#if view.reviewingFixes}<button
+          class="policy-button"
+          data-variant="quiet"
+          aria-expanded={view.policyOpen}
+          onclick={() => (view.policyOpen = !view.policyOpen)}>{summary}</button
+        >{/if}
+    </div>
+  {/snippet}
+  {#if !view.reviewingFixes}{@render controls()}{/if}
   <div
     class="body"
     class:document-panel={view.reviewTab === 'changes' ||
@@ -271,6 +284,7 @@
         onnavigate={navigate}
       />
     {:else if view.reviewingFixes}<ReviewTiming
+        {controls}
         {activity}
         {sceneKey}
         previewEnabled={() => enabled() || navigating()}
@@ -314,9 +328,16 @@
     gap: 2px;
     padding: 0;
     border-bottom: 1px solid var(--line);
+    min-width: 0;
+    flex: 1;
+  }
+  button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
   }
   nav button {
-    flex: 1;
+    flex: 1 1 auto;
     padding: 5px 2px;
     font-size: 11px;
   }
@@ -334,7 +355,7 @@
   }
   .scope {
     flex: 1 1 150px;
-    min-width: 90px;
+    min-width: min(100%, 20em);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -366,18 +387,30 @@
   }
   .policy-button {
     min-width: 0;
-    flex: 1 1 90px;
+    flex: 1 1 100%;
     margin-inline-start: auto;
     white-space: normal;
     text-align: end;
   }
-  @container (max-width: 360px) {
+  @container (max-width: 500px) {
     header {
       justify-content: flex-start;
       gap: 4px;
     }
+    header > button span,
     header strong {
       display: none;
+    }
+    header > button {
+      padding: 2px 5px;
+    }
+    header > button[data-nav-key]::before {
+      content: '←';
+      font-size: 18px;
+    }
+    header > button:not([data-nav-key])::before {
+      content: '×';
+      font-size: 18px;
     }
     nav {
       padding: 0;

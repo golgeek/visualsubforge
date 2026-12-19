@@ -285,6 +285,7 @@
     </div>
     {#if onfixtiming && view?.timingFindingsCount}<button
         disabled={!usable}
+        data-review-timing
         aria-label="Review timing fixes…"
         onclick={onfixtiming}
         >Review timing<span class="suffix">&#32;fixes</span>…</button

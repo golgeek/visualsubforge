@@ -26,6 +26,7 @@ import {
   timingFixView as sample,
 } from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
+const language = new URLSearchParams(location.search).get('language');
 const issueBackTrial = new URLSearchParams(location.search).has('issueBack');
 const promotionTrial = new URLSearchParams(location.search).has('promotion');
 const activityTrial = new URLSearchParams(location.search).has('activity');
@@ -194,6 +195,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'preferences_get':
           return {
             ...structuredClone(defaultPreferences),
+            ...(language
+              ? {
+                  appearance: {
+                    ...defaultPreferences.appearance,
+                    uiLanguage: language,
+                  },
+                  automaticUpdates: false,
+                }
+              : {}),
             shortcuts: new URLSearchParams(location.search).has('singleKey')
               ? shortcutPreset('vsfDefault')
               : defaultPreferences.shortcuts,

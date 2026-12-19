@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
+  const t = $derived(interfaceText().getFixedT(null, 'scenes'));
   import { getContext } from 'svelte';
   import { WorkspaceScenes } from './workspace-scenes.svelte';
 
@@ -6,9 +8,9 @@
 </script>
 
 {#if scenes?.sceneState.olderScan}
-  <span>Older scan</span>
+  <span>{t('older')}</span>
   <button
     disabled={!scenes.sceneState.canRescan}
-    onclick={() => scenes.sceneControls?.rescan()}>Rescan</button
+    onclick={() => scenes.sceneControls?.rescan()}>{t('rescan')}</button
   >
 {/if}

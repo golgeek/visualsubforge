@@ -1434,9 +1434,9 @@
               options={preferences.preferences.timingRepair}
               onoptions={(o) => {
                 void preferences.saveRepair(o).catch((e) => {
-                  workspace.notice =
-                    'Timing policy applies for this session. Could not save: ' +
-                    String(e);
+                  workspace.notice = interfaceText().t('repair:saveFailed', {
+                    message: String(e),
+                  });
                 });
               }}
               issueCount={quality.view?.findingsCount ?? 0}
@@ -1453,8 +1453,7 @@
                 !timeline.interacting}
               onpreview={(value) => (dockPreview = value)}
               onaccepted={() => {
-                workspace.notice =
-                  'Timings accepted. Undo restores the whole change.';
+                workspace.notice = interfaceText().t('timing:accepted');
                 quality.restart();
                 if (view.reviewingFixes) {
                   const origin =
@@ -1868,6 +1867,10 @@
       height: 360px;
     }
 
+    /* The stacked review dock needs its own scrollable space below the table. */
+    .subtitle-panel:has(.slot-review) {
+      height: 544px;
+    }
     .subtitle-review {
       flex-direction: column;
     }
