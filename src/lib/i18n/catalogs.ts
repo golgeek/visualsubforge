@@ -1,3 +1,5 @@
+import measurements from './locales/en/measurements.json' with { type: 'json' };
+import frMeasurements from './locales/fr/measurements.json' with { type: 'json' };
 import waveform from './locales/en/waveform.json' with { type: 'json' };
 import frWaveform from './locales/fr/waveform.json' with { type: 'json' };
 import operations from './locales/en/operations.json' with { type: 'json' };
@@ -41,6 +43,7 @@ const aliases = Object.fromEntries(
 
 export const catalogs = {
   en: {
+    measurements,
     waveform,
     operations,
     playback,
@@ -58,6 +61,7 @@ export const catalogs = {
     start,
   },
   fr: {
+    measurements: frMeasurements,
     waveform: frWaveform,
     operations: frOperations,
     playback: frPlayback,

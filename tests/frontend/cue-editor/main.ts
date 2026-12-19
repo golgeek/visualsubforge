@@ -97,6 +97,11 @@ const snapPreviewTrial = new URLSearchParams(location.search).has(
 if (snapPreviewTrial) original.cues[0]!.endMs = 2100;
 const systemMpvTrial = new URLSearchParams(location.search).has('systemMpv');
 let stepPolls = 0;
+const language = new URLSearchParams(location.search).get('language');
+if (language) {
+  heading.hidden = true;
+  output.hidden = true;
+}
 const auditionTrial = new URLSearchParams(location.search).has('assAudition');
 if (auditionTrial)
   original.format = { name: 'ass', timeStepMs: 10, styles: [], scriptInfo: [] };
@@ -287,6 +292,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return [];
         case 'preferences_get': {
           const preferences = structuredClone(defaultPreferences);
+          if (language) {
+            preferences.appearance.uiLanguage = language;
+            preferences.automaticUpdates = false;
+          }
           if (metricLayoutTrial === 'narrow')
             preferences.layout.timing.wavePct = 38;
           if (metricLayoutTrial === 'minimum')

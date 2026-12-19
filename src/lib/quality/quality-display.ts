@@ -1,3 +1,4 @@
+import { english } from '../i18n/language.ts';
 import sceneLabels from '../i18n/locales/en/scenes.json' with { type: 'json' };
 import type {
   QualityMetric,
@@ -96,16 +97,18 @@ export function rate(value: QualityMetric['data']['cps']): string {
     ? value.value.toFixed(1)
     : '—';
 }
-export function rateReason(value: QualityMetric['data']['cps']): string {
+export function rateReason(
+  value: QualityMetric['data']['cps'],
+  text = english,
+): string {
   if (value.status === 'finite') return '';
-  return {
-    empty_text: 'empty text',
-    invalid_duration: 'invalid duration',
-    reading_allowance: 'duration does not exceed the 500 ms reading allowance',
-  }[value.reason];
+  return text.t(`measurements:${value.reason}`);
 }
-export function rating(value: QualityMetric['data']['rating']): string {
-  return value?.replaceAll('_', ' ') ?? 'unavailable';
+export function rating(
+  value: QualityMetric['data']['rating'],
+  text = english,
+): string {
+  return text.t(`measurements:${value ?? 'unavailable'}`);
 }
 
 // Reports retain their precise source-counting policy. Main UI wording uses
