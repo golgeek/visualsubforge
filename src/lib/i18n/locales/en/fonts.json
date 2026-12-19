@@ -69,5 +69,6 @@
   "restrictions": "Only individual TTF or OTF fonts are supported, up to 4 MiB each, 8 MiB in total and 32 fonts. OpenType in SSA requires a compatible modern player. Appearance depends on the player even when a font passes structural checks. Attach only fonts you have permission to redistribute with the subtitles.",
   "changedFont": "Subtitles changed while choosing a font. Refresh attachments.",
   "changedVideo": "Subtitles changed while choosing a video. Refresh attachments.",
-  "changed": "Subtitles or the cue draft changed. Refresh attachments."
+  "changed": "Subtitles or the cue draft changed. Refresh attachments.",
+  "appliedNotice": "Font changes accepted. {{undo}} restores the whole change."
 }

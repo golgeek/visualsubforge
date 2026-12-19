@@ -190,18 +190,19 @@ export class WorkspaceDialogsState {
   }
   async closeAuthoring(accepted = false, outputPath?: string) {
     if (!this.alive) return;
-    const kind =
-      this.modal.identity === 'plugins'
-        ? 'Plugin'
-        : this.modal.identity === 'fonts'
-          ? 'Font'
-          : 'Style';
     if (outputPath)
       this.workspace.notice = interfaceText().t('conversion:receipt', {
         path: outputPath,
       });
     if (accepted) {
-      this.workspace.notice = `${kind} changes accepted. Undo restores the whole change.`;
+      const text = interfaceText();
+      const undo = text.t('actions:undo');
+      this.workspace.notice =
+        this.modal.identity === 'plugins'
+          ? text.t('plugins:appliedNotice', { undo })
+          : this.modal.identity === 'fonts'
+            ? text.t('fonts:appliedNotice', { undo })
+            : text.t('styles:appliedNotice', { undo });
       this.quality.restart();
     }
     await this.modal.close();

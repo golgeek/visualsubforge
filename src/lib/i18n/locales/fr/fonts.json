@@ -71,5 +71,6 @@
   "restrictions": "Seules les polices TTF ou OTF individuelles sont prises en charge, dans la limite de 4 Mio par police, 8 Mio au total et 32 polices. Le format OpenType dans un fichier SSA nécessite un lecteur récent compatible. L’affichage dépend du lecteur, même si la structure de la police est valide. Joignez uniquement les polices que vous avez le droit de redistribuer avec les sous-titres.",
   "changedFont": "Les sous-titres ont changé pendant le choix de la police. Actualisez les pièces jointes.",
   "changedVideo": "Les sous-titres ont changé pendant le choix de la vidéo. Actualisez les pièces jointes.",
-  "changed": "Les sous-titres ou le brouillon ont changé. Actualisez les pièces jointes."
+  "changed": "Les sous-titres ou le brouillon ont changé. Actualisez les pièces jointes.",
+  "appliedNotice": "Modifications des polices appliquées. « {{undo}} » rétablit l’état précédent."
 }

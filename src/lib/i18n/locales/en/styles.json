@@ -89,5 +89,6 @@
   "script_timer": "Timer",
   "script_collisions": "Collisions",
   "script_layoutresx": "LayoutResX",
-  "script_layoutresy": "LayoutResY"
+  "script_layoutresy": "LayoutResY",
+  "appliedNotice": "Style changes accepted. {{undo}} restores the whole change."
 }

@@ -1,5 +1,13 @@
 import { hookSample } from '../plugins/hook-sample';
-import { qualityView } from '../ipc-contract-samples';
+import {
+  qualityView,
+  styledDocument,
+  styleReview,
+  styleForm,
+  pluginReview,
+  fontReview,
+  fontInventory,
+} from '../ipc-contract-samples';
 import { inspectorProjection } from './inspector';
 import { chooseCommand } from '../command-discovery';
 import { modelPlayback } from '../model-playback';
@@ -74,6 +82,7 @@ function escape() {
     new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
   );
 }
+const authoringTrial = new URLSearchParams(location.search).has('authoring');
 const original: DocumentSnapshot = {
   ...emptyDocument,
   loaded: true,
@@ -85,6 +94,8 @@ const original: DocumentSnapshot = {
     { id: 3, startMs: 9000, endMs: 12000, text: 'Five issues' },
   ],
 };
+if (authoringTrial)
+  Object.assign(original, structuredClone(styledDocument), { dirty: false });
 if (new URLSearchParams(location.search).has('midpoint')) {
   original.cues[0]!.endMs = 4001;
   original.cues[1]!.endMs = 5001;
@@ -409,6 +420,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       command: string,
       args: {
         action?: DocumentAction | MediaAction;
+        operation?: { kind: string };
+        kind?: string;
         request?: QualityRequest;
         state?: Parameters<typeof updateMenu>[0];
         handler?: number;
@@ -437,6 +450,46 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return [];
         case 'build_identity':
           return 'Development · 1a15ed9 · modified';
+        case 'style_form':
+          return structuredClone(styleForm);
+        case 'style_start':
+          return styleReview.id;
+        case 'style_view':
+          return structuredClone(styleReview);
+        case 'font_start':
+          return args.operation!.kind === 'inspect' ? 1 : 2;
+        case 'font_view':
+          return {
+            ...structuredClone(args.id === 1 ? fontInventory : fontReview),
+            id: args.id,
+          };
+        case 'style_cancel':
+        case 'font_cancel':
+          return null;
+        case 'plugin_accept':
+        case 'style_accept':
+        case 'font_accept': {
+          history.push(structuredClone(snapshot));
+          snapshot = {
+            ...snapshot,
+            dirty: true,
+            canUndo: true,
+            revision: snapshot.revision + 1,
+          };
+          if (command === 'plugin_accept')
+            snapshot.cues = snapshot.cues.map((cue) => ({
+              ...cue,
+              text: cue.text + '!',
+            }));
+          if (command === 'style_accept') {
+            const title = snapshot.format!.styles.find(
+              (style) => style.name === 'Title',
+            )!;
+            title.fields.find(([name]) => name === 'Fontsize')![1] = '42';
+          }
+          host.dataset.accepted = command;
+          return structuredClone(snapshot);
+        }
         case 'plugin_choices':
           if (!new URLSearchParams(location.search).has('directEdge'))
             return [];
@@ -464,11 +517,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'plugin_cancel':
           return null;
         case 'plugin_start':
+          if (authoringTrial) return pluginReview.id;
           host.dataset.gestureStarts = String(
             Number(host.dataset.gestureStarts ?? 0) + 1,
           );
           return hookSample.id;
         case 'plugin_view':
+          if (authoringTrial) return structuredClone(pluginReview);
           return {
             ...hookSample,
             mode: 'fix',
@@ -804,6 +859,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             total: manualAt === null ? 0 : 1,
           };
         case 'choose_file':
+          if (authoringTrial)
+            return args.kind === 'font'
+              ? '/fixture/Fixture.ttf'
+              : pluginReview.path;
           return '/temp/markers.vsfproject';
         case 'project_detach':
           return false;

@@ -93,5 +93,6 @@
   "script_timer": "Minuterie",
   "script_collisions": "Collisions",
   "script_layoutresx": "Largeur de mise en page",
-  "script_layoutresy": "Hauteur de mise en page"
+  "script_layoutresy": "Hauteur de mise en page",
+  "appliedNotice": "Modifications des styles appliquées. « {{undo}} » rétablit l’état précédent."
 }

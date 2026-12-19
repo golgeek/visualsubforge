@@ -233,5 +233,6 @@
   "gestureSelect": "Sélectionnez uniquement ce sous-titre avant d’utiliser le geste VSS sur sa limite.",
   "gestureError": "{{detail}} Vérifiez les gestes de synchronisation dans « {{title}} ».",
   "selectionSingle": "Sélectionnez du texte dans un seul sous-titre et rouvrez « {{title}} ».",
-  "selectionChanged": "Le texte a changé. Replacez le curseur et rouvrez « {{title}} »."
+  "selectionChanged": "Le texte a changé. Replacez le curseur et rouvrez « {{title}} ».",
+  "appliedNotice": "Modifications de l’extension appliquées. « {{undo}} » rétablit l’état précédent."
 }
