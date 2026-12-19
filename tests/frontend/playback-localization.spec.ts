@@ -80,6 +80,18 @@ for (const language of layoutLocales) {
         await expect(transport).toContainText(text.t('playback:changes'));
       }
       await capture(transport, 'transport');
+      if (width === 1100) {
+        // Linux window decorations leave a 693 px client at 1100 × 720.
+        await page.setViewportSize({ width, height: 693 });
+        await capture(transport, 'decorated');
+        // The native swap has 617 px after chrome and padding. Its waveform,
+        // editor, cue list and splitters reserve 144 + 237 + 160 + 12 px.
+        const remaining = 617 - (144 + 237 + 160 + 12);
+        expect(
+          await transport.locator('.strip').evaluate((el) => el.clientHeight),
+        ).toBeLessThanOrEqual(remaining);
+        await page.setViewportSize({ width, height });
+      }
       await tracks.selectOption('2');
       await expect(tracks).toHaveValue('2');
       await expect(tracks.locator('option:checked')).toHaveText('日本語');

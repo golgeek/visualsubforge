@@ -237,6 +237,15 @@
     flex-wrap: wrap;
   }
 
+  /* Leave room for two rows at 720 px including native window chrome.
+     Keep button heights and the horizontal gaps unchanged. */
+  @media (min-height: 610px) and (max-height: 720px) {
+    .strip {
+      padding-block: 3px;
+      row-gap: 3px;
+    }
+  }
+
   .controls button span {
     grid-area: 1/1;
   }
