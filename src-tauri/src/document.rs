@@ -9,6 +9,7 @@ use std::{
 };
 use subtitle_core::{CueId, Edit, Editor, Milliseconds, TextCommit, TextEditSession};
 use subtitle_formats::{Source, srt};
+use vsf_application::document_save::SaveError;
 use vsf_application::subtitle_operations::GroupOperation;
 
 mod autosave;
@@ -83,6 +84,14 @@ pub enum Rejection {
     OpenInput,
     OpenEncoding,
     OpenWorkspaceChanged,
+    SaveChangedOnDisk,
+    SaveBusy,
+    SaveAsRequired,
+    SaveProtected,
+    SaveFormat(String),
+    SaveDestination,
+    SaveReplace(String),
+    SaveFailed,
     ClipboardBusy,
     ClipboardEmpty,
     ClipboardLimit,
@@ -134,6 +143,21 @@ impl CommandError {
             message: message.to_string(),
             reason: Some(reason),
         }
+    }
+    fn save(error: SaveError) -> Self {
+        let reason = match &error {
+            SaveError::ChangedOnDisk => Rejection::SaveChangedOnDisk,
+            SaveError::Busy => Rejection::SaveBusy,
+            SaveError::SaveAs(_) => Rejection::SaveAsRequired,
+            SaveError::Protected(_) => Rejection::SaveProtected,
+            SaveError::Format(subtitle_formats::Error::SaveExtension { format, .. }) => {
+                Rejection::SaveFormat(format.extension().into())
+            }
+            SaveError::Destination(_) => Rejection::SaveDestination,
+            SaveError::Replace { error, .. } => Rejection::SaveReplace(error.to_string()),
+            SaveError::Format(_) | SaveError::Other(_) => Rejection::SaveFailed,
+        };
+        Self::refusal(reason, error)
     }
     fn unavailable() -> Self {
         Self::refusal(
@@ -397,7 +421,7 @@ impl Loaded {
         revision: u64,
         destination: Option<&Path>,
         new_file: bool,
-    ) -> Result<Option<String>> {
+    ) -> std::result::Result<Option<String>, SaveError> {
         let protected = self
             .translation
             .protected_paths()
@@ -418,12 +442,13 @@ impl Loaded {
             session
                 .save_new(
                     revision,
-                    destination.ok_or("Choose a companion filename")?,
+                    destination.ok_or(SaveError::SaveAs("Choose a companion filename"))?,
                     protected,
                 )
                 .map(|_| None)
+                .map_err(SaveError::Other)
         } else {
-            session.save(revision, destination, protected)
+            session.save_detailed(revision, destination, protected)
         }
     }
     fn source(&self) -> &Source {
@@ -599,6 +624,14 @@ impl Store {
             return Ok(self.snapshot());
         }
         self.check_version(generation, revision)?;
+        if let Action::Save { path } = action {
+            let loaded = self.loaded_mut().map_err(CommandError::rejected)?;
+            self.save_warning = loaded
+                .save_subtitles(revision, path.as_deref().map(Path::new), false)
+                .map_err(CommandError::save)?
+                .map(|warning| (self.generation, warning));
+            return Ok(self.snapshot());
+        }
         self.apply_current(action, revision, text_session)
             .map_err(CommandError::rejected)
     }
@@ -645,7 +678,9 @@ impl Store {
                     text_session,
                 )?;
             }
-            Action::Status | Action::Open { .. } => unreachable!("handled at admission"),
+            Action::Status | Action::Open { .. } | Action::Save { .. } => {
+                unreachable!("handled at admission")
+            }
             Action::Recover { id, discard } => {
                 self.check_discard(discard)?;
                 let root = self
@@ -795,12 +830,6 @@ impl Store {
             }
             Action::Redo => {
                 self.step_subtitles(true, revision)?;
-            }
-            Action::Save { path } => {
-                let loaded = self.loaded_mut()?;
-                self.save_warning = loaded
-                    .save_subtitles(revision, path.as_deref().map(Path::new), false)?
-                    .map(|warning| (self.generation, warning));
             }
         }
         Ok(self.snapshot())

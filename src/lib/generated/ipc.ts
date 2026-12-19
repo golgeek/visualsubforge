@@ -3594,6 +3594,14 @@ export type visualsubforge_document_Rejection =
   | { kind: 'openInput' }
   | { kind: 'openEncoding' }
   | { kind: 'openWorkspaceChanged' }
+  | { kind: 'saveChangedOnDisk' }
+  | { kind: 'saveBusy' }
+  | { kind: 'saveAsRequired' }
+  | { kind: 'saveProtected' }
+  | { kind: 'saveFormat'; value: string }
+  | { kind: 'saveDestination' }
+  | { kind: 'saveReplace'; value: string }
+  | { kind: 'saveFailed' }
   | { kind: 'clipboardBusy' }
   | { kind: 'clipboardEmpty' }
   | { kind: 'clipboardLimit' }

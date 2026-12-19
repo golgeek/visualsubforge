@@ -113,10 +113,13 @@ fn competing_save_preserves_history_recovery_and_both_versions_via_save_as() {
     // Hold the actual protocol lease so overlap is deterministic, with no timing
     // hook in document acceptance or atomic writes. A save must not bypass it.
     let lease = crate::save_lease::acquire(&path).unwrap();
-    assert!(
-        b.apply(Action::Save { path: None }, 1, 1)
-            .unwrap_err()
-            .contains("another instance")
+    let Err(error) = b.apply_command_with_session(Action::Save { path: None }, 1, 1, None) else {
+        panic!("save should have failed")
+    };
+    assert!(error.message().contains("another instance"));
+    assert_eq!(
+        serde_json::to_value(error).unwrap()["reason"]["kind"],
+        "saveBusy"
     );
     assert_eq!(fs::read_to_string(&path).unwrap(), ORIGINAL);
     assert!(b.checkpoint_key() == key);
@@ -124,10 +127,13 @@ fn competing_save_preserves_history_recovery_and_both_versions_via_save_as() {
 
     a.apply(Action::Save { path: None }, 1, 1).unwrap();
     let winner = fs::read(&path).unwrap();
-    assert!(
-        b.apply(Action::Save { path: None }, 1, 1)
-            .unwrap_err()
-            .contains("changed on disk")
+    let Err(error) = b.apply_command_with_session(Action::Save { path: None }, 1, 1, None) else {
+        panic!("save should have failed")
+    };
+    assert!(error.message().contains("changed on disk"));
+    assert_eq!(
+        serde_json::to_value(error).unwrap()["reason"]["kind"],
+        "saveChangedOnDisk"
     );
     assert_eq!(fs::read(&path).unwrap(), winner);
     let rejected = b.snapshot();
@@ -225,4 +231,38 @@ fn saving_through_a_symlink_uses_the_target_lease_and_preserves_the_link() {
     store.apply(Action::Save { path: None }, 1, 1).unwrap();
     assert!(alias.is_symlink());
     assert!(fs::read_to_string(path).unwrap().contains("Alias edit"));
+}
+
+#[test]
+fn save_as_reports_extension_and_destination_without_publishing() {
+    let directory = tempfile::tempdir().unwrap();
+    let original = directory.path().join("original.srt");
+    fs::write(&original, ORIGINAL).unwrap();
+    let mut doc = edited(&original, "Edited");
+    for (name, expected) in [
+        ("wrong.ass", "saveFormat"),
+        ("missing/subtitle.srt", "saveDestination"),
+    ] {
+        let target = directory.path().join(name);
+        let Err(error) = doc.apply_command_with_session(
+            Action::Save {
+                path: Some(target.to_string_lossy().into_owned()),
+            },
+            1,
+            1,
+            None,
+        ) else {
+            panic!("save should have failed")
+        };
+        let wire = serde_json::to_value(error).unwrap();
+        assert_eq!(wire["reason"]["kind"], expected);
+        if expected == "saveFormat" {
+            assert_eq!(wire["reason"]["value"], "srt");
+        }
+        assert!(!target.exists());
+        let after = doc.snapshot();
+        assert!(after.dirty && after.can_undo);
+        assert_eq!(after.cues[0].text, "Edited");
+        assert_eq!(fs::read_to_string(&original).unwrap(), ORIGINAL);
+    }
 }

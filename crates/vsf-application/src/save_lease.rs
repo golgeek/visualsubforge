@@ -23,16 +23,44 @@ pub fn acquire(path: &Path) -> Result<SaveLease, String> {
 
 /// Wait only for contention on independently opened handles, never for another IO error.
 pub fn acquire_with_wait(path: &Path, wait: Duration) -> Result<SaveLease, String> {
+    acquire_detailed(path, wait).map_err(AcquireError::message)
+}
+
+pub(crate) enum AcquireError {
+    Busy,
+    Other(String),
+}
+
+impl AcquireError {
+    pub(crate) fn message(self) -> String {
+        match self {
+            Self::Busy => "File is being saved by another instance; retry when it finishes".into(),
+            Self::Other(message) => message,
+        }
+    }
+}
+
+impl From<String> for AcquireError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+
+pub(crate) fn acquire_detailed(path: &Path, wait: Duration) -> Result<SaveLease, AcquireError> {
     match fs::metadata(path) {
         Ok(metadata) if !metadata.is_file() => {
-            return Err("Save destination must be a regular file".into());
+            return Err(AcquireError::Other(
+                "Save destination must be a regular file".into(),
+            ));
         }
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            return Err(format!("Cannot inspect save destination: {error}"));
+            return Err(format!("Cannot inspect save destination: {error}").into());
         }
         _ => {}
     }
-    let name = path.file_name().ok_or("Save filename is missing")?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| "Save filename is missing".to_string())?;
     let folded: String = name
         .to_string_lossy()
         .nfd()
@@ -65,7 +93,7 @@ pub fn acquire_with_wait(path: &Path, wait: Duration) -> Result<SaveLease, Strin
     let compatibility = match open_legacy() {
         Ok(file) => Some(lock(file, path, wait.saturating_sub(started.elapsed()))?),
         Err(error) if name_too_long(&error, &legacy_name) => None,
-        Err(error) => return Err(lock_error(error)),
+        Err(error) => return Err(lock_error(error).into()),
     };
     Ok(SaveLease {
         _primary: primary,
@@ -96,18 +124,17 @@ fn open(path: &Path) -> std::io::Result<fs::File> {
         .open(path)
 }
 
-fn lock(file: fs::File, path: &Path, wait: Duration) -> Result<FileLease, String> {
+fn lock(file: fs::File, path: &Path, wait: Duration) -> Result<FileLease, AcquireError> {
     match FileLease::try_lock_for(file, wait) {
         Ok(lease) => Ok(lease),
-        Err(fs::TryLockError::WouldBlock) if wait.is_zero() => {
-            Err("File is being saved by another instance; retry when it finishes".into())
-        }
+        Err(fs::TryLockError::WouldBlock) if wait.is_zero() => Err(AcquireError::Busy),
         Err(fs::TryLockError::WouldBlock) => Err(format!(
             "Timed out after {} ms waiting for the writer of {}; check the saved file and retry",
             wait.as_millis(),
             path.display()
-        )),
-        Err(error) => Err(format!("Cannot lock file for saving: {error}")),
+        )
+        .into()),
+        Err(error) => Err(format!("Cannot lock file for saving: {error}").into()),
     }
 }
 
