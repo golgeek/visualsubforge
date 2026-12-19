@@ -1,21 +1,19 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import type { MediaSession } from '../media/media-session.svelte';
   let { media }: { media: MediaSession } = $props();
+  const t = $derived(interfaceText().getFixedT(null, 'fonts'));
   const status = $derived(media.status);
 </script>
 
 {#if status.subtitleFontDiagnostics.length > 0}
-  <details class="shortcut-help" aria-label="Subtitle font notices">
+  <details class="shortcut-help" aria-label={t('notices')}>
     <summary
-      >Subtitle font notices ({status.subtitleFontDiagnostics.length})</summary
+      >{t('noticeCount', {
+        count: status.subtitleFontDiagnostics.length,
+      })}</summary
     >
-    <p>
-      The renderer reported font issues in this media session. Fallback may
-      still render the text. Check the affected subtitles and make the required
-      fonts available; original document font names are unchanged. These notices
-      include previously displayed cues and clear when media is closed or
-      replaced.
-    </p>
+    <p>{t('explanation')}</p>
     <ul>
       {#each status.subtitleFontDiagnostics as message, index (index)}<li>
           {message}
@@ -32,7 +30,11 @@
     background: var(--surface-panel);
     font-size: 12px;
     max-height: 120px;
+    scroll-padding-block: 4px;
     overflow: auto;
+    overflow-wrap: anywhere;
+    scrollbar-gutter: stable;
+    font-variant-numeric: tabular-nums;
   }
   .shortcut-help summary {
     cursor: pointer;

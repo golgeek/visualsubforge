@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   chooseFile,
   fontStart,
@@ -117,9 +118,7 @@ export class FontSession {
       const path = await this.api.chooseFile('font');
       if (!this.active(epoch)) return;
       if (document !== this.subtitles.snapshot || this.subtitles.dirty)
-        throw new Error(
-          'Subtitles changed while choosing a font; inspect attachments again.',
-        );
+        throw new Error(interfaceText().t('fonts:changedFont'));
       this.pending = this.picking = false;
       if (path)
         await this.launch(
@@ -143,9 +142,7 @@ export class FontSession {
       const path = defaultPath || (await this.api.chooseFile('videoFonts'));
       if (!this.active(epoch) || !path) return;
       if (document !== this.subtitles.snapshot || this.subtitles.dirty)
-        throw new Error(
-          'Subtitles changed while choosing a video; inspect attachments again.',
-        );
+        throw new Error(interfaceText().t('fonts:changedVideo'));
       this.pending = false;
       this.videoPath = path;
       this.videoSelected = null;
@@ -204,9 +201,7 @@ export class FontSession {
     const view = await this.api.fontView(this.id);
     if (!this.active(epoch)) return;
     if (!this.current) {
-      this.fail(
-        'Subtitles or the cue draft changed; inspect attachments again.',
-      );
+      this.fail(interfaceText().t('fonts:changed'));
       return;
     }
     this.view = view;

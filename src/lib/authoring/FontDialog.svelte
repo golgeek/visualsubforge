@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import { FontSession } from './font-session.svelte';
@@ -13,6 +14,12 @@
     onclose: () => void;
     onaccepted: () => void;
   } = $props();
+  const t = $derived(interfaceText().getFixedT(null, 'fonts'));
+  const formats = {
+    trueType: 'TrueType',
+    openTypeCff: 'OpenType CFF',
+    openTypeCff2: 'OpenType CFF2',
+  };
   const session = untrack(() => new FontSession(subtitles));
   const defaultVideo = $derived(
     subtitles.snapshot.extractedFrom?.media_path || mediaPath,
@@ -42,155 +49,148 @@
   }}
 >
   <header>
-    <h2 id="font-dialog-title">Font attachments</h2>
-    <button disabled={!session.canClose} onclick={onclose}>Close fonts</button>
+    <h2 id="font-dialog-title">{t('title')}</h2>
+    <button disabled={!session.canClose} onclick={onclose}>{t('close')}</button>
   </header>
-  <p>
-    Add, replace or remove a font, review it, then accept as one Undo step.
-    Fonts are saved inside the subtitle file.
-  </p>
+  <p>{t('intro')}</p>
   {#if subtitles.dirty}
-    <section aria-label="Unapplied cue draft">
-      <p>Apply or discard the current cue draft before changing attachments.</p>
+    <section class="draft" aria-label={t('draft')}>
+      <p>{t('draftHelp')}</p>
       <button
         disabled={!session.canStart}
-        onclick={() => void session.applyDraft()}>Apply cue draft</button
+        onclick={() => void session.applyDraft()}>{t('apply')}</button
       >
       <button disabled={!session.canStart} onclick={() => subtitles.revert()}
-        >Discard cue draft</button
+        >{t('discard')}</button
       >
     </section>
   {/if}
   <div class="actions">
-    <button disabled={!session.canStart} onclick={() => void session.inspect()}
-      >Refresh attachments</button
+    <!-- Keep focus during a refresh. inspect() also checks canStart. -->
+    <button
+      aria-disabled={!session.canStart}
+      onclick={() => void session.inspect()}>{t('refresh')}</button
     >
     <button disabled={!session.canPut} onclick={() => void session.pick()}
-      >Add font…</button
+      >{t('addFile')}</button
     >
     <button
       disabled={!session.canPut || !session.editable}
-      onclick={() => void session.pick(true)}>Replace font…</button
+      onclick={() => void session.pick(true)}>{t('replaceFile')}</button
     >
     <button
       disabled={!session.canChange || !session.editable}
-      onclick={() => void session.remove()}>Preview removal</button
+      onclick={() => void session.remove()}>{t('previewRemoval')}</button
     >
     <button
       disabled={!session.running || session.pending || session.accepting}
-      onclick={() => void session.cancel()}>Cancel font review</button
+      onclick={() => void session.cancel()}>{t('cancel')}</button
     >
   </div>
-  <button
-    disabled={!session.canPut}
-    onclick={() => void session.pickVideo(defaultVideo)}
-    >Embed Fonts from Video…</button
-  >
-  {#if defaultVideo}
-    <button disabled={!session.canPut} onclick={() => void session.pickVideo()}
-      >Choose another video…</button
+  <div class="video-actions">
+    <button
+      disabled={!session.canPut}
+      onclick={() => void session.pickVideo(defaultVideo)}>{t('embed')}</button
     >
-  {/if}
+    {#if defaultVideo}
+      <button
+        disabled={!session.canPut}
+        onclick={() => void session.pickVideo()}>{t('another')}</button
+      >
+    {/if}
+  </div>
   {#if session.view?.videoFonts}
     {#if session.view.videoFonts.length}
       <label
-        >Video font <select
-          bind:value={session.videoSelected}
-          disabled={!session.canPut}
-        >
+        >{t('videoFont')}
+        <select bind:value={session.videoSelected} disabled={!session.canPut}>
           {#each session.view.videoFonts as font (font.index)}<option
               value={font.index}
-              >{font.filename ?? `Attachment ${font.index}`} ({font.mimetype ??
-                'font'})</option
+              >{t('option', {
+                name: font.filename ?? t('fallback', { index: font.index }),
+                type: font.mimetype ?? t('font'),
+              })}</option
             >{/each}
         </select></label
       >
       <button
         disabled={!session.canPut || session.videoSelected === null}
-        onclick={() => void session.embedVideoFont()}
-        >Preview font embedding</button
+        onclick={() => void session.embedVideoFont()}>{t('preview')}</button
       >
-      <p>
-        Embed one selected font per reviewed Undo step. Attachment names are
-        labels, never file paths.
-      </p>
-    {:else}<p>This video has no supported font attachments.</p>{/if}
+      <p>{t('embedHelp')}</p>
+    {:else}<p>{t('noVideoFonts')}</p>{/if}
   {/if}
-  {#if session.pending}<p role="status">Preparing font review…</p>{/if}
+  <p role="status">
+    {session.pending ? t('pending') : session.view ? t(session.view.phase) : ''}
+  </p>
   {#if session.error}<p role="alert">{session.error}</p>{/if}
-  {#if session.view}<p role="status">Font review: {session.view.phase}</p>{/if}
   {#if session.inventory}
-    {#if !session.inventoryCurrent}<p role="alert">
-        Subtitles changed. Refresh attachments before editing.
-      </p>{/if}
-    <p>
-      {session.inventory.total} attachment records. Graphics and unsupported fonts
-      remain preserved read-only.
-    </p>
-    {#if !session.inventory.complete}<p role="alert">
-        Only the first 200 records are shown. This inventory cannot be edited.
-      </p>{/if}
+    {#if !session.inventoryCurrent}<p role="alert">{t('outdated')}</p>{/if}
+    <p>{t('records', { count: session.inventory.total })}</p>
+    {#if !session.inventory.complete}<p role="alert">{t('limit')}</p>{/if}
     {#if session.inventory.entries.length}
       <label
-        >Attachment <select
-          aria-label="Attachment"
+        >{t('attachment')}
+        <select
+          aria-label={t('attachment')}
           bind:value={session.selected}
           disabled={session.pending || session.accepting || session.running}
         >
           {#each session.inventory.entries as entry (entry.id)}<option
-              value={entry.id}>{entry.name} ({entry.kind})</option
+              value={entry.id}
+              >{t('option', { name: entry.name, type: t(entry.kind) })}</option
             >{/each}
         </select></label
       >
       {#if session.entry}
-        <dl aria-label="Attachment details">
-          <dt>Filename</dt>
+        <dl aria-label={t('details')}>
+          <dt>{t('filename')}</dt>
           <dd>{session.entry.name}</dd>
-          <dt>Encoded bytes</dt>
+          <dt>{t('encoded')}</dt>
           <dd>{session.entry.encodedBytes}</dd>
-          <dt>Decoded bytes</dt>
-          <dd>{session.entry.decodedBytes ?? 'Unavailable'}</dd>
-          <dt>Font family</dt>
-          <dd>{session.entry.font?.family ?? 'Unavailable'}</dd>
-          <dt>Format</dt>
-          <dd>{session.entry.font?.kind ?? 'Unsupported'}</dd>
+          <dt>{t('decoded')}</dt>
+          <dd>{session.entry.decodedBytes ?? t('unavailable')}</dd>
+          <dt>{t('fontFamily')}</dt>
+          <dd>{session.entry.font?.family ?? t('unavailable')}</dd>
+          <dt>{t('format')}</dt>
+          <dd>
+            {session.entry.font
+              ? formats[session.entry.font.kind]
+              : t('unsupported')}
+          </dd>
           <dt>SHA256</dt>
-          <dd>{session.entry.sha256 ?? 'Unavailable'}</dd>
+          <dd>{session.entry.sha256 ?? t('unavailable')}</dd>
         </dl>
         {#if session.entry.problem}<p role="note">
             {session.entry.problem}
           </p>{/if}
       {/if}
-    {:else}<p>No font or graphic attachments.</p>{/if}
+    {:else}<p>{t('empty')}</p>{/if}
     {#if session.inventory.entries.some((e) => e.kind === 'font' && e.problem)}<p
       >
-        Adding or replacing fonts requires a fully supported font inventory.
+        {t('requiresSupport')}
       </p>{/if}
   {/if}
   {#if summary && session.current && session.view?.phase === 'reviewing'}
-    <section aria-label="Font change review">
-      <h3>
-        {summary.action === 'add'
-          ? 'Add font'
-          : summary.action === 'replace'
-            ? 'Replace font'
-            : 'Remove font'}
-      </h3>
-      <table aria-label="Proposed font change">
-        <thead><tr><th>Property</th><th>Before</th><th>After</th></tr></thead
+    <section aria-label={t('review')}>
+      <h3>{t(summary.action)}</h3>
+      <table aria-label={t('proposal')}>
+        <thead
+          ><tr
+            ><th>{t('property')}</th><th>{t('before')}</th><th>{t('after')}</th
+            ></tr
+          ></thead
         ><tbody>
           <tr
-            ><th>Filename</th><td>{summary.before?.name ?? '(none)'}</td><td
-              >{summary.after?.name ?? '(removed)'}</td
-            ></tr
+            ><th>{t('filename')}</th><td>{summary.before?.name ?? t('none')}</td
+            ><td>{summary.after?.name ?? t('removed')}</td></tr
           >
           <tr
-            ><th>Family</th><td>{summary.before?.font?.family ?? '—'}</td><td
-              >{summary.after?.font?.family ?? '—'}</td
-            ></tr
+            ><th>{t('family')}</th><td>{summary.before?.font?.family ?? '—'}</td
+            ><td>{summary.after?.font?.family ?? '—'}</td></tr
           >
           <tr
-            ><th>Decoded bytes</th><td>{summary.before?.decodedBytes ?? 0}</td
+            ><th>{t('decoded')}</th><td>{summary.before?.decodedBytes ?? 0}</td
             ><td>{summary.after?.decodedBytes ?? 0}</td></tr
           >
           <tr
@@ -200,32 +200,20 @@
           >
         </tbody>
       </table>
-      <p>
-        The resulting subtitle file is {summary.documentBytes} bytes. Cue text, timing
-        and font declarations remain unchanged.
-      </p>
-      {#if summary.action === 'remove'}<p>
-          Cues using this font may fall back to an installed font.
-        </p>{/if}
+      <p>{t('size', { count: summary.documentBytes })}</p>
+      {#if summary.action === 'remove'}<p>{t('fallbackWarning')}</p>{/if}
       {#if summary.previewFontsOmitted}<p role="alert">
-          Embedded fonts exceed the preview budget. VSF will use installed
-          fonts; the subtitle file will still contain the embedded fonts.
+          {t('omitted')}
         </p>{:else if summary.previewSizeExceeded}<p role="alert">
-          This file exceeds the 4 MiB native subtitle preview limit. It can be
-          saved, but its preview will be unavailable.
+          {t('tooLarge')}
         </p>{/if}
-      {#if !session.view.changed}<p>No font changes to accept.</p>{/if}
+      {#if !session.view.changed}<p>{t('noChange')}</p>{/if}
       <button disabled={!session.canAccept} onclick={() => void accept()}
-        >Accept font change</button
+        >{t('accept')}</button
       >
     </section>
   {/if}
-  <p class="note">
-    Single TTF/OTF fonts only: 4 MiB each, 8 MiB total, up to 32 fonts. OpenType
-    in SSA requires a modern compatible player. Rendering depends on the player;
-    structural validation does not guarantee appearance. Attach only fonts you
-    are allowed to redistribute with the subtitles.
-  </p>
+  <p class="note">{t('restrictions')}</p>
 </dialog>
 
 <style>
@@ -236,11 +224,35 @@
     border-radius: 8px;
     padding: 18px;
     width: min(760px, 90vw);
-    max-height: 85vh;
+    height: min(46rem, 85vh);
+    scroll-padding-block: 10px;
+    scrollbar-gutter: stable;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
     overflow: auto;
+  }
+  button {
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  [role='status'] {
+    min-height: 2.6em;
+    line-height: 1.3;
   }
   dialog::backdrop {
     background: var(--scrim);
+  }
+  .draft p {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .draft,
+  .video-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block: 10px;
   }
   header,
   .actions {
@@ -265,11 +277,12 @@
   }
   select {
     min-width: 0;
-    max-width: 80%;
+    max-width: 100%;
+    flex: 1;
   }
   dl {
     display: grid;
-    grid-template-columns: 130px minmax(0, 1fr);
+    grid-template-columns: min(40%, 11em) minmax(0, 1fr);
     gap: 7px;
   }
   dd {
@@ -289,6 +302,30 @@
     padding: 5px;
     border-bottom: 1px solid var(--line);
     overflow-wrap: anywhere;
+  }
+  @media (max-width: 560px) {
+    dialog {
+      padding: 12px;
+    }
+    label {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 5px;
+      margin: 8px 0;
+    }
+    select {
+      width: 100%;
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: stretch;
+      gap: 6px;
+      margin-block: 8px;
+    }
+    .actions button:last-child {
+      grid-column: 1/-1;
+    }
   }
   .note {
     color: var(--text-muted);
