@@ -19,6 +19,10 @@ for (const language of layoutLocales) {
       );
       const dock = page.locator('.review-dock');
       const panel = dock.locator('.problems');
+      const profileName = text.t('profiles:subset', { code: 'SW4 US FR' });
+      const notes = (
+        ['strict', 'cuts', 'legacy', 'consecutive', 'pixels'] as const
+      ).map((key) => text.t(`profiles:${key}`));
       const host = page.locator('#test');
       const list = panel.locator('.findings');
       const row = list.locator('.primary').nth(34);
@@ -54,11 +58,33 @@ for (const language of layoutLocales) {
         await document.fonts.ready;
       });
       await photo('first');
+      await expect(summary.getByRole('button')).toHaveAttribute(
+        'title',
+        notes.join(' · '),
+      );
       await summary.getByRole('button').click();
       const details = list.locator('summary');
       await expect(details).toBeFocused();
       await expect(details).toHaveText(text.t('findings:details'));
       await photo('details');
+      const profile = list
+        .locator('details .policy')
+        .filter({ hasText: profileName });
+      const limits = list.locator('details li');
+      const review = async (suffix: string) => {
+        await expect(profile).toContainText(profileName);
+        await expect(limits).toHaveText(notes);
+        for (const [name, item] of [
+          ['profile', profile],
+          ['limits', limits.first()],
+          ['width', limits.last()],
+        ] as const) {
+          await item.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+          await expect(item).toBeInViewport();
+          await photo(name + suffix);
+        }
+      };
+      await review('');
       await details.click();
       await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
       await expectStableLayout(dock, controls, async () => {
@@ -76,7 +102,7 @@ for (const language of layoutLocales) {
       await photo('focused');
       await page.addStyleTag({
         content:
-          '.review-dock :is(button, label, select, p, span, summary, small) {font-size:16px!important}',
+          '.review-dock :is(button, label, select, p, span, summary, small, li) {font-size:16px!important}',
       });
       await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
       await photo('large');
@@ -101,6 +127,7 @@ for (const language of layoutLocales) {
       await expect(full).toHaveText(await summary.locator('span').innerText());
       await full.scrollIntoViewIfNeeded();
       await photo('counts');
+      await review('-large');
       await details.press('Enter');
       await expect(list.locator('details')).not.toHaveAttribute('open', '');
       const pause = panel.getByRole('button', {

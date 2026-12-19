@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { profileName, profileLimitations } from './profile-text';
   import { interfaceText } from '../i18n/interface.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { onMount, tick } from 'svelte';
@@ -46,6 +47,9 @@
     onlanguage: (operation: TextOperation) => void;
   } = $props();
   const view = $derived(session.displayedList ?? session.view);
+  const limitations = $derived(
+    view ? profileLimitations(view.profile, interfaceText()) : [],
+  );
   const summary = $derived(
     view?.profileHash ? t('findings', { count: view.findingsCount }) : '',
   );
@@ -388,9 +392,9 @@
   {#if view?.profileHash}
     <div class="result-summary">
       <span title={counts}>{counts}</span>
-      {#if view.profile.limitations.length}
+      {#if limitations.length}
         <button
-          title={view.profile.limitations.join(' · ')}
+          title={limitations.join(' · ')}
           onclick={() => {
             if (!details) return;
             details.open = true;
@@ -405,7 +409,7 @@
   {/if}
   <div class="findings" bind:this={findings} aria-busy={updating.showUpdating}>
     {#if view?.profileHash && !view.filteredCount}<p class="empty">
-        {t(view.profile.limitations.length ? 'partialEmpty' : 'empty')}
+        {t(limitations.length ? 'partialEmpty' : 'empty')}
       </p>{/if}
     {#if view}<details bind:this={details} bind:open={detailsOpen}>
         <summary>{t('details')}</summary>
@@ -413,7 +417,9 @@
           <p class="policy">{counts}</p>
         {/if}
         <p class="policy">
-          {view.profile.name} · {t('withIssues', { count: view.affectedCues })}
+          {profileName(view.profile, interfaceText())} · {t('withIssues', {
+            count: view.affectedCues,
+          })}
         </p>
         <p class="policy">
           {sceneCoverage(
@@ -446,11 +452,11 @@
             >{t('clear')}</button
           >
         {/if}
-        {#if view.profile.limitations.length}<p>
+        {#if limitations.length}<p>
             {t('limits')}
           </p>
           <ul>
-            {#each view.profile.limitations as text, index (index)}<li>
+            {#each limitations as text, index (index)}<li>
                 {text}
               </li>{/each}
           </ul>
@@ -585,6 +591,12 @@
 </section>
 
 <style>
+  details ul {
+    padding-inline-start: 1.4em;
+  }
+  details li + li {
+    margin-block-start: 0.4em;
+  }
   .problems {
     overflow-wrap: anywhere;
     display: flex;

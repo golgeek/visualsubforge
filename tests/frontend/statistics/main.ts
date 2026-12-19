@@ -13,6 +13,7 @@ import {
   type StatisticsSelection,
 } from '../../../src/lib/client';
 import {
+  builtinQualityProfiles,
   statisticsView as sample,
   qualityView as qualitySample,
 } from '../ipc-contract-samples';
@@ -272,6 +273,11 @@ if (language) {
   }));
   view.summary!.findingsCount = view.findings.length;
   view.summary!.complete = false;
+  view.summary!.profile = structuredClone(
+    builtinQualityProfiles.find(
+      (profile) => profile.id === 'sw4-us-fr-subset',
+    )!,
+  );
   view.summary!.languageCoverage = {
     ...view.summary!.languageCoverage,
     enabled: true,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { profileName, profileLimitations } from './profile-text';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
   import { qualityText, sceneCoverage, rating } from './quality-display';
@@ -129,9 +130,10 @@
   </p>
   {#if summary}
     <p>
-      <strong>{summary.profile.name}</strong> · {t('revision', {
-        value: summary.profile.revision,
-      })}
+      <strong>{profileName(summary.profile, text)}</strong>
+      <span class="revision"
+        >· {t('revision', { value: summary.profile.revision })}</span
+      >
     </p>
     <p class="notice">
       {sceneCoverage(summary.sceneCoverage, view?.sceneSnapshot, text)}
@@ -263,7 +265,8 @@
       <summary>{t('coverage')}</summary>
       <p>{t('help')}</p>
       <ul>
-        {#each summary.profile.limitations as limitation, index (index)}<li>
+        {#each profileLimitations(summary.profile, text) as limitation, index (index)}<li
+          >
             {limitation}
           </li>{/each}
       </ul>
@@ -357,6 +360,16 @@
 </section>
 
 <style>
+  details ul {
+    padding-inline-start: 1.4em;
+  }
+  details li + li {
+    margin-block-start: 0.4em;
+  }
+  .revision {
+    display: inline-block;
+    max-width: 100%;
+  }
   .statistics {
     overflow-wrap: anywhere;
     box-sizing: border-box;

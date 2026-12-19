@@ -14,7 +14,7 @@ import {
   type QualityRequest,
   type QualityView,
 } from '../../../src/lib/client';
-import { qualityView } from '../ipc-contract-samples';
+import { builtinQualityProfiles, qualityView } from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
 import { projection } from './projection';
 
@@ -55,7 +55,13 @@ if (editorTrial !== null) {
   output.setAttribute('hidden', '');
 }
 if (anchorTrial !== null) {
-  base.profile.limitations = ['Unsupported fixture rule'];
+  if (language)
+    base.profile = structuredClone(
+      builtinQualityProfiles.find(
+        (profile) => profile.id === 'sw4-us-fr-subset',
+      )!,
+    );
+  else base.profile.limitations = ['Unsupported fixture rule'];
 }
 if (anchorTrial !== null || editorTrial !== null) {
   document.cues = Array.from({ length: largeTrial ? 10000 : 70 }, (_, i) => ({

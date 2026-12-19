@@ -15,6 +15,10 @@ for (const language of layoutLocales) {
     }, info) => {
       await page.setViewportSize({ width, height });
       await page.goto('/tests/frontend/statistics/?language=' + query);
+      const profileName = text.t('profiles:subset', { code: 'SW4 US FR' });
+      const notes = (
+        ['strict', 'cuts', 'legacy', 'consecutive', 'pixels'] as const
+      ).map((key) => text.t(`profiles:${key}`));
       const host = page.locator('#test');
       const dock = page.locator('.review-dock');
       const panel = dock.locator('.statistics');
@@ -66,7 +70,11 @@ for (const language of layoutLocales) {
         );
         expect.soft(overflow, key).toEqual([]);
       };
+      const profile = panel.locator('strong').filter({ hasText: profileName });
+      const limits = panel.locator('details li');
+      await expect(profile).toHaveText(profileName);
       await capture('initial');
+      await capture('profile', profile);
       await capture('metrics', metrics);
       await expectStableUnderPointer(
         page,
@@ -79,12 +87,18 @@ for (const language of layoutLocales) {
       );
       await capture('rates', distribution);
       await panel.locator('summary').click();
+      await expect(limits).toHaveText(notes);
       await capture('coverage', panel.locator('details'));
+      await capture('limits', limits.first());
+      await capture('width', limits.last());
       await capture('outliers', list);
       await page.addStyleTag({
         content:
-          '.review-dock :is(button,select,span,td,th,p,summary,label,small) {font-size:16px!important}',
+          '.review-dock :is(button,select,span,td,th,p,summary,label,small,li,strong) {font-size:16px!important}',
       });
+      await capture('profile-large', profile);
+      await capture('limits-large', limits.first());
+      await capture('width-large', limits.last());
       await capture('large', metrics);
       await capture('large-rates', distribution);
       await capture('paging', nav);
