@@ -169,8 +169,8 @@ export async function pluginWorkflow({
   const preview = async () => {
     await click('Preview plugin fixes');
     await until('plugin fix review', async () => {
-      const text = await dialogText();
-      assert.ok(!text.includes('Plugin: failed'), text);
+      if (await browser.$('[data-plugin-phase="failed"]').isExisting())
+        assert.fail(await dialogText());
       return (
         (await browser.$('button=Accept plugin changes').isExisting()) &&
         (await browser.$('button=Accept plugin changes').isEnabled())
@@ -571,8 +571,8 @@ export async function pluginWorkflow({
         assert.deepEqual(await status(), initial);
         await click('Discard cue draft');
         await click('Run checker');
-        await until('plugin checker complete', async () =>
-          (await dialogText()).includes('Plugin: reviewing'),
+        await until('plugin checker complete', () =>
+          browser.$('[data-plugin-phase="reviewing"]').isExisting(),
         );
         assert.ok((await dialogText()).includes('Findings (2)'));
         assert.deepEqual(await status(), initial);
@@ -592,8 +592,8 @@ export async function pluginWorkflow({
             });
             assert.equal(pids.length, 1);
             await click('Cancel plugin');
-            await until('cancelled plugin', async () =>
-              (await dialogText()).includes('Plugin: cancelled'),
+            await until('cancelled plugin', () =>
+              browser.$('[data-plugin-phase="cancelled"]').isExisting(),
             );
             await until(
               'plugin helper reaped',

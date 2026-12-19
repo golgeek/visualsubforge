@@ -762,7 +762,7 @@
   {/if}
   {#if view}
     {#if !general}
-      <p role="status">
+      <p role="status" data-plugin-phase={view.phase}>
         {t('reviewStatus', { phase: t(`phase_${view.phase}`) })}
       </p>
       {#if view.name}<h3 class="plugin-name">{view.name}</h3>{/if}

@@ -38,6 +38,7 @@ for (const language of layoutLocales) {
         t('reviewStatus', { phase: t('phase_reviewing') }),
       );
       await page.evaluate(() => document.fonts.ready);
+      await expect(status).toHaveAttribute('data-plugin-phase', 'reviewing');
       await photo('status', status);
       const scope = dialog.locator('.review-scope');
       await expect(scope).toContainText(
@@ -112,6 +113,7 @@ for (const language of layoutLocales) {
       await expect(status).toHaveText(
         t('reviewStatus', { phase: t('phase_failed') }),
       );
+      await expect(status).toHaveAttribute('data-plugin-phase', 'failed');
       await photo('failed', status);
       await photo('retry', retry);
       await retry.click();
