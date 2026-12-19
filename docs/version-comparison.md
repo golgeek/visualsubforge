@@ -137,7 +137,7 @@ and wording from that service are not reused.
 
 ## Desktop review context
 
-Revert, Revert Block and Revert Changes require the working file and original to have the same format. ASS and SSA are distinct. To revert across SRT, ASS or SSA, use **File → Export As…** to make a copy in the original’s format, open the copy, then choose **Compare with Original** again. WebVTT supports cross-format comparison only.
+Revert, Revert Block and Revert Changes require the working file and original to have the same format. ASS and SSA are distinct. To revert across SRT, ASS or SSA, use **File → Export Subtitles…** to make a copy in the original’s format, open the copy, then choose **Compare with Original** again. WebVTT supports cross-format comparison only.
 
 Review → Start Review writes a separate `<stem>.reviewed.<ext>` file from saved
 content and opens Changes without changing the layout preset. Normal Save then
@@ -186,8 +186,9 @@ metadata; Revert Changes applies the active filter as one ordinary Undo step.
 Existing IDs are reused where possible, new cues use the document's monotonic ID
 allocator, and validation precedes publication. Identical duplicate content keys
 use a source-position hint within the guarded capture for precise single revert.
-Reattaching the same canonical original with identical bytes keeps discussion, options, and export history. Replacing the original or ending a review with pending review changes, discussion or package state offers Save project, Discard changes and Cancel. End Review removes the reference, threads and package round/export state from the working session. Subtitle edits and Undo history survive. Saving subtitles offers project saving once
-per review because subtitle files cannot retain the original relationship.
+Reattaching the same canonical original with identical bytes keeps discussion, options, and export history. Replacing the original or ending a review with pending review changes, discussion or package state offers Save project, Discard changes and Cancel. End Review removes the reference, threads and package round/export state from the working session. Subtitle edits and Undo history survive. **Save** keeps edited subtitles and project context together.
+Using **Save Subtitles As…** without a project offers to create one once per
+review because subtitle files cannot retain the original relationship.
 
 The HTML report includes signed timing, character-count and reading-rate deltas.
 Duplicate content keys have deterministic occurrence suffixes in HTML element

@@ -23,5 +23,6 @@
   "fonts_one": "Cette vidéo contient {{count}} police intégrée.",
   "fonts_many": "Cette vidéo contient {{count}} polices intégrées.",
   "fonts_other": "Cette vidéo contient {{count}} polices intégrées.",
-  "repaired": "Durées manquantes corrigées pour les sous-titres suivants : {{ids}}."
+  "repaired": "Durées manquantes corrigées pour les sous-titres suivants : {{ids}}.",
+  "opening": "Ouverture des sous-titres…"
 }

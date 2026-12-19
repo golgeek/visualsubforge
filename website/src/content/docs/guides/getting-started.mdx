@@ -27,15 +27,37 @@ import { sitePath } from '../../../lib/paths.ts';
 
 Download VisualSubForge for your system from the <a href={sitePath('/download/')}>Download page</a> and follow the install steps there. On a Mac, open the disk image and drag VisualSubForge onto Applications.
 
+## Open files from your desktop
+
+With VSF 0.3.0 or later installed, double-click a `.vsfproject` to reopen it. If your system asks which app to use, choose **VisualSubForge**. To keep another project open, double-click the second project in your file manager. Each opens in its own window.
+
+For a video or subtitle file, right-click it and choose **Open with → VisualSubForge**. On Windows, **Open with VisualSubForge** may also appear under **Show more options**. You can keep your usual video player as the default.
+
+The Windows ZIP and an unpacked Linux archive leave file associations alone. Use the Windows installer, Linux Debian package or Linux `install.sh` for file manager integration.
+
 ## Open the video and subtitles
 
 Unzip the samples and start VSF. Drop `tos-guide.mp4` and `tos-guide.en.srt` on the start screen, or use <Action id="openMedia" mode="menu" /> and then <Action id="openSubtitles" mode="menu" />.
 
 <Screenshot scene="g1" caption="The start screen accepts MP4, MKV and MOV video, SRT, ASS, SSA and VTT subtitles, VSF projects and VisualSubSync .vssprj projects." />
 
-<Callout kind="tip" title="Tip">
-  <Action id="commandPalette" mode="keys" /> opens the command palette. Type a few letters of any command to find it and see its shortcut.
-</Callout>
+### Find a command or jump to a cue
+
+<Action id="commandPalette" mode="keys" /> opens the command palette. Type <code>issues</code> and press Enter to open <Action id="problems" mode="label" /> even if a line contains that word. Use <code>text: issues</code> to search dialogue only, or <code>#12</code> to jump to cue 12. Use the arrow keys to change the highlighted result.
+
+<Screenshot scene="palette" caption="With Issues highlighted, Enter opens the panel. Move down to a cue to jump there instead." />
+
+### Starting with just one file
+
+In VSF 0.3.1 or later, open or drop just `tos-guide.mp4` and look for **Open tos-guide.en.srt** in the empty cue list. VSF looks in the same folder for subtitles with the same name or a language suffix. If several files match, choose one and click **Open**. Choose **Dismiss** to keep just the video. You can always browse with <Action id="openSubtitles" mode="menu" />.
+
+If you opened subtitles first, choose **Open media…** in the empty video preview or the waveform header. If a project video moved, reopen the project and use **Choose Media…** to relink it.
+
+In builds with **Create cue from range**, you can start with just the video. Drag across the waveform from the first word to the last. Check the two times in the empty cue list, choose **Create cue from range** and start typing. Without a marked range, **Create cue at playhead** gives you two seconds from the settled playhead. If the video contains a text track, **Choose track…** opens the <a href={sitePath('/features/extract/')}>track chooser</a>.
+
+<Screenshot scene="firstCue" caption="The marked range runs from 2.4 to 6.4 seconds. Play range lets you listen before creating the cue." />
+
+To time cues as you listen, turn on **Timing** and start playback. With the waveform focused, hold **Space** for at least 400 ms and release to create a cue. A shorter tap pauses playback. In the text editor, **Space** types a space.
 
 ## Play and listen
 
@@ -43,21 +65,49 @@ With focus outside the text editor, press <Action id="play" mode="keys" alternat
 
 <Screenshot scene="g2" caption="With Follow playhead on, the list follows the subtitle on the video." />
 
+If you use VisualSubSync plugins, you can also <a href={sitePath("features/quality/#show-live-feedback-and-cue-columns")}>show reading speeds and gaps in the cue list</a>.
+
 ## Fix a line
 
 <ol class="steps">
   <li><strong>Select cue 12 in the list</strong><div><span>It has a typo on purpose.</span></div></li>
   <li><strong>Edit its text</strong><div><span>Press <Action id="focusText" mode="keys" /> (<Action id="focusText" mode="label" />), change <code>dwon</code> to <code>down</code>, then press <Action id="apply" mode="keys" /> (<Action id="apply" mode="label" />).</span></div></li>
-  <li><strong>Move between cues</strong><div><span>From the list or waveform, use <Action id="previousCue" mode="keys" /> (<Action id="previousCue" mode="label" />) to go back one cue, then <Action id="nextCue" mode="keys" /> (<Action id="nextCue" mode="label" />) to return to cue 12.</span></div></li>
-  <li><strong>Changed your mind?</strong><div><span><Action id="undo" mode="keys" /> <Action id="undo" mode="label" /> · <Action id="redo" mode="keys" /> <Action id="redo" mode="label" /></span></div></li>
+  <li><strong>Move between cues</strong><div><span>With focus in cue text, press <Action id="previousCue" mode="keys" cueText /> to edit cue 11, then <Action id="nextCue" mode="keys" cueText /> to return to cue 12. The cursor stays in the editor.</span></div></li>
+  <li><strong>Changed your mind?</strong><div><span>Use the editor’s <Action id="undo" mode="label" /> and <Action id="redo" mode="label" /> buttons to step through committed edits.</span></div></li>
 </ol>
 
 <Screenshot scene="g3" caption="The intentional typo in cue 12 is ready to edit." />
 
+Valid edits commit after 700 ms of inactivity or when you leave a field. In cue text, <Action id="focusWaveform" mode="keys" /> commits the edit and returns you to the waveform. Use **Discard draft** while a change is still pending. Once committed, use **Undo**.
+
+## Find a recurring word
+
+Press <Action id="find" mode="keys" /> and type the word. Turn on **Match case** to distinguish capitals. In the Find field, use **Enter** for the next match or **Shift+Enter** for the previous one. **Escape** closes Find and returns focus.
+
+<Screenshot scene="find" caption="Each occurrence counts separately. Both of the first two matches are in the same cue." />
+
+To correct occurrences one by one, click the down arrow in Find. Type over the selected text, then click the arrow again. **Replace…** opens a preview where you can review a batch before accepting it.
+
+If your layout hides the cue list, Find opens in **Text Tools**. Switch to a layout with the list to use the inline bar.
+
 ## Save
 
-<Action id="save" mode="menu" /> writes the file in its own format. To keep the sample intact, choose <Action id="saveAs" mode="menu" /> and save a new file named `tos-guide-edited.en.srt` in a working folder. Reopen that copy and check cue 12 for the corrected word.
+In VSF 0.3.0 and later, **Save** (<Action id="save" mode="keys" />) keeps your project and edited subtitles together. The toolbar shows the status of each file.
+
+<Screenshot scene="saveMenu" caption="Use Save for everyday edits. The arrow beside it opens the options for changing files or exporting." />
+
+To leave the sample intact, choose <Action id="saveAs" mode="menu" /> first. Save a working copy named `tos-guide-edited.en.srt`. Wait for the scene scan to finish. Open the arrow next to **Save**, choose **Create Project…**, then check the name and destination. The dialog shows the subtitle file that the project will use.
+
+<Screenshot scene="project" caption="When you start with new subtitles, check Subtitle filename too. Here VSF will create Interview.fr.srt alongside Interview.vsfproject." />
+
+Choose **Create Project**. Reopen the `.vsfproject` and check cue 12 for the corrected word. The project keeps the completed scan, manual scene changes, references and posted review comments. Future saves use the same paths. Saving on quit follows the same steps.
+
+For a quick edit to a file outside a project, choose **Save subtitles only** on the first save. VSF remembers that choice for the open file. If you add work that needs a project, such as manual scene changes, **Save** will offer to create one.
+
+If Windows cannot replace the file, keep your edits open. If **Save** failed, close other programs using the file and retry **Save**. If **Save Subtitles As…** failed, the problem persists or the file changed on disk, choose **Save Subtitles As…** with a new filename in a writable folder.
+
+<Action id="saveProjectAs" mode="menu" /> can leave two projects sharing one subtitle file. For independent copies, save the subtitles under a new name first. <Action id="convertSubtitles" mode="menu" /> lets you review conversion losses and export another format without changing your working files or marking edits saved.
 
 <Callout kind="caution" title="If VSF closes unexpectedly">
-  Next time it starts, VSF offers to recover your last accepted changes. Uncommitted text is excluded from recovery. Use <Action id="saveAs" mode="label" /> to save recovered work.
+  Next time it starts, VSF offers to recover your last accepted changes. Uncommitted text is excluded from recovery. Choose <Action id="save" mode="label" /> and give recovered subtitles a new filename.
 </Callout>

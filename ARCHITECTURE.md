@@ -12,9 +12,13 @@ share application operations without requiring a running GUI. Native playback
 remains experimental; its implementation does not establish platform acceptance.
 
 The three platform package workflows own assembly, source capture and native
-checks. The release workflow calls them for one commit, verifies their checksum
-manifests and stages the public downloads. The Mac package workflow owns signing
-on main. Windows version resources identify the GUI, CLI/plugin runner and
+checks. The tag listener requests a dispatch on main without checking out tag code.
+The release workflow pins the tag object and its commit, verifies the package
+receipts and downloaded images, then checks the draft against that same
+collection. Only a protected tag dispatch can publish automatically after
+[rollout](docs/releases.md). A separate job refreshes and verifies the website
+and can be retried independently. The Mac package workflow owns signing on main.
+Windows version resources identify the GUI, CLI/plugin runner and
 installer as VSF. FFmpeg and ffprobe retain their upstream identity. Linux natively builds its private media SDKs on Ubuntu 22.04 for each architecture.
 One payload supplies both the portable archive and the Debian package. The assembler
 maps every direct system SONAME in the architecture’s ELF receipt to its distribution
@@ -35,6 +39,15 @@ pending frame until GTK paints it or the surface becomes unmapped, at which poin
 it acknowledges a skipped frame. GTK can discard a queued draw during
 close/reopen or occlusion. The mpv control worker remains independent of painting.
 
+## Release notes
+
+The notes generator reads immutable Git blobs from the previous published
+tag through the candidate. PR review checks one prospective squash. The full
+audit also covers first-parent commits made outside PRs. The generator checks
+the staged files and platform job results, renders the GitHub body, and runs
+the website's release parser on the candidate and the uploaded draft.
+The site can reuse an earlier guide ZIP verified by its own GitHub digest.
+
 ## Public website
 
 `website/` is a static Astro and Starlight project with its own npm manifest
@@ -45,6 +58,22 @@ workflow regenerates that data to detect drift. The site has no other
 dependency on the application code. GitHub release data
 is fetched only during a production build, and the browser serves local
 styles, scripts, fonts and media. See the [website guide](website/README.md).
+
+## Build identity
+
+The desktop and CLI Cargo build scripts share `build/identity.rs`. It reads
+local Git refs, worktree state and the commit date at build time. About,
+playback diagnostics, the CLI and update comparisons use that single display
+identity. A development build has no release comparison baseline and skips
+live update checks. The website CLI reference stores command help separately
+from the version printed during generation.
+
+For a release, `scripts/release_version.py` derives the workspace and package
+versions from the approved tag without resolving dependencies. It records
+the commit and manifest blob IDs in `build/.vsf-release`. The application
+source inventory includes SHA-256 digests of these inputs and the source
+archive. The signer reconstructs the edits from its trusted Git commit and
+checks the shipped source tree before accepting an artifact.
 
 ## Desktop update checks
 
@@ -111,7 +140,7 @@ desktop and CLI callers. It delegates SRT syntax and writing to `subtitle-format
 and performs no clipboard or file IO. The editor allocates identities and owns
 history when a caller applies the replacement plan.
 
-The pure `ass_transfer` module converts selected ASS/SSA events in accepted document order using the Export As text encoder. It validates canonical bytes through the SRT transfer reader and returns typed losses before the desktop writes its clipboard. The desktop captures selected cues and the shared source under the version lock, then converts and writes on the blocking worker.
+The pure `ass_transfer` module converts selected ASS/SSA events in accepted document order using the conversion text encoder. It validates canonical bytes through the SRT transfer reader and returns typed losses before the desktop writes its clipboard. The desktop captures selected cues and the shared source under the version lock, then converts and writes on the blocking worker.
 
 The pure `ass_transfer_input` reader selects one grammar at the leading record and checks external ASS/SSA transfer budgets before cloning event text. Full scripts use the format parser. Fragments resolve a declared schema or validate canonical positional Dialogue records. All inputs reach the same SRT paste plan and version-checked editor operation.
 
@@ -149,7 +178,7 @@ zero-size video placeholder retains the window backdrop. New subtitles uses the
 existing accepted Create operation (an untitled SRT with its first empty cue).
 RecoveryCard reuses Recovery; loaded work reaches it through a HideVideo modal.
 
-WorkspaceOpen owns picker/drop admission and a disposable native drop listener.
+WorkspaceOpen owns picker, drop and launch admission and a disposable native drop listener.
 Classification rejects ambiguous groups before mutation. A video/subtitle pair
 opens subtitles first so cancellation of unsaved-work protection stops the pair;
 these are sequential operations, not a cross-file transaction. Subtitle/media
@@ -157,6 +186,26 @@ paths reuse the picker continuations, projects use guarded ProjectWorkflow.openP
 and legacy paths preselect the existing explicit import review. Late picker and
 listener replies cannot reopen work after disposal. client.ts owns the native
 subscription boundary.
+
+After a standalone media open, MatchingSubtitles requests sibling files by
+media session. A blocking worker copies the selected path under the selection
+lock, releases it before directory I/O, and stops on a session change. It
+returns no partial list on overflow. Presentation and acceptance check the
+session and empty document generation. Choosing an offer reuses the ordinary
+protected subtitle open. Neither playback readiness nor workspace admission
+waits for the scan.
+
+Each desktop process owns one workspace. Before Tauri setup, LaunchFiles
+holds one group of absolute argument paths or a startup error. A cold Finder
+event can fill an empty group. The frontend takes the group once through typed
+IPC before mount. On macOS, later Finder opens ask Launch Services for a fresh
+instance of the same bundle, with paths passed as arguments. This keeps edits,
+undo history and the native player independent in each window.
+
+When files are pending, WorkspaceStartup waits for the initial media poll as
+well as document status and preferences. App then hands the group to
+WorkspaceOpen once the workspace can act. Start stays hidden until the request
+settles, including the first loaded status after a media open acknowledgement.
 
 The Appearance section of version-6 preferences stores an optional interface
 language tag. Rust validates the stored value and the existing section merge
@@ -216,8 +265,9 @@ The pure workspace router resolves those bindings while retaining composition,
 repeat, text-history and Windows fallback rules. `WorkspaceCommands` derives discovery eligibility and delegates commands
 to existing owners after modal close; it owns no accepted state or background
 work. Cue jumps recheck the captured document before entering ordinary protected
-selection. Native menus use registry groups/order and the same eligibility and checked-state
-projection as discovery. Nested Layout, Theme and Density items participate in
+selection. App shares one reactive command context across native menus, discovery, transport
+controls and tooltips. The registry supplies eligibility and disabled reasons.
+Native menus also use registry groups, order and the same check marks as discovery. Nested Layout, Theme and Density items participate in
 recursive accelerator publication. Theme/density commands borrow a temporary
 SettingsSession and dispose it after one confirmed save; failures are reported
 without replaying writes.
@@ -392,8 +442,10 @@ restoring remaining occlusion and settling the answer. LegacyImportDecision keep
 publication/open continuation and return focus together; no external open-flag shim
 is needed. UnsavedChanges does not depend on ProjectWorkflow: callers explicitly
 supply the appropriate save continuation, including the project operation's own
-save context. TranslationSession clears hidden reference queries in its initialization
-scoped effect; TranslationReference handles user file operations and quality invalidation.
+save context. TranslationSession cancels hidden reference queries and drops
+their rows. It keeps the view, page offset, selected row index and scroll position
+across panel remounts for the same document and reference. TranslationReference
+handles user file operations and quality invalidation.
 
 In Issues and Timing, the primary cue button extends over its row. Checkboxes,
 disclosures, related cues and repair actions have independent hit targets and
@@ -449,8 +501,18 @@ the cue list; it does not use HideVideo. WorkspaceView owns its tab, repair fami
 transient acceptance busy state. Acceptance gates competing workspace actions;
 read-only previews do not. Statistics verifies its captured document/media/quality/scene
 version before protected navigation; text navigation rechecks document identity and drafts
-before selecting a cue and restoring its UTF-16 selection. Settings persistence
-epochs and picker guards remain in the dialog. Legacy import and project decisions
+before selecting a cue and restoring its UTF-16 selection.
+
+FindBar stays in the cue list for one document generation. It debounces the
+query and reads bounded pages through TextSession, releasing the text worker
+for modal authoring. A step waits for DocumentSession to settle the draft.
+FindResults uses Rust’s match counts and source offsets. After an edit it
+locates the caret in the new results before CueNavigation selects the target.
+A read-only refresh at the same generation and revision preserves Find results.
+Replacement and repair acceptance still require the captured snapshot.
+
+Settings persistence epochs and picker guards remain in the dialog.
+Legacy import and project decisions
 share WorkspaceDecision presentation; publication and save/exit continuations
 remain separate. CueMenu retains its captured context and focus lifetime over the shared HideVideo lifecycle.
 
@@ -556,11 +618,18 @@ planning. They introduce no registry or second accepted-state owner.
 Each accepted edit returns the full document projection, including every cue. If large-document measurements show that projection costs dominate, a response containing only the changed range is one option.
 
 `CueEditing` commits after a 700 ms typing pause, ordinary blur, protected cue
-navigation or a cue command. IME composition defers pause/blur; Escape cancels an
-unsent timer, waits for a dispatched commit and restores the latest confirmed
-accepted fields. Modal/decision focus transfers keep their existing draft
+navigation or a cue command. IME composition defers pause and blur. Escape uses
+the same explicit flush as navigation, keeping the text session through the
+last commit. Only a successful flush with unchanged focus returns to the
+waveform. Discard draft restores the latest confirmed fields.
+Modal/decision focus transfers keep their existing draft
 protection: blur cannot mutate underneath a newly mounted review or Save/Discard
 choice, and returning to an available workspace starts a fresh pause interval.
+Pause and blur accept the submitted edit and leave newer fields for the next
+timer. Save and cue navigation require a settled draft. Project, review and
+translation workflows wait for a pending edit before starting dependent work.
+Changing the editor target invalidates that wait. Review actions tied to a
+comparison row also require its original revision.
 There is no file autosave change. The interaction timing remains subject to owner
 trial; see the [cue editor guide](docs/cue-editor.md).
 
@@ -591,9 +660,10 @@ ungrouped command. Rust remains the sole formatting/validation/history owner.
 
 Selected-cue issue pages are independent of Problems filters and bounded to 200.
 They include related-cue findings, group CPS/RS findings and sort violations first.
-The fixed-height strip renders three chips; overflow reveals the existing Issues
-dock without changing the preset. Meters and source-line counts use Rust projections
-and default to visible. A saved visibility preference takes precedence. Wide
+The fixed-height strip keeps the selected group by identity and displays its
+measurement, rule and review action. Overflow opens all cue explanations,
+which can also reveal the Issues dock without changing the preset. Meters and
+source-line counts use Rust projections and default to visible. A saved visibility preference takes precedence. Wide
 editors put the meters beside the issue strip to preserve cue-list capacity.
 
 Rust checks the origin of a selected-cue preview under the document lock. A
@@ -607,10 +677,11 @@ Safe cue fixes reuse the existing single timing-proposal worker, cancellation,
 10-second deadline and media → scenes → document acceptance lock order. The pure
 application planner composes deterministic text and timing operations, keeps only
 the selected cue, and validates whole-document non-worsening before publishing an
-immutable plan. Coupled text/duration changes are checked together. One validated
-`UpdateBatch` is one Undo entry. No split, inferred spelling choice or missing-scene
-acknowledgment is automatic; at most 200 deterministic language corrections are
-considered per preparation. Opening another modal retires the transient plan.
+immutable plan. Coupled text/duration changes are checked together. Rust projects
+retained text operations and signed endpoint changes from the reviewed plan for
+both the cue editor and Issues. One validated cue edit is one Undo entry. Each
+preparation considers at most 200 deterministic language corrections. Splitting,
+spelling choices and missing-scene acknowledgment stay manual. Opening another modal retires the transient plan.
 Failed acceptance refreshes authoritative state and is never blindly replayed.
 
 Nominal frame cadence is read by the existing native control worker, without new
@@ -661,6 +732,24 @@ a bounded channel. The coordinator stages accepted times and emits a typed compl
 
 The media owner samples the project file identity before native Open and confirms it after decoder readiness. It records the identity with the successful session under the selection lock. Both reads occur outside that lock. Before decoding any scenes and before accepting the result, the scene worker verifies the path against this open-time identity. Replacement requires reopening the video. The mpv worker supplies the absolute FFmpeg index of its selected video track. The scene worker uses this index for probing, verification and full decoding. Completed project caches record the index alongside file identity. A legacy cache verifies against the first non-artwork video stream. During a rescan the scene job retains the completed cuts for the same stream and session. Stop cancels the job, advances its generation, and checks file identity outside the job mutex on a blocking worker. Only the matching generation and session can restore coverage. An unreadable or changed media identity clears the timeline and makes scene coverage unavailable. Only project save can still read the completed cache, after verifying the media identity. Late worker updates still require the current generation and session.
 
+When a project supplies a scene cache, its restore still takes precedence.
+Otherwise an automatic scan first looks for a completed scan in the app cache
+directory, under `scene-scans-v1`. Desktop tests use their own data root.
+Before admission, a blocking worker hashes the canonical path, open-time
+media identity (size, modification time and sampled bytes), selected video
+stream and current detail-specific analysis version into the filename.
+A record contains only a checksum bound to that key and up to 100,000
+detector timestamps. The worker checks file identity before and after a hit.
+A matching result is published under the scene lock before the first poll
+can display scan progress. Missing or invalid records trigger normal
+detection. A manual rescan always runs detection.
+
+Only a successful scan accepted for the current session and generation can
+replace a record. The worker copies raw cuts under the job lock, then releases
+it before atomic publication and pruning to the 32 most recently written
+records. Cache failures leave the editing session intact. Manual corrections
+remain project data. Reusing the cache never creates or updates a project.
+
 The scene job publishes editing evidence independently of its worker generation. Its snapshot carries the media session, identified file, selected video stream, analysis version, evidence revision and coverage. A first scan publishes its stable Quick cuts on transition to Full. A matching completed capture remains the editing baseline while its replacement runs. Quality and statistics workers retain the snapshot they evaluated. A ready checker report supplies historical evidence to Recent Work. Project detector-cache persistence and plugin input require completed scans.
 
 Unsaved-work prompts carry the scope of the operation so a media-only replacement reports only the project state it drops. Marker dirty state follows the media session even after a player error clears playback readiness. The scene job keeps manual additions and detector suppressions separate from its replaceable detector cache. Project persistence binds those corrections to the file’s SHA-256 and selected video stream, or a confirmed audio-only timeline. The first edit obtains the digest on a blocking worker. Save reuses the session digest when size, mtime and sampled bytes match. A same-mtime change outside those samples is detected on reopen rather than at save. A changed identity triggers a full hash. Explicit consent to a partial save is bound to the replacement identity. Under its publication lock, the project store copies the attached baseline’s marker record with its original SHA-256. The scene owner keeps its saved checkpoint, so outstanding edits stay dirty and Undo can return to the published set. Reopen checks the saved digest before staging corrections for a video. Save snapshots the corrections and advances the saved baseline after atomic publication. Comparing against the published snapshot preserves dirtiness when another edit intervenes. Marker changes advance the same evidence revision as detector publications. A marker edit also advances command freshness. A timing review with the same accepted subtitle inputs carries forward its command version and retains its original scene snapshot. Apply revalidates its checked selection against the current effective cuts before committing. Waveform reads and quality capture share the effective cuts cached for that revision. Pointer targets use a bounded ffprobe read of decoded presentation timestamps, converted from container time to microseconds. The fallback retains an explicit unmeasured flag.
@@ -700,11 +789,80 @@ Conversion publication also uses a weak reference: after preparing output it mus
 obtain the still-live owner and revalidate context before committing. Other workers
 own captured inputs/job state, not an independent accepted document.
 
+The desktop keeps a window-local `PluginList`. Manifest choices stay in that
+window. Imported VSS entries, fingerprints, order and overrides live in a
+separate private app configuration file. A cross-process lease and baseline
+comparison prevent an older window from overwriting newer choices. Folder
+inspection uses bounded package capture and static hints. No JavaScript runs
+during inspection. For non-UTF-8 VSS folders, inspection derives separate
+fingerprints for skipping legacy scripts or accepting Windows-1252, from the
+same captured bytes. Each includes the raw digests and availability of all
+affected paths. Before running, Rust recreates the approved
+interpretation by fingerprint. Unavailable paths stay in the package so a
+wildcard cannot silently miss a required script. The helper rejects any
+load of a skipped script, including when a plugin catches the exception.
+Rust checks saved enablement and trust before admission,
+then the plugin worker recaptures every script and compares the fingerprint
+before execution. For a completed live result from an imported pack, Rust
+rechecks saved trust and settings after releasing the media, scene and
+document locks. Pending polls skip that read. Acceptance verifies both the
+files and saved trust again.
+Projects never supply plugin choices. A user-started `PluginBatch` reads bounded pages of findings
+before starting the next checker. The Rust owner admits a continuation only
+when the previous check finished on the same document, profile, scene key,
+scope, selection and cursor. Fix previews remain separate single jobs.
+After a helper timeout the Rust job keeps the package fingerprint and original
+input. An explicit retry must name that failed preview and match both captures.
+The retry uses a fresh helper with a three-second cap and cannot be extended
+again. Checker batches and default previews retain their one-second deadline.
+
+The same private choice file stores one optional binding per timing gesture.
+Each belongs to a trusted folder, entry and fingerprint. A new window reads
+only the bindings. On explicit use, the worker verifies the source and the
+adapter verifies the registered hook. Rust checks the saved gesture and
+preview/direct mode at admission and again before commit. A direct edge
+operation pauses live feedback, pins the selected cue, draft, media intent,
+settled cursor and scene context and uses the existing fix worker without
+opening a modal. The worker rejects text edits or edits beyond the adjacent
+cues. The ordinary document acceptance path owns the single Undo transaction.
+
+A window caches the action descriptions returned by a successful individual
+general check. The palette and shortcut settings query those descriptions.
+Shortcuts are explicit per-package choices, checked against the current preset
+on dispatch. A preview keeps the original modal focus and reuses the same
+plugin review owner. The Rust worker checks the discovered package fingerprint
+before starting the helper, in addition to the ordinary acceptance check.
+
 The plugin host creates a fresh helper process/runtime for each invocation.
 JavaScript values stay on that helper's execution thread. The adapter indexes the
-captured selection by file position once per invocation. Modern accessors copy
+captured selection by file position once per invocation. The adapter copies a cue on its first write and compares final fields in file order. Modern accessors copy
 current cue fields into frozen snapshots. VSS accessors resolve the same positions
-to stable wrappers that read current fields. The parent bounds
+to stable wrappers that read current fields. General VSS checks produce a bounded
+list of actions, selected-cue values and status text. Each action preview reruns
+registration in a fresh helper with the action ID in captured settings. The frontend captures the raw editor range before focus moves to command
+discovery or the plugin dialog. It checks the cue identity and draft text
+before starting an action and restores selection on acceptance and immediate
+Undo. Rust validates UTF-16 boundaries against the accepted cue and expands
+LF to VSS CRLF for the helper. The range participates in request equality. An optional
+`LiveFeedback` subscription belongs to a window, one document generation
+and a checked package fingerprint. A 150 ms debounce keeps at most one
+replacement request while the previous helper is reaped. Feedback cancellation
+waits off-lock for the worker independently of the report phase. A stale
+report can still own the slot after media or scene replacement. Selection, accepted
+revision, session, profile, scene and settings changes invalidate previous
+work. The desktop sends IDs and context through the existing read-only worker
+slot. Rust rejects changed code before starting the helper. Neither playback
+ticks nor uncommitted typing dispatch JavaScript. Rust validates the
+result before exposing any changes through the same review and Undo transaction.
+The visible cue list supplies a bounded window of stable IDs to the same
+worker slot. Focused status runs first. Separate batches for missing cells
+always see an empty selection so navigation and playback gaps can reuse
+the same rows. The 256-row cache is cleared on failure, accepted edits
+and context changes,
+since general scripts can inspect distant neighbors. Only the last 16 sets of
+column display choices are stored in the WebView, by package fingerprint and
+column position/title. They carry no approval or executable paths.
+The parent bounds
 pipes, deadlines and cancellation and reaps the child. The desktop launches the
 installed sibling CLI in helper mode; it does not discover an executable on PATH.
 On a pipe IO error the parent allows up to 50 ms within the existing deadline to collect the exit status and bounded stderr.
@@ -744,8 +902,16 @@ Leases coordinate participating VSF writers. They do not prevent arbitrary
 external editors from racing a save. Recovery and protected source-copy workflows
 require explicit Save As; their protection is separate from undo history.
 
-For a workspace without a project, File → Save Project opens one Create Project
-dialog. The frontend owns the names, folder and pending decision. It commits the
+Toolbar, File, palette and Ctrl/⌘S dispatch the same Save action. ProjectWorkflow
+also supplies that continuation to the quit guard, skipping the automatic view save
+after a successful explicit save. The older Save Project shortcut ID remains
+routable in the WebView for existing user bindings without a duplicate menu item.
+
+For a workspace without a project, Save opens one creation dialog. A successful
+standalone save or subtitle Save As records the document generation and path in
+that window only. Project-only changes require project saving again. With no source
+folder, the client asks Tauri for the system Documents path before showing
+the form. This directory lookup grants no filesystem access. The frontend owns the names, folder and pending decision. It commits the
 cue draft on submission. Rust validates both new filenames before writing and
 uses atomic no-clobber publication for each. A blocking worker checks the media
 session and document generation, revision and saved path, then holds the
@@ -757,7 +923,16 @@ The typed result records what reached disk. `Created` carries the attachment.
 `NothingWritten` keeps the dialog editable. `SubtitleSavedProjectFailed` carries
 the actual saved subtitle path and the project error. The frontend refreshes
 the editor's saved state and offers a project-only retry in the same dialog.
-Existing project saves, layout saves and exit decisions retain their own flows.
+For attached projects, ProjectWorkflow reuses established destinations and confirms new paths and changed references. It selects the project path before
+DocumentSession prepares any required subtitle save. The prepared write is
+bound to its accepted projection, including same-revision path changes. The
+workflow checks the operation, media session, attachment and projection after
+pickers and confirmations. Rust checks the active token during reference
+comparison, the document version at subtitle save and the token and saved path
+at project publication. The two files remain separate atomic writes. Retry
+resubmits only the project request. Layout saves skip subtitle publication.
+The toolbar compares the displayed working path with the last attached or
+published path. Rust remains authoritative for canonical reference changes.
 
 The project store owns the canonical saved subtitle and media paths. On a blocking
 worker it compares proposed replacements against the active attachment token.
@@ -786,7 +961,11 @@ floating-point values; missing clock values remain unavailable rather than
 becoming zero. The media worker reports whether both native loop endpoints are set.
 The native control worker owns the run target, audition bounds and loop mode. Play starts a new run from an interval or the edit cursor. Pause retains the target and Stop releases it. The worker sets mpv’s playback end or A/B loop bounds before unpausing. Natural completion drains through mpv and releases the one-shot target. A range update applies to a selection run, including its 500 ms endpoint auditions. When its current position is outside new bounds it stops a one-shot or seeks a loop to the replacement start. A cleared edit range leaves the run alone. The frontend serializes interval updates during the run and drops queued updates when idle status arrives. Cue activation waits for retargeting before choosing whether to preview. Range replies invalidate older status polls independently of point requests.
 
-MediaSession keeps the edit cursor separate from the native clock and coalesces idle previews to the latest pending point. A stopped preview targets the final edit position after snapping. A pointer gesture during a run, including while paused, changes the edit cursor without a transport seek. The worker also checks idle state. The pinned mpv can decode the video frame containing a point and expose its VO timestamp after restart. The native projection withholds unsettled or unavailable frame timestamps. Fallback players support exact seeking and may report no frame PTS. After a frame step the frontend waits for the observed VO timestamp when both the runtime capability and a video stream are present. Otherwise it uses a changed, settled playback clock. A step drains an in-flight point preview before sampling its starting clock. The first paused, non-seeking poll without an adoptable result starts a 400 ms quiet window. Seeking or unpaused playback resets that window. A separate five-second limit from dispatch bounds repeated publication of identical status if the decoder never settles. Expiry retains the edit cursor and resumes ordinary change-only status publication. A new point or command cancels the pending adoption. The video scrubber explicitly seeks transport. The minimap moves the viewport. Project save captures the edit cursor and reopening restores it through a paused seek.
+MediaSession keeps the edit cursor separate from the native clock and coalesces idle previews to the latest pending point. A stopped preview targets the final edit position after snapping. A pointer gesture during a run, including while paused, changes the edit cursor without a transport seek. The worker also checks idle state. The pinned mpv can decode the video frame containing a point and expose its VO timestamp after restart. The native projection withholds unsettled or unavailable frame timestamps. Fallback players support exact seeking and may report no frame PTS. After a frame step the frontend waits for the observed VO timestamp when both the runtime capability and a video stream are present. Otherwise it uses a changed, settled playback clock. A step drains an in-flight point preview before sampling its starting clock. The first paused, non-seeking poll without an adoptable result starts a 400 ms quiet window. Seeking or unpaused playback resets that window. A separate five-second limit from dispatch bounds repeated publication of identical status if the decoder never settles. Expiry retains the edit cursor and resumes ordinary change-only status publication. A new point or command cancels the pending adoption.
+
+A direct edge gesture also requires the waveform point from the first click to remain current. A subsequent transport command, cue navigation, failed preview or unrelated frame after the quiet window invalidates that point. A click during a paused run keeps the original native playhead. Reviewed plugin previews retain their ordinary cursor handling.
+
+The video scrubber explicitly seeks transport. The minimap moves the viewport. Project save captures the edit cursor and reopening restores it through a paused seek.
 
 TimelineView owns viewport, range and optional bound cue ID. Range ownership survives timestamp coincidences. Accepted edits reconcile the bound ID against the current document. An active gesture retains a local preview and its original range for cancellation. No frame pixels cross the command boundary.
 
@@ -814,6 +993,12 @@ borrows the existing view hierarchy and owns no additional native resource. Mac 
 uses a dedicated render worker, Linux GLArea rendering belongs to GTK's main
 context, and Windows delegates rendering to mpv's video output. Native rendering
 on a platform UI thread does not permit blocking analysis or file IO there.
+
+On Windows the worker selects mpv's libplacebo-backed `gpu-next` output on
+D3D11 with classic `gpu` fallback. It checks [Profile 5 mapping](docs/native-runtime.md#windows-dolby-vision-playback)
+once per configured playback session or decoder change. Only the warning
+enters media status. The packaged smoke can request captures on the worker
+through an internal action excluded from IPC.
 
 On macOS the surface owns a condition variable shared by AppKit layout, mpv update notifications and the render worker. Layout, redraw and shutdown publish their flags before signalling. The renderer releases the wake mutex before acquiring the drawable and unregisters its callback before freeing the render context.
 
@@ -1202,8 +1387,11 @@ and replaces the accepted editor once. Cancellation discards prepared content an
 terminates/reaps child work; shutdown joins off the UI thread. The frontend
 `ExtractionSession` owns chooser selection, polling identity and elapsed time,
 using WorkspaceModal/HideVideo and the existing unsaved-work decision before work.
-Results go through DocumentSession reconciliation. Media opens only after accepted
-extraction. An unavailable native player still permits headless document extraction.
+Dispatching acceptance retires the cancellable job ID. DocumentSession reconciles
+the reply even if the chooser is retired. Only the current extraction can publish
+a result, close its chooser and open the source video. Workspace admission stays
+closed through the project decision and acceptance, including when the chooser is
+hidden. An unavailable native player still permits headless document extraction.
 Recovery version 6 adds optional extraction provenance while reading versions 1–5;
 records without provenance retain their earlier version. Saving to a real path
 hides the extracted name. No document bytes cross the extraction IPC boundary.
@@ -1256,6 +1444,17 @@ Detaching or replacing the document clears the set. Both export paths read the
 same progress without writing marks into a package, project, or subtitle edit.
 The panel overview consumes the same Rust bucket DTO as the HTML renderer. Review mutations reconcile through DocumentSession's serialized path.
 
+`ReviewSession` holds unsent comments in memory for one document generation
+and original. The key uses the change's content key, original source positions
+and working cue IDs to distinguish duplicate occurrences. Replies use the
+immutable thread ID, including after detachment. A missing anchor leaves the
+text available to copy in Changes. Each draft has reactive text so typing
+does not invalidate the comparison or the list of draft keys.
+`UnsavedChanges` reads only the count when a transition could discard the
+review. Cancelled or failed replacements retain the drafts. Replacing the
+original at the same path advances the review epoch on attachment, while
+reattaching identical bytes preserves it. Only Post sends comment text to Rust.
+
 
 Review projections and navigation reuse the worker's immutable result with the
 same generation/revision/epoch guard. A completed comparison can additionally return a compact index of change identities, affected cue IDs, thread status, shift membership and removal successors. The frontend requests this index once per capture. Filtering the virtual list uses those IDs and keeps full word diffs within the existing visible projection limits. The table previews the first removal per visible successor. The editor shows one removal occurrence and pages within the successor’s compact index. A projection requests at most one supplemental batch of 200 removal details, with the editor’s occurrence first. These use the same capture and viewport sequence guards as the timeline projection.
@@ -1278,7 +1477,7 @@ units, comparing grid-aligned candidates using the selected families and
 priority. A unit can include the following cue’s delayed start. Whole-document
 checking covers coupled reading starts, including cues outside the scope.
 The same capture validates a selection before returning one domain retime edit.
-ReviewDock presents the saved policy, family ticks, Rust counts, changes and manual work within Issues. The Shift command opens a dedicated WorkspaceModal dialog for batch review. The Fix operation replaces the dedicated gap worker and the scene and duration operations. Fix N composes text and language corrections with this engine using the selected cue as its entire scope. It captures the session’s timing policy on the same worker. A policy change retires the old Fix or Fix N proposal.
+ReviewDock presents the saved policy, family ticks, Rust counts, changes and manual work within Issues. The Shift command opens a dedicated WorkspaceModal dialog for batch review. The Fix operation replaces the dedicated gap worker and the scene and duration operations. The Rust cue planner composes text and language corrections with this engine using the selected cue as its entire scope. It captures the session’s timing policy on the same worker. A policy change retires the old dock or cue proposal.
 
 The `vsf fix timing` adapter captures bounded subtitle, preset and scene inputs and calls the shared review projection. Its reviewed output uses the same file identity, path protection, lease and atomic new-file publication code as plugin review. The SHA-256 review ID covers the planned result bytes and canonical schema-1 review.
 
@@ -1288,8 +1487,15 @@ The extraction worker retains the listed path, canonical media identity and stre
 
 Review adoption aligns incoming cues against the working version. The editor keeps one-to-one local IDs and allocates fresh IDs for other replacements. The format parser binds source records to those IDs before Rust commits cues and source properties to the same history entry.
 
+Project preflight reserves an open token under the project mutex. The blocking worker then reads the project, verifies marker and reference identities, and prepares the policy outside the mutex. Recent-work capture can read the active attachment throughout verification. The worker rechecks ownership before returning a preflight decision or staging the baseline. A newer open, a successful save, or a detach supersedes an in-flight open.
+
 Project preflight resolves media separately from subtitle and review references. Rust rechecks a confirmed candidate against its inspected identity. The staged projection drops cuts on any strict identity change and retains the original file bytes as the save baseline.
 
 The Rust project attachment holds the video path, identity, playback position and scene results from open or the last successful save. An offline workspace, including a decoder refusal, saves that reference and rebases its path for Save As. A confirmed relink supplies the replacement reference, and saving with loaded media records the current workspace fields. Extraction checks the attachment’s media reference before opening a video.
 
 Project restore failure reconciles under the media, document and project locks in that order. Cancelling preflight releases only its staged token. Once replacement starts, Rust compares the original media session and document generation and retires only the matching pending token. A partially replaced workspace loses the prior save attachment. A committed attachment survives a later projection failure. The frontend clears the previous media projection once when its restore replaces the session, including when it has already adopted a decoder refusal.
+
+For a VSS split preview, the application retains the original document
+and inserts a provisional pair into the helper snapshot. It validates both
+results and checks the original again at acceptance. A single structural
+edit retains the left ID and lets the editor allocate a fresh right ID.

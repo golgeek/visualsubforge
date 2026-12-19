@@ -47,7 +47,7 @@ export async function qualitySettings({
       async () => (await select.getValue()) === id,
     );
   }
-  await chooseProfile('sw3-uk-vo-subset');
+  await chooseProfile('sw3-uk-en-subset');
   assert.match(
     await (await browser.$('.coverage')).getText(),
     /Partial coverage/,
@@ -61,13 +61,13 @@ export async function qualitySettings({
   const importButton = await browser.$('button=Import quality profile');
   await importButton.click(); // cancelled file selection
   await until('cancelled profile import', () => importButton.isEnabled());
-  assert.equal(await select.getValue(), 'sw3-uk-vo-subset');
+  assert.equal(await select.getValue(), 'sw3-uk-en-subset');
   await importButton.click(); // malformed profile file
   const error = await browser.$('dialog[open] [role="alert"]');
   await until('invalid profile import', async () =>
     /Invalid|invalid/.test(await error.getText().catch(() => '')),
   );
-  assert.equal(await select.getValue(), 'sw3-uk-vo-subset');
+  assert.equal(await select.getValue(), 'sw3-uk-en-subset');
   await click('Export quality profile');
   const path = join(root, 'exported.vsfpreset');
   const exported = await until(
@@ -80,7 +80,7 @@ export async function qualitySettings({
       }
     },
   );
-  assert.equal(exported.id, 'sw3-uk-vo-subset');
+  assert.equal(exported.id, 'sw3-uk-en-subset');
   assert.equal(exported.rules.speed.maximumCps, null);
   assert.ok(exported.limitations.length > 0);
   await chooseProfile('vsf-default');
@@ -282,7 +282,7 @@ export async function projectRuleIsolation({
   assert.ok(!(await status()).projectRulesDirty);
   // The same project stays attached when reopening its own subtitle. Discard
   // must restore its saved rules even though no subsequent attach reloads them.
-  await editRules('sw3-uk-vo-subset');
+  await editRules('sw3-uk-en-subset');
   const generation = (await status()).generation;
   await menu('openSubtitles');
   await until('rules-only discard prompt', () =>

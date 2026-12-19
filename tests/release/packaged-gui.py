@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import tempfile
 import subprocess
@@ -16,11 +17,42 @@ import sys
 import time
 
 
+def color_patches(rgb):
+    if len(rgb) != 384 * 128 * 3:
+        raise ValueError('Expected a 384x128 RGB frame')
+    patches = []
+    for channel, x in enumerate((64, 192, 320)):
+        offset = 3 * (64 * 384 + x)
+        patch = list(rgb[offset:offset+3])
+        # Generous margin for tone mapping, dithering and JPEG rounding.
+        if patch[channel] - max(patch[:channel] + patch[channel+1:]) < 50:
+            raise ValueError(f'Wrong primary at x={x}: {patch}')
+        patches.append(patch)
+    return patches
+
+
+def windows_colors(root, ffmpeg, log, env):
+    mapped = 'VSF Windows video: vo=gpu-next context=d3d11 profile=5 matrix=dolbyvision hwdec='
+    if log.count(mapped) != 2 or mapped + 'no' not in log:
+        raise ValueError('Expected mapped Profile 5 on D3D11 with automatic and software decode')
+    if 'Falling back to software screenshot' in log:
+        raise ValueError('Expected captures from the video renderer')
+    result = {}
+    for case in ('profile5-auto', 'profile5-software', 'profile81-auto', 'hdr10-auto', 'sdr-auto'):
+        for second in (0, 1):
+            image = root / 'rendered' / f'{case}-{second}.jpg'
+            rgb = subprocess.check_output([ffmpeg, '-v', 'error', '-nostdin', '-i', image, '-frames:v', '1',
+                                           '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], timeout=10, env=env)
+            result[image.name] = color_patches(rgb)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ['executable', 'fixture', 'output']:
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--environment', required=True, help='Describe the actual runner/display/audio setup')
+    parser.add_argument('--windows-colors', action='store_true', help='Check synthetic bars in mpv D3D11 captures')
     parser.add_argument('--library-audit', action='store_true', help='Check the Linux GUI loader trace and mappings')
     parser.add_argument('--console-recorder', type=Path, help='Windows event recorder for installed analysis')
     args = parser.parse_args()
@@ -38,6 +70,14 @@ def main():
     env['PATH'] = str(Path(env['SYSTEMROOT']) / 'System32') if os.name == 'nt' else '/usr/bin:/bin'
     env['VSF_MEDIA_SMOKE'] = str(fixture)
     env['VSF_DIAGNOSTIC_EXIT'] = '1'
+    if args.windows_colors:
+        if os.name != 'nt':
+            parser.error('--windows-colors requires Windows')
+        colors = args.output.resolve() / 'colors'
+        colors.mkdir()
+        for fixture_path in (Path(__file__).parents[1] / 'fixtures/video-color').glob('*.mp4'):
+            shutil.copyfile(fixture_path, colors / fixture_path.name)
+        env['VSF_MEDIA_SMOKE_COLOR'] = str(colors)
     evidence = {'status': 'incomplete', 'environment': args.environment,
                 'scope': __doc__.strip(), 'executable_sha256': hashlib.sha256(executable.read_bytes()).hexdigest(),
                 'fixture_sha256': hashlib.sha256(fixture.read_bytes()).hexdigest()}
@@ -90,6 +130,8 @@ def main():
                 raise ValueError(f'GUI did not load exactly the packaged mpv: {mpv}')
             evidence['observed_libraries_sha256'] = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
                                                      for path in sorted(mapped)}
+        if args.windows_colors:
+            evidence['rendered_rgb'] = windows_colors(colors, executable.with_name('ffmpeg.exe'), log, env)
         evidence['status'] = 'passed'
     finally:
         if process and process.poll() is None:

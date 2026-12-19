@@ -20,5 +20,6 @@
   "converted": "Converted from MP4 text. Styling may differ.",
   "fonts_one": "This video has {{count}} font attachment.",
   "fonts_other": "This video has {{count}} font attachments.",
-  "repaired": "Repaired missing durations for cues {{ids}}."
+  "repaired": "Repaired missing durations for cues {{ids}}.",
+  "opening": "Opening subtitles…"
 }

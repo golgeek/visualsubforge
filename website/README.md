@@ -35,15 +35,13 @@ invalid manifest fails the build.
 internally. The displayed version, dates, sizes and digests are fake. Preview
 downloads are disabled. A production build rejects fixture mode explicitly.
 
-Release notes for v0.1.0 describe its unsigned Windows build and Linux package
-matrix. For a newer release, record Windows signing on a line of its GitHub
-release body as `Windows signing: SignPath` or `Windows signing: Unsigned`.
-For the Linux matrix, list the tested distributions on a line such as
-`Tested Linux: ubuntu, debian, fedora, arch`. Include only the distributions
-and versions verified for that release. A production build fails when a
-release after v0.1.0 lacks either line. Update the website's row labels if
-the supported versions change. The site does not infer signing from a version
-number. The macOS asset names distinguish notarized and unsigned builds.
+[Release entries](../CONTRIBUTING.md#release-notes) feed the GitHub changelog.
+The release workflow supplies package results to `scripts/release-notes.mjs`.
+The site reads the generated `Windows signing` and `Tested Linux` declarations
+from the GitHub body. Missing declarations fail the build after v0.1.0.
+If the Linux matrix changes, update the version lists in `src/i18n/en-download.ts`.
+The release check verifies every advertised Linux version and architecture
+against the matrix. Mac package names distinguish notarized and unsigned images.
 
 ## Add a page or guide
 
@@ -56,7 +54,7 @@ origin and base path change uses the single URL in `location.mjs`.
 Use `Action.astro` for a menu path or shortcut, choosing the action ID from
 `src/lib/workspace/action-descriptions.json` in the app. The site renders the
 default keys during the build and adapts them to macOS in the browser without
-another request.
+another request. Use `cueText` on `Action` when a shortcut starts in the cue text field. This checks the Current VSF bindings for an editor-specific override.
 
 ## Add or refresh a guide
 
@@ -67,12 +65,12 @@ in the description, then add the guide to the Guides sidebar in
 After walking through the guide on the packaged app, record that version in
 the guide's `checkedWith` front matter.
 
-The guide sample ZIP is a release asset named
-`VisualSubForge-guide-samples.zip`. Its clips, subtitle sidecars and archive stay
-outside the repository. Attach it to the same GitHub release as the app, before
-publishing. The website uses the SHA-256 in the manifest or the digest GitHub
-records for the asset. If the asset is attached after publication, rerun the
-website workflow.
+The optional `VisualSubForge-guide-samples.zip` contains the films and
+subtitles used in these guides. The generated test media ZIP serves a
+different testing workflow. If the newest release lacks the guide ZIP, the
+site links to the most recent published copy with its own GitHub SHA-256,
+size and versioned download URL. If no copy exists, the guides say so.
+After attaching the ZIP to a published release, rerun the website workflow.
 
 ## Regenerate the CLI reference
 
@@ -98,6 +96,16 @@ When checking new features, update their examples with captured output and
 keep any private paths out of the data.
 
 ## Refresh screenshots
+
+The guide version covers the packaged walkthrough. Before a release, you can
+add a development preview alongside it to explain a changed control. Follow
+the [preview recipes](media/scenes.md#development-previews) with the current
+app and fictional inputs. Capture both themes at 1× and 2×, record the
+revision and data source and use the `preview` helper in `src/lib/media.ts`.
+Include a caption so the development label appears. Leave `checkedWith`
+unchanged until you verify the guide on the packaged app.
+
+### Packaged screenshots
 
 Use [the scene list](media/scenes.md) and record the source in
 [media provenance](media/PROVENANCE.md). Start with a release build and a
@@ -131,6 +139,4 @@ The domain is configured in the repository's Pages settings rather than with a
 `CNAME` file, which Actions deployments ignore. Its DNS points the apex `A` and
 `AAAA` records at GitHub Pages and `www` at `golgeek.github.io`. Enable
 Enforce HTTPS once GitHub issues the certificate. Browsers require HTTPS for
-every `.app` domain. Once the site is live, link
-`docs/testing-v0.1.md` to the site's Getting started guide; until then the
-tester guide keeps its own install and uninstall steps.
+every `.app` domain. The [tester guide](../docs/testing-v0.1.md) links to Getting started and uses the separate test media that ships with each release.

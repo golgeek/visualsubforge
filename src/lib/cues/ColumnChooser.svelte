@@ -1,6 +1,8 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
-  import { onMount } from 'svelte';
+  import { getContext, onMount } from 'svelte';
+  import { LiveFeedback } from '../authoring/live-feedback.svelte';
+  const feedback = getContext<LiveFeedback | undefined>(LiveFeedback);
   import type { WorkspaceLayout } from '../layout/workspace-layout.svelte';
   import {
     availableColumn,
@@ -88,6 +90,23 @@
       </li>
     {/each}
   </ol>
+  {#if feedback?.columns?.items.length}
+    <fieldset>
+      <legend>{feedback.source} · VSS</legend>
+      {#each feedback.columns.items as item (item.index)}
+        <label
+          ><input
+            type="checkbox"
+            aria-label={'Show VSS ' + item.label}
+            checked={item.visible}
+            onchange={(e) =>
+              feedback.columns?.toggle(item.index, e.currentTarget.checked)}
+          />{item.label}</label
+        >
+      {/each}
+      <p>≈ Estimated widths. Review line breaks against the video.</p>
+    </fieldset>
+  {/if}
   <fieldset>
     <legend>{t('density')}</legend>
     {#each ['compact', 'comfortable'] as density (density)}<label
@@ -162,6 +181,9 @@
     padding: 0 7px;
   }
   fieldset {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    flex-wrap: wrap;
     display: flex;
     flex-wrap: wrap;
     min-width: 0;

@@ -140,10 +140,9 @@ for (const language of layoutLocales) {
       await marks.screenshot({ path: info.outputPath('marks.png') });
       await page.goto('/tests/frontend/fast-editing/?empty&preview=' + query);
       await expect(page.locator('.toolbar nav button').first()).toBeEnabled();
-      if (fr)
-        await expect(panel.locator('.wave-message')).toContainText(
-          text.t('waveform:open'),
-        );
+      await expect(
+        panel.getByRole('button', { name: text.t('playback:mediaAction') }),
+      ).toBeEnabled();
       await panel.screenshot({ path: info.outputPath('empty.png') });
     });
   }

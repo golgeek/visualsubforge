@@ -1,5 +1,13 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
+  import { getContext } from 'svelte';
+  import { PluginList } from '../authoring/plugin-batch.svelte';
+  import {
+    pluginConflict,
+    suggestedKey,
+    type PluginAction,
+  } from '../authoring/plugin-actions';
+  const plugins = getContext<PluginList | undefined>(PluginList);
   import {
     actionsFor,
     matchingActions,
@@ -28,6 +36,19 @@
   let recordError = $state('');
   const commands = $derived(actionsFor(interfaceText()));
   const filtered = $derived(matchingActions(commands, query));
+  const registered = $derived(
+    (plugins?.actions ?? []).filter((item) =>
+      [item.label, item.source].some((text) =>
+        text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+      ),
+    ),
+  );
+  function bindPlugin(item: PluginAction, key: string) {
+    recordError = pluginConflict(key, item, plugins!.actions, value);
+    if (recordError) return;
+    if (key) item.plugin.shortcuts[item.id] = key;
+    else delete item.plugin.shortcuts[item.id];
+  }
   const binding = (action: ActionId, mode: ShortcutMode) => {
     const item = value.bindings.find(
       (item) => item.action === action && item.mode === mode,
@@ -106,6 +127,61 @@
   </p>
   {#if recordError}<p role="alert" class="error">{recordError}</p>{/if}
   <div class="bindings">
+    {#if registered.length}
+      <h3>VSS actions</h3>
+      <p>
+        Type CmdOrCtrl+Shift and a letter, or F2–F9 with optional Shift. These
+        shortcuts apply in cue text, the list and the waveform. Leave blank to
+        remove a binding. Native shortcuts take priority.
+      </p>
+      {#each registered as item (item)}
+        {@const suggestion = suggestedKey(item.suggestion)}
+        {@const issue = pluginConflict(item.key, item, plugins!.actions, value)}
+        {@const suggestedConflict = pluginConflict(
+          suggestion,
+          item,
+          plugins!.actions,
+          value,
+        )}
+        <div class="binding-row">
+          <strong
+            >{item.label}<small title={item.plugin.path}>{item.source}</small
+            ></strong
+          >
+          <label
+            >VSS shortcut<span>
+              <input
+                aria-label={item.label + ' — ' + item.source}
+                value={item.key}
+                placeholder="Unassigned"
+                maxlength="48"
+                {disabled}
+                onchange={(event) => {
+                  bindPlugin(item, event.currentTarget.value.trim());
+                  if (recordError) event.currentTarget.value = item.key;
+                }}
+              />
+            </span></label
+          >
+          {#if item.suggestion}
+            <p>
+              Suggested · {item.suggestion}
+              {#if suggestedConflict}
+                · {suggestedConflict}
+              {:else if suggestion && item.key !== suggestion}
+                <button
+                  type="button"
+                  {disabled}
+                  onclick={() => bindPlugin(item, suggestion)}
+                  >Use {suggestion}</button
+                >
+              {/if}
+            </p>
+          {/if}
+          {#if issue}<p class="error">{issue}. Binding inactive.</p>{/if}
+        </div>
+      {/each}
+    {/if}
     {#each filtered as action (action.id)}
       <div class="binding-row" data-shortcut-action={action.id}>
         <strong>{action.label}<small>{action.groupLabel}</small></strong>
@@ -160,7 +236,7 @@
         {/each}
       </div>
     {/each}
-    {#if !filtered.length}<p>{t('noResults')}</p>{/if}
+    {#if !filtered.length && !registered.length}<p>{t('noResults')}</p>{/if}
   </div>
 </section>
 

@@ -12,7 +12,7 @@ use crate::{
 };
 pub use input::FileIdentity;
 use input::{CapturedFile, digest};
-pub use package::LoadedPackage;
+pub use package::{LoadedPackage, VssEntry, VssFolder, inspect_vss};
 pub use report::{MAX_REPORT_BYTES, Report};
 use serde::Deserialize;
 use serde_json::Value;
@@ -33,6 +33,8 @@ pub struct Options {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ContextFile {
+    #[serde(default)]
+    text_selection: Option<(u32, u32)>,
     #[serde(default)]
     cursor_ms: Option<u64>,
     #[serde(default)]
@@ -132,6 +134,7 @@ pub fn prepare(
         settings: options.settings.clone(),
         context: Context {
             selection: positions(&options.selection, &parsed.document)?,
+            text_selection: context.text_selection,
             cursor: context
                 .cursor_ms
                 .map(Milliseconds::new)
@@ -185,6 +188,7 @@ pub fn prepare(
             scope,
             preferences,
             context.scenes,
+            context.text_selection,
             context.cursor_ms,
             context_input.as_ref().map(|f| f.identity.clone()),
         ),
@@ -200,6 +204,7 @@ pub fn prepare(
             })
             .collect(),
         changes: Report::changes(&proposal),
+        general: proposal.general().cloned(),
         logs: proposal.logs().to_vec(),
         output_sha256: output.as_ref().map(|b| digest(b)),
     };

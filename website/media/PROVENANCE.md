@@ -49,3 +49,47 @@ Source ranges use each film's clock.
 The sample pack does not live in this repository. Attach it to the release
 before publishing, so the published-release build can include its link,
 download size and SHA-256.
+
+## Native VSS cue list
+
+The `ui-vss-columns-*` close-ups show the Linux desktop WebView with a
+generated 10,000-cue French SRT and the [public VSS pack](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin).
+The development build at `7cdb0b5` used `CueTable.svelte` (Git blob
+`04582aedde86cff810df9444b43c06e4dad35655`). The [desktop benchmark](../../tests/desktop/live-performance.mjs)
+at `6c30866` (Git blob `bd55fe6e0ee88639c6c49bef4e4c3d57d6d02f85`)
+ran the general script through the sibling CLI helper with the RS target
+index set to 0. The [capture recipe](scenes.md#native-vss-cue-list) uses
+a generated 12-second test pattern at 640×360 and 24 fps with a 440 Hz PCM tone.
+
+## Development previews
+
+The `ui-vss-import-*` close-ups show `PluginDialog.svelte` (Git blob
+`0a9ce27b75ae33b399f936fcaf07eccd5816e0be`) from the 0.3.1 development
+build in Chromium 156.0.8078.79 on Linux. The plugins fixture (Git blob
+`68830a5b09f6890b0716ff9457578d7d0e06547c`) supplies the fictional folder.
+The modeled scan marks one checker and one shared script as Windows-1252
+candidates using the [capture recipe](scenes.md#development-previews).
+
+The `ui-vss-gestures-*` close-ups use the same component, fixture and
+browser revisions as `ui-vss-import-*`. The modeled checker report registers
+three timing callbacks for one fictional general plugin. Playwright selected
+the plugin for all three gestures and enabled direct edits for the start
+edge only. No plugin code ran during capture.
+
+The `ui-save-menu-*` and `ui-project-*` close-ups show the Save controls
+from the 0.2.2 development build. Their source components are
+`WorkspaceToolbar.svelte` (Git blob `12cd24081e37c8d8e81aaf84c059f79b8c4288ae`)
+and `CreateProjectDialog.svelte` (Git blob `a3b609206d4fa0b869612756b49772cb0ee21f81`).
+The remaining browser `ui-*.webp` close-ups show the VisualSubForge frontend at revision
+`63a10129f48583f0b7bb4fd49df6b74be4d5817d`. Playwright captured both app
+themes in Chromium 156.0.8078.79 on Linux using the repository's frontend
+test pages. These render the actual editor with modeled desktop responses,
+including the waveform, track metadata and quality measurements. The names,
+paths, interview dialogue and comment are fictional. These previews use no
+film footage, audio or third-party subtitle text.
+
+The [scene recipes](scenes.md#development-previews) identify the inputs and
+interactions. Each file is a direct WebP encoding of a 1× or 2× browser
+capture of the indicated area. The packaged macOS walkthroughs remain at
+0.1.0. The previews document individual controls and do not establish native
+playback, file operations or packaged release verification.

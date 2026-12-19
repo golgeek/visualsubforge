@@ -160,17 +160,9 @@ export class TimelineView {
   }
   restore(start: number, span: number) {
     if (!this.alive) return;
-    this.span = Math.max(
-      0.01,
-      Math.min(span, this.effects.status().durationSeconds ?? span),
-    );
-    this.start = Math.max(
-      0,
-      Math.min(
-        start,
-        Math.max(0, (this.effects.status().durationSeconds ?? 0) - this.span),
-      ),
-    );
+    const next = viewport(start, span, this.duration || 20);
+    this.start = next.start;
+    this.span = next.span;
   }
   frameCue(cue: Cue, zoom = true) {
     if (!this.alive) return;

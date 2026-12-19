@@ -2,11 +2,11 @@
   import { hasProjectExtension } from '../start/file-kinds';
   import { onMount, untrack } from 'svelte';
   import { chooseFile, type SaveProjectRequest } from '../client';
-  import type { CreateProjectPrompt } from './create-project';
+  import type { CreateChoice, CreateProjectPrompt } from './create-project';
   let {
     prompt,
     onclose,
-  }: { prompt: CreateProjectPrompt; onclose: (created: boolean) => void } =
+  }: { prompt: CreateProjectPrompt; onclose: (choice: CreateChoice) => void } =
     $props();
   const initial = untrack(() => prompt);
   let projectName = $state(initial.projectName);
@@ -57,7 +57,7 @@
         return;
       }
       if (result.kind === 'created') {
-        onclose(true);
+        onclose('created');
         return;
       }
       if (result.kind === 'subtitleSavedProjectFailed')
@@ -76,26 +76,36 @@
   aria-labelledby="create-project-title"
   oncancel={(event) => {
     event.preventDefault();
-    if (!busy) onclose(false);
+    if (!busy) onclose('cancel');
   }}
 >
   <h2 id="create-project-title">Create Project</h2>
+  <p class="intro">
+    Reopen your .vsfproject to pick up where you left off, including scene
+    changes and posted review comments.
+    {#if companion !== null || prompt.reference}Save will update the project and
+      any edited subtitles together.{/if}
+  </p>
   <form onsubmit={submit}>
     <fieldset disabled={busy}>
       <label
         >Project name
-        <input
-          name="projectName"
-          bind:this={nameField}
-          bind:value={projectName}
-          required
-          oninput={(event) => {
-            if (companion !== null && !customCompanion)
-              companion =
-                event.currentTarget.value.replace(/\.vsfproject$/i, '') +
-                prompt.suffix;
-          }}
-        />
+        <span class="filename">
+          <input
+            aria-label="Project name"
+            name="projectName"
+            bind:this={nameField}
+            bind:value={projectName}
+            required
+            oninput={(event) => {
+              if (companion !== null && !customCompanion)
+                companion =
+                  event.currentTarget.value.replace(/\.vsfproject$/i, '') +
+                  prompt.suffix;
+            }}
+          />
+          {#if !hasProjectExtension(projectName)}<span>.vsfproject</span>{/if}
+        </span>
       </label>
       <div class="destination">
         <label for="project-folder">Destination folder</label>
@@ -111,17 +121,32 @@
       </div>
       {#if saved}<p role="status">Subtitle saved to {saved}</p>
       {:else if companion !== null}<label
-          >Companion filename<input
+          >Subtitle filename<input
             name="companionName"
             bind:value={companion}
             oninput={() => (customCompanion = true)}
             required
           /></label
         >
-      {:else if prompt.reference}<p>References: {prompt.reference}</p>{/if}
+      {:else if prompt.reference}<p class="reference">
+          {prompt.writesSubtitles
+            ? 'Updates the subtitles at'
+            : 'Uses the existing subtitles at'}
+          <strong>{prompt.reference}</strong>
+        </p>{/if}
       {#if error}<p role="alert">{error}</p>{/if}
       <div class="actions">
-        <button type="button" onclick={() => onclose(false)}
+        {#if prompt.allowStandalone && !saved && !omitMarkersFor}
+          <button
+            type="button"
+            class="standalone"
+            data-variant="quiet"
+            title="Skip the project for this file. Save will keep updating the subtitles until you close them."
+            onclick={() => onclose('standalone')}
+            >Save subtitles only{companion !== null ? '…' : ''}</button
+          >
+        {/if}
+        <button type="button" onclick={() => onclose('cancel')}
           >{saved ? 'Close' : 'Cancel'}</button
         >
         <button type="submit" data-variant="primary"
@@ -138,7 +163,7 @@
 
 <style>
   dialog {
-    width: min(440px, calc(100vw - 32px));
+    width: min(496px, calc(100vw - 32px));
     max-height: calc(100dvh - 32px);
     overflow: auto;
     padding: 20px;
@@ -151,13 +176,53 @@
     background: var(--scrim);
   }
   h2 {
-    margin: 0 0 16px;
+    margin: 0 0 6px;
+  }
+  .intro {
+    margin-bottom: 20px;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+  .filename {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+  }
+  .filename input {
+    flex: 1;
+    color: var(--text);
+  }
+  input,
+  label,
+  .destination,
+  .filename {
+    min-width: 0;
+  }
+  input {
+    padding: 8px;
+  }
+  .reference {
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-raised);
+    color: var(--text-muted);
+  }
+  .reference strong {
+    display: block;
+    margin-top: 4px;
+    font-weight: 500;
+    color: var(--text);
+  }
+  .standalone {
+    margin-right: auto;
   }
   fieldset {
     display: grid;
     gap: 14px;
     min-width: 0;
     padding: 0;
+    margin: 0;
     border: 0;
   }
   label,
@@ -176,6 +241,9 @@
   }
   .actions {
     justify-content: flex-end;
+    flex-wrap: wrap;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
   }
   p {
     margin: 0;

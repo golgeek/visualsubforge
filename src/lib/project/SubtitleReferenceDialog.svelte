@@ -48,7 +48,36 @@
     onchoose('cancel');
   }}
 >
-  {#if prompt.omitMarkers}
+  {#if prompt.savedSubtitles}
+    <p>Subtitles saved to {prompt.savedSubtitles}.</p>
+  {/if}
+  {#if prompt.writesSubtitles !== undefined}
+    <h2>
+      {prompt.writesSubtitles
+        ? 'Save subtitles and project?'
+        : 'Save a project copy?'}
+    </h2>
+    <p><strong>Project</strong><br />{prompt.project}</p>
+    <p>
+      <strong
+        >{prompt.writesSubtitles
+          ? 'Also saves subtitles'
+          : 'Uses existing subtitles'}</strong
+      ><br />{prompt.to}
+    </p>
+    {#if prompt.sharesSubtitle}
+      <p>
+        Both projects will use the same subtitle file. To keep the original
+        separate, cancel and choose Save Subtitles As first.
+      </p>
+    {:else if prompt.from && prompt.from !== prompt.to}
+      <p>
+        This replaces the reference to {prompt.from} in the {prompt.copy
+          ? 'copy'
+          : 'project'}.
+      </p>
+    {/if}
+  {:else if prompt.omitMarkers}
     <h2>Video content changed</h2>
     <p>
       Save the other changes to {prompt.project}? Previously saved scene changes
@@ -83,11 +112,15 @@
     <button bind:this={cancel} onclick={() => onchoose('cancel')}>Cancel</button
     >
     {#if prompt.canKeep}<button onclick={() => onchoose('keep')}
-        >{prompt.omitMarkers
-          ? 'Save without scene changes'
-          : saving
-            ? 'Update project'
-            : 'Use in project'}</button
+        >{prompt.writesSubtitles !== undefined
+          ? prompt.writesSubtitles
+            ? 'Save both'
+            : 'Save project copy'
+          : prompt.omitMarkers
+            ? 'Save without scene changes'
+            : saving
+              ? 'Update project'
+              : 'Use in project'}</button
       >{/if}
     {#if !saving}<button onclick={() => onchoose('detach')}
         >{prompt.action === 'close'
@@ -108,6 +141,8 @@
     border-radius: 8px;
     padding: 20px;
     max-width: min(520px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
     overflow-wrap: anywhere;
   }
   dialog::backdrop {

@@ -34,6 +34,10 @@ const referenceTrial = new URLSearchParams(location.search).get(
   'referenceTrial',
 );
 let dropHandler = 0;
+const saving = referenceTrial === 'destinations';
+let subtitleWrites = 0;
+let projectWrites = 0;
+let referenceChecks = 0;
 let detachedMarkers = false;
 let savedSubtitle: string | null = '/captions.srt';
 let media = { ...emptyStatus, available: true, surfaceAboveWebview: true };
@@ -62,7 +66,7 @@ const referenceSummary = {
     path: '/reference.srt',
     format: 'srt',
     sha256: 'a'.repeat(64),
-    cues: 1,
+    cues: 201,
     offsetMs: -1500,
   },
 };
@@ -70,6 +74,27 @@ let attachReference = false;
 let translationJob: TranslationReply['job'] = null;
 let translationId = 0;
 let holdReferenceLoad = false;
+const query = new URLSearchParams(location.search);
+const launch = query.getAll('launch');
+const launchOpens: string[] = [];
+function recordOpen(path: string) {
+  if (launch.length) {
+    launchOpens.push(path);
+    document.body.dataset.launchOpens = JSON.stringify(launchOpens);
+  }
+}
+let delaySelection = query.has('delaySelection');
+let delayRevision = query.has('delayRevision');
+window.addEventListener('vsf-test-release-selection', () => {
+  delaySelection = delayRevision = false;
+});
+window.addEventListener('vsf-test-fail-selection', () => {
+  if (delaySelection && translationJob?.phase === 'working') {
+    translationJob.phase = 'failed';
+    translationJob.error = 'Cannot read reference cue';
+    delaySelection = false;
+  }
+});
 const referenceRows = Array.from({ length: 201 }, (_, index) => ({
   index,
   startMs: index * 1000 - 500,
@@ -144,6 +169,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         event?: string;
         generation?: number;
         originalGeneration?: number | null;
+        discard?: boolean;
         state?: Parameters<typeof updateMenu>[0];
         request?: Record<string, unknown>;
         path?: string;
@@ -157,6 +183,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       if (command === 'preferences_get')
         return structuredClone(defaultPreferences);
       switch (command) {
+        case 'matching_subtitles':
+          document.body.dataset.scans = String(
+            calls.filter((c) => c === command).length,
+          );
+          return query.getAll('match');
+        case 'take_launch_files':
+          if (query.has('launchError')) throw new Error('Invalid launch path');
+          return launch;
         case 'recent_list':
         case 'recent_capture':
         case 'recent_forget':
@@ -220,14 +254,42 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           };
         }
         case 'recovery_status':
-          if (referenceTrial === 'recover') return structuredClone(recovery);
+          if (query.has('holdRecovery')) {
+            query.delete('holdRecovery');
+            await new Promise((resolve) =>
+              window.addEventListener('release-recovery', resolve, {
+                once: true,
+              }),
+            );
+          }
+          if (referenceTrial === 'recover' || query.has('pendingRecovery'))
+            return structuredClone(recovery);
           return { entries: [], error: null };
         case 'choose_file':
+          if (launch.length) throw new Error('Unexpected picker at launch');
+          if (
+            saving &&
+            (args.kind === 'saveSubtitles' || args.kind === 'saveProject')
+          ) {
+            document.body.dataset.picker = args.kind;
+            return query.has('cancel-' + args.kind)
+              ? null
+              : args.kind === 'saveProject' || query.has('collision')
+                ? '/copy.vsfproject'
+                : '/copy.srt';
+          }
+          if (
+            referenceTrial === 'translation' &&
+            args.kind === 'subtitles' &&
+            doc.translation?.reference
+          )
+            return '/replacement.srt';
           if (referenceTrial && args.kind === 'reviewOriginal')
             return '/original.srt';
           return chosenPath;
         case 'project_open':
           openedPath = args.path;
+          recordOpen(openedPath!);
           if (failOpen) throw new Error('Project media has changed');
           if (testMediaRelink) {
             const choice = typeof args.media === 'object' ? args.media : null;
@@ -297,6 +359,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           currentAttachment = { path: '/work.vsfproject', token: 41 };
           return currentAttachment;
         case 'project_subtitle_reference':
+          if (saving && query.has('stale') && ++referenceChecks === 2)
+            throw new Error('Attachment changed');
           return {
             from: savedSubtitle,
             changed: savedSubtitle !== args.subtitle,
@@ -309,6 +373,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           currentAttachment = null;
           return true;
         case 'project_save':
+          if (saving) {
+            document.body.dataset.projectWrites = String(++projectWrites);
+            if (query.has('partial') && projectWrites === 1)
+              throw new Error('No project write access');
+          }
           if (
             referenceTrial === 'changedMarkerMedia' ||
             referenceTrial === 'quitChangedMarkerMedia'
@@ -343,6 +412,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             ]);
           }
           if (doc.translation) doc.translation.dirty = false;
+          if (doc.review) doc.review.dirty = false;
+          doc.projectRulesDirty = false;
           return {
             kind: 'saved',
             attachment: (currentAttachment = {
@@ -381,7 +452,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               id: ++translationId,
               key: key(),
               copy: false,
-              phase: 'ready',
+              phase:
+                (delaySelection && action.selected === 1) ||
+                (delayRevision && action.key.revision > 0)
+                  ? 'working'
+                  : 'ready',
               reference: null,
               page: {
                 total: rows.length,
@@ -403,7 +478,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             action.kind === 'view' &&
             translationJob?.id === action.id &&
             translationJob.phase === 'working' &&
-            !holdReferenceLoad
+            !holdReferenceLoad &&
+            !((delaySelection || delayRevision) && translationJob.page)
           )
             translationJob.phase = 'ready';
           else if (
@@ -496,12 +572,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return 99;
         case 'media_action': {
           const action = args.action as MediaAction;
-          if (action.kind === 'status') statusPolls++;
+          if (action.kind === 'status') {
+            statusPolls++;
+            if (statusPolls === 1 && query.has('holdMedia')) {
+              document.body.dataset.waitingForMedia = 'true';
+              await new Promise((resolve) =>
+                window.addEventListener('release-media', resolve, {
+                  once: true,
+                }),
+              );
+            }
+          }
           if (action.kind === 'occlude') {
             if (action.occluded) await hideReply;
             occluded = action.occluded;
           }
           if (action.kind === 'open') {
+            recordOpen(action.path);
             document.body.dataset.openMedia = action.path;
             if (
               referenceTrial === 'recentRefused' &&
@@ -525,6 +612,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             media = {
               ...media,
               session: media.session + 1,
+              videoStream:
+                launch.length && action.path.endsWith('.mkv') ? 0 : null,
               loaded: false,
               paused: true,
               error: null,
@@ -553,12 +642,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               throw new Error('Injected seek failure');
             if (!media.loaded) throw new Error('Seek before video loaded');
             media.positionSeconds = action.seconds;
+            if (launch.length)
+              document.body.dataset.seek = String(action.seconds);
           }
           return structuredClone(media);
         }
         case 'document_action': {
           const action = args.action as DocumentAction;
           if (action.kind === 'open') {
+            recordOpen(action.path);
             if (restoreFailure === 'subtitles')
               throw new Error('Injected subtitles failure');
             doc = {
@@ -572,6 +664,44 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               ],
             };
           }
+          if (saving && action.kind === 'open') {
+            doc.dirty = true;
+            doc.requiresSaveAs = query.has('protected');
+            doc.projectRulesDirty = query.has('rules');
+            if (query.has('review'))
+              doc.review = {
+                epoch: 2,
+                path: null,
+                dirty: true,
+                options: {
+                  tolerance_ms: 100,
+                  ignore_tags: false,
+                  ignore_line_breaks: false,
+                  ignore_whitespace: false,
+                },
+              };
+          }
+          if (saving && action.kind === 'save') {
+            document.body.dataset.subtitleWrites = String(++subtitleWrites);
+            if (query.has('conflict'))
+              throw new Error('Subtitle file changed on disk');
+            doc.requiresSaveAs = doc.dirty = false;
+          }
+          if (referenceTrial === 'translation' && action.kind === 'edit') {
+            doc.revision++;
+            doc.dirty = true;
+            const cue = doc.cues.find((row) => row.id === action.cueId)!;
+            cue.text = action.text;
+            cue.startMs = action.startMs;
+            cue.endMs = action.endMs;
+          }
+          if (referenceTrial === 'translation' && action.kind === 'open')
+            doc.cues.push({
+              id: 2,
+              startMs: 3000,
+              endMs: 4000,
+              text: 'No overlap',
+            });
           if (referenceTrial) {
             if (action.kind === 'save' && action.path) doc.path = action.path;
             if (action.kind === 'close') doc = structuredClone(emptyDocument);
@@ -580,6 +710,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return structuredClone(doc);
         }
         case 'finish_exit':
+          document.body.dataset.quitDiscard = String(args.discard);
           document.body.dataset.exited = 'yes';
           return;
         default:
@@ -621,7 +752,7 @@ async function run() {
   function button(text: string) {
     const button = [
       ...host.querySelectorAll<HTMLButtonElement>(
-        'button:not(dialog:not([open]) button)',
+        'button:not(dialog:not([open]) button):not(:disabled)',
       ),
     ].find((button) => button.textContent?.trim() === text);
     if (!button) throw new Error(`Missing button: ${text}`);
@@ -680,6 +811,8 @@ async function run() {
       referenceTrial === 'skipSaveOnly'
     )
       project.subtitlePath = null;
+    if (saving && query.has('windows'))
+      project.subtitlePath = 'C:\\Temp\\' + 'Interview'.repeat(15) + '.srt';
     if (referenceTrial === 'closeOnly' || referenceTrial === 'extractEmpty') {
       project.mediaPath = null;
       project.mediaIdentity = null;
@@ -691,6 +824,19 @@ async function run() {
     if (referenceTrial) {
       chosenPath = '/other.srt';
       switch (referenceTrial) {
+        case 'skipRelink':
+        case 'destinations':
+          document.querySelector('#result')!.remove();
+          document.querySelector('#checks')!.remove();
+          if (query.has('quit')) menuAction('quit');
+          break;
+        case 'translation':
+          document.querySelector('#result')!.remove();
+          document.querySelector('#checks')!.remove();
+          chosenPath =
+            '/production/' + 'long-reference-name-'.repeat(8) + 'original.srt';
+          menuAction('translationReference');
+          break;
         case 'recentRefused':
         case 'recentOwn':
         case 'recentOther': {
@@ -992,6 +1138,11 @@ async function run() {
     chosenPath = '/copy.vsfproject';
     menuAction('saveProjectAs');
     await until(
+      () =>
+        !!host.querySelector('dialog[open][aria-label="Project subtitles"]'),
+    );
+    button('Save project copy');
+    await until(
       () => saves.length === 2 && !!menuState?.enabled.includes('settings'),
     );
     assert(
@@ -1093,6 +1244,11 @@ async function run() {
     projectSaveError = null;
     chosenPath = '/quit-copy.vsfproject';
     button('Save Project As…');
+    await until(
+      () =>
+        !!host.querySelector('dialog[open][aria-label="Project subtitles"]'),
+    );
+    button('Save project copy');
     await until(() => calls.includes('finish_exit'));
     assert(
       saves[0]?.path === chosenPath,
@@ -1468,6 +1624,8 @@ async function run() {
         !selectedReference.querySelector('img'),
       'Reference raw markup is literal text alongside its reading projection',
     );
+    button('Options');
+    await tick();
     const offsetInput = host.querySelector<HTMLInputElement>(
       '[aria-label="Reference offset in milliseconds"]',
     )!;
@@ -1514,6 +1672,8 @@ async function run() {
       () => !!host.querySelector('[aria-label="Translation reference"]'),
     );
     chosenPath = '/invalid.srt';
+    button('Options');
+    await tick();
     button('Replace reference…');
     await until(
       () =>
@@ -1576,4 +1736,10 @@ async function run() {
       Reflect.deleteProperty(window, key);
   }
 }
-void run();
+if (launch.length) {
+  // Exercise the real pre-mount IPC handshake rather than passing props by hand.
+  document.querySelector('#result')!.remove();
+  document.querySelector('#checks')!.remove();
+  host.id = 'app';
+  void import('../../../src/main');
+} else void run();

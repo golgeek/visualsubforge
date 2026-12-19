@@ -139,6 +139,7 @@ async function fixesLifecycle() {
     cueId: number;
     session: number;
     context: string;
+    epoch: number;
   };
   for (const phase of ['start', 'view', 'refusal', 'wait']) {
     const f = await fixture();
@@ -148,6 +149,7 @@ async function fixesLifecycle() {
       cueId: 1,
       session: 1,
       context: 'first',
+      epoch: 1,
     });
     let started = 0;
     let reads = 0;
@@ -180,6 +182,10 @@ async function fixesLifecycle() {
               phase: 'reviewing',
               sceneSnapshot: sceneSnapshot('noMedia'),
               provisional: false,
+              reflowed: false,
+              languageCorrections: 0,
+              startDeltaMs: 0,
+              endDeltaMs: 100,
               fixed: 2,
               remaining: 0,
               error: null,
@@ -225,6 +231,7 @@ async function fixesLifecycle() {
       cueId: 1,
       session: 1,
       context: 'first',
+      epoch: 1,
     });
     let started = 0;
     const cancelled: number[] = [];
@@ -254,6 +261,10 @@ async function fixesLifecycle() {
             phase: 'reviewing',
             sceneSnapshot: sceneSnapshot('noMedia'),
             provisional: false,
+            reflowed: false,
+            languageCorrections: 0,
+            startDeltaMs: 0,
+            endDeltaMs: 100,
             fixed: id,
             remaining: 0,
             error: null,
@@ -288,13 +299,14 @@ async function fixesLifecycle() {
   }
   {
     const f = await fixture();
-    const input = {
+    let input = $state.raw<Input>({
       document: f.session.snapshot,
       canApply: true,
       cueId: 1,
       session: 1,
       context: 'current',
-    };
+      epoch: 1,
+    });
     const gate = deferred();
     let accepted = 0;
     let owner!: CueFixes;
@@ -319,6 +331,10 @@ async function fixesLifecycle() {
             phase: 'reviewing',
             sceneSnapshot: sceneSnapshot('noMedia'),
             provisional: false,
+            reflowed: false,
+            languageCorrections: 0,
+            startDeltaMs: 0,
+            endDeltaMs: 100,
             fixed: 1,
             remaining: 0,
             error: null,
@@ -328,6 +344,22 @@ async function fixesLifecycle() {
       );
     });
     await until(() => owner.count === 1);
+    const original = input;
+    for (const changed of [
+      { document: { ...original.document, generation: 2 } },
+      { document: { ...original.document, revision: 2 } },
+      { cueId: 2 },
+      { session: 2 },
+      { context: 'changed' },
+      { epoch: 2 },
+      { canApply: false },
+    ]) {
+      input = { ...original, ...changed };
+      // Click before the configuration effect runs.
+      const refused = owner.accept();
+      input = original;
+      assert(!(await refused) && accepted === 0, 'Stale fix was dispatched');
+    }
     const accepting = owner.accept();
     assert(
       !(await owner.accept()) && accepted === 1,
@@ -342,7 +374,7 @@ async function fixesLifecycle() {
     );
     f.dispose();
     passed(
-      'Cue fixes acceptance is single-flight while disposal retires owner continuations',
+      'Cue fixes refuse stale inputs, dispatch acceptance once and retire disposed continuations',
     );
   }
 }
@@ -459,6 +491,8 @@ async function run() {
     const f = await fixture();
     f.editing.composition(true);
     f.session.text = 'composition';
+    await f.editing.escape();
+    assert(f.left() === 0, 'Escape interrupted IME');
     await pause();
     assert(f.requests.length === 0, 'IME committed incomplete text');
     f.editing.blur();
@@ -476,28 +510,74 @@ async function run() {
   }
   {
     const f = await fixture();
-    f.session.text = 'unsent';
+    const identity = f.editing.textSession;
+    f.session.text = 'quick';
     await tick();
     await f.editing.escape();
-    await pause();
     assert(
-      f.session.text === 'base' && f.requests.length === 0 && f.left() === 1,
-      'Escape did not discard unsent draft',
+      f.session.cue?.text === 'quick' &&
+        f.requests.length === 1 &&
+        f.requests[0]!.session === identity &&
+        f.left() === 1,
+      'Escape lost the unsent draft or its history group',
     );
+    f.editing.focusText();
     const gate = f.hold();
     f.session.text = 'sent';
     await pause();
+    f.session.text = 'newer';
     const escaping = f.editing.escape();
     assert(f.left() === 1, 'Escape left before pending commit');
     gate.resolve();
     await escaping;
     await pause();
     assert(
-      f.session.text === 'sent' && f.requests.length === 1 && f.left() === 2,
-      'Escape lost confirmed commit',
+      f.session.cue?.text === 'newer' &&
+        f.requests.map((r) => r.text).join(',') === 'quick,sent,newer' &&
+        f.requests[1]!.session !== identity &&
+        f.requests[1]!.session === f.requests[2]!.session &&
+        f.left() === 2,
+      'Escape lost newer typing or split the focus history group',
+    );
+    f.editing.focusText();
+    f.session.text = 'paused';
+    await pause();
+    await f.editing.escape();
+    assert(
+      f.requests.length === 4 && f.left() === 3 && !f.session.dirty,
+      'Escape repeated the completed pause commit',
     );
     passed(
-      'Escape cancels unsent text and waits for an already dispatched commit',
+      'Escape settles quick, pending and already accepted edits once in their original history group',
+    );
+    f.dispose();
+  }
+  {
+    const f = await fixture();
+    const gate = f.hold();
+    f.session.text = 'submitted';
+    const escaping = f.editing.escape();
+    f.session.text = 'still typing';
+    await tick();
+    gate.resolve();
+    await escaping;
+    assert(
+      f.session.cue?.text === 'submitted' &&
+        f.session.text === 'still typing' &&
+        f.session.dirty &&
+        f.left() === 0,
+      'A late Escape reply took focus or overwrote newer typing',
+    );
+    await f.editing.escape();
+    assert(
+      f.session.cue?.text === 'still typing' &&
+        f.requests.length === 2 &&
+        f.requests[0]!.session === f.requests[1]!.session &&
+        f.left() === 1,
+      'Escape lost the newer draft or ended the focus session too early',
+    );
+    passed(
+      'Input during Escape stays in the editor with its original history group',
     );
     f.dispose();
   }
@@ -612,10 +692,36 @@ async function run() {
     );
     await f.editing.escape();
     assert(
-      !f.session.dirty && f.left() === 1,
-      'Escape did not restore accepted timing',
+      f.session.start === 'invalid' &&
+        f.session.text === 'keep me' &&
+        f.session.editError &&
+        f.left() === 0,
+      'Escape erased invalid timing or left the editor',
     );
-    passed('Invalid time stays inline and Escape restores accepted fields');
+    await f.editing.discard();
+    assert(
+      !f.session.dirty && f.left() === 1 && !f.session.editError,
+      'Discard did not restore accepted timing',
+    );
+    passed('Escape keeps invalid input until explicit discard');
+    f.dispose();
+  }
+  for (const mode of ['success', 'rejected']) {
+    const f = await fixture();
+    const gate = f.hold();
+    f.mode(mode);
+    f.session.text = 'first cue draft';
+    f.editing.blur();
+    const escaping = f.editing.escape();
+    f.session.select(2);
+    f.session.text = 'second cue draft';
+    gate.resolve();
+    await escaping;
+    assert(
+      f.session.text === 'second cue draft' && f.left() === 0,
+      'Escape discarded input or moved focus after the selection changed',
+    );
+    passed(`Escape preserves a newly selected cue after a ${mode} reply`);
     f.dispose();
   }
   for (const pending of [false, true]) {

@@ -244,12 +244,17 @@ async function run() {
     const gate = f.hold('initial');
     const automatic = f.session.commitAutomatically(null);
     await until(() => f.mutations() === 1);
+    const waitingForCue = f.session.waitForCommit();
     const continuation = f.session.apply();
     // select() is synchronous even while update() excludes other IPC writes.
     f.session.select(2);
     f.session.text = 'new target draft';
     gate.resolve();
     assert(await automatic, 'Original automatic edit did not commit');
+    assert(
+      !(await waitingForCue),
+      'Pending command followed the new selection',
+    );
     assert(
       (await continuation) === false,
       'Apply continued on a different draft target',

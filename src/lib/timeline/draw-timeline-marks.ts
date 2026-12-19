@@ -124,7 +124,18 @@ export function drawGaps(
   context.font = `9px ${colors.fontMono}`;
   context.fillStyle = colors.background;
   context.fillRect(0, bottom, width, height - bottom);
+  // Coincident cues can have thousands of identical overlap labels.
+  // Paint a single mark per adjacent run without changing the gap model.
+  let previous: GapMark | undefined;
   for (const gap of gaps) {
+    if (
+      previous?.fromMs === gap.fromMs &&
+      previous.toMs === gap.toMs &&
+      previous.milliseconds === gap.milliseconds &&
+      previous.severity === gap.severity
+    )
+      continue;
+    previous = gap;
     const left = Math.max(0, x(gap.fromMs)),
       right = Math.min(width, x(gap.toMs));
     if (right < left || right < 0 || left > width) continue;

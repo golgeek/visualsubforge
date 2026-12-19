@@ -2,7 +2,7 @@
 //! lock order. No second accepted editor or additional background worker.
 use crate::{
     document::{Documents, Snapshot, TimingStartError},
-    ipc_number::SafeU64,
+    ipc_number::{SafeI64, SafeU64},
     quality_check::Key,
     timing_review::{self, Phase, Purpose},
 };
@@ -28,6 +28,10 @@ pub(crate) struct CueFixesView {
     pub provisional: bool,
     pub fixed: u32,
     pub remaining: u32,
+    pub reflowed: bool,
+    pub language_corrections: u32,
+    pub start_delta_ms: SafeI64,
+    pub end_delta_ms: SafeI64,
 }
 #[tauri::command]
 #[specta::specta]

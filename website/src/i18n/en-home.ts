@@ -98,14 +98,14 @@ export const home = {
       eyebrow: 'Translation',
       id: 'translate',
       title: 'Translate',
-      body: 'Keep the original next to the line you’re writing. The reference stays read-only, its timing carries over, and tags are protected so styling survives translation.',
+      body: 'Attach a read-only reference to your target, or start a separate copy with the original timing. As you move through the target, the panel follows the lines that overlap each cue.',
       keys: ['translationReference'],
       links: [
         ['features/translation/', 'Translation →'],
         ['guides/translation/', 'Guide: Translation'],
       ],
       caption:
-        'The English reference stays read-only beside the list while you type the French line; reading speed and line lengths update as you go.',
+        'Two lines of the English interview overlap one target cue. Browse all lets you read the surrounding lines.',
     },
     {
       eyebrow: 'Extraction',
@@ -114,7 +114,7 @@ export const home = {
       body: 'Open a video that already carries subtitles, pick a text track, and fix it with the video loaded. Fonts attached to ASS tracks come along if you want them.',
       links: [['features/extract/', 'Extracting subtitles →']],
       caption:
-        'Tears of Steel carries 20 text tracks. The French one is the messy one used on this page.',
+        'The French track contains text you can extract. The English track contains pictures that need OCR.',
       terminal: 'vsf extract --list "Episode 01.mkv"',
     },
   ],

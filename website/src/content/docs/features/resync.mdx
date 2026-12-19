@@ -21,7 +21,7 @@ import { featureCommands } from "../../../i18n/en-features";
 
 1. Load the destination video and the subtitles timed for the source version. Open <Action id="resync" mode="menu" /> and select the source video.
 2. VSF finds visual changes in both videos, matches content in order, and verifies the intervals between anchors. Each cue's start and end follow that map. Measured intervals account for speed changes without relying on the nominal frame rate.
-3. Review the matched sections and the original and proposed times. When every cue is resolved, **Accept timings** applies the proposal as a single Undo step. Save to a different filename with <Action id="saveAs" mode="menu" />.
+3. Review the matched sections and the original and proposed times. When every cue is resolved, **Accept timings** applies the proposal as a single Undo step. Choose <Action id="save" mode="menu" /> and confirm a new subtitle filename to protect the original.
 
 ## What you get
 
@@ -41,5 +41,5 @@ The <a href={sitePath("cli/resync/")}>resync reference</a> shows how the scene m
 - The workflow preserves the subtitle format. It leaves profile-based gaps, reading speed and cut buffers for a separate check.
 
 <Callout kind="tip" title="Check the new timings">
-  After resync and Save As, run the new file through <a href={sitePath("features/quality/")}>quality checks</a>. The <a href={sitePath("cli/#recipes")}>Sintel recipe</a> uses two cuts from the guide sample pack.
+  After saving the new timings, run the new file through <a href={sitePath("features/quality/")}>quality checks</a>. The <a href={sitePath("cli/#recipes")}>Sintel recipe</a> uses two cuts from the guide sample pack.
 </Callout>

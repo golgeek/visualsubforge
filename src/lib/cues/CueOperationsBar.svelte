@@ -21,6 +21,7 @@
   {#each cueEditing.operations as op (op.operation)}
     <Tooltip action={op.operation}
       ><button
+        data-plugin-launcher={op.operation === 'splitCue' ? '' : undefined}
         aria-describedby="workspace-tooltip"
         aria-label={op.label}
         disabled={!op.plan || workspace.busy || workspace.confirming}

@@ -124,6 +124,7 @@ export class WorkspaceCommands {
         ...(status.loaded && !status.loopActive && { clearLoop: t('loop') }),
         ...(status.loaded &&
           media.settledPosition === null && {
+            replay: t('settle'),
             setStart: t('settle'),
             setEnd: t('settle'),
           }),
@@ -170,6 +171,10 @@ export class WorkspaceCommands {
       subtitles,
     } = this.owners;
     // Closing discovery restores workspace focus and can resume playback-follow selection.
+    const pluginFromPalette =
+      id === 'plugins' &&
+      (workspaceModal.identity === 'commands' ||
+        workspaceModal.identity === 'actionMenu');
     const fitCueId = id === 'fitCueEnd' ? subtitles.selected : null;
     const fitDocument = id === 'fitCueEnd' ? subtitles.snapshot : null;
     if ((id === 'shiftCues' || fitCueId !== null) && workspaceModal.identity)
@@ -182,7 +187,11 @@ export class WorkspaceCommands {
       return;
     }
     if (isNativeAction(id) && !fromNative) {
-      await workspace.run(id, new Event('command'));
+      if (pluginFromPalette)
+        await subtitles.pluginSelection.fromPalette(() =>
+          workspace.run('plugins', new Event('command')),
+        );
+      else await workspace.run(id, new Event('command'));
       return;
     }
     switch (id) {
@@ -291,7 +300,7 @@ export class WorkspaceCommands {
         await dialogs.openAuthoring(id);
         break;
       case 'revertDraft':
-        await this.owners.cueEditing.escape();
+        await this.owners.cueEditing.discard();
         break;
       case 'commandPalette':
         await this.open('commands');

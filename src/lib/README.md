@@ -151,13 +151,13 @@ same-focus text commits; the frontend owns no accepted history. Explicit cue
 commands drain a pending automatic commit before committing newer fields.
 Stale/unknown failures refresh once without replay, preserving the newest draft.
 A failed refresh blocks mutation; retry first reads authoritative state and asks
-for review. Known rejection retains an inline error. Escape waits for a dispatched
-commit, restores confirmed accepted fields and returns focus to the waveform;
-it cannot discard an unknown outcome. Modal/decision focus changes retain their
+for review. Known rejection retains an inline error. Escape flushes edits before
+returning focus to the waveform. Explicit discard waits for a dispatched commit
+and restores only confirmed fields. Modal/decision focus changes retain their
 existing draft protection and restart the pause delay on return. Timing gestures deliberately
 send the version captured when the gesture began. `TimingGesture.active` covers
 boundary previews and held-cue commits; Workspace includes it in `busy`. A held Space
-preview remains nonblocking, so playback following continues. Disposal suppresses
+preview remains nonblocking, so playback following continues. After the create command succeeds, the gesture binds the marked range to the new cue, reveals it and focuses the waveform. Disposal suppresses
 late messages and loop restoration, while already accepted Rust edits remain accepted.
 
 ASS/SSA snapshots include read-only styles/script settings and their 10 ms time
@@ -175,8 +175,9 @@ Project references validate before the save/discard decision. Starting replaceme
 clears the frontend attachment; only a complete media/subtitle/scene/seek restore
 adopts the new token. Later failures leave a usable, unattached workspace instead
 of making quit overwrite the previous project. Ordinary media open/close detaches
-the project explicitly. Project save failures during quit retain the separate
-subtitle decision and offer retry, Save As, cancellation, or explicit exit.
+the project explicitly. Quit delegates Save to ProjectWorkflow. A failed
+project write after saving subtitles offers project-only retry and keeps the
+workspace open on cancellation. See [save ownership](../../ARCHITECTURE.md#persistence-and-recovery).
 
 The four workspace decisions share `WorkspaceDecision`: it hides native
 video before presenting content, removes content before restoring diagnostics
@@ -197,12 +198,17 @@ Context-only dirty changes prompt for project save before replacement/quit;
 discarding them on quit skips automatic project publication. Subtitle-only
 projects skip media loading, scenes and seeking, including in playback-free builds.
 
-TranslationPanel owns browse/match mode, page and selected reference row. Its
-inputs follow accepted target timing and visibly label unapplied drafts. App
-gates reference changes and protects independent target-copy replacement.
-TranslationSession serializes query work, coalesces desired selection, cancels
-late job identities and drains obsolete work before mutation. Hidden/disposed
-panels cancel reading; accepted references remain Rust-owned. Reference acceptance
+TranslationPanel owns Options and the offset draft. It labels unapplied drafts
+and uses accepted target timing for matches. App gates reference changes and
+protects independent target-copy replacement.
+TranslationSession keeps view and raw text choices, paging, selection and scroll
+when Issues displaces the panel. It clears paging on a reference epoch change
+and resets to matches on a new document or source. Text edits keep mounted
+rows visible while a fresh query checks the new revision. Changes to accepted
+cue timing or selection invalidate matching rows immediately. It serializes query work,
+coalesces desired selection, cancels late job identities and drains obsolete
+work before mutation. Hidden or disposed panels cancel reading. Rust owns
+accepted references. Reference acceptance
 uses DocumentSession's existing serialization: context-only replies preserve text,
 timing/style drafts, while a new target generation reconciles normally. A status
 refresh after a failed acceptance reply accounts for a potentially successful
@@ -248,8 +254,8 @@ read-only reconciliation followed by explicit Retry. Closing flushes valid edits
 disposal retires timers and late publication. Import prepares a draft for the same
 validation/save path; export writes the current draft explicitly. The pure
 `quality-profile.ts` helpers prepare custom drafts; they do not evaluate quality
-or own accepted state. Built-in values come from Rust-generated
-`generated/quality-defaults.ts`, avoiding a second handwritten rule definition.
+or own accepted state. Settings receives the preset catalog from Rust. The startup fallback in
+`generated/quality-defaults.ts` contains only the VSF default.
 Settings loads and reconciles the default profile and timing. The project rule
 editor keeps a separate draft until Apply. DocumentSession adopts the returned
 project dirty state and WorkspacePreferences updates effective timing.
@@ -417,8 +423,11 @@ the picker/publication, and unmount cancels an eventual late job ID. Export neve
 changes accepted state, saved identity or history. See
 [conversion](../../docs/format-conversion.md) for policies and validation scope.
 
-`PluginDialog`/`PluginSession` keeps explicit package/scope/preferences/settings
-drafts and bounded report projections. Rust's plugin owner retains the proposal.
+`App` owns the window's `PluginList` and supplies it to `WorkspaceDialogs`.
+The list serializes preference writes for reviewed VSS imports and keeps
+manifest choices local to the window. `PluginSession` manages a single
+review or a sequential, read-only `PluginBatch` with bounded combined findings.
+Rust's plugin owner retains only the current proposal.
 The session serializes page/chunk reads, invalidates old epochs, cancels late starts,
 and compares the current accepted snapshot plus transient invocation context.
 `DocumentSession.acceptPlugin` shares the ordinary snapshot/history adoption path.
@@ -534,7 +543,9 @@ format precision and clamps zero. Missing cadence disables nudges, not typing.
 `CueMetrics` renders Rust/profile-backed meters. The adjacent bounded source-line
 counts explicitly distinguish source lines from wrapped display lines.
 
-`CueIssueStrip` renders three chips and one fixed detail row. `QualitySession`
+`CueIssueStrip` renders up to three chips, the selected group's details and
+a separate cue-wide plan in a fixed space. The selected chip follows the rule,
+cue pair and occurrence of the affected word as earlier edits shift its offsets. `QualitySession`
 requests independent selected-cue issue pages, including related findings; Rust
 merges speed findings and orders errors first. `CueIssuesDialog` uses
 WorkspaceModal/HideVideo and 200-issue pages. No frontend quality rule is evaluated.

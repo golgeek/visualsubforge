@@ -7,6 +7,126 @@ historical-host comparison below. This is not a claim
 of complete VisualSubSync compatibility. The [host guide](plugin-host.md) records
 runtime limits and remaining physical-platform and broader compatibility gates.
 
+## VSS general plugins
+
+Choose a trusted package explicitly. General plugins run on demand with the
+current selection. Try [Selection tools](../examples/plugins/vss-general/manifest.json)
+to inspect one cue and trim the selected lines in a single undoable edit.
+
+In the desktop app use [Import VSS folder](plugin-desktop.md#import-a-vss-folder).
+For the CLI or manual packaging of the [public VSS pack](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin),
+put this manifest in a dedicated local `jsplugin` directory alongside `common/`
+and `general/`. Preserve those paths and the JavaScript files unchanged.
+
+```json
+{
+  "version": 1,
+  "id": "local.general",
+  "name": "VSS selection tools",
+  "api": "vss-1",
+  "entry": "general/general_plugin.js",
+  "requires": ["vss-general", "approximate-text-width"]
+}
+```
+
+For a rule such as `duration.js`, make a separate JSON manifest in that directory
+with its own ID, name and entry. Omit `vss-general`. Opt in to
+`approximate-text-width` only for scripts that need it. It adds
+`VSSCore.MeasureStringWidth` using a portable character-width estimate at
+96 dpi. For 18 pt bold it uses [fixed advances measured with Windows GDI](../tests/fixtures/plugins/vss-reference/README.md#widths-and-line-breaks)
+with Arial and linked fonts. The pinned pack uses the measurement directly
+when its calibration phrase reaches 465 pixels. Other sizes, weights and
+unlisted characters use a general estimate. All measurements ignore the
+requested font family, contextual shaping and kerning. Check
+pixel-dependent results against the video before accepting. A completed scene
+scan and an explicit RS target index are required for some operations.
+
+| General API | Manual review behavior |
+| --- | --- |
+| `OnSelectedSubtitle(current, previous, next)`, `SetStatusBarText` | Check shows the first selected cue in file order. Without a selection it still lists actions. |
+| `VSSCore.RegisterJavascriptAction(id, caption, shortcut)` | Up to 64 actions including hooks. The named global object's `onExecute()` runs once on explicit preview. The editor displays shortcut suggestions. [Bind an action explicitly](settings-shortcuts.md#vss-action-shortcuts). |
+| `GetExtraColumnsCount`, `GetColumnTitle`, `GetColumnText` | Up to 32 extra values for that cue. Core index, start, stop, style, text and VO columns use indices 0 through 5. After opt-in, visible extra columns refresh in batches. VSF uses `HasColumnCustomText`, clamps `GetColumnSize` as an initial hint and calls `GetColumnBGColor` after text for columns where `IsColumnBGColorized` is true. Colors use unsigned 24-bit RGB. Core columns keep native formatting. |
+| `OnSubtitleModification`, `OnRangeStartDblClick`, `OnRangeStopDblClick` | Manual actions on the first selected cue and its neighbors. [Direct edge gestures](plugin-desktop.md#choose-a-timing-gesture) can apply timing edits on these three cues with explicit permission. Other actions require review. |
+| `LoadScript("action_*.js")`, `LoadScript("column_*.js")` | General mode only. Loads captured siblings of the calling script in case-sensitive filename order. No matches succeed without loading anything. [VSS enumerates in filesystem order](https://github.com/hiddenspirit/visualsubsync/blob/8a04347e42606c5e2c709308e22b1dceeda8f833/JavaScriptPluginUnit.pas#L695-L731). No other glob or extra filesystem access. |
+| `GetTextSelectionStart()`, `GetTextSelectionLength()` | Optional VSSCore methods for one selected cue. They return a zero-based offset and length in UTF-16 code units of raw `Text`, counting both characters of CRLF, tags and literal ASS escapes. A caret has length zero. |
+| `OnSplitSubtitle` | [Preview a timed split](#timed-cue-splits) with a provisional cue pair. |
+| General action writes | `Start`, `Stop`, `Text` also accept lowercase spelling. Fractional frame adjustments within the signed range round to the nearest millisecond, halves up. Rule and fix callbacks retain strict integer semantics. |
+
+The range belongs to the original text at invocation. It stays fixed even
+if the script edits the text. Without a cue editor or [explicit CLI range](plugin-cli.md#scope-settings-and-explicit-context)
+the two optional methods are undefined. For a multi-cue selection, clear
+any highlighted text before previewing whole-cue actions. VSF rejects an
+ambiguous or stale highlight. Scripts can still propose changes elsewhere,
+so review the entire proposal.
+
+[Live feedback](plugin-desktop.md#live-feedback) is opt-in. The desktop
+supplies only the focused cue as selected, with its file-order neighbors and
+no playhead. It calls `OnSelectedSubtitle` for a new selection, or
+`OnSubtitleModification` for an accepted revision while the same cue remains
+focused (including Undo and Redo). Without that hook it falls back to
+`OnSelectedSubtitle`. Both callbacks are read-only here. Each refresh uses
+a fresh helper, so global state does not persist. VSF coalesces navigation and
+can skip intermediate revisions. This differs from a persistent VSS session.
+Callback order on the original Windows host remains unverified.
+
+The desktop requests status first. For live columns it sends batches of up
+to 64 missing visible cue IDs to separate read-only helpers with an empty
+selection. Column callbacks receive the row and its neighbors. They cannot
+rely on a prior status callback or on the focused cue, so a script that uses
+that state can differ from manual inspection.
+Cells are limited to 256 UTF-16 code units. To compare the focused cue’s
+status and eight values with manual inspection using the real helper, review
+the pinned public pack and run the external test with its `jsplugin` directory.
+The test requires the external checkout and never downloads a script.
+
+```sh
+VSF_PUBLIC_JSPLUGIN=/path/to/jsplugin cargo test --locked -p vsf-plugin-host --test subtitles public_live_grid -- --ignored --nocapture
+```
+
+Set `VSF_STRESS_10K=1` for 10,000 cues instead of 1,500. Both runs keep the
+ordinary helper deadline. This comparison checks consistency within VSF. The reserved invocation setting `Action` selects a preview by ID.
+Checks stay read-only. Cancel or close the dialog to stop a run. Errors, invalid
+edits, changed context and timeouts cannot publish a partial proposal.
+
+### Observed VSF behavior with the public pack
+
+The [six-cue dialogue and controls](../tests/fixtures/plugins/vss-reference/README.md)
+produced [106 matching observations](https://github.com/golgeek/visualsubforge/actions/runs/49658095089)
+with pack `4a1a08de` in the Windows, macOS and Linux VSF helpers. Every one of the 15 checkers reported a finding on the dialogue.
+All 12 fixers proposed edits. With the clean cue, all 27 checks and fix previews
+were intentional no-ops. For a 30 ms overlap, mode 3 of `overlapping.js`
+reported cue 1 and moved the start of cue 2 from 1,790 to 1,940 ms.
+
+The general entry loaded seven action files and registered 18 actions plus
+four supported hooks. A caret exposed one more action. Highlighting **attends**
+in “Léa, attends ici.” changed just that word to **ATTENDS** or
+`{\*attends}`. The caret before the word produced a line break. A caret
+at the end left the cue unchanged. The timed split at the 3,200 ms cut
+produced two italicized lines at 2,700–3,070 and 3,330–3,930 ms.
+The positioned ASS variant exposed a tag-placement difference described
+in the fixture guide.
+
+Quick stats produced 32 log lines. Running the second resync pass alone
+on the unmarked dialogue logged an uncertain zero delay with four unresolved
+fast cues and proposed no changes. These are observations in fresh VSF
+helpers.
+
+In a [separate Windows 11 comparison](https://github.com/golgeek/visualsubforge/issues/397#issuecomment-7753690652),
+VisualSubSync 1.0.2016.1204 and VSF agreed on both saved passes of
+[Spirit’s Resync](../tests/fixtures/plugins/vss-reference/README.md#spirits-two-pass-resync)
+after normalizing the VSS BOM and line endings. A two-column probe loaded
+Rating before Speed in both editors and continued with zero extra columns
+when no files matched. Only VSF guarantees sorted filenames. Other pack
+behavior, including persistent script state, still needs Windows comparison.
+
+### Repeatable comparisons
+
+Use the [VSS reference fixtures](../tests/fixtures/plugins/vss-reference/README.md)
+to compare checker output, proposed edits, status and pixel decisions across hosts.
+The public pack's default Arial table and its fallback path can give different
+warnings near a line limit. Review the proposed line breaks in the video,
+especially with another font or glyphs outside the pack's table.
+
 ## Captured packages
 
 `vsf-application::plugins::Package` contains a manifest and a sorted map of relative
@@ -14,7 +134,21 @@ JavaScript filenames to captured UTF-8 source strings. The library does no IO.
 The separate `plugin_files` application module performs bounded local package IO
 and protected publication for the CLI. The examples under `examples/plugins/` use
 `manifest.json` plus `main.js`. No installed-plugin directory or package installer
-exists yet; the CLI and desktop require an explicitly selected local manifest.
+exists. The CLI uses an explicitly selected manifest. The desktop can instead
+construct VSS manifests in memory from a reviewed folder. All JavaScript
+files in that folder participate in each entry’s fingerprint, including
+dependencies, action files and unchecked entries.
+
+Only desktop VSS folder import offers Windows-1252 for non-UTF-8 files.
+It rejects undefined Windows-1252 bytes, malformed BOM-marked UTF-8,
+UTF-16/32 BOMs and NUL-containing files as unsupported. Every skipped
+filename remains reserved, so explicit and wildcard loads fail on that
+dependency. The package includes a sorted `legacy` map for non-UTF-8 and
+skipped scripts. It binds the original SHA-256 digest and availability of
+each path alongside the captured UTF-8 source. Even an encoding-only change
+requires fresh approval. Packages without these scripts keep their prior
+fingerprints. The 1 MiB cap applies separately to raw and decoded totals.
+Manifest-based imports still require UTF-8.
 
 Manifest version 1 requires `id`, `name`, `api` (`vsf-1` or `vss-1`) and `entry`.
 `requires` and scalar `settings` are optional. IDs use lowercase ASCII letters,
@@ -26,7 +160,8 @@ are rejected. Source content, filenames, API, requirements and settings all ente
 the deterministic SHA256 package fingerprint.
 
 Requirements are exact, unique names: `rules`, `fixes`, `core-read`, `scene-data`,
-`package-scripts`, `stripped-text-write`. Unknown requirements fail before running.
+`package-scripts`, `stripped-text-write`, and VSS-only `vss-general` and
+`approximate-text-width`. Unknown requirements fail before running.
 `scene-data` also requires available completed, mapped scene metadata. These are
 host capabilities, not inferred compatibility with a dated historical VSS pack.
 
@@ -43,7 +178,9 @@ during a run but is discarded afterward.
 During loading, paths resolve relative to the current file, including `..` within
 the package; callback-time loads resolve relative to the entry directory.
 Backslashes in load requests normalize to `/`. Missing files, root escape,
-absolute/wildcard paths, cycles and nesting beyond 16 fail the whole invocation.
+absolute paths, cycles and nesting beyond 16 fail the whole invocation.
+Only general plugins may use the two wildcard masks `action_*.js` and
+`column_*.js`. Other wildcards fail the invocation.
 Repeated noncyclic loads evaluate again. There is no fallback search, downloaded
 dependency, filesystem or native module access.
 
@@ -89,7 +226,7 @@ within an invocation and always read the latest transaction values, including
 earlier callbacks' writes. Nothing survives the next helper invocation.
 `Name` supplies the report name. Legacy `Description`, `Color`, `Message` and
 parameter `Unit`/`Description` metadata do not currently affect execution or
-presentation. General-plugin hooks are not called by this rule/fix host.
+presentation. Use [general mode](#vss-general-plugins) for selection callbacks and actions.
 
 | VSS surface | Implemented behavior |
 | --- | --- |
@@ -105,13 +242,14 @@ presentation. General-plugin hooks are not called by this rule/fix host.
 | `SceneChange.GetCount`, `GetAt` | Completed cut count, 0-based access; invalid range returns -1 |
 | `GetNext`, `GetPrevious`, `Contains` | Inclusive next/previous and inclusive range containment; no cut returns -1 |
 | `StartOffset`, `StopOffset`, `FilterOffset` | Captured mapped scene offsets, including zero |
+| `RegExp.$1` to `RegExp.$9` | [Numbered capture groups](#legacy-capture-groups) from the last successful match in this invocation |
 | `ScriptLog`, `LoadScript`, `Param*.Value` | Bounded diagnostics, captured dependency loading, scalar settings |
-| Actions, columns, UI/selection mutation, split hooks, GDI text measurement, filesystem/native access | Unsupported; unknown `VSSCore`/`SceneChange` members fail explicitly |
+| `VSSCore.IsUnicode`, `SceneChange.Visible` | Unicode text, availability of captured scene data |
+| UI/selection mutation, GDI text measurement, filesystem/native access | Unsupported; unknown `VSSCore`/`SceneChange` members fail explicitly |
 
 Unavailable scene data differs from an available empty cut list. Only the latter
 returns a zero count and no-cut sentinels. VSS captures also reject cursor,
-preference and scene times outside signed 32-bit range. There is no silent clamp
-or guessed Delphi fractional-number coercion; use the modern API for longer times.
+preference and scene times outside signed 32-bit range. Use the modern API for longer times. Only general actions round fractional frame offsets.
 
 The stripped getter independently recreates the pinned Pascal scanner's observed
 source contract: remove closed `<...>` and recognized `{\...}` blocks, retain
@@ -132,6 +270,34 @@ retains valid UTF-8 text, including supplementary Unicode characters. The
 equivalent UTF-16 input where needed to bypass a legacy VSS loading failure;
 that workaround does not change VSF's subtitle or plugin string behavior.
 
+### Legacy capture groups
+
+A VSS checker can read `RegExp.$1` after `/<([a-z]+)>/.test(cue.Text)` to
+identify the opening tag. The read-only captures start empty and reflect
+the most recent successful match, including one in a previous cue, a
+loaded script or a
+`HasError` callback before `FixError`. A failed match leaves them alone.
+Missing and unmatched groups read as empty strings. A successful match
+without groups clears them. Reading subtitle text, measuring widths and
+loading a script path do not overwrite them.
+
+This subset covers ordinary literal and constructed expressions with `exec`,
+`test`, `match`, `search` and single-match `replace`. QuickJS still controls
+replacement callbacks. With global replacement, the callbacks can see the
+final match, and a nested match can change the captures. Use the callback’s
+capture arguments in that case. Custom `exec` implementations and other
+legacy properties such as `RegExp.lastMatch` are outside the subset. Each
+helper starts fresh. Native `vsf-1` scripts retain QuickJS behavior.
+
+To exercise a [public Un-closed tags checker](https://github.com/Red5goahead/VisualSubSync-Enhanced/blob/d8ef50651462b6752cd74b3ce4028781435d7348/vss-innosetup/jsplugin/un-closed_tags.js),
+save the linked raw file unchanged and run the following command. The test
+checks the file digest before running its check and fix callbacks, checks a
+correctly closed cue and undoes both edits.
+
+```sh
+VSF_UNCLOSED_TAGS_SCRIPT=/path/to/un-closed_tags.js cargo test --locked -p vsf-plugin-host --test subtitles unchanged_unclosed_tags_checker_and_fix -- --ignored
+```
+
 ## Acceptance boundary and ownership
 
 The application produces `Execution { script, input }`. The caller runs that in
@@ -147,6 +313,19 @@ Timed/ambiguous markup is checked before and after a proposed change. Unsafe
 duration changes fail; WebVTT timed payloads also reject shifts. Removing tags in
 the same proposal cannot bypass the original-text guard. Raw markup changes are
 visible review warnings; no hidden safe-text interpretation is substituted.
+
+For SRT previews of the VSS general action `JSAction_Resync2`, the duration
+check recognizes the static scene metadata written by
+[Spirit’s first pass](https://github.com/hiddenspirit/vss-plugins/blob/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin/general/action_resync.js#L82-L175).
+Cue 1 may start with a preset header such as `{\RS130,130}`. After that
+header, a cue can have one marker at each edge. `{\SC}` marks an aligned
+cut and `{\SC12}` also records the distance to an adjacent cut.
+`{\BSC0}`, `{\FSC183}` and the leading-only `{\ESC190}` record distances
+from the cue edge to a cut. Values are unsigned decimal milliseconds
+through 2,147,483,647 without padding. Each marker occupies its own block.
+The action name confers no trust. Other overrides, including karaoke and
+transforms, still undergo the same checks on both versions of every cue.
+See the [two-pass workflow](plugin-desktop.md#resync-an-srt-with-spirits-plugin).
 
 `Proposal` owns its immutable capture and validated rows. Inspection returns
 borrowed views, with no mutable route to replace accepted edits. `edit()` requires
@@ -262,3 +441,29 @@ ARM64 workflows, this closes Task024 and accepts ADR0008 for the bounded subset.
 Broader actions/columns/hooks/pack compatibility and physical acceptance remain
 separate. No product behavior or execution limits changed in this final audit.
 The following dated increments retain their original evidence and test counts.
+
+### Timed cue splits
+
+For a general plugin with `OnSplitSubtitle`, select one cue and pause inside
+it. Preview **Split cue at paused cursor**. The helper sees the first part,
+its previous neighbor and a new second part. Both parts initially carry the
+original text and formatting. The second starts at the cursor rounded down
+to file precision. The first ends one preferred minimum gap earlier, falling
+back to one file tick if the gap would consume the first part.
+
+For ASS and SSA timed splits, the helper presents hard breaks (`\N`) as
+CRLF to the callback, following the [VSS file reader](https://github.com/hiddenspirit/visualsubsync/blob/8a04347e42606c5e2c709308e22b1dceeda8f833/main.pas#L2317).
+Both forms occupy two UTF-16 units. The helper restores hard breaks on
+write. Other operations retain raw ASS escapes, including soft breaks
+(`\n`). In SRT a literal `\N` stays literal.
+
+Review both resulting texts and times. The public pack can move an italic
+tag when it follows a position tag in [styled dialogue](../tests/fixtures/plugins/vss-reference/README.md).
+Split previews flag changes to marked-up dialogue even if the same tags
+remain in the same order. Check which words they cover. Cancel the preview
+and split manually if formatting changes.
+The editor assigns the new ID only
+when accepting. A failed or cancelled preview leaves the document intact.
+Overlaps and writes outside the pair are rejected. Use the native split if
+the script cannot handle the cue. A text caret action inserts a line break
+within a single cue and does not create another timed cue.

@@ -1,7 +1,35 @@
 #!/usr/bin/env bash
 # Build an offline-test image from the exact candidate and a pristine distro.
 set -euo pipefail
+# On a fresh desktop, the MIME utilities can leave shared indexes and empty
+# type directories. Never remove these on a user's machine. In this disposable
+# home reject stale registrations, dangling links and unrelated leftovers.
+check_portable_removal() (
+    cd "$1"
+    shopt -s globstar dotglob nullglob
+    for entry in **/*; do
+        if [[ ! -L $entry ]]; then
+            case "$entry" in
+                .local|.local/share|.local/share/applications|.local/share/mime|.local/share/mime/application)
+                    if [[ -d $entry ]]; then continue; fi ;;
+                .local/share/applications/*.cache|.local/share/mime/*)
+                    if [[ -f $entry && $entry != *.xml && $entry != *visualsubforge* ]]; then
+                        status=0
+                        grep -aiq visualsubforge "$entry" || status=$?
+                        if [[ $status == 1 ]]; then continue; fi
+                    fi ;;
+            esac
+        fi
+        echo "Unexpected portable uninstall residue: $entry" >&2
+        exit 1
+    done
+)
+
 format=$1
+if [[ $format == check-removal ]]; then
+    check_portable_removal "$2"
+    exit 0
+fi
 # shellcheck source=/dev/null
 . /etc/os-release
 mkdir -p /matrix/unpacked
@@ -23,7 +51,9 @@ case "$ID" in
         tools=(python3 xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon pulseaudio pulseaudio-utils glx-utils mesa-dri-drivers shadow-utils util-linux)
         ;;
     arch)
-        pacman -Sy --noconfirm
+        # Upgrade the disposable base as a unit. New WebKit dependencies can
+        # require a newer OpenSSL ABI than the pinned image provides.
+        pacman -Syu --noconfirm
         install=(pacman -S --noconfirm --needed)
         column=5
         command="sudo pacman -S"
@@ -103,7 +133,7 @@ else
     HOME=/matrix/portable-home "$probe_root/install.sh"
     HOME=/matrix/portable-home "$probe_root/install.sh"
     HOME=/matrix/portable-home /matrix/portable-home/.local/opt/visualsubforge/uninstall.sh
-    rmdir /matrix/portable-home
+    check_portable_removal /matrix/portable-home
     root=$probe_root
 fi
 "$root/bin/check-runtime" "${names[@]}"
@@ -119,14 +149,9 @@ if [[ $format == deb ]]; then
 fi
 printf '%s\n' "${tools[@]}" > /matrix/test-tools.txt
 if [[ $ID == arch ]]; then
-    # The runtime-only transaction and probes above have already passed.
-    # Arch's rolling mirrors can split a base package (e.g. OpenSSL) between
-    # image builds. Update installed packages with the GUI test dependencies.
     pacman -Q > /matrix/runtime-installed.txt
-    pacman -Su --noconfirm --needed "${tools[@]}"
-else
-    "${install[@]}" "${tools[@]}"
 fi
+"${install[@]}" "${tools[@]}"
 case "$ID" in
     debian|ubuntu) dpkg-query -W > /matrix/packages.txt ;;
     fedora) rpm -qa | sort > /matrix/packages.txt ;;

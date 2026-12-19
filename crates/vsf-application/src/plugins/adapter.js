@@ -1,10 +1,50 @@
+/* global vssGeneral, vssAdvances */
 // Evaluated inside the bounded helper. Rust appends the single invocation.
 function pluginAdapter(input) {
   const evaluate = (0, eval);
+  const manifest = input.package.manifest;
+  const isLegacy = manifest.api === 'vss-1';
+  const general = manifest.requires.includes('vss-general');
+  // Keep adapter matches private. Only package code updates the VSS registers.
+  const nativeExec = Function.prototype.call.bind(RegExp.prototype.exec);
+  const newline = /\r?\n/g;
+  newline.exec = RegExp.prototype.exec;
+  if (isLegacy) {
+    // QuickJS routes test and the RegExp symbol methods through exec. Observe
+    // the one native match, leaving lastIndex and the returned array alone.
+    // Copy at most nine strings: scripts can mutate the array after exec.
+    const captures = Object.create(null);
+    let count = 0;
+    for (let i = 1; i <= 9; i++)
+      Object.defineProperty(RegExp, '$' + i, {
+        get: () => captures[i] ?? '',
+        configurable: true,
+      });
+    RegExp.prototype.exec = function exec(text) {
+      const match = nativeExec(this, text);
+      if (match === null || (match.length === 1 && count === 0)) return match;
+      const next = match.length > 10 ? 9 : match.length - 1;
+      for (let i = 1; i <= next; i++) captures[i] = match[i];
+      for (let i = next + 1; i <= count; i++) captures[i] = '';
+      count = next;
+      return match;
+    };
+  }
+  // The Windows editor expands ASS/SSA hard breaks before the split hook.
+  // CRLF and the raw escape both occupy two UTF-16 units. Keep the document
+  // and all non-split actions in their existing raw representation.
+  const splitAss =
+    general &&
+    input.settings.Action === 'OnSplitSubtitle' &&
+    (input.format === 'ass' || input.format === 'ssa');
   const original = input.cues;
-  const state = original.map((cue) => ({ ...cue }));
+  // Keep the original for comparison. Copy a cue only on its first write.
+  // Both APIs still read through state, including edits to neighbours.
+  const state = original.slice();
   const byId = new Map(state.map((cue, index) => [cue.id, index]));
-  const scope = new Set(input.scope);
+  // Rust has already checked that every scope ID exists and is unique.
+  const scope =
+    input.scope.length === state.length ? null : new Set(input.scope);
   // Selection membership is fixed for this invocation. Cue fields stay live
   // in state and are read when an API call creates a snapshot or wrapper.
   const selectedPositions = input.context.selection
@@ -33,6 +73,16 @@ function pluginAdapter(input) {
   };
   const set = (index, field, value) => {
     if (!writable) fail('Checker and initialization code cannot change cues');
+    // General actions often add a fractional frame duration (e.g. 1001/24).
+    // Only round in-range, finite endpoint writes, never coerce or clamp.
+    if (
+      general &&
+      field !== 'text' &&
+      Number.isFinite(value) &&
+      value >= 0 &&
+      value <= 2147483647
+    )
+      value = Math.round(value);
     if (field === 'text') checkedString(value, 16 * 1024 * 1024, 'Cue text');
     else if (
       !Number.isSafeInteger(value) ||
@@ -41,6 +91,7 @@ function pluginAdapter(input) {
         (input.package.manifest.api === 'vss-1' ? 2147483647 : 35999999999)
     )
       fail('Cue times must be exact supported integer milliseconds');
+    if (state[index] === original[index]) state[index] = { ...original[index] };
     state[index][field] = value;
   };
   // Deliberately mirrors the legacy tag-removal convention, not VSF reading
@@ -77,9 +128,10 @@ function pluginAdapter(input) {
         const index = identity.get(this);
         if (field !== 'text') return state[index][field];
         const text = state[index].text;
+        if (splitAss) return text.replaceAll('\\N', '\r\n');
         // Most cues are one line. Avoid constructing/running a RegExp when
         // there is no newline to normalize; literal ASS escapes stay literal.
-        return text.includes('\n') ? text.replace(/\r?\n/g, '\r\n') : text;
+        return text.includes('\n') ? text.replace(newline, '\r\n') : text;
       },
       set(value) {
         set(
@@ -88,7 +140,7 @@ function pluginAdapter(input) {
           field === 'text' &&
             typeof value === 'string' &&
             value.includes('\r\n')
-            ? value.replace(/\r\n/g, '\n')
+            ? value.replaceAll('\r\n', splitAss ? '\\N' : '\n')
             : value,
         );
       },
@@ -114,6 +166,14 @@ function pluginAdapter(input) {
       },
     },
   });
+  if (general) {
+    // Some historical actions use lower-case spellings of the endpoints.
+    for (const name of ['Start', 'Stop', 'Text'])
+      legacyProperties[name.toLowerCase()] = {
+        ...legacyProperties[name],
+        enumerable: false,
+      };
+  }
   const legacy = (index) => {
     if (index < 0 || index >= state.length) return null;
     if (wrappers[index]) return wrappers[index];
@@ -165,6 +225,7 @@ function pluginAdapter(input) {
     return previous ? index - 1 : index;
   };
   const scene = {
+    Visible: input.context.scenes != null,
     GetCount: () => sceneData().cutsMs.length,
     GetAt: (index) =>
       Number.isInteger(index)
@@ -190,6 +251,7 @@ function pluginAdapter(input) {
   };
   const prefs = input.context.preferences;
   const core = {
+    IsUnicode: true,
     GetSubCount: () => state.length,
     GetSubAt: (index) =>
       Number.isInteger(index) ? legacy(index) : fail('Invalid subtitle index'),
@@ -214,7 +276,48 @@ function pluginAdapter(input) {
       return prefs.rsTargetIndex ?? fail('RS target index is unavailable');
     },
   };
-  expose('VSSCore', supported('VSSCore', core));
+  if (manifest.requires.includes('approximate-text-width')) {
+    // A fixed 96 DPI profile keeps the helper independent of installed fonts.
+    // Measured via scripts/vss-gdi.py --profile, including linked fonts.
+    // Keep only per-character data, never user strings or unbounded caches.
+    const advances = new Map();
+    for (const [width, chars] of Object.entries(vssAdvances))
+      for (const char of chars) advances.set(char, Number(width));
+    core.MeasureStringWidth = (font, size, bold, text) => {
+      if (
+        typeof font !== 'string' ||
+        !Number.isFinite(size) ||
+        size <= 0 ||
+        size > 1000 ||
+        typeof text !== 'string'
+      )
+        fail('Invalid text measurement');
+      const measured = size === 18 && bold;
+      let pixels = 0;
+      let em = 0;
+      for (const c of text) {
+        if (measured) {
+          const width = advances.get(c);
+          if (width !== undefined) {
+            pixels += width;
+            continue;
+          }
+          if (c >= '\u4e00' && c <= '\u9fff') {
+            pixels += 24;
+            continue;
+          }
+        }
+        if (nativeExec(/[\p{Mark}\p{Control}\p{Format}]/u, c)) continue;
+        if (nativeExec(/[ilI.,!':;| ]/, c)) em += 0.28;
+        else if (nativeExec(/[mwMW@]/, c)) em += 0.86;
+        else if (nativeExec(/\p{Uppercase_Letter}/u, c)) em += 0.67;
+        else if (c.codePointAt(0) >= 0x2e80) em += 1;
+        else em += 0.53;
+      }
+      return pixels + Math.round((em * size * 96 * (bold ? 1.06 : 1)) / 72);
+    };
+  }
+
   expose('SceneChange', supported('SceneChange', scene));
   const log = (message) => {
     checkedString(message, 1024, 'Log message');
@@ -224,11 +327,49 @@ function pluginAdapter(input) {
     logs.push(message);
   };
   expose('ScriptLog', log);
+  if (manifest.requires.includes('approximate-text-width'))
+    log(
+      'Text widths use a portable estimate. Review pixel-based findings before accepting.',
+    );
+  const runGeneral = general
+    ? vssGeneral({
+        core,
+        nativeExec,
+        expose,
+        legacy,
+        selection: selectedPositions,
+        textSelection: input.context.textSelection,
+        feedback: input.feedback,
+        rows: input.feedback?.columns
+          ? input.scope.map((id) => [id, indexOf(id)])
+          : [],
+        fail,
+        checkedString,
+        log,
+      })
+    : null;
+  expose('VSSCore', supported('VSSCore', core));
+  const legacySources = input.package.legacy;
+  const hasOwn = Object.hasOwn;
   let stack = [];
   const load = (name) => {
     checkedString(name, 255, 'Script path');
-    name = name.replace(/\\/g, '/');
-    if (name.startsWith('/') || /[:*?\0]/.test(name))
+    name = name.replaceAll('\\', '/');
+    // Only conventional general-plugin masks over already captured siblings.
+    if (general && (name === 'action_*.js' || name === 'column_*.js')) {
+      const current = stack.at(-1) ?? manifest.entry;
+      const dir = current.slice(0, current.lastIndexOf('/') + 1);
+      const prefix = dir + name.slice(0, -4);
+      const files = Object.keys(input.package.files).filter(
+        (path) =>
+          path.startsWith(prefix) &&
+          path.endsWith('.js') &&
+          !path.includes('/', dir.length),
+      );
+      for (const path of files.sort()) load(path.slice(dir.length));
+      return true;
+    }
+    if (name.startsWith('/') || nativeExec(/[:*?\0]/, name))
       fail('Only explicit package-local script paths are supported');
     const base = (stack.at(-1) ?? input.package.manifest.entry)
       .split('/')
@@ -241,8 +382,16 @@ function pluginAdapter(input) {
       } else base.push(part);
     }
     const path = base.join('/');
-    if (!Object.hasOwn(input.package.files, path))
+    if (!hasOwn(input.package.files, path))
       fail(`Missing package script: ${path}`);
+    if (
+      legacySources &&
+      hasOwn(legacySources, path) &&
+      legacySources[path].unavailable
+    )
+      fail(
+        `${manifest.entry} requires ${path}. That script was skipped. Check its encoding and refresh the folder.`,
+      );
     if (stack.includes(path) || stack.length >= 16)
       fail('Cyclic or excessive package script loading');
     stack.push(path);
@@ -314,15 +463,24 @@ function pluginAdapter(input) {
   // Entry is already canonical and package-root relative; nested loads are relative.
   stack = [input.package.manifest.entry];
   evaluate(input.package.files[input.package.manifest.entry]);
+  if (poison) throw new Error(poison);
   stack = [];
-  const isLegacy = input.package.manifest.api === 'vss-1';
-  const plugin = isLegacy ? globalThis.VSSPlugin : globalThis.VSFPlugin;
+  const plugin = general
+    ? (globalThis.VSSPlugin ?? {})
+    : isLegacy
+      ? globalThis.VSSPlugin
+      : globalThis.VSFPlugin;
   if (!plugin || typeof plugin !== 'object')
     fail('Plugin did not register its rule object');
   const check = plugin[isLegacy ? 'HasError' : 'check'];
   const fix = plugin[isLegacy ? 'FixError' : 'fix'];
-  if (typeof check !== 'function') fail('Plugin must provide a checker');
-  if (input.mode === 'fix' && typeof fix !== 'function')
+  if (!general && typeof check !== 'function')
+    fail(
+      isLegacy
+        ? 'Missing HasError. For general_plugin.js add vss-general to manifest requires.'
+        : 'Plugin must provide a checker',
+    );
+  if (!general && input.mode === 'fix' && typeof fix !== 'function')
     fail('Plugin has no reversible fix callback');
   if (isLegacy) {
     settings = {};
@@ -336,6 +494,7 @@ function pluginAdapter(input) {
   }
   for (const overrides of [input.package.manifest.settings, input.settings]) {
     for (const [key, value] of Object.entries(overrides)) {
+      if (general && key === 'Action' && overrides === input.settings) continue;
       if (
         !Object.hasOwn(settings, key) ||
         !scalar(value) ||
@@ -348,53 +507,78 @@ function pluginAdapter(input) {
   }
   if (Object.keys(settings).length > 64)
     fail('Plugin has more than 64 parameters');
-  const name = isLegacy ? plugin.Name : input.package.manifest.name;
+  const name = isLegacy && !general ? plugin.Name : manifest.name;
   checkedString(name, 256, 'Plugin name');
-  for (let index = 0; index < state.length; ++index) {
-    if (!scope.has(state[index].id)) continue;
-    writable = false;
-    const args = isLegacy
-      ? [legacy(index), legacy(index - 1), legacy(index + 1)]
-      : [modern(index), vsf];
-    const message = check.apply(plugin, args);
-    if (message !== null && typeof message !== 'string')
-      fail('Checker must return a string or null');
-    if (message) {
-      checkedString(message, 1024, 'Finding');
-      findings.push({ cueId: state[index].id, message });
-      if (input.mode === 'fix') {
-        writable = true;
-        const result = fix.apply(plugin, args);
+  let summary = null;
+  if (general) {
+    const action = input.settings.Action ?? null;
+    if (input.mode === 'fix' ? typeof action !== 'string' : action !== null)
+      fail(
+        'Check to list available VSS actions, then preview with the Action setting.',
+      );
+    summary = runGeneral(plugin, action, (execute) => {
+      writable = true;
+      try {
+        execute();
+      } finally {
         writable = false;
-        if (result && typeof result.then === 'function')
-          fail('Async fix callbacks are unsupported');
+      }
+    });
+  } else
+    for (let index = 0; index < state.length; ++index) {
+      if (scope && !scope.has(state[index].id)) continue;
+      writable = false;
+      const args = isLegacy
+        ? [legacy(index), legacy(index - 1), legacy(index + 1)]
+        : [modern(index), vsf];
+      const message = check.apply(plugin, args);
+      if (message !== null && typeof message !== 'string')
+        fail('Checker must return a string or null');
+      if (message) {
+        checkedString(message, 1024, 'Finding');
+        findings.push({ cueId: state[index].id, message });
+        if (input.mode === 'fix') {
+          writable = true;
+          const result = fix.apply(plugin, args);
+          writable = false;
+          if (result && typeof result.then === 'function')
+            fail('Async fix callbacks are unsupported');
+        }
       }
     }
-  }
   if (poison) throw new Error(poison);
+  const edits = [];
+  if (input.mode === 'fix') {
+    for (let index = 0; index < state.length; ++index) {
+      const cue = state[index];
+      const before = original[index];
+      if (
+        cue !== before &&
+        (cue.startMs !== before.startMs ||
+          cue.endMs !== before.endMs ||
+          cue.text !== before.text)
+      )
+        edits.push({
+          cueId: cue.id,
+          startMs: cue.startMs,
+          endMs: cue.endMs,
+          text: cue.text,
+        });
+    }
+  }
   return {
     version: 1,
     key: input.key,
     fingerprint: input.fingerprint,
     name,
-    canFix: typeof fix === 'function',
+    canFix: general
+      ? Object.keys(summary.actions).length > 0
+      : typeof fix === 'function',
+    general: summary,
     settings,
     findings,
     logs,
-    edits: state.flatMap((cue, index) =>
-      cue.startMs !== original[index].startMs ||
-      cue.endMs !== original[index].endMs ||
-      cue.text !== original[index].text
-        ? [
-            {
-              cueId: cue.id,
-              startMs: cue.startMs,
-              endMs: cue.endMs,
-              text: cue.text,
-            },
-          ]
-        : [],
-    ),
+    edits,
   };
 }
 // Rust appends the invocation after this declaration.

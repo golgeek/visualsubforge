@@ -63,6 +63,10 @@ for (const language of layoutLocales) {
       await page.locator('.editorfooter button').last().click();
       await expect(start).toHaveValue('invalid');
       await start.press('Escape');
+      await expect(start).toHaveValue('invalid');
+      await page
+        .getByRole('button', { name: text.t('editor:discard'), exact: true })
+        .click();
       await expect(start).toHaveValue('00:00:01,040');
     });
     test(`localized cue editor ${language} at ${width}x${height}`, async ({
@@ -82,7 +86,9 @@ for (const language of layoutLocales) {
           3,
         );
         await expect(
-          panel.locator('.chips > button[title]').last(),
+          panel.getByRole('button', {
+            name: text.t('issues:showAll', { total: 5 }),
+          }),
         ).toContainText('2');
         await page.evaluate(async () => {
           await document.fonts.ready;
@@ -123,13 +129,17 @@ for (const language of layoutLocales) {
         );
       }
       await capture('rest');
-      await panel.locator('.detail button').first().click();
+      await panel
+        .getByRole('button', { name: text.t('issues:allDetails') })
+        .click();
       const dialog = page.locator('dialog[open]');
       await expect(dialog.locator('li')).toHaveCount(5);
       await dialog.screenshot({ path: info.outputPath('issues.png') });
       await expect(dialog.locator('footer button').last()).toBeInViewport();
       await dialog.press('Escape');
-      await expect(panel.locator('.detail button').first()).toBeFocused();
+      await expect(
+        panel.getByRole('button', { name: text.t('issues:allDetails') }),
+      ).toBeFocused();
       await start.fill('00:63:00,000');
       await expect(panel.locator('#cue-commit-error')).toBeVisible();
       if (fr)
@@ -138,6 +148,10 @@ for (const language of layoutLocales) {
         );
       await capture('invalid');
       await start.press('Escape');
+      await expect(start).toHaveValue('00:63:00,000');
+      await panel
+        .getByRole('button', { name: text.t('editor:discard'), exact: true })
+        .click();
       await expect(start).toHaveValue('00:00:09,000');
       await subtitle.fill('Bonjour <i>Montréal</i> !');
       await subtitle.press('Tab');
@@ -168,7 +182,9 @@ for (const language of layoutLocales) {
         }),
       ).toBeGreaterThan(16);
       await capture('large');
-      await panel.locator('.detail button').first().click();
+      await panel
+        .getByRole('button', { name: text.t('issues:allDetails') })
+        .click();
       await expect(dialog.locator('li')).toHaveCount(5);
       await expect(dialog.locator('footer button').last()).toBeInViewport();
       await dialog.screenshot({ path: info.outputPath('large-issues.png') });
@@ -199,7 +215,11 @@ for (const language of layoutLocales) {
       await page.locator('.boundary').first().focus();
       await page.keyboard.down('ArrowLeft');
       await expect(host).toHaveAttribute('data-metric-requests', '1');
-      await expect(page.locator('.editor .chips button[title]')).toBeVisible();
+      await expect(
+        page
+          .locator('.editor .chips')
+          .getByRole('button', { name: text.t('issues:allDetails') }),
+      ).toBeVisible();
       await expect(page.locator('.timing-rs')).toBeVisible();
       await page.keyboard.down('ArrowLeft');
       await expect(host).toHaveAttribute('data-metric-requests', '2');

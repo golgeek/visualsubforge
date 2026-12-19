@@ -19,6 +19,7 @@
 <dialog
   bind:this={dialog}
   aria-labelledby="extraction-title"
+  closedby={session.accepting ? 'none' : 'closerequest'}
   oncancel={(event) => {
     event.preventDefault();
     void session.cancel();
@@ -29,12 +30,14 @@
     <p>{session.path.split(/[\\/]/).pop()}</p>
     {#if session.error}<p role="alert">{session.error}</p>{/if}
     {#if session.busy}<p role="status">
-        {session.extracting === null
-          ? t('reading', { seconds: session.elapsed })
-          : t('extracting', {
-              index: session.extracting,
-              seconds: session.elapsed,
-            })}
+        {session.accepting
+          ? t('opening')
+          : session.extracting === null
+            ? t('reading', { seconds: session.elapsed })
+            : t('extracting', {
+                index: session.extracting,
+                seconds: session.elapsed,
+              })}
       </p>{/if}
     {#if session.view?.listing}
       {#if !session.view.listing.tracks.length}<p>
@@ -67,7 +70,7 @@
     {/if}
   </div>
   <footer>
-    <button onclick={() => void session.cancel()}
+    <button disabled={session.accepting} onclick={() => void session.cancel()}
       >{interfaceText().t('workspace:cancel')}</button
     ><button
       disabled={session.busy || session.selected === null}

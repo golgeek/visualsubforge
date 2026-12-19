@@ -216,10 +216,7 @@ test('French display labels keep English and translated search terms and stable 
   }
   const partial = fr.cloneInstance({ forkResourceStore: true });
   partial.removeResourceBundle('fr', 'actions');
-  assert.equal(
-    actionsFor(partial).find((a) => a.id === 'save')!.label,
-    'Save Subtitles',
-  );
+  assert.equal(actionsFor(partial).find((a) => a.id === 'save')!.label, 'Save');
   assert.equal(
     commands.find((a) => a.id === 'save')!.label,
     fr.t('actions:save'),
@@ -244,5 +241,34 @@ test('native menu projection uses the same lookup, fallback and test expansion',
   assert.match(
     nativeMenuLabels(createTranslator('en', true)).save!,
     /^［.*］$/,
+  );
+});
+
+test('Save works for video alone and destination changes remain explicit', () => {
+  assert.deepEqual(
+    actions
+      .filter((action) => action.group === 'File')
+      .slice(5, 10)
+      .map((action) => action.id),
+    ['save', 'saveProject', 'saveProjectAs', 'saveAs', 'convertSubtitles'],
+  );
+  assert.equal(actionDescription('save').shortcut, 'CmdOrCtrl+S');
+  assert.equal(actionDescription('save').label, 'Save');
+  assert.equal(
+    actionDescription('convertSubtitles').label,
+    'Export Subtitles…',
+  );
+  assert.equal(unavailable('save', { ...empty, media: true }), null);
+  assert.equal(
+    unavailable('saveAs', { ...empty, media: true }),
+    'Open subtitles first',
+  );
+  assert.equal(
+    unavailable('saveProjectAs', { ...empty, document: true }),
+    null,
+  );
+  assert.equal(
+    unavailable('saveProjectAs', { ...empty, projectAttached: true }),
+    null,
   );
 });

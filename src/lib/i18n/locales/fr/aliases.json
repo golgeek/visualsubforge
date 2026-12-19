@@ -1,5 +1,5 @@
 {
-  "convertSubtitles": "Convertir les sous-titres",
+  "convertSubtitles": "Convertir les sous-titres Exporter sous Exporter une copie convertie",
   "showScenes": "plan coupe scène",
   "arrangePanels": "disposition personnalisée déplacer les panneaux",
   "scanScenes": "plan coupe scène",
@@ -24,5 +24,11 @@
   "densityComfortable": "densité confortable",
   "extractSubtitles": "extraire intégrés incorporés mkv piste",
   "checkUpdates": "version nouvelle version",
-  "fitCueEnd": "vitesse de lecture idéale allonger raccourcir le sous-titre"
+  "fitCueEnd": "vitesse de lecture idéale allonger raccourcir le sous-titre",
+  "save": "Enregistrer le projet Enregistrer les sous-titres Enregistrer les deux",
+  "restartPlayback": "Lire depuis le début Lire le sous-titre",
+  "saveProjectAs": "Créer un projet",
+  "translationReference": "traduire",
+  "resync": "synchroniser faire correspondre deux vidéos",
+  "shiftCues": "décalage décalage fixe synchronisation"
 }

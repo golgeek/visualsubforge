@@ -2,12 +2,18 @@
   import { interfaceText } from '../i18n/interface.svelte';
   import Kbd from './Kbd.svelte';
   import type { Tooltips } from './tooltips.svelte';
+  import {
+    unavailable,
+    type ActionContext,
+  } from '../workspace/action-registry';
+  let { owner, context }: { owner: Tooltips; context: ActionContext } =
+    $props();
   let height = $state(0);
-  let { owner }: { owner: Tooltips } = $props();
 </script>
 
 {#if owner.content}
   {@const description = owner.description(owner.content.id)}
+  {@const reason = unavailable(owner.content.id, context, interfaceText())}
   <div
     role="tooltip"
     id="workspace-tooltip"
@@ -15,7 +21,11 @@
     bind:offsetHeight={height}
     style:top={`min(${owner.content.y}px, calc(100dvh - ${height + 8}px))`}
   >
-    <span>{interfaceText().getFixedT(null, 'actions')(owner.content.id)}</span
+    <span
+      >{interfaceText().getFixedT(
+        null,
+        'actions',
+      )(owner.content.id)}{#if reason}<br />{reason}{/if}</span
     ><Kbd shortcut={description.shortcut} />
   </div>
 {/if}

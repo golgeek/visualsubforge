@@ -276,7 +276,10 @@ async function run() {
       'Create applies previous text draft before creating and focusing the next cue',
     );
     const playingGeometry = transportGeometry();
-    assert(button('Pause').textContent?.trim() === '', 'Pause must be an icon');
+    assert(
+      button('Pause').textContent?.trim() === 'Pause',
+      'Pause must be visible',
+    );
     key(editor, ' ', { altKey: true });
     await until(
       () =>
@@ -295,12 +298,19 @@ async function run() {
         !(!menuState || !menuState!.enabled.includes('settings')),
     );
     passed('Modified Space controls playback while text remains focused');
+    const revision = snapshot.revision;
+    editor.value = 'Quick edit';
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
     key(editor, 'Escape');
     await until(() => document.activeElement === canvas);
-    assert(document.activeElement === canvas, 'Escape did not focus waveform');
+    assert(
+      snapshot.cues[1]?.text === 'Quick edit' &&
+        snapshot.revision === revision + 1,
+      'Escape did not commit the quick edit before returning to the waveform',
+    );
     key(canvas, 'Enter');
     await until(() => document.activeElement === editor);
-    assert(document.activeElement === editor, 'Enter did not focus text');
+    assert(editor.value === 'Quick edit', 'Enter lost the committed edit');
     passed(
       'Escape / Enter switch between waveform and text without losing drafts',
     );
@@ -315,7 +325,17 @@ async function run() {
     media.positionSeconds = 6.25;
     await new Promise((resolve) => setTimeout(resolve, 450));
     key(canvas, ' ', {}, 'keyup');
-    await until(() => snapshot.cues.length === 3 && !editor.readOnly);
+    await until(
+      () =>
+        snapshot.cues.length === 3 &&
+        !editor.readOnly &&
+        !!host.querySelector('footer')?.textContent?.includes('Cue created ·'),
+    );
+    assert(
+      host.querySelector('.cue-row.selected')?.getAttribute('data-cue-id') ===
+        String(snapshot.cues[2]?.id),
+      'Held creation did not select the new cue',
+    );
     assert(
       snapshot.cues[2]?.startMs === 5000 &&
         snapshot.cues[2]?.endMs === 6250 &&
@@ -411,8 +431,6 @@ async function run() {
     );
     passed('Row context deletion targets the clicked cue without seeking');
     canvas.focus();
-    // Adding result rows above the app changes its position. In Linux WebKit,
-    // reusing the earlier rectangle hits the selection band instead of the cue.
     rightClickWaveform(5.5);
     await until(() => !!host.querySelector('[role=menu]'));
     assert(!!button('Edit cue text'), 'Existing cue menu missing');
@@ -641,7 +659,6 @@ async function run() {
       capture = null;
     };
     function clickInsideCue() {
-      // Each PASS row above the app can move the canvas between clicks.
       const rect = canvas.getBoundingClientRect();
       const start = Number(pan.getAttribute('aria-valuenow'));
       const point = {
@@ -693,11 +710,15 @@ async function run() {
     await until(
       () => media.loopActive && !!menuState?.enabled.includes('settings'),
     );
+    const bounds = loops.at(-1);
     assert(
-      loops.at(-1)?.[0] === 18 &&
-        loops.at(-1)?.[1] === 21 &&
-        beforeLoop === transportGeometry(),
-      'Loop did not start at selection bounds',
+      bounds?.[0] === 18 && bounds[1] === 21,
+      `Expected loop from 18 to 21 seconds, received ${JSON.stringify(bounds)}`,
+    );
+    const afterLoop = transportGeometry();
+    assert(
+      beforeLoop === afterLoop,
+      `Loop moved a transport control: ${beforeLoop} to ${afterLoop}`,
     );
     media.positionSeconds = 19.25;
     await settle();
@@ -792,7 +813,7 @@ async function run() {
         !menuState!.enabled.includes('clearLoop') &&
         menuState!.enabled.includes('play') &&
         button('Stop').disabled &&
-        !button('Pause').disabled,
+        !button('Play').disabled,
       'Idle menu and toolbar must agree on Stop, Clear Loop and Pause / Resume',
     );
     const loopsBefore = loops.length;

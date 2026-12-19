@@ -15,5 +15,6 @@ def write_config(package, template=None):
     config['bundle']['resources'] = {str(file): file.relative_to(bundle).as_posix()
         for file in bundle.rglob('*') if file.is_file() and file.name != 'visualsubforge.exe'}
     if template:
-        config['bundle']['windows']['nsis']['template'] = str(template)
+        config['bundle']['windows']['nsis'].update(
+            template=str(template), installerHooks=str(template.with_name('windows-associations.nsh')))
     path.write_text(json.dumps(config, indent=2) + '\n')

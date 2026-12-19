@@ -20,5 +20,6 @@
   "postpone": "Redemander au prochain démarrage",
   "setting": "Rechercher automatiquement les nouvelles versions",
   "details": "GitHub voit votre adresse IP lors de la vérification. VSF ne télécharge et n’installe aucune mise à jour.",
-  "keywords": "mise à jour mises à jour version automatique GitHub"
+  "keywords": "mise à jour mises à jour version automatique GitHub",
+  "development": "Version de développement. La recherche de mises à jour concerne uniquement les versions publiées."
 }

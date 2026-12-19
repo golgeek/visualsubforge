@@ -20,6 +20,13 @@ export class TranslationReference {
   ) => {
     if (!this.workspace.canAct) return;
     await this.workspace.task(async () => {
+      if (this.subtitles.committing) {
+        const epoch = this.subtitles.snapshot.translation?.epoch;
+        if (!(await this.subtitles.waitForCommit())) return;
+        if (epoch !== this.subtitles.snapshot.translation?.epoch)
+          throw new Error('The reference changed. Try again.');
+      }
+      if (!this.alive) return;
       if (operation === 'attach' || operation === 'copy') {
         const path = await chooseFile(
           'subtitles',
@@ -36,7 +43,7 @@ export class TranslationReference {
         if (await this.translation.load(path, operation === 'copy')) {
           this.workspace.notice =
             operation === 'copy'
-              ? 'Independent translation target created · Save As required'
+              ? 'Translation target created · Save will ask for a new file'
               : 'Reference attached';
           this.preferences.invalidateQuality();
         }

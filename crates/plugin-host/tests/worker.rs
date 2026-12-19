@@ -22,6 +22,30 @@ fn execute(script: &str, input: Value) -> Result<Value, Failure> {
 }
 
 #[test]
+fn only_a_strict_function_body_can_run() {
+    for body in [
+        "return 1; }, function(input) { return 2;",
+        "return 1; } while (true) {} {",
+        "return (",
+        "undeclared = 1; return true;",
+        "with (input) { return text; }",
+    ] {
+        assert!(
+            matches!(execute(body, Value::Null), Err(Failure::Script(message)) if !message.is_empty()),
+            "{body}"
+        );
+        assert_eq!(
+            execute(
+                "const f = () => ({text: input});\r\nreturn [this === undefined, f()]; // }",
+                json!("Été 😀"),
+            )
+            .unwrap(),
+            json!([true, {"text":"Été 😀"}])
+        );
+    }
+}
+
+#[test]
 fn copied_json_unicode_and_fresh_global_lifetime() {
     let input = json!({"text":"Été 世界 😀\r\nsecond", "start": 1000});
     let before = input.clone();

@@ -182,7 +182,7 @@ export async function styledResync({
     );
     assert.deepEqual((await status()).cues, accepted.cues);
     const beforeFailure = await status();
-    await dispatch('save');
+    await dispatch('saveAs');
     await until('native resync failed save', async () =>
       browser.execute(
         () =>
@@ -194,7 +194,7 @@ export async function styledResync({
       ),
     );
     assert.deepEqual(await status(), beforeFailure);
-    await dispatch('save');
+    await dispatch('saveAs');
     await until(
       'native resync saved copy',
       async () =>

@@ -11,8 +11,8 @@ GPU/audio, real guest OS choosers and installation acceptance remain separate.
 ## Workflow
 
 Open **Tools → Subtitle Plugins…** or **Subtitle plugins…** above the cue list.
-Choose a local package's `manifest.json`; examples are in `examples/plugins/`.
-There is no package installer or automatic discovery. See the [API matrix](plugin-api.md)
+Import a trusted VSS folder or choose a local package's `manifest.json`.
+Examples are in `examples/plugins/`. See the [API matrix](plugin-api.md)
 for manifest layout, supported modern/VSS APIs, dependencies and limits.
 
 Resolve an unapplied cue draft with **Apply cue draft** or **Discard cue draft**.
@@ -20,6 +20,198 @@ Choose all cues or the current multi-cue selection. **Run checker** is read-only
 **Preview plugin fixes** prepares a validated proposal without editing subtitles.
 The dialog shows the plugin's name, effective preferences/settings, scene coverage,
 findings and logs. All script text is rendered literally, never as HTML.
+
+### Import a VSS folder
+
+Choose **Import VSS folder…** and select the existing `jsplugin` directory.
+A folder with just one checker works too. Review the top-level checker files,
+`general/general_plugin.js` and shared files. Detection looks for
+`VSSPlugin` and `HasError` in top-level scripts. Unrecognized or dynamic
+scripts may need a manual manifest. The list also shows dependencies such
+as `common/` and action scripts. No JavaScript runs during discovery.
+
+If the review lists scripts under **Read as Windows-1252**, check the box
+only if you know those files use that encoding. “ANSI” can mean several
+different code pages. Leave it unchecked to use the UTF-8 scripts alone.
+VSF always skips scripts flagged as unsupported. If a checker needs a skipped
+file, it fails with the file path and **Run enabled** marks the results
+incomplete. Convert affected files in a copy of the folder to UTF-8 and
+review that copy. The originals stay untouched.
+
+**Refresh** keeps your decoding choice for an unchanged folder. Confirm it
+again after a change or **Relocate…**. Skipping a previously imported checker
+removes it when you confirm the review. If decoding would exceed 1 MiB,
+VSF offers only UTF-8 entries. Try a smaller copy of the folder.
+
+Only choose **Trust and import** if you trust the entire folder. Any
+included script can load another captured file and read the complete document.
+The helper enforces resource limits but is not an OS sandbox. Each window can hold up to
+32 packages, including disabled entries and manual manifests. Each imported
+checker and general plugin takes one slot. Shared scripts take no additional
+slots. Review shows how many entries will fit after replacing a refreshed folder.
+
+Select a rule, expand **Plugin preferences and settings** and choose
+**Override** beside a literal default. Edit its value below and use **Reset**
+to discard the override. Names, descriptions, units and defaults are hints
+from source. **Run checker** reports the effective settings. Supply your
+reading-speed target and complete a scene scan when required. Pixel widths
+are estimates. Review line breaks and timing against the video.
+
+VSF stores imported choices, order and settings locally. Untick an imported
+entry to disable it. Choose **Refresh** after changing scripts or **Relocate…**
+after moving the folder. Review the entire folder again, including shared
+dependencies. **Forget folder** removes its choices without deleting files.
+Use **Reload saved choices** to pick up another window's changes. Manifest
+packages remain local to the current window.
+
+### Run several checkers
+
+Choose **Add checker…** to add another trusted VSF or supported `vss-1` package.
+Reopening the dialog retains
+their order, checkboxes and individual preferences and settings. Opening a
+project never adds a package or runs a script. Closing the window clears manual manifest choices.
+
+Tick the checkers to include and use **Move up** to set their order. Choose
+**Run enabled** to check the same cues in sequence. **Cancel checks** stops
+the current job and skips the rest. Filter the combined findings by checker or
+selected cues. Choose a cue number to return to the editor at that cue.
+After an edit or a change to the selection, settings, profile or scene evidence,
+run the checks again.
+
+**Incomplete results** identifies failed packages. Other checkers can still
+report findings. To bound memory, the list keeps at most 50,000 findings and
+4,194,304 UTF-16 code units of message text. If it reaches either limit, the
+dialog warns you. Choose fewer checkers or a smaller selection to see more detail.
+
+### Use VSS actions
+
+Select cues in the editor, choose a [general package](plugin-api.md#vss-general-plugins)
+and use **Run checker**. The first selected cue’s status and extra values appear
+in the dialog. Choose a **VSS action** and **Preview action**. Read the log for
+statistics or review the proposed edits before accepting. A script can change
+neighbors too. The action ID belongs only to that preview. Another check clears
+it. Close the dialog to stop a pending request.
+
+For **Toggle case** in the public VSS pack, select **attends** in
+“Léa, attends ici.” before opening the dialog. Apply any pending draft,
+then preview the action. Look for “Léa, ATTENDS ici.” in the review.
+**Mask text** also uses a highlight. **Split text at cursor** inserts a
+line break in one cue. Place the caret where you want to split before
+opening the dialog. Open the menu or command palette directly from the
+text editor to pass the highlight. Moving to the cue list or waveform clears
+the text selection supplied to a new command. With no highlight, some actions
+affect entire cues.
+If you discard changed text or highlight text in a group, close the dialog
+and select the intended text in one cue again. After accepting an action,
+use the editor’s **Undo** button to restore the previous text and range.
+
+Only individual checks show general tools. **Run enabled** collects rule
+findings and never runs actions. An individual check also lists actions in the [command palette and shortcut settings](settings-shortcuts.md#vss-action-shortcuts).
+
+### Resync an SRT with Spirit’s plugin
+
+1. Keep a copy of the original SRT. Open the source video, complete a scene
+   scan and run the public pack’s general checker. Preview the first **Resync**
+   pass. It adds markers such as `{\SC12}` and `{\FSC183}` to the raw text.
+   Review the log and apply the pass. Save a working copy with the markers.
+2. Open that copy with the destination video. Complete a fresh scene scan,
+   keep the same timing preset and preview the second **Resync** pass.
+   Check the proposed times and marker removal across the whole file.
+   If the log reports a preset mismatch, check both scene offsets. The
+   [public script](https://github.com/hiddenspirit/vss-plugins/blob/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin/general/action_resync.js#L229-L238)
+   compares both saved offsets with the start offset.
+3. **Apply all changes** commits the pass as one edit. **Undo** restores the
+   marked cues and their times. If a duration change encounters unsafe markup,
+   the whole preview fails. Inspect the reported cue before trying again.
+
+### Live feedback
+
+After **Run checker** on an enabled VSS general package, select **Live feedback
+for this document**. Close the dialog. The cue editor shows that script’s
+status alongside the native metrics. It uses the focused cue’s accepted text
+and times. VSF pauses new checks while you edit a draft and resumes after
+commit or discard. During rapid navigation VSF waits briefly for you to settle
+on a cue. A change to the focused cue can refresh the status during playback.
+Playback ticks alone never schedule a check.
+
+Only enable scripts you trust. One package at a time can supply status in
+each window. Opening another document, disabling the checker or choosing
+**Off** ends the subscription. An error pauses automatic work until you choose
+**Retry**. If the code changed, run a manual check and enable the new version
+after reviewing it.
+
+### Choose a timing gesture
+
+Run a trusted general script with **Run checker**. If it provides supported timing
+callbacks, expand **Timing gestures**. Choose a source separately for **Split at
+playhead**, **Double-click start** and **Double-click end**. Each gesture uses one
+handler. With an imported VSS folder, VSF saves these choices locally, including
+an explicit return to VSF. A fresh check of the same version keeps the choices.
+Manifest assignments last for this window.
+
+VSF verifies the imported folder and callback on use. Restoring a choice does
+not run scripts at startup. A missing or changed script blocks the gesture.
+Choose **Refresh** or **Relocate…**, review the folder and run the general
+checker again. After changing or moving the package, disabling it or forgetting
+it, select your handlers again. In another open window, use **Reload saved choices**
+to pick up changes.
+
+For either edge of a trusted imported package, you can select **Apply directly
+without preview**. Pause playback first. This permission persists for that edge
+and package version. The script can retime the selected cue and either immediate
+neighbor in one edit. Press **Escape** while waiting to cancel or **Undo** after
+the change. Another double-click during a pending edit does not queue a second
+edit. Clear the checkbox to review edits, including changes to text or more
+distant cues. Split and keyboard actions still open a preview.
+
+Select just the affected cue. If playback moved the editor away from the
+selected row, click that row again. If a waveform seek fails, VSF skips
+the direct edit. Wait for the video to settle and double-click again.
+
+For a split, pause the playhead inside the cue.
+For a boundary adjustment, double-click the selected cue’s corresponding edge
+on the waveform. If the video, paused playhead or scene context changes while
+the preview opens, choose the action again. Review both parts of a split
+before choosing **Apply all changes**. Close a preview to keep the gesture,
+or use **Cancel and restore VSF for this gesture**
+to try the native operation next time. Choosing **VSF** in the list does the same.
+Native behavior remains the default. Split at Cursor and Split in Half keep
+their existing behavior.
+
+### Show extra cue columns
+
+Enable live feedback after inspecting a selected cue. Open **Columns** above
+the cue list and choose which values to add from the VSS group. Try **Rating**
+beside **Blank** to compare reading speed with the pause before the next cue.
+With scene data, **Blank** can show the distance to a cut instead.
+The choices start hidden. Drag a header edge to resize it, or focus the edge
+and use the arrow keys. Double-click to fit the visible values.
+
+A narrow stripe shows the script’s color next to its text. The **≈** marker
+on Pixels and Balance reminds you to verify estimated measurements against
+the video. An ellipsis means the value is pending. A dash means no value was
+returned or the calculation failed. Check the feedback line for errors.
+Moving to another cue or playing through a gap keeps existing values visible.
+Column calculations use each row and its neighbors with no selected cue.
+Scripts that depend on the selection may differ from the manual inspector.
+An edit, context change or failure clears cached values. **Retry** refreshes
+the status and all visible rows.
+Turning live feedback off hides the group. VSF remembers the visibility and
+widths locally for the same script version when browser storage is writable.
+
+### Review a single plugin
+
+Select the package name in the list to adjust its settings, **Run checker** or
+**Preview plugin fixes** for that package alone. A combined check never proposes
+or accepts changes.
+
+If preview execution times out, your subtitles and Undo history stay intact.
+For a trusted slow fixer, choose **Retry this preview with a 3 s limit**.
+This runs a fresh helper once with the same package and input. Cancel or close
+the dialog to stop it. A changed package requires a new review. Ordinary checks
+and previews retain the one-second helper deadline. If the retry times out,
+try selected cues when appropriate. A narrower scope can change the results of
+a rule that keeps state across cues or writes to neighbors.
 
 Review raw before/after text and timing. Findings and changes have independent
 50-row pages. Long text has a visibly truncated preview and a full-text reader
@@ -53,9 +245,31 @@ have committed. If that refresh also fails, the dialog blocks continuation and
 offers **Refresh accepted subtitles**; it never silently assumes rollback or
 resubmits the fix. Confirm actual accepted text/history after a lost reply.
 
+## Large projects with the public VSS pack
+
+For a large repair, choose one checker and **Preview plugin fixes** first.
+Typography in the public pack can exceed the normal one-second helper limit
+on 10,000 cues. A timeout discards the proposal. Review the checker and
+input before using the three-second retry. A second timeout leaves the
+original document intact. Try a smaller selection only when the rule is
+safe to run on part of the document. Selection can change the findings and
+the way a script edits neighboring cues.
+
+The [optional desktop benchmarks](../tests/desktop/README.md#optional-live-vss-benchmark)
+compare the desktop preview and CLI, check Undo and measure navigation,
+typing and playback with feedback off, status alone and all eight columns.
+The generated files and virtual display cannot establish physical input
+latency or audible playback. On your own project, check that the editor
+keeps up with arrow keys, loaded cells stay visible and Undo restores the
+original dialogue and timing.
+
 ## Ownership and validation
 
-`PluginSession` owns form drafts, the job ID and bounded report projections.
+`PluginList` keeps the window's explicit package choices. `PluginSession` owns
+the active review. `PluginBatch` reads up to 200 findings per request and
+renders 50 at a time. It passes the preceding job ID to Rust so a changed
+document, profile, scene key, scope, selection or cursor cannot bridge jobs.
+A failed check can serve as the predecessor. Cancelled or stale jobs cannot.
 Request epochs reject late poll/page/text replies and cancel late starts. It
 compares the captured accepted snapshot and explicit invocation context before
 adopting results or accepting. `DocumentSession.acceptPlugin` is the sole frontend

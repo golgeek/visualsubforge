@@ -57,7 +57,7 @@
   "unavailable": "indisponible",
   "related": "Sous-titre associé",
   "review": "Examiner le calage du sous-titre…",
-  "apply": "Appliquer les corrections sûres proposées pour ce sous-titre en une seule opération annulable",
+  "apply": "Seul ce sous-titre sera modifié, en une seule opération annulable.",
   "fix_one": "Corriger le sous-titre · {{count}} groupe de problèmes",
   "fix_many": "Corriger le sous-titre · {{count}} groupes de problèmes",
   "fix_other": "Corriger le sous-titre · {{count}} groupes de problèmes",

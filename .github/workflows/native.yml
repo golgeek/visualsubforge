@@ -43,6 +43,11 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+# Use installed formulae where possible. Retry downloads on this runner.
+env:
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+  HOMEBREW_NO_INSTALL_UPGRADE: '1'
+  HOMEBREW_CURL_RETRIES: '4'
 jobs:
   mpv-recipe:
     name: Pinned mpv ${{ matrix.variant }} build and upstream tests (no device)

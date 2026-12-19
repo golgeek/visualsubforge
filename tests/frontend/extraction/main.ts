@@ -1,4 +1,4 @@
-import { sceneView } from '../ipc-contract-samples';
+import { sceneView, waveformView } from '../ipc-contract-samples';
 import { ExtractionSession } from '../../../src/lib/extraction/extraction-session.svelte';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
 import { Workspace } from '../../../src/lib/workspace/workspace.svelte';
@@ -26,7 +26,13 @@ const host = document.getElementById('test')!;
 const heading = document.getElementById('result')!;
 const output = document.getElementById('checks')!;
 const preview = new URLSearchParams(location.search).get('preview');
+const firstCue = new URLSearchParams(location.search).get('firstCue');
 let snapshot: DocumentSnapshot = structuredClone(emptyDocument);
+if (firstCue === 'subtitles') {
+  snapshot.loaded = true;
+  snapshot.path = '/synthetic/video.srt';
+  snapshot.cues = [{ id: 1, startMs: 2000, endMs: 3000, text: 'Keep me' }];
+}
 const destination: string | null = null;
 const failSave = false;
 let pickers = 0;
@@ -34,10 +40,14 @@ let saves = 0;
 const media = {
   ...emptyStatus,
   available: true,
-  loaded: true,
+  loaded: !firstCue,
+  videoStream: firstCue ? 0 : null,
+  seeking: firstCue === 'pending',
+  audioTrack: 1,
+  audioTracks: [{ id: 1, title: 'Audio', audioOrdinal: 0 }],
   session: 1,
   durationSeconds: 100,
-  positionSeconds: 5,
+  positionSeconds: firstCue ? null : 5,
 };
 const transport: string[] = [];
 function assert(condition: boolean, message: string): void {
@@ -48,8 +58,34 @@ function passed(message: string) {
   item.textContent = `PASS: ${message}`;
   output.append(item);
 }
+// Hold one modeled response at a time, without relying on timer ordering.
+type Stage = 'ready' | 'accept' | 'committed' | 'cancel' | 'list' | 'focus';
+function pause(stage: Stage) {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => (release = resolve));
+  pauses.set(stage, pending);
+  return release;
+}
+const pauses = new Map<Stage, Promise<void>>();
+function waitAt(stage: Stage) {
+  const pending = pauses.get(stage);
+  if (pending) {
+    pauses.delete(stage);
+    host.dataset.stage = stage;
+  }
+  return pending;
+}
+let cancellations = 0;
+let accepts = 0;
 const callbacks = new Map<number, (value: unknown) => void>();
 let eventHandler = 0;
+let scans = 0;
+let drop = 0;
+const query = new URLSearchParams(location.search);
+window.addEventListener('open-media', () => menuAction('openMedia'));
+window.addEventListener('drop-video', () => {
+  callbacks.get(drop)!({ payload: { paths: ['/synthetic/Next.mkv'] } });
+});
 let menuState: Parameters<typeof updateMenu>[0] | undefined;
 function menuAction(action: string) {
   callbacks.get(eventHandler)!({ payload: action });
@@ -140,6 +176,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'quality_cancel':
           return null;
         case 'plugin:event|listen':
+          if (args.event === 'tauri://drag-drop') drop = args.handler!;
           if (args.event !== 'workspace-action') return 2;
           eventHandler = args.handler!;
           return 1;
@@ -150,11 +187,43 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'recovery_status':
           return { entries: [], error: null };
+        case 'waveform_start':
+          return 1;
+        case 'waveform_view':
+          return {
+            ...waveformView,
+            generation: 1,
+            durationSeconds: 100,
+            peaks: Array.from({ length: 2000 }, (_, i) => {
+              const peak = Math.abs(Math.sin(i / 91) * Math.cos(i * 83));
+              return [-peak, peak];
+            }),
+          };
+        case 'matching_subtitles': {
+          const first = ++scans === 1;
+          host.dataset.scans = String(scans);
+          if (first && query.has('holdMatch')) {
+            await new Promise((resolve) =>
+              window.addEventListener('release-match', resolve, { once: true }),
+            );
+            host.dataset.replied = 'true';
+          }
+          return first ? query.getAll('match') : ['/synthetic/Next.srt'];
+        }
         case 'media_action':
+          if (firstCue && args.action?.kind === 'open') {
+            media.loaded = true;
+            media.positionSeconds = 5;
+            media.session++;
+          }
           if (args.action?.kind !== 'status' && args.action?.kind !== 'layout')
             transport.push(args.action!.kind);
           return structuredClone(media);
         case 'choose_file':
+          if (firstCue && (args.kind === 'workspace' || args.kind === 'media'))
+            return '/synthetic/Interview.mkv';
+          if (firstCue && args.kind === 'subtitles')
+            return '/synthetic/Interview.srt';
           if (args.kind === 'extractSubtitles') return '/synthetic/video.mkv';
           assert(args.kind === 'saveSubtitles', 'Unexpected picker');
           assert(
@@ -179,6 +248,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             starts++;
             reply = {
               ...reply,
+              id: reply.id + 1,
               listing: null,
               status: hold ? 'running' : 'ready',
               cueCount: 1,
@@ -186,9 +256,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           if (action.kind === 'list')
             reply = { ...reply, id: reply.id + 1, listing, status: 'ready' };
-          if (action.kind === 'cancel')
-            reply = { ...reply, status: 'cancelled' };
+          if (action.kind === 'cancel') {
+            cancellations++;
+            if (action.id === reply.id)
+              reply = { ...reply, status: 'cancelled' };
+          }
           if (action.kind === 'accept') {
+            accepts++;
+            await waitAt('accept');
             snapshot = {
               ...emptyDocument,
               generation: snapshot.generation + 1,
@@ -201,7 +276,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
             reply = { ...reply, snapshot, status: 'accepted' };
           }
-          return structuredClone(reply);
+          const response = structuredClone(reply);
+          if (action.kind === 'accept') await waitAt('committed');
+          if (action.kind === 'start') await waitAt('ready');
+          if (action.kind === 'list' || action.kind === 'cancel')
+            await waitAt(action.kind);
+          return response;
         }
         case 'document_action': {
           const action = args.action as DocumentAction;
@@ -226,6 +306,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   text: action.text,
                 },
               ],
+            };
+          } else if (firstCue && action.kind === 'open') {
+            if (query.has('holdOpen')) {
+              host.dataset.opening = 'true';
+              await new Promise((resolve) =>
+                window.addEventListener('release-open', resolve, {
+                  once: true,
+                }),
+              );
+            }
+            if (query.get('unreadable') === action.path)
+              throw new Error('Permission denied reading subtitles');
+            snapshot = {
+              ...snapshot,
+              loaded: true,
+              path: action.path,
+              generation: 1,
             };
           } else if (action.kind === 'save') {
             saves++;
@@ -297,12 +394,51 @@ let reply: ExtractionReply = {
   fontCount: 1,
   repairedCues: [1],
 };
+async function delayAcceptance() {
+  staleSelection = false;
+  for (const stage of ['ready', 'accept', 'committed'] as const) {
+    window.addEventListener(stage, pause(stage), { once: true });
+  }
+  button('Extract').click();
+  await new Promise<void>((resolve) => {
+    window.addEventListener('committed', () => resolve(), { once: true });
+  });
+  await until(() => transport.includes('open'));
+  assert(cancellations === 0, 'Cancel raced acceptance');
+  assert(accepts === 1 && snapshot.generation === 1, 'Duplicate acceptance');
+  assert(
+    transport.filter((action) => action === 'open').length === 1,
+    'Duplicate media open',
+  );
+  assert(
+    host.querySelectorAll('footer .result[role="status"]').length === 1 &&
+      !host.querySelector('dialog[open]'),
+    'Missing or repeated extraction notice',
+  );
+  passed('acceptance retains ownership before and after the commit');
+}
 async function run() {
   const app = mount(App, { target: host });
+  if (firstCue) {
+    heading.remove();
+    output.remove();
+    if (firstCue === 'delayed')
+      window.addEventListener('show-tracks', pause('list'), { once: true });
+    if (firstCue === 'none') listing.tracks.length = 0;
+    if (firstCue === 'picture') listing.tracks.shift();
+    staleSelection = false;
+    hold = true;
+    return;
+  }
   try {
     await until(() => !!menuState?.enabled.includes('extractSubtitles'));
     menuAction('extractSubtitles');
     await until(() => !!host.querySelector('dialog[open] input[type=radio]'));
+    if (new URLSearchParams(location.search).has('delayAcceptance')) {
+      await delayAcceptance();
+      heading.textContent = 'PASS: all 1 delayed extraction checks';
+      return;
+    }
     assert(
       host.textContent?.includes('Picture-based: needs OCR') === true,
       'Missing disabled reason',
@@ -318,7 +454,12 @@ async function run() {
     await until(() => host.textContent?.includes('refreshed list') === true);
     assert(!snapshot.loaded, 'Stale stream replaced the document');
     button('Extract').click();
-    await until(() => snapshot.loaded && !host.querySelector('dialog[open]'));
+    await until(
+      () =>
+        snapshot.loaded &&
+        !host.querySelector('dialog[open]') &&
+        !!host.querySelector('footer .result[role="status"]'),
+    );
     assert(
       snapshot.dirty && snapshot.requiresSaveAs && snapshot.path === null,
       'Extraction must require Save As',
@@ -353,6 +494,15 @@ async function run() {
       'media switched and scene scan finished with all extraction details visible',
     );
     menuAction('save');
+    await until(
+      () => !!host.querySelector('dialog[open] [name="projectName"]'),
+    );
+    assert(
+      host.querySelector<HTMLInputElement>('[name="companionName"]')?.value ===
+        'video.fr.srt',
+      'Expected extracted companion suggestion',
+    );
+    button('Save subtitles only…').click();
     await until(() => pickers === 1);
     assert(saves === 0, 'Cancelled Save As wrote the document');
     passed(
@@ -404,14 +554,17 @@ async function run() {
       occlude: async () => {},
       remainingOcclusion: () => false,
       afterRender: async () => {},
-      captureFocus: () => () => {},
+      captureFocus: () => () => waitAt('focus'),
     });
+    let mediaOpens = 0;
     const session = new ExtractionSession(
       workspace,
       owner,
       modal,
       async () => true,
-      async () => {},
+      async () => {
+        mediaOpens++;
+      },
       async () => true,
       () => false,
     );
@@ -422,11 +575,85 @@ async function run() {
     assert(session.notice === null, 'Dismissed notice repeated');
     await session.observe('/synthetic/loaded.mkv', true);
     assert(session.notice === null, 'Notice shown with document open');
-    session.dispose();
-    owner.dispose();
     passed(
       'Media notice appears without a document and dismissal lasts for this session',
     );
+    hold = false;
+    const path = '/synthetic/video.mkv';
+    await session.open(path);
+    const acknowledge = pause('cancel');
+    const cancelling = session.cancel();
+    await until(() => !modal.active);
+    await session.open(path);
+    acknowledge();
+    await cancelling;
+    assert(modal.identity === 'extraction', 'Late cancel closed a new chooser');
+    passed('a delayed cancellation leaves the next chooser open');
+
+    staleSelection = true;
+    const refresh = pause('list');
+    const failed = session.extract();
+    await until(() => host.dataset.stage === 'list');
+    await session.cancel();
+    await session.open(path);
+    const listingId = session.view?.id;
+    refresh();
+    await failed;
+    assert(
+      modal.identity === 'extraction' &&
+        session.view?.id === listingId &&
+        !session.error &&
+        !session.busy,
+      'Retired failure changed a new chooser for the same video',
+    );
+    passed('stale refresh cannot publish a previous error');
+
+    const commit = pause('accept');
+    const closing = session.extract();
+    await until(() => host.dataset.stage === 'accept');
+    const restore = pause('focus');
+    commit();
+    await until(() => host.dataset.stage === 'focus');
+    await modal.open('settings');
+    restore();
+    await closing;
+    assert(
+      modal.identity === 'settings' && !session.result && !mediaOpens,
+      'A newer dialog lost ownership during focus restoration',
+    );
+    passed(
+      'opening another dialog during close suppresses notice and playback',
+    );
+
+    await modal.close();
+    await session.open(path);
+    const deliver = pause('committed');
+    const accepting = session.extract();
+    await until(() => host.dataset.stage === 'committed');
+    const previousCancellations = cancellations;
+    session.dispose();
+    await modal.close();
+    await modal.open('settings');
+    deliver();
+    await accepting;
+    assert(
+      owner.snapshot.generation === snapshot.generation &&
+        owner.snapshot.loaded,
+      'Live document owner missed the accepted extraction',
+    );
+    assert(
+      modal.identity === 'settings' &&
+        session.result === null &&
+        !mediaOpens &&
+        cancellations === previousCancellations,
+      'Disposed session cancelled acceptance or updated the workspace',
+    );
+    passed(
+      'disposal preserves the commit without notice, dialog or playback effects',
+    );
+    owner.dispose();
+    modal.dispose();
+    workspace.dispose();
     heading.textContent = `PASS: all ${output.children.length} extraction checks`;
   } finally {
     await unmount(app);

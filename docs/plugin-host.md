@@ -146,8 +146,11 @@ claim about Boa. No Boa dependency was added to the workspace.
 
 The experimental protocol accepts one JSON request and returns one versioned JSON
 reply, then exits. Version1 contains source, copied input and explicit limits.
-Source is a synchronous function body receiving `input`; this is a low-level test
-contract, not the final public plugin API. Unknown request/limit fields, invalid
+Source is a synchronous strict function body receiving `input`. The worker
+captures a hoisted declaration before any plugin statement runs and checks
+its complete source with the engine’s intrinsic function stringifier. This
+rejects an early end to the function even if the remaining text parses.
+The low-level worker contract is separate from the public plugin API. Unknown request/limit fields, invalid
 versions and invalid limits are rejected. A failed invocation returns no result.
 
 | Resource | Default | Enforced range/limit |
@@ -205,8 +208,9 @@ Stage7/ADR0008 acceptance audit, completed 2026-10-18:
   actual execution results, with identities and commands in the desktop guide;
   they do not establish physical GPU/audio or general installation acceptance.
 
-General actions, columns, UI hooks, split hooks and broad historical-pack
-compatibility remain separately tracked beyond the first rule/fix subset.
+For current callback behavior, see the [general plugin adapter](plugin-api.md#vss-general-plugins).
+The desktop requires explicit acceptance before applying script proposals.
+The historical checker and fix results above cover only the original probe.
 
 ## Native desktop acceptance increment — 2026-10-18
 
@@ -655,3 +659,25 @@ fixed; a content-identical test-target rename resolves Windows error740 without
 elevation. New plugin desktop UI workflows and historical-host comparison remain
 open; these checks do not establish physical-device or installation acceptance.
 See [commands, identities and retained failures](plugin-host.md#vm-automated-validation--2026-10-18).
+
+## Reproduce large file timings
+
+The Windows **Plugin scale** workflow runs the 10,000-cue selection assertions
+in both profiles with default and serial scheduling, followed by the integration
+suite. Reproduce the diagnostic controls locally with:
+
+```sh
+cargo test --locked -p vsf-plugin-host --test subtitles selection_stage_timings -- --ignored --nocapture
+VSF_TYPOGRAPHY_DIR=/path/to/jsplugin cargo test --release --locked -p vsf-plugin-host --test subtitles typography_stage_timings -- --ignored --nocapture
+```
+
+The optional typography test verifies the exact source hashes from the
+[public pack](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin).
+It uses an explicit three-second budget on 1,500 and 10,000 original French
+dialogue cues. The selection probes retain the ordinary one-second deadline.
+Run on an idle host. Empty and full-input no-op helpers estimate startup and
+input handling respectively, each including process cleanup. JavaScript time
+comes from the script clock inside a separate complete invocation and excludes
+JSON encoding. Rust capture and proposal validation use the parent clock.
+Scheduling noise makes subtracting these samples unreliable. The production
+supervisor enforces its own monotonic deadline throughout.

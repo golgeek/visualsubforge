@@ -30,6 +30,39 @@ async function verifyChecks(
   }
 }
 
+test('extraction locks Cancel and Escape while acceptance is pending', async ({
+  page,
+}) => {
+  await verifyChecks(page, async () => {
+    await page.goto('/tests/frontend/extraction/?delayAcceptance');
+    const dialog = page.getByRole('dialog', {
+      name: 'Open Subtitles from Video',
+    });
+    const cancel = dialog.getByRole('button', { name: 'Cancel' });
+    const stage = page.locator('#test');
+    await expect(stage).toHaveAttribute('data-stage', 'ready');
+    await expect(cancel).toBeEnabled();
+    const bounds = await cancel.boundingBox();
+    for (const [release, next] of [
+      ['ready', 'accept'],
+      ['accept', 'committed'],
+    ] as const) {
+      await page.evaluate(
+        (name) => window.dispatchEvent(new Event(name)),
+        release,
+      );
+      await expect(stage).toHaveAttribute('data-stage', next);
+      await expect(dialog.getByRole('status')).toHaveText('Opening subtitles…');
+      await expect(cancel).toBeDisabled();
+      expect(await cancel.boundingBox()).toEqual(bounds);
+      await cancel.evaluate((button: HTMLButtonElement) => button.click());
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeVisible();
+    }
+    await page.evaluate(() => window.dispatchEvent(new Event('committed')));
+  });
+});
+
 test('workflow: recovery in a narrow window', async ({ page }) => {
   await page.setViewportSize({ width: 520, height: 720 });
   await verifyChecks(page, () => page.goto('/tests/frontend/recovery/'));

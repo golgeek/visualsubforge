@@ -17,7 +17,10 @@
     mediaLoaded: boolean;
     subtitles: DocumentSession;
     subtitleDecision: WorkspaceDecision<UnsavedChoice, UnsavedScope>;
-    projectExitDecision: WorkspaceDecision<ProjectExitChoice, string>;
+    projectExitDecision: WorkspaceDecision<
+      ProjectExitChoice,
+      ProjectSaveFailure
+    >;
     projectReferenceDecision: WorkspaceDecision<
       'cancel' | 'choose' | 'reload' | 'skip',
       ProjectReferenceIssue
@@ -26,8 +29,10 @@
   } = $props();
   import ProjectSaveFailureDialog, {
     type ProjectExitChoice,
+    type ProjectSaveFailure,
   } from '../project/ProjectSaveFailureDialog.svelte';
   import ProjectReferenceDialog from '../project/ProjectReferenceDialog.svelte';
+  const unsentOnly = $derived(subtitleDecision.payload?.unsentOnly);
   const projectDirty = $derived(
     subtitleDecision.payload?.markers ||
       subtitleDecision.payload?.review ||
@@ -51,13 +56,28 @@
     e.preventDefault();
     subtitleDecision.answer('cancel');
   }}
-  aria-label={projectDirty
-    ? 'Unsaved project changes'
-    : 'Unsaved subtitle changes'}
+  aria-label={unsentOnly
+    ? 'Unsent review comments'
+    : projectDirty
+      ? 'Unsaved project changes'
+      : 'Unsaved subtitle changes'}
 >
   <h2>
-    {projectDirty ? 'Save project changes?' : 'Save subtitle changes?'}
+    {unsentOnly
+      ? 'Discard unsent comments?'
+      : projectDirty
+        ? 'Save project changes?'
+        : 'Save subtitle changes?'}
   </h2>
+  {#if subtitleDecision.payload?.unsent}
+    <p>
+      Continuing discards {subtitleDecision.payload.unsent}
+      {subtitleDecision.payload.unsent === 1
+        ? 'unsent review comment'
+        : 'unsent review comments'}, even if you save. Cancel to post or copy
+      the text in Changes.
+    </p>
+  {/if}
   {#if !subtitleDecision.payload?.mediaOnly && (doc.dirty || subtitles.dirty)}
     <p>Discard will lose unsaved subtitle or cue-draft changes.</p>
   {/if}
@@ -95,13 +115,13 @@
   <div class="dialog-actions">
     <button onclick={() => subtitleDecision.answer('cancel')}>Cancel</button
     ><button onclick={() => subtitleDecision.answer('discard')}
-      >Discard changes</button
+      >{unsentOnly ? 'Discard comments' : 'Discard changes'}</button
     >
     {#if saveSubtitlesOnly}
       <button onclick={() => subtitleDecision.answer('saveSubtitles')}
         >Save subtitles</button
       >
-    {:else}<button
+    {:else if !unsentOnly}<button
         disabled={subtitleDecision.payload?.markers && !mediaLoaded}
         onclick={() => subtitleDecision.answer('save')}
         >{projectDirty ? 'Save project' : 'Save changes'}</button
@@ -110,7 +130,7 @@
 </dialog>
 {#if projectExitDecision.payload !== null}
   <ProjectSaveFailureDialog
-    error={projectExitDecision.payload}
+    failure={projectExitDecision.payload}
     onchoose={(choice) => void projectExitDecision.answer(choice)}
   />
 {/if}

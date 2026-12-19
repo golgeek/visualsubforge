@@ -1,10 +1,22 @@
 <script lang="ts">
   import { interfaceText } from './lib/i18n/interface.svelte';
   import { untrack } from 'svelte';
+  import { on } from 'svelte/events';
+  import {
+    pluginConflict,
+    type PluginAction,
+  } from './lib/authoring/plugin-actions';
+  import { shortcutFromEvent } from './lib/workspace/shortcut-settings';
+  import { settled } from './lib/ui/settled.svelte';
   import { ExtractionSession } from './lib/extraction/extraction-session.svelte';
   import ExtractionDialog from './lib/extraction/ExtractionDialog.svelte';
   import { WindowChrome } from './lib/workspace/window-chrome.svelte';
-  import type { ActionGroup } from './lib/workspace/action-registry';
+  import {
+    platformKey,
+    type ActionGroup,
+  } from './lib/workspace/action-registry';
+  import { timingHoldThresholdMs } from './lib/timing/hold-timing';
+  import FirstCue from './lib/cues/FirstCue.svelte';
   let commandGroup = $state<ActionGroup | null>(null);
   import { Appearance } from './lib/ui/appearance';
   import { timingFamily } from './lib/quality/quality-display';
@@ -22,7 +34,10 @@
   import ActionBrowser from './lib/workspace/ActionBrowser.svelte';
   import { WorkspaceCommands } from './lib/workspace/workspace-commands';
   import CreateProjectDialog from './lib/project/CreateProjectDialog.svelte';
-  import type { CreateProjectPrompt } from './lib/project/create-project';
+  import type {
+    CreateProjectPrompt,
+    CreateChoice,
+  } from './lib/project/create-project';
   import WorkspaceDecisions from './lib/dialogs/WorkspaceDecisions.svelte';
   import WorkspaceLegacyImport from './lib/project/WorkspaceLegacyImport.svelte';
   import VideoPreview from './lib/media/VideoPreview.svelte';
@@ -48,6 +63,8 @@
   import { WorkspaceMenus } from './lib/workspace/workspace-menus.svelte';
   import { WorkspaceView } from './lib/workspace/workspace-view.svelte';
   import { CueNavigation } from './lib/cues/cue-navigation.svelte';
+  import { DirectGesture } from './lib/authoring/direct-gesture.svelte';
+  import { PluginList } from './lib/authoring/plugin-batch.svelte';
   import WorkspaceDialogs from './lib/dialogs/WorkspaceDialogs.svelte';
   import { WorkspaceDialogsState } from './lib/dialogs/workspace-dialogs.svelte';
   import { Recovery } from './lib/document/recovery.svelte';
@@ -56,11 +73,13 @@
   import { UpdateSession } from './lib/updates/update-session.svelte';
   import StartScreen from './lib/start/StartScreen.svelte';
   import { RecentWork } from './lib/start/recent-work.svelte';
+  import { MatchingSubtitles } from './lib/start/matching-subtitles.svelte';
   import { WorkspaceOpen } from './lib/start/workspace-open';
   import { openSubtitlePath } from './lib/workspace/workspace-file-actions';
   import { openMediaPath } from './lib/media/media-actions';
   import { CueClipboard } from './lib/cues/cue-clipboard-session';
   import { CueMenu } from './lib/cues/cue-menu.svelte';
+  import FindBar from './lib/authoring/FindBar.svelte';
   import FontDiagnostics from './lib/authoring/FontDiagnostics.svelte';
   import PlaybackDiagnostics from './lib/media/PlaybackDiagnostics.svelte';
   import WorkspaceFooter from './lib/workspace/WorkspaceFooter.svelte';
@@ -75,6 +94,7 @@
     workspaceKeyup,
   } from './lib/workspace/workspace-keys';
   import CueTable from './lib/cues/CueTable.svelte';
+  import { LiveFeedback } from './lib/authoring/live-feedback.svelte';
   import CueEditor from './lib/cues/CueEditor.svelte';
   import WaveformPanel from './lib/timeline/WaveformPanel.svelte';
   import { CueTableView } from './lib/cues/cue-table-view.svelte';
@@ -118,7 +138,10 @@
   } from './lib/client';
   import CueContextMenu from './lib/cues/CueContextMenu.svelte';
   import Splitter from './lib/layout/Splitter.svelte';
-  import type { ProjectExitChoice } from './lib/project/ProjectSaveFailureDialog.svelte';
+  import type {
+    ProjectExitChoice,
+    ProjectSaveFailure,
+  } from './lib/project/ProjectSaveFailureDialog.svelte';
   import { disposeWithComponent } from './lib/workspace/component-owner';
   import { captureFocus } from './lib/dialogs/capture-focus';
   import { NativeVideoLayout } from './lib/media/native-video-layout';
@@ -154,6 +177,12 @@
   // Document, media and view state.
 
   const view = new WorkspaceView();
+  const plugins = new PluginList();
+  setContext(PluginList, plugins);
+  if (isTauri()) {
+    void plugins.reload();
+    $effect(() => plugins.persist());
+  }
 
   const preferences = new WorkspacePreferences();
   const updates = disposeWithComponent(
@@ -254,8 +283,52 @@
         await tick();
         await videoLayout.flush();
       },
-      captureFocus,
+      captureFocus(identity) {
+        const restore = captureFocus();
+        if (
+          identity === 'plugins' ||
+          identity === 'commands' ||
+          identity === 'actionMenu'
+        ) {
+          subtitles.pluginSelection.capture(subtitles, textEditor);
+          return () => {
+            restore();
+            subtitles.pluginSelection.restore(subtitles, textEditor);
+          };
+        }
+        return restore;
+      },
     }),
+  );
+
+  const directGesture = new DirectGesture(workspace, subtitles, plugins, () =>
+    workspace.disposed ||
+    workspaceModal.active ||
+    timeline.interacting ||
+    cueMenu.context
+      ? null
+      : {
+          session: media.status.session,
+          quality: `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`,
+          playhead: media.pausedCursorMs,
+          cursor: media.editCursorSeconds,
+          paused: media.status.paused,
+          transport: media.transportRevision,
+          pointCurrent: media.waveformPointCurrent,
+        },
+  );
+
+  setContext(
+    LiveFeedback,
+    new LiveFeedback(
+      subtitles,
+      () => media.status.session,
+      () => `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`,
+      () =>
+        directGesture.running ||
+        workspaceModal.identity === 'plugins' ||
+        workspace.disposed,
+    ),
   );
 
   const subtitleDecision = disposeWithComponent(
@@ -271,14 +344,14 @@
   );
 
   const createDecision = disposeWithComponent(
-    new WorkspaceDecision<boolean, CreateProjectPrompt>(
-      false,
+    new WorkspaceDecision<CreateChoice, CreateProjectPrompt>(
+      'cancel',
       workspace,
       decisionEffects(media, videoOccluded),
     ),
   );
   const projectExitDecision = disposeWithComponent(
-    new WorkspaceDecision<ProjectExitChoice, string>(
+    new WorkspaceDecision<ProjectExitChoice, ProjectSaveFailure>(
       'cancel',
       workspace,
       decisionEffects(media, videoOccluded),
@@ -306,6 +379,7 @@
       subtitleDecision,
       () => confirmation!.showModal(),
       (timing) => preferences.restoreTiming(timing),
+      () => review.drafts.size,
     ),
   );
 
@@ -508,6 +582,8 @@
       preferences,
       timeline,
       {
+        pluginQuality: () =>
+          `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`,
         shiftMedia: () => ({
           session: media.status.session,
           playhead: media.pausedCursorMs,
@@ -515,6 +591,9 @@
         requestProblem: navigation.requestProblem,
         selectCue: navigation.selectCue,
         suspendFollowing: navigation.suspendFollowing,
+        hasCueList: () =>
+          !layout.custom ||
+          layout.custom.rows.some((row) => row.panels.includes('cues')),
         hasTextEditor: () => !!textEditor,
         selectText: (start, end) => {
           textEditor?.focus();
@@ -548,11 +627,11 @@
       },
       restoreScenes: (session, generation) =>
         scenes.restore(session, generation),
+      markersDirty: () => !!markers.status?.dirty,
       refreshMarkers: (attaching) => markers.refresh(attaching),
       protect: unsaved.protect,
-      saveSubtitles: () => unsaved.save(false),
       createProject: (prompt) => createDecision.request(prompt),
-      saveFailed: (failure) => projectExitDecision.request(String(failure)),
+      saveFailed: (failure) => projectExitDecision.request(failure),
       confirmReference: (prompt) => subtitleReferenceDecision.request(prompt),
       referenceIssue: (issue) => projectReferenceDecision.request(issue),
       notify: (message) => {
@@ -775,7 +854,8 @@
         canApply: !subtitles.dirty && !quality.stale,
         cueId: subtitles.cue.id,
         session: media.status.session,
-        context: `${preferences.qualityContext}/${scenes.sceneState.qualityKey}/${quality.view?.key.epoch}`,
+        context: `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`,
+        epoch: quality.view.key.epoch,
       };
     }, subtitles),
   );
@@ -831,8 +911,8 @@
     tableView,
     legacyDecision,
     protect: () => unsaved.protect(() => projects.save(false)),
-    save: async (as: boolean) => {
-      const saved = await unsaved.save(as);
+    saveAs: async () => {
+      const saved = await projects.saveSubtitles(true);
       if (saved) await review.afterSave();
       return saved;
     },
@@ -841,7 +921,25 @@
     },
   };
 
+  const matches = new MatchingSubtitles(
+    workspace,
+    media,
+    subtitles,
+    () =>
+      !!projects.path ||
+      !recovery.ready ||
+      recovery.active ||
+      !!recovery.status.entries.length ||
+      !!recovery.status.error,
+    () => tooltips.hide(),
+    (path) => {
+      gestures.cancelHeld();
+      return openSubtitlePath(fileActions, path);
+    },
+  );
+
   const mediaActions = {
+    onVideoOpen: () => void matches.discover(),
     workspace,
     media,
     projects,
@@ -881,10 +979,20 @@
     });
   });
 
+  let {
+    launchFiles = [],
+    launchError = '',
+  }: {
+    launchFiles?: string[];
+    launchError?: string;
+  } = $props();
+  let launching = $state(untrack(() => launchFiles.length > 0));
+  const launchProgress = settled(() => launching);
+  let launchClaimed = false;
   const opener = disposeWithComponent(
     new WorkspaceOpen(
       workspace,
-      async (file, pairedMedia) => {
+      async (file, pairedMedia, single) => {
         gestures.cancelHeld();
         if (file.kind === 'subtitles') {
           const opened = await openSubtitlePath(
@@ -900,14 +1008,48 @@
           }
           return opened;
         }
-        if (file.kind === 'media')
-          return openMediaPath(mediaActions, file.path);
+        if (file.kind === 'media') {
+          const standalone = single && !projects.path;
+          const opened = await openMediaPath(mediaActions, file.path);
+          if (opened && standalone) mediaActions.onVideoOpen();
+          // The open acknowledgment can precede the first loaded status.
+          if (opened && launching)
+            await media.waitUntilLoaded(media.status.session);
+          return opened;
+        }
         if (file.kind === 'project') await projects.openPath(file.path);
         else await legacyDecision.openImport(file.path);
         return false; // Projects/imports are exclusive; never continue a file pair.
       },
       () => tooltips.hide(),
     ),
+  );
+  $effect(() => {
+    if (!launching || launchClaimed || !workspace.canAct) return;
+    launchClaimed = true;
+    untrack(() => {
+      void opener.launch(launchFiles).finally(() => {
+        if (!workspace.disposed) launching = false;
+      });
+    });
+  });
+  const waveformVisible = $derived(
+    !layout.custom ||
+      layout.custom.rows.some((row) => row.panels.includes('waveform')),
+  );
+  const transportVisible = $derived(
+    !layout.custom ||
+      layout.custom.rows.some((row) => row.panels.includes('transport')),
+  );
+  const timingHint = $derived(
+    preferences.preferences.shortcuts.bindings.some(
+      (binding) =>
+        binding.action === 'play' &&
+        binding.mode === 'workspace' &&
+        platformKey(binding) === 'Space',
+    )
+      ? interfaceText().t('playback:holdHelp', { ms: timingHoldThresholdMs })
+      : interfaceText().t('playback:spaceHelp'),
   );
   const startVisible = $derived(!doc.loaded && !status.loaded);
   const recent = disposeWithComponent(new RecentWork());
@@ -989,6 +1131,15 @@
   };
 
   async function run(action: WorkspaceAction, event?: Event) {
+    // Pin the VSS split target before any tooltip/video hide can move it.
+    if (action === 'splitCue') {
+      const handler = plugins.handler('OnSplitSubtitle');
+      if (handler) {
+        if (!workspace.canAct || cueMenu.context || timeline.interacting)
+          return;
+        return previewPlugin(handler);
+      }
+    }
     // Preserve synchronous admission when no tooltip is presenting. A pending
     // delay is cancelled immediately; only an active native hide needs waiting.
     const tooltipActive = tooltips.active;
@@ -1060,8 +1211,16 @@
       case 'redo':
       case 'splitInHalf':
       case 'splitCue':
-      case 'undo':
         return runCueAction(action, cueActions, event);
+      case 'undo': {
+        const before = subtitles.snapshot.revision;
+        await runCueAction(action, cueActions, event);
+        if (subtitles.snapshot.revision !== before) {
+          await tick();
+          subtitles.pluginSelection.restore(subtitles, textEditor, before);
+        }
+        return;
+      }
       case 'cancelSceneScan':
       case 'convertSubtitles':
       case 'diagnostics':
@@ -1082,7 +1241,61 @@
     }
   }
 
+  function previewEdge(boundary: 'start' | 'end', id: number) {
+    const handler = plugins.handler(
+      boundary === 'start' ? 'OnRangeStartDblClick' : 'OnRangeStopDblClick',
+    );
+    if (!handler) return;
+    if (subtitles.soleSelectedId !== id) {
+      workspace.notice =
+        'Select only this cue before using the VSS edge gesture.';
+      return;
+    }
+    subtitles.pluginSelection.enter(null);
+    if (handler.gesture === 'direct') {
+      gestures.cancelHeld();
+      navigation.suspendFollowing();
+      void directGesture.apply(handler);
+    } else void previewPlugin(handler);
+  }
+  function browserAction(id: Parameters<WorkspaceCommands['run']>[0]) {
+    const split = id === 'splitCue' && plugins.handler('OnSplitSubtitle');
+    return split ? previewPlugin(split) : commands.run(id);
+  }
+  async function previewPlugin(action: PluginAction) {
+    if (!plugins.available(action)) return;
+    gestures.cancelHeld();
+    await dialogs.previewPlugin(action);
+  }
+  function pluginShortcut(event: KeyboardEvent) {
+    if (
+      !plugins.actions.length ||
+      workspaceModal.active ||
+      !workspace.canAct ||
+      event.repeat ||
+      event.isComposing ||
+      event.getModifierState('AltGraph') ||
+      (navigator.platform.startsWith('Mac') ? event.ctrlKey : event.metaKey)
+    )
+      return false;
+    const key = shortcutFromEvent(event);
+    const action = key && plugins.actions.find((item) => item.key === key);
+    if (
+      !action ||
+      pluginConflict(
+        action.key,
+        action,
+        plugins.actions,
+        preferences.preferences.shortcuts,
+      )
+    )
+      return false;
+    event.preventDefault();
+    void previewPlugin(action);
+    return true;
+  }
   const keys = {
+    pluginShortcut,
     workspace,
     gestures,
     subtitles,
@@ -1143,7 +1356,10 @@
       : null,
   );
 
-  const menus = disposeWithComponent(new WorkspaceMenus(workspace, commands));
+  const actionContext = $derived(commands.context);
+  const menus = disposeWithComponent(
+    new WorkspaceMenus(workspace, () => actionContext),
+  );
 
   const startup = disposeWithComponent(
     new WorkspaceStartup(workspace, subtitles, preferences),
@@ -1167,9 +1383,11 @@
   });
   workspace.connect({
     activity: () =>
+      directGesture.committing ||
       updates.saving ||
       layout.active ||
       view.reviewBusy ||
+      extraction.busy ||
       workspaceModal.opening ||
       gestures.active ||
       cueMenu.active ||
@@ -1190,14 +1408,23 @@
     run,
   });
   onMount(() => {
-    startup.start();
+    if (launchError) workspace.error = launchError;
+    const initialMedia = media.startPolling();
+    startup.start(launching ? initialMedia : undefined);
     void recent.load();
     menus.startListening();
     if (nativeMenus) void opener.startListening();
     timeline.startPolling();
     videoLayout.mount(video!);
     recovery.startPolling();
-    media.startPolling();
+    return on(
+      document,
+      'pointerdown',
+      (event) => {
+        subtitles.pluginSelection.enter(event.target, textEditor);
+      },
+      { capture: true },
+    );
   });
 </script>
 
@@ -1206,12 +1433,45 @@
   bind:innerHeight={layout.viewportHeight}
   onblur={() => gestures.cancelHeld()}
   onkeyup={(event) => workspaceKeyup(event, gestures)}
-  onfocusin={navigation.focusEntered}
+  onfocusin={(event) => {
+    subtitles.pluginSelection.enter(event.target, textEditor);
+    navigation.focusEntered(event);
+  }}
   onfocusout={() => (navigation.textFocused = false)}
   oncopy={(event) => workspaceClipboardEvent(event, keys)}
   onpaste={(event) => workspaceClipboardEvent(event, keys)}
-  onkeydown={(event) => workspaceKeydown(event, keys)}
+  onkeydown={(event) => {
+    if (
+      event.key === 'Escape' &&
+      !event.isComposing &&
+      !workspaceModal.active &&
+      directGesture.cancel()
+    )
+      event.preventDefault();
+    else workspaceKeydown(event, keys);
+  }}
 />
+{#snippet mediaPrompt(video: boolean)}
+  {#if !status.available}
+    {interfaceText().t('playback:noVideo')}
+  {:else if projects.path}
+    {#if video}
+      {interfaceText().t('playback:moved')}
+    {:else}
+      {interfaceText().t('playback:noMedia')}
+    {/if}
+  {:else}
+    {#if video && nativeMenus}<span>{interfaceText().t('playback:drop')}</span
+      >{/if}
+    <button
+      class="open-media"
+      class:compact={!video}
+      disabled={!workspace.canAct || media.pending}
+      onclick={() => void workspace.run('openMedia')}
+      >{interfaceText().t('playback:mediaAction')}</button
+    >
+  {/if}
+{/snippet}
 <main
   aria-busy={!workspace.canAct}
   class:start-visible={startVisible}
@@ -1241,8 +1501,13 @@
     diagnostics={view.diagnostics}
     bind:showScenes={scenes.showScenes}
     sceneState={scenes.sceneState}
+    markersDirty={!!markers.status?.dirty}
   />
-  {#if startVisible}
+  {#if startVisible && launching}
+    <div class="opening" role="status">
+      {launchProgress.showUpdating ? 'Opening…' : ''}
+    </div>
+  {:else if startVisible}
     <StartScreen
       shortcuts={preferences.preferences.shortcuts}
       {workspace}
@@ -1283,13 +1548,13 @@
     <div class="top" style:--wave-width={`${layout.wavePct}%`}>
       <div
         class="slot slot-waveform"
-        class:concealed={!!layout.custom &&
-          !layout.custom.rows.some((row) => row.panels.includes('waveform'))}
+        class:concealed={!waveformVisible}
         style={layout.panelStyle('waveform')}
-        inert={!!layout.custom &&
-          !layout.custom.rows.some((row) => row.panels.includes('waveform'))}
+        inert={!waveformVisible}
       >
         <WaveformPanel
+          onToolbarHeight={(height) => (layout.waveToolbarHeight = height)}
+          {mediaPrompt}
           ghosts={[...reviewGhosts, ...originalGhosts]}
           issues={quality.displayedIssues}
           qualityTiming={quality.view?.profile.timing ??
@@ -1313,6 +1578,11 @@
             scenes.sceneState = value;
           }}
           ongesture={(active) => (timeline.interacting = active)}
+          edgeActions={{
+            start: plugins.handlerLabel('OnRangeStartDblClick'),
+            end: plugins.handlerLabel('OnRangeStopDblClick'),
+            preview: previewEdge,
+          }}
           actions={{
             seek: (time: number) => seekMedia(mediaActions, time),
             selectCue: navigation.activateCue,
@@ -1338,6 +1608,7 @@
           !layout.custom.rows.some((row) => row.panels.includes('video'))}
       >
         <VideoPreview
+          {mediaPrompt}
           {media}
           bind:video
           {timeline}
@@ -1364,13 +1635,13 @@
     />
     <div
       class="slot slot-transport"
-      class:concealed={!!layout.custom &&
-        !layout.custom.rows.some((row) => row.panels.includes('transport'))}
+      class:concealed={!transportVisible}
       style={layout.panelStyle('transport')}
-      inert={!!layout.custom &&
-        !layout.custom.rows.some((row) => row.panels.includes('transport'))}
+      inert={!transportVisible}
     >
       <TransportBar
+        {timingHint}
+        context={actionContext}
         {workspace}
         {media}
         {timeline}
@@ -1393,6 +1664,7 @@
       >
         <div class="slot slot-cues" style={layout.panelStyle('cues')}>
           <CueTable
+            findMatch={dialogs.findMatch}
             {review}
             ghosts={reviewGhosts}
             {subtitles}
@@ -1407,6 +1679,7 @@
               openCueMenu: (x, y, id, row) =>
                 cueMenu.open(x, y, id, false, { row }),
               selectCue: navigation.selectListRow,
+              keepVisibleOnly: navigation.keepVisibleOnly,
               cueSelectionKey: (event, id) => {
                 workspaceKeydown(event, keys);
                 if (!event.defaultPrevented)
@@ -1415,6 +1688,17 @@
               activateCue: (id) => navigation.activateCue(id, true),
             }}
           >
+            {#snippet empty()}
+              <FirstCue
+                {matches}
+                {workspace}
+                editing={cueEditing}
+                mediaLoaded={status.loaded}
+                {waveformVisible}
+                timingHint={transportVisible ? timingHint : ''}
+                {extraction}
+              />
+            {/snippet}
             {#snippet controls()}
               <SubtitleToolbar
                 {workspace}
@@ -1422,6 +1706,18 @@
                 {preferences}
                 {navigation}
               />
+            {/snippet}
+            {#snippet search()}
+              {#if dialogs.finding}
+                <FindBar
+                  {workspace}
+                  {dialogs}
+                  {subtitles}
+                  {navigation}
+                  editor={textEditor}
+                  playing={media.status.runState === 'running'}
+                />
+              {/if}
             {/snippet}
           </CueTable>
         </div>
@@ -1573,7 +1869,7 @@
     </div>
   </div>
   <FontDiagnostics {media} />
-  <TooltipLayer owner={tooltips} />
+  <TooltipLayer owner={tooltips} context={actionContext} />
   {#if workspaceModal.identity === 'cueIssues'}<CueIssuesDialog
       {quality}
       cueId={subtitles.selected}
@@ -1595,7 +1891,11 @@
       projectPath={projects.path}
       onsave={() => projects.saveView()}
       onclose={async () => {
-        await videoLayout.flush();
+        try {
+          await videoLayout.flush();
+        } catch (error) {
+          if (!workspace.disposed) workspace.error = String(error);
+        }
         await workspaceModal.close();
       }}
     />
@@ -1615,9 +1915,11 @@
       shortcuts={preferences.preferences.shortcuts}
       mode={commandMode}
       group={commandMode === 'actionMenu' ? commandGroup : null}
-      context={commands.context}
+      context={actionContext}
       cues={doc.cues}
-      onaction={(id) => commands.run(id)}
+      onaction={browserAction}
+      pluginActions={plugins.actions}
+      onplugin={previewPlugin}
       oncue={(id) => commands.selectCue(id)}
       onclose={() => workspaceModal.close()}
     />
@@ -1635,12 +1937,15 @@
     {extraction}
     documentGeneration={subtitles.snapshot.generation}
     saveWarning={subtitles.snapshot.saveWarning ?? null}
-    showExtraction={!subtitles.snapshot.loaded}
+    {matches}
+    showExtraction={!subtitles.snapshot.loaded &&
+      !!layout.custom &&
+      !layout.custom.rows.some((row) => row.panels.includes('cues'))}
   />
   {#if workspace.ready}
     <UpdateNotice
       session={updates}
-      askForConsent={startVisible && automaticUpdates == null}
+      askForConsent={startVisible && !launching && automaticUpdates == null}
       disabled={!workspace.canAct}
     />
   {/if}
@@ -1653,7 +1958,7 @@
   />
   {#if createDecision.visible && createDecision.payload}<CreateProjectDialog
       prompt={createDecision.payload}
-      onclose={(created) => void createDecision.answer(created)}
+      onclose={(choice) => void createDecision.answer(choice)}
     />{/if}
   {#if subtitleReferenceDecision.payload}
     <SubtitleReferenceDialog
@@ -1684,6 +1989,7 @@
     />
   {/if}
   <WorkspaceDialogs
+    {plugins}
     {updates}
     {quality}
     {dialogs}
@@ -1712,6 +2018,9 @@
         x={cueMenu.context.x}
         y={cueMenu.context.y}
         items={cueMenu.items}
+        scope={cueMenu.context.group && cueMenu.context.tableIds
+          ? tableView.selectionScope(new Set(cueMenu.context.tableIds))
+          : null}
         onchoose={(action) => void cueMenu.choose(action)}
         onclose={() => void cueMenu.close()}
       />
@@ -1736,6 +2045,13 @@
   />{/if}
 
 <style>
+  .open-media {
+    font-size: var(--font-size-sm);
+    color: var(--text);
+  }
+  .open-media.compact {
+    padding: 1px 8px;
+  }
   main {
     height: 100dvh;
     min-height: 610px;
@@ -1747,6 +2063,11 @@
     overflow: auto;
   }
 
+  .opening {
+    align-self: center;
+    text-align: center;
+    color: var(--text-muted);
+  }
   main.start-visible {
     grid-template-rows:
       minmax(40px, auto) minmax(0, 1fr) minmax(20px, auto)

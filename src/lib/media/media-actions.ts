@@ -38,7 +38,7 @@ interface Owners {
 
 export async function runMediaAction(
   action: MediaWorkspaceAction,
-  owners: Owners,
+  owners: Owners & { onVideoOpen: () => void },
 ) {
   const {
     workspace,
@@ -55,7 +55,9 @@ export async function runMediaAction(
     switch (action) {
       case 'openMedia': {
         const path = await chooseFile('media', media.path || null);
-        if (path) await openMediaPath(owners, path);
+        const standalone = !projects.path;
+        if (path && (await openMediaPath(owners, path)) && standalone)
+          owners.onVideoOpen();
         break;
       }
       case 'closeMedia': {

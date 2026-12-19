@@ -2,7 +2,8 @@
   import { interfaceText } from '../i18n/interface.svelte';
   import { timingDelta, type TimingGhost } from '../timing/review-preview';
   import { settled } from '../ui/settled.svelte';
-  import { onMount, tick, untrack, type Snippet } from 'svelte';
+  import { LiveFeedback } from '../authoring/live-feedback.svelte';
+  import { getContext, onMount, tick, untrack, type Snippet } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { QualitySession } from '../quality/quality-session.svelte';
   import type { Workspace } from '../workspace/workspace.svelte';
@@ -29,10 +30,13 @@
     type CueRow,
   } from './cue-columns';
   import type { SelectionMode } from './cue-selection';
+  import type { FindMatch } from '../authoring/find-results';
   import type { CueTableView } from './cue-table-view.svelte';
   const t = $derived(interfaceText().getFixedT(null, 'table'));
   let {
     review,
+    search,
+    findMatch,
     ghosts = [],
     subtitles,
     quality,
@@ -42,8 +46,11 @@
     list = $bindable(),
     actions,
     controls,
+    empty,
   }: {
     review: ReviewSession;
+    search?: Snippet;
+    findMatch?: FindMatch | null;
     ghosts?: TimingGhost[];
     subtitles: DocumentSession;
     quality: QualitySession;
@@ -52,6 +59,7 @@
     layout: WorkspaceLayout;
     list: HTMLDivElement | undefined;
     controls?: Snippet;
+    empty: Snippet;
     actions: {
       listScrolled: (top: number) => void;
       columns: () => void;
@@ -62,6 +70,7 @@
         row: HTMLButtonElement,
       ) => Promise<void>;
       selectCue: (id: number, mode?: SelectionMode) => Promise<boolean>;
+      keepVisibleOnly: () => Promise<boolean>;
       cueSelectionKey: (event: KeyboardEvent, id: number) => void;
       activateCue: (id: number) => Promise<boolean>;
     };
@@ -81,6 +90,14 @@
       ? [...tableView.visibleRows, retainedRow]
       : tableView.visibleRows,
   );
+  const feedback = getContext<LiveFeedback | undefined>(LiveFeedback);
+  const extra = $derived(feedback?.columns?.visible ?? []);
+  $effect(() => {
+    if (feedback && extra.length)
+      feedback.viewport = tableView.visibleRows
+        .map((row) => row.cue.id)
+        .join(',');
+  });
   const changes = $derived(
     new Map(
       review.projection.flatMap((c) =>
@@ -140,6 +157,10 @@
         : column,
     ),
   );
+  let tableWidth = $state(0);
+  const inlineStatus = $derived(review.attached || tableWidth >= 1000);
+  const scope = $derived(tableView.selectionScope(subtitles.selectedIds));
+  let filter: HTMLInputElement;
   const checkWidth = $derived.by(() => {
     let count = 1;
     for (const rows of review.index.removals.values())
@@ -150,13 +171,14 @@
     columns.reduce(
       (sum, c) => sum + c.width,
       (review.attached ? 50 + checkWidth : 20) +
-        Math.max(0, columns.length - 1) * 6,
+        Math.max(0, columns.length - 1) * 6 +
+        extra.reduce((sum, c) => sum + c.width + 6, 0),
     ),
   );
   const activeIds = $derived(tableView.activeIds);
   let horizontal = $state(0);
   let drag: {
-    id: ColumnId;
+    id: ColumnId | number;
     pointer: number;
     start: number;
     width: number;
@@ -198,7 +220,7 @@
         return '';
     }
   }
-  function startResize(event: PointerEvent, id: ColumnId) {
+  function startResize(event: PointerEvent, id: ColumnId | number) {
     if (event.button !== 0 || !workspace.canAct) return;
     drag = {
       id,
@@ -219,6 +241,13 @@
       drag.preset !== layout.preset
     )
       return;
+    if (typeof drag.id === 'number') {
+      feedback?.columns?.resize(
+        drag.id,
+        drag.width + event.clientX - drag.start,
+      );
+      return;
+    }
     layout.setColumns(
       resizeColumn(
         layout.columns,
@@ -227,7 +256,7 @@
       ),
     );
   }
-  function fit(id: ColumnId) {
+  function fit(id: ColumnId | number) {
     if (!list) return;
     const cells = [
       ...list.querySelectorAll<HTMLElement>(`[data-cell="${id}"]`),
@@ -246,7 +275,8 @@
         (cell) => textWidth(id === 'cps' ? cell.firstElementChild! : cell) + 12,
       ),
     );
-    layout.setColumns(resizeColumn(layout.columns, id, width));
+    if (typeof id === 'number') feedback?.columns?.resize(id, width);
+    else layout.setColumns(resizeColumn(layout.columns, id, width));
   }
   const updating = settled(
     () => quality.refreshStarted && quality.retainingIndex,
@@ -310,6 +340,7 @@
     return () => {
       drag = null;
       observer.disconnect();
+      if (feedback) feedback.viewport = '';
     };
   });
 </script>
@@ -330,12 +361,48 @@
 {/snippet}
 <div
   class="cue-table"
+  bind:clientWidth={tableWidth}
   style:--check-width={`${checkWidth}px`}
-  style:--column-grid={`${doc.review?.path ? '22px ' : ''}${columnGrid(columns)}${review.attached ? ' var(--check-width)' : ''}`}
+  style:--column-grid={`${doc.review?.path ? '22px ' : ''}${columnGrid(columns)}${extra.map((c) => ' ' + c.width + 'px').join('')}${review.attached ? ' var(--check-width)' : ''}`}
   style:--columns-min={`${minimumWidth}px`}
   style:--row-height={`${tableView.rowHeight}px`}
 >
   <span hidden id="editing-cue-description">{t('editing')}</span>
+  {@render search?.()}
+  {#snippet selectionStatus()}
+    <div class="selection-scope" class:warning={scope !== null}>
+      <span
+        class="cue-count counter"
+        data-size={t('filteredCount', {
+          shown: doc.cues.length,
+          total: doc.cues.length,
+        })}
+      >
+        <span
+          >{t('filteredCount', {
+            shown: tableView.rows.length,
+            total: doc.cues.length,
+          })}</span
+        >
+      </span>
+      {#if scope}
+        <strong role="status">{scope.summary}</strong>
+        <span title={scope.numbers}>({scope.numbers})</span>
+        <button
+          disabled={!workspace.canAct}
+          onclick={async () => {
+            if (
+              (await actions.keepVisibleOnly()) &&
+              subtitles.selected === null
+            )
+              filter.focus();
+          }}>{t('keepVisible')}</button
+        >
+      {:else}
+        <span>{t('selected', { total: subtitles.selectedIds.size })}</span>
+      {/if}
+    </div>
+  {/snippet}
   <div class="table-tools">
     <div class="list-controls">
       <button disabled={!workspace.canAct} onclick={actions.columns}
@@ -347,6 +414,7 @@
         autocapitalize="off"
         spellcheck="false"
         class="list-filter"
+        bind:this={filter}
         aria-label={t('filter')}
         placeholder={t('query')}
         bind:value={tableView.query}
@@ -372,22 +440,6 @@
           })}</span
         >
       {/if}
-      <span
-        class="cue-count counter"
-        data-size={t('selection', {
-          shown: doc.cues.length,
-          total: doc.cues.length,
-          selected: doc.cues.length,
-        })}
-      >
-        <span
-          >{t('selection', {
-            shown: tableView.rows.length,
-            total: doc.cues.length,
-            selected: subtitles.selectedIds.size,
-          })}</span
-        ></span
-      >
       {@render controls?.()}
     </div>
     {#if review.attached}
@@ -432,7 +484,9 @@
         >
       </div>
     {/if}
+    {#if inlineStatus}{@render selectionStatus()}{/if}
   </div>
+  {#if !inlineStatus}{@render selectionStatus()}{/if}
   <div class="header-clip">
     <div
       class="table-head"
@@ -477,6 +531,35 @@
             ></button>{/if}
         </div>
       {/each}
+      {#each extra as item (item.index)}
+        <div class="column-heading" data-column={item.index}>
+          <span title={feedback?.source + ' · ' + item.label}
+            >{item.label.startsWith('≈ ')
+              ? item.label
+              : 'VSS ' + item.label}</span
+          >
+          <button
+            class="resize-edge"
+            aria-label={t('resize', { label: 'VSS ' + item.label })}
+            onpointerdown={(e) => startResize(e, item.index)}
+            onpointermove={moveResize}
+            onpointerup={() => (drag = null)}
+            onpointercancel={() => (drag = null)}
+            onlostpointercapture={() => (drag = null)}
+            ondblclick={() => fit(item.index)}
+            onkeydown={(e) => {
+              if (e.key === 'Home') fit(item.index);
+              else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft')
+                feedback?.columns?.resize(
+                  item.index,
+                  item.width + (e.key === 'ArrowRight' ? 8 : -8),
+                );
+              else return;
+              e.preventDefault();
+            }}
+          ></button>
+        </div>
+      {/each}
       {#if review.attached}<span aria-label={t('checked')}>✓</span>{/if}
     </div>
   </div>
@@ -488,12 +571,8 @@
       actions.listScrolled(event.currentTarget.scrollTop);
     }}
   >
-    {#if !doc.loaded}<p class="empty">
-        {t('new')}
-      </p>
-    {:else if doc.cues.length === 0}<p class="empty">
-        {t('empty')}
-      </p>
+    {#if doc.cues.length === 0}
+      {@render empty()}
     {:else if tableView.rows.length === 0}<p class="empty">
         {tableView.issuesOnly && !quality.issueIndexComplete
           ? t('waiting')
@@ -712,7 +791,15 @@
                           words={cueWords(change, 'revised', part)}
                           side="revised"
                           singleLine
-                        />{:else}{cell(
+                        />{:else if column.id === 'text' && findMatch?.cueId === item.id}{item.text
+                          .slice(0, findMatch.start)
+                          .replaceAll('\n', ' ↵ ')}<mark
+                          >{item.text
+                            .slice(findMatch.start, findMatch.end)
+                            .replaceAll('\n', ' ↵ ')}</mark
+                        >{item.text
+                          .slice(findMatch.end)
+                          .replaceAll('\n', ' ↵ ')}{:else}{cell(
                           row,
                           column.id,
                           metric,
@@ -726,6 +813,25 @@
                           )}</small
                         >{/if}</span
                     >{/if}
+                {/each}
+                {#each extra as column (column.index)}
+                  {@const value = feedback?.columns?.cells.get(
+                    String(item.id),
+                  )?.[column.index]}
+                  {@const color = value?.[1]}
+                  <span
+                    data-cell={column.index}
+                    class="plugin-value"
+                    title={column.label + ' · ' + (value?.[0] || '—')}
+                    style:border-left-color={color == null
+                      ? 'transparent'
+                      : '#' + color.toString(16).padStart(6, '0')}
+                    >{value
+                      ? value[0] || '—'
+                      : feedback?.error
+                        ? '—'
+                        : '…'}</span
+                  >
                 {/each}
               </button>
               <div class="checks">
@@ -926,6 +1032,20 @@
     visibility: hidden;
     width: 12ch;
   }
+  /* At minimum height, swap the toolbar for Find so a complete cue
+     remains visible, including under filters and comparison controls. */
+  .cue-table:has(:global(.find-bar)) {
+    container-type: size;
+  }
+  @container cue-table (max-height: 205px) {
+    :global(.find-bar) ~ .table-tools {
+      display: none;
+    }
+  }
+  mark {
+    background: var(--warn);
+    color: var(--surface-panel);
+  }
   .list-controls {
     display: flex;
     flex-wrap: wrap;
@@ -939,6 +1059,64 @@
   .list-controls :global(button) {
     max-width: 100%;
     overflow-wrap: anywhere;
+  }
+  /* Keep the action next to the filters in the tab order. A fixed footer
+     keeps even the last row stationary when the hidden count changes. */
+  .selection-scope {
+    order: 1;
+    flex: 0 0 24px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px;
+    background: var(--surface-raised);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Keep the selection status beside review navigation when both fit. */
+  @container cue-table (min-width: 1000px) {
+    .table-tools {
+      display: grid;
+      grid-template-columns: 62% 38%;
+      min-height: 38px;
+    }
+    .table-tools:has(.review-controls) {
+      grid-template-columns: 82% 18%;
+    }
+    .table-tools:not(:has(.review-controls)) .selection-scope {
+      min-height: 38px;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+    .table-tools .selection-scope {
+      grid-column: 2;
+      grid-row: 1 / 3;
+      flex-wrap: wrap;
+      align-content: center;
+    }
+  }
+  @container cue-table (max-width: 560px) {
+    .selection-scope {
+      flex-basis: 44px;
+      min-height: 44px;
+    }
+  }
+  .selection-scope.warning {
+    background: var(--warn-soft);
+    color: var(--text);
+  }
+  .selection-scope strong {
+    color: var(--warn);
+  }
+  .selection-scope > span:not(.counter) {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .selection-scope button,
+  .list-controls button {
     padding: 1px 6px;
     white-space: normal;
   }
@@ -963,7 +1141,7 @@
   }
   .cue-count {
     color: var(--text-muted);
-    flex: 1 0 auto;
+    flex: 0 0 auto;
     max-width: 100%;
   }
   .header-clip {
@@ -1035,6 +1213,10 @@
     background: var(--surface-panel);
     font-variant-numeric: tabular-nums;
     font-size: 12px;
+  }
+  .plugin-value {
+    border-left: 4px solid transparent;
+    padding-left: 4px;
   }
   .cue-row > span {
     min-width: 0;

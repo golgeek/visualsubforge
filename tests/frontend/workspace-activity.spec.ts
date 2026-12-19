@@ -1,5 +1,33 @@
 import { expect, test } from '@playwright/test';
 
+test('a video color warning leaves timing available and clears without moving the footer', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/scene-quality/?activity');
+  const footer = page.locator('footer');
+  const message = footer.locator('.message');
+  await expect(message).toHaveText('Ready');
+  const bounds = await footer.boundingBox();
+  const host = page.locator('#test');
+  const warning =
+    'Dolby Vision Profile 5 colors may be wrong. Choose Software in Playback diagnostics and reopen the video.';
+  await host.evaluate((el, text) => (el.dataset.colorWarning = text), warning);
+  await expect(message).toHaveText(warning);
+  expect(await footer.boundingBox()).toEqual(bounds);
+  await page.locator('.cue-row').nth(1).dblclick();
+  await expect(host).toHaveAttribute('data-seeks', '1');
+  await page.getByLabel(/^Audio waveform:/).press('Control+k');
+  await page.locator('dialog[open] [data-action="diagnostics"]').click();
+  const diagnostics = page.getByLabel('Playback diagnostics');
+  await expect(diagnostics).toContainText(warning);
+  // Opening Commands can scroll the test page. Compare the same viewport.
+  const beforeClear = await footer.boundingBox();
+  await host.evaluate((el) => delete el.dataset.colorWarning);
+  await expect(diagnostics).not.toContainText(warning);
+  await expect(message).toHaveText('Ready');
+  expect(await footer.boundingBox()).toEqual(beforeClear);
+});
+
 for (const delay of [35, 210, 1000]) {
   test(`workspace activity for a ${delay} ms seek`, async ({ page }) => {
     await page.goto('/tests/frontend/scene-quality/?activity');

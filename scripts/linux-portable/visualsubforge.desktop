@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=VisualSubForge
+Exec=visualsubforge -- %F
+Icon=visualsubforge
+Categories=AudioVideo;Video;
+Terminal=false
+MimeType=application/x-visualsubforge-project;application/x-subrip;text/x-ssa;text/vtt;video/x-matroska;video/mp4;video/quicktime;video/vnd.avi;video/x-msvideo;video/webm;video/mpeg;video/mp2t;video/x-ms-wmv;video/x-flv;video/ogg;audio/vnd.wave;audio/x-wav;audio/mpeg;audio/flac;audio/mp4;audio/aac;audio/ogg;audio/x-opus+ogg;

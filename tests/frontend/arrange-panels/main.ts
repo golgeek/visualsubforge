@@ -51,6 +51,7 @@ let nativeBounds: MediaAction | null = null;
 let holdHide: (() => void) | null = null;
 let delayHide = false;
 let boundsBeforeRestore = false;
+let rejectArrangeLayout = '';
 function assert(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
 }
@@ -169,7 +170,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             }
             occluded = args.action.occluded;
           }
-          if (args.action?.kind === 'layout') nativeBounds = args.action;
+          if (args.action?.kind === 'layout') {
+            if (
+              rejectArrangeLayout &&
+              host.querySelector('dialog[aria-label="Arrange panels"][open]')
+            ) {
+              const error = rejectArrangeLayout;
+              rejectArrangeLayout = '';
+              throw new Error(error);
+            }
+            nativeBounds = args.action;
+          }
           return structuredClone(media);
         case 'recovery_status':
           return { entries: [], error: null };
@@ -347,6 +358,7 @@ async function run() {
       ),
       'Height fields round only their displayed values',
     );
+    boundsBeforeRestore = false;
     button('Done')!.click();
     await until(
       () =>
@@ -359,6 +371,37 @@ async function run() {
       'Closing untouched height fields preserves precise weights',
     );
     const saved = JSON.stringify(stored.custom);
+    for (const method of ['Done', 'Escape']) {
+      await openArrange();
+      // Move the placeholder so the close flush must submit fresh native bounds.
+      video.style.transform =
+        method === 'Done' ? 'translateX(1px)' : 'translateX(2px)';
+      const error = `Arrange layout failed on ${method}`;
+      rejectArrangeLayout = error;
+      if (method === 'Done') button('Done')!.click();
+      else
+        host
+          .querySelector('dialog[open]')!
+          .dispatchEvent(new Event('cancel', { cancelable: true }));
+      await until(
+        () =>
+          !host.querySelector('dialog[open]') &&
+          !occluded &&
+          !!host.querySelector('footer .message')?.textContent?.includes(error),
+      );
+      assert(
+        JSON.stringify(stored.custom) === saved,
+        'Failed close changed the saved arrangement',
+      );
+      callbacks.get(listener)!({ payload: 'commandPalette' });
+      await until(() => !!host.querySelector('#action-browser-title'));
+      button('Close')!.click();
+      await until(() => !host.querySelector('dialog[open]') && !occluded);
+      passed(
+        `${method} reports a failed layout flush, preserves edits and allows another dialog to open`,
+      );
+    }
+    video.style.removeProperty('transform');
     media.loaded = false;
     await unmount(app);
     app = mount(App, { target: host });
@@ -391,7 +434,9 @@ async function run() {
     const createForm =
       host.querySelector<HTMLFormElement>('dialog[open] form')!;
     assert(
-      createForm.textContent?.includes('References: /captions.srt') === true &&
+      createForm.textContent
+        ?.replace(/\s+/g, ' ')
+        .includes('Uses the existing subtitles at /captions.srt') === true &&
         !createForm.elements.namedItem('companionName'),
       'A saved document is a read-only project reference',
     );
@@ -412,9 +457,7 @@ async function run() {
     await until(
       () =>
         !remember.disabled &&
-        host.textContent!.includes(
-          'Project layout changes stay in this workspace',
-        ),
+        host.textContent!.includes('Choose Save to keep the project layout'),
     );
     // WebKit can deliver the remounted workspace's resize after the scope
     // control is ready. Exercise the swap at the measured, visible size.
@@ -470,7 +513,7 @@ async function run() {
     passed(
       'removing Remember restores user placement and saves a null project override',
     );
-    heading.textContent = 'PASS: all 18 arrange panel checks';
+    heading.textContent = 'PASS: all 20 arrange panel checks';
   } finally {
     await unmount(app);
   }

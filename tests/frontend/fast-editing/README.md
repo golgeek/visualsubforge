@@ -6,13 +6,13 @@ Expect **PASS: all 22 fast-editing checks**.
 
 The real App and client use modeled IPC in an ordinary browser. Checks cover
 immediate text focus, draft preservation before creating another cue, transport
-while typing, Escape/Enter focus, held-Space timing with repeats, Escape/blur
+while typing, immediate Escape commits and Enter refocus, held-Space timing with repeats, Escape/blur
 cancellation, creation from a waveform selection, targeted row deletion without
 seeking, waveform cue menu keyboard cancellation, short-Space pause, paused-Space start,
 consecutive holds with retained waveform focus, and explicit Enter/text/Escape
 transitions. The waveform pages on viewport exit during a held cue. A point
 during a run keeps the focused row and the playback clock. A point during a
-paused loop clears the edit range and preserves the loop and resume position.
+paused range loop preserves the edit range, loop and resume position.
 Stop leaves the edit cursor available to replay or loop to EOF. A single list
 click focuses a row; a double-click activates its range.
 

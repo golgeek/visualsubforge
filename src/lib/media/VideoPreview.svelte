@@ -1,5 +1,6 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
+  import type { Snippet } from 'svelte';
   import TimelineStrip from '../timeline/TimelineStrip.svelte';
   import type { TimelineView } from '../timeline/timeline-view.svelte';
   import type { Cue } from '../client';
@@ -7,6 +8,7 @@
   const t = $derived(interfaceText().getFixedT(null, 'playback'));
   let {
     media,
+    mediaPrompt,
     timeline,
     cues = [],
     selected = null,
@@ -19,6 +21,7 @@
     video = $bindable(),
   }: {
     media: MediaSession;
+    mediaPrompt: Snippet<[boolean]>;
     video: HTMLDivElement | undefined;
     timeline?: TimelineView;
     cues?: Cue[];
@@ -46,7 +49,7 @@
     aria-label={t('surface')}
   >
     {#if !status.loaded}<p>
-        {t(status.available ? 'open' : 'noVideo')}
+        {@render mediaPrompt(true)}
       </p>{/if}
   </div>
   {#if timeline}<div class="scrubber">
@@ -150,6 +153,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-direction: column;
+    gap: 4px;
     font-size: 11px;
     line-height: 1.3;
     overflow-wrap: anywhere;

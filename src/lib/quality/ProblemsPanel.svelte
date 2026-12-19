@@ -2,6 +2,7 @@
   import { interfaceText } from '../i18n/interface.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { onMount, tick } from 'svelte';
+  import { fixSummary } from './cue-issue-detail';
   import type { CueFixes } from './cue-fixes.svelte';
   import { settled } from '../ui/settled.svelte';
   import type { QualitySession } from './quality-session.svelte';
@@ -509,16 +510,19 @@
                 >{t('review')}</button
               >
             {/if}
-            {#if fixes?.view?.cueId === finding.cueId && onfixcue && fixes.count}
+            {#if fixes?.plan?.cueId === finding.cueId && onfixcue && fixes.count}
+              <span>{fixSummary(fixes.plan, interfaceText())}</span>
               <button
                 disabled={!usable ||
                   session.stale ||
-                  fixes.accepting ||
+                  !fixes.canApply ||
                   blockFix}
-                title={t('apply')}
+                title={fixSummary(fixes.plan, interfaceText()) +
+                  '. ' +
+                  t('apply')}
                 onclick={onfixcue}>{t('fix', { count: fixes.count })}</button
               >
-            {:else if fixes?.view?.cueId === finding.cueId && fixes.view.phase === 'reviewing' && !finding.language}
+            {:else if fixes?.plan?.cueId === finding.cueId && !finding.language}
               <small>{t('manual')}</small>
             {/if}
           {/if}

@@ -20,5 +20,6 @@
   "postpone": "Ask next launch",
   "setting": "Check for new versions automatically",
   "details": "GitHub sees your IP address when VSF checks. Updates are never downloaded or installed.",
-  "keywords": "updates version automatic GitHub"
+  "keywords": "updates version automatic GitHub",
+  "development": "Development build. Update checks apply to releases only."
 }

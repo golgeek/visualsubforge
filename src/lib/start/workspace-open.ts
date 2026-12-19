@@ -8,7 +8,11 @@ export class WorkspaceOpen {
   private unlisten: (() => void) | null = null;
   constructor(
     private workspace: Workspace,
-    private open: (file: OpenFile, pairedMedia?: string) => Promise<boolean>,
+    private open: (
+      file: OpenFile,
+      pairedMedia: string | undefined,
+      single: boolean,
+    ) => Promise<boolean>,
     private prepare: () => Promise<void>,
     private api = client,
   ) {}
@@ -31,6 +35,12 @@ export class WorkspaceOpen {
       const path = await this.api.chooseFile('workspace', null);
       if (this.alive && path) await this.openFiles(classifyFiles([path]));
     });
+  }
+  // No tooltip to dismiss at launch. Claim the workspace synchronously
+  // while the readiness check still holds.
+  async launch(paths: string[]) {
+    if (!this.alive || !this.workspace.canAct) return;
+    await this.workspace.task(() => this.openFiles(classifyFiles(paths)));
   }
   paths(paths: string[]) {
     return this.dispatch(() => classifyFiles(paths));
@@ -57,7 +67,11 @@ export class WorkspaceOpen {
         file.kind === 'subtitles'
           ? files.find((f) => f.kind === 'media')?.path
           : undefined;
-      if (!this.alive || !(await this.open(file, pairedMedia))) return;
+      if (
+        !this.alive ||
+        !(await this.open(file, pairedMedia, files.length === 1))
+      )
+        return;
     }
   }
   dispose() {

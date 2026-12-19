@@ -1,4 +1,5 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- Checked sets are replaced atomically. Navigation sets and the export timestamp are local snapshots. */
+import { SvelteMap } from 'svelte/reactivity';
 import {
   reviewRows,
   checkKey,
@@ -42,7 +43,29 @@ export type ExchangeAnswer =
   | 'cancel'
   | { kind: 'export' | 'readable'; author: string };
 export type BlockRow = NonNullable<ReviewReply['blocks']>[number];
+// Only the text changes while typing. Other rows subscribe to map membership.
+class CommentDraft {
+  text = $state('');
+  constructor(readonly label: string) {}
+}
 export class ReviewSession {
+  readonly drafts = new SvelteMap<string, CommentDraft>();
+  // A replacement may already have passed the unsaved-work decision.
+  get canCompose() {
+    return this.workspace.canAct;
+  }
+  writeDraft(target: string, label: string, text: string) {
+    if (!text) {
+      this.drafts.delete(target);
+      return;
+    }
+    let draft = this.drafts.get(target);
+    if (!draft) {
+      draft = new CommentDraft(label);
+      this.drafts.set(target, draft);
+    }
+    draft.text = text;
+  }
   page = $state.raw<ReviewReply | null>(null);
   bulkPage = $state.raw<{
     key: ReviewReply['key'];
@@ -252,12 +275,33 @@ export class ReviewSession {
       ] ?? []
     );
   }
-  async comment(edit: CommentEdit, inlineName: string) {
-    if (!this.workspace.canAct)
-      return 'The workspace is busy. Try posting again.';
+  private task(run: () => Promise<unknown>, revision?: number) {
+    const epoch = this.subtitles.snapshot.review?.epoch;
+    return this.workspace.task(async () => {
+      if (this.subtitles.committing) {
+        if (!(await this.subtitles.waitForCommit()) || !this.alive) return;
+        if (
+          (revision !== undefined &&
+            this.subtitles.snapshot.revision !== revision) ||
+          this.subtitles.snapshot.review?.epoch !== epoch
+        )
+          throw new Error(
+            'The review changed. Try again with the current comparison.',
+          );
+      }
+      await run();
+    });
+  }
+  private projectionKey: ReviewReply['key'] | undefined;
+  async comment(edit: CommentEdit, inlineName: string, projection: boolean) {
+    if (!this.canCompose) return 'The workspace is busy. Try posting again.';
     const key = this.key();
+    // A previous page can remain visible while comparison is in progress.
+    const rendered = projection ? this.projectionKey : this.page?.key;
+    if (JSON.stringify(rendered) !== JSON.stringify(key))
+      return 'The review changed. Try posting again after comparison.';
     let posted = false;
-    await this.workspace.task(async () => {
+    await this.task(async () => {
       if (!this.name() && edit.kind !== 'delete')
         await this.saveName(inlineName.trim());
       if (!this.alive || JSON.stringify(key) !== JSON.stringify(this.key()))
@@ -266,7 +310,7 @@ export class ReviewSession {
         { kind: 'comment', key, author: this.name(), edit },
         this.subtitles.snapshot,
       );
-    });
+    }, key.revision);
     return posted
       ? null
       : this.workspace.error || 'The review changed. Try posting again.';
@@ -390,6 +434,7 @@ export class ReviewSession {
       const sequence = ++this.sequence;
       if (this.documentCapture !== documentCapture) {
         this.documentCapture = documentCapture;
+        this.drafts.clear();
         this.checked = new Set();
         this.summary = null;
         this.summaryCapture = '';
@@ -450,6 +495,7 @@ export class ReviewSession {
         endMs: Math.max(0, Math.round(input.endMs)),
       });
       if (!current()) return;
+      this.projectionKey = key;
       this.projection = reply.rows;
       this.visibleDiscussion = reply.discussion;
       const details = new Map<string, ReviewChange>();
@@ -560,7 +606,7 @@ export class ReviewSession {
     if (!this.canRevert || (!change && !this.canRevertPage)) return;
     const key = change ? this.key() : this.bulkPage!.key;
     const filter = change ? null : this.bulkPage!.filter;
-    await this.workspace.task(async () => {
+    await this.task(async () => {
       await this.subtitles.changeReview(
         {
           kind: 'revert',
@@ -574,7 +620,7 @@ export class ReviewSession {
         },
         this.subtitles.snapshot,
       );
-    });
+    }, key.revision);
   }
   async revertBlock(first: number) {
     if (
@@ -582,11 +628,13 @@ export class ReviewSession {
       JSON.stringify(this.page?.key) !== JSON.stringify(this.key())
     )
       return;
-    await this.workspace.task(() =>
-      this.subtitles.changeReview(
-        { kind: 'revertBlock', key: this.key(), first },
-        this.subtitles.snapshot,
-      ),
+    await this.task(
+      () =>
+        this.subtitles.changeReview(
+          { kind: 'revertBlock', key: this.key(), first },
+          this.subtitles.snapshot,
+        ),
+      this.page?.key.revision,
     );
   }
   toggleBlock(first: number) {
@@ -596,7 +644,7 @@ export class ReviewSession {
   }
   async setOptions(options: NonNullable<ReviewReply['context']>['options']) {
     if (!this.workspace.canAct) return;
-    await this.workspace.task(() =>
+    await this.task(() =>
       this.subtitles.changeReview(
         { kind: 'options', key: this.key(), options },
         this.subtitles.snapshot,
@@ -610,7 +658,7 @@ export class ReviewSession {
     const expected = this.subtitles.snapshot;
     const before = this.progress;
     let reviewFirst = false;
-    await this.workspace.task(async () => {
+    await this.task(async () => {
       if (this.subtitles.dirty)
         throw new Error('Finish the current cue edit before exporting it.');
       if (
@@ -657,7 +705,7 @@ export class ReviewSession {
           kind === 'report'
             ? 'Comparison report exported'
             : 'Review package exported';
-    });
+    }, expected.revision);
     if (
       this.alive &&
       reviewFirst &&
@@ -671,7 +719,7 @@ export class ReviewSession {
   }
   async openPackage() {
     if (!this.workspace.canAct) return;
-    await this.workspace.task(async () => {
+    await this.task(async () => {
       const path = await chooseFile(
         'reviewPackage',
         this.subtitles.snapshot.path,
@@ -883,7 +931,7 @@ export class ReviewSession {
     return confirmReviewChange(
       key,
       () => this.key(),
-      replaceDocument || losesReview
+      replaceDocument || losesReview || (!sameOriginal && this.drafts.size > 0)
         ? () => this.unsaved.decide(this.saveProject, losesReview)
         : null,
       () => this.subtitles.apply(),
@@ -893,7 +941,7 @@ export class ReviewSession {
     operation: 'startReview' | 'compareOriginal' | 'compareFiles' | 'endReview',
   ) => {
     if (!this.workspace.canAct) return;
-    await this.workspace.task(async () => {
+    await this.task(async () => {
       if (operation === 'endReview') {
         const consent = await this.confirmReplacement(this.key());
         if (!consent || !this.alive) return;
@@ -986,14 +1034,16 @@ export class ReviewSession {
           attachConsent = await consent();
           if (!attachConsent || !this.alive) return;
         }
-        await this.subtitles.changeReview(
-          {
-            kind: 'attach',
-            path: original,
-            ...attachConsent,
-          },
-          this.subtitles.snapshot,
-        );
+        try {
+          await this.subtitles.changeReview(
+            { kind: 'attach', path: original, ...attachConsent },
+            this.subtitles.snapshot,
+          );
+        } finally {
+          // Different original bytes can arrive under the same canonical path.
+          // An identical attachment keeps its epoch, as does a rejected change.
+          if (this.key().epoch !== attachConsent.key.epoch) this.drafts.clear();
+        }
       }
       if (this.alive) {
         this.view.openReview('changes');

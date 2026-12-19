@@ -1,14 +1,19 @@
 <script module lang="ts">
+  export type ProjectSaveFailure = {
+    error: string;
+    savedSubtitles?: string;
+    project?: string;
+  };
   export type ProjectExitChoice = 'retry' | 'saveAs' | 'cancel' | 'quit';
 </script>
 
 <script lang="ts">
   import { onMount } from 'svelte';
   let {
-    error,
+    failure,
     onchoose,
   }: {
-    error: string;
+    failure: ProjectSaveFailure;
     onchoose: (choice: ProjectExitChoice) => void;
   } = $props();
   let dialog: HTMLDialogElement;
@@ -28,16 +33,31 @@
   }}
 >
   <h2 id="project-save-failure-title">Project could not be saved</h2>
-  <p class="error">{error}</p>
-  <p>The project file has not been updated. Choose how to continue quitting.</p>
+  {#if failure.savedSubtitles}
+    <p>
+      Subtitles saved to {failure.savedSubtitles}. The project at {failure.project}
+      was not saved.
+    </p>
+  {/if}
+  <p class="error">{failure.error}</p>
+  {#if !failure.savedSubtitles}
+    <p>
+      The project file has not been updated. Choose how to continue quitting.
+    </p>
+  {/if}
   <div class="actions">
     <button bind:this={cancel} onclick={() => onchoose('cancel')}
-      >Cancel Quit</button
+      >{failure.savedSubtitles ? 'Close' : 'Cancel Quit'}</button
     >
-    <button onclick={() => onchoose('retry')}>Retry</button>
-    <button onclick={() => onchoose('saveAs')}>Save Project As…</button>
-    <button onclick={() => onchoose('quit')}>Quit Without Saving Project</button
+    <button onclick={() => onchoose('retry')}
+      >{failure.savedSubtitles ? 'Retry project' : 'Retry'}</button
     >
+    {#if !failure.savedSubtitles}
+      <button onclick={() => onchoose('saveAs')}>Save Project As…</button>
+      <button onclick={() => onchoose('quit')}
+        >Quit Without Saving Project</button
+      >
+    {/if}
   </div>
 </dialog>
 

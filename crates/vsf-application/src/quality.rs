@@ -72,8 +72,9 @@ pub fn parse_profile(bytes: &[u8]) -> Result<Profile> {
     }
     let text = std::str::from_utf8(bytes)
         .map_err(|_| Error::Invalid("Quality preset must be UTF-8".into()))?;
-    let profile: Profile = serde_json::from_str(text.trim_start_matches('\u{feff}'))
+    let mut profile: Profile = serde_json::from_str(text.trim_start_matches('\u{feff}'))
         .map_err(|e| Error::Invalid(format!("Invalid quality preset: {e}")))?;
+    profile.upgrade_archived_sw3()?;
     profile.validate()?;
     Ok(profile)
 }

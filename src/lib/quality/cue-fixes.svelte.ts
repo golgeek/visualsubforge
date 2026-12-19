@@ -18,6 +18,17 @@ interface Input {
   cueId: number;
   session: number;
   context: string;
+  epoch: number;
+}
+function proposalIdentity(input: Input) {
+  return JSON.stringify([
+    input.document.generation,
+    input.document.revision,
+    input.cueId,
+    input.session,
+    input.context,
+    input.epoch,
+  ]);
 }
 const api = {
   start: cueFixesStart,
@@ -57,19 +68,11 @@ export class CueFixes {
     });
   }
   private configure(input: Input | null) {
-    const identity = input
-      ? JSON.stringify([
-          input.document.generation,
-          input.document.revision,
-          input.cueId,
-          input.session,
-          input.context,
-        ])
-      : '';
+    const identity = input ? proposalIdentity(input) : '';
+    this.input = input;
     if (identity === this.identity) return;
     this.identity = identity;
     this.origin = 'automatic';
-    this.input = input;
     ++this.sequence;
     this.clearTimer();
     this.cancelWait();
@@ -78,7 +81,8 @@ export class CueFixes {
     this.view = null;
     this.error = '';
     this.waitingForReview = false;
-    this.preparing = !!input;
+    // The automatic debounce is idle time, not worker progress.
+    this.preparing = false;
     if (input) this.schedule(350);
   }
   private cancelWait() {
@@ -117,6 +121,7 @@ export class CueFixes {
     if (!this.alive || !input || this.pending || this.accepting) return;
     const sequence = this.sequence;
     this.pending = true;
+    this.preparing = true;
     try {
       if (this.id === null) {
         const id = await this.client.start(
@@ -139,6 +144,16 @@ export class CueFixes {
       this.preparing = view.phase === 'preparing';
       this.error = view.error ?? '';
       if (this.preparing) this.schedule(200);
+      else if (
+        !this.error &&
+        (view.phase !== 'reviewing' ||
+          view.id !== this.id ||
+          view.cueId !== String(input.cueId) ||
+          view.key.generation !== input.document.generation ||
+          view.key.revision !== input.document.revision ||
+          view.key.epoch !== input.epoch)
+      )
+        this.error = 'Cue fixes expired. Check again.';
     } catch (error) {
       const refusal = timingStartError(error);
       const waitId = refusal?.waitId;
@@ -179,35 +194,32 @@ export class CueFixes {
     this.origin = 'user';
     this.schedule(350);
   }
+  // A new selection, modal or revision can render before configure runs.
+  // Never describe the previous plan against that new context.
+  get plan() {
+    if (this.view?.phase !== 'reviewing' || this.error) return null;
+    const current = this.read();
+    return current && proposalIdentity(current) === this.identity
+      ? this.view
+      : null;
+  }
   get count() {
-    return this.view?.phase === 'reviewing' && !this.error
-      ? this.view.fixed
-      : 0;
+    return this.plan?.fixed ?? 0;
+  }
+  get canApply() {
+    return !!this.count && !this.accepting && !!this.read()?.canApply;
   }
   async accept() {
-    const input = this.input;
-    if (
-      !this.alive ||
-      !input ||
-      !this.count ||
-      this.id === null ||
-      this.accepting
-    )
+    if (!this.alive || !this.count || this.id === null || this.accepting)
       return false;
     const current = this.read();
-    if (
-      !current?.canApply ||
-      current.document !== input.document ||
-      current.cueId !== input.cueId ||
-      current.context !== input.context ||
-      current.session !== input.session
-    )
+    if (!current?.canApply || proposalIdentity(current) !== this.identity)
       return false;
     this.accepting = true;
     try {
       const accepted = await this.subtitles.acceptCueFixes(
         this.id,
-        input.document,
+        current.document,
       );
       return this.alive && accepted;
     } catch (error) {

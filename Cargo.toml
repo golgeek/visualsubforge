@@ -5,10 +5,15 @@ resolver = "3"
 
 [workspace.package]
 license = "GPL-3.0-or-later"
-version = "0.1.1"
+version = "0.0.0"
 edition = "2024"
 rust-version = "1.98"
 publish = false
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# Keep the embedded C interpreter representative under the same wall-clock
+# limits in dev and test. Rust debug assertions and release builds are unchanged.
+[profile.dev.package.rquickjs-sys]
+opt-level = 2

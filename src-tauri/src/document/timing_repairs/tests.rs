@@ -391,6 +391,13 @@ fn cue_fixes_use_one_history_entry_selected_scope_and_purpose_guard() {
     assert_eq!(after.revision, before.revision + 1);
     assert_ne!(after.cues[0].start_ms, before.cues[0].start_ms);
     assert_eq!(
+        view.start_delta_ms.get(),
+        after.cues[0].start_ms as i64 - before.cues[0].start_ms as i64
+    );
+    assert_eq!(view.end_delta_ms.get(), 0);
+    assert!(!view.reflowed);
+    assert_eq!(view.language_corrections, 0);
+    assert_eq!(
         serde_json::to_value(&after.cues[1..]).unwrap(),
         serde_json::to_value(&before.cues[1..]).unwrap()
     );
@@ -443,7 +450,11 @@ fn changed_document_and_cancelled_cue_fix_cannot_commit() {
     )
     .unwrap();
     assert!(docs.cue_fixes_accept(id).is_err());
-    assert_eq!(docs.cue_fixes_view(id).unwrap().phase, Phase::Stale);
+    let expired = docs.cue_fixes_view(id).unwrap();
+    assert_eq!(expired.phase, Phase::Stale);
+    assert_eq!(expired.cue_id, None);
+    assert_eq!(expired.fixed, 0);
+    assert_eq!(expired.start_delta_ms.get(), 0);
 }
 
 #[test]

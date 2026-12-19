@@ -28,7 +28,7 @@
   "styled": "{{format}} · {{step}} ms · line breaks save as {{escape}}",
   "vttHelp": "WebVTT settings, style/region records and identifiers are preserved. Native preview may omit CSS and region layout or show ruby annotations inline. Timed text may differ from browsers.",
   "vtt": "WebVTT · 1 ms · Preview may differ from browsers",
-  "export": "Export As…",
+  "export": "Export subtitles…",
   "draft": "Draft",
   "accepted": "Accepted",
   "draftError": "Draft metrics unavailable: {{error}}",
@@ -82,5 +82,11 @@
   "refreshFailed": "{{message}} — Could not refresh subtitles; draft retained.",
   "refreshed": "{{message}} — Current subtitles refreshed; draft retained. Review it before applying again.",
   "reviewEdit": "Current subtitles refreshed. Review the retained edit, then retry.",
-  "retained": "Could not refresh subtitles; edit retained. {{message}}"
+  "retained": "Could not refresh subtitles; edit retained. {{message}}",
+  "discard": "Discard draft",
+  "discardHelp": "Discard uncommitted changes to this cue. Use Undo for recorded edits.",
+  "none": "None",
+  "subtitleStatus": "Subtitles · {{status}}",
+  "liveFeedback": "Live plugin feedback",
+  "disableFeedback": "Disable live feedback"
 }

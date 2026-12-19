@@ -1,4 +1,36 @@
+export const sources = {
+  preview: 'Editor example · Sample data',
+  packaged: 'VSF 0.1.0 · macOS',
+  earlier: 'Earlier layout',
+};
+
 export const alt = {
+  firstCue:
+    'The waveform highlights 2.4 to 6.4 seconds. Create cue from range shows the same times above the empty list.',
+  tracks:
+    'Open Subtitles from Video offers a French SRT track. The English picture track needs OCR.',
+  palette:
+    'The command palette highlights Issues above two cues containing the word “issues”.',
+  playback:
+    'Paused playback with Resume, Play cue, Stop, Loop range, First 500 ms, Last 500 ms and Replay 2 s.',
+  find: 'Find highlights the second occurrence of “été” in cue 1. The counter reads 2 of 3.',
+  fix: 'Too fast shows 22.96 characters per second against a limit of 20. Fix 2 issues proposes reflow and a 500 ms extension.',
+  comment:
+    'A draft comment on cue 2 shows the name recipients will see, the message and the Discard and Post buttons.',
+  saveMenu:
+    'The toolbar shows unsaved subtitles and no project. An arrow beside Save opens more options.',
+  project:
+    'Create Project offers to save Interview.vsfproject and Interview.fr.srt together or save subtitles only.',
+  reference:
+    'The read-only English reference panel shows two matching cues, zero offset and an unsaved reference.',
+  vssColumns:
+    'The cue list shows 10,000 cues. VSS Blank gives 550 ms after cue 1 and 490 ms after cue 2. The two CPS values are 12.9 and 8.1.',
+  vssGestures:
+    'All three gestures use General actions. Apply directly without preview is checked for Double-click start, unchecked for Double-click end and unavailable for Split at playhead.',
+  vssImport:
+    'Review VSS folder shows four selected entries out of 32 slots. Read as Windows-1252 is checked for common/common.js and line.js.',
+  selection:
+    'The filter shows cue 2. The selection includes hidden cue 3 and offers Keep visible only.',
   h0: '',
   h1: 'The VisualSubForge workspace on Tears of Steel: the waveform with cue blocks, the video with the French subtitle, the cue list with issue marks, and the cue editor showing that cue 4 reads too fast.',
   t1: 'The waveform while the end of cue 4 is dragged. The ruler reads its new duration, reading speed and CPS.',

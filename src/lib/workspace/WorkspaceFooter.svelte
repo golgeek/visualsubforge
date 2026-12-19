@@ -1,5 +1,7 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
+  import MatchingSubtitleOffer from '../start/MatchingSubtitleOffer.svelte';
+  import type { MatchingSubtitles } from '../start/matching-subtitles.svelte';
   import type { ExtractionSession } from '../extraction/extraction-session.svelte';
   import type { Workspace } from './workspace.svelte';
   import type { MediaSession } from '../media/media-session.svelte';
@@ -9,6 +11,7 @@
   const t = $derived(interfaceText().getFixedT(null, 'workspace'));
   let {
     workspace,
+    matches,
     media,
     gestures,
     timeline,
@@ -20,6 +23,7 @@
     checkError,
   }: {
     workspace: Workspace;
+    matches: MatchingSubtitles;
     media: MediaSession;
     gestures: TimingGesture;
     timeline: TimelineView;
@@ -35,6 +39,7 @@
   const primaryError = $derived(
     workspace.error || status.error || status.subtitlePreviewError,
   );
+  const colorWarning = $derived(status.loaded && status.videoColorWarning);
   const qualityError = $derived(
     checkError && !primaryError ? t('checks', { error: checkError }) : '',
   );
@@ -56,7 +61,10 @@
       }}>{t('dismiss')}</button
     >
   {/if}
-  {#if showExtraction && extraction?.notice}
+  {#if showExtraction}
+    <MatchingSubtitleOffer {matches} disabled={!workspace.canAct} />
+  {/if}
+  {#if showExtraction && extraction?.notice?.count}
     <span role="status"
       >{extract('tracks', { count: extraction.notice.count })}</span
     >
@@ -84,6 +92,8 @@
         >{t('incomplete', { message: gestures.fitPreview.message })}</span
       >{:else if workspace.notice}<span title={workspace.notice}
         >{workspace.notice}</span
+      >{:else if colorWarning}<span class="color-warning" title={colorWarning}
+        >{colorWarning}</span
       >{:else}{t('ready')}{/if}</span
   >{#if gestures.fitPreview}
     <button
@@ -186,7 +196,8 @@
       white-space: normal;
       overflow-wrap: anywhere;
     }
-    .message.check-error {
+    .message.check-error,
+    .color-warning {
       white-space: nowrap;
     }
   }

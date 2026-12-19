@@ -18,6 +18,7 @@ export interface Space {
   height: number;
   editor: number;
   transport: number;
+  waveform?: number;
 }
 export type Move =
   | {
@@ -61,7 +62,7 @@ export function presetArrangement(
 export function minimum(panel: Panel, space: Space) {
   switch (panel) {
     case 'waveform':
-      return { width: 300, height: 100 };
+      return { width: 300, height: Math.max(100, space.waveform ?? 0) };
     case 'video':
       return { width: 150, height: 100 };
     case 'transport':

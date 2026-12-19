@@ -32,11 +32,98 @@ Findings follow accepted subtitle edits. The editor can show draft metrics while
 
 ## Profiles for a team
 
+The twelve SW presets originated at [Subfactory](https://www.subfactory.fr/). Settings offers SW2, SW3 and SW4 for UK and US timing, each in French (FR) and English (EN).
+
 Open **Quality profile** in Settings. The default profile is a general authoring aid. Choose **Customize a copy** to give your team's rules a separate name, then export a version-2 `.vsfpreset` to share the thresholds and their provenance. With a project open, **Edit project rules** changes that project's active rules. Save the project to retain them separately from your global defaults.
+
+## Fix one cue
+
+Select an issue in the cue editor to see its measurement, the profile limit and a suggested next step. **All explanations…** lists every finding for that cue.
+
+<Screenshot scene="fix" caption="Too fast shows two speed measurements. The plan combines a line break change and a later end, leaving one issue to check." />
+
+The **Fix** count covers the issue groups the whole plan can resolve. A single timing change can resolve several issues. Read the summary beside the button for line breaks, language corrections, start and end changes, and any issues left to review. **Provisional timing** means the scene check is incomplete. Check those changes against the video.
+
+**Fix** applies the changes to this cue in one Undo step. If a correction would make a flagged line longer or turn a line-length warning into a violation, VSF skips that correction. Other fixes can still apply. Check any remaining lines and shorten them by hand.
 
 ## Fix timing issues
 
 Choose **Review timing fixes…** on the Issues tab to preview gaps, reading speed and shot-change repairs. Select the proposed changes you want, then apply them in one Undo step. See <a href={sitePath("features/timing-repairs/")}>Timing repairs</a> for rule priority, dependencies and partial changes.
+
+## Run your own checkers
+
+In VSF 0.3.0 and later, open <Action id="plugins" mode="menu" /> and choose **Import VSS folder…** to select your existing `jsplugin` directory. Review the checkers, general plugin and shared scripts. Choose **Trust and import** only if you trust the whole folder. Scripts can read all subtitles. The original files stay untouched.
+
+From VSF 0.3.1, review any files listed under **Read as Windows-1252**.
+Choose this only if you know their encoding. Leave it off to skip those files
+and use independent UTF-8 scripts. A checker that needs a skipped file stops
+and names the file. Convert a copy to UTF-8 and review the folder again.
+
+<Screenshot scene="vssImport" variant="docs" caption="Here the line checker and its shared script both use Windows-1252. Review their encoding before choosing Trust and import." />
+
+Select a checker and expand **Plugin preferences and settings**. Choose **Override** beside a default, then edit its value below. **Reset** clears that override. If a checker needs scene changes, wait for the scan to finish. Check its reading-speed target before reviewing the results.
+
+Tick the packages to include, choose all or selected cues and select **Run enabled**. For a single package, use **Run checker**. Imported settings and order survive restarts. Choose **Refresh** to review changed scripts, **Relocate…** for a moved pack or **Forget folder** to remove its settings.
+
+For a VSF or manually packaged checker, choose its `manifest.json` with **Choose plugin…** or **Add checker…** in this window. These manifest choices clear when the window closes. In VSF 0.3.1 the list holds 32 packages, including disabled entries and manual manifests. Shared scripts do not take a slot.
+
+Filter findings by checker or selected cues. Choose a cue number to return to the editor. If results are incomplete, check the message above the list before relying on them. To try a fix, select one package and choose **Preview plugin fixes**. Accepting its changes creates one Undo step.
+
+If a trusted fix preview times out, choose **Retry this preview with a 3 s limit**. This gives just that preview more time. You can cancel it. A failed preview leaves your subtitles and Undo history intact.
+
+### Which VisualSubSync plugins work?
+
+VSF 0.3.0 can import the [public collection’s jsplugin folder](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/jsplugin) unchanged. Its 15 checkers and one general plugin fill the list in 0.3.0. In 0.3.1 you can use the full collection alongside your own checkers.
+
+| Public VSS checkers | What you can do |
+| --- | --- |
+| Case, Dialog, Spelling common errors (French), Tag, Typography | Find text issues and preview corrections |
+| Line | Check line length and preview new line breaks |
+| Duration, Filter inside, Overlapping, Scene change, Speed, Sticky blank | Find timing issues and preview changes, including edits to neighboring cues |
+| Anti-blink, Series of fast subtitles, Series of scene changes | Jump to findings and adjust the timing yourself |
+
+These examples come from [tests on Windows, macOS and Linux](https://github.com/golgeek/visualsubforge/tree/main/tests/fixtures/plugins/vss-reference). Results can differ from the original VisualSubSync application. Each live refresh starts with fresh script state. Custom scripts that keep values between callbacks or use other host features may need changes. See the [supported VSS functions](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-api.md#vss-general-plugins).
+
+From VSF 0.3.1, older checkers such as **Un-closed tags** can use `RegExp.$1` to identify a missing closing tag. [Numbered captures](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-api.md#legacy-capture-groups) last for one run. Preview the proposed closing tags before applying them, especially on lines with nested formatting.
+
+<Callout kind="tip" title="Check pixel limits against the video">
+  The width estimate ignores the font family chosen in the plugin. At 18 pt bold it uses measurements from Arial on Windows, even if you select Tahoma. Other sizes and weights use a general estimate. Check lines close to the limit before accepting a new break.
+</Callout>
+
+### Preview a VSS action
+
+For a [VSS general plugin](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-api.md#vss-general-plugins), select cues in the editor and use **Run checker** on that package. Inspect the first selected cue’s status and extra values. Choose an action, then **Preview action**. Review any edits before accepting. Actions run only when requested.
+
+To try **Toggle case** from the public VSS pack, highlight **attends** in “Léa, attends ici.” before opening the plugin dialog. Check that the preview reads “Léa, ATTENDS ici.” before accepting. A caret without a highlight can affect the whole cue. **Split text at cursor** uses the caret to insert a line break within the same cue. Use **Undo** in the cue editor to reverse the action.
+
+### Resync an SRT with Spirit’s plugin
+
+In VSF 0.3.1 and later, scan the source video for scene changes and preview the first **Resync** pass. Apply it and save a separate SRT with the scene markers intact. Open that copy with the destination video and scan again using the same preset. Preview the second pass and check the new times and marker removal before applying. One **Undo** restores the entire pass.
+
+If a duration change would affect karaoke, a transform or unknown markup, VSF refuses the whole edit. Inspect the cue shown in the error. See the [two-pass guide](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-desktop.md#resync-an-srt-with-spirits-plugin).
+
+### Use a VSS action from the keyboard
+
+Enable the general script and choose **Run checker** on it once in the current window. For example, with the [public VSS pack](https://github.com/hiddenspirit/vss-plugins), select a cue and search for **Toggle case** in the command palette <Action id="commandPalette" mode="keys" />. Check the source, press Enter and compare the before and after text. Press Escape to cancel. Choose **Apply all changes** to accept the entire preview. One Undo reverses the action. For **Quick stats**, read the plugin log. Pause playback before choosing an action that uses the audio cursor.
+
+In **Settings → Shortcuts**, search by action or plugin name. Choose an available suggested binding or enter your own, for example `F8`. Clear the field to remove it. VSF keeps existing bindings. After replacing a package or opening another window, run the general checker again to list its actions.
+
+### Show live feedback and cue columns
+
+Select a cue, choose **Run checker** on the enabled general script and select **Live feedback for this document**. Close the dialog and move between cues. The plugin status follows the focused cue and refreshes after you commit an edit, undo or redo. Your draft stays private. After an error, choose **Retry**. If the script changed, refresh the folder and review it again first.
+
+Open **Columns** above the cue list. In the VSS group, start with **Rating**, **CPS** and **Blank**, then select **Done**. Drag a header edge to resize a column or double-click it to fit the visible values.
+
+<Screenshot scene="vssColumns" variant="docs" caption="The public VSS pack adds eight columns to this 10,000-cue SRT. The first cue is selected." />
+
+- In this example, **Blank** shows the gap before the next cue. Cue 1 ends at 2.550 seconds and cue 2 starts at 3.100 seconds, leaving 550 ms. The gap after cue 2 is 490 ms. With scene data, the pack can show the distance to a cut instead.
+- **CPS** drops from 12.9 to 8.1 characters per second. Cue 2 has less text and stays on screen a little longer. The pack rates it “A bit slow.” Listen to the dialogue before shortening it.
+
+General plugins can load their column definitions with `LoadScript("column_*.js")`. Keep those files beside the script that loads them. VSF loads them in filename order.
+
+Moving between cues and playing through gaps keeps loaded values visible. Live columns use the row and its neighbors with no selected cue. Scripts that depend on the selection may differ from manual inspection. An ellipsis means a value is pending. The **≈** symbol on Pixels and Balance marks an estimate. Check line breaks against the video, especially near a width limit. Choose **Off** beside the plugin status to hide the extra columns and stop live feedback.
+
+For a timed split or a boundary adjustment, choose a <a href={sitePath("features/waveform/#choose-vss-timing-gestures")}>VSS timing gesture</a>.
 
 ## From the command line
 
@@ -46,7 +133,7 @@ Read the <a href={sitePath("cli/check/")}>check reference</a> for quality gates 
 
 ## Limits
 
-- The archived SW3 UK VO subset is partial. A zero-finding result can still carry **Partial coverage**.
+- VSF checks a subset of each SW preset’s rules. A zero-finding result can still carry **Partial coverage**.
 - Scene checks need suitable cut evidence. The CLI's `check` command does not read video and reports unavailable coverage when rules need scene data.
 - Language checks are desktop tools with English and French support. The headless profile checker covers the authoring rules it reports.
 

@@ -17,6 +17,7 @@ const base: PaneLayoutInput = {
   editorFooterHeight: 28,
   qualityReadoutHeight: 0,
   transportHeight: 38,
+  waveToolbarHeight: 0,
 };
 test('Timing reserves five and eight full rows and two editor lines at desktop sizes', () => {
   for (const [workspaceHeight, rows] of [
@@ -94,4 +95,17 @@ test('extreme ratios and wrapped controls preserve minima, allowing workspace ov
     }).editorMinimum,
     238,
   );
+});
+
+test('wrapped waveform controls leave room for timing and status without shrinking the list', () => {
+  for (const waveToolbarHeight of [32, 56, 84]) {
+    const panes = paneLayout({
+      ...base,
+      workspaceHeight: 300,
+      waveToolbarHeight,
+    });
+    assert.ok(panes.topPixels - waveToolbarHeight >= 112);
+    assert.ok(panes.tablePixels >= panes.tableMinimum);
+    assert.ok(panes.editorPixels >= panes.editorMinimum);
+  }
 });

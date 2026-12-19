@@ -69,11 +69,13 @@ export class MediaSession {
     previous: number | null;
     session: number;
     followDisplayed: boolean;
+    fallbackMatches?: boolean;
     rangeSeek: 'waiting' | 'seeking' | null;
   } | null>(null);
   private seekTimer: ReturnType<typeof setTimeout> | null = null;
   private alive = true;
   private revision = 0;
+  private waveformRevision: number | null = null;
   // Range replies can supersede a poll, but only point/command intents own revision.
   private rangeRevision = 0;
   private polling = false;
@@ -125,6 +127,15 @@ export class MediaSession {
       ? this.value.positionSeconds
       : null;
   }
+  // Point and transport requests advance this identity. Polls do not.
+  get transportRevision() {
+    return this.revision;
+  }
+  // A double-click reuses the first click. A failed preview can leave a
+  // perfectly valid older paused frame, but that frame is not its result.
+  get waveformPointCurrent() {
+    return this.waveformRevision === this.revision;
+  }
   get pausedCursorMs() {
     const seconds = this.settledPosition;
     return this.value.paused && seconds !== null
@@ -147,13 +158,21 @@ export class MediaSession {
   }
   // Only one preview is in IPC. Repeated clicks replace the waiting target.
   // Transport/lifecycle commands drain the in-flight request before dispatch.
-  async placePoint(seconds: number): Promise<boolean> {
+  async placePoint(
+    seconds: number,
+    source: 'waveform' | 'navigation' = 'navigation',
+  ): Promise<boolean> {
+    this.waveformRevision = null;
     if (!this.alive || !this.value.loaded || !Number.isFinite(seconds))
       return false;
     this.editCursorSeconds = seconds;
     this.step = null;
     if (this.waiting) return false;
-    if (this.value.runState !== 'idle') return true;
+    // A paused run keeps its own playhead. Only stopped clicks seek.
+    const preview = this.value.runState === 'idle';
+    const request = preview ? ++this.revision : this.revision;
+    if (source === 'waveform') this.waveformRevision = request;
+    if (!preview) return true;
     const previous = this.settledPosition;
     this.clearSeek();
     this.seek = {
@@ -164,7 +183,6 @@ export class MediaSession {
       rangeSeek: 'waiting',
     };
     this.awaitingFramePoll = true;
-    const request = ++this.revision;
     this.latestPreview = { seconds, session: this.value.session, request };
     if (!this.previewFlight) {
       this.previewing = true;
@@ -194,9 +212,10 @@ export class MediaSession {
           if (next.session === session && (current || feedsStep)) {
             this.publish({ ...next, displayedFrameSeconds: null });
             if (current) accepted = request;
-          }
+          } else if (current) this.waveformRevision = null;
         } catch (error) {
           if (this.current(request)) {
+            this.waveformRevision = null;
             this.clearSeek();
             this.awaitingFramePoll = false;
             this.failed(error);
@@ -250,6 +269,7 @@ export class MediaSession {
     }
     const position = next.positionSeconds;
     if (next.seeking || position === null) {
+      seek.fallbackMatches = false;
       if (next.seeking && seek.rangeSeek === 'waiting')
         seek.rangeSeek = 'seeking';
       this.stopSeekTimer();
@@ -282,13 +302,16 @@ export class MediaSession {
       seek.rangeSeek === 'waiting' &&
       (seek.previous === null || position === seek.previous) &&
       position !== seek.target;
-    if (!echoedRangeFrame && (coversTarget || landedOnNextFrame || atEnd)) {
+    seek.fallbackMatches = coversTarget || landedOnNextFrame || atEnd;
+    if (!echoedRangeFrame && seek.fallbackMatches) {
       this.clearSeek();
     } else {
-      this.seekTimer ??= setTimeout(
-        () => this.clearSeek(),
-        pausedSeekFallbackMs,
-      );
+      this.seekTimer ??= setTimeout(() => {
+        // Release ordinary playback even when a decoder keeps echoing an
+        // unrelated frame. Do not let it authorize an unreviewed edit.
+        if (!this.seek?.fallbackMatches) this.waveformRevision = null;
+        this.clearSeek();
+      }, pausedSeekFallbackMs);
     }
   }
   private adoptStep(next: MediaStatus) {
@@ -433,7 +456,7 @@ export class MediaSession {
   startPolling() {
     if (!this.alive || this.timer !== null) return;
     this.timer = setInterval(() => void this.poll(), 100);
-    void this.poll();
+    return this.poll();
   }
   async waitUntilLoaded(session: number, timeout = 15_000) {
     // loadfile ACK precedes FILE_LOADED. Normal polling advances readiness;
@@ -446,11 +469,11 @@ export class MediaSession {
       !this.value.error
     ) {
       if (performance.now() >= deadline)
-        throw new Error('Timed out waiting for project video to load');
+        throw new Error('Timed out waiting for media to load');
       await new Promise<void>((resolve) => setTimeout(resolve, 50));
     }
     if (!this.alive || this.value.session !== session)
-      throw new Error('Media changed while opening project');
+      throw new Error('Media changed while loading');
     if (this.value.error) throw new Error(this.value.error);
   }
   async occlude(occluded: boolean) {

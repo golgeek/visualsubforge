@@ -153,7 +153,9 @@ extern "C" void *vsf_player_create(void *raw, int *error) try {
     std::unique_ptr<mpv_handle, decltype(&mpv_terminate_destroy)> core(mpv_create(), mpv_terminate_destroy);
     if (!core) { *error = MPV_ERROR_NOMEM; return nullptr; }
     const char *options[][2] = {{"config", "no"}, {"terminal", "no"},
-        {"vo", "gpu"}, {"gpu-api", "d3d11"}, {"gpu-context", "d3d11"},
+        // Classic gpu strips Dolby Vision mapping. Prefer libplacebo on the
+        // same D3D11 surface, retaining gpu for devices that cannot start it.
+        {"vo", "gpu-next,gpu"}, {"gpu-api", "d3d11"}, {"gpu-context", "d3d11"},
         {"clipboard-backends", ""}, {"hwdec", "auto-copy"}, {"vd-lavc-threads", "4"},
         {"hr-seek-demuxer-offset", "1"}, {"pause", "yes"}, {"keep-open", "yes"},
         {"idle", "yes"}, {"input-default-bindings", "no"},

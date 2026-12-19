@@ -101,7 +101,10 @@ export async function pluginWorkflow({
     until(`enabled ${label}`, () =>
       browser.execute((label) => {
         const b = [...document.querySelectorAll('button')].find(
-          (b) => b.textContent.trim() === label && !b.disabled,
+          (b) =>
+            b.textContent.trim() === label &&
+            !b.disabled &&
+            !b.closest('dialog:not([open])'),
         );
         if (!b) return false;
         b.click();
@@ -127,14 +130,40 @@ export async function pluginWorkflow({
     );
   const footer = () =>
     browser.$('footer [role="status"]').then((e) => e.getText());
-  const open = async () => {
+  const open = async (draft = null) => {
     await ready();
+    if (draft !== null) {
+      // Hold an in-progress edit through native menu delivery. Even a single
+      // WebDriver or IPC round trip can exceed the editor's idle commit delay.
+      await browser.execute((draft) => {
+        const editor = document.querySelector('[aria-label="Subtitle text"]');
+        if (!editor || editor.disabled || editor.readOnly)
+          throw new Error('Cue editor unavailable');
+        editor.focus();
+        editor.dispatchEvent(
+          new CompositionEvent('compositionstart', { bubbles: true }),
+        );
+        editor.value = draft;
+        editor.dispatchEvent(
+          new InputEvent('input', { bubbles: true, isComposing: true }),
+        );
+      }, draft);
+    }
     await menu('plugins');
     await until('plugin dialog', () => browser.$('#plugin-title').isExisting());
     // Explicit test preference; profile portability is covered by owner tests.
-    await browser.execute(() => {
+    await browser.execute((draft) => {
+      if (draft !== null) {
+        const editor = document.querySelector('[aria-label="Subtitle text"]');
+        editor.dispatchEvent(
+          new CompositionEvent('compositionend', {
+            bubbles: true,
+            data: draft,
+          }),
+        );
+      }
       document.querySelector('fieldset details').open = true;
-    });
+    }, draft);
     await input('Plugin CPS target', '20');
   };
   const preview = async () => {
@@ -216,6 +245,219 @@ export async function pluginWorkflow({
       return false;
     });
   try {
+    if (!withNativePreview) {
+      const file = join(root, 'selection.srt');
+      const dir = join(root, 'selection');
+      const manifest = join(dir, 'manifest.json');
+      const original = '😀 Léa, attends ici.';
+      await mkdir(dir);
+      await writeFile(
+        file,
+        `1\n00:00:01,000 --> 00:00:02,000\n${original}\n\n2\n00:00:03,000 --> 00:00:04,000\nNeighbor\n`,
+      );
+      await writeFile(
+        manifest,
+        JSON.stringify({
+          version: 1,
+          id: 'test.selection',
+          name: 'Selection',
+          api: 'vss-1',
+          entry: 'main.js',
+          requires: ['vss-general'],
+        }),
+      );
+      await writeFile(
+        join(dir, 'main.js'),
+        `globalThis.columns=[];
+        LoadScript("column_*.js");
+        VSSPlugin={
+          GetExtraColumnsCount(){return columns.length},
+          GetColumnTitle(i){return columns[i-6][0]},
+          GetColumnText(i,c){return columns[i-6][1]+c.Index}
+        };
+        Upper={onExecute(){
+          var c=VSSCore.GetFirstSelected(),i=VSSCore.GetTextSelectionStart(),n=VSSCore.GetTextSelectionLength();
+          c.Text=c.Text.slice(0,i)+c.Text.slice(i,i+n).toUpperCase()+c.Text.slice(i+n);
+        }};
+        VSSCore.RegisterJavascriptAction('Upper','Uppercase','');`,
+      );
+      await writeFile(
+        join(dir, 'column_speed.js'),
+        "columns.push(['Speed','S'])",
+      );
+      await writeFile(
+        join(dir, 'column_rating.js'),
+        "columns.push(['Rating','R'])",
+      );
+      browser = await restart([
+        { kind: 'subtitles', path: file },
+        { kind: 'plugin', path: manifest },
+      ]);
+      await menu('openSubtitles');
+      const before = await documentIs(
+        'selection source',
+        (d) => d.loaded && d.cues[0]?.text === original,
+      );
+      await ready();
+      await browser.execute(() => {
+        const e = document.querySelector('[aria-label="Subtitle text"]');
+        e.focus();
+        const i = e.value.indexOf('attends');
+        e.setSelectionRange(i, i + 7, 'backward');
+      });
+      await open();
+      await click('Choose plugin…');
+      await click('Run checker');
+      await until('registered selection action', () =>
+        browser.execute(() => {
+          const picker = document.querySelector('[aria-label="VSS action"]');
+          if (!picker) return false;
+          picker.value = 'Upper';
+          picker.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        }),
+      );
+      assert.deepEqual(
+        await browser.execute(() =>
+          [
+            ...document.querySelectorAll(
+              '.general .values dt, .general .values dd',
+            ),
+          ].map((e) => e.textContent.trim()),
+        ),
+        ['Rating', 'R1', 'Speed', 'S1'],
+      );
+      await click('Preview action');
+      await until('selection preview', async () =>
+        (await dialogText()).includes('ATTENDS'),
+      );
+      assert.deepEqual(await status(), before);
+      await click('Accept plugin changes');
+      const changed = await documentIs(
+        'highlighted word accepted',
+        (d) => d.cues[0].text === original.replace('attends', 'ATTENDS'),
+      );
+      assert.deepEqual(changed.cues[1], before.cues[1]);
+      const selectedWord = () =>
+        browser.execute(() => {
+          const e = document.querySelector('[aria-label="Subtitle text"]');
+          return (
+            document.activeElement === e &&
+            e.value.slice(e.selectionStart, e.selectionEnd)
+          );
+        });
+      await ready();
+      await until(
+        'selected replacement',
+        async () => (await selectedWord()) === 'ATTENDS',
+      );
+      await click('Undo');
+      const undone = await documentIs(
+        'highlighted word restored',
+        (d) => d.cues[0].text === original,
+      );
+      assert.deepEqual(undone.cues, before.cues);
+      await until(
+        'selection restored after Undo',
+        async () => (await selectedWord()) === 'attends',
+      );
+      // Launch the registered command from the focused editor. The palette
+      // temporarily owns focus, but the original selection remains the target.
+      await browser.execute(() => {
+        document.activeElement.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'k',
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+      await until('registered action in palette', () =>
+        browser.execute(() => {
+          const field = document.querySelector(
+            'input[aria-controls="action-results"]',
+          );
+          if (!field || document.activeElement !== field) return false;
+          field.value = 'Uppercase';
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+          return true;
+        }),
+      );
+      await until('registered action selected by name', () =>
+        browser.execute(() => {
+          const field = document.activeElement;
+          const item = document.getElementById(
+            field.getAttribute('aria-activedescendant'),
+          );
+          if (
+            !item?.id.startsWith('palette-plugin-') ||
+            !item.textContent.includes('Uppercase')
+          )
+            return false;
+          field.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key: 'Enter',
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+          return true;
+        }),
+      );
+      await until('compact selection preview', async () => {
+        const text = await dialogText();
+        return text.includes('Apply all changes') && text.includes('ATTENDS');
+      });
+      await browser.saveScreenshot(join(evidence, 'vss-command-preview.png'));
+      await click('Cancel');
+      await ready();
+      await until(
+        'selection restored after Cancel',
+        async () => (await selectedWord()) === 'attends',
+      );
+      assert.deepEqual(await status(), undone);
+      await record({
+        step: 'VSS palette search, highlighted preview and Cancel',
+      });
+      await record({ step: 'VSS selected text preview, acceptance and Undo' });
+      await open();
+      await click('Run checker');
+      await until('enable live columns', () =>
+        browser.execute(() => {
+          const live = document.querySelector(
+            '[aria-label="Live feedback for this document"]',
+          );
+          if (!live || live.disabled) return false;
+          if (!live.checked) live.click();
+          return true;
+        }),
+      );
+      await click('Close plugins');
+      await ready();
+      await click('Columns ▾');
+      await until('show both external columns', () =>
+        browser.execute(() => {
+          const boxes = document.querySelectorAll(
+            'input[aria-label^="Show VSS "]',
+          );
+          if (boxes.length !== 2) return false;
+          for (const box of boxes) if (!box.checked) box.click();
+          return true;
+        }),
+      );
+      await click('Done');
+      await ready();
+      await until('external values in visible rows', () =>
+        browser.execute(
+          () =>
+            [...document.querySelectorAll('.cue-row .plugin-value')]
+              .map((e) => e.textContent.trim())
+              .join(',') === 'R1,S1,R2,S2',
+        ),
+      );
+      await browser.saveScreenshot(join(evidence, 'vss-external-columns.png'));
+    }
     // Leave a second, genuinely recoverable document with the same basename
     // as the first plugin output. Only the full source path distinguishes them.
     const other = join(root, 'other', 'accepted-vsf-1-srt.srt');
@@ -310,9 +552,8 @@ export async function pluginWorkflow({
           'plugin source',
           (d) => d.loaded && d.cues.length === 2,
         );
-        await ready();
-        await input('Subtitle text', 'Protected plugin draft');
-        await open();
+        const draft = 'Protected plugin draft';
+        await open(draft);
         await click('Choose plugin…');
         await until('cancelled chooser completed', () =>
           browser.$('button=Choose plugin…').isEnabled(),
@@ -323,6 +564,11 @@ export async function pluginWorkflow({
           (await dialogText()).includes(manifest),
         );
         assert.equal(await browser.$('button=Run checker').isEnabled(), false);
+        assert.equal(
+          await browser.$('[aria-label="Subtitle text"]').getValue(),
+          draft,
+        );
+        assert.deepEqual(await status(), initial);
         await click('Discard cue draft');
         await click('Run checker');
         await until('plugin checker complete', async () =>

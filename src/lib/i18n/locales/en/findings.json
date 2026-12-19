@@ -50,7 +50,7 @@
   "unavailable": "unavailable",
   "related": "Related cue",
   "review": "Review cue timing…",
-  "apply": "Apply the prepared safe fixes for this cue in one Undo step",
+  "apply": "Only this cue changes, in one Undo step.",
   "fix_one": "Fix cue · {{count}} issue group",
   "fix_other": "Fix cue · {{count}} issue groups",
   "manual": "Requires manual editing or a joint repair.",

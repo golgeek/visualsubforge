@@ -76,7 +76,7 @@ export class HideVideo {
     hide: () => void;
     restored?: () => void;
     failed: (error: unknown) => void;
-    focus?: () => void;
+    focus?: () => void | Promise<void>;
     // A rejected native reply can leave visibility unknown after returning idle.
     restoreWhenIdle?: boolean;
   }) {
@@ -88,31 +88,42 @@ export class HideVideo {
       return;
     const epoch = ++this.epoch;
     this.phase = 'closing';
-    content.hide();
-    let restored = false;
+    let failure: { error: unknown } | undefined;
     try {
+      content.hide();
       // A close during opening must follow its outstanding hide reply.
-      await this.pendingHide;
+      await this.pendingHide?.catch((error: unknown) => {
+        failure = { error };
+      });
       if (!this.current(epoch)) return;
       await this.effects.afterRender();
-      if (!this.current(epoch)) return;
-      const reconcile = this.occluding || content.restoreWhenIdle;
-      this.needsVideoHidden = false;
+    } catch (error) {
+      failure ??= { error };
+    }
+    if (!this.current(epoch)) return;
+
+    // Even a rejected acknowledgement can leave the native surface hidden.
+    const reconcile = this.occluding || content.restoreWhenIdle;
+    this.needsVideoHidden = false;
+    try {
       if (reconcile)
         await this.effects.occlude(this.effects.remainingOcclusion());
-      restored = true;
     } catch (error) {
-      if (this.current(epoch)) content.failed(error);
-    } finally {
-      if (this.current(epoch)) {
-        this.pendingHide = null;
-        this.phase = 'idle';
-        if (restored) content.restored?.();
-        if (content.focus) {
-          // Controls must render their released gate before focus returns.
-          await this.effects.afterRender();
-          if (this.current(epoch)) content.focus();
-        }
+      failure ??= { error };
+    }
+    if (!this.current(epoch)) return;
+    this.pendingHide = null;
+    this.phase = 'idle';
+    if (failure) content.failed(failure.error);
+    else content.restored?.();
+
+    if (content.focus && this.current(epoch)) {
+      try {
+        // Controls must render their released gate before focus returns.
+        await this.effects.afterRender();
+        if (this.current(epoch)) await content.focus();
+      } catch (error) {
+        if (this.current(epoch)) content.failed(error);
       }
     }
   }

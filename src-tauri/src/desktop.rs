@@ -1,6 +1,7 @@
 //! Native menus/dialogs route to the same frontend operation dispatcher as buttons.
 pub(crate) mod region;
 mod shortcuts;
+mod subtitle_matches;
 use serde::{Deserialize, Serialize};
 pub(crate) use shortcuts::with_shortcuts;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -154,6 +155,12 @@ fn action_descriptions() -> tauri::Result<std::collections::BTreeMap<String, Act
     .map_err(|error| tauri::Error::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, error)))
 }
 
+#[tauri::command]
+#[specta::specta]
+pub fn build_identity() -> &'static str {
+    env!("VSF_BUILD_IDENTITY")
+}
+
 pub fn install(app: &tauri::App) -> tauri::Result<()> {
     let descriptions = action_descriptions()?;
     let description = |id: &str| {
@@ -177,9 +184,16 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
         };
         builder.build(app)
     };
+    let about = tauri::menu::AboutMetadata {
+        name: Some("VisualSubForge".into()),
+        version: Some(build_identity().into()),
+        // Suppress the numeric CFBundleVersion fallback in the native About panel.
+        short_version: cfg!(target_os = "macos").then(String::new),
+        ..Default::default()
+    };
     #[cfg(target_os = "macos")]
     let application = SubmenuBuilder::new(app, "VisualSubForge")
-        .about(None)
+        .about(Some(about))
         .separator()
         .item(&item("settings")?)
         .separator()
@@ -227,6 +241,8 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 || id.starts_with("theme")
                 || id.starts_with("density")
                 || id.starts_with("layout")
+                // Still accepted for old bindings through WebView key routing.
+                || id == "saveProject"
                 || id == "quit"
                 || id == "arrangePanels"
                 || id == "resetLayout"
@@ -236,6 +252,9 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
             #[cfg(target_os = "macos")]
             if id == "settings" {
                 continue;
+            }
+            if matches!(id.as_str(), "save" | "convertSubtitles") {
+                group = group.separator();
             }
             if checked_ids.contains(&id.as_str()) {
                 let (label, key) = shortcuts::native_binding(
@@ -285,6 +304,10 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 }
                 group = group.item(&submenu.build()?);
             }
+        }
+        #[cfg(not(target_os = "macos"))]
+        if name == "Help" {
+            group = group.separator().about(Some(about.clone()));
         }
         let group = group.build()?;
         groups.push(group);
@@ -396,6 +419,7 @@ pub enum FileChoice {
     Subtitles,
     Font,
     Plugin,
+    PluginFolder,
     SaveSubtitles,
     ReviewOriginal,
     ReviewRevised,
@@ -414,6 +438,24 @@ pub enum FileChoice {
     QualityPreset,
     SaveQualityPreset,
 }
+#[tauri::command]
+#[specta::specta]
+pub async fn matching_subtitles(
+    app: tauri::AppHandle,
+    session: crate::ipc_number::SafeU64,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let media = app.state::<crate::media::Media>();
+        let session = session.get();
+        let video = media.with_current(session, |path| Ok(path.to_owned()))?;
+        // Drop the selection lock before any directory I/O.
+        let files = subtitle_matches::discover(&video, || media.current_session() == session);
+        media.with_current(session, |_| Ok(files))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn choose_file(
@@ -448,7 +490,7 @@ pub async fn choose_file(
         if let Some(window) = app.get_webview_window("main") {
             dialog = dialog.set_parent(&window);
         }
-        if matches!(kind, FileChoice::ProjectFolder) {
+        if matches!(kind, FileChoice::ProjectFolder | FileChoice::PluginFolder) {
             if let Some(folder) = current.as_deref() {
                 dialog = dialog.set_directory(folder);
             }
@@ -493,6 +535,9 @@ pub async fn choose_file(
                 .set_title("Import VisualSubSync Project")
                 .add_filter("VisualSubSync project", &["vssprj"])
                 .blocking_pick_file(),
+            FileChoice::PluginFolder => {
+                dialog.set_title("Import VSS Folder").blocking_pick_folder()
+            }
             FileChoice::ProjectFolder => dialog
                 .set_title("Choose Project Folder")
                 .blocking_pick_folder(),
@@ -628,8 +673,9 @@ fn shared_action_descriptions_preserve_native_labels_and_accelerators() {
         let id = value.as_str().unwrap();
         assert!(!descriptions[id].label.is_empty(), "{id}");
     }
+    assert_eq!(descriptions["save"].label, "Save");
     assert_eq!(descriptions["save"].shortcut, "CmdOrCtrl+S");
     assert_eq!(descriptions["splitCue"].shortcut, "CmdOrCtrl+Shift+K");
     assert_eq!(descriptions["play"].shortcut, "CmdOrCtrl+Alt+Return");
-    assert_eq!(descriptions["convertSubtitles"].label, "Export As…");
+    assert_eq!(descriptions["convertSubtitles"].label, "Export Subtitles…");
 }

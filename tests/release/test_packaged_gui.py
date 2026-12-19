@@ -1,6 +1,7 @@
 """Negative controls for receipt gating, not native playback validation."""
 import json
 import os
+import runpy
 from pathlib import Path
 import subprocess
 import sys
@@ -8,6 +9,22 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+class WindowsColorControls(unittest.TestCase):
+    def test_primary_bars_reject_unmapped_profile_5(self):
+        patches = runpy.run_path(str(ROOT / 'tests/release/packaged-gui.py'))['color_patches']
+
+        def frame(colors):
+            return b''.join(bytes(rgb) * 128 for rgb in colors) * 128
+
+        # FFmpeg/libplacebo on the synthetic Profile 5 clip with metadata on/off.
+        mapped = [[199, 60, 51], [87, 203, 62], [59, 59, 197]]
+        unmapped = [[142, 48, 177], [168, 98, 59], [13, 132, 69]]
+        self.assertEqual(patches(frame(mapped)), mapped)
+        for invalid in [frame(unmapped), frame(mapped[::-1]), bytes(384 * 128 * 3), b'']:
+            with self.assertRaises(ValueError):
+                patches(invalid)
 
 
 @unittest.skipIf(os.name == 'nt', 'Control executables use a POSIX shell')

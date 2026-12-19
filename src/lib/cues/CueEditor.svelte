@@ -1,5 +1,7 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
+  import { getContext } from 'svelte';
+  import { LiveFeedback } from '../authoring/live-feedback.svelte';
   import ChangeDetail from '../review/ChangeDetail.svelte';
   import type { ReviewChange } from '../client';
   import { settled } from '../ui/settled.svelte';
@@ -68,7 +70,18 @@
       formatText: (style: TextFormat) => Promise<void>;
     };
   } = $props();
+  const feedback = getContext<LiveFeedback | undefined>(LiveFeedback);
   let qualityHeight = $state(0);
+  let readout = $state<HTMLDivElement>();
+  let measuredFeedback = false;
+  $effect(() => {
+    // ResizeObserver reports on the next frame. Reserve or release the status
+    // row before the first paint, even if the dialog closes on the same tick.
+    const visible = !!feedback?.source;
+    if (!readout || visible === measuredFeedback) return;
+    measuredFeedback = visible;
+    qualityHeight = Math.ceil(readout.getBoundingClientRect().height);
+  });
   const removal = $derived(review?.selectedRemoval);
   let originalHeight = $state(0);
   $effect(() => {
@@ -86,6 +99,9 @@
   const cue = $derived(subtitles.cue);
   const selected = $derived(subtitles.selected);
   const draftDirty = $derived(subtitles.dirty);
+  const errorId = $derived(
+    subtitles.editError ? 'cue-commit-error' : undefined,
+  );
   const timeStepMs = $derived(doc.format?.timeStepMs ?? 1);
 
   const report = $derived(quality.displayedList);
@@ -124,10 +140,15 @@
         (draftDirty && (!draftMetric || !!quality.view?.draftChecking))),
   );
   function editorKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && !e.isComposing) {
+    if (e.defaultPrevented || e.isComposing) return;
+    if (editing.composing) {
+      e.stopPropagation();
+      return;
+    }
+    if (e.key === 'Escape' && workspace.canAct) {
       e.preventDefault();
       e.stopPropagation();
-      void editing.escape();
+      if (!e.repeat) void editing.escape();
       return;
     }
     if (!(e.target instanceof HTMLTextAreaElement)) return;
@@ -136,7 +157,6 @@
       !e.altKey &&
       !e.shiftKey &&
       !e.repeat &&
-      !e.isComposing &&
       ['b', 'i', 'u'].includes(e.key.toLowerCase())
     ) {
       e.preventDefault();
@@ -151,7 +171,6 @@
     }
     if (
       !e.repeat &&
-      !e.isComposing &&
       (shortcuts
         ? shortcuts.bindings.some(
             (binding) =>
@@ -206,10 +225,10 @@
       edge="start"
       bind:value={subtitles.start}
       disabled={!cue}
-      readonly={busy || editing.escaping}
+      readonly={busy || editing.discarding}
       {timeStepMs}
       frameRate={status.loaded ? (status.nominalFrameRate ?? null) : null}
-      invalid={!!subtitles.editError}
+      {errorId}
       onerror={(message) => (subtitles.editError = message)}
       onkeydown={editorKeydown}
     />
@@ -217,10 +236,10 @@
       edge="end"
       bind:value={subtitles.end}
       disabled={!cue}
-      readonly={busy || editing.escaping}
+      readonly={busy || editing.discarding}
       {timeStepMs}
       frameRate={status.loaded ? (status.nominalFrameRate ?? null) : null}
-      invalid={!!subtitles.editError}
+      {errorId}
       onerror={(message) => (subtitles.editError = message)}
       onkeydown={editorKeydown}
     />
@@ -264,8 +283,10 @@
           onkeydown={editorKeydown}
           aria-label={t('cueStyle')}
           title={styleLabel}
+          aria-invalid={!!subtitles.editError}
+          aria-describedby={errorId}
           bind:value={subtitles.style}
-          disabled={!cue || busy || confirming}
+          disabled={!cue || busy || confirming || editing.discarding}
         >
           {#if missingStyle}<option value={subtitles.style}>{styleLabel}</option
             >{/if}
@@ -304,9 +325,31 @@
     {/if}
   </div>
   <div
+    bind:this={readout}
     class="quality-readout"
+    class:with-feedback={!!feedback?.source}
     use:measurePaneControl={(height) => (qualityHeight = height)}
   >
+    {#if feedback?.source}
+      <div class="live" aria-label={t('liveFeedback')} role="group">
+        <strong title={feedback.source}>{feedback.source} · Accepted</strong>
+        <span title={feedback.error || feedback.status}>
+          {feedback.error ||
+            (cue
+              ? feedback.status === undefined
+                ? '…'
+                : feedback.status || 'No status'
+              : 'Select a cue')}
+        </span>
+        {#if feedback.error}
+          <button onclick={() => feedback.retry()}>Retry</button>
+        {/if}
+        <button
+          aria-label={t('disableFeedback')}
+          onclick={() => feedback.disable()}>Off</button
+        >
+      </div>
+    {/if}
     <CueIssueStrip
       {quality}
       {fixes}
@@ -349,12 +392,12 @@
       bind:this={textEditor}
       bind:value={subtitles.text}
       disabled={!cue && !draftDirty}
-      readonly={busy || editing.escaping || !cue}
+      readonly={busy || editing.discarding || !cue}
       placeholder={t('placeholder')}
       spellcheck="false"
       class:commit-error={!!subtitles.editError}
       aria-invalid={!!subtitles.editError}
-      aria-describedby={subtitles.editError ? 'cue-commit-error' : undefined}
+      aria-describedby={errorId}
       oncompositionstart={() => editing.composition(true)}
       oncompositionend={() => editing.composition(false)}></textarea>
     {#if showQualityMetrics && cue}<aside
@@ -450,21 +493,47 @@
       disabled={!doc.canRedo || draftDirty || busy}
       onclick={(e) => void workspace.run('redo', e)}
       title={t('redoHelp')}>{interfaceText().t('actions:redo')}</button
-    ><span class="spacer"></span><span
-      >{draftDirty
-        ? subtitles.committing
-          ? t('recording')
-          : t('editing')
-        : doc.dirty
-          ? t('unsaved')
-          : t('saved')}</span
     >
-    {#if subtitles.editError}<button
-        disabled={busy || subtitles.committing}
-        onclick={() => void editing.flush().catch(() => {})}
-        >{t('retry')}</button
-      ><span id="cue-commit-error" role="alert">{subtitles.editError}</span
-      >{/if}
+    <button
+      disabled={!draftDirty ||
+        !cue ||
+        !workspace.canAct ||
+        !subtitles.stateConfirmed ||
+        subtitles.committing ||
+        editing.composing}
+      title={t('discardHelp')}
+      onmousedown={(e) => e.preventDefault()}
+      onclick={() => void editing.discard()}>{t('discard')}</button
+    >
+    <div class="edit-status">
+      {#if subtitles.editError}
+        <span id={errorId} role="alert" title={subtitles.editError}
+          >{subtitles.editError}</span
+        >
+        <button
+          disabled={busy || subtitles.committing}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={() => void editing.flush().catch(() => {})}
+          >{t('retry')}</button
+        >
+      {:else}
+        <span
+          >{t('subtitleStatus', {
+            status: t(
+              draftDirty
+                ? subtitles.committing
+                  ? 'recording'
+                  : 'editing'
+                : doc.dirty || doc.requiresSaveAs
+                  ? 'unsaved'
+                  : doc.loaded
+                    ? 'saved'
+                    : 'none',
+            ),
+          })}</span
+        >
+      {/if}
+    </div>
   </div>
 </section>
 
@@ -494,8 +563,18 @@
     overflow: hidden;
   }
 
-  .spacer {
-    flex: 1;
+  .edit-status {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex: 1 1 11rem;
+    min-width: 0;
+    min-height: var(--control-height);
+  }
+
+  .edit-status button {
+    height: var(--control-height);
   }
 
   .original {
@@ -511,7 +590,7 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
-    max-height: 16rem;
+    max-height: 20rem;
     flex-shrink: 0;
     overflow: auto;
     font-size: 11px;
@@ -519,12 +598,46 @@
 
   /* Wide editors can show both readouts without taking a cue row from the list. */
   @container (min-width: 68rem) {
-    .quality-readout:has(.metric-slot) {
+    .quality-readout {
+      --quality-columns: minmax(0, 1fr) minmax(34rem, 1fr);
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(34rem, 1fr);
-      align-items: center;
+      grid-template-columns: var(--quality-columns);
       column-gap: 12px;
     }
+    .metric-slot {
+      grid-area: 1 / 2;
+      align-self: start;
+    }
+  }
+
+  .quality-readout.with-feedback {
+    max-height: calc(103px + var(--control-height));
+  }
+
+  .live {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    flex: none;
+    min-width: 0;
+    height: var(--control-height);
+    gap: 6px;
+  }
+  .live strong,
+  .live span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .live strong {
+    max-width: 30%;
+  }
+  .live span {
+    flex: 1;
+  }
+  .live button {
+    height: 100%;
   }
 
   .metric-slot {
@@ -557,6 +670,15 @@
     gap: 8px;
     flex-wrap: wrap;
     flex-shrink: 0;
+  }
+
+  @container (max-width: 42rem) {
+    .editorfooter {
+      gap: 4px;
+    }
+    .editorfooter button {
+      padding-inline: 5px;
+    }
   }
 
   .editorbar label {

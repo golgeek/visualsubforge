@@ -131,6 +131,7 @@ fn check_cli_matches_shared_report_preserves_inputs_and_distinguishes_partial_co
     ]);
     assert_eq!(output.status.code(), Some(3));
     let human = String::from_utf8(output.stdout).unwrap();
+    assert!(human.starts_with("SW3 UK EN"));
     assert!(human.contains("0 findings"));
     assert!(human.contains("partial"));
     assert!(human.contains("Not checked:"));

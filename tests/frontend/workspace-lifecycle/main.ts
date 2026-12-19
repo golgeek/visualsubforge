@@ -494,8 +494,9 @@ async function projectFixture(
     },
     chooseFile: async () => null,
     documentAction: async (action) => {
+      if (action.kind === 'save') events.push('subtitle write');
       await step(action.kind === 'status' ? 'context' : 'subtitles');
-      return snapshot();
+      return { ...snapshot(), dirty: hold === 'save picker' };
     },
   });
   const media = new MediaSession(
@@ -562,7 +563,6 @@ async function projectFixture(
       createProject: async () => {
         throw new Error('Unexpected Create Project');
       },
-      saveSubtitles: async () => true,
       confirmReference: async () => 'cancel',
       saveFailed: async () => {
         await step('save choice');
@@ -574,7 +574,7 @@ async function projectFixture(
     },
     {
       chooseFile: async () => {
-        await step('chooser');
+        await step(committedToken === null ? 'chooser' : 'save picker');
         return '/one.vsfproject';
       },
       openProject: async () => {
@@ -909,6 +909,25 @@ async function projectCases() {
   restoring.dispose();
   passed(
     'project readiness awaits guarded layout restoration and retires detached continuations',
+  );
+
+  for (const change of ['document', 'attachment']) {
+    const f = await projectFixture('save picker');
+    await f.workflow.open();
+    const stale = f.workflow.save(true);
+    await until(() => f.events.includes('save picker'));
+    if (change === 'attachment') await f.workflow.detach();
+    else await f.subtitles.command({ kind: 'status' });
+    f.gate.resolve();
+    await rejects(stale, 'Stale picker authorized a write');
+    assert(
+      !f.events.includes('save') && !f.events.includes('subtitle write'),
+      'Stale picker wrote to disk',
+    );
+    f.dispose();
+  }
+  passed(
+    'A replaced document projection or attachment retires the project picker before either write',
   );
 
   const saving = await projectFixture('save');

@@ -30,7 +30,7 @@ export function parseChecksums(content) {
   return hashes;
 }
 
-function releaseUrl(tag, name) {
+export function releaseUrl(tag, name) {
   return `${repository}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
 }
 
@@ -60,7 +60,7 @@ function readAsset(release, name, hashes) {
 // both, so the download page never publishes a silent "unknown" or "untested".
 function missingMarker(release, line) {
   return new Error(
-    `Release ${release.tag_name} notes lack the "${line}" line. Add it to docs/release-notes/${release.tag_name}.md and the published release.`,
+    `Release ${release.tag_name} notes lack the "${line}" line. Regenerate the notes from verified release results.`,
   );
 }
 
@@ -93,10 +93,27 @@ function testedLinux(release) {
   throw missingMarker(release, 'Tested Linux:');
 }
 
-function materialize(release, checksums, isFixture) {
+function checksumAsset(release) {
+  const manifest = readAsset(release, 'SHA256SUMS');
+  if (
+    !Number.isSafeInteger(manifest.id) ||
+    manifest.id < 1 ||
+    manifest.size > 1_048_576
+  ) {
+    throw new Error('Invalid SHA256SUMS release asset.');
+  }
+  return manifest;
+}
+
+export function materialize(release, checksums, isFixture = false) {
   const tag = release.tag_name;
   const version = tagPattern.exec(tag)?.[1];
   if (!version) throw new Error(`Unrecognized release version: ${tag}.`);
+  if (
+    new Set(release.assets.map((asset) => asset.name)).size !==
+    release.assets.length
+  )
+    throw new Error('Duplicate release asset.');
   const hashes = parseChecksums(checksums);
   const signedMac = release.assets.some(
     ({ name }) => name === packageNames(version).macArm,
@@ -111,7 +128,7 @@ function materialize(release, checksums, isFixture) {
     ? readAsset(release, sampleName, hashes)
     : undefined;
   const date = new Date(release.published_at);
-  if (!Number.isFinite(date.getTime()))
+  if (!release.published_at || !Number.isFinite(date.getTime()))
     throw new Error(`Missing publication date for ${tag}.`);
 
   return {
@@ -125,7 +142,7 @@ function materialize(release, checksums, isFixture) {
     sample,
     checksums,
     isFixture,
-    checksumAsset: readAsset(release, 'SHA256SUMS'),
+    checksumAsset: checksumAsset(release),
     notes: `${repository}/releases/tag/${encodeURIComponent(tag)}`,
     sources: release.assets
       .filter(({ name }) =>
@@ -155,7 +172,9 @@ function makeFixture() {
       assets: [...packages, 'SHA256SUMS'].map((name, index) => ({
         name,
         browser_download_url: releaseUrl(tag, name),
-        size: (index + 1) * 2_000_000,
+        id: index + 1,
+        size:
+          name === 'SHA256SUMS' ? checksums.length : (index + 1) * 2_000_000,
       })),
     },
     checksums,
@@ -191,6 +210,7 @@ export async function loadRelease({ mode, target, token, fetcher = fetch }) {
   }
 
   let release;
+  let guide;
   for (let page = 1; ; page++) {
     const response = await request(`${api}/releases?per_page=100&page=${page}`);
     const entries = await response.json();
@@ -198,6 +218,13 @@ export async function loadRelease({ mode, target, token, fetcher = fetch }) {
       throw new Error('Unexpected GitHub release list.');
     for (const entry of entries) {
       if (entry.draft || !entry.published_at) continue;
+      if (
+        tagPattern.test(entry.tag_name) &&
+        entry.assets?.some((asset) => asset.name === sampleName) &&
+        (!guide ||
+          Date.parse(entry.published_at) > Date.parse(guide.published_at))
+      )
+        guide = entry;
       if (
         !release ||
         Date.parse(entry.published_at) > Date.parse(release.published_at)
@@ -208,21 +235,19 @@ export async function loadRelease({ mode, target, token, fetcher = fetch }) {
   }
   if (!release) throw new Error('No published GitHub release exists.');
 
-  const manifest = readAsset(release, 'SHA256SUMS');
-  if (
-    !Number.isSafeInteger(manifest.id) ||
-    manifest.id < 1 ||
-    manifest.size > 1_048_576
-  ) {
-    throw new Error('Invalid SHA256SUMS release asset.');
-  }
+  const manifest = checksumAsset(release);
   const response = token
     ? await request(
         `${api}/releases/assets/${manifest.id}`,
         'application/octet-stream',
       )
     : await request(manifest.url, 'application/octet-stream');
-  return materialize(release, await response.text(), false);
+  const result = materialize(release, await response.text());
+  // The optional guide is maintained separately. Only reuse an older upload
+  // with a GitHub SHA-256 digest and its own canonical, versioned URL.
+  if (!result.sample && guide)
+    result.sample = readAsset(guide, sampleName, new Map());
+  return result;
 }
 
 // The first page taking a dependency on release data owns one request per build.

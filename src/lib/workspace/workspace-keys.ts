@@ -153,6 +153,8 @@ export function routeWorkspaceKey(
     // Primary native accelerators dispatch from menus on macOS/Linux. WebView2
     // needs the existing unconsumed-key fallback; scoped keys live in the DOM.
     if (
+      // The old Save Project ID has no menu item. Keep its user bindings.
+      action !== 'saveProject' &&
       binding.mode === 'global' &&
       !textNavigation &&
       (!context.windows || e.metaKey)
@@ -166,6 +168,7 @@ export function routeWorkspaceKey(
 }
 
 interface KeyOwners {
+  pluginShortcut?: (event: KeyboardEvent) => boolean;
   workspace: Workspace;
   gestures: TimingGesture;
   subtitles: DocumentSession;
@@ -260,7 +263,18 @@ export function workspaceKeydown(e: KeyboardEvent, owners: KeyOwners) {
     },
     owners.shortcuts,
   );
-  if (!route) return;
+  if (!route) {
+    if (
+      !owners.menu &&
+      !workspace.confirming &&
+      !owners.waveformGesture &&
+      e.target instanceof Element &&
+      e.target.closest('.cue-table, .wave, .editor textarea') &&
+      !e.target.matches('input,select,[contenteditable]')
+    )
+      owners.pluginShortcut?.(e);
+    return;
+  }
   e.preventDefault();
   switch (route.kind) {
     case 'browser':

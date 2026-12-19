@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  cueNumberRanges,
   selectCues,
   reconcileSelection,
   type CueSelection,
@@ -75,4 +76,9 @@ test('gap clears zero or one selected cue and retains a disjoint group', () => {
     assert.equal(gap.primary, null);
     assert.equal(gap.anchor, ids.length > 1 ? 3 : null);
   }
+});
+
+test('hidden cue ranges use file positions despite reordered IDs and disjoint selections', () => {
+  assert.equal(cueNumberRanges(order, new Set([99, 7, 8, 3])), '#1–2, #4–5');
+  assert.equal(cueNumberRanges(order, new Set([12, 8])), '#1, #3');
 });

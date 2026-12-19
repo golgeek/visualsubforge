@@ -475,6 +475,8 @@ fn correction_row(
             "Correction would alter markup or exceed the cue limit.".into(),
         ));
     }
+    replacement_payload(projection.format, &after)
+        .map_err(|reason| Error::Invalid(reason.into()))?;
     Ok(Row {
         cue_index,
         matches: vec![Match {

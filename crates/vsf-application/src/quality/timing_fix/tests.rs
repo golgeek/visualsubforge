@@ -381,7 +381,7 @@ fn desktop_scene_fixture_preserves_all_units_endpoints_and_manual_rows() {
     let rows: Vec<_> = (0..10_000)
         .map(|i| (i * 1400 + 1350, i * 1400 + 2250, text))
         .collect();
-    let mut profile = Profile::builtin("sw3-uk-vo-subset")
+    let mut profile = Profile::builtin("sw3-uk-en-subset")
         .unwrap()
         .custom("scene-desktop-large".into(), "Desktop scene large".into());
     profile.timing.cue_gap_ms = 80;

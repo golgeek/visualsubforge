@@ -22,6 +22,11 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+# Use installed formulae where possible. Retry downloads on this runner.
+env:
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+  HOMEBREW_NO_INSTALL_UPGRADE: '1'
+  HOMEBREW_CURL_RETRIES: '4'
 jobs:
   domain:
     name: Domain without desktop dependencies
@@ -80,6 +85,9 @@ jobs:
           python-version: '3.14.7'
       - name: Install pinned Rust
         run: rustup show
+      - name: Check incremental Windows build identity and package versions
+        if: runner.os == 'Windows'
+        run: python -m unittest discover -s tests/release -p 'test_release_version.py'
       - name: Compile and run Rust transport policy controls (no media runtime)
         shell: bash
         run: |
@@ -148,7 +156,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
-    timeout-minutes: 25
+    timeout-minutes: 35
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright:v1.64.0-noble@sha256:06a9939e57531807f8d5fd76ce44b53165ffb7d7501d87ab10e285c20b1e971f
     steps:
@@ -158,7 +166,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run test:browser -- --project=${{ matrix.browser }}
+      # Allow the full WebKit suite to finish on slower runners. Per-test limits stay unchanged.
+      - run: npm run test:browser -- --global-timeout=1800000 --project=${{ matrix.browser }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
@@ -257,6 +266,11 @@ jobs:
       - name: Check optional desktop test instrumentation
         run: cargo clippy --locked -p visualsubforge --features desktop-e2e --all-targets -- -D warnings
       - run: cargo build --locked -p vsf-cli
+      - name: Compare offline VSS controls via the real CLI helper
+        run: python scripts/vss-reference.py check target/debug/vsf
+      - name: Record independent Windows GDI font metrics
+        if: runner.os == 'Windows'
+        run: python scripts/vss-gdi.py
       - run: npm run tauri -- build --debug --no-bundle --features desktop-e2e --config tests/desktop/tauri.test.json --config .github/tauri.prebuilt.json -- --locked
       - name: Real webview, IPC, persistence and recovery (Linux virtual display)
         if: runner.os == 'Linux'

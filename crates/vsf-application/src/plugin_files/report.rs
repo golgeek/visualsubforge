@@ -23,6 +23,8 @@ pub struct Report {
     pub settings: BTreeMap<String, Value>,
     pub findings: Vec<Finding>,
     pub changes: Vec<Change>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub general: Option<crate::plugins::General>,
     pub logs: Vec<String>,
     pub output_sha256: Option<String>,
 }
@@ -39,6 +41,8 @@ pub struct PackageInfo {
 pub struct ContextInfo {
     pub scope: Vec<u32>,
     pub selection: Vec<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_selection: Option<(u32, u32)>,
     pub cursor_ms: Option<u64>,
     pub preferences: Preferences,
     pub scenes: Option<Scenes>,
@@ -104,12 +108,14 @@ pub(super) fn context(
     scope: Vec<u32>,
     preferences: Preferences,
     scenes: Option<Scenes>,
+    text_selection: Option<(u32, u32)>,
     cursor_ms: Option<u64>,
     input: Option<FileIdentity>,
 ) -> ContextInfo {
     ContextInfo {
         scope,
         selection: options.selection.clone(),
+        text_selection,
         cursor_ms,
         preferences,
         scenes,

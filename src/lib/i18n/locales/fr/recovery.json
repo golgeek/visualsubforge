@@ -12,5 +12,5 @@
   "cancel": "Annuler",
   "close": "Fermer la récupération",
   "action": "Récupération",
-  "recovered": "Une copie non enregistrée a été ouverte. Choisissez sa destination avec Enregistrer sous. La copie de secours est conservée."
+  "recovered": "Une copie non enregistrée a été ouverte. La commande Enregistrer demandera un nouveau fichier. La copie de secours est conservée."
 }

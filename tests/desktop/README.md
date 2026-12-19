@@ -34,6 +34,8 @@ Rust commands. It covers:
   cancelled/failed Save As, exact save/reopen and external-writer protection.
 - Durable accepted-state recovery after terminating an owned process, a separate
   recovery Save As and normal shutdown. This does not prove power-loss durability.
+- VSS folder review and trust, retained preferences across the same restart,
+  a real helper finding and rejection of a changed shared script.
 - Quality Settings import/export, failed persistence, stale-dialog rejection,
   restart restoration, accepted/draft metrics, protected Problems navigation,
   usable list/editor layout and executable CLI parity.
@@ -120,9 +122,9 @@ a positive swap count on adapters that expose it. Windows delegates presentation
 to mpv and acknowledges the revision with the swap counter unavailable. A
 screenshot or separate native-window observation is needed to verify pixels.
 
-The ordinary persistence/quality/text/recovery workflow runs before these lanes.
-Use the native-feature build for the media workflows in this table; the explicitly
-media-free plugin editor mode uses the default build. Generate the resync fixture
+The extraction checks run standalone. Most other feature flags extend the ordinary
+persistence/quality/text/recovery workflow. Use the default test build for the
+plugin editor and extraction checks, and the native-feature build for playback. Generate the resync fixture
 with `python3 scripts/resync-fixtures.py` before lanes that consume it.
 
 The scene and duration lanes reopen the edited subtitle copy with **Open without
@@ -132,11 +134,13 @@ Undo.
 
 | Flag | Coverage and additional prerequisites |
 | --- | --- |
+| `--extraction=accept` | Selects the second embedded SRT track, opens it outside the attached project, saves it, closes it and reopens it. Checks provenance, exact SRT bytes and reopened cues. Uses the default test build and FFmpeg/ffprobe on PATH. |
+| `--extraction=cancel` | Cancels at the project confirmation after FFmpeg prepares the selected track. Checks the previous Rust document snapshot, project attachment and original files. Same prerequisites as acceptance. |
 | `--scene-quit-save` | Opens a version 3 scene cache, runs a Standard rescan, quits normally and checks the new version and cuts on disk. |
 | `--scenes` | Generated known-cut media/caches, actual FFmpeg rescanning, protected drafts, mapped coverage, timed-tag refusal, exact save/Undo and stale media/scene rejection. Includes a 10k-cue/cut paging, acceptance, cancellation and invalidation case. |
 | `--duration` | Selected/all duration proposals, fixed starts and static tags, timed-tag skips, exact save/history and rescan rejection; includes its own 10k-cue/cut fixture. Can combine with `--scenes`. See [duration policy](../../docs/duration-repairs.md). |
 | `--statistics` | Desktop/CLI parity with an empty personal lexicon (the CLI accepts no personal words), scope/exclusions, unavailable populations, protected navigation, unchanged history/source, profile/media/rescan invalidation and 10k paging/cancellation. Can combine with scenes/duration. |
-| `--uppercase-project` | Open an existing uppercase project, save a changed layout to its original name, change it again, quit and reopen the quit-saved layout. |
+| `--uppercase-project` | Open an existing uppercase project, save a changed layout to its original name, change it again, quit and restore the saved layout by passing the project path at launch. |
 | `--ass` | ASS/SSA precision, styles, text/time edits, exact saves, project/recovery, tagged-SRT timing and native preview acknowledgments. The font case requires the explicitly named installed Mac font. See [format scope](../../docs/ass-ssa-documents.md). |
 | `--batch` | Paused-playhead/disjoint alignment, tagged SRT, exact saves and Undo/Redo; also runs the ASS performance/batch gate. Generate ASS fixtures first. |
 | `--resync` | ASS/SSA/tagged-SRT CLI parity, timed-effect refusal, protected save/history and preview acknowledgment. Generate resync fixtures first. |
@@ -150,17 +154,24 @@ Undo.
 | `--plugins` | Modern/VSS checker/fix cases across formats, cancellation/reaping, package changes, exceptions, exact state/history/save/recovery and native preview. Needs the sibling CLI and FFmpeg. |
 | `--plugins-editor` | Same plugin editor cases without media/FFmpeg/native preview. Choose this or `--plugins`, not both. |
 
-The [optional desktop CI workflow](../../.github/workflows/desktop-lanes.yml)
-runs `--plugins-editor` on Ubuntu 24.04 (X11/Xvfb) for pull requests and
-pushes to main. It builds the ordinary
-`build:desktop-test` editor with its sibling CLI. A failure uploads the native
-receipt, app logs, screenshots and captured DOM. On macOS the same build
-passed, but hosted arm64 capacity prevented three consecutive green jobs.
-Run the lane manually there. On Windows Server 2022,
-run the lane manually. Its PowerShell plugin-process observer intermittently
-timed out waiting for a fresh CIM sample during hosted qualification.
+### Desktop CI coverage
 
-The other 15 rows require a media-enabled app and remain manual. Ubuntu
+[Checks](../../.github/workflows/checks.yml) runs the default `npm run test:desktop` suite on Ubuntu 24.04 (X11/Xvfb), macOS 15 and Windows Server 2022 on eligible pull requests, pushes to main and tag pushes. Its seven-day artifacts are named `desktop-workflow-results-<runner>`. The [path filters](../../CONTRIBUTING.md#focused-validation) describe which changes trigger desktop CI.
+
+[Optional desktop workflows](../../.github/workflows/desktop-lanes.yml) builds the instrumented editor and sibling CLI with `npm run build:desktop-test`. Each row runs in its own Ubuntu 24.04 job under X11/Xvfb. To reproduce headlessly, use the Linux wrapper under [Default desktop suite](#default-desktop-suite) with the listed arguments.
+
+| Job | Cadence | Command |
+| --- | --- | --- |
+| Plugin editor | Eligible pull requests and pushes to main | `npm run test:desktop -- --plugins-editor` |
+| Extraction acceptance | Eligible pull requests and pushes to main | `npm run test:desktop -- --extraction=accept` |
+| Extraction cancellation | Mondays at 05:23 UTC, or manual dispatch | `npm run test:desktop -- --extraction=cancel` |
+| WebVTT save and reopen (10k) | Mondays at 05:23 UTC, or manual dispatch | `python3 scripts/webvtt-fixtures.py`, then `npm run test:desktop -- --webvtt-performance` |
+
+A failed optional job uploads its `test-results/desktop-*/` directory as `desktop-<flag-without-leading-dashes>-ubuntu-24.04-<run_attempt>` for seven days. Its `receipt.json` records the runner arguments, platform, completed steps and error. The artifact includes app logs, a failure screenshot and captured DOM when available. The 10k lane also writes per-workload measurements to `webvtt-performance.json`. Failures during setup or build appear in the job log.
+
+Run the plugin editor manually on macOS and Windows. Hosted arm64 capacity limited qualification on macOS. The Windows Server 2022 PowerShell plugin-process observer intermittently timed out waiting for a fresh CIM sample.
+
+The remaining native media lanes are manual. Ubuntu
 24.04's distro libmpv 0.37 builds the adapter but lacks the
 `clipboard-backends` initialization option; media open reports
 `option not found`. The Windows adapter requires an mpv SDK and matching
@@ -311,6 +322,84 @@ This checks live observation and a fresh empty snapshot after EOF, not live-loop
 UI cancellation. The production plugin owner must cancel and reap its helper;
 the observer must not signal it.
 
+### Optional VSS typography benchmark
+
+On a quiet Linux or macOS host with `ps`, use the pinned public scripts from
+the [live benchmark](#optional-live-vss-benchmark) and run this lane alone.
+This opts in to running third-party JavaScript. The test verifies the script
+digest before use. Keep the staged scripts in the private `data` folder.
+
+```sh
+npm run tauri -- build --no-bundle --features desktop-e2e --config tests/desktop/tauri.test.json -- --locked
+cargo build --release --locked -p vsf-cli
+VSF_PUBLIC_JSPLUGIN=/path/to/vss-plugins/jsplugin npm run test:desktop -- --typography-performance --binary target/release/visualsubforge --cli target/release/vsf
+```
+
+The editor imports the folder directly. The sibling CLI uses a generated
+manifest for the same typography rule and a three-second execution limit.
+Both use the [host timing test](../../docs/plugin-host.md#reproduce-large-file-timings)
+dialogue at 1,500 and 10,000 cues. The driver starts with the normal desktop
+limit. If the editor offers a timeout retry, the driver checks the unchanged
+document and clicks the three-second retry once. It compares all findings
+and proposed edits with the CLI, verifies expected punctuation and output
+bytes, accepts once, checks every cue and restores the original with one
+Undo. This checks VSF behavior independently of the Windows VSS reference.
+
+Read `receipt.json` for the outcome and `typography-performance.json` for
+script, binary and input identities, CLI wall time, desktop time to the
+first frame and to the preview or timeout, acceptance and Undo. Each preview
+attempt samples app and helper RSS separately from WebKit. A short-lived
+helper may fall between samples. Record the build profile, host and load
+with the results. Use the optimized pair above for timing comparisons.
+
+### Optional live VSS benchmark
+
+On Linux or macOS with `ps`, build the instrumented editor and its sibling CLI.
+Check out [the public VSS collection](https://github.com/hiddenspirit/vss-plugins/tree/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf)
+at that commit without line-ending conversion. Run this lane alone on a quiet host.
+
+```sh
+VSF_PUBLIC_JSPLUGIN=/path/to/vss-plugins/jsplugin npm run test:desktop -- --live-performance
+```
+
+This opts in to running third-party JavaScript. The lane verifies the digest
+of the scripts before trusting the staged copy in the test profile. Keep the
+`data` folder private when sharing results. The lane imports the folder,
+checks the general entry, then compares feedback off, status alone and status
+with all eight columns in a 10,000-cue SRT. It checks focus and draft text,
+compares live results with manual inspection and verifies a second cue.
+
+Read `receipt.json` for the outcome and `live-performance.json` for binary
+and input identities, individual samples, median and p95. Each pass measures
+24 ArrowDown events, End and Home, then 20 text inputs. Times run from DOM
+dispatch to the next animation frame with the expected editor value. Peak
+RSS samples include the app and its plugin helper and exclude WebKit
+processes. Review `live-dark.png` and `live-light.png` alongside the numbers.
+By default this uses generated input without media. For a second run with
+playback, use the native media build above with FFmpeg and add
+`VSF_LIVE_PLAYBACK=1` to the same command. A mapped audio track is required
+for waveform decoding. Report whether you used an audio device or a null sink.
+
+Each mode then exercises a 12-second 640×360 24 fps test pattern with PCM audio
+loaded alongside the same subtitles. The lane double-clicks two waveform cue
+bodies, checks preview acknowledgment, clears the range and plays from cue 1
+into cue 2. It checks automatic following, rejects old values while feedback
+is pending and verifies the new values after pausing. The report includes
+native renderer and drop counts where available. Linux counts successful
+renderer calls and macOS counts buffer swaps. Neither these counters nor the
+WebView screenshots establish physical presentation, speaker output, physical
+input latency or parity with Windows VSS.
+
+After the timed samples the playback lane scrolls down to cue 10,000,
+back to cue 5,000 and down again while video plays. It checks row height,
+cell widths, focus, scroll position and CPS while recycled rows update.
+It then seeks via media IPC and waits for the video scrubber and native
+player to agree on the paused position in cue 1 near 1.8 seconds.
+It opens the registered split action from the command palette, saves
+`live-split.png`, checks that preview leaves the document intact, accepts
+both parts, compares the other 9,999 cues and verifies that one Undo
+restores the complete document and selection.
+
 ## ASS/SSA documents and tagged SRT
 
 Use `--ass` for the native feature workflow and `--ass-performance` for the
@@ -366,9 +455,9 @@ a portable performance threshold or native-video/real-waveform benchmark. Column
 fit measures only mounted rows; both fixed row densities retain virtualization.
 
 
-Cue-editor fixtures use `editor-input.mjs` for generated Ctrl+Enter/Escape through
-the production component handlers. The removed Apply/Revert buttons are not
-emulated, and these helpers never invoke document mutations directly. Individual
+Cue-editor fixtures use `editor-input.mjs` for generated Ctrl+Enter and clicks
+on **Discard draft** through the production component handlers. These helpers
+never invoke document mutations directly. Individual
 workflows still wait for accepted snapshots, exact fields or inline rejection.
 Pause/blur/IME triggering has separate browser coverage; generated keyboard events
 do not establish physical native-input acceptance.

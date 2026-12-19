@@ -73,11 +73,15 @@ export const commands = {
     ),
   recoveryDiscard: (id: string) =>
     __TAURI_INVOKE<null>('recovery_discard', { id }),
+  takeLaunchFiles: () => __TAURI_INVOKE<string[]>('take_launch_files'),
+  matchingSubtitles: (session: number) =>
+    __TAURI_INVOKE<string[]>('matching_subtitles', { session }),
   chooseFile: (
     kind: visualsubforge_desktop_FileChoice,
     current: string | null,
   ) => __TAURI_INVOKE<string | null>('choose_file', { kind, current }),
   systemRegion: () => __TAURI_INVOKE<string | null>('system_region'),
+  buildIdentity: () => __TAURI_INVOKE<string>('build_identity'),
   updateMenu: (state: visualsubforge_desktop_MenuState) =>
     __TAURI_INVOKE<null>('update_menu', { state }),
   updateCheck: (manual: boolean) =>
@@ -214,6 +218,19 @@ export const commands = {
     ),
   statisticsCancel: (id: number) =>
     __TAURI_INVOKE<null>('statistics_cancel', { id }),
+  pluginInspect: (root: string) =>
+    __TAURI_INVOKE<visualsubforge_plugin_choices_PluginFolder>(
+      'plugin_inspect',
+      { root },
+    ),
+  pluginChoices: () =>
+    __TAURI_INVOKE<visualsubforge_plugin_choices_PluginChoice[]>(
+      'plugin_choices',
+    ),
+  pluginChoicesSave: (
+    baseline: visualsubforge_plugin_choices_PluginChoice[],
+    items: visualsubforge_plugin_choices_PluginChoice[],
+  ) => __TAURI_INVOKE<null>('plugin_choices_save', { baseline, items }),
   pluginStart: (
     session: number,
     generation: number,
@@ -588,7 +605,15 @@ export const commands = {
     session: number,
     mode: visualsubforge_scenes_Mode,
     detail: 'standard' | 'reduced' | null,
-  ) => __TAURI_INVOKE<number>('scenes_start', { path, session, mode, detail }),
+    automatic: boolean | null,
+  ) =>
+    __TAURI_INVOKE<number>('scenes_start', {
+      path,
+      session,
+      mode,
+      detail,
+      automatic,
+    }),
   scenesView: (
     generation: number,
     start: number,
@@ -1721,6 +1746,10 @@ export type visualsubforge_cue_fixes_CueFixesView_Deserialize = {
   provisional: boolean;
   fixed: number;
   remaining: number;
+  reflowed: boolean;
+  languageCorrections: number;
+  startDeltaMs: number;
+  endDeltaMs: number;
 };
 
 export type visualsubforge_cue_fixes_CueFixesView_Serialize = {
@@ -1733,6 +1762,10 @@ export type visualsubforge_cue_fixes_CueFixesView_Serialize = {
   provisional: boolean;
   fixed: number;
   remaining: number;
+  reflowed: boolean;
+  languageCorrections: number;
+  startDeltaMs: number;
+  endDeltaMs: number;
 };
 
 /**
@@ -2114,6 +2147,7 @@ export type visualsubforge_desktop_FileChoice =
   | 'subtitles'
   | 'font'
   | 'plugin'
+  | 'pluginFolder'
   | 'saveSubtitles'
   | 'reviewOriginal'
   | 'reviewRevised'
@@ -2281,6 +2315,18 @@ export type visualsubforge_text_review_FormattingContext = {
   styleName: string;
 };
 
+export type visualsubforge_plugin_review_General = {
+  actions: { [key in string]: string };
+  suggestions: { [key in string]: string };
+  status: string;
+  columns: [string, string][];
+  widths: number[];
+  grid: [string, [string, number | null][]][];
+  cueIndex: number | null;
+};
+
+export type visualsubforge_plugin_choices_GestureMode = 'preview' | 'direct';
+
 export type vsf_application_quality_timing_fix_review_Ghost = {
   cueId: string;
   before: vsf_application_quality_timing_fix_Endpoints;
@@ -2305,10 +2351,19 @@ export type visualsubforge_timing_preset_Imported = {
 };
 
 export type visualsubforge_plugin_review_Input = {
+  feedback: visualsubforge_plugin_review_LiveFeedback | null;
+  gesture: visualsubforge_plugin_choices_GestureMode | null;
   mode: visualsubforge_plugin_review_Mode;
+  /**  Continue a read-only series only on the exact same captured context. */
+  previousCheck: number | null;
+  trust: visualsubforge_plugin_choices_PluginTrust | null;
+  expectedFingerprint: string | null;
+  /**  Explicit one-use recovery for an expired fix preview. */
+  retryPreview: number | null;
   /**  Empty scope means the whole accepted document. These are stable cue IDs. */
   scope: string[];
   selection: string[];
+  textSelection: [number, number] | null;
   cursorMs: number | null;
   settings: { [key in string]: visualsubforge_plugin_review_Scalar };
   cpsTarget: number | null;
@@ -2526,6 +2581,12 @@ export type media_analysis_subtitle_tracks_Listing = {
   tracks: media_analysis_subtitle_tracks_Track[];
   font_count: number;
   fonts: media_analysis_subtitle_tracks_FontAttachment[];
+};
+
+export type visualsubforge_plugin_review_LiveFeedback = {
+  fingerprint: string;
+  modified: boolean;
+  columns: boolean;
 };
 
 export type vsf_application_quality_timing_fix_Manual = {
@@ -2867,6 +2928,7 @@ export type visualsubforge_cue_fixes_Origin = 'automatic' | 'user';
 export type visualsubforge_updates_Outcome =
   | { kind: 'quiet' }
   | { kind: 'current' }
+  | { kind: 'development' }
   | { kind: 'available'; version: string }
   | { kind: 'failed'; reason: visualsubforge_updates_Failure };
 
@@ -3013,6 +3075,46 @@ export type visualsubforge_timing_review_Phase =
 
 export type visualsubforge_document_cue_clipboard_Placement =
   { kind: 'original' } | { kind: 'atCursor'; cursorMs: number };
+
+export type visualsubforge_plugin_choices_PluginChoice = {
+  trust: visualsubforge_plugin_choices_PluginTrust;
+  path: string;
+  name: string;
+  description: string;
+  parameters: [string, string, string][];
+  enabled: boolean;
+  settings: visualsubforge_plugin_choices_PluginOverride[];
+  cps: string;
+  rs: string;
+  filter: string;
+  shortcuts: { [key in string]: string };
+  gestures:
+    { [key in string]: visualsubforge_plugin_choices_GestureMode } | null;
+};
+
+export type visualsubforge_plugin_choices_PluginFolder = {
+  entries: visualsubforge_plugin_choices_PluginChoice[];
+  dependencies: string[];
+  windows1252: string[];
+  unavailable: string[];
+  oversized: boolean;
+  utf8Only: { [key in string]: string };
+};
+
+export type visualsubforge_plugin_choices_PluginOverride = {
+  key: string;
+  type: visualsubforge_plugin_choices_PluginSettingType;
+  value: string;
+};
+
+export type visualsubforge_plugin_choices_PluginSettingType =
+  'text' | 'number' | 'boolean';
+
+export type visualsubforge_plugin_choices_PluginTrust = {
+  root: string;
+  entry: string;
+  fingerprint: string;
+};
 
 export type visualsubforge_quality_profile_Policy =
   | visualsubforge_quality_profile_Policy_Serialize
@@ -4169,6 +4271,7 @@ export type visualsubforge_media_Status_Deserialize = {
   videoOutputConfigured: boolean;
   surfaceAboveWebview: boolean;
   hardwareDecoder: string | null;
+  videoColorWarning: string | null;
   decoderDrops: number | null;
   outputDrops: number | null;
   error: string | null;
@@ -4205,6 +4308,7 @@ export type visualsubforge_media_Status_Serialize = {
   videoOutputConfigured: boolean;
   surfaceAboveWebview: boolean;
   hardwareDecoder: string | null;
+  videoColorWarning: string | null;
   decoderDrops: number | null;
   outputDrops: number | null;
   error: string | null;
@@ -4514,6 +4618,7 @@ export type vsf_application_quality_timing_fix_Unit = {
 };
 
 export type visualsubforge_plugin_review_View = {
+  general: visualsubforge_plugin_review_General | null;
   id: number;
   key: visualsubforge_quality_check_Key;
   session: number;
@@ -4524,6 +4629,8 @@ export type visualsubforge_plugin_review_View = {
   fingerprint: string | null;
   name: string | null;
   canFix: boolean;
+  approximateTextWidth: boolean;
+  canRetryPreview: boolean;
   error: string | null;
   scopeCount: number;
   selectionCount: number;

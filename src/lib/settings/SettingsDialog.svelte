@@ -116,7 +116,8 @@
     {
       id: 'editing',
       label: 'Editing',
-      keywords: 'cue metrics auto commit text undo history',
+      keywords:
+        'cue metrics auto commit text undo history escape discard draft',
     },
     {
       id: 'timing',
@@ -339,10 +340,11 @@
             /> Show cue metrics by default</label
           >
           <p>
-            Cue edits save to the accepted document after a 700 ms pause, on
-            blur, or before a command. Same-cue typing in one focus session
-            shares Undo until five seconds idle. Escape restores the confirmed
-            cue; saving the subtitle file remains explicit.
+            Escape commits the cue and returns to the waveform. Edits also
+            commit after a 700 ms pause, when you leave a field or before a cue
+            command. Use Discard draft for uncommitted edits. Typing in the same
+            cue shares one Undo step until you leave the field or pause for five
+            seconds. Save the subtitle file separately.
           </p>
         </section>
         <div hidden={!shown('timing')}>
@@ -465,9 +467,10 @@
             >
           </fieldset>
           <p>
-            Reduced detail uses smaller images and may miss subtle cuts. Changes
-            affect the next scan; completed project results are reused. Existing
-            cue timings stay unchanged.
+            Automatic scans reuse matching results when available. Saved project
+            results take priority. Use Scan scene changes to run detection
+            again. Reduced detail may miss subtle cuts. Changing detail leaves
+            cue timings unchanged.
           </p>
         </section>
         <div hidden={!shown('shortcuts')}>

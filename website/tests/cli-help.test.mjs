@@ -55,6 +55,19 @@ test('discovers nested commands without inventing data absent from --help', () =
     ],
   ]);
   const help = collectHelp((args) => responses.get(args.join(' ')));
+  responses.set('--version', 'vsf Development · 1234567 · modified\n');
+  assert.deepEqual(
+    collectHelp((args) => responses.get(args.join(' '))),
+    help,
+  );
+  responses.set(
+    'review show --help',
+    responses.get('review show --help').replace('--help', '--more'),
+  );
+  assert.notDeepEqual(
+    collectHelp((args) => responses.get(args.join(' '))),
+    help,
+  );
   assert.deepEqual(Object.keys(help.entries), ['review', 'review show']);
   assert.deepEqual(help.entries['review show'].exitCodes, []);
 });

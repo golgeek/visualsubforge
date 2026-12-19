@@ -51,22 +51,26 @@ separate desktop observation; headless tests do not establish those properties.
 Choose **File → Open Subtitles from Video…**, or search the command palette for
 extract, embedded, mkv or track. The chooser lists every subtitle stream and
 preselects a usable default. Save/Discard/Cancel protection runs before extraction.
-The elapsed-time busy indicator remains cancellable. Acceptance opens an untitled,
-dirty document requiring Save As, then opens the source video if playback is
-available. Existing media is unchanged on extraction failure or cancellation.
+Use **Cancel** or Escape while reading or extracting a track. Once **Opening
+subtitles…** appears, the app has submitted the track for acceptance and you can
+no longer cancel. Acceptance opens unsaved subtitles that need a new filename,
+then opens the source video if playback is available. Existing media is unchanged
+on extraction failure or cancellation.
 With an attached project, accepting the extracted subtitles asks which project
 to use. Extracting from its own video offers **Use in project**, **Open without
 project** and **Cancel**. A different video offers **Open without project** and
-**Cancel**. See [project subtitle references](projects.md).
+**Cancel**. This choice is your last chance to cancel before acceptance.
+See [project subtitle references](projects.md).
 
 A dismissible result notice reports cue count, conversion, repaired durations and fonts.
 It stays with the document while the source video opens and scene detection runs.
-A dismissible one-line media notice is offered only without an open document, counts extractable text tracks,
-at most once per video path in the workspace session.
+With a video open and no subtitle document, the empty cue list offers **Choose track…** and counts usable text tracks. If none of the detected tracks are usable, **View tracks…** shows why. Videos without tracks offer **Open subtitles…** and cue creation. Cancelling leaves the marked range and the track offer in place. The notice appears at most once per video path per session. With the cue list hidden, the footer offers **Extract…** for usable tracks.
 
 The recovery list identifies an unsaved extraction by its suggested subtitle name
 and source video filename.
-Save As starts in the source video's folder. Saving hides provenance in the working title; it does not write anything into the
+Choose **Save** to create a project and working subtitle file together.
+The suggested destination is the source video's folder. Choose **Save subtitles only…**
+if you just need a separate subtitle file. Saving hides provenance in the working title; it does not write anything into the
 video. Embedded default subtitles are disabled before media load so only accepted
 editor subtitles appear in the preview.
 

@@ -19,7 +19,13 @@ import { featureCommands } from "../../../i18n/en-features";
 
 ## Choose a track
 
-The chooser shows every subtitle stream in order, with its language, title, format and flags. It preselects an extractable default or the first extractable track. This illustration uses example tracks. The sample films carry SubRip tracks.
+In VSF 0.3.1 or later, opening a video alone can also offer matching subtitle files from its folder. Choose **Dismiss** to keep working with the embedded tracks.
+
+With a video open and the cue list empty, **Choose track…** opens the available tracks. If none are usable, **View tracks…** shows why. To bring in a separate subtitle file, use **Open subtitles…** in the empty list.
+
+<Screenshot scene="tracks" caption="Choose the French text track and select Extract. The English picture track is unavailable." />
+
+The chooser shows every subtitle stream in order, with its language, title, format and flags. It preselects an extractable default or the first extractable track. The table below gives another example. The sample films carry SubRip tracks.
 
 <div class="reqtable-wrap" role="region" aria-label="Example subtitle track list" tabIndex={0}><table class="req tracks">
   <thead><tr><th scope="col">#</th><th scope="col">Language</th><th scope="col">Title</th><th scope="col">Format</th><th scope="col">Flags</th><th scope="col">Status</th></tr></thead>
@@ -33,8 +39,8 @@ The chooser shows every subtitle stream in order, with its language, title, form
 
 ## What you get
 
-- An unsaved document. VSF suggests a filename using the video's name, language and flags, such as `episode-01.fr.srt`, `episode-01.en.forced.ass` or `episode-01.fr.sdh.srt`. Use <Action id="saveAs" mode="menu" /> to write it.
-- The source video opens when playback is available, and checking starts on the new subtitles. Extraction runs in the background and can be cancelled. It leaves the video untouched.
+- An unsaved document. VSF suggests a filename using the video's name, language and flags, such as `episode-01.fr.srt`, `episode-01.en.forced.ass` or `episode-01.fr.sdh.srt`. Choose <Action id="save" mode="menu" /> to save the project with the extracted track, or **Save subtitles only…** to write just the track.
+- The source video opens when playback is available, and checking starts on the new subtitles. While VSF reads the tracks or extracts subtitles, use **Cancel** or press <Action id="focusWaveform" mode="keys" /> to stop. Once **Opening subtitles…** appears, wait for the editor to finish. The video stays untouched.
 - A notice such as “Extracted 76 cues from track 8 (French).” It also reports MP4 text conversion, repaired durations and available font attachments when applicable.
 
 ## Fonts in ASS and SSA tracks

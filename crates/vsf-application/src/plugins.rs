@@ -1,10 +1,15 @@
 //! Pure plugin captures and proposal validation. No engine, IO, Tauri or media.
 mod package;
+mod split;
 use crate::{
     subtitle_file,
-    subtitle_markup::{MAX_CUE_BYTES, Projection, retiming_is_ambiguous},
+    subtitle_markup::{
+        MAX_CUE_BYTES, Projection, resync_retiming_is_ambiguous, retiming_is_ambiguous,
+    },
 };
-pub use package::{Api, CAPABILITIES, MAX_FILES, MAX_PACKAGE_BYTES, Manifest, Package};
+pub use package::{
+    Api, CAPABILITIES, LegacySource, MAX_FILES, MAX_PACKAGE_BYTES, Manifest, Package,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -49,6 +54,7 @@ pub struct Scenes {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Context {
     pub selection: Vec<CueId>,
+    pub text_selection: Option<(u32, u32)>,
     pub cursor: Option<Milliseconds>,
     pub preferences: Preferences,
     /// Only completed, correctly mapped scene metadata may be supplied.
@@ -67,6 +73,7 @@ pub struct Execution {
     pub input: Value,
 }
 pub struct Capture {
+    split: Option<split::Split>,
     document: Document,
     source: Source,
     package: Package,
@@ -90,6 +97,7 @@ struct WireEdit {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Reply {
+    general: Option<General>,
     version: u32,
     key: Value,
     fingerprint: String,
@@ -99,6 +107,78 @@ struct Reply {
     findings: Vec<Finding>,
     edits: Vec<WireEdit>,
     logs: Vec<String>,
+}
+pub type ColumnRow = (String, Vec<(String, Option<u32>)>);
+/// Bounded, plain data from a VSS general invocation.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct General {
+    pub actions: BTreeMap<String, String>,
+    pub suggestions: BTreeMap<String, String>,
+    pub status: String,
+    pub columns: Vec<(String, String)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub widths: Vec<u16>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grid: Vec<ColumnRow>,
+    pub cue_index: Option<u32>,
+}
+impl General {
+    fn validate(&self, capture: &Capture) -> Result<(), String> {
+        let selected: HashSet<_> = capture.request.context.selection.iter().copied().collect();
+        let first = capture
+            .document
+            .cues()
+            .iter()
+            .position(|cue| selected.contains(&cue.id()))
+            .map(|i| i as u32 + 1);
+        let scope = &capture.request.scope;
+        if self.grid.len() > 64
+            || (!self.grid.is_empty()
+                && (self.grid.len() != scope.len() || capture.request.mode != Mode::Check))
+            || self.grid.iter().zip(scope).any(|((id, cells), expected)| {
+                *id != expected.0.to_string()
+                    || cells.len() != self.columns.len()
+                    || cells.iter().any(|(value, color)| {
+                        value.len() > 1024 || color.is_some_and(|c| c > 0xffffff)
+                    })
+            })
+            || self.widths.len() > self.columns.len()
+            || self.widths.iter().any(|width| *width > 360)
+        {
+            return Err("Invalid VSS column projection".into());
+        }
+        if self.cue_index != first
+            || self.status.len() > 4096
+            || self.columns.len() > 32
+            || self
+                .columns
+                .iter()
+                .any(|(title, value)| title.len() > 512 || value.len() > 4096)
+            || self.actions.len() > 64
+            || self
+                .suggestions
+                .iter()
+                .any(|(id, key)| !self.actions.contains_key(id) || key.len() > 256)
+            || self.actions.iter().any(|(id, caption)| {
+                id.is_empty()
+                    || id.len() > 128
+                    || !id
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$'))
+                    || caption.trim().is_empty()
+                    || caption.len() > 1024
+            })
+        {
+            return Err("Invalid VSS general result".into());
+        }
+        let action = capture.request.settings.get("Action");
+        match (capture.request.mode, action) {
+            (Mode::Check, None) => Ok(()),
+            (Mode::Fix, Some(Value::String(id))) if self.actions.contains_key(id) => Ok(()),
+            _ => Err("Choose a registered VSS action for preview".into()),
+        }
+    }
 }
 #[derive(Clone, Debug)]
 pub struct Row {
@@ -110,6 +190,7 @@ pub struct Row {
 }
 /// Validated review. Callers can inspect rows but cannot replace validated edits.
 pub struct Proposal {
+    general: Option<General>,
     capture: Capture,
     name: String,
     can_fix: bool,
@@ -142,9 +223,43 @@ fn validate_ids(ids: &[CueId], document: &Document) -> Result<(), String> {
     Ok(())
 }
 
+// Editor and CLI offsets count UTF-16 units with LF newlines. Check both
+// boundaries against accepted raw text before expanding LF to VSS CRLF.
+fn vss_selection(document: &Document, ctx: &Context) -> Result<Option<(u32, u32)>, String> {
+    let Some((a, b)) = ctx.text_selection else {
+        return Ok(None);
+    };
+    let [id] = ctx.selection.as_slice() else {
+        return Err("Select exactly one cue to use a text range".into());
+    };
+    let cue = document
+        .cues()
+        .iter()
+        .find(|c| c.id() == *id)
+        .ok_or("Selected cue is missing")?;
+    let (start, end) = (a.min(b), a.max(b));
+    let mut offset = 0;
+    let mut lines = 0;
+    let mut first = None;
+    for ch in cue.text().chars().chain(std::iter::once('\0')) {
+        if offset == start {
+            first = Some(offset + lines);
+        }
+        if offset == end {
+            if let Some(first) = first {
+                return Ok(Some((first, offset + lines - first)));
+            }
+            break;
+        }
+        offset += ch.len_utf16() as u32;
+        lines += u32::from(ch == '\n');
+    }
+    Err("Text range exceeds the selected cue or splits a UTF-16 surrogate pair".into())
+}
+
 impl Capture {
     pub fn new(
-        document: Document,
+        mut document: Document,
         source: Source,
         package: Package,
         request: Request,
@@ -213,7 +328,20 @@ impl Capture {
             }
         }
         checkpoint()?;
+        let split = if request.mode == Mode::Fix
+            && package.manifest.requires.iter().any(|r| r == "vss-general")
+            && request.settings.get("Action").and_then(Value::as_str) == Some("OnSplitSubtitle")
+        {
+            Some(split::Split::stage(
+                &mut document,
+                source.format(),
+                &request,
+            )?)
+        } else {
+            None
+        };
         Ok(Self {
+            split,
             document,
             source,
             package,
@@ -221,6 +349,42 @@ impl Capture {
             request,
         })
     }
+    /// A feedback subscription belongs to a reviewed package, including every
+    /// captured dependency. Never start a changed script to identify it.
+    pub fn feedback_execution(
+        &self,
+        approved: &str,
+        modified: bool,
+        columns: bool,
+        checkpoint: impl FnMut() -> Result<(), String>,
+    ) -> Result<Execution, String> {
+        if self.fingerprint != approved {
+            return Err("Plugin changed. Check and enable live feedback again.".into());
+        }
+        let grid_only = columns && !modified && self.request.context.selection.is_empty();
+        if self.request.mode != Mode::Check
+            || (!grid_only && self.request.context.selection.len() != 1)
+            || !self
+                .package
+                .manifest
+                .requires
+                .iter()
+                .any(|r| r == "vss-general")
+            || self.request.settings.contains_key("Action")
+        {
+            return Err(
+                "Live feedback requires a read-only general check. Select one cue for status."
+                    .into(),
+            );
+        }
+        if columns && !(1..=64).contains(&self.request.scope.len()) {
+            return Err("Request between 1 and 64 visible cues at once.".into());
+        }
+        let mut execution = self.execution(checkpoint)?;
+        execution.input["feedback"] = json!({"modified": modified, "columns": columns});
+        Ok(execution)
+    }
+
     pub fn execution(
         &self,
         mut checkpoint: impl FnMut() -> Result<(), String>,
@@ -232,14 +396,43 @@ impl Capture {
             cues.push(json!({"id":cue.id().0.to_string(),"index":index+1,"startMs":cue.start().get(),"endMs":cue.end().get(),"text":cue.text()}));
         }
         let ctx = &self.request.context;
-        let execution = Execution {
+        let text_selection = vss_selection(&self.document, ctx)?;
+        let mut execution = Execution {
             script: format!(
-                "{}\nreturn pluginAdapter(input);",
+                "{}\n{}\n{}\nreturn pluginAdapter(input);",
+                if self
+                    .package
+                    .manifest
+                    .requires
+                    .iter()
+                    .any(|r| r == "approximate-text-width")
+                {
+                    concat!(
+                        "const vssAdvances = ",
+                        include_str!("plugins/arial-18-bold.json"),
+                        ";"
+                    )
+                } else {
+                    ""
+                },
+                if self
+                    .package
+                    .manifest
+                    .requires
+                    .iter()
+                    .any(|r| r == "vss-general")
+                {
+                    include_str!("plugins/general.js")
+                } else {
+                    ""
+                },
                 include_str!("plugins/adapter.js")
             ),
-            input: json!({"package":self.package,"fingerprint":self.fingerprint,"key":self.request.key.wire(),"mode":self.request.mode,"format":self.source.format().extension(),"cues":cues,"scope":self.request.scope.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"settings":self.request.settings,
-                "context":{"selection":ctx.selection.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"cursorMs":ctx.cursor.map(Milliseconds::get),"preferences":ctx.preferences,"scenes":ctx.scenes}}),
+            input: json!({"package":self.package,"fingerprint":self.fingerprint,"key":self.request.key.wire(),"mode":self.request.mode,"format":self.source.format().extension(),"scope":self.request.scope.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"settings":self.request.settings,
+                "context":{"textSelection":text_selection,"selection":ctx.selection.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"cursorMs":ctx.cursor.map(Milliseconds::get),"preferences":ctx.preferences,"scenes":ctx.scenes}}),
         };
+        // Move the existing JSON array instead of serializing each cue again.
+        execution.input["cues"] = Value::Array(cues);
         checkpoint()?;
         Ok(execution)
     }
@@ -264,6 +457,18 @@ impl Capture {
             || reply.logs.iter().map(String::len).sum::<usize>() > 16384
         {
             return Err("Plugin result exceeds name/log limits".into());
+        }
+        let general = self
+            .package
+            .manifest
+            .requires
+            .iter()
+            .any(|r| r == "vss-general");
+        if general != reply.general.is_some() {
+            return Err("VSS general result does not match the manifest".into());
+        }
+        if let Some(summary) = &reply.general {
+            summary.validate(&self)?;
         }
         package::validate_settings(&reply.settings)?;
         let scope: HashSet<_> = self
@@ -298,6 +503,12 @@ impl Capture {
                 return Err("Plugin returned duplicate cue edits".into());
             }
         }
+        // The action ID only selects a narrow grammar for known static metadata.
+        // It is supplied by the script and grants no trust or exemption from validation.
+        let resync = general
+            && self.source.format() == Format::Srt
+            && self.request.settings.get("Action").and_then(Value::as_str)
+                == Some("JSAction_Resync2");
         let mut candidates = Vec::with_capacity(self.document.cues().len());
         let mut rows = Vec::new();
         for (index, before) in self.document.cues().iter().enumerate() {
@@ -324,13 +535,16 @@ impl Capture {
                 let timing_changed = before.start() != cue.start() || before.end() != cue.end();
                 let duration_changed = before.end().get() - before.start().get()
                     != cue.end().get() - cue.start().get();
-                if (if self.source.format() == Format::WebVtt {
-                    timing_changed
-                } else {
-                    duration_changed
-                }) && (retiming_is_ambiguous(before, self.source.format())
-                    || retiming_is_ambiguous(&cue, self.source.format()))
-                {
+                let ambiguous = |cue: &Cue| {
+                    if resync {
+                        resync_retiming_is_ambiguous(cue, index)
+                    } else {
+                        retiming_is_ambiguous(cue, self.source.format())
+                    }
+                };
+                let needs_check =
+                    duration_changed || (self.source.format() == Format::WebVtt && timing_changed);
+                if needs_check && (ambiguous(before) || ambiguous(&cue)) {
                     return Err(format!(
                         "Cue {} plugin timing cannot safely preserve timed effects or ambiguous markup",
                         index + 1
@@ -340,13 +554,39 @@ impl Capture {
             } else {
                 before.clone()
             };
-            if before != &after {
+            let split_part = self
+                .split
+                .as_ref()
+                .filter(|s| index == s.index || index == s.index + 1);
+            if self.split.is_some() && split_part.is_none() && before != &after {
+                return Err("A split callback changed an unrelated cue.".into());
+            }
+            if before != &after || split_part.is_some() {
+                let warning = markup_warning(
+                    before.text(),
+                    after.text(),
+                    self.source.format(),
+                    split_part.is_some(),
+                );
                 rows.push(Row {
                     cue_index: index,
-                    before: update(before),
+                    before: update(split_part.map_or(before, |s| &s.original.cues()[s.index])),
                     after: update(&after),
-                    outside_scope: !scope.contains(&id),
-                    warning: markup_warning(before.text(), after.text(), self.source.format()),
+                    outside_scope: split_part.is_none() && !scope.contains(&id),
+                    warning: match split_part {
+                        Some(s) => {
+                            let part = if index == s.index {
+                                "First part"
+                            } else {
+                                "New second part"
+                            };
+                            Some(match warning {
+                                Some(text) => format!("{part} of split. {text}"),
+                                None => format!("{part} of split"),
+                            })
+                        }
+                        None => warning,
+                    },
                 });
             }
             candidates.push(after);
@@ -367,6 +607,9 @@ impl Capture {
         {
             return Err("Plugin timing would reverse chronological cue order".into());
         }
+        if let Some(split) = &self.split {
+            split.validate(&candidate)?;
+        }
         subtitle_file::validate_document(&candidate, &self.source)?;
         checkpoint()?;
         Ok(Proposal {
@@ -377,10 +620,11 @@ impl Capture {
             findings: reply.findings,
             rows,
             logs: reply.logs,
+            general: reply.general,
         })
     }
 }
-fn markup_warning(before: &str, after: &str, format: Format) -> Option<String> {
+fn markup_warning(before: &str, after: &str, format: Format, split: bool) -> Option<String> {
     if before == after {
         return None;
     }
@@ -395,6 +639,9 @@ fn markup_warning(before: &str, after: &str, format: Format) -> Option<String> {
     let new: Vec<_> = b.protected.iter().map(|r| &after[r.clone()]).collect();
     if old != new || a.ambiguous.is_some() || b.ambiguous.is_some() {
         Some("Plugin changes protected or ambiguous markup; review the raw text for formatting/effect loss".into())
+    } else if split && !old.is_empty() {
+        // Identical tags can surround different words in the two new cues.
+        Some("Check tag placement and formatting in both parts of the split.".into())
     } else {
         None
     }
@@ -415,6 +662,9 @@ impl Proposal {
     pub fn rows(&self) -> &[Row] {
         &self.rows
     }
+    pub fn general(&self) -> Option<&General> {
+        self.general.as_ref()
+    }
     pub fn logs(&self) -> &[String] {
         &self.logs
     }
@@ -426,7 +676,12 @@ impl Proposal {
         source: &Source,
         request: &Request,
     ) -> Result<Edit, String> {
-        if current != &self.capture.document
+        if current
+            != self
+                .capture
+                .split
+                .as_ref()
+                .map_or(&self.capture.document, |s| &s.original)
             || source != &self.capture.source
             || request != &self.capture.request
         {
@@ -435,9 +690,12 @@ impl Proposal {
                     .into(),
             );
         }
-        let mut cues: Vec<_> = current.cues().iter().map(update).collect();
+        let mut cues: Vec<_> = self.capture.document.cues().iter().map(update).collect();
         for row in &self.rows {
             cues[row.cue_index] = row.after.clone();
+        }
+        if let Some(split) = &self.capture.split {
+            return Ok(split.edit(&self.capture.document, cues));
         }
         Ok(Edit::UpdateBatch { cues })
     }

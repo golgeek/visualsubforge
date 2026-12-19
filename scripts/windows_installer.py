@@ -70,7 +70,7 @@ def prepare(output, cached=None):
     for patch in sorted(PINS.glob('*.patch')):
         shutil.copy2(patch, recipe)
         receipt['patches'][patch.name] = digest(patch)
-    for name in ['windows_installer.py', 'windows_bundle.py', 'windows_link_inputs.py', 'windows_notices.py',
+    for name in ['windows_installer.py', 'windows_bundle.py', 'windows-associations.nsh', 'windows_link_inputs.py', 'windows_notices.py',
                  'rust_runtime_sources.py', 'dependency_sources.py', 'locked_crate_sources.py',
                  'native_evidence.py', 'source_notices.py']:
         shutil.copy2(ROOT / 'scripts' / name, recipe)

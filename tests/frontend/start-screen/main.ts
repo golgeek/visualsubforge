@@ -56,9 +56,9 @@ const samples: RecentEntry[] = [0, 1, 2].map((count) => {
   };
 });
 if (createTrial)
-  host.addEventListener('fixture-save-project', () =>
+  host.addEventListener('fixture-save-project', (event) =>
     callbacks.get(events.get('workspace-action')!)?.({
-      payload: 'saveProject',
+      payload: (event as CustomEvent).detail || 'saveProject',
     }),
   );
 const recovery: RecoveryStatus = {
@@ -147,6 +147,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           );
           if (!args.manual) return { kind: 'available', version: '0.2.0' };
           switch (new URLSearchParams(location.search).get('answer')) {
+            case 'development':
+              return { kind: 'development' };
             case 'failed':
               return { kind: 'failed', reason: 'rateLimit' };
             case 'newer':
@@ -201,6 +203,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             personal: { englishUs: [], french: [] },
             ignored: { englishUs: [], french: [] },
           };
+        case 'finish_exit':
+          host.dataset.exited = 'yes';
+          return;
+        case 'plugin:path|resolve_directory':
+          return '/home/author/Documents';
         case 'recovery_status':
           return uiLanguage && !query.has('recovery')
             ? { entries: [], error: null }
@@ -248,6 +255,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               error: 'Project write failed',
             };
           } else {
+            if (req.companionName)
+              snapshot.path = req.folder + req.companionName;
+            snapshot.requiresSaveAs = snapshot.dirty = false;
             result = {
               kind: 'created',
               attachment: {
@@ -259,6 +269,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return result;
         }
         case 'choose_file':
+          if (createTrial && args.kind === 'subtitles') return path;
           if (args.kind === 'projectFolder') return '/destination';
           if (args.kind !== 'workspace')
             throw new Error('Expected unified Open picker');
@@ -282,6 +293,19 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 };
             }
           }
+          if (action.kind === 'edit') {
+            snapshot.revision++;
+            snapshot.cues[0]!.text = action.text;
+            snapshot.dirty = true;
+          }
+          if (action.kind === 'save') {
+            host.dataset.subtitleWrites = String(
+              Number(host.dataset.subtitleWrites ?? 0) + 1,
+            );
+            snapshot.path = action.path ?? snapshot.path;
+            snapshot.dirty = false;
+            snapshot.requiresSaveAs = false;
+          }
           if (action.kind === 'open') {
             ++opened;
             snapshot = accepted(action.path);
@@ -293,7 +317,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
           if (action.kind === 'recover') {
             ++recovered;
-            snapshot = { ...accepted(null, true), requiresSaveAs: true };
+            snapshot = {
+              ...accepted(createTrial ? '/original.fr.srt' : null, true),
+              requiresSaveAs: true,
+            };
           }
           return structuredClone(snapshot);
         }

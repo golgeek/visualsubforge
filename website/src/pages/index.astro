@@ -9,6 +9,7 @@ import Action from '../components/Action.astro';
 import MiniReview from '../components/MiniReview.astro';
 import Terminal from '../components/Terminal.astro';
 import { site } from '../i18n/en.mjs';
+import { sources } from '../i18n/en-media';
 import { home } from '../i18n/en-home';
 import { hasPage } from '../lib/routes';
 import { sitePath } from '../lib/paths';
@@ -72,12 +73,12 @@ const downloadPath = sitePath('download/');
         {workflow.id === 'timing' && <Screenshot scene="t1" variant="workflow" caption={workflow.caption} />}
         {workflow.id === 'cues' && <figure>
           <div class="duo"><div class="shot"><SceneImage scene="m1" /></div><div class="shot"><SceneImage scene="m2" /></div></div>
-          <figcaption>{workflow.caption}</figcaption>
+          <figcaption><strong>{sources.earlier} · </strong>{workflow.caption}</figcaption>
         </figure>}
         {workflow.id === 'review' && <MiniReview />}
         {workflow.id === 'quality' && <Screenshot scene="q1" variant="workflow" caption={workflow.caption} />}
-        {workflow.id === 'translate' && <Screenshot scene="l1" variant="workflow" caption={workflow.caption} />}
-        {workflow.id === 'extract' && <Screenshot scene="x1" variant="workflow" caption={workflow.caption} />}
+        {workflow.id === 'translate' && <Screenshot scene="reference" variant="workflow" caption={workflow.caption} />}
+        {workflow.id === 'extract' && <Screenshot scene="tracks" variant="workflow" caption={workflow.caption} />}
       </div>
     </section>
   ))}

@@ -1,7 +1,7 @@
 import { tick } from 'svelte';
 import { SettingsSession } from '../../../src/lib/settings/settings-session.svelte';
 import { defaultPreferences, type Preferences } from '../../../src/lib/client';
-import { builtinQualityProfiles } from '../../../src/lib/generated/quality-defaults';
+import { builtinQualityProfiles } from '../ipc-contract-samples';
 const copy = <T>(value: T): T => structuredClone(value);
 function check(value: unknown, label: string) {
   if (!value) throw new Error(label);

@@ -10,13 +10,14 @@ export class WorkspaceStartup {
     private subtitles: DocumentSession,
     private preferences: WorkspacePreferences,
   ) {}
-  start() {
+  start(initialMedia?: Promise<void>) {
     void Promise.all([
       this.subtitles.command({ kind: 'status' }),
       getPreferences().catch((e) => {
         if (this.alive) this.workspace.error = String(e);
         return defaultPreferences;
       }),
+      initialMedia,
     ])
       .then(([, saved]) => {
         if (this.alive) {

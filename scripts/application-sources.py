@@ -16,7 +16,7 @@ import tarfile
 import tomllib
 
 from native_evidence import digest
-from source_archive import archive_source
+from release_version import source_inventory, archive_project
 from dependency_sources import source_notices, upstream_notices, verified_download, verify_unpacked_crate
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -138,17 +138,15 @@ def main():
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    receipt = {"schema": 1, "status": "incomplete", "commit": capture("git", "rev-parse", "HEAD"),
-               "tracked_changes": capture("git", "diff", "--name-only", "HEAD").splitlines(),
-               "lockfiles": {name: digest(ROOT / name) for name in ("Cargo.lock", "package-lock.json")},
+    receipt = {"schema": 1, "status": "incomplete", **source_inventory(),
                "rustc": capture("rustc", "-vV"), "node": capture("node", "--version"),
                "scope": "Application source inputs; native media and platform runtime inventories are separate"}
     try:
         receipt["rust"] = collect_rust(output, args.target, args.features)
         receipt["rust_runtime"] = collect_rust_runtime(output, args.target)
         receipt["frontend"] = collect_frontend(output, args.frontend.resolve(strict=True))
-        # Only tracked application files; intentionally untracked context stays private.
-        archive_source(ROOT, output / "visualsubforge-source.tar.gz")
+        # Trusted Git tree plus the exact release stamp, never local untracked files.
+        archive_project(output / "visualsubforge-source.tar.gz", receipt)
         receipt["project_source_sha256"] = digest(output / "visualsubforge-source.tar.gz")
         receipt["status"] = "captured"
     finally:

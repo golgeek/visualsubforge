@@ -23,6 +23,11 @@
       <button {disabled} onclick={() => void session.dismiss()}
         >{t('later')}</button
       >
+    {:else if session.result?.kind === 'development'}
+      <span role="status">{t('development')}</span>
+      <button {disabled} onclick={() => void session.dismiss()}
+        >{interfaceText().t('workspace:dismiss')}</button
+      >
     {:else if session.result?.kind === 'current' || session.result?.kind === 'failed'}
       <span role="status"
         >{session.result.kind === 'current'

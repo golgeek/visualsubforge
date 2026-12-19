@@ -6,15 +6,38 @@ fields first. IME composition holds commits until completion. Saving the subtitl
 file remains a separate action; “Unsaved changes” means accepted edits have not
 been saved to disk.
 
+You can keep typing or change an endpoint while a blur commit is pending. The
+editor keeps those fields and commits them after the typing pause. Commands
+such as Close Media wait for the pending edit before changing the workspace.
+
 If the working document or its unsaved context changes while **Open Subtitles**
 reads another file, VSF keeps the current work and asks you to open the file again.
 
-Escape discards unsent fields, waits for any already dispatched commit, restores
-the latest confirmed accepted cue and returns focus to the waveform. It does not
-undo an accepted edit. A rejected edit stays visible with an outline and one-line
-reason. Retry never blindly replays an unknown outcome: it first refreshes Rust's
-state, then asks you to review before another mutation. If the target was removed
-or replaced, retained text remains available to copy without attaching to a new cue.
+Press **Escape** in the text, Start, End or Style field to commit the cue and return
+to the waveform. You can press it immediately after typing. If the pause already
+committed the edit, Escape returns to the waveform without adding another Undo step.
+
+To drop an uncommitted edit, click **Discard draft** beside Redo. From the keyboard,
+press Ctrl/Cmd+K and choose **Discard Uncommitted Edit**. Both restore the last
+confirmed cue. Once the edit has been recorded, use **Undo**.
+
+If the edit fails, Escape keeps focus in the field and shows the reason beside
+**Retry edit**. Correct the fields and press Escape again, or discard the draft.
+If VSF cannot confirm the outcome, Retry first refreshes the cue and asks you
+to review it before applying again. If the target was removed or replaced,
+retained text remains available to copy without attaching to a new cue.
+
+## Create the first cue
+
+Open a video and drag across the waveform to mark an interval. The empty cue list shows the planned start and end on the subtitle format’s time grid. Choose **Create cue from range** to start typing. With no range, **Create cue at playhead** uses two seconds from the settled playback position. During a seek you can still create a cue from a marked range. An empty subtitle file without media starts at zero.
+
+When you open a video alone, look in the empty cue list for a matching SRT, ASS, SSA or VTT in the same folder. For example, `Episode 01.mkv` matches `Episode 01.srt` and `Episode 01.fr.srt`. If several files match, choose one and click **Open**. **Dismiss** keeps just the video. Opening from a file manager or dropping a video works the same way. When the cue list is hidden, the offer appears in the footer.
+
+The search accepts a two- or three-letter language suffix with optional script and region, such as `.fr`, `.eng`, `.pt-BR` or `.zh-Hant-TW`. VSF skips links and subfolders. For a folder with more than 65,536 entries or 32 matches, use **Open subtitles…**. Projects, explicit pairs, pending recovery and open subtitles keep their usual workflows.
+
+**Open subtitles…** loads a file alongside the video. **Choose track…** opens the [embedded subtitle chooser](subtitle-extraction.md#desktop-workflow) when a text track is available. If you opened subtitles first, use **Open media…** in the video preview or waveform header. For a missing [project video](projects.md), reopen the project to relink it.
+
+For live timing, turn on **Timing** and play the video. With the default shortcuts and focus on the waveform or a cue row, hold Space for at least 400 ms during playback. Release it to create a cue and stay on the waveform for the next one. A shorter tap pauses playback. In the text editor, Space still types a space.
 
 ## Waveform and list interaction
 
@@ -23,6 +46,8 @@ Click the waveform to place the edit cursor and clear the marked range. An activ
 Double-click a cue body to mark its interval, reveal the row and focus its text at the current zoom. A single list click loads the row for editing. When playback follows a cue outside a selected group, an outline and the accessible description “Editing cue” identify the target of single-cue edits. Following into a gap clears a single selection and retains a group. A list double-click also frames its interval using the saved zoom setting. A right-click or macOS Control-click captures the pointer millisecond and preserves the range for the menu. A keyboard waveform menu captures the edit cursor. **Split at Cursor** rounds that captured time to the subtitle format’s grid. **Split at Playhead** rounds the settled playback position.
 
 Double-click a cue's end to **Fit Cue End to Reading Speed**. The same command is available in the cue context menu and Commands. It shortens or extends the end toward RS 20, keeping the start and neighbors fixed. It uses the format's time step, the next cue's gap, shot buffers, the media end, and the active quality profile. If a shortening cannot both improve RS and meet the gap, it can still improve both RS and the existing gap without leaving an overlap. An extension stops before the next known cut even with the markers hidden. The footer reports the achieved RS and any limit. A provisional result from incomplete scene evidence shows an outline and awaits **Apply cue end**. Cancel, Escape, or changed scene or profile evidence dismisses it. An accepted change takes one Undo step. Timed effects and ambiguous overlap groups need manual timing.
+
+An optional [VSS timing gesture](plugin-desktop.md#choose-a-timing-gesture) replaces the corresponding double-click or **Split at Playhead** with a preview for the selected cue. The explicit **Fit Cue End to Reading Speed** command continues to use VSF timing.
 
 Dragging marks a free interval. Shift adjusts the nearer endpoint. On a cue-bound range, dragging the endpoint retimes that cue through one Undo operation. Free ranges shorter than 40 ms clear on release. An equal-sized free range keeps its own identity even when both endpoints coincide with a cue.
 
@@ -53,7 +78,11 @@ SRT/WebVTT, 10 ms for ASS/SSA). Nudges are disabled when cadence is unavailable.
 This is not a variable-frame-rate boundary guarantee; review timing against video.
 
 The selected cue's issue strip stays the same height for one or many issues.
-Errors come first and CPS/reading-speed findings share a chip.
+Errors come first. Select a chip to see its measurement, limit, next step
+and review action. CPS (characters per second) and reading speed (RS, which
+allows 500 ms before reading starts) share a chip when both are high or both
+are low. After a check the same finding stays selected if it is still visible.
+Otherwise the first remaining chip becomes active.
 Start near shot change and End near shot change identify the affected endpoint.
 Both +N and All explanations… open the selected cue’s accepted findings. Close returns
 focus to the button that opened the dialog. Show all issues in file opens the Issues dock. Meters and per-source-line character
@@ -66,16 +95,26 @@ explanation controls remain available while typing. With the issues filter
 on, a selected cue whose last issue resolves stays in place with a check mark
 until you select another cue.
 
-“Fix N” applies an immutable Rust plan as one Undo step. It combines available
-reflow, deterministic language replacements and timing repairs for this cue,
-without splitting or changing neighboring cues. Fix N runs the same timing engine as the dock with all three families ticked,
+The **Fix** count covers issue groups across the selected cue. Read the
+summary beside the button for line reflow, language corrections, exact start
+and end changes and any issues left to review. Choosing another chip changes
+the review action and leaves that plan intact. **Fix 2 issues**, for example,
+applies the whole plan in one Undo step. It keeps neighboring cues intact
+and never splits the cue.
+
+The planner uses the same timing engine as the dock with all three families ticked,
 Current cue scope and the saved priority, start tolerance and shot-edge policy.
 A text correction that changes counted length can be validated together with
-its timing adjustment. The planner checks neighbours when validating the result.
+its timing adjustment. The planner skips a correction if it makes an already flagged
+line longer or turns a line-length advisory into a violation. Other safe
+corrections on the same cue can still apply. The planner checks neighbours when
+validating the result.
 A spacing trade-off follows the selected priority. With no video, shot checks
-are unavailable. With partial scene evidence, Fix N can still correct the selected cue and labels a proposed timing change as provisional.
+are unavailable. With partial scene evidence, the summary labels any timing change as provisional.
 Ambiguous markup and spelling choices remain manual. Preparation considers up
 to 200 deterministic language replacements. [Timing policy](timing-repair-all.md)
+
+A status refresh at the same document revision keeps the prepared fix available for the same cue, media session and quality context.
 
 An open timing review keeps its proposal when background cue fixes are requested. The cue strip explains the wait. Cue fixes resume automatically when the timing review is accepted, cancelled or invalidated. Other preview failures offer **Retry fixes**.
 

@@ -107,8 +107,8 @@ transitive dependencies.
    Missing/ambiguous cues prevent acceptance of the entire proposal.
 4. **Accept timings** applies the complete proposal through the existing document
    owner. Undo/Redo changes all mapped timings together. It does not replace media.
-5. Save As to a different file in the original format. Save Project first asks for that subtitle save;
-   cancellation/failure leaves the project unwritten.
+5. Choose **Save** and confirm a different subtitle filename in the original
+   format. Cancelling or failing to save the subtitles leaves the project unwritten.
 
 Closing an analysis cancels its job. During input verification, Cancel requests
 cancellation; if Rust has already committed, its accepted document still wins.

@@ -35,5 +35,9 @@
   "fitCancelled": "Ajustement de la fin du sous-titre annulé",
   "applied": "Minutage appliqué",
   "cancelled": "Minutage annulé",
-  "edges_many": "{{ms}} ms · {{count}} limites"
+  "edges_many": "{{ms}} ms · {{count}} limites",
+  "builtinEnd": "Ajustement de la vitesse de lecture par VSF",
+  "pluginHelp": "Double-cliquez sur un sous-titre pour le modifier. Double-clic sur le début · {{start}}. Double-clic sur la fin · {{end}}.",
+  "pluginCanvas": "Forme d’onde audio : cliquez pour placer le curseur d’édition. {{help}} Faites glisser pour marquer une plage, avec Maj pour ajuster le bord le plus proche. Utilisez la molette ou le bouton central pour vous déplacer, Ctrl/Cmd + molette pour zoomer et Maj + molette pour régler l’amplitude.",
+  "pluginHint": "Cliquez pour placer le curseur d’édition. {{help}} Faites glisser pour marquer une plage, avec Maj pour ajuster le bord le plus proche. Utilisez la molette ou le bouton central pour vous déplacer, Ctrl/Cmd + molette pour zoomer et Maj + molette pour régler l’amplitude."
 }

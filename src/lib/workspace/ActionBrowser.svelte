@@ -1,10 +1,18 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
+  import {
+    pluginConflict,
+    type PluginAction,
+  } from '../authoring/plugin-actions';
   import { onMount } from 'svelte';
+  import {
+    cueResultLimit,
+    matchingActions,
+    matchingCues,
+  } from './command-search';
   import Kbd from '../ui/Kbd.svelte';
   import {
     actionsFor,
-    matchingActions,
     platformKey,
     unavailable,
     type ActionId,
@@ -19,6 +27,8 @@
     context,
     cues,
     onaction,
+    pluginActions = [],
+    onplugin,
     oncue,
     onclose,
   }: {
@@ -27,6 +37,8 @@
     shortcuts?: ShortcutPreferences;
     context: ActionContext;
     cues: Cue[];
+    pluginActions?: PluginAction[];
+    onplugin?: (action: PluginAction) => Promise<void>;
     onaction: (id: ActionId) => Promise<void>;
     oncue: (id: number) => Promise<void>;
     onclose: () => Promise<void>;
@@ -34,29 +46,70 @@
   const t = $derived(interfaceText().getFixedT(null, 'shortcuts'));
   let dialog: HTMLDialogElement;
   let input: HTMLInputElement;
+  let results: HTMLDivElement;
   let query = $state('');
+  let highlighted = $state('');
   let pending = $state(false);
   const mac = navigator.platform.startsWith('Mac');
-  const search = $derived(query.trim().toLocaleLowerCase());
-  const commands = $derived(actionsFor(interfaceText(), shortcuts));
-  const filtered = $derived(matchingActions(commands, query, group));
   const menu = $derived(interfaceText().getFixedT(null, 'menus'));
-  const groups = $derived([...new Set(filtered.map((action) => action.group))]);
-  const matches = $derived(
-    mode === 'commands' && search
-      ? cues
-          .flatMap((cue, index) =>
-            (
-              search.startsWith('#')
-                ? String(index + 1) === search.slice(1)
-                : cue.text.toLocaleLowerCase().includes(search)
-            )
-              ? [{ cue, number: index + 1 }]
-              : [],
-          )
-          .slice(0, 50)
-      : [],
+  const palette = $derived(mode === 'commands');
+  const search = $derived(query.trim().toLowerCase());
+  const actions = $derived(
+    actionsFor(interfaceText(), shortcuts).filter(
+      (action) =>
+        (!group || action.group === group) &&
+        (action.id !== 'saveProject' ||
+          (mode === 'shortcuts' && !!action.shortcut)),
+    ),
   );
+  const filtered = $derived(
+    palette && (search.startsWith('#') || search.startsWith('text:'))
+      ? []
+      : matchingActions(actions, search, palette),
+  );
+  const groups = $derived.by(() => {
+    if (palette && search)
+      return filtered.length ? [{ name: 'Commands', items: filtered }] : [];
+    return [...new Set(filtered.map((action) => action.group))].map((name) => ({
+      name,
+      items: filtered.filter((action) => action.group === name),
+    }));
+  });
+  const registered = $derived(
+    mode === 'actionMenu' ||
+      search.startsWith('#') ||
+      search.startsWith('text:')
+      ? []
+      : pluginActions.filter((item) =>
+          [item.label, item.source].some((text) =>
+            text.toLowerCase().includes(search),
+          ),
+        ),
+  );
+  const pluginId = (item: PluginAction) =>
+    'palette-plugin-' + pluginActions.indexOf(item);
+  const matches = $derived(palette ? matchingCues(cues, search) : []);
+  const actionId = (id: ActionId) => 'palette-action-' + id;
+  const cueId = (id: number) => 'palette-cue-' + id;
+  const current = $derived.by(() => {
+    if (!palette) return;
+    // Never let an unavailable match silently run a different command.
+    const action = highlighted
+      ? filtered.find((item) => actionId(item.id) === highlighted)
+      : filtered[0];
+    if (action)
+      return unavailable(action.id, context, interfaceText())
+        ? undefined
+        : actionId(action.id);
+    const plugin = highlighted
+      ? registered.find((item) => pluginId(item) === highlighted)
+      : registered[0];
+    if (plugin) return context.document ? pluginId(plugin) : undefined;
+    const match = highlighted
+      ? matches.find((item) => cueId(item.cue.id) === highlighted)
+      : matches[0];
+    if (match) return cueId(match.cue.id);
+  });
   const title = $derived(
     mode === 'shortcuts'
       ? t('sheet')
@@ -75,32 +128,43 @@
       pending = false;
     }
   }
+  function highlight(event: PointerEvent | FocusEvent) {
+    if (!palette) return;
+    const button = event.currentTarget as HTMLButtonElement;
+    if (button.disabled) return;
+    if (event.type === 'pointermove' && document.activeElement !== input)
+      return;
+    highlighted = button.id;
+  }
   function keydown(event: KeyboardEvent) {
     if (
-      event.key !== 'ArrowDown' &&
-      event.key !== 'ArrowUp' &&
-      event.key !== 'Enter'
+      event.isComposing ||
+      (event.key !== 'ArrowDown' &&
+        event.key !== 'ArrowUp' &&
+        event.key !== 'Enter')
     )
       return;
     const buttons = [
-      ...dialog.querySelectorAll<HTMLButtonElement>(
-        '[data-result]:not(:disabled)',
-      ),
+      ...results.querySelectorAll<HTMLButtonElement>('[data-result]:enabled'),
     ];
     if (!buttons.length) return;
-    const current = buttons.indexOf(
-      document.activeElement as HTMLButtonElement,
+    const fromSearch = document.activeElement === input;
+    const index = buttons.findIndex((button) =>
+      fromSearch ? button.id === current : button === document.activeElement,
     );
     if (event.key === 'Enter') {
-      if (document.activeElement !== input) return;
+      if (!fromSearch) return;
       event.preventDefault();
-      buttons[0]!.click();
+      buttons[palette ? index : 0]?.click();
     } else {
       event.preventDefault();
-      buttons[
-        (current + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) %
-          buttons.length
-      ]!.focus();
+      const next =
+        event.key === 'ArrowDown' ? index + 1 : Math.max(0, index) - 1;
+      const button = buttons[(next + buttons.length) % buttons.length]!;
+      if (palette && fromSearch) {
+        highlighted = button.id;
+        button.scrollIntoView({ block: 'nearest' });
+      } else button.focus();
     }
   }
   onMount(() => {
@@ -112,6 +176,7 @@
 <dialog
   bind:this={dialog}
   class:group-menu={!!group}
+  class:palette
   aria-labelledby="action-browser-title"
   onkeydown={keydown}
   oncancel={(event) => {
@@ -134,22 +199,28 @@
     spellcheck="false"
     bind:this={input}
     bind:value={query}
+    oninput={() => {
+      highlighted = '';
+      results.scrollTop = 0;
+    }}
+    aria-controls="action-results"
+    aria-activedescendant={current}
+    aria-describedby={palette ? 'palette-hints' : undefined}
     aria-label={mode === 'shortcuts' ? t('search') : t('searchAll')}
     placeholder={mode === 'commands' ? t('hint') : t('searchActions')}
   />
-  <div class="results">
-    {#if matches.length}<h3>{t('cues')}</h3>
-      {#each matches as { cue, number } (cue.id)}
-        <button
-          data-result
-          disabled={pending}
-          onclick={() => void run(() => oncue(cue.id))}
-          ><span>#{number} · {cue.text}</span></button
-        >
-      {/each}{/if}
-    {#each groups as group (group)}
-      <h3>{menu(group as ActionGroup)}</h3>
-      {#each filtered.filter((action) => action.group === group) as action (action.id)}
+  {#if palette}
+    <div class="hints" id="palette-hints">
+      <span><kbd>↑↓</kbd> {t('selectHint')}</span>
+      <span><kbd>Enter</kbd> {t('runHint')}</span>
+      <span><kbd>#12</kbd> {t('jumpHint')}</span>
+      <span><kbd>text:</kbd> {t('textHint')}</span>
+    </div>
+  {/if}
+  <div class="results" id="action-results" bind:this={results}>
+    {#each groups as { name, items } (name)}
+      <h3>{name === 'Commands' ? t('commands') : menu(name as ActionGroup)}</h3>
+      {#each items as action (action.id)}
         {@const reason = unavailable(action.id, context, interfaceText())}
         {@const shortcut = mac
           ? (action.macShortcut ?? action.shortcut)
@@ -183,6 +254,10 @@
         {:else}
           <button
             data-result
+            id={actionId(action.id)}
+            aria-current={current === actionId(action.id) ? 'true' : undefined}
+            onfocus={highlight}
+            onpointermove={highlight}
             data-action={action.id}
             aria-pressed={context.checks?.[action.id]}
             disabled={pending || !!reason}
@@ -191,14 +266,86 @@
               >{#if context.checks?.[action.id]}<span
                   class="check"
                   aria-hidden="true">✓</span
-                >{/if}{action.label}{#if reason}<small>{reason}</small
-                >{/if}</span
+                >{/if}{action.id === 'saveProjectAs' && !context.projectAttached
+                ? interfaceText().t('workspace:createProject')
+                : action.label}
+              {#if palette && action.id === 'save'}
+                <small>{t('saveHint')}</small>
+              {:else if palette && action.id === 'saveAs'}
+                <small>{t('saveAsHint')}</small>
+              {:else if palette && action.id === 'convertSubtitles'}
+                <small>{t('exportHint')}</small>
+              {:else if palette && action.id === 'shiftCues'}
+                <small>{t('shiftHint')}</small>
+              {:else if palette && action.id === 'resync'}
+                <small>{t('resyncHint')}</small>
+              {/if}
+              {#if reason}<small>{reason}</small>{/if}</span
             ><Kbd {shortcut} /></button
           >
         {/if}
       {/each}
     {/each}
-    {#if !filtered.length && !matches.length}<p>
+    {#if registered.length}
+      <h3>{t('plugins')}</h3>
+      {#each registered as item (item)}
+        {@const shortcut =
+          shortcuts && !pluginConflict(item.key, item, pluginActions, shortcuts)
+            ? item.key
+            : ''}
+        {#if mode === 'shortcuts'}
+          <div class="shortcut-row">
+            <span>{item.label}<small>{item.source}</small></span><span
+              >{#if shortcut}<Kbd {shortcut} />{:else}<small
+                  >{t('unassigned')}</small
+                >{/if}</span
+            >
+          </div>
+        {:else}
+          <button
+            data-result
+            id={pluginId(item)}
+            aria-current={current === pluginId(item) ? 'true' : undefined}
+            onfocus={highlight}
+            onpointermove={highlight}
+            disabled={pending || !context.document}
+            onclick={() => void run(() => onplugin!(item))}
+          >
+            <span
+              >{item.label}<small title={item.plugin.path}
+                >{item.source} · {context.document
+                  ? t('preview')
+                  : interfaceText().t('availability:subtitles')}</small
+              ></span
+            >
+            <Kbd {shortcut} />
+          </button>
+        {/if}
+      {/each}
+    {/if}
+    {#if matches.length}
+      <h3>
+        {search.startsWith('#')
+          ? t('cue')
+          : matches.length === cueResultLimit
+            ? t('firstMatches', { limit: cueResultLimit })
+            : t('matches', { count: matches.length })}
+      </h3>
+      {#each matches as { cue, number } (cue.id)}
+        {@const id = cueId(cue.id)}
+        <button
+          data-result
+          {id}
+          aria-current={current === id ? 'true' : undefined}
+          onfocus={highlight}
+          onpointermove={highlight}
+          disabled={pending}
+          onclick={() => void run(() => oncue(cue.id))}
+          ><span>#{number} · {cue.text}</span></button
+        >
+      {/each}
+    {/if}
+    {#if !filtered.length && !matches.length && !registered.length}<p>
         {t('empty')}
       </p>{/if}
   </div>
@@ -212,6 +359,38 @@
     width: min(580px, calc(100vw - 40px));
     max-height: min(680px, calc(100vh - 48px));
     padding: 20px;
+  }
+  .palette {
+    margin: max(24px, calc(50vh - 315px)) auto auto;
+  }
+  .hints {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: space-between;
+    margin-top: 8px;
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+  }
+  .palette .results {
+    margin-top: 0;
+    scrollbar-gutter: stable;
+    overflow-anchor: none;
+  }
+  .palette .results button {
+    transition: none;
+  }
+  /* A stationary pointer can be over a different row after typing. */
+  .palette .results button:not([aria-current]) {
+    background: transparent;
+  }
+  .palette .results button[aria-current] {
+    background: var(--accent-soft);
+    box-shadow: inset 3px 0 var(--accent);
+  }
+  .palette .results button:disabled {
+    color: var(--text-muted);
+    opacity: 1;
   }
   .group-menu {
     margin: 44px auto 0 12px;
@@ -268,12 +447,13 @@
   .results button span {
     min-width: 0;
     overflow-wrap: anywhere;
+    white-space: normal;
   }
   .check {
     color: var(--accent);
     margin-inline-end: 6px;
   }
-  .results button:hover:not(:disabled),
+  dialog:not(.palette) .results button:hover:not(:disabled),
   .results button:focus-visible {
     background: var(--surface-hover);
   }

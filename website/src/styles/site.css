@@ -363,6 +363,8 @@ p {
   box-shadow: var(--shadow);
 }
 .shot img {
+  /* Starlight adds paragraph spacing before the second image in a theme pair. */
+  margin-block: 0;
   display: block;
   width: 100%;
   height: auto;
@@ -377,6 +379,9 @@ p {
   gap: var(--s3);
   align-items: start;
 }
+figure.preview .shot {
+  border-radius: 5px;
+}
 figure.tall {
   max-width: 260px;
   justify-self: center;
@@ -387,6 +392,7 @@ figure {
   gap: 8px;
 }
 figcaption {
+  margin-block: 0;
   font-size: var(--fs-sm);
   color: var(--muted);
 }

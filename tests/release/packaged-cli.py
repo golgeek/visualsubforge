@@ -8,12 +8,68 @@ import argparse
 import hashlib
 import json
 import os
+import plistlib
 from pathlib import Path
 import shutil
 import subprocess
+import time
 
 
 SRT = "7\n00:00:03,000 --> 00:00:04,000\n<i>世界</i>\n\n9\n00:00:04,100 --> 00:00:05,000\nAfter 100 ms\n\n"
+
+
+def check_version(bundle, cli):
+    # Read the installed files so a development checkout can test any release.
+    paths = [bundle, bundle / "Contents/Resources", bundle / "share/doc/visualsubforge"]
+    location, = [p for p in paths if (p / "native-runtime.json").is_file()]
+    runtime = json.loads((location / "native-runtime.json").read_bytes())
+    version = runtime["version"]
+    if version == "0.0.0":
+        if not cli.startswith("vsf Development · "):
+            raise ValueError(f"Expected development identity, got {cli!r}")
+    elif cli != "vsf " + version:
+        raise ValueError(f"Bundled CLI {cli!r} disagrees with package {version}")
+    if location == bundle / "Contents/Resources":
+        info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+        if any(info.get(k) != version for k in ("CFBundleVersion", "CFBundleShortVersionString", "VSFReleaseVersion")):
+            raise ValueError("Bundle metadata differs from the packaged version")
+    return version
+
+
+def check_plugin_selection(vsf, output, run):
+    """Match both 10k last-selection integration tests in the relocated package."""
+    source = output / "selection.srt"
+    data = "".join(f"{n}\n00:00:00,000 --> 00:00:01,000\nCaption {n}\n\n" for n in range(1, 10001))
+    source.write_bytes(data.encode("ascii"))
+    timings = {}
+    for api, script in [
+        ("vsf-1", """VSFPlugin = {check(c,h) {
+            const [s] = h.getSelection();
+            if (s.id !== '10000' || s.text !== 'Caption 10000') throw Error('selection');
+            return '';
+        }};"""),
+        ("vss-1", """VSSPlugin = {Name: 'Probe', HasError(c) {
+            const s = VSSCore.GetFirstSelected();
+            if (s.Index !== 10000 || s.Text !== 'Caption 10000') throw Error('selection');
+            return '';
+        }};"""),
+    ]:
+        root = output / api
+        root.mkdir()
+        (root / "main.js").write_text(script, encoding="utf-8")
+        manifest = root / "manifest.json"
+        manifest.write_text(json.dumps({"api": api, "version": 1, "id": "test.probe",
+                                        "name": "Probe", "entry": "main.js"}), encoding="utf-8")
+        start = time.monotonic()
+        result = run([vsf, "plugin", "check", "--package", manifest, "--subtitles", source,
+                      "--select", "10000", "--json"], 0)
+        timings[api] = round(1000 * (time.monotonic() - start))
+        report = json.loads(result.stdout)
+        if report["context"]["scope"] != list(range(1, 10001)) or report["context"]["selection"] != [10000]:
+            raise ValueError(f"{api} did not check all cues with only the final cue selected")
+        if report["findings"] or report["changes"] or source.read_bytes() != data.encode("ascii"):
+            raise ValueError(f"{api} selection changed the file or returned unexpected results")
+    return timings
 
 
 def check(args):
@@ -51,8 +107,10 @@ def check(args):
                 "status": "incomplete", "commands": records}
     try:
         vsf = binaries / ("vsf" + suffix)
-        for name in ["vsf", "ffmpeg", "ffprobe"]:
-            run([binaries / (name + suffix), "--version" if name == "vsf" else "-version"], 0)
+        evidence["version"] = check_version(bundle, run([vsf, "--version"], 0).stdout.strip())
+        evidence["pluginSelection10000EndToEndMs"] = check_plugin_selection(vsf, output, run)
+        for name in ["ffmpeg", "ffprobe"]:
+            run([binaries / (name + suffix), "-version"], 0)
         original = output / "original.srt"
         original.write_text(SRT, encoding="utf-8")
         fixture = args.fixtures.resolve(strict=True)

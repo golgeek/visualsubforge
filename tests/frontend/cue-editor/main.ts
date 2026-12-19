@@ -129,6 +129,7 @@ const sameFrameTrial = new URLSearchParams(location.search).has('sameFrame');
 const explanationsTrial = new URLSearchParams(location.search).has(
   'explanations',
 );
+const coupledTrial = new URLSearchParams(location.search).has('coupled');
 const provisionalTrial = new URLSearchParams(location.search).has(
   'provisional',
 );
@@ -154,6 +155,11 @@ if (inspectorTrial) {
   Object.assign(original.cues[8]!, { startMs: 138000, endMs: 142200 });
 }
 if (explanationsTrial) original.cues[2]!.id = 35;
+if (coupledTrial) {
+  original.cues[2]!.text =
+    'If the train leaves early we will miss the stop at Rivenwolde.';
+  original.cues[2]!.endMs = 11700;
+}
 const markerTrial = new URLSearchParams(location.search).has('markers');
 let markerRevision = 0;
 let markerLookups = 0;
@@ -186,6 +192,7 @@ let selectedForChecks = 1;
 let menuState: Parameters<typeof updateMenu>[0] | undefined;
 const callbacks = new Map<number, (value: unknown) => void>();
 let handler = 0;
+const multipleTracks = new URLSearchParams(location.search).has('tracks');
 const media = {
   ...emptyStatus,
   session: 1,
@@ -193,6 +200,13 @@ const media = {
   surfaceAboveWebview: true,
   loaded: !new URLSearchParams(location.search).has('noMedia'),
   seeking: new URLSearchParams(location.search).has('seeking'),
+  audioTrack: multipleTracks ? 1 : null,
+  audioTracks: multipleTracks
+    ? [
+        { id: 1, audioOrdinal: 0, title: 'Original soundtrack' },
+        { id: 2, audioOrdinal: 1, title: 'Commentary' },
+      ]
+    : [],
   paused: !new URLSearchParams(location.search).has('playing'),
   runState: new URLSearchParams(location.search).has('playing')
     ? 'running'
@@ -223,6 +237,71 @@ function issueProjection(
 ): NonNullable<QualityView['selectedIssues']> {
   if (inspectorTrial)
     return inspectorProjection(cueId, snapshot.cues[8]!.startMs === 138255);
+  if (coupledTrial && cueId === 35) {
+    const cue = snapshot.cues[2]!;
+    const issues: NonNullable<QualityView['selectedIssues']>['issues'] = [];
+    const base = {
+      cueId: '35',
+      cueIndex: 2,
+      relatedCueId: null,
+      severity: 'violation',
+      language: null,
+    } as const;
+    if (cue.endMs === 11700)
+      issues.push({
+        rule: 'rs_high',
+        findings: [
+          {
+            ...base,
+            rule: 'cps_high',
+            measured: 22.96,
+            expected: 'At most 20 CPS',
+            explanation: 'CPS counts characters per second.',
+          },
+          {
+            ...base,
+            rule: 'rs_high',
+            measured: 28.18,
+            expected: 'Below 27 RS',
+            explanation: 'Reading speed after the 500 ms allowance.',
+          },
+        ],
+      });
+    if (!cue.text.includes('\n') && cue.text.length > 40)
+      issues.push({
+        rule: 'line_length',
+        findings: [
+          {
+            ...base,
+            rule: 'line_length',
+            measured: cue.text.length,
+            expected: 'At most 40 UTF-16 units per line',
+            explanation: 'The longest line exceeds the limit.',
+          },
+        ],
+      });
+    if (cue.text.includes('Rivenwolde'))
+      issues.push({
+        rule: 'spelling',
+        findings: [
+          {
+            ...base,
+            rule: 'spelling',
+            measured: null,
+            expected: 'Review spelling',
+            explanation: 'Unknown word.',
+            language: {
+              word: 'Rivenwolde',
+              start: cue.text.indexOf('Rivenwolde'),
+              end: cue.text.indexOf('Rivenwolde') + 10,
+              replacement: null,
+              manualReason: null,
+            },
+          },
+        ],
+      });
+    return { cueId: '35', count: issues.length, offset: 0, issues };
+  }
   const rules =
     cueId === 35
       ? (['scene_start', 'scene_end', 'gap', 'line_length'] as const)
@@ -294,6 +373,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'recent_capture':
         case 'recent_forget':
           return [];
+        case 'build_identity':
+          return 'Development · 1a15ed9 · modified';
         case 'preferences_get': {
           const preferences = structuredClone(defaultPreferences);
           if (language) {
@@ -379,7 +460,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         }
         case 'quality_read': {
           if (
-            inspectorTrial &&
+            (inspectorTrial || coupledTrial) &&
             args.request?.revision &&
             host.dataset.holdRecheck
           ) {
@@ -481,27 +562,38 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return null;
         case 'cue_fixes_view': {
           const plan = plans.get(args.id!)!;
+          const coupled = coupledTrial && plan.cue === 35;
+          const issues = issueProjection(plan.cue);
+          const fixed = coupled
+            ? issues.issues.filter((issue) => issue.rule !== 'spelling').length
+            : inspectorTrial
+              ? Number(plan.cue === 9)
+              : plan.cue === 3
+                ? 2
+                : 1;
           return {
             id: args.id,
             key: {
               generation: 1,
               revision: plan.version,
-              epoch: 0,
+              epoch: Number(host.dataset.planEpoch ?? 0),
               loaded: true,
             },
             cueId: String(plan.cue),
             phase: 'reviewing',
             error: null,
-            fixed: inspectorTrial
-              ? Number(plan.cue === 9)
-              : plan.cue === 3
-                ? 2
-                : 1,
+            fixed,
+            reflowed: coupled
+              ? issues.issues.some((issue) => issue.rule === 'line_length')
+              : !inspectorTrial && fixed > 0,
+            languageCorrections: 0,
+            startDeltaMs: inspectorTrial && fixed ? 255 : 0,
+            endDeltaMs: inspectorTrial || !fixed ? 0 : coupled ? 500 : 100,
             provisional: provisionalTrial,
             sceneSnapshot: sceneSnapshot(
               provisionalTrial ? 'quick' : 'complete',
             ),
-            remaining: 3,
+            remaining: Math.max(0, issues.count - fixed),
           };
         }
         case 'cue_fixes_cancel':
@@ -521,7 +613,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               c.id === plan.cue
                 ? inspectorTrial
                   ? { ...c, startMs: 138255 }
-                  : { ...c, text: 'Fixed\ntext', endMs: c.endMs + 100 }
+                  : coupledTrial
+                    ? {
+                        ...c,
+                        text: c.text.replace('early we', 'early\nwe'),
+                        endMs: c.endMs + 500,
+                      }
+                    : { ...c, text: 'Fixed\ntext', endMs: c.endMs + 100 }
                 : c,
             ),
           };
@@ -601,6 +699,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return '/temp/markers.vsfproject';
         case 'project_detach':
           return false;
+        case 'create_project':
         case 'project_save':
           throw new Error('Modeled project save failure');
         case 'finish_exit':
@@ -690,6 +789,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             host.dataset.run = media.runState;
             if (
               (action.kind === 'retargetRun' ||
+                action.kind === 'pause' ||
                 action.kind === 'previewPoint') &&
               host.dataset.hold === action.kind
             ) {
@@ -808,6 +908,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             revision: args.revision,
           });
           host.dataset.clipboardCalls = String(++clipboardCalls);
+          const failure = new URLSearchParams(location.search).get(
+            'clipboardError',
+          );
+          if (command === 'copy_cues' && failure === 'outcomeUnknown')
+            throw { kind: failure, message: 'Lost clipboard reply' };
           if (command === 'copy_cues')
             return {
               loss: null,
@@ -815,9 +920,6 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               startMs: 1000,
               endMs: 12000,
             };
-          const failure = new URLSearchParams(location.search).get(
-            'clipboardError',
-          );
           if (failure === 'staleRevision')
             throw { kind: failure, message: 'Stale subtitle revision' };
           const start =
@@ -1123,15 +1225,16 @@ async function run() {
     await until(() => snapshot.cues[0]!.text === 'Blur commit');
     assert(editCount === 2, 'Blur duplicated commit');
     type('Discard unsent');
-    escape();
+    await until(() => !button('Discard draft').disabled);
+    button('Discard draft').click();
     await until(
       () =>
         editor().value === 'Blur commit' &&
         document.activeElement?.tagName === 'CANVAS',
     );
-    assert(editCount === 2, 'Escape sent an unsent draft');
+    assert(editCount === 2, 'Discard sent an unsent draft');
     passed(
-      'Editor has no Apply/Revert; pause and blur commit, Escape discards unsent text',
+      'Editor has no Apply/Revert; pause and blur commit, Discard draft restores accepted text',
     );
 
     type('Before selection');
@@ -1152,12 +1255,13 @@ async function run() {
           Math.min(id === 1 ? 1 : id === 2 ? 3 : 5, 3),
       );
       assert(
-        issueProjection(id).issues.every((issue) =>
-          host
+        host
+          .querySelector('.issue-strip .detail')!
+          .textContent!.includes('Reading speed 50') &&
+          !host
             .querySelector('.issue-strip .detail')!
-            .textContent!.includes(issue.findings[0]!.explanation),
-        ),
-        'Every selected cue explanation includes speed and line length findings',
+            .textContent!.includes('Reflow'),
+        'Only the selected speed group should be explained',
       );
       heights.push(
         host.querySelector('.issue-strip')!.getBoundingClientRect().height,
@@ -1271,7 +1375,7 @@ async function run() {
     stage = 'automatic cue preview after Cancel';
     await until(() =>
       [...host.querySelectorAll('button')].some(
-        (b) => b.textContent?.trim() === 'Fix 2',
+        (b) => b.textContent?.trim() === 'Fix 2 issues',
       ),
     );
     assert(
@@ -1294,12 +1398,12 @@ async function run() {
     button('Retry fixes').click();
     await until(() =>
       [...strip.querySelectorAll('button')].some(
-        (b) => b.textContent?.trim() === 'Fix 2',
+        (b) => b.textContent?.trim() === 'Fix 2 issues',
       ),
     );
     cueRefusal = null;
     const before = structuredClone(snapshot);
-    button('Fix 2').click();
+    button('Fix 2 issues').click();
     await until(() => fixCount === 1 && editor().value === 'Fixed\ntext');
     assert(
       snapshot.revision === before.revision + 1,
@@ -1327,20 +1431,25 @@ async function run() {
     );
     rejectEdit = true;
     type('Retain rejected edit');
+    escape();
     await until(() => !!host.querySelector('#cue-commit-error'));
     assert(
       editor().value === 'Retain rejected edit' &&
-        editor().getAttribute('aria-invalid') === 'true',
+        document.activeElement === editor() &&
+        editor().getAttribute('aria-invalid') === 'true' &&
+        host
+          .querySelector('#cue-commit-error')!
+          .textContent!.includes('Modeled invalid timing'),
       'Rejection erased text or omitted error',
     );
     const rejectedCount = editCount;
     await new Promise((r) => setTimeout(r, 850));
     assert(editCount === rejectedCount, 'Rejected edit retried automatically');
-    escape();
+    button('Discard draft').click();
     await until(() => editor().value === snapshot.cues[2]!.text);
     rejectEdit = false;
     passed(
-      'Rejected commit remains inline without retry loop; Escape restores accepted text',
+      'Rejected Escape keeps focus and an inline reason until explicit discard',
     );
     await select(1);
     media.positionSeconds = 2;

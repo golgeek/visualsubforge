@@ -51,6 +51,12 @@ the script; omission means empty selection. Duplicate, zero and out-of-range
 positions fail. Callbacks still run in document order. Plugins may fix captured
 neighbors outside scope; the review identifies those changes.
 
+For VSS general actions on one cue, pair `--select 1` with a context file
+containing `{"textSelection":[5,12]}` to highlight “attends” in “Léa, attends ici.”
+Use zero-based start and exclusive end offsets in UTF-16 code units of raw
+editor text with LF line breaks. Equal offsets place a caret. Reversed
+ranges work too. Rust validates the range and maps offsets to VSS CRLF.
+
 `--setting removeTabs=false` overrides a declared scalar setting. Values are JSON;
 quote string values for your shell. Repeated keys, undeclared settings and type
 changes fail. VSS parameters use their exact names, such as `ParamMode=3`.
@@ -107,6 +113,20 @@ reads, traversal, preparation and publication. Ordinary blocking filesystem call
 and stdout writes are not forcibly interruptible; this is not a real-time bound.
 Ctrl-C requests cleanup and helper termination/reaping, rather than exiting from
 the signal handler.
+
+The unchanged public VSS typography fixer can exceed one second on a
+10,000-cue file. To allow three seconds for a trusted package, use:
+
+```sh
+target/release/vsf plugin preview --subtitles captions.srt \
+  --package jsplugin/typography.json --execution-ms 3000 --json
+```
+
+Here `typography.json` is a [local manifest](plugin-api.md#vss-general-plugins)
+with entry `typography.js` and requirement `approximate-text-width`. Use the
+same limit for `plugin apply` after reviewing the proposal. A timeout produces
+no partial preview. The [stage probes](plugin-host.md#reproduce-large-file-timings)
+can help distinguish script cost from host overhead.
 
 The CLI self-spawns in an early internal worker mode before argument parsing or
 signal/application initialization. The parent sends only captured JSON and owns

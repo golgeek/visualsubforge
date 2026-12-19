@@ -1,5 +1,6 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
+  import { buildIdentity } from '../client';
   import type { Workspace } from '../workspace/workspace.svelte';
   import type { MediaSession } from './media-session.svelte';
   import type { TimelineView } from '../timeline/timeline-view.svelte';
@@ -18,6 +19,11 @@
     hardware: boolean;
   } = $props();
   const status = $derived(media.status);
+  const identity = $derived(
+    diagnostics
+      ? buildIdentity().catch(() => 'Build information unavailable')
+      : null,
+  );
 </script>
 
 {#if diagnostics}
@@ -28,6 +34,7 @@
         >{t('close')}</button
       >
     </div>
+    <p>VisualSubForge {#await identity}…{:then value}{value}{/await}</p>
     <label>
       {t('decode')}
       <select
@@ -54,6 +61,7 @@
       {t('clock', { mode: t(status.queuedAudioClock ? 'queued' : 'legacy') })}
     </p>
     {#if status.loaded}
+      {#if status.videoColorWarning}<p>{status.videoColorWarning}</p>{/if}
       <p>
         {t('cursor', { seconds: media.editCursorSeconds.toFixed(3) })} ·
         {t('transport', { state: t(status.runState) })} ·

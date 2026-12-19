@@ -12,5 +12,5 @@
   "cancel": "Cancel",
   "close": "Close recovery",
   "action": "Recovery",
-  "recovered": "Recovered as an unsaved copy. Save As chooses its destination; the recovery snapshot is retained."
+  "recovered": "Recovered as an unsaved copy. Save will ask for a new file. The recovery snapshot is retained."
 }

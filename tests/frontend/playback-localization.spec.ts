@@ -49,22 +49,26 @@ for (const language of layoutLocales) {
       const large = () =>
         page.addStyleTag({
           content: `
-        .transport :is(label,span:not(.sr-only),b,select),.diagnostics,.diagnostics :is(strong,button,select),.video-panel :is(strong,p) {
+        .transport :is(label,span:not(.sr-only),b,output,select),.diagnostics,.diagnostics :is(strong,button,select),.video-panel :is(strong,p) {
           font-size:16px !important;
         }`,
         });
       await page.goto(url);
-      const pause = transport.locator('.transport-icon').nth(1);
+      const pause = transport
+        .locator('.controls')
+        .first()
+        .locator('button')
+        .first();
       await expect(pause).toBeEnabled();
       await expect(transport.locator('output')).toHaveText('00:00:05,000');
       const tracks = transport.getByRole('combobox');
       if (fr) {
         await expect(tracks).toHaveAccessibleName(text.t('playback:track'));
-        await expect(transport.getByRole('group')).toHaveAccessibleName(
-          text.t('operations:title'),
-        );
         await expect(
-          transport.getByRole('group').locator('button').first(),
+          transport.locator('.cue-operationbar'),
+        ).toHaveAccessibleName(text.t('operations:title'));
+        await expect(
+          transport.locator('.cue-operationbar').locator('button').first(),
         ).toHaveAccessibleName(text.t('operations:createCue'));
         await expect(video.getByRole('slider')).toHaveAccessibleName(
           text.t('playback:scrub'),
@@ -83,6 +87,21 @@ for (const language of layoutLocales) {
       await expect(pause).toHaveAccessibleName(text.t('playback:resume'));
       await large();
       await capture(transport, 'large');
+      // Compare inside the strip so scrolling the workspace cannot mask a reflow.
+      const positions = () =>
+        transport.locator('.strip').evaluate((strip) => {
+          const origin = strip.getBoundingClientRect();
+          return Array.from(
+            strip.querySelectorAll(
+              '.controls button, .clocks, .range b, label, select',
+            ),
+            (item) => {
+              const { x, y, width, height } = item.getBoundingClientRect();
+              return [x - origin.x, y - origin.y, width, height];
+            },
+          );
+        });
+      const paused = await positions();
       await page.keyboard.press('Control+k');
       const dialog = page.locator('dialog[open]');
       await dialog.locator('input').first().fill('Playback Diagnostics');
@@ -92,6 +111,9 @@ for (const language of layoutLocales) {
       if (fr) {
         await expect(diagnostics).toHaveAccessibleName(
           text.t('playback:diagnostics'),
+        );
+        await expect(diagnostics).toContainText(
+          text.t('playback:cursor', { seconds: '0.000' }),
         );
         await expect(diagnostics).toContainText(
           text.t('playback:transport', { state: text.t('playback:paused') }),
@@ -112,14 +134,22 @@ for (const language of layoutLocales) {
       await page.keyboard.press('Enter');
       await expect(diagnostics).toHaveCount(0);
       await pause.click();
-      const loop = transport.locator('.transport-icon').nth(3);
+      const loop = transport
+        .locator('.controls')
+        .first()
+        .locator('button')
+        .nth(3);
       await loop.click();
       await expect(loop).toHaveAttribute('aria-pressed', 'true');
       if (fr)
         await expect(loop).toHaveAccessibleName(text.t('playback:clearLoop'));
       await loop.click();
       await expect(loop).toHaveAttribute('aria-pressed', 'false');
-      const stop = transport.locator('.transport-icon').nth(2);
+      const stop = transport
+        .locator('.controls')
+        .first()
+        .locator('button')
+        .nth(2);
       await stop.click();
       await expect(stop).toBeDisabled();
       await transport.locator('.cue-operationbar button').first().click();
@@ -133,6 +163,10 @@ for (const language of layoutLocales) {
         '00:00:02,000',
       );
       await capture(transport, 'range');
+      // A fixed-width value can paint over its neighbor without overflowing the strip.
+      for (const field of await transport.locator('.range b').all())
+        await fits(field);
+      expect(await positions()).toEqual(paused);
       for (const empty of ['empty', 'unavailable']) {
         await page.goto(
           url + '&empty' + (empty === 'unavailable' ? '&unavailable' : ''),
@@ -142,7 +176,7 @@ for (const language of layoutLocales) {
         if (fr)
           await expect(video).toContainText(
             empty === 'empty'
-              ? text.t('playback:open')
+              ? text.t('playback:mediaAction')
               : text.t('playback:noVideo'),
           );
         await capture(video, empty);

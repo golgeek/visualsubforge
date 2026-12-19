@@ -1,12 +1,15 @@
 """Fetch signing inputs from an eligible Actions run before using Apple credentials."""
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
+import plistlib
 import re
 import shutil
 import subprocess
+import tarfile
 import zipfile
 
 
@@ -65,7 +68,32 @@ def unpack(archive, expected_digest, destination, version, arch):
     return destination / app_zip
 
 
+def verify_sources(archive, inventory, commit, version, root):
+    from release_version import verify_inventory, verify_project_source
+
+    verify_inventory(inventory, commit, version, root)
+    # Inspect the actual source payload in the immutable GitHub artifact. Never
+    # extract arbitrary source paths into the signing checkout.
+    found = False
+    with zipfile.ZipFile(archive) as bundle, bundle.open("application-sources.tar.gz") as outer:
+        with tarfile.open(fileobj=outer, mode="r|gz") as sources:
+            for member in sources:
+                if member.name.removeprefix("./") != "visualsubforge-source.tar.gz":
+                    continue
+                if found or not member.isfile() or member.size > 128 * 1024 * 1024:
+                    raise ValueError("Invalid project source archive")
+                data = sources.extractfile(member).read()
+                if hashlib.sha256(data).hexdigest() != inventory["project_source_sha256"]:
+                    raise ValueError("Project source differs from the application inventory")
+                verify_project_source(io.BytesIO(data), inventory, root)
+                found = True
+    if not found:
+        raise ValueError("Missing project source archive")
+
+
 def prepare(run_id, arch, destination, version):
+    from release_gate import job_history
+
     env = os.environ
     if env["GITHUB_REF"] != "refs/heads/main" or env["GITHUB_EVENT_NAME"] != "workflow_dispatch":
         raise ValueError("Only main dispatches may prepare signing inputs")
@@ -84,7 +112,7 @@ def prepare(run_id, arch, destination, version):
     prefix = check_run(get(endpoint), run_id, int(env["GITHUB_RUN_ID"]), repository_id, commit)
     job_name = f"{prefix}Native package ({arch})"
     if not any(job["name"] == job_name and job["conclusion"] == "success"
-               for job in pages(endpoint + "/jobs?filter=all&per_page=100", "jobs")):
+               for job in job_history(run_id)):
         raise ValueError(f"No successful {job_name} in the selected run")
     artifact = select_artifact(pages(endpoint + "/artifacts?per_page=100", "artifacts"),
                                f"macos-unsigned-{arch}", run_id, repository_id, commit)
@@ -93,15 +121,20 @@ def prepare(run_id, arch, destination, version):
     with archive.open("xb") as output:
         subprocess.run(["gh", "api", f"{api}/artifacts/{artifact['id']}/zip"], stdout=output, check=True)
     package = unpack(archive, artifact["digest"], destination, version, arch)
-    archive.unlink()
     expanded = destination / "expanded"
     expanded.mkdir()
     app = expanded / "VisualSubForge.app"
     subprocess.run(["ditto", "-x", "-k", package, expanded], check=True)
-    inventory = json.loads((app / "Contents/Resources/application-inventory.json").read_text())
-    if inventory["commit"] != commit or inventory["tracked_changes"]:
-        raise ValueError("Application inventory differs from the signing checkout")
+    inventory_path = app / "Contents/Resources/application-inventory.json"
+    inventory = json.loads(inventory_path.read_bytes())
+    verify_sources(archive, inventory, commit, version, Path(__file__).resolve().parents[1])
+    archive.unlink()
+    info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    if any(info.get(k) != version for k in ("CFBundleVersion", "CFBundleShortVersionString", "VSFReleaseVersion")):
+        raise ValueError("Unexpected application version in Info.plist")
     runtime = json.loads((app / "Contents/Resources/native-runtime.json").read_text())
+    if runtime["application_inventory_sha256"] != digest(inventory_path):
+        raise ValueError("Application inventory differs from runtime receipt")
     expected_arch = {"aarch64": "arm64", "x86_64": "x86_64"}[arch]
     if runtime["version"] != version or runtime["architecture"] != expected_arch:
         raise ValueError("Application version or architecture differs from the requested package")

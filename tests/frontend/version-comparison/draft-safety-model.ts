@@ -74,6 +74,8 @@ export class DraftSafetyModel {
     }
     if (command === 'review_action') {
       const action = args.action as ReviewAction;
+      if (action.kind === 'options')
+        this.record('options ' + action.key.revision);
       if (action.kind === 'inspectPackage') {
         this.record('inspect ' + action.key.revision);
         if (doc.revision && this.mode === 'renew') this.digest = 'updated';
@@ -91,6 +93,7 @@ export class DraftSafetyModel {
     if (command === 'media_action') {
       const a = args.action as MediaAction;
       if (
+        a.kind === 'close' ||
         a.kind === 'previewPoint' ||
         a.kind === 'startRun' ||
         a.kind === 'stopRun' ||
@@ -118,6 +121,10 @@ export class DraftSafetyModel {
           return structuredClone(this.media());
         throw new Error('Superseded media session');
       }
+    }
+    if (command === 'project_detach') {
+      this.record(command);
+      return true;
     }
     if (command === 'project_save' || command === 'create_project') {
       this.record(command);

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
+  import { measurement } from './cue-issue-detail';
   import { onMount } from 'svelte';
   import type { QualitySession } from './quality-session.svelte';
   import { cueIssueLabel, qualityText, sceneCoverage } from './quality-display';
@@ -48,8 +49,10 @@
           <strong>{cueIssueLabel(issue.rule, interfaceText())}</strong>
           {#each issue.findings as finding, findingIndex (findingIndex)}
             <p>
-              {qualityText(finding.explanation)}
-              {qualityText(finding.expected)}
+              {measurement(finding, interfaceText())} · {qualityText(
+                finding.expected,
+              )}
+              <br />{qualityText(finding.explanation)}
             </p>
           {/each}
         </li>

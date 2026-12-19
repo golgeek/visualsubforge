@@ -57,6 +57,7 @@ export class WorkspaceLayout {
   editorFooterHeight = $state(28);
   qualityReadoutHeight = $state(44);
   transportHeight = $state(0);
+  waveToolbarHeight = $state(0);
   get custom() {
     return this.current.custom ?? null;
   }
@@ -104,6 +105,7 @@ export class WorkspaceLayout {
         Math.min(this.workspaceHeight, this.viewportHeight - 60) - 16,
       ),
       editor: this.panes.editorMinimum,
+      waveform: this.panes.previewMinimum,
       transport: this.panes.transportPixels,
     };
   }
@@ -396,6 +398,7 @@ export class WorkspaceLayout {
       editorFooterHeight: this.editorFooterHeight,
       qualityReadoutHeight: this.qualityReadoutHeight,
       transportHeight: this.transportHeight,
+      waveToolbarHeight: this.waveToolbarHeight,
     });
   }
   dispose() {

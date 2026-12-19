@@ -188,8 +188,9 @@ export function unavailable(
       return null;
     case 'openMedia':
       return state.available ? null : t('playback');
-    case 'saveProject':
+    case 'save':
     case 'saveProjectAs':
+    case 'saveProject':
       return state.projectAttached || state.document || state.media
         ? null
         : t('project');
@@ -268,7 +269,6 @@ export function unavailable(
     case 'previousProblem':
     case 'nextProblem':
       return state.document ? null : t('subtitles');
-    case 'save':
     case 'saveAs':
     case 'closeSubtitles':
     case 'plugins':

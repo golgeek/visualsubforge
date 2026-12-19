@@ -67,6 +67,14 @@ export async function lifecycle(
   passed(
     'Acceptance protects dialog lifetime until the document owner reconciles the reply',
   );
+  session.mode = 'find';
+  await session.start();
+  snapshot = structuredClone(subtitles.snapshot);
+  await subtitles.command({ kind: 'status' });
+  assert(
+    session.current,
+    'A read-only refresh invalidated current Find results',
+  );
   session.dispose();
   subtitles.dispose();
 }

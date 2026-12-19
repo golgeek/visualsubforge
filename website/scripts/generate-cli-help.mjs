@@ -72,7 +72,7 @@ export function collectHelp(call) {
   }
 
   collectSubcommands([], root);
-  return { version: call(['--version']).trim(), root, entries };
+  return { root, entries };
 }
 
 function main() {
@@ -84,12 +84,13 @@ function main() {
         import.meta.url,
       ),
     );
-  const result = collectHelp((args) =>
+  const call = (args) =>
     execFileSync(executable, args, {
       encoding: 'utf8',
       env: { ...process.env, NO_COLOR: '1', LC_ALL: 'C', COLUMNS: '120' },
-    }),
-  );
+    });
+  const version = call(['--version']).trim();
+  const result = collectHelp(call);
   const destination = new URL('../src/data/cli-help.json', import.meta.url);
   const contents = JSON.stringify(result, null, 2) + '\n';
   if (process.argv.includes('--check')) {
@@ -99,12 +100,12 @@ function main() {
       );
     }
     console.log(
-      `CLI help matches ${result.version} (${Object.keys(result.entries).length} commands).`,
+      `CLI help matches ${version} (${Object.keys(result.entries).length} commands).`,
     );
   } else {
     writeFileSync(destination, contents);
     console.log(
-      `Generated CLI help from ${result.version} (${Object.keys(result.entries).length} commands).`,
+      `Generated CLI help from ${version} (${Object.keys(result.entries).length} commands).`,
     );
   }
 }

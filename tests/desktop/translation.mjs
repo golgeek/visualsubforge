@@ -135,6 +135,12 @@ export async function translationWorkflow({
   };
   const offset = async (value) => {
     await panel();
+    if (
+      !(await browser
+        .$('[aria-label="Reference offset in milliseconds"]')
+        .isExisting())
+    )
+      await click('Options');
     await input('Reference offset in milliseconds', String(value));
     await click('Apply offset');
     const doc = await documentIs(
@@ -334,13 +340,12 @@ export async function translationWorkflow({
       );
       await ready();
       await menu('save');
+      await submitCreateProject(browser, project);
       await documentIs('translated target saved', (d) => !d.dirty);
       await ready();
       const translated = original.replace(firstText, translatedText);
       assert.equal(await readFile(target, 'utf8'), translated);
       assert.equal(await readFile(source, 'utf8'), original);
-      await menu('saveProject');
-      await submitCreateProject(browser, project);
       await until(
         'translation project saved',
         async () => !(await absent(project)),

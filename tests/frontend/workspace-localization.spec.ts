@@ -190,9 +190,7 @@ for (const language of layoutLocales) {
         await expect(footer.locator('.result')).toContainText(
           text.t('extraction:fonts', { count: 1 }),
         );
-        await expect(toolbar).toContainText(
-          text.t('workspace:saveAs', { name: 'video.fr.srt •' }),
-        );
+        await expect(toolbar).toContainText(text.t('workspace:needed'));
       }
       if (fr)
         await expect(footer.locator('.message')).toContainText(

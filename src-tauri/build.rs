@@ -1,4 +1,8 @@
+#[path = "../build/identity.rs"]
+mod identity;
+
 fn main() {
+    identity::emit("..");
     tauri_build::build();
     println!("cargo:rerun-if-env-changed=VSF_WINDOWS_LINK_EVIDENCE");
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")

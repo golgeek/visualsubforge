@@ -26,6 +26,20 @@ Windows, `INSTALL_DIR=/path/to/apps make install` changes the parent install dir
 No administrator access is needed there. Windows requires WebView2 already installed.
 Linux installation prompts for sudo; never run the build itself as root.
 
+## Identify a build
+
+Check **About VisualSubForge**, **Help → Playback Diagnostics**, or
+`vsf --version`. A clean checkout at a single `vX.Y.Z` release tag shows that
+version. Other Git builds show **Development**, the short commit and its
+commit date, or **modified** for edits to tracked files. A shallow clone
+without tags still shows the commit. A plain source snapshot shows
+**Development · source archive**. These checks use local metadata only.
+
+Keep the development manifests at `0.0.0`. The release workflow stamps an
+isolated checkout with the chosen tag. Its application source archive includes
+the generated manifests and `build/.vsf-release` so building from those sources
+preserves the release identity without Git.
+
 ## Common tools
 
 - GNU Make 3.81 or newer and Bash. On Windows use MSYS2's `make`, not `nmake`.

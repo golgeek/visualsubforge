@@ -47,7 +47,7 @@ export const featureGroups: {
       {
         title: 'Cue editing',
         description:
-          'Right-click a selection to merge, split, join two lines as dialogue, copy, paste at the cursor or delete. Each edit is one Undo.',
+          'Right-click a selection to merge, split, join two lines as dialogue, copy, paste at the cursor or delete. Check for hidden selected cues before editing. Each edit is one Undo.',
       },
       {
         title: 'Shift and align',

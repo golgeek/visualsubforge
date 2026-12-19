@@ -1,0 +1,517 @@
+import { pluginChoices, pluginChoicesSave, type PluginChoice } from '../client';
+import { SvelteMap } from 'svelte/reactivity';
+import type { PluginAction } from './plugin-actions';
+import type {
+  DocumentSnapshot,
+  PluginInput,
+  PluginReview,
+  pluginCancel,
+  pluginStart,
+  pluginView,
+} from '../client';
+
+// Keep in sync with MAX_PACKAGES in src-tauri/src/plugin_choices.rs.
+export const maxPackages = 32;
+
+type Setting = {
+  key: string;
+  type: 'text' | 'number' | 'boolean';
+  value: string;
+};
+
+function checker(path: string) {
+  return {
+    path,
+    trust: null as PluginChoice['trust'] | null,
+    name: '',
+    description: '',
+    parameters: [] as PluginChoice['parameters'],
+    enabled: true,
+    shortcuts: {} as Record<string, string>,
+    gestures: null as PluginChoice['gestures'],
+    settings: [] as Setting[],
+    cps: '',
+    rs: '',
+    filter: '0',
+  };
+}
+export type Checker = ReturnType<typeof checker>;
+export function checkerLabel(path: string) {
+  return path.split(/[\\/]/).slice(-2).join('/');
+}
+
+// Only explicitly reviewed VSS choices persist. Manifests and active
+// editor state belong to this window. Projects never supply either list.
+export class PluginList {
+  feedbackRunning = $state(false);
+  // Object identity keeps duplicate pack names and action IDs independent.
+  private registrations = new SvelteMap<
+    Checker,
+    {
+      signature: string;
+      fingerprint: string;
+      source: string;
+      general: NonNullable<PluginReview['general']>;
+    }
+  >();
+  register(plugin: Checker, view: PluginReview) {
+    if (!plugin.enabled || !view.fingerprint) return;
+    for (const id of Object.keys(plugin.gestures ?? {}))
+      if (
+        plugin.trust?.fingerprint !== view.fingerprint ||
+        !Object.hasOwn(view.general?.actions ?? {}, id)
+      )
+        this.useHandler(id);
+    for (const [id, handler] of this.localHandlers)
+      if (
+        handler.plugin === plugin &&
+        (handler.fingerprint !== view.fingerprint ||
+          !Object.hasOwn(view.general?.actions ?? {}, id))
+      )
+        this.localHandlers.delete(id);
+    if (!view.general) return;
+    for (const previous of this.registrations.keys())
+      if (!this.items.includes(previous)) this.forgetActions(previous);
+    this.registrations.set(plugin, {
+      signature: this.registrationKey(plugin),
+      fingerprint: view.fingerprint,
+      source: view.name || checkerLabel(plugin.path),
+      general: view.general,
+    });
+  }
+  // Manifest choices remain local to the checked package instance. Imported
+  // gestures live beside their exact trust record. Restore only that gesture,
+  // never a shortcut or a command palette entry. The worker recaptures source
+  // and verifies callback registration on use, without running JS at startup.
+  private localHandlers = new SvelteMap<string, PluginAction>();
+  gestureActions = $derived.by(() => {
+    const choices = [...this.actions];
+    for (const [index, plugin] of this.items.entries()) {
+      if (!plugin.enabled || !plugin.trust) continue;
+      for (const id of Object.keys(plugin.gestures ?? {})) {
+        if (
+          choices.some((action) => action.plugin === plugin && action.id === id)
+        )
+          continue;
+        choices.push({
+          id,
+          label: id,
+          plugin,
+          fingerprint: plugin.trust.fingerprint,
+          source: index + 1 + '. ' + (plugin.name || checkerLabel(plugin.path)),
+          key: '',
+          suggestion: '',
+        });
+      }
+    }
+    return choices;
+  });
+  private assigned = $derived.by(() =>
+    this.gestureActions.flatMap((action) => {
+      const { plugin, id, fingerprint } = action;
+      const mode = plugin.gestures?.[id];
+      if (mode && plugin.trust?.fingerprint === fingerprint)
+        return [{ ...action, gesture: mode }];
+      const local = this.localHandlers.get(id);
+      return local?.plugin === plugin && local.fingerprint === fingerprint
+        ? [action]
+        : [];
+    }),
+  );
+  handler(id: string) {
+    return this.assigned.find((action) => action.id === id);
+  }
+  handlerLabel(id: string) {
+    const action = this.handler(id);
+    return (
+      action &&
+      action.source + (action.gesture === 'direct' ? ' · Direct' : ' · Preview')
+    );
+  }
+  available(action: PluginAction) {
+    return this.actions.includes(action) || this.handler(action.id) === action;
+  }
+  useHandler(id: string, command?: PluginAction, direct = false) {
+    if (
+      command &&
+      (command.id !== id || !this.gestureActions.includes(command))
+    )
+      return;
+    if (
+      direct &&
+      (!command?.plugin.trust ||
+        !['OnRangeStartDblClick', 'OnRangeStopDblClick'].includes(id))
+    )
+      return;
+    this.localHandlers.delete(id);
+    for (const plugin of this.items) {
+      if (plugin.gestures?.[id]) {
+        delete plugin.gestures[id];
+        if (!Object.keys(plugin.gestures).length) plugin.gestures = null;
+      }
+    }
+    if (!command) return;
+    const plugin = command.plugin;
+    if (!plugin.trust) this.localHandlers.set(id, command);
+    else if (command.fingerprint === plugin.trust.fingerprint)
+      plugin.gestures = {
+        ...plugin.gestures,
+        [id]: direct ? 'direct' : 'preview',
+      };
+  }
+  forgetActions(plugin: Checker) {
+    for (const [id, handler] of this.localHandlers)
+      if (handler.plugin === plugin) this.localHandlers.delete(id);
+    plugin.gestures = null;
+    this.registrations.delete(plugin);
+  }
+  rechecking(plugin: Checker) {
+    this.registrations.delete(plugin);
+  }
+  private registrationKey(plugin: Checker) {
+    const { path, trust, enabled, settings, cps, rs, filter } = plugin;
+    return JSON.stringify({ path, trust, enabled, settings, cps, rs, filter });
+  }
+  actions = $derived.by(() =>
+    this.items.flatMap((plugin, index): PluginAction[] => {
+      const registration = this.registrations.get(plugin);
+      if (
+        !plugin.enabled ||
+        !registration ||
+        registration.signature !== this.registrationKey(plugin)
+      )
+        return [];
+      const { general, fingerprint, source } = registration;
+      return Object.entries(general.actions).map(([id, label]) => ({
+        id,
+        label,
+        plugin,
+        fingerprint,
+        source: index + 1 + '. ' + source,
+        suggestion: general.suggestions[id] ?? '',
+        key: Object.hasOwn(plugin.shortcuts, id) ? plugin.shortcuts[id]! : '',
+      }));
+    }),
+  );
+
+  items = $state([checker('')]);
+  signature = $derived(JSON.stringify(this.items));
+  active = $state(0);
+  get current() {
+    return this.items[this.active]!;
+  }
+  get full() {
+    return this.items.length >= maxPackages;
+  }
+
+  loading = $state(false);
+  storageError = $state('');
+  private baseline: PluginChoice[] | null = null;
+  private writing = $state.raw<Promise<void> | null>(null);
+  get saving() {
+    return this.writing !== null;
+  }
+
+  async reload() {
+    if (this.loading) return;
+    this.loading = true;
+    try {
+      await this.writing;
+      const saved = await pluginChoices();
+      const local = this.items.filter((item) => item.path && !item.trust);
+      if (saved.length + local.length > maxPackages)
+        throw new Error(
+          'Remove a local manifest to make room for saved VSS plugins.',
+        );
+      this.baseline = structuredClone(saved);
+      this.items =
+        saved.length || local.length ? [...saved, ...local] : [checker('')];
+      this.active = 0;
+      this.storageError = '';
+    } catch (e) {
+      this.storageError = String(e);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private choices() {
+    // Whitelist preference fields. Runtime state such as live subscriptions
+    // and registrations must never become part of a saved trust decision.
+    return this.items.flatMap(
+      ({
+        path,
+        trust,
+        name,
+        description,
+        parameters,
+        enabled,
+        settings,
+        cps,
+        rs,
+        filter,
+        shortcuts,
+        gestures,
+      }) =>
+        trust
+          ? [
+              {
+                trust,
+                path,
+                name,
+                description,
+                parameters,
+                enabled,
+                settings,
+                cps,
+                rs,
+                filter,
+                shortcuts,
+                gestures,
+              },
+            ]
+          : [],
+    );
+  }
+
+  persist() {
+    if (this.loading || this.storageError || !this.baseline) return;
+    const next = $state.snapshot(this.choices());
+    if (this.writing || JSON.stringify(next) === JSON.stringify(this.baseline))
+      return;
+    this.writing = pluginChoicesSave(this.baseline, next)
+      .then(() => {
+        this.baseline = next;
+      })
+      .catch((e) => {
+        this.storageError = String(e);
+      })
+      .finally(() => {
+        this.writing = null;
+        this.persist();
+      });
+  }
+  async saved() {
+    this.persist();
+    while (this.writing) await this.writing;
+    if (this.loading || this.storageError)
+      throw new Error(
+        this.storageError || 'Wait for saved VSS plugins to load.',
+      );
+  }
+
+  forget(root: string) {
+    this.items = this.items.filter((item) => item.trust?.root !== root);
+    if (!this.items.length) this.items.push(checker(''));
+    this.active = 0;
+    this.persist();
+  }
+  retainedPackages(previous?: string) {
+    return this.items.filter(
+      (item) => item.path && (!previous || item.trust?.root !== previous),
+    );
+  }
+  importFolder(entries: PluginChoice[], previous?: string) {
+    const other = this.retainedPackages(previous);
+    if (entries.length + other.length > maxPackages)
+      throw new Error(
+        `Choose at most ${maxPackages} plugins, including existing packages.`,
+      );
+    if (entries.some((entry) => other.some((item) => item.path === entry.path)))
+      throw new Error(
+        'Already imported. Select a plugin in that folder and choose Refresh.',
+      );
+    // Refresh in place. Leave other packs and native manifests in their
+    // original slots, even if a folder scan reports a different order.
+    const incoming = [...entries];
+    const next: Checker[] = [];
+    let focus = -1;
+    for (const old of this.items) {
+      if (!old.path) continue;
+      if (!previous || !old.trust || old.trust.root !== previous) {
+        next.push(old);
+        continue;
+      }
+      const index = incoming.findIndex(
+        (entry) => entry.trust.entry === old.trust?.entry,
+      );
+      if (index < 0) continue;
+      if (focus < 0 || this.current === old) focus = next.length;
+      next.push({
+        ...incoming[index]!,
+        enabled: old.enabled,
+        settings: old.settings,
+        cps: old.cps,
+        rs: old.rs,
+        filter: old.filter,
+        shortcuts: old.shortcuts,
+        gestures:
+          incoming[index]!.path === old.path &&
+          incoming[index]!.trust.root === old.trust.root &&
+          incoming[index]!.trust.fingerprint === old.trust.fingerprint
+            ? old.gestures
+            : null,
+      });
+      incoming.splice(index, 1);
+    }
+    this.active = focus < 0 ? next.length : focus;
+    this.items = [...next, ...incoming];
+  }
+
+  choose(path: string, append: boolean) {
+    const existing = this.items.findIndex((item) => item.path === path);
+    if (existing >= 0) this.active = existing;
+    // Options entered before the first file picker belong to that package.
+    // Replacing a named package still starts with clean settings.
+    else if (!this.current.path) this.current.path = path;
+    else if (!append) {
+      this.forgetActions(this.current);
+      this.items[this.active] = checker(path);
+    } else if (!this.full) this.active = this.items.push(checker(path)) - 1;
+  }
+  earlier(index: number) {
+    if (index <= 0) return;
+    const active = this.current;
+    const [item] = this.items.splice(index, 1);
+    this.items.splice(index - 1, 0, item!);
+    this.active = this.items.indexOf(active);
+  }
+  remove(index: number) {
+    this.forgetActions(this.items[index]!);
+    this.items.splice(index, 1);
+    if (!this.items.length) this.items.push(checker(''));
+    if (this.active > index || this.active === this.items.length) this.active--;
+  }
+}
+
+type Api = {
+  pluginStart: typeof pluginStart;
+  pluginView: typeof pluginView;
+  pluginCancel: typeof pluginCancel;
+};
+type Request = { number: number; path: string; input: PluginInput };
+type Report = Pick<
+  PluginReview,
+  | 'path'
+  | 'name'
+  | 'error'
+  | 'findingsTotal'
+  | 'sceneCoverage'
+  | 'settings'
+  | 'approximateTextWidth'
+> & { number: number };
+type Finding = PluginReview['findings'][number] & { checker: number };
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Rust retains one proposal at a time. Drain only the findings before the
+// next admission, yielding between bounded pages even with very fast IPC.
+export class PluginBatch {
+  running = $state(false);
+  cancelled = $state(false);
+  progress = $state('');
+  reports = $state.raw<Report[]>([]);
+  findings = $state.raw<Finding[]>([]);
+  truncated = $state(false);
+  error = $state('');
+  private id: number | null = null;
+  private cancellation: Promise<void> | null = null;
+  constructor(
+    private api: Api,
+    readonly current: () => boolean,
+  ) {}
+
+  cancel() {
+    this.cancelled = true;
+    if (this.id !== null && !this.cancellation)
+      this.cancellation = this.stop(this.id).catch((e) => {
+        this.error = String(e);
+      });
+  }
+  private async stop(id: number) {
+    await this.api.pluginCancel(id);
+    // Admission stays closed while Rust is reaping the previous helper.
+    while (
+      this.running &&
+      this.current() &&
+      (await this.api.pluginView(id, 0, 0, 1)).phase === 'cancelling'
+    ) {
+      await pause(80);
+    }
+  }
+  private checking() {
+    if (!this.current()) throw new Error('Checker inputs changed. Run again.');
+    return !this.cancelled;
+  }
+  async run(session: number, document: DocumentSnapshot, requests: Request[]) {
+    this.running = true;
+    const findings: Finding[] = [];
+    let remaining = 4 * 1024 * 1024;
+    try {
+      for (const [index, { number, path, input }] of requests.entries()) {
+        this.progress = `Checking ${index + 1} of ${requests.length} · ${checkerLabel(path)}`;
+        await pause(0);
+        if (!this.checking()) return;
+        const previousCheck = this.id;
+        this.id = null;
+        this.id = await this.api.pluginStart(session, document, path, {
+          ...input,
+          previousCheck,
+        });
+        if (!this.checking()) {
+          this.cancel(); // Cancel even when the job ID arrived after dismissal.
+          return;
+        }
+        let offset = 0;
+        while (this.checking()) {
+          const view = await this.api.pluginView(this.id, offset, 0, 200);
+          if (!this.checking()) return;
+          if (view.phase === 'preparing') {
+            await pause(80);
+            continue;
+          }
+          if (view.phase !== 'reviewing' && view.phase !== 'failed')
+            throw new Error(
+              view.error || `Checker is ${view.phase}. Run again.`,
+            );
+          for (const finding of view.findings) {
+            remaining -= finding.message.length;
+            if (findings.length >= 50000 || remaining < 0) {
+              this.truncated = true;
+              break;
+            }
+            findings.push({ ...finding, checker: index });
+          }
+          offset += view.findings.length;
+          if (this.truncated || offset >= view.findingsTotal) {
+            const { name, findingsTotal, settings, sceneCoverage } = view;
+            const error =
+              view.phase === 'failed' ? view.error || 'Checker failed' : null;
+            this.reports = [
+              ...this.reports,
+              {
+                number,
+                path,
+                name,
+                findingsTotal,
+                settings,
+                sceneCoverage,
+                approximateTextWidth: view.approximateTextWidth,
+                error,
+              },
+            ];
+            break;
+          }
+          if (!view.findings.length) throw new Error('Missing findings page.');
+          if (offset % 1000 === 0) await pause(0);
+        }
+      }
+      if (this.checking()) this.findings = findings;
+    } catch (e) {
+      this.error = `${this.progress} · ${String(e)}`;
+      this.cancel();
+    } finally {
+      if (this.cancellation) await this.cancellation;
+      this.running = false;
+    }
+  }
+}

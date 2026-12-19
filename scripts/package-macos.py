@@ -107,6 +107,29 @@ def verify_source_tree(source, roots):
                     raise ValueError(f"Unaccounted Mach-O in input application: {path}")
 
 
+def register_document_types(info):
+    """Tell Finder which files the installed bundle can open before it is signed."""
+    project = "com.golgeek.visualsubforge.project"
+    info["UTExportedTypeDeclarations"] = [{
+        "UTTypeIdentifier": project,
+        "UTTypeDescription": "VisualSubForge project",
+        "UTTypeConformsTo": ["public.json"],
+        "UTTypeTagSpecification": {"public.filename-extension": ["vsfproject"]},
+    }]
+    # Specify extensions for third-party formats. A broad content type such
+    # as public.movie would advertise support for unrelated formats too.
+    info["CFBundleDocumentTypes"] = [
+        {"CFBundleTypeName": "VisualSubForge project", "CFBundleTypeRole": "Editor",
+         "LSHandlerRank": "Owner", "LSItemContentTypes": [project]},
+        {"CFBundleTypeName": "Subtitles", "CFBundleTypeRole": "Editor",
+         "LSHandlerRank": "Alternate", "CFBundleTypeExtensions": ["srt", "ass", "ssa", "vtt"]},
+        {"CFBundleTypeName": "Video and audio", "CFBundleTypeRole": "Viewer",
+         "LSHandlerRank": "Alternate", "CFBundleTypeExtensions": [
+             "mp4", "mkv", "mov", "avi", "webm", "m4v", "mpg", "mpeg", "ts", "m2ts",
+             "wmv", "flv", "ogv", "wav", "mp3", "flac", "m4a", "aac", "ogg", "opus"]},
+    ]
+
+
 def assemble(args):
     source = args.app.resolve(strict=True)
     destination = args.output.resolve()
@@ -222,6 +245,7 @@ def assemble(args):
         link["bundled_load_command"] = relocated
     version = release_version()
     numeric_version = re.split("[-+]", version, maxsplit=1)[0]
+    register_document_types(info)
     info.update(CFBundleShortVersionString=numeric_version, CFBundleVersion=numeric_version,
                 VSFReleaseVersion=version,
                 LSMinimumSystemVersion=max(minimums, key=version_number))

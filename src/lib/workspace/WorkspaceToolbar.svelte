@@ -27,6 +27,7 @@
     diagnostics,
     showScenes = $bindable(),
     sceneState,
+    markersDirty = false,
     onrecovery,
     recoveryAvailable = false,
     issueCount = null,
@@ -38,7 +39,10 @@
     ongroup?: (group: ActionGroup) => void;
     media: MediaSession;
     subtitles: DocumentSession;
-    projects: Pick<ProjectWorkflow, 'path'>;
+    projects: Pick<
+      ProjectWorkflow,
+      'path' | 'referenceChanged' | 'standaloneSave'
+    >;
     nativeMenus: boolean;
     diagnostics: boolean;
     showScenes: boolean;
@@ -47,6 +51,7 @@
     issueCount?: number | null;
     onissues?: () => void;
     onchanges?: () => void;
+    markersDirty?: boolean;
     sceneState: { pending: boolean; running: boolean };
   } = $props();
   const menu = $derived(interfaceText().getFixedT(null, 'menus'));
@@ -57,13 +62,50 @@
       doc.extractedFrom?.suggested_name ??
       (doc.loaded ? interfaceText().t('recovery:untitled') : t('noSubtitles')),
   );
-  const displayName = $derived(
-    documentName + (doc.dirty || subtitles.dirty ? ' •' : ''),
-  );
-  const filename = $derived(
-    doc.requiresSaveAs ? t('saveAs', { name: displayName }) : displayName,
-  );
   const comparisonFile = $derived(doc.review?.path?.split(/[\\/]/).pop());
+  const draftDirty = $derived(subtitles.dirty);
+  const subtitleState = $derived(
+    !doc.loaded
+      ? ''
+      : doc.requiresSaveAs
+        ? t('needed')
+        : draftDirty || doc.dirty
+          ? t('unsaved')
+          : t('saved'),
+  );
+  const changes = $derived(
+    [
+      doc.projectRulesDirty && t('rules'),
+      doc.review?.dirty && t('review'),
+      (doc.translation?.dirty || projects.referenceChanged) && t('reference'),
+      markersDirty && t('scenes'),
+    ]
+      .filter(Boolean)
+      .join(', '),
+  );
+  const projectState = $derived(
+    changes
+      ? t('changes', { changes })
+      : projects.path
+        ? t('saved')
+        : projects.standaloneSave
+          ? t('only')
+          : t('noProject'),
+  );
+  const writesSubtitles = $derived(
+    doc.loaded && (draftDirty || doc.dirty || doc.requiresSaveAs),
+  );
+  const projectTitle = $derived(
+    projects.standaloneSave
+      ? t('saveOnly', { path: doc.path })
+      : !projects.path
+        ? t('saveWhere')
+        : writesSubtitles
+          ? doc.requiresSaveAs
+            ? t('newDestination', { project: projects.path })
+            : t('both', { path: doc.path, project: projects.path })
+          : t('saveOnly', { path: projects.path }),
+  );
 </script>
 
 <header
@@ -72,7 +114,7 @@
 >
   <strong>{chrome?.menus ? 'VSF' : 'VisualSubForge'}</strong>
   {#if chrome?.menus}
-    <nav aria-label={menu('application')}>
+    <nav data-plugin-launcher aria-label={menu('application')}>
       {#each groups as group (group)}
         <button
           disabled={!workspace.canAct}
@@ -103,14 +145,6 @@
       >{t('importProject')}</button
     >
     <button
-      disabled={workspace.busy ||
-        !workspace.ready ||
-        (!projects.path && !status.loaded && !doc.loaded)}
-      title={projects.path ?? t('saveProjectHint')}
-      onclick={() => void workspace.run('saveProject')}
-      >{t('saveProject')}</button
-    >
-    <button
       disabled={workspace.busy || !workspace.ready || !status.available}
       onclick={() => void workspace.run('openMedia')}>{t('openMedia')}</button
     >
@@ -119,34 +153,90 @@
       onclick={() => void workspace.run('openSubtitles')}
       >{t('openSubtitles')}</button
     >
-    <button
-      disabled={workspace.busy || !doc.loaded}
-      onclick={() => void workspace.run('save')}>{t('save')}</button
-    >
   {/if}
   {#if comparisonFile}
-    <button onclick={onchanges}>
+    <button class="comparison" onclick={onchanges}>
       {doc.review?.round
         ? t('compareRound', { file: comparisonFile, round: doc.review.round })
         : t('compare', { file: comparisonFile })}
     </button>
   {/if}
+  {#snippet filename()}
+    <span class="document-line">
+      <span class="name">{documentName}</span>
+      {#if subtitleState}<span
+          class:dirty={doc.dirty || draftDirty || doc.requiresSaveAs}
+        >
+          · {subtitleState}</span
+        >{/if}
+    </span>
+    {#if doc.loaded || status.loaded || projects.path}
+      <span
+        class="project-state"
+        class:dirty={!!changes}
+        title={`${projects.path ?? t('project')} · ${projectState}`}
+      >
+        {projects.path || changes ? t('project') + ' · ' : ''}{projectState}
+      </span>
+    {/if}
+  {/snippet}
   {#if chrome?.overlay}
     <button
       class="filename drag-region"
       class:save-as={doc.requiresSaveAs}
       data-window-drag
       aria-label={t('move')}
-      title={t('drag', { name: doc.path ?? filename })}
+      title={t('drag', { name: doc.path ?? documentName })}
       onmousedown={(event) => void chrome?.drag(event)}
-      ondblclick={() => void chrome?.maximize()}>{filename}</button
+      ondblclick={() => void chrome?.maximize()}>{@render filename()}</button
     >
   {:else}
     <span
       class="filename"
       class:save-as={doc.requiresSaveAs}
-      title={doc.path ?? filename}>{filename}</span
+      title={doc.path ?? documentName}>{@render filename()}</span
     >
+  {/if}
+  {#if doc.loaded || status.loaded || projects.path}
+    <div class="save-actions">
+      <button
+        disabled={!workspace.canAct}
+        data-variant="primary"
+        title={projectTitle}
+        onclick={() => void workspace.run('save')}>{t('save')}</button
+      >
+      <select
+        aria-label={t('saveMenu')}
+        title={t('exportMenu')}
+        disabled={!workspace.canAct}
+        onchange={(event) => {
+          const select = event.currentTarget;
+          const action = select.value;
+          select.selectedIndex = 0;
+          if (
+            action === 'convertSubtitles' ||
+            action === 'saveAs' ||
+            action === 'saveProjectAs'
+          )
+            void workspace.run(action);
+        }}
+      >
+        <option value="" disabled selected></option>
+        <option value="saveProjectAs"
+          >{projects.path
+            ? interfaceText().t('actions:saveProjectAs')
+            : t('createProject')}</option
+        >
+        <option value="saveAs" disabled={!doc.loaded}
+          >{interfaceText().t('actions:saveAs')}</option
+        >
+        <option
+          value="convertSubtitles"
+          disabled={!doc.loaded || doc.format?.name === 'vtt'}
+          >{interfaceText().t('actions:convertSubtitles')}</option
+        >
+      </select>
+    </div>
   {/if}
   {#if chrome?.custom}
     <div class="captions" aria-label={t('controls')}>
@@ -264,7 +354,45 @@
       flex-basis: 100%;
     }
   }
+  .save-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .save-actions select {
+    width: 28px;
+    cursor: pointer;
+  }
+  .document-line {
+    display: flex;
+  }
+  .comparison,
+  .name,
+  .project-state {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .name {
+    color: var(--text);
+    min-width: 0;
+  }
+  .document-line > span + span {
+    margin-left: 3px;
+    flex-shrink: 0;
+  }
+  .comparison {
+    max-width: 15vw;
+  }
+  .dirty {
+    color: var(--warn);
+  }
   .filename {
+    font-size: 12px;
+    line-height: 16px;
+    padding-block: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -286,5 +414,24 @@
   .filename.save-as {
     flex-basis: auto;
     max-width: 100%;
+  }
+  @media (min-width: 800px) and (max-width: 1180px) {
+    .toolbar {
+      gap: 4px;
+      padding-inline: 6px;
+    }
+    .mac-overlay {
+      padding-left: 88px;
+    }
+    nav button {
+      padding-inline: 3px;
+    }
+    .save-actions button {
+      padding-inline: 5px;
+      font-size: 12px;
+    }
+    .comparison {
+      max-width: 8vw;
+    }
   }
 </style>

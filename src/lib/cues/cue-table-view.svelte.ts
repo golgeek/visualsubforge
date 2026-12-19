@@ -1,5 +1,7 @@
+import { interfaceText } from '../i18n/interface.svelte';
 /* eslint-disable svelte/prefer-svelte-reactivity -- Derived collections are rebuilt from immutable inputs, never mutated in place. */
 import type { Cue } from '../client';
+import { cueNumberRanges } from './cue-selection';
 import { activeCueIds } from './cue-following';
 import {
   defaultColumns,
@@ -65,6 +67,21 @@ export class CueTableView {
         this.pinned = selected;
       else if (selected !== this.pinned) this.pinned = null;
     });
+  }
+  selectionScope(ids: ReadonlySet<number>) {
+    // The row index includes offscreen matches and a pinned resolved cue.
+    const cues = this.effects.cues();
+    if (this.rows.length === cues.length) return null;
+    const hidden = new Set<number>();
+    for (const id of ids) if (this.indexOf(id) < 0) hidden.add(id);
+    if (!hidden.size) return null;
+    return {
+      summary: interfaceText().t('table:scope', {
+        selected: ids.size,
+        hidden: hidden.size,
+      }),
+      numbers: cueNumberRanges(cues, hidden),
+    };
   }
   get filteredScopeIds() {
     if (this.issuesOnly && !this.effects.indexCurrent?.()) return [];

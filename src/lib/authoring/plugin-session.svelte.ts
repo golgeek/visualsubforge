@@ -1,3 +1,4 @@
+import type { PluginAction } from './plugin-actions';
 import {
   chooseFile,
   pluginStart,
@@ -11,6 +12,13 @@ import {
 } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
 
+import {
+  PluginBatch,
+  PluginList,
+  type Checker,
+  checkerLabel,
+} from './plugin-batch.svelte';
+
 const client = {
   chooseFile,
   pluginStart,
@@ -19,11 +27,6 @@ const client = {
   pluginCancel,
 };
 type Context = { session: number; quality: string; cursorMs: number | null };
-type Setting = {
-  key: string;
-  type: 'text' | 'number' | 'boolean';
-  value: string;
-};
 type Capture = {
   document: DocumentSnapshot;
   session: number;
@@ -35,13 +38,28 @@ type Capture = {
 // This owner retains form/review projections only. The private proposal and Undo
 // transaction stay in Rust; DocumentSession alone adopts accepted snapshots.
 export class PluginSession {
-  path = $state('');
+  batch = $state.raw<PluginBatch | null>(null);
+  get path() {
+    return this.list.current.path;
+  }
+  set path(path: string) {
+    this.list.choose(path, false);
+  }
+  get settings() {
+    return this.list.current.settings;
+  }
+  set settings(settings: Checker['settings']) {
+    this.list.current.settings = settings;
+  }
   scope = $state<'all' | 'selected'>('all');
   includeCursor = $state(true);
-  cps = $state('');
-  rs = $state('');
-  filter = $state('0');
-  settings = $state<Setting[]>([]);
+  // A preview choice belongs to the current invocation, never to the saved
+  // package settings or the next combined check.
+  action = $state('');
+  private registration = $state.raw<{
+    fingerprint: string;
+    command: PluginAction | undefined;
+  } | null>(null);
   mode = $state<PluginInput['mode']>('check');
   view = $state.raw<PluginReview | null>(null);
   detail = $state.raw<{
@@ -59,13 +77,18 @@ export class PluginSession {
   private epoch = 0;
   private polling = false;
   private id: number | null = null;
+  private retryOf: number | null = null;
   private capture: Capture | null = null;
   constructor(
     private subtitles: DocumentSession,
     private context: () => Context,
     private api = client,
+    readonly list = new PluginList(),
   ) {}
-  private input(): PluginInput {
+  input(
+    plugin = this.list.current,
+    selection = [...this.subtitles.selectedIds].map(String),
+  ): PluginInput {
     const uint = (value: string, name: string) => {
       const n = Number(value);
       if (!/^\d+$/.test(value) || !Number.isSafeInteger(n) || n > 0xffff_ffff)
@@ -74,15 +97,15 @@ export class PluginSession {
         );
       return n;
     };
-    const cps = this.cps.trim() === '' ? null : Number(this.cps);
+    const cps = plugin.cps.trim() === '' ? null : Number(plugin.cps);
     if (cps !== null && (!Number.isFinite(cps) || cps <= 0))
       throw new Error(
         'CPS target must be a positive number, or blank to use the profile.',
       );
     const settings: PluginInput['settings'] = {};
-    if (this.settings.length > 64)
+    if (plugin.settings.length > 64)
       throw new Error('A plugin supports at most 64 settings.');
-    for (const item of this.settings) {
+    for (const item of plugin.settings) {
       if (
         !/^[A-Za-z0-9_]{1,128}$/.test(item.key) ||
         ['constructor', 'prototype', '__proto__'].includes(item.key)
@@ -108,24 +131,46 @@ export class PluginSession {
         settings[item.key] = item.value;
       }
     }
-    const selection = [...this.subtitles.selectedIds].map(String);
+
     if (this.scope === 'selected' && !selection.length)
       throw new Error('Select at least one cue.');
     return {
       mode: this.mode,
+      previousCheck: null,
+      textSelection: null,
+      feedback: null,
+      gesture: null,
+      trust: $state.snapshot(plugin.trust),
+      expectedFingerprint: null,
+      retryPreview: null,
       scope: this.scope === 'selected' ? selection : [],
       selection,
       cursorMs: this.includeCursor ? this.context().cursorMs : null,
       settings,
       cpsTarget: cps,
       rsTargetIndex:
-        this.rs.trim() === '' ? null : uint(this.rs, 'RS target index'),
-      sceneFilterOffsetMs: uint(this.filter, 'Scene filter offset'),
+        plugin.rs.trim() === '' ? null : uint(plugin.rs, 'RS target index'),
+      sceneFilterOffsetMs: uint(plugin.filter, 'Scene filter offset'),
     };
+  }
+  private invocation(): PluginInput {
+    const input = this.input();
+    const range = this.subtitles.pluginSelection.read(this.subtitles);
+    if (typeof range === 'string') {
+      if (this.action || Object.hasOwn(input.settings, 'Action'))
+        throw new Error(range);
+    } else input.textSelection = range;
+    if (this.action) {
+      input.settings.Action = this.action;
+      input.gesture = this.registration?.command?.gesture ?? null;
+      input.expectedFingerprint = this.registration?.fingerprint ?? null;
+    }
+    input.retryPreview = this.retryOf;
+    return input;
   }
   get validation() {
     try {
-      this.input();
+      this.invocation();
       return '';
     } catch (e) {
       return String(e);
@@ -135,11 +180,13 @@ export class PluginSession {
     if (!this.capture || this.subtitles.dirty || this.validation) return false;
     const ctx = this.context();
     return (
+      (!this.registration?.command ||
+        this.list.available(this.registration.command)) &&
       this.capture.document === this.subtitles.snapshot &&
       this.capture.path === this.path &&
       this.capture.session === ctx.session &&
       this.capture.quality === ctx.quality &&
-      this.capture.input === JSON.stringify(this.input())
+      this.capture.input === JSON.stringify(this.invocation())
     );
   }
   get running() {
@@ -151,20 +198,31 @@ export class PluginSession {
   get canStart() {
     return (
       this.alive &&
+      !this.list.loading &&
       !this.pending &&
       !this.accepting &&
       !this.running &&
+      !this.batch?.running &&
+      !this.list.feedbackRunning &&
       !this.uncertain
     );
   }
   get canRun() {
     return (
-      this.canStart && !!this.path && !this.subtitles.dirty && !this.validation
+      this.canStart &&
+      (!this.list.current.trust || this.list.current.enabled) &&
+      !!this.path &&
+      !this.subtitles.dirty &&
+      !this.validation
     );
+  }
+  get canRunEnabled() {
+    return this.canStart && this.canClose && !this.subtitles.dirty;
   }
   get canAccept() {
     return (
       this.canRun &&
+      this.canClose &&
       this.current &&
       this.view?.phase === 'reviewing' &&
       this.view.mode === 'fix' &&
@@ -172,7 +230,9 @@ export class PluginSession {
     );
   }
   get canClose() {
+    // A failed trust update must stay visible in the dialog.
     return (
+      !this.list.saving &&
       !this.accepting &&
       !this.choosing &&
       !this.applyingDraft &&
@@ -182,7 +242,12 @@ export class PluginSession {
   private active(epoch: number) {
     return this.alive && epoch === this.epoch;
   }
+  private retireBatch() {
+    this.batch?.cancel();
+    this.batch = null;
+  }
   private retire() {
+    this.retireBatch();
     if (this.id !== null) void this.api.pluginCancel(this.id).catch(() => {});
     this.id = null;
     this.capture = null;
@@ -193,7 +258,7 @@ export class PluginSession {
     this.retire();
     this.error = String(error);
   }
-  async pick() {
+  async pick(append = false) {
     if (!this.canStart) return;
     this.pending = this.choosing = true;
     const epoch = ++this.epoch;
@@ -202,7 +267,7 @@ export class PluginSession {
       const path = await this.api.chooseFile('plugin', this.path || null);
       if (!this.active(epoch) || path === null) return;
       this.retire();
-      this.path = path;
+      this.list.choose(path, append);
     } catch (e) {
       if (this.active(epoch)) this.error = String(e);
     } finally {
@@ -214,16 +279,25 @@ export class PluginSession {
     this.pending = this.applyingDraft = true;
     this.retire();
     try {
-      await this.subtitles.apply();
+      const applied = await this.subtitles.apply();
+      if (this.alive && !applied)
+        this.error = 'Cue changed. Check the draft and try again.';
+      return this.alive && applied && !this.subtitles.dirty;
     } catch (e) {
       if (this.alive) this.error = String(e);
     } finally {
       if (this.alive) this.pending = this.applyingDraft = false;
     }
   }
+  get effective() {
+    if (this.view && this.current) return this.view.settings;
+    if (this.batch?.current() && !this.batch.running && !this.batch.cancelled)
+      return this.batch.reports.find((r) => r.path === this.path)?.settings;
+    return undefined;
+  }
   useSettings() {
-    if (!this.canStart || !this.view) return;
-    this.settings = Object.entries(this.view.settings).map(([key, value]) => ({
+    if (!this.canStart || !this.effective) return;
+    this.settings = Object.entries(this.effective).map(([key, value]) => ({
       key,
       type:
         typeof value === 'number'
@@ -234,10 +308,152 @@ export class PluginSession {
       value: String(value),
     }));
   }
-  async start(mode: PluginInput['mode']) {
+
+  async runEnabled() {
+    if (!this.canRunEnabled) return;
+    const enabled = this.list.items.filter((p) => p.path && p.enabled);
+    if (!enabled.length) return;
+    const document = this.subtitles.snapshot;
+    const selected = this.subtitles.selectedIds;
+    const selection = [...selected].map(String);
+    const { scope, includeCursor } = this;
+    const signature = this.list.signature;
+    const { session, quality, cursorMs } = this.context();
+    const requests = [];
+    for (const plugin of enabled) {
+      try {
+        const input = this.input(plugin, selection);
+        input.mode = 'check';
+        requests.push({
+          number: this.list.items.indexOf(plugin) + 1,
+          path: plugin.path,
+          input,
+        });
+      } catch (e) {
+        this.error = checkerLabel(plugin.path) + ' · ' + String(e);
+        return;
+      }
+    }
+    ++this.epoch;
+    this.retire();
+    this.error = '';
+    this.batch = new PluginBatch(this.api, () => {
+      const ctx = this.context();
+      return (
+        this.alive &&
+        !this.subtitles.dirty &&
+        document === this.subtitles.snapshot &&
+        selected === this.subtitles.selectedIds &&
+        scope === this.scope &&
+        signature === this.list.signature &&
+        includeCursor === this.includeCursor &&
+        (!includeCursor || cursorMs === ctx.cursorMs) &&
+        session === ctx.session &&
+        quality === ctx.quality
+      );
+    });
+    const batch = this.batch;
+    if (enabled.some((p) => p.trust)) {
+      this.pending = true;
+      try {
+        await this.list.saved();
+      } catch (e) {
+        this.error = String(e);
+        return;
+      } finally {
+        this.pending = false;
+      }
+      if (batch !== this.batch || !batch.current()) return;
+    }
+    await this.batch.run(session, document, requests);
+  }
+  async retryPreview() {
+    if (!this.current || !this.view?.canRetryPreview || this.id === null)
+      return;
+    await this.launch('fix', this.action, this.id);
+  }
+  async preview(command: PluginAction) {
+    if (!this.list.available(command)) {
+      this.error = 'Action unavailable. Run the general checker again.';
+      return;
+    }
+    if (
+      this.list.handler(command.id) === command &&
+      this.subtitles.soleSelectedId === null
+    ) {
+      this.error =
+        'Select only the cue in the editor before using this gesture.';
+      return;
+    }
+    if (command.id === 'OnSplitSubtitle') {
+      const cursor = this.context().cursorMs;
+      const cue = this.subtitles.cue;
+      if (
+        !cue ||
+        this.subtitles.soleSelectedId === null ||
+        cursor === null ||
+        cursor <= cue.startMs ||
+        cursor >= cue.endMs
+      ) {
+        this.error =
+          'Select one cue and pause playback inside it before splitting.';
+        return;
+      }
+    }
+    this.list.active = this.list.items.indexOf(command.plugin);
+    if (!this.canRun) {
+      this.error = this.validation || 'Apply the cue draft first.';
+      return;
+    }
+    await this.start('fix', command.id, command);
+  }
+  async start(mode: PluginInput['mode'], action = '', command?: PluginAction) {
     if (!this.canRun) return;
+    if (
+      action &&
+      !command &&
+      (mode !== 'fix' ||
+        !this.current ||
+        !this.view?.general ||
+        !Object.hasOwn(this.view.general.actions, action))
+    )
+      return;
+    if (action) {
+      const range = this.subtitles.pluginSelection.read(this.subtitles);
+      if (typeof range === 'string') {
+        this.error = range;
+        return;
+      }
+      // A manifest unchecked for batch runs still allows manual previews.
+      // Its palette registration can be absent, but its reviewed code must match.
+      const fingerprint = command?.fingerprint ?? this.view?.fingerprint;
+      if (!fingerprint) {
+        this.error = 'Action unavailable. Run the general checker again.';
+        return;
+      }
+      this.registration = {
+        fingerprint,
+        command:
+          command ??
+          this.list.actions.find(
+            (item) => item.plugin === this.list.current && item.id === action,
+          ),
+      };
+    } else this.registration = null;
+    if (mode === 'check') this.list.rechecking(this.list.current);
+    await this.launch(mode, action, null);
+  }
+  private async launch(
+    mode: PluginInput['mode'],
+    action: string,
+    retryOf: number | null,
+  ) {
+    if (!this.canRun) return;
+    this.retireBatch();
     this.mode = mode;
-    const input = this.input();
+    this.action = action;
+    this.retryOf = retryOf;
+    const input = this.invocation();
     const ctx = this.context();
     const capture: Capture = {
       document: this.subtitles.snapshot,
@@ -252,7 +468,10 @@ export class PluginSession {
     this.view = null;
     this.detail = null;
     try {
-      if (this.id !== null) await this.api.pluginCancel(this.id);
+      if (input.trust) await this.list.saved();
+      // Rust verifies the original failed job during retry admission.
+      if (this.id !== null && retryOf === null)
+        await this.api.pluginCancel(this.id);
       if (!this.active(epoch)) return;
       this.id = null;
       this.capture = capture;
@@ -288,10 +507,30 @@ export class PluginSession {
       this.fail('Subtitles, selection or plugin context changed; run again.');
       return;
     }
+    if (
+      view.phase === 'reviewing' &&
+      this.view?.phase !== 'reviewing' &&
+      view.mode === 'check'
+    )
+      this.list.register(this.list.current, view);
     this.view = view;
-    if (view.error) this.error = view.error;
+    if (view.error) {
+      if (view.error.includes('Plugin changed'))
+        this.list.forgetActions(this.list.current);
+      this.error = view.error.includes('Audio cursor is unavailable')
+        ? 'Open media and pause playback at the desired time, then preview again.'
+        : view.error;
+    }
   }
   async poll() {
+    if (this.batch && !this.batch.current()) {
+      if (this.batch.running) {
+        this.batch.cancel();
+        return;
+      }
+      this.retireBatch();
+      this.error = 'Checker inputs changed. Run again.';
+    }
     if (
       !this.alive ||
       this.pending ||
@@ -390,8 +629,10 @@ export class PluginSession {
       const accepted = await this.subtitles.acceptPlugin(
         this.id,
         this.capture.document,
-        this.input(),
+        this.invocation(),
       );
+      if (this.alive && accepted && this.action)
+        this.subtitles.pluginSelection.applied(this.subtitles);
       if (this.alive) this.retire();
       return this.alive && accepted;
     } catch (e) {

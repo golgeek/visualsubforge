@@ -12,3 +12,4 @@ node_modules/
 !.env.example
 /tests/fixtures/generated/
 __pycache__/
+/build/.vsf-release

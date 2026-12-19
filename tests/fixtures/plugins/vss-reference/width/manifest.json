@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "probe.width",
+  "name": "Width observations",
+  "api": "vss-1",
+  "entry": "width.js",
+  "requires": ["approximate-text-width"]
+}

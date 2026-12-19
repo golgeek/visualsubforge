@@ -1,5 +1,5 @@
 use super::*;
-use crate::quality::Profile;
+use crate::{language::Language, quality::Profile};
 use subtitle_core::{Editor, Milliseconds};
 fn document(text: &str) -> Document {
     Document::new(vec![
@@ -56,6 +56,19 @@ fn combined_reflow_and_timing_are_one_exact_undo_without_changing_neighbors() {
     let accepted = editor.document().clone();
     assert!(accepted.cues()[0].text().contains('\n'));
     assert!(accepted.cues()[0].end() > document.cues()[0].end());
+    assert_eq!(
+        plan.changes,
+        Changes {
+            reflowed: true,
+            end_delta_ms: accepted.cues()[0].end().get() as i64 - 1500,
+            ..Default::default()
+        }
+    );
+    let checked = crate::quality::evaluate(&accepted, &profile, |_, _| Ok(())).unwrap();
+    assert_eq!(
+        plan.remaining,
+        issue_counts(&checked, CueId(1)).values().sum::<u32>()
+    );
     assert_eq!(accepted.cues()[1], document.cues()[1]);
     assert_eq!(accepted.cues().len(), document.cues().len());
     editor.undo(1).unwrap();
@@ -128,6 +141,7 @@ fn safe_fix_after_typing_retains_one_cue_and_separate_undo() {
 fn safe_fix_rejects_missing_selection_and_neighbor_changes() {
     let before = document("original");
     let mut plan = Proposal {
+        changes: Changes::default(),
         provisional: false,
         before: before.clone(),
         after: Document::new(vec![before.cues()[1].clone()]).unwrap(),
@@ -188,6 +202,8 @@ fn no_media_and_provisional_fixes_match_the_selected_cue() {
     .unwrap();
     assert!(provisional.edit(&document).is_ok());
     assert_eq!(provisional.after, plan.after);
+    assert!(provisional.provisional);
+    assert_eq!(provisional.changes, plan.changes);
 }
 #[test]
 fn cancellation_and_format_validation_publish_no_partial_changes() {
@@ -293,6 +309,7 @@ fn equal_totals_with_different_rules_are_different_outcomes() {
     let proposal = |fixed_rule, remaining_rule| {
         let before = document("Test");
         Proposal {
+            changes: Changes::default(),
             after: before.clone(),
             before,
             cue_id: CueId(1),
@@ -307,4 +324,82 @@ fn equal_totals_with_different_rules_are_different_outcomes() {
     assert!(reviewed.same_outcome(&proposal(Rule::SceneStart, Rule::SceneEnd)));
     assert!(!reviewed.same_outcome(&proposal(Rule::CpsHigh, Rule::SceneEnd)));
     assert!(!reviewed.same_outcome(&proposal(Rule::SceneEnd, Rule::SceneStart)));
+}
+
+fn french_typography() -> Profile {
+    let mut profile = profile();
+    profile.rules.duration.enabled = false;
+    profile.rules.speed.enabled = false;
+    profile.rules.lines.single_line_preferred = 6;
+    profile.rules.lines.maximum_characters = 8;
+    profile.language_tools.dictionary = Language::French;
+    profile.language_tools.typography = true;
+    profile
+}
+
+#[test]
+fn punctuation_spacing_cannot_lengthen_an_advisory_or_a_violation() {
+    let profile = french_typography();
+    // Adding a nonbreaking space would grow an advisory, turn it into a
+    // violation at the strict limit, or grow an existing violation.
+    for text in ["Allons!", "Bonjour!", "Rebonjour!"] {
+        let before = document(text);
+        let plan = propose(
+            before.clone(),
+            (&profile).into(),
+            &scene::Scenes::NoMedia,
+            CueId(1),
+            Default::default(),
+            || Ok(()),
+        )
+        .unwrap();
+        assert_eq!(plan.after, before, "{text}");
+        assert_eq!((plan.fixed, plan.remaining), (0, 2));
+        assert_eq!(plan.changes, Changes::default());
+        assert!(plan.edit(&before).is_err());
+    }
+}
+
+#[test]
+fn safe_typography_survives_a_withheld_space_and_shifting_offsets() {
+    let before = document("J'ai...vu!");
+    let plan = propose(
+        before.clone(),
+        (&french_typography()).into(),
+        &scene::Scenes::NoMedia,
+        CueId(1),
+        Default::default(),
+        || Ok(()),
+    )
+    .unwrap();
+    // The ellipsis moves the still-unfixed punctuation and brings the line
+    // down to an advisory. The apostrophe leaves its measured length unchanged.
+    assert_eq!(plan.after.cues()[0].text(), "J’ai…vu!");
+    assert_eq!(plan.after.cues()[1], before.cues()[1]);
+    assert_eq!((plan.fixed, plan.remaining), (2, 2));
+    assert_eq!(
+        plan.changes,
+        Changes {
+            language_corrections: 2,
+            ..Default::default()
+        }
+    );
+    assert!(plan.edit(&before).is_ok());
+}
+
+#[test]
+fn line_severity_cannot_increase_even_at_the_same_length() {
+    let before =
+        crate::quality::evaluate(&document("Bonjour!"), &french_typography(), |_, _| Ok(()))
+            .unwrap();
+    let mut after = before.clone();
+    let line = after
+        .findings
+        .iter_mut()
+        .find(|f| f.cue_id == "1" && f.rule == Rule::LineLength)
+        .unwrap();
+    assert_eq!(line.severity, Severity::Advisory);
+    line.severity = Severity::Violation;
+    assert!(!safe_line_length(&before, &after, CueId(1)));
+    assert!(safe_line_length(&before, &after, CueId(2)));
 }

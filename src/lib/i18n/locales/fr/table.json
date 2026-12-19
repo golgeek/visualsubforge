@@ -40,7 +40,6 @@
   "pending_one": "{{count}} sous-titre en attente d’une vérification complète des plans",
   "pending_many": "{{count}} sous-titres en attente d’une vérification complète des plans",
   "pending_other": "{{count}} sous-titres en attente d’une vérification complète des plans",
-  "selection": "{{shown}} / {{total}} · sélection : {{selected}}",
   "metrics": "Mesures du sous-titre",
   "shortMetrics": "Mesures",
   "shortFollow": "Suivre",
@@ -48,8 +47,6 @@
   "paused": "Suivi en pause.",
   "jump": "Rejoindre la tête de lecture",
   "shortJump": "Rejoindre",
-  "new": "Créez un sous-titre ou ouvrez un fichier SRT, ASS, SSA ou WebVTT.",
-  "empty": "Aucun sous-titre. Créez-en un pour commencer.",
   "emptyCell": "(vide)",
   "waiting": "En attente des résultats de la vérification…",
   "noMatch": "Aucun sous-titre ne correspond à ce filtre.",
@@ -93,5 +90,9 @@
   "removedNumber": "Supprimé · ancien nº {{number}}",
   "cueCheck": "Sous-titre nº {{number}} vérifié",
   "startDelta": "début {{delta}}",
-  "endDelta": "fin {{delta}}"
+  "endDelta": "fin {{delta}}",
+  "keepVisible": "Garder uniquement les sous-titres visibles",
+  "selected": "Sélection : {{total}}",
+  "filteredCount": "{{shown}} / {{total}}",
+  "scope": "Sélection : {{selected}} · Masqués : {{hidden}}"
 }

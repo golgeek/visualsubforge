@@ -3,10 +3,13 @@ import type { Workspace } from '../workspace/workspace.svelte';
 import type { DocumentSession } from './document-session.svelte';
 import type { WorkspaceDecision } from '../dialogs/workspace-decision.svelte';
 export type UnsavedChoice = 'save' | 'saveSubtitles' | 'discard' | 'cancel';
+export type ReplacementScope = 'media' | 'replace' | 'quit';
 export type UnsavedScope = {
   review: boolean;
   markers: boolean;
   mediaOnly: boolean;
+  unsent: number;
+  unsentOnly: boolean;
 };
 export type UnsavedDecision =
   'continue' | 'discard' | 'cancel' | { save: () => Promise<boolean> };
@@ -20,9 +23,10 @@ export class UnsavedChanges {
     private decision: WorkspaceDecision<UnsavedChoice, UnsavedScope>,
     private show: () => void,
     private restoreTiming: (timing: TimingSettings) => void,
+    private countUnsent: () => number,
   ) {}
-  save = async (as: boolean) => {
-    const saved = await this.subtitles.save(as);
+  private saveSubtitles = async () => {
+    const saved = await this.subtitles.save(false);
     if (saved) this.workspace.notice = 'Subtitles saved';
     return saved;
   };
@@ -30,19 +34,20 @@ export class UnsavedChanges {
     saveContext: () => Promise<boolean>,
     review = false,
     markers = false,
-    mediaOnly = false,
+    scope: ReplacementScope = 'replace',
   ): Promise<UnsavedDecision> => {
     if (!this.alive) return 'cancel';
-    if (
-      !review &&
-      !markers &&
-      !this.subtitles.snapshot.dirty &&
-      !this.subtitles.dirty &&
-      !this.subtitles.snapshot.projectRulesDirty &&
-      !this.subtitles.snapshot.translation?.dirty &&
-      !this.subtitles.snapshot.review?.dirty
-    )
-      return 'continue';
+    const mediaOnly = scope === 'media';
+    const unsent = mediaOnly ? 0 : this.countUnsent();
+    const hasChanges =
+      review ||
+      markers ||
+      this.subtitles.snapshot.dirty ||
+      this.subtitles.dirty ||
+      this.subtitles.snapshot.projectRulesDirty ||
+      this.subtitles.snapshot.translation?.dirty ||
+      this.subtitles.snapshot.review?.dirty;
+    if (!unsent && !hasChanges) return 'continue';
     // Capture what Discard means before asking. The project can survive a
     // subtitle switch, so its rules must actually return to the saved baseline.
     const rules = this.subtitles.snapshot.projectRulesDirty
@@ -50,12 +55,18 @@ export class UnsavedChanges {
       : null;
     if (!this.alive) return 'cancel';
     const choice = await this.decision.ask(() => {
-      this.decision.payload = { review, markers, mediaOnly };
+      this.decision.payload = {
+        review,
+        markers,
+        mediaOnly,
+        unsent,
+        unsentOnly: !hasChanges,
+      };
       this.show();
     });
     if (!this.alive) return 'cancel';
     if (choice === 'saveSubtitles') {
-      await this.save(false);
+      await this.saveSubtitles();
       return 'cancel'; // Saving subtitles alone never authorizes replacement or quit.
     }
     if (choice === 'discard' && rules?.savedProjectRules) {
@@ -72,20 +83,21 @@ export class UnsavedChanges {
     }
     if (choice !== 'save') return choice;
     const project =
+      scope === 'quit' ||
       review ||
       markers ||
       this.subtitles.snapshot.projectRulesDirty ||
       this.subtitles.snapshot.translation?.dirty ||
       this.subtitles.snapshot.review?.dirty;
-    return { save: project ? saveContext : () => this.save(false) };
+    return { save: project ? saveContext : this.saveSubtitles };
   };
   protect = async (
     saveContext: () => Promise<boolean>,
     onDiscard?: () => void,
     markers = false,
-    mediaOnly = false,
+    scope: ReplacementScope = 'replace',
   ): Promise<boolean> => {
-    const decision = await this.decide(saveContext, false, markers, mediaOnly);
+    const decision = await this.decide(saveContext, false, markers, scope);
     if (decision === 'discard') onDiscard?.();
     return typeof decision === 'object'
       ? decision.save()

@@ -34,6 +34,19 @@ struct Prepared {
     proposal: engine::Proposal,
     request: engine::Request,
 }
+enum WorkerError {
+    Timeout {
+        fingerprint: String,
+        message: String,
+    },
+    Other(String),
+}
+impl From<String> for WorkerError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+type ExecutionResult = std::result::Result<serde_json::Value, vsf_plugin_host::Failure>;
 struct Job {
     id: u64,
     key: Key,
@@ -43,14 +56,23 @@ struct Job {
     request: engine::Request,
     coverage: SceneCoverage,
     cancel: Arc<AtomicBool>,
-    worker: Option<JoinHandle<Result<Prepared>>>,
+    worker: Option<JoinHandle<std::result::Result<Prepared, WorkerError>>>,
     prepared: Option<Arc<Prepared>>,
-    error: Option<String>,
+    error: Option<WorkerError>,
     stale: bool,
     accepted: bool,
     accepting: Option<mpsc::Receiver<()>>,
 }
 impl Job {
+    fn retry_fingerprint(&self) -> Option<&str> {
+        if self.input.mode == view::Mode::Fix
+            && self.input.retry_preview.is_none()
+            && let Some(WorkerError::Timeout { fingerprint, .. }) = &self.error
+        {
+            return Some(fingerprint);
+        }
+        None
+    }
     fn cancel(&mut self) {
         self.cancel.store(true, Ordering::Release);
         self.prepared = None;
@@ -64,9 +86,11 @@ impl Job {
             self.accepting = None;
         }
         if let Some(worker) = self.worker.take_if(|w| w.is_finished()) {
-            let result = worker
-                .join()
-                .unwrap_or_else(|_| Err("Plugin worker stopped unexpectedly".into()));
+            let result = worker.join().unwrap_or_else(|_| {
+                Err(WorkerError::Other(
+                    "Plugin worker stopped unexpectedly".into(),
+                ))
+            });
             if !self.cancel.load(Ordering::Acquire) {
                 match result {
                     Ok(prepared) => self.prepared = Some(Arc::new(prepared)),
@@ -246,6 +270,7 @@ fn request(
         },
         context: engine::Context {
             selection: ids(&input.selection)?,
+            text_selection: input.text_selection,
             cursor: input
                 .cursor_ms
                 .map(|v| Milliseconds::new(v.get()))
@@ -269,8 +294,8 @@ fn execute(
     execution: engine::Execution,
     cancel: &AtomicBool,
     remaining: Duration,
-) -> Result<serde_json::Value> {
-    let desktop = std::env::current_exe().map_err(|e| e.to_string())?;
+) -> ExecutionResult {
+    let desktop = std::env::current_exe()?;
     execute_from(&desktop, execution, cancel, remaining)
 }
 fn runner_path(desktop: &Path) -> Result<PathBuf> {
@@ -291,19 +316,35 @@ fn execute_from(
     execution: engine::Execution,
     cancel: &AtomicBool,
     remaining: Duration,
-) -> Result<serde_json::Value> {
-    let worker = runner_path(desktop)?;
+) -> ExecutionResult {
+    let worker = runner_path(desktop).map_err(vsf_plugin_host::Failure::Worker)?;
     let mut request = vsf_plugin_host::Request::new(execution.script, execution.input);
-    request.limits.timeout_ms =
-        1000.min(remaining.as_millis().clamp(1, u128::from(u32::MAX)) as u32);
+    request.limits.timeout_ms = remaining.as_millis().clamp(1, 3000) as u32;
     vsf_plugin_host::run(
         &worker,
         &[OsString::from(vsf_plugin_host::WORKER_ARGUMENT)],
         &request,
         cancel,
     )
-    .map_err(|e| e.to_string())
 }
+// Projection runs under the nested media, scene and document guards. Only a
+// completed imported live result needs a final preference read after release.
+pub(crate) struct Projection {
+    page: view::View,
+    live: Option<view::Input>,
+}
+impl Projection {
+    pub(crate) fn checked(
+        self,
+        check: impl FnOnce(&view::Input) -> Result<()>,
+    ) -> Result<view::View> {
+        if let Some(input) = self.live {
+            check(&input)?;
+        }
+        Ok(self.page)
+    }
+}
+
 impl Documents {
     pub(crate) fn plugin_start(
         &self,
@@ -324,7 +365,7 @@ impl Documents {
         scenes: SceneCapture,
         path: String,
         input: view::Input,
-        execute: impl FnOnce(engine::Execution, &AtomicBool, Duration) -> Result<serde_json::Value>
+        execute: impl FnOnce(engine::Execution, &AtomicBool, Duration) -> ExecutionResult
         + Send
         + 'static,
     ) -> Result<u64> {
@@ -337,6 +378,50 @@ impl Documents {
             return Err("Subtitles changed before plugin capture; run again".into());
         }
         store.plugins.idle()?;
+        // Each call still owns one helper and one report. The predecessor
+        // guards the gap between the last page read and the next admission.
+        if let Some(previous) = input.previous_check
+            && !store.plugins.job.as_ref().is_some_and(|job| {
+                job.id == previous.get()
+                    && matches!(
+                        job.phase(false),
+                        view::Phase::Reviewing | view::Phase::Failed
+                    )
+                    && job.key == key
+                    && job.scenes == scenes.key
+                    && job.input.mode == view::Mode::Check
+                    && input.mode == view::Mode::Check
+                    && job.input.scope == input.scope
+                    && job.input.selection == input.selection
+                    && job.input.text_selection == input.text_selection
+                    && job.input.cursor_ms == input.cursor_ms
+            })
+        {
+            return Err("Checker context changed. Run the enabled checkers again.".into());
+        }
+        // A retry is tied to a single timed-out job. Check the package again
+        // off-lock before launching a fresh helper with the longer deadline.
+        let retry = if let Some(id) = input.retry_preview {
+            let mut original = input.clone();
+            original.retry_preview = None;
+            let fingerprint = store
+                .plugins
+                .job
+                .as_ref()
+                .filter(|job| {
+                    job.id == id.get()
+                        && job.phase(false) == view::Phase::Failed
+                        && job.key == key
+                        && job.scenes == scenes.key
+                        && job.path == path
+                        && job.input == original
+                })
+                .and_then(Job::retry_fingerprint)
+                .ok_or("Plugin preview changed. Start a new preview.")?;
+            Some(fingerprint.to_owned())
+        } else {
+            None
+        };
         let request = request(&store, key, &input, &scenes.data)?;
         let coverage = match scenes.data {
             Scenes::NoMedia => SceneCoverage::NoMedia,
@@ -358,13 +443,47 @@ impl Documents {
         let token = cancel.clone();
         let captured_request = request.clone();
         let selected = path.clone();
+        let feedback = input.feedback.clone();
+        let trust = input.trust.clone();
+        let expected = input.expected_fingerprint.clone();
+        let direct = input.gesture == Some(crate::plugin_choices::GestureMode::Direct);
         let worker = std::thread::Builder::new()
             .name("subtitle-plugin".into())
             .spawn(move || {
                 let budget = Budget::new(&token, OPERATION_TIMEOUT);
                 let check = || budget.check().map_err(|e| e.to_string());
-                let package = LoadedPackage::read(Path::new(&selected), &budget)
-                    .map_err(|e| e.to_string())?;
+                let package = match trust {
+                    Some(trust) => LoadedPackage::read_vss(
+                        Path::new(&trust.root),
+                        &trust.entry,
+                        &trust.fingerprint,
+                        &budget,
+                    ),
+                    None => LoadedPackage::read(Path::new(&selected), &budget),
+                }
+                .map_err(|e| e.to_string())?;
+                if expected
+                    .as_deref()
+                    .is_some_and(|id| id != package.fingerprint())
+                {
+                    return Err(WorkerError::Other(
+                        "Plugin changed. Review the package and run the checker again.".into(),
+                    ));
+                }
+                if retry.as_deref().is_some_and(|expected| expected != package.fingerprint()) {
+                    return Err(WorkerError::Other("Plugin files changed. Check the package again.".into()));
+                }
+                // Direct edges are a narrower grant than a reviewed action.
+                // Compare positions in the original document, before any edits.
+                let edge_index = if direct {
+                    let [selected] = captured_request.context.selection.as_slice() else {
+                        return Err("Select one cue for a direct gesture.".to_string().into());
+                    };
+                    Some(document.cues().iter().position(|cue| cue.id() == *selected)
+                        .ok_or_else(|| "Selected cue changed.".to_string())?)
+                } else {
+                    None
+                };
                 let capture = engine::Capture::new(
                     document,
                     source,
@@ -372,14 +491,39 @@ impl Documents {
                     captured_request.clone(),
                     check,
                 )?;
-                let execution = capture.execution(check)?;
-                let value = execute(
-                    execution,
-                    &token,
-                    budget.remaining().map_err(|e| e.to_string())?,
-                )?;
+                let execution = match feedback {
+                    Some(live) => capture.feedback_execution(
+                        &live.fingerprint,
+                        live.modified,
+                        live.columns,
+                        check,
+                    )?,
+                    None => capture.execution(check)?,
+                };
+                let limit = if retry.is_some() { 3 } else { 1 };
+                let remaining = budget.remaining().map_err(|e| e.to_string())?;
+                let value = execute(execution, &token, remaining.min(Duration::from_secs(limit)))
+                    .map_err(|e| match e {
+                        vsf_plugin_host::Failure::Timeout => WorkerError::Timeout {
+                            message: format!(
+                                "{} timed out during {} execution (up to {limit} s). No changes were applied.",
+                                package.package().manifest.name,
+                                if captured_request.mode == engine::Mode::Fix { "preview" } else { "checker" },
+                            ),
+                            fingerprint: package.fingerprint().into(),
+                        },
+                        other => WorkerError::Other(other.to_string()),
+                    })?;
                 check()?;
                 let proposal = capture.validate(value, check)?;
+                if let Some(index) = edge_index
+                    && (proposal.general().is_none()
+                        || proposal.rows().len() > 3
+                        || proposal.rows().iter().any(|row|
+                            row.cue_index.abs_diff(index) > 1 || row.before.text != row.after.text))
+                {
+                    return Err("Direct gestures can only retime this cue and its neighbors. Choose Preview to review other changes.".to_string().into());
+                }
                 package.verify(&budget).map_err(|e| e.to_string())?;
                 Ok(Prepared {
                     package,
@@ -418,11 +562,34 @@ impl Documents {
             .scenes)
     }
     pub(crate) fn plugin_cancel(&self, id: u64) -> Result<()> {
-        let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
-        if let Some(job) = store.plugins.job.as_mut().filter(|j| j.id == id) {
-            job.cancel();
+        // Feedback lends the single worker slot back to manual review and
+        // newer selections. A stale report can still own a running helper,
+        // and a scene change can make the report entirely unreadable.
+        let deadline = std::time::Instant::now() + OPERATION_TIMEOUT;
+        loop {
+            {
+                let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
+                let Some(job) = store.plugins.job.as_mut().filter(|j| j.id == id) else {
+                    return Ok(());
+                };
+                job.cancel();
+                if job.input.feedback.is_none()
+                    && job.input.gesture != Some(crate::plugin_choices::GestureMode::Direct)
+                {
+                    return Ok(());
+                }
+                job.refresh();
+                if job.worker.is_none() {
+                    return Ok(());
+                }
+            }
+            // The IPC handler runs on a blocking thread. Never wait while
+            // holding the document mutex or take the handle from shutdown.
+            if std::time::Instant::now() >= deadline {
+                return Err("Still stopping the plugin. Wait before retrying.".into());
+            }
+            std::thread::sleep(Duration::from_millis(10));
         }
-        Ok(())
     }
     pub(crate) fn plugin_invalidate(&self, id: u64) -> Result<()> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
@@ -443,7 +610,7 @@ impl Documents {
         findings_offset: u32,
         changes_offset: u32,
         limit: u32,
-    ) -> Result<view::View> {
+    ) -> Result<Projection> {
         if !(1..=200).contains(&limit) {
             return Err("Plugin pages require 1–200 rows".into());
         }
@@ -458,7 +625,12 @@ impl Documents {
             .filter(|j| j.id == id)
             .ok_or("Plugin job was replaced")?;
         job.refresh();
-        project(job, closed, findings_offset, changes_offset, limit)
+        let page = project(job, closed, findings_offset, changes_offset, limit)?;
+        let live = (page.phase == view::Phase::Reviewing
+            && job.input.feedback.is_some()
+            && job.input.trust.is_some())
+        .then(|| job.input.clone());
+        Ok(Projection { page, live })
     }
     pub(crate) fn plugin_text(
         &self,
@@ -642,6 +814,15 @@ fn project(
         .transpose()?
         .unwrap_or_default();
     Ok(view::View {
+        general: proposal.and_then(|p| p.general()).map(|g| view::General {
+            actions: g.actions.clone(),
+            suggestions: g.suggestions.clone(),
+            status: g.status.clone(),
+            columns: g.columns.clone(),
+            widths: g.widths.clone(),
+            grid: g.grid.clone(),
+            cue_index: g.cue_index,
+        }),
         id: job.id.try_into()?,
         key: job.key,
         session: job.scenes.session.try_into()?,
@@ -652,7 +833,19 @@ fn project(
         fingerprint: prepared.map(|p| p.package.fingerprint().into()),
         name: proposal.map(|p| p.name().into()),
         can_fix: proposal.is_some_and(|p| p.can_fix()),
-        error: job.error.clone(),
+        approximate_text_width: prepared.is_some_and(|p| {
+            p.package
+                .package()
+                .manifest
+                .requires
+                .iter()
+                .any(|requirement| requirement == "approximate-text-width")
+        }),
+        can_retry_preview: job.phase(closed) == view::Phase::Failed
+            && job.retry_fingerprint().is_some(),
+        error: job.error.as_ref().map(|e| match e {
+            WorkerError::Timeout { message, .. } | WorkerError::Other(message) => message.clone(),
+        }),
         scope_count: job.request.scope.len() as u32,
         selection_count: job.request.context.selection.len() as u32,
         cursor_ms: job.input.cursor_ms,

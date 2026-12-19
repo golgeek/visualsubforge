@@ -15,6 +15,7 @@ const MAX_COMPARISONS: usize = 25_000_000;
 const MAX_ERROR: f64 = 12.;
 const MIN_MARGIN: f64 = 6.;
 const TIMING_TOLERANCE_US: f64 = 50_000.;
+const SCALE_RANGE: std::ops::RangeInclusive<f64> = 0.8..=1.25;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Segment {
@@ -27,6 +28,11 @@ pub struct Segment {
 }
 
 impl Segment {
+    fn scale(&self) -> f64 {
+        (self.target_end_us - self.target_start_us) as f64
+            / (self.source_end_us - self.source_start_us) as f64
+    }
+
     /// Used for measuring the experiment; the application will own final cue
     /// rounding and range validation. Never extrapolates outside this segment.
     pub fn map_us(&self, source: u64) -> Option<f64> {
@@ -205,8 +211,9 @@ fn fit_runs(
                 anchors: end - first + 1,
                 max_residual_us: 0.,
             };
-            let scale = (segment.target_end_us - segment.target_start_us) as f64
-                / (segment.source_end_us - segment.source_start_us) as f64;
+            if !SCALE_RANGE.contains(&segment.scale()) {
+                break;
+            }
             for &(i, j) in &matches[first + 1..end] {
                 *fit_checks += 1;
                 if *fit_checks > MAX_COMPARISONS {
@@ -222,14 +229,18 @@ fn fit_runs(
                     .max_residual_us
                     .max((prediction - target[j].time_us as f64).abs());
             }
-            if !(0.8..=1.25).contains(&scale) || segment.max_residual_us > TIMING_TOLERANCE_US {
+            if segment.max_residual_us > TIMING_TOLERANCE_US {
                 break;
             }
             accepted = Some(segment);
             end += 1;
         }
         if let Some(mut segment) = accepted {
-            extend_last_shot(&mut segment, matches[end - 1], source, target);
+            // Within a run the next fit can start at the last accepted anchor.
+            // Only the final fit can extend beyond that shared boundary.
+            if end == matches.len() {
+                extend_last_shot(&mut segment, matches[end - 1], source, target);
+            }
             segments.push(segment);
             first = end - 1;
         } else {
@@ -253,17 +264,22 @@ fn extend_last_shot(
     else {
         return;
     };
-    let scale = (segment.target_end_us - segment.target_start_us) as f64
-        / (segment.source_end_us - segment.source_start_us) as f64;
-    let predicted =
-        segment.target_end_us as f64 + (source_end.time_us - segment.source_end_us) as f64 * scale;
+    let mut extended = Segment {
+        source_end_us: source_end.time_us,
+        target_end_us: target_end.time_us,
+        ..*segment
+    };
+    let predicted = segment.target_end_us as f64
+        + (source_end.time_us - segment.source_end_us) as f64 * segment.scale();
     let adjustment = (predicted - target_end.time_us as f64).abs();
-    if adjustment <= 1_000. && segment.max_residual_us + adjustment <= TIMING_TOLERANCE_US {
+    if adjustment <= 1_000.
+        && segment.max_residual_us + adjustment <= TIMING_TOLERANCE_US
+        && SCALE_RANGE.contains(&extended.scale())
+    {
         // Changing the fitted endpoint can move prior predictions by at most
         // this amount. Retain a conservative upper bound for diagnostics.
-        segment.max_residual_us += adjustment;
-        segment.source_end_us = source_end.time_us;
-        segment.target_end_us = target_end.time_us;
+        extended.max_residual_us += adjustment;
+        *segment = extended;
     }
 }
 
@@ -298,6 +314,62 @@ mod tests {
         assert_eq!(result.segments[0].map_us(1_250_000), Some(6_200_000.));
         assert_eq!(result.segments[0].map_us(3_000_001), None);
     }
+
+    #[test]
+    fn a_rejected_cut_does_not_extend_one_fit_into_the_next() {
+        let ids = [1, 2, 3, 4, 5, 6];
+        let source = anchors(
+            &[0, 1_000_000, 2_000_000, 3_000_000, 4_000_000, 5_000_000],
+            &ids,
+        );
+        let target = anchors(
+            &[0, 1_250_000, 2_500_000, 3_750_500, 4_999_000, 6_249_000],
+            &ids,
+        );
+        let result = run(&source, &target);
+        assert_eq!(result.distinctive_matches, 6);
+        assert_eq!(result.segments.len(), 2);
+        let first = &result.segments[0];
+        let second = &result.segments[1];
+        assert_eq!((first.source_start_us, first.source_end_us), (0, 2_000_000));
+        assert_eq!((first.target_start_us, first.target_end_us), (0, 2_500_000));
+        assert_eq!(
+            (second.source_start_us, second.source_end_us),
+            (2_000_000, 5_000_000)
+        );
+        assert_eq!(
+            (second.target_start_us, second.target_end_us),
+            (2_500_000, 6_249_000)
+        );
+        let requests = verify::target_sample_times(
+            &result,
+            &source,
+            &Cancellation::default(),
+            Duration::from_secs(1),
+        )
+        .unwrap();
+        assert!(requests.is_empty());
+    }
+
+    #[test]
+    fn extension_to_an_unmatched_cut_respects_both_scale_limits() {
+        let source = anchors(&[0, 1_000_000, 2_000_000, 3_000_000], &[1, 2, 3, 4]);
+        for (step, last_cut, end_index) in [
+            (800_000, 2_399_500, 2),
+            (800_000, 2_400_000, 3),
+            (1_000_000, 3_000_500, 3),
+            (1_250_000, 3_750_000, 3),
+            (1_250_000, 3_750_500, 2),
+        ] {
+            let target = anchors(&[0, step, 2 * step, last_cut], &[1, 2, 3, 99]);
+            let result = run(&source, &target);
+            assert_eq!(result.segments.len(), 1);
+            let segment = &result.segments[0];
+            assert_eq!(segment.source_end_us, source[end_index].time_us);
+            assert_eq!(segment.target_end_us, target[end_index].time_us);
+        }
+    }
+
     #[test]
     fn gaps_never_become_interpolation_spans() {
         let times = [

@@ -35,6 +35,7 @@ fn exercise(
         scope: parsed.document.cues().iter().map(|c| c.id()).collect(),
         settings: BTreeMap::new(),
         context: Context {
+            text_selection: None,
             selection: vec![],
             cursor: None,
             preferences: Preferences {
@@ -66,6 +67,7 @@ fn exercise(
             requires: vec!["rules".into(), "fixes".into()],
             settings: BTreeMap::new(),
         },
+        legacy: BTreeMap::new(),
         files: BTreeMap::from([("main.js".into(), script)]),
     };
     let capture = Capture::new(

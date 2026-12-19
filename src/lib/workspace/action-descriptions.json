@@ -30,11 +30,11 @@
     "order": 0
   },
   "save": {
-    "label": "Save Subtitles",
+    "label": "Save",
     "group": "File",
     "native": true,
     "shortcut": "CmdOrCtrl+S",
-    "aliases": [],
+    "aliases": ["Save Project", "Save Subtitles", "Save both"],
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 4
@@ -47,7 +47,7 @@
     "aliases": [],
     "alternateShortcuts": [],
     "macShortcut": null,
-    "order": 5
+    "order": 7
   },
   "undo": {
     "label": "Undo",
@@ -150,11 +150,11 @@
     "order": 22
   },
   "restartPlayback": {
-    "label": "Play from Start",
+    "label": "Play Range or Play from Cursor",
     "group": "Playback",
     "native": true,
     "shortcut": "",
-    "aliases": [],
+    "aliases": ["Play from Start", "Play cue"],
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 27
@@ -210,7 +210,7 @@
     "order": 37
   },
   "play": {
-    "label": "Pause / Resume",
+    "label": "Play / Pause / Resume",
     "group": "Playback",
     "native": true,
     "shortcut": "CmdOrCtrl+Alt+Return",
@@ -247,27 +247,27 @@
     "aliases": [],
     "alternateShortcuts": [],
     "macShortcut": null,
-    "order": 7
+    "order": 5
   },
   "saveProjectAs": {
     "label": "Save Project As\u2026",
     "group": "File",
     "native": true,
     "shortcut": "",
-    "aliases": [],
-    "alternateShortcuts": [],
-    "macShortcut": null,
-    "order": 8
-  },
-  "convertSubtitles": {
-    "label": "Export As\u2026",
-    "group": "File",
-    "native": true,
-    "shortcut": "",
-    "aliases": ["Convert subtitles"],
+    "aliases": ["Create Project"],
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 6
+  },
+  "convertSubtitles": {
+    "label": "Export Subtitles\u2026",
+    "group": "File",
+    "native": true,
+    "shortcut": "",
+    "aliases": ["Convert subtitles", "Export As", "Export Converted Copy"],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 8
   },
   "closeMedia": {
     "label": "Close Media",
@@ -294,7 +294,7 @@
     "group": "View",
     "native": true,
     "shortcut": "CmdOrCtrl+3",
-    "aliases": [],
+    "aliases": ["translate"],
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 49
@@ -384,7 +384,7 @@
     "group": "Review",
     "native": true,
     "shortcut": "",
-    "aliases": [],
+    "aliases": ["sync", "match two videos"],
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 45
@@ -524,7 +524,7 @@
     "group": "Cue",
     "native": true,
     "shortcut": "CmdOrCtrl+D",
-    "aliases": [],
+    "aliases": ["delay", "fixed offset", "sync offset"],
     "alternateShortcuts": [],
     "macShortcut": null,
     "order": 25

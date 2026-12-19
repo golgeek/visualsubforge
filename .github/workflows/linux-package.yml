@@ -1,6 +1,10 @@
 name: Linux preview package
 on:
   workflow_call:
+    inputs:
+      release_tag:
+        type: string
+        default: ''
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,6 +52,7 @@ jobs:
           esac
           sed -n '/^deb /s/^deb /deb-src /p' /etc/apt/sources.list > /etc/apt/sources.list.d/jammy-src.list
           echo "deb-src $mirror noble main universe" > /etc/apt/sources.list.d/noble-src.list
+          echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/80-vsf-retries
           apt-get update --error-on=any
           apt-get install -y --no-install-recommends ca-certificates git curl unzip zip xz-utils patch \
             build-essential cmake autoconf automake libtool pkg-config dpkg-dev patchelf nasm gettext \
@@ -77,6 +82,11 @@ jobs:
           env -u LD_LIBRARY_PATH python --version
       - name: Check packaging controls
         run: python -m unittest discover -s tests/release -p 'test_*.py'
+      - name: Stamp the verified release version before building
+        if: inputs.release_tag != ''
+        env:
+          VSF_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python scripts/release_version.py --stamp "$VSF_RELEASE_TAG" --commit "$GITHUB_SHA"
       - name: Build native SDKs, GUI and CLI through Make
         run: make app JOBS=3 PYTHON=python
       - name: Locate Make outputs for packaging and failure evidence
@@ -92,6 +102,8 @@ jobs:
             --application-sources "$RUNNER_TEMP/application-sources" \
             --output "$RUNNER_TEMP/package"
       - name: Compare contents and permissions from the two actual packages
+        env:
+          VSF_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           mkdir -p "$RUNNER_TEMP/unpacked/"{tar,deb}
           cd "$RUNNER_TEMP/package"
@@ -100,6 +112,10 @@ jobs:
           tar_roots=("$RUNNER_TEMP/unpacked/tar/"*)
           test "${#tar_roots[@]}" -eq 1
           deb_root="$RUNNER_TEMP/unpacked/deb/usr/lib/visualsubforge"
+          if [[ -n "$VSF_RELEASE_TAG" ]]; then
+            test "$(dpkg-deb -f ./*.deb Version)" = "${VSF_RELEASE_TAG#v}"
+            test "$("$deb_root/bin/vsf" --version)" = "vsf ${VSF_RELEASE_TAG#v}"
+          fi
           diff --no-dereference -qr "${tar_roots[0]}" "$deb_root"
           for kind in tar deb; do
             if [[ "$kind" == tar ]]; then root=${tar_roots[0]}; else root=$deb_root; fi
@@ -167,7 +183,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install fixture encoder
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        run: |
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" update --error-on=any
+          sudo apt-get -c "$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf" install -y --no-install-recommends ffmpeg
       - name: Generate independent fixture inputs
         run: |
           python scripts/resync-fixtures.py

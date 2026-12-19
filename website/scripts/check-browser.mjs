@@ -101,10 +101,34 @@ async function scrollImages(page) {
     for (const image of elements) {
       if (!image.getClientRects().length) continue;
       image.scrollIntoView({ block: 'center', behavior: 'instant' });
-      await Promise.race([
-        image.decode().catch(() => undefined),
-        new Promise((resolve) => setTimeout(resolve, 3000)),
-      ]);
+      // WebKit can reject decode() before the lazy image has a current
+      // request. Keep the image on screen until it has loaded and decoded.
+      const source = () => image.currentSrc || image.src;
+      let timeout;
+      try {
+        await Promise.race([
+          (async () => {
+            if (!image.complete)
+              await new Promise((resolve, reject) => {
+                image.addEventListener('load', resolve, { once: true });
+                image.addEventListener(
+                  'error',
+                  () => reject(new Error('Failed to load ' + source())),
+                  { once: true },
+                );
+              });
+            await image.decode();
+          })(),
+          new Promise((_, reject) => {
+            timeout = setTimeout(
+              () => reject(new Error('Image did not decode: ' + source())),
+              3000,
+            );
+          }),
+        ]);
+      } finally {
+        clearTimeout(timeout);
+      }
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
@@ -124,6 +148,21 @@ async function sumImages(paths) {
 // Runs in the page. Returns layout defects that screenshots alone would hide.
 function layoutProblems() {
   const problems = [];
+  for (const figure of document.querySelectorAll('figure.preview')) {
+    const images = [...figure.querySelectorAll('img')].filter(
+      (image) => image.getClientRects().length,
+    );
+    const image = images[0];
+    if (images.length !== 1 || !image.naturalWidth || !image.alt.trim()) {
+      problems.push('Expected one visible, decoded preview with alt text');
+      continue;
+    }
+    if (image.parentElement.clientHeight !== image.clientHeight)
+      problems.push('Unexpected spacing around preview: ' + image.currentSrc);
+    const ratio = image.naturalWidth / image.naturalHeight;
+    if (Math.abs(image.clientWidth / ratio - image.clientHeight) > 2)
+      problems.push('Distorted preview: ' + image.currentSrc);
+  }
   for (const pre of document.querySelectorAll('.sums pre')) {
     if (pre.scrollWidth > pre.clientWidth + 1)
       problems.push(

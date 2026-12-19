@@ -91,6 +91,13 @@ pub enum Action {
         seek: Option<f64>,
     },
     ClearLoop,
+    // Private to the installed Windows smoke. Never accept output paths from IPC.
+    #[cfg(all(feature = "media-prototype", target_os = "windows"))]
+    #[serde(skip)]
+    #[specta(skip)]
+    CaptureColor {
+        path: String,
+    },
     Decode {
         hardware: bool,
     },
@@ -157,6 +164,11 @@ pub struct Status {
     pub video_output_configured: bool,
     pub surface_above_webview: bool,
     pub hardware_decoder: Option<String>,
+    pub video_color_warning: Option<String>,
+    #[cfg(all(feature = "media-prototype", target_os = "windows"))]
+    #[serde(skip)]
+    #[specta(skip)]
+    color_checked: bool,
     pub decoder_drops: Option<f64>,
     pub output_drops: Option<f64>,
     pub error: Option<String>,
@@ -221,6 +233,80 @@ fn inspect_tracks(player: &mut media_player::Player) -> (Vec<AudioTrack>, bool) 
         .collect();
     (audio, no_video)
 }
+
+#[cfg(all(feature = "media-prototype", target_os = "windows"))]
+impl Status {
+    // Wait for this session's selected track and configured VO. Open and
+    // Close replace the status, so steady playback never polls color metadata.
+    fn inspect_color(&mut self, player: &mut media_player::Player, action: &Action) {
+        if matches!(action, Action::Decode { .. }) {
+            self.color_checked = false;
+            return;
+        }
+        if self.color_checked
+            || self.video_stream.is_none()
+            || !self.video_output_configured
+            || self.seeking
+        {
+            return;
+        }
+        self.color_checked = true;
+        let profile = player.number(c"current-tracks/video/dolby-vision-profile");
+        let smoke = std::env::var_os("VSF_MEDIA_SMOKE").is_some();
+        if profile != Some(5.0) && !smoke {
+            return;
+        }
+        let renderer = player.text(c"current-vo");
+        let matrix = player.text(c"video-out-params/colormatrix");
+        let decoder = self.hardware_decoder.as_deref();
+        self.video_color_warning =
+            windows_color_warning(profile, renderer.as_deref(), matrix.as_deref(), decoder)
+                .map(str::to_owned);
+        if smoke {
+            eprintln!(
+                "VSF Windows video: vo={} context={} profile={} matrix={} hwdec={}",
+                renderer.as_deref().unwrap_or("-"),
+                player
+                    .text(c"current-gpu-context")
+                    .as_deref()
+                    .unwrap_or("-"),
+                profile.map_or_else(|| "-".into(), |p| p.to_string()),
+                matrix.as_deref().unwrap_or("-"),
+                decoder.unwrap_or("-"),
+            );
+        }
+    }
+}
+
+// Profile 5 has no backward-compatible base layer. A decoded HEVC picture
+// alone is unsafe to interpret as conventional YCbCr. Keep timing available.
+#[cfg(any(test, all(feature = "media-prototype", target_os = "windows")))]
+fn windows_color_warning(
+    profile: Option<f64>,
+    renderer: Option<&str>,
+    matrix: Option<&str>,
+    decoder: Option<&str>,
+) -> Option<&'static str> {
+    if profile != Some(5.0) {
+        return None;
+    }
+    if renderer != Some("gpu-next") {
+        return Some(
+            "Dolby Vision Profile 5 colors may be wrong. Update your graphics driver or use an SDR copy.",
+        );
+    }
+    if matrix == Some("dolbyvision") {
+        return None;
+    }
+    if matches!(decoder, Some(name) if name != "no") {
+        Some(
+            "Dolby Vision Profile 5 colors may be wrong. Choose Software in Playback diagnostics and reopen the video.",
+        )
+    } else {
+        Some("Dolby Vision Profile 5 color data unavailable. Use an SDR copy for accurate colors.")
+    }
+}
+
 fn validate(action: &Action) -> Result<(), String> {
     match action {
         Action::Seek { seconds }
@@ -870,6 +956,10 @@ impl Media {
                                             return Err(error);
                                         }
                                     }
+                                    #[cfg(target_os = "windows")]
+                                    Action::CaptureColor { path } => {
+                                        active.command(&["screenshot-to-file", path, "video"])?;
+                                    }
                                     Action::Decode { hardware } => active.command(&[
                                         "set",
                                         "hwdec",
@@ -942,6 +1032,8 @@ impl Media {
                             status.rendered_frames = active.frames().saturating_sub(frame_origin);
                             status.video_output_configured = active.flag(c"vo-configured");
                             status.hardware_decoder = active.text(c"hwdec-current");
+                            #[cfg(target_os = "windows")]
+                            status.inspect_color(active, &request.action);
                             status.decoder_drops = active.number(c"decoder-frame-drop-count");
                             status.output_drops = active.number(c"frame-drop-count");
                         }
@@ -1034,6 +1126,37 @@ pub async fn media_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn profile_5_requires_both_the_renderer_and_the_frame_mapping() {
+        let next = Some("gpu-next");
+        let mapped = Some("dolbyvision");
+        let hardware = Some("d3d11va-copy");
+        for profile in [None, Some(8.0)] {
+            assert_eq!(
+                windows_color_warning(profile, Some("gpu"), None, hardware),
+                None
+            );
+        }
+        let profile = Some(5.0);
+        for decoder in [hardware, Some("no")] {
+            assert_eq!(windows_color_warning(profile, next, mapped, decoder), None);
+            assert!(
+                windows_color_warning(profile, Some("gpu"), mapped, decoder)
+                    .unwrap()
+                    .contains("driver")
+            );
+        }
+        assert!(
+            windows_color_warning(profile, next, Some("bt.2020-ncl"), hardware)
+                .unwrap()
+                .contains("Software")
+        );
+        assert!(
+            windows_color_warning(profile, next, None, Some("no"))
+                .unwrap()
+                .contains("SDR")
+        );
+    }
     #[test]
     fn shutdown_is_started_once_and_final_exit_is_permitted() {
         let media = Media::default();

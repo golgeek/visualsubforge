@@ -1,3 +1,4 @@
+import { documentDir } from '@tauri-apps/api/path';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { shortcutPreset } from './workspace/shortcut-settings';
 import { defaultLayout } from './layout/layout-presets';
@@ -6,7 +7,7 @@ import type * as IPC from './generated/ipc';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { defaultTiming } from './timing/magnetic-timing';
-import { builtinQualityProfiles } from './generated/quality-defaults';
+import { defaultQualityProfile } from './generated/quality-defaults';
 
 export type DocumentAction = IPC.visualsubforge_document_Action_Deserialize;
 export type DocumentCommandError = IPC.visualsubforge_document_CommandError;
@@ -181,6 +182,10 @@ export async function statisticsCancel(id: number): Promise<void> {
   await commands.statisticsCancel(id);
 }
 
+export const pluginInspect = commands.pluginInspect;
+export const pluginChoices = commands.pluginChoices;
+export const pluginChoicesSave = commands.pluginChoicesSave;
+export type PluginChoice = Awaited<ReturnType<typeof pluginChoices>>[number];
 export type PluginInput = Parameters<typeof commands.pluginStart>[4];
 export type PluginReview = Awaited<ReturnType<typeof commands.pluginView>>;
 export type PluginTextChunk = Awaited<ReturnType<typeof commands.pluginText>>;
@@ -405,6 +410,7 @@ export const emptyStatus: MediaStatus = {
   videoOutputConfigured: false,
   surfaceAboveWebview: false,
   hardwareDecoder: null,
+  videoColorWarning: null,
   decoderDrops: null,
   outputDrops: null,
   error: null,
@@ -467,6 +473,11 @@ export async function workspaceActions(
   if (!isTauri()) return () => {};
   return events.workspaceAction.listen((event) => callback(event.payload));
 }
+// Some Linux desktops have no configured Documents directory. The folder
+// field and picker stay available if a system default cannot be resolved.
+export const defaultProjectFolder = () => documentDir().catch(() => '');
+export const matchingSubtitles = (session: number) =>
+  commands.matchingSubtitles(session);
 export function chooseFile(
   kind: FileChoice,
   current: string | null = null,
@@ -515,8 +526,9 @@ export function scenesStart(
   session: number,
   mode: SceneMode,
   detail: SceneDetail = 'standard',
+  automatic = false,
 ): Promise<number> {
-  return commands.scenesStart(path, session, mode, detail);
+  return commands.scenesStart(path, session, mode, detail, automatic);
 }
 export function scenesCancel(session: number): Promise<number> {
   return commands.scenesCancel(session);
@@ -697,7 +709,7 @@ export const defaultPreferences: Preferences = {
   autoScanScenes: true,
   sceneDetail: 'standard',
   timing: defaultTiming,
-  quality: builtinQualityProfiles[0]!,
+  quality: defaultQualityProfile,
   showQualityMetrics: true,
   zoomWaveformToCue: true,
   timingRepair: {
@@ -707,6 +719,7 @@ export const defaultPreferences: Preferences = {
   },
   personalWords: { englishUs: [], french: [] },
 };
+export const buildIdentity = () => commands.buildIdentity();
 export type UpdateOutcome = Awaited<ReturnType<typeof commands.updateCheck>>;
 export const checkUpdates = (manual: boolean) => commands.updateCheck(manual);
 export const setUpdateConsent = (enabled: boolean) =>
@@ -840,6 +853,10 @@ export async function cueFixesCancel(id: number): Promise<void> {
 }
 export function cueFixesAccept(id: number): Promise<DocumentSnapshot> {
   return commands.cueFixesAccept(id).catch(sceneReviewFailure);
+}
+
+export async function takeLaunchFiles(): Promise<string[]> {
+  return isTauri() ? commands.takeLaunchFiles() : [];
 }
 
 /** Native drop paths are metadata only; opening still enters protected owners. */

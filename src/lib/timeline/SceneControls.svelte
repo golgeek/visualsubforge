@@ -220,7 +220,7 @@
       const cancelling = !!view?.running;
       const next = cancelling
         ? await scenesCancel(session)
-        : await scenesStart(path, session, 'visual', detail);
+        : await scenesStart(path, session, 'visual', detail, automatic);
       if (alive && request === epoch) {
         generation = next;
         // Even a scan finished before the first poll gets one completion notice.

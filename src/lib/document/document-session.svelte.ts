@@ -1,4 +1,5 @@
 import { interfaceText } from '../i18n/interface.svelte';
+import { PluginSelection } from '../authoring/plugin-selection';
 import { keepDraftOnAdoption } from './draft-adoption';
 import {
   DocumentFailure,
@@ -100,6 +101,7 @@ type CommandOptions = {
 // Rust owns the document and history. This owner replaces accepted projections;
 // Only selection and cue draft fields are editable frontend state.
 export class DocumentSession {
+  readonly pluginSelection = new PluginSelection();
   get styled() {
     return ['ass', 'ssa'].includes(this.accepted.format?.name ?? '');
   }
@@ -131,7 +133,17 @@ export class DocumentSession {
     return this.pendingEdit !== null;
   }
   async waitForCommit(): Promise<boolean> {
-    return this.pendingEdit ? await this.pendingEdit : this.alive;
+    const target = this.draftTarget;
+    try {
+      while (this.pendingEdit) {
+        if (!(await this.pendingEdit) || target !== this.draftTarget)
+          return false;
+      }
+    } catch (failure) {
+      if (!this.alive || target !== this.draftTarget) return false;
+      throw failure;
+    }
+    return this.alive;
   }
   get snapshot() {
     return this.accepted;
@@ -144,6 +156,15 @@ export class DocumentSession {
   }
   get selectedIds() {
     return this.multi.ids;
+  }
+  // Playback can focus a different cue while Undo reduces a group to one.
+  // A timing gesture must target both the editor and the sole selected row.
+  get soleSelectedId() {
+    return this.selection !== null &&
+      this.multi.ids.size === 1 &&
+      this.multi.ids.has(this.selection)
+      ? this.selection
+      : null;
   }
   get cue() {
     return this.accepted.cues.find((cue) => cue.id === this.selection);
@@ -412,9 +433,19 @@ export class DocumentSession {
       return Promise.reject(
         new Error('Subtitles or the cue draft changed; run the plugin again.'),
       );
-    return this.update(() =>
+    const request = this.update(() =>
       (this.client.pluginAccept ?? pluginAccept)(id, input),
     );
+    if (input.gesture !== 'direct') return request;
+    // There is no review dialog to reconcile a lost acceptance reply.
+    // Block further writes until an authoritative snapshot is available.
+    return request.catch(async (error: unknown) => {
+      if (this.alive && this.accepted === expected) {
+        this.stateConfirmed = false;
+        await this.refreshExclusively(expected, this.selection, false);
+      }
+      throw error;
+    });
   }
   acceptTimingFix(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty || !this.stateConfirmed)
@@ -688,17 +719,29 @@ export class DocumentSession {
       throw failure;
     }
   }
-  async save(as: boolean): Promise<boolean> {
-    if (!(await this.apply())) return false;
-    as = as || this.accepted.requiresSaveAs;
-    const path = as
+  // Picking a path grants no permission to write a later document. Keep the
+  // accepted projection across the chooser, including same-revision Save As.
+  async prepareSave(as: boolean) {
+    if (!(await this.apply())) return null;
+    const document = this.accepted;
+    const choose = as || document.requiresSaveAs;
+    const path = choose
       ? await this.client.chooseFile(
           'saveSubtitles',
-          this.accepted.path ?? this.accepted.suggestedSavePath ?? null,
+          document.path ?? document.suggestedSavePath ?? null,
         )
       : null;
-    if (!this.alive || (as && !path)) return false;
-    return this.command({ kind: 'save', path });
+    if (!this.alive || (choose && !path)) return null;
+    const publish = () => {
+      if (this.accepted !== document || this.dirty)
+        throw new Error('Subtitles changed. Choose the destination again.');
+      return this.command({ kind: 'save', path }, { version: document });
+    };
+    return { document, destination: path ?? document.path, publish };
+  }
+  async save(as: boolean): Promise<boolean> {
+    const prepared = await this.prepareSave(as);
+    return prepared ? prepared.publish() : false;
   }
   dispose() {
     // An already accepted Rust edit is not rolled back. Ignore its late reply

@@ -2,6 +2,7 @@ import {
   translationAction,
   type TranslationReply,
   type TranslationKey,
+  type Cue,
   type DocumentSnapshot,
 } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -35,6 +36,14 @@ function same(a: TranslationKey, b: TranslationKey) {
 // accepted context; the latest desired query replaces obsolete interaction state.
 export class TranslationSession {
   page = $state.raw<Job['page']>(null);
+  // The panel unmounts when Issues takes its place. Keep only navigation
+  // state, never a hidden query or a copy of the reference rows.
+  browse = $state(false);
+  raw = $state(false);
+  offset = $state(0);
+  selected = $state<number | null>(null);
+  scrollTop = 0;
+  private viewKey = '';
   private actionError = $state('');
   private queryError = $state('');
   get error() {
@@ -55,30 +64,87 @@ export class TranslationSession {
     private send = translationAction,
     visible?: () => boolean,
   ) {
-    if (visible)
+    if (visible) {
+      let source = '';
       $effect(() => {
+        const { generation, translation } = this.document.snapshot;
+        const next = JSON.stringify([
+          generation,
+          translation?.reference?.path,
+          translation?.reference?.sha256,
+        ]);
+        if (source !== next) {
+          source = next;
+          this.browse = false;
+          this.raw = false;
+        }
         if (!visible())
           this.request(this.document.snapshot, null, 0, null, false);
       });
+    }
   }
 
+  moveToPage(offset: number) {
+    this.offset = offset;
+    this.selected = null;
+    this.scrollTop = 0;
+  }
+  show(document: DocumentSnapshot, cue: Cue | undefined, enabled: boolean) {
+    const current = referenceKey(document);
+    // A text edit needs a fresh revision-checked query. The mounted rows
+    // still describe the same immutable source and accepted time interval.
+    const key = JSON.stringify([
+      current.generation,
+      current.epoch,
+      this.browse ? null : [cue?.id, cue?.startMs, cue?.endMs],
+    ]);
+    const sameView = key === this.viewKey;
+    if (!sameView) {
+      this.viewKey = key;
+      this.moveToPage(0);
+    }
+    const target = this.browse ? null : (cue?.id ?? null);
+    // Workspace commands can temporarily disable controls without changing
+    // the accepted data. Keep the current read, but never start one while busy.
+    if (
+      !enabled &&
+      sameView &&
+      this.desired &&
+      same(current, this.desired.key) &&
+      this.desired.targetCueId === target &&
+      this.desired.offset === this.offset
+    )
+      return;
+    this.request(
+      document,
+      target,
+      this.offset,
+      this.selected,
+      enabled && (this.browse || !!cue),
+      sameView && this.page?.offset === this.offset,
+    );
+  }
   request(
     document: DocumentSnapshot,
     targetCueId: number | null,
     offset: number,
     selected: number | null,
     active: boolean,
+    keepPage = false,
   ) {
     const input =
       active && document.translation?.reference
         ? { key: referenceKey(document), targetCueId, offset, selected }
         : null;
     const name = input ? JSON.stringify(input) : '';
+    if (!keepPage && (!input || name !== this.desiredName)) this.page = null;
     if (name === this.desiredName) return;
+    // Re-query even if a quick hide/show returns to the same input while
+    // the preceding job is still retiring.
+    if (input) this.published = '';
     this.desiredName = name;
     this.desired = input;
     if (!this.mutation) ++this.serial;
-    this.page = null;
     this.queryError = '';
     this.startPump();
   }

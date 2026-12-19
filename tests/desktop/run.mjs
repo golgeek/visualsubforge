@@ -41,6 +41,7 @@ import {
   rescanBeforeQuit,
 } from './scene-quality.mjs';
 import { durationQuality } from './duration-quality.mjs';
+import { extractionWorkflow } from './extraction.mjs';
 import { editReconciliation } from './edit-reconciliation.mjs';
 import { statisticsWorkflow } from './statistics.mjs';
 import { assDocuments } from './ass-documents.mjs';
@@ -62,6 +63,9 @@ import { legacyImportWorkflow } from './legacy-import.mjs';
 import { legacyImportPerformance } from './legacy-import-performance.mjs';
 import { translationWorkflow } from './translation.mjs';
 import { translationPerformance } from './translation-performance.mjs';
+import { typographyPerformance } from './typography-performance.mjs';
+import { livePerformance } from './live-performance.mjs';
+import { pluginImport } from './plugin-import.mjs';
 import { pluginWorkflow } from './plugins.mjs';
 import { pluginPerformance } from './plugin-performance.mjs';
 import { nativeAudioWorkflow } from './native-audio.mjs';
@@ -71,6 +75,7 @@ const { values } = parseArgs({
     binary: { type: 'string' },
     cli: { type: 'string' },
     performance: { type: 'boolean', default: false },
+    extraction: { type: 'string' },
     'extraction-performance': { type: 'boolean', default: false },
     scenes: { type: 'boolean', default: false },
     'scene-quit-save': { type: 'boolean', default: false },
@@ -91,6 +96,8 @@ const { values } = parseArgs({
     'plugins-editor': { type: 'boolean', default: false },
     'native-audio': { type: 'boolean', default: false },
     'native-audio-capture-only': { type: 'boolean', default: false },
+    'typography-performance': { type: 'boolean', default: false },
+    'live-performance': { type: 'boolean', default: false },
     'plugin-performance': { type: 'boolean', default: false },
     'translation-performance': { type: 'boolean', default: false },
     'legacy-import': { type: 'boolean', default: false },
@@ -103,6 +110,20 @@ const { values } = parseArgs({
     'ass-performance': { type: 'boolean', default: false },
   },
 });
+if (
+  values.extraction !== undefined &&
+  !['accept', 'cancel'].includes(values.extraction)
+)
+  throw new Error('Choose --extraction=accept or --extraction=cancel.');
+for (const lane of ['live-performance', 'typography-performance']) {
+  if (
+    values[lane] &&
+    Object.entries(values).some(
+      ([key, enabled]) => enabled && ![lane, 'binary', 'cli'].includes(key),
+    )
+  )
+    throw new Error(`Run --${lane} separately from other desktop lanes.`);
+}
 if (values.plugins && values['plugins-editor'])
   throw new Error('Choose --plugins or --plugins-editor, not both.');
 if (values['native-audio-capture-only'] && !values['native-audio'])
@@ -147,6 +168,7 @@ await writeFile(
 );
 const receipt = {
   binary,
+  args: process.argv.slice(2),
   platform: process.platform,
   architecture: process.arch,
   evidence,
@@ -216,10 +238,10 @@ async function freePort() {
   );
   return port;
 }
-async function launch(choices, dataRoot = root) {
+async function launch(choices, dataRoot = root, args = []) {
   const port = await freePort();
   log = await open(join(evidence, `app-${++launchCount}.log`), 'wx');
-  app = spawn(binary, [], {
+  app = spawn(binary, args, {
     env: {
       ...process.env,
       VSF_E2E_ROOT: dataRoot,
@@ -290,6 +312,7 @@ async function launch(choices, dataRoot = root) {
       .then((value) => value === 'false'),
   );
   await record({ step: 'launch', pid: app.pid, port, mockedIpc: false });
+  return browser;
 }
 async function invoke(command, args = {}) {
   const result = await browser
@@ -395,6 +418,48 @@ async function quitNormally() {
 }
 
 async function runWorkflows() {
+  if (values['live-performance'] || values['typography-performance']) {
+    const benchmark = values['live-performance']
+      ? livePerformance
+      : typographyPerformance;
+    await benchmark({
+      cli: values.cli,
+      status,
+      launch,
+      invoke,
+      root,
+      evidence,
+      binary,
+      menu,
+      record,
+      until,
+      getPid: () => app.pid,
+    });
+    await quitNormally();
+    return;
+  }
+  if (values.extraction) {
+    const extractionRoot = join(root, 'extraction');
+    await mkdir(extractionRoot);
+    const workingPath = join(extractionRoot, 'source.srt');
+    await writeFile(workingPath, original, { flag: 'wx' });
+    await extractionWorkflow({
+      mode: values.extraction,
+      root: extractionRoot,
+      source: workingPath,
+      launch: (choices) => launch(choices, extractionRoot),
+      menu,
+      documentIs,
+      samePath,
+      status,
+      invoke,
+      until,
+      record,
+    });
+    await quitNormally();
+    if (!Object.values(values).includes(true)) return;
+    await terminate();
+  }
   if (values.shift) {
     const path = join(root, 'review.ass');
     await launch([{ kind: 'subtitles', path }]);
@@ -410,7 +475,7 @@ async function runWorkflows() {
   }
   let pausedMetricsStale = true;
   if (values['uppercase-project']) {
-    const file = join(root, 'Episode.VSFPROJECT');
+    const file = join(root, 'Épisode 1.VSFPROJECT');
     const choices = [{ kind: 'project', path: file }];
     await launch(choices);
     const { layout } = await invoke('preferences_get');
@@ -447,7 +512,7 @@ async function runWorkflows() {
     );
     await menu('layoutEditorAbove');
     await until('changed project layout', () => layoutIs('editorAbove'));
-    await menu('saveProject');
+    await menu('save');
     const savedLayout = async () =>
       JSON.parse(await readFile(file, 'utf8')).options.layout.active;
     await until(
@@ -459,10 +524,10 @@ async function runWorkflows() {
     await quitNormally();
     await terminate();
     assert.equal(await savedLayout(), 'translation');
-    await launch(choices);
-    await menu('openProject');
-    await documentIs('reopened uppercase project', (doc) =>
-      samePath(doc.path, source),
+    await launch([], root, ['--', file]);
+    await documentIs(
+      'reopened uppercase project from launch arguments',
+      (doc) => samePath(doc.path, source),
     );
     await until('restored quit-saved layout', () => layoutIs('translation'));
     await record({
@@ -490,6 +555,9 @@ async function runWorkflows() {
     });
     await terminate();
   }
+  const pack = join(root, 'Règles VSS');
+  const checkImport = (saved) =>
+    pluginImport({ browser, menu, invoke, until, record, pack }, saved);
   await launch([
     { kind: 'subtitles', path: source },
     { kind: 'qualityPreset', path: null },
@@ -502,6 +570,7 @@ async function runWorkflows() {
     { kind: 'saveSubtitles', path: copy },
     { kind: 'subtitles', path: copy },
     { kind: 'subtitles', path: copy },
+    { kind: 'pluginFolder', path: pack },
   ]);
   await startChrome({ browser, until, evidence, record });
   await menu('openSubtitles');
@@ -590,7 +659,7 @@ async function runWorkflows() {
   const savedBytes = await readFile(copy, 'utf8');
   assert.equal(savedBytes, original.replace('<i>世界</i>', 'Edited 世界'));
   const subtitleProject = join(root, 'copy.vsfproject');
-  await menu('saveProject');
+  await menu('saveProjectAs');
   await submitCreateProject(browser, subtitleProject);
   await until('subtitle-only project attached', () =>
     browser
@@ -643,6 +712,7 @@ async function runWorkflows() {
       (entry) => samePath(entry.path, copy) && entry.summary?.cues === 2,
     );
   });
+  const savedPack = await checkImport();
   await edit('Recovery 世界');
   await until('durable recovery checkpoint', async () => {
     for (const entry of await readdir(join(root, 'recovery-v1'), {
@@ -755,12 +825,13 @@ async function runWorkflows() {
     'recovered unsaved copy',
     (doc) => doc.requiresSaveAs && doc.cues[0]?.text === 'Recovery 世界',
   );
-  await menu('saveProject');
+  await menu('save');
   const createDialog = browser.$(
     'dialog[open][aria-labelledby="create-project-title"]',
   );
   await createDialog.waitForExist();
   assert.ok(await createDialog.$('[name="companionName"]').isExisting());
+  assert.ok(await createDialog.$('button=Save subtitles only…').isExisting());
   await createDialog.$('button=Cancel').click();
   await createDialog.waitForExist({ reverse: true });
   await documentIs(
@@ -791,6 +862,7 @@ async function runWorkflows() {
   await record({
     step: 'real recovery UI, external conflict and separate Save As',
   });
+  await checkImport(savedPack);
   if (values.performance || values['extraction-performance']) {
     pausedMetricsStale = await qualityPerformance({
       extraction: values['extraction-performance'],

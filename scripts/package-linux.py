@@ -281,12 +281,15 @@ def assemble(args):
     shutil.copy2(portable_scripts / "visualsubforge", private / "bin/visualsubforge")
     desktop = private / "share/applications/visualsubforge.desktop"
     desktop.parent.mkdir(parents=True)
-    desktop.write_text("[Desktop Entry]\nType=Application\nName=VisualSubForge\nExec=visualsubforge\nIcon=visualsubforge\nCategories=AudioVideo;Video;\nTerminal=false\n")
+    shutil.copy2(portable_scripts / desktop.name, desktop)
+    mime = private / "share/mime/packages/visualsubforge.xml"
+    mime.parent.mkdir(parents=True)
+    shutil.copy2(portable_scripts / mime.name, mime)
     icon = private / "share/icons/hicolor/512x512/apps/visualsubforge.png"
     icon.parent.mkdir(parents=True)
     shutil.copy2(ROOT / "src-tauri/icons/icon.png", icon)
     for relative in [Path("bin/visualsubforge"), Path("bin/vsf"), desktop.relative_to(private), icon.relative_to(private),
-                     doc.relative_to(private)]:
+                     mime.relative_to(private), doc.relative_to(private)]:
         link = tree / "usr" / relative
         link.parent.mkdir(parents=True, exist_ok=True)
         link.symlink_to(os.path.relpath(private / relative, link.parent))

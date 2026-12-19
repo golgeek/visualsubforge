@@ -1,5 +1,6 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
+  import { measurePaneControl } from '../layout/measure-pane-control';
   import TimelineStrip from './TimelineStrip.svelte';
   import { gapMarks } from './timeline-marks';
   import type { IssueSeverity } from '../quality/cue-issues';
@@ -10,7 +11,7 @@
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { MediaSession } from '../media/media-session.svelte';
   import type { Workspace } from '../workspace/workspace.svelte';
-  import type { ComponentProps } from 'svelte';
+  import type { ComponentProps, Snippet } from 'svelte';
   import Waveform from './Waveform.svelte';
   import SceneControls from './SceneControls.svelte';
   import CueTiming from '../timing/CueTiming.svelte';
@@ -34,6 +35,8 @@
     gestures,
     subtitles,
     media,
+    mediaPrompt,
+    onToolbarHeight,
     workspace,
     preferences,
     timingSettings,
@@ -48,6 +51,7 @@
     onstate,
     ongesture,
     actions,
+    edgeActions,
   }: {
     ghosts?: TimingGhost[];
     issues?: ReadonlyMap<string, IssueSeverity>;
@@ -59,6 +63,8 @@
     gestures: TimingGesture;
     subtitles: DocumentSession;
     media: MediaSession;
+    mediaPrompt: Snippet<[boolean]>;
+    onToolbarHeight: (height: number) => void;
     workspace: Workspace;
     preferences: Preferences;
     timingSettings: TimingSettings;
@@ -78,6 +84,11 @@
     waveHost: HTMLDivElement | undefined;
     onstate: NonNullable<ComponentProps<typeof SceneControls>['onstate']>;
     ongesture: (active: boolean) => void;
+    edgeActions?: {
+      start: string | undefined;
+      end: string | undefined;
+      preview: (boundary: 'start' | 'end', id: number) => void;
+    };
     actions: {
       seek: (seconds: number) => Promise<void>;
       selectCue: (id: number) => Promise<boolean>;
@@ -180,27 +191,21 @@
   }
   function placePoint(seconds: number) {
     gestures.cancelHeld();
-    void media.placePoint(seconds).catch((error) => {
+    void media.placePoint(seconds, 'waveform').catch((error) => {
       if (!workspace.disposed) workspace.error = String(error);
     });
   }
 </script>
 
 <section class="wave panel" aria-label={t('panel')}>
-  <div class="panelbar">
+  <div class="panelbar" use:measurePaneControl={onToolbarHeight}>
     <strong>{t('title')}</strong><span class="spacer"></span>
-    <label class="follow" title={t('follow')}
-      ><input
-        type="checkbox"
-        aria-label={t('follow')}
-        bind:checked={follow}
-        onchange={() => timeline.resumeFollowing()}
-      />
-      {t(waveWidth > 0 && waveWidth < 220 ? 'followShort' : 'follow')}</label
-    >
-    {#if follow && timeline.suspended}
+    {#if !status.loaded}
+      {@render mediaPrompt(false)}
+    {:else}
       <button
         class="jump"
+        class:inactive={!follow || !timeline.suspended}
         aria-label={t('jump')}
         title={t('jump')}
         onclick={() => timeline.resumeFollowing()}
@@ -216,6 +221,15 @@
         </svg>
       </button>
     {/if}
+    <label class="follow" title={t('follow')}
+      ><input
+        type="checkbox"
+        aria-label={t('follow')}
+        bind:checked={follow}
+        onchange={() => timeline.resumeFollowing()}
+      />
+      {t(waveWidth > 0 && waveWidth < 220 ? 'followShort' : 'follow')}</label
+    >
     <SceneControls
       bind:this={sceneControls}
       autoScan={preferences.autoScanScenes}
@@ -327,6 +341,7 @@
       onpoint={placePoint}
       onclearrange={clearRange}
       onselect={(id) => void actions.selectCue(id)}
+      {edgeActions}
       onfit={(id, restoreBoundRange) =>
         void gestures.fitEnd(id, restoreBoundRange)}
       onfitcancel={fitPreview && !busy
@@ -472,14 +487,12 @@
         onfinish={(commit) => void gestures.finish(commit)}
       />
     {/if}
-    {#if !wave?.peaks.length}<div class="wave-message">
+    {#if status.loaded && !wave?.peaks.length}<div class="wave-message">
         {waveError ||
           wave?.error ||
           (wave?.running || waveGeneration !== null
             ? t('analyzing')
-            : status.loaded
-              ? t('noTrack')
-              : t('open'))}
+            : t('noTrack'))}
       </div>{/if}
   </div>
 </section>
@@ -505,9 +518,25 @@
   }
 
   .wave .panelbar {
+    container-type: inline-size;
     flex-wrap: wrap;
     height: auto;
     min-height: 32px;
+  }
+
+  .jump.inactive {
+    visibility: hidden;
+  }
+
+  /* Leave room for scene progress and all three zoom controls without
+     taking an extra row from the waveform on compact timing layouts. */
+  @container (width < 830px) {
+    .jump span {
+      display: none;
+    }
+    .panelbar .jump svg {
+      display: block;
+    }
   }
 
   .panelbar strong {

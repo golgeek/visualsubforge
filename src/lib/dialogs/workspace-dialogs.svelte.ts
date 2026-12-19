@@ -1,5 +1,9 @@
 import { interfaceText } from '../i18n/interface.svelte';
+import { pluginTrigger, type PluginTrigger } from '../authoring/plugin-trigger';
+import type { PluginAction } from '../authoring/plugin-actions';
 import { tick } from 'svelte';
+import type { FindMatch } from '../authoring/find-results';
+import { captureFocus } from './capture-focus';
 import { orderedGroupIds } from '../cues/cue-operations';
 import type { ShiftTarget } from '../timing/batch-timing';
 import { getQualitySettings } from '../client';
@@ -23,6 +27,7 @@ import type { DocumentSession } from '../document/document-session.svelte';
 import type { QualitySession } from '../quality/quality-session.svelte';
 import type { CueMenu } from '../cues/cue-menu.svelte';
 interface Effects {
+  pluginQuality: () => string;
   shiftMedia: () => { session: number; playhead: number | null };
   requestProblem: (id: string) => void;
   selectCue: (
@@ -31,10 +36,29 @@ interface Effects {
     expected: DocumentSnapshot,
   ) => Promise<boolean>;
   suspendFollowing: () => void;
+  hasCueList: () => boolean;
   hasTextEditor: () => boolean;
   selectText: (start: number, end: number) => void;
 }
 export class WorkspaceDialogsState {
+  findInputs = $state({ query: '', caseSensitive: false });
+  findFocus = $state(0);
+  findMatch = $state.raw<FindMatch | null>(null);
+  private findGeneration = $state<number | null>(null);
+  private restoreFind: (() => void) | null = null;
+  get finding() {
+    return (
+      this.findGeneration === this.subtitles.snapshot.generation &&
+      this.effects.hasCueList()
+    );
+  }
+  async closeFind() {
+    this.findGeneration = null;
+    const restore = this.restoreFind;
+    this.restoreFind = null;
+    await tick();
+    if (this.alive && !this.finding) restore?.();
+  }
   shiftTarget = $state.raw<ShiftTarget | null>(null);
   textOperation = $state<TextOperation>({
     kind: 'find',
@@ -62,6 +86,8 @@ export class WorkspaceDialogsState {
     profile: QualityProfile,
     timing: TimingSettings,
   ) {
+    if (this.subtitles.committing && !(await this.subtitles.waitForCommit()))
+      return;
     try {
       if (!(await this.subtitles.applyProjectRules(epoch, profile, timing)))
         return;
@@ -75,7 +101,7 @@ export class WorkspaceDialogsState {
     }
     this.preferences.restoreTiming(timing);
     this.workspace.notice = this.subtitles.snapshot.projectRulesDirty
-      ? 'Rules applied · Save Project to keep these changes'
+      ? 'Rules applied · Choose Save to keep these changes'
       : 'Project rules match the saved project';
   }
   acceptSettings(value: Preferences, projectOwned: boolean) {
@@ -93,7 +119,7 @@ export class WorkspaceDialogsState {
     if (!this.alive || this.modal.identity !== 'resync') return;
     if (accepted)
       this.workspace.notice =
-        'Timings accepted. Use Save As to preserve the original subtitles.';
+        'Timings accepted. Save will ask for a new subtitle file.';
     await this.modal.close();
   }
 
@@ -109,6 +135,32 @@ export class WorkspaceDialogsState {
     this.view.openReview('statistics');
   }
 
+  pluginPreview = $state.raw<PluginTrigger | null>(null);
+  async previewPlugin(action: PluginAction) {
+    if (
+      !this.alive ||
+      !this.subtitles.snapshot.loaded ||
+      this.timeline.interacting ||
+      this.cueMenu.context
+    )
+      return;
+    this.effects.suspendFollowing();
+    this.pluginPreview = pluginTrigger(action, this.subtitles, () =>
+      this.alive
+        ? {
+            ...this.effects.shiftMedia(),
+            quality: this.effects.pluginQuality(),
+          }
+        : null,
+    );
+    if (
+      this.modal.identity === 'commands' ||
+      this.modal.identity === 'actionMenu'
+    )
+      this.modal.previewFromPalette();
+    else await this.modal.open('plugins');
+    if (this.modal.identity !== 'plugins') this.pluginPreview = null;
+  }
   async openAuthoring(kind: AuthoringModal) {
     if (
       !this.workspace.canAct ||
@@ -125,6 +177,18 @@ export class WorkspaceDialogsState {
     this.workspace.error = '';
     await this.modal.open(kind);
   }
+  async openPluginCue(id: number) {
+    if (
+      !this.alive ||
+      this.modal.identity !== 'plugins' ||
+      this.subtitles.dirty
+    )
+      return;
+    const snapshot = this.subtitles.snapshot;
+    await this.closeAuthoring();
+    if (this.alive && !this.subtitles.dirty)
+      await this.effects.selectCue(id, 'focus', snapshot);
+  }
   async closeAuthoring(accepted = false, outputPath?: string) {
     if (!this.alive) return;
     const kind =
@@ -140,6 +204,7 @@ export class WorkspaceDialogsState {
       this.quality.restart();
     }
     await this.modal.close();
+    this.pluginPreview = null;
   }
   async openShift(contextIds?: number[]) {
     const doc = this.subtitles.snapshot;
@@ -210,36 +275,37 @@ export class WorkspaceDialogsState {
     )
       return;
     this.workspace.error = '';
-    if (typeof mode === 'object') {
-      this.textOperation = mode;
-    } else if (mode) {
-      const old = this.textOperation;
-      const query =
-        old.kind === 'find' || old.kind === 'replace' ? old.query : '';
-      const caseSensitive =
-        old.kind === 'find' || old.kind === 'replace'
-          ? old.caseSensitive
-          : false;
-      this.textOperation =
-        mode === 'find'
-          ? { kind: mode, query, caseSensitive }
-          : {
-              kind: mode,
-              query,
-              caseSensitive,
-              replacement: old.kind === 'replace' ? old.replacement : '',
-            };
-    } else if (
-      this.textOperation.kind === 'languageSuggestions' ||
-      this.textOperation.kind === 'languageCorrection'
-    ) {
-      this.textOperation = { kind: 'find', query: '', caseSensitive: false };
+    if (mode === 'find' && this.effects.hasCueList()) {
+      if (!this.finding || !document.activeElement?.closest('.find-bar'))
+        this.restoreFind = captureFocus();
+      this.findGeneration = this.subtitles.snapshot.generation;
+      this.findFocus++;
+      return;
     }
+    const old = this.textOperation;
+    if (mode === 'find') {
+      // A custom arrangement may have no cue list to host the bar.
+      this.findGeneration = null;
+      this.restoreFind = null;
+      this.textOperation = { kind: 'find', ...this.findInputs };
+    } else if (typeof mode === 'object') this.textOperation = mode;
+    else if (mode === 'replace' || old.kind === 'replace')
+      this.textOperation = {
+        kind: 'replace',
+        ...this.findInputs,
+        replacement: old.kind === 'replace' ? old.replacement : '',
+      };
+    else if (old.kind !== 'joinLines' && old.kind !== 'reflow')
+      this.textOperation = { kind: 'find', ...this.findInputs };
     await this.modal.open('text');
   }
   async closeText(operation: TextOperation, accepted = false) {
     if (!this.alive || this.modal.identity !== 'text') return;
     this.textOperation = operation;
+    if (operation.kind === 'find' || operation.kind === 'replace') {
+      this.findInputs.query = operation.query;
+      this.findInputs.caseSensitive = operation.caseSensitive;
+    }
     if (accepted) {
       this.workspace.notice =
         'Text changes accepted. Undo restores the whole change.';

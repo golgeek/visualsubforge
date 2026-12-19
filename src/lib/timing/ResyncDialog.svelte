@@ -276,9 +276,9 @@
     </section>
   {/if}
   <p>
-    You can undo timing changes in one step. Save As to a different file is
-    required, even after Undo. Video previews keep the accepted subtitles until
-    you accept.
+    You can undo timing changes in one step. Save will require a new subtitle
+    file, even after Undo. Video previews keep the accepted subtitles until you
+    accept.
   </p>
   <div class="actions">
     <button disabled={!session.canClose} onclick={onclose}

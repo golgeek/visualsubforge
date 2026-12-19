@@ -156,7 +156,7 @@ for (const language of layoutLocales) {
       });
       await capture('review-large');
       await page.goto(url + '&empty');
-      await expect(table.locator('.empty')).toBeVisible();
+      await expect(table.locator('.first-cue button').first()).toBeVisible();
       await capture('empty');
     });
   }

@@ -1,0 +1,43 @@
+{
+  "probe": [
+    [
+      1,
+      "index=1;start=1000;stop=1900;raw=007b005c00690031007d003c0062003e00c9007400e900206f220020d83dde00003c002f0062003e007b005c00690030007d000d000a007300650063006f006e0064002000260061006d0070003b0020006c0069006e0065;stripped=00c9007400e900206f220020d83dde00000d000a007300650063006f006e0064002000260061006d0070003b0020006c0069006e0065;previous=0;next=2;count=3;at=1;first=1;previousCore=0;nextCore=2;bounds=true;selectedCount=0;selected=;cursor=0;preferences=120,1000,6000,18,0;scenes=0,-1,-1,false,130,130,250;calls=1;regexp=true;parameter=7;receiver=true"
+    ],
+    [
+      2,
+      "index=2;start=3000;stop=3900;raw=007b006c00690074006500720061006c007d0020003c0069003e0044006500750078003c002f0069003e005c004e00660069006e;stripped=007b006c00690074006500720061006c007d00200044006500750078005c004e00660069006e;previous=1;next=3;count=3;at=2;first=1;previousCore=1;nextCore=3;bounds=true;selectedCount=0;selected=;cursor=0;preferences=120,1000,6000,18,0;scenes=0,-1,-1,false,130,130,250;calls=2;regexp=false;parameter=7;receiver=true"
+    ],
+    [
+      3,
+      "index=3;start=5000;stop=5900;raw=00540072006f006900730020003c0075006e0063006c006f0073006500640020007b005c00620031007d00660069006e;stripped=00540072006f006900730020003c0075006e0063006c006f0073006500640020007b005c00620031007d00660069006e;previous=2;next=0;count=3;at=3;first=1;previousCore=2;nextCore=0;bounds=true;selectedCount=0;selected=;cursor=0;preferences=120,1000,6000,18,0;scenes=0,-1,-1,false,130,130,250;calls=3;regexp=true;parameter=7;receiver=true"
+    ]
+  ],
+  "styled": [
+    [
+      1,
+      "index=1;start=1000;stop=1820;raw=007b005c0070006f00730028003300320030002c0033003000300029005c00690031007d004c00e90061002c00200061007400740065006e006400730020006900630069002e007b005c00690030007d;stripped=004c00e90061002c00200061007400740065006e006400730020006900630069002e;previous=0;next=2;count=3;at=1;first=1;previousCore=0;nextCore=2;bounds=true;selectedCount=2;selected=2,3;cursor=3200;preferences=120,1000,6000,18,2;scenes=9,1040,8400,true,130,130,250;calls=1;regexp=true;parameter=7;receiver=true"
+    ],
+    [
+      2,
+      "index=2;start=1790;stop=2570;raw=007b005c00620031007d20130020005400750020007600690065006e00730020003f005c004e20130020004f0075006900200021007b005c00620030007d;stripped=20130020005400750020007600690065006e00730020003f005c004e20130020004f0075006900200021;previous=1;next=3;count=3;at=2;first=1;previousCore=1;nextCore=3;bounds=true;selectedCount=2;selected=2,3;cursor=3200;preferences=120,1000,6000,18,2;scenes=9,1040,8400,true,130,130,250;calls=2;regexp=false;parameter=7;receiver=true"
+    ],
+    [
+      3,
+      "index=3;start=2700;stop=3930;raw=004c006500200071007500610069002000650073007400200062006f006e006400e9002e;stripped=004c006500200071007500610069002000650073007400200062006f006e006400e9002e;previous=2;next=0;count=3;at=3;first=1;previousCore=2;nextCore=0;bounds=true;selectedCount=2;selected=2,3;cursor=3200;preferences=120,1000,6000,18,2;scenes=9,1040,8400,true,130,130,250;calls=3;regexp=true;parameter=7;receiver=true"
+    ]
+  ],
+  "rawWidths": [
+    [1, "465/465"],
+    [2, "181/181"],
+    [3, "140/140,161/161"],
+    [4, "438/438"],
+    [5, "428/428"],
+    [6, "453/453"],
+    [7, "454/454"],
+    [8, "455/455"],
+    [9, "499/499,272/272"],
+    [10, "500/500,272/272"],
+    [11, "501/501,263/263"]
+  ]
+}

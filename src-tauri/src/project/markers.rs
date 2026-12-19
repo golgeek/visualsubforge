@@ -329,6 +329,57 @@ mod tests {
     }
 
     #[test]
+    fn delayed_marker_verification_allows_recent_capture_and_newer_open() {
+        use std::{sync::mpsc, thread, time::Duration};
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut project = super::super::tests::fixture(dir.path());
+        let active_path = dir.path().join("active.vsfproject");
+        let latest_path = dir.path().join("latest.vsfproject");
+        let slow_path = dir.path().join("markers.vsfproject");
+        super::super::write(&active_path, &project).unwrap();
+        super::super::write(&latest_path, &project).unwrap();
+        project.manual_markers = Some(correction(&project, &dir.path().join("clip.mkv")));
+        project.version = project.version_for_save();
+        super::super::write(&slow_path, &project).unwrap();
+
+        let projects = Projects::default();
+        let active = projects.open(&active_path).unwrap();
+        projects.attach(active.token).unwrap();
+        let (started, verifying) = mpsc::channel();
+        let (resume, paused) = mpsc::channel();
+        let timeout = Duration::from_secs(10);
+        thread::scope(|scope| {
+            let slow = scope.spawn(|| {
+                projects.open_with_verifier(
+                    &slow_path,
+                    &Default::default(),
+                    &Default::default(),
+                    None,
+                    move |markers, path, identity| {
+                        started.send(()).unwrap();
+                        paused
+                            .recv_timeout(timeout)
+                            .expect("project operations blocked during verification");
+                        markers.matches(path, identity)
+                    },
+                )
+            });
+            verifying.recv_timeout(timeout).unwrap();
+            let captured = projects.recent_paths(Some(active.token)).unwrap().unwrap();
+            assert_eq!(captured.path, active_path.canonicalize().unwrap());
+            let latest = projects.open(&latest_path).unwrap();
+            resume.send(()).unwrap();
+            assert!(slow.join().unwrap().err().unwrap().contains("replaced"));
+            let attached = projects.attach(latest.token).unwrap();
+            assert_eq!(
+                Path::new(&attached.path),
+                latest_path.canonicalize().unwrap()
+            );
+        });
+    }
+
+    #[test]
     fn manual_corrections_reopen_independently_of_cache_and_mtime() {
         let dir = tempfile::tempdir().unwrap();
         let mut project = super::super::tests::fixture(dir.path());
