@@ -220,5 +220,18 @@
   "uncertain": "Impossible de confirmer que les modifications ont été appliquées. Actualisez les sous-titres avant de continuer.",
   "refreshAccepted": "Actualiser les sous-titres validés",
   "refreshFailed": "Impossible d’actualiser les sous-titres validés : {{error}}",
-  "draftStale": "Les sous-titres ou le brouillon ont changé. Relancez l’extension."
+  "draftStale": "Les sous-titres ou le brouillon ont changé. Relancez l’extension.",
+  "gestureBusy": "Un geste est en cours. Refaites un double-clic une fois le geste terminé.",
+  "gestureDraft": "Appliquez le brouillon et sélectionnez un seul sous-titre avant d’ajuster sa limite.",
+  "gesturePause": "Mettez la lecture en pause avant de modifier directement une limite.",
+  "gestureCancelled": "Geste annulé.",
+  "gestureSeek": "Le déplacement dans la forme d’onde a échoué ou a changé. Refaites un double-clic.",
+  "gestureChanged": "La sélection, le minutage ou l’extension a changé. Refaites un double-clic.",
+  "gestureWait": "Attendez que l’image se stabilise et refaites un double-clic.",
+  "gestureUnavailable": "Geste indisponible. Vérifiez l’extension générale.",
+  "gestureEmpty": "Le geste n’a proposé aucune modification.",
+  "gestureSelect": "Sélectionnez uniquement ce sous-titre avant d’utiliser le geste VSS sur sa limite.",
+  "gestureError": "{{detail}} Vérifiez les gestes de synchronisation dans « {{title}} ».",
+  "selectionSingle": "Sélectionnez du texte dans un seul sous-titre et rouvrez « {{title}} ».",
+  "selectionChanged": "Le texte a changé. Replacez le curseur et rouvrez « {{title}} »."
 }

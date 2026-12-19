@@ -1247,8 +1247,7 @@
     );
     if (!handler) return;
     if (subtitles.soleSelectedId !== id) {
-      workspace.notice =
-        'Select only this cue before using the VSS edge gesture.';
+      workspace.notice = interfaceText().t('plugins:gestureSelect');
       return;
     }
     subtitles.pluginSelection.enter(null);

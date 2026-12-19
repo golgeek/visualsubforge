@@ -218,5 +218,18 @@
   "uncertain": "The acceptance reply could not be confirmed. Refresh accepted subtitles before continuing.",
   "refreshAccepted": "Refresh accepted subtitles",
   "refreshFailed": "Could not refresh accepted subtitles: {{error}}",
-  "draftStale": "Subtitles or the cue draft changed. Run the plugin again."
+  "draftStale": "Subtitles or the cue draft changed. Run the plugin again.",
+  "gestureBusy": "A gesture is already running. Double-click again when it finishes.",
+  "gestureDraft": "Apply your draft and select one cue before adjusting its edge.",
+  "gesturePause": "Pause playback before applying a direct edge edit.",
+  "gestureCancelled": "Gesture cancelled.",
+  "gestureSeek": "Waveform seek failed or changed. Double-click again.",
+  "gestureChanged": "Selection, timing or plugin changed. Double-click again.",
+  "gestureWait": "Wait for the video to settle and double-click again.",
+  "gestureUnavailable": "Gesture unavailable. Check the general plugin.",
+  "gestureEmpty": "The gesture proposed no changes.",
+  "gestureSelect": "Select only this cue before using the VSS edge gesture.",
+  "gestureError": "{{detail}} Review timing gestures in {{title}}.",
+  "selectionSingle": "Select text in a single cue and reopen {{title}}.",
+  "selectionChanged": "The editor text changed. Place the caret again and reopen {{title}}."
 }

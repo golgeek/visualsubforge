@@ -1,3 +1,5 @@
+import { interfaceText } from '../i18n/interface.svelte';
+import { errorMessage } from '../ui/error-message';
 import { pluginStart, pluginView, pluginCancel } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
 import type { Workspace } from '../workspace/workspace.svelte';
@@ -39,9 +41,9 @@ export class DirectGesture {
 
   async apply(action: PluginAction) {
     const { workspace, doc, list } = this;
+    const t = interfaceText().getFixedT(null, 'plugins');
     if (this.running) {
-      workspace.notice =
-        'A gesture is already running. Double-click again when it finishes.';
+      workspace.notice = t('gestureBusy');
       return;
     }
     if (
@@ -52,14 +54,13 @@ export class DirectGesture {
     )
       return;
     if (doc.dirty || doc.committing || doc.soleSelectedId === null) {
-      workspace.notice =
-        'Apply your draft and select one cue before adjusting its edge.';
+      workspace.notice = t('gestureDraft');
       return;
     }
     const before = this.context();
     if (!before) return;
     if (!before.paused) {
-      workspace.notice = 'Pause playback before applying a direct edge edit.';
+      workspace.notice = t('gesturePause');
       return;
     }
     const {
@@ -74,10 +75,9 @@ export class DirectGesture {
     let playhead = before.playhead;
     const check = () => {
       if (this.cancelled || workspace.disposed)
-        throw new Error('Gesture cancelled.');
+        throw new Error(t('gestureCancelled'));
       const now = this.context();
-      if (now && !now.pointCurrent)
-        throw new Error('Waveform seek failed or changed. Double-click again.');
+      if (now && !now.pointCurrent) throw new Error(t('gestureSeek'));
       if (
         !workspace.canAct ||
         doc.committing ||
@@ -96,9 +96,7 @@ export class DirectGesture {
         (playhead !== null && playhead !== now.playhead) ||
         list.handler(action.id) !== action
       )
-        throw new Error(
-          'Selection, timing or plugin changed. Double-click again.',
-        );
+        throw new Error(t('gestureChanged'));
       return now.playhead;
     };
     this.running = true;
@@ -112,10 +110,7 @@ export class DirectGesture {
       // request, then pin the settled playhead through acceptance.
       const deadline = performance.now() + 1000;
       while ((playhead = check()) === null) {
-        if (performance.now() >= deadline)
-          throw new Error(
-            'Wait for the video to settle and double-click again.',
-          );
+        if (performance.now() >= deadline) throw new Error(t('gestureWait'));
         await pause();
       }
       const session = new PluginSession(
@@ -159,12 +154,9 @@ export class DirectGesture {
           !view.general ||
           !Object.hasOwn(view.general.actions, action.id)
         )
-          throw new Error(
-            view.error ||
-              'Gesture unavailable. Check the general plugin again.',
-          );
+          throw new Error(view.error || t('gestureUnavailable'));
         if (!view.changesTotal) {
-          workspace.notice = 'The gesture proposed no changes.';
+          workspace.notice = t('gestureEmpty');
           return;
         }
         this.committing = true;
@@ -174,10 +166,12 @@ export class DirectGesture {
       }
     } catch (e) {
       if (workspace.disposed) return;
-      if (this.cancelled) workspace.notice = 'Gesture cancelled.';
+      if (this.cancelled) workspace.notice = t('gestureCancelled');
       else
-        workspace.error =
-          String(e) + ' Review Timing gestures in Subtitle plugins.';
+        workspace.error = t('gestureError', {
+          detail: errorMessage(e),
+          title: t('title'),
+        });
     } finally {
       if (id !== undefined) await this.api.pluginCancel(id).catch(() => {});
       this.committing = this.running = false;

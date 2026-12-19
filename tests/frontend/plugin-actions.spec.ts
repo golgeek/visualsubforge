@@ -44,6 +44,24 @@ for (const language of layoutLocales) {
         t('hookModified'),
         original,
       ];
+      for (const [stale, key] of [
+        ['group', 'selectionSingle'],
+        ['text', 'selectionChanged'],
+      ] as const) {
+        await page.goto(url + '&staleSelection=' + stale);
+        await button(t('run')).click();
+        const actions = dialog.getByRole('combobox', { name: t('picker') });
+        await actions.selectOption('CustomStart');
+        await button(t('previewAction')).click();
+        const warning = dialog.getByRole('alert').filter({
+          hasText: t(key, { title: t('title') }),
+        });
+        await expect(warning).toBeVisible();
+        await expect(host).toHaveAttribute('data-starts', '1');
+        await photo(stale, warning);
+        await enlarge();
+        await photo('large-' + stale, warning);
+      }
       await page.goto(url + '&delayed');
       await expect(button(t('run'))).toBeEnabled();
       await enlarge();

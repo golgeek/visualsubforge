@@ -442,6 +442,15 @@ async function run() {
       list.choose(pickerPath, false);
     } else if (language && params.has('hooks')) {
       list = hookList();
+      const stale = params.get('staleSelection');
+      if (stale) {
+        const editor = document.createElement('textarea');
+        editor.value = subtitles.text + (stale === 'text' ? ' previous' : '');
+        editor.setSelectionRange(0, 2);
+        subtitles.pluginSelection.enter(editor, editor);
+        subtitles.pluginSelection.capture(subtitles, editor);
+        if (stale === 'group') subtitles.selectAll();
+      }
       if (params.has('palette')) {
         app = mount(ActionBrowser, {
           target: host,
@@ -728,13 +737,13 @@ async function run() {
     );
     subtitles.selectAll();
     assert(
-      typeof subtitles.pluginSelection.read(subtitles) === 'string',
+      subtitles.pluginSelection.read(subtitles) === 'selectionSingle',
       'Highlighted action widened to a group',
     );
     subtitles.select(subtitles.selected);
     subtitles.text += ' stale';
     assert(
-      typeof subtitles.pluginSelection.read(subtitles) === 'string',
+      subtitles.pluginSelection.read(subtitles) === 'selectionChanged',
       'Stale text selection reused',
     );
     subtitles.revert();

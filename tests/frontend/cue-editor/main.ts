@@ -1,3 +1,4 @@
+import { hookSample } from '../plugins/hook-sample';
 import { qualityView } from '../ipc-contract-samples';
 import { inspectorProjection } from './inspector';
 import { chooseCommand } from '../command-discovery';
@@ -436,6 +437,52 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return [];
         case 'build_identity':
           return 'Development · 1a15ed9 · modified';
+        case 'plugin_choices':
+          if (!new URLSearchParams(location.search).has('directEdge'))
+            return [];
+          return [
+            {
+              trust: {
+                root: '/fixture',
+                entry: 'general/general_plugin.js',
+                fingerprint: hookSample.fingerprint,
+              },
+              path: '/fixture/general/general_plugin.js',
+              name: hookSample.name,
+              parameters: [],
+              description: '',
+              enabled: true,
+              settings: [],
+              cps: '',
+              rs: '',
+              filter: '0',
+              shortcuts: {},
+              gestures: { OnRangeStartDblClick: 'direct' },
+            },
+          ];
+        case 'plugin_choices_save':
+        case 'plugin_cancel':
+          return null;
+        case 'plugin_start':
+          host.dataset.gestureStarts = String(
+            Number(host.dataset.gestureStarts ?? 0) + 1,
+          );
+          return hookSample.id;
+        case 'plugin_view':
+          return {
+            ...hookSample,
+            mode: 'fix',
+            phase: host.dataset.gesture === 'hold' ? 'preparing' : 'reviewing',
+            general:
+              host.dataset.gesture === 'unavailable'
+                ? null
+                : hookSample.general,
+            error:
+              host.dataset.gesture === 'error'
+                ? 'Été & Tools — <b>東京</b>'
+                : null,
+            changesTotal: 0,
+          };
         case 'preferences_get': {
           const preferences = structuredClone(defaultPreferences);
           if (language) {

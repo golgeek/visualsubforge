@@ -60,15 +60,16 @@ export class PluginSelection {
     );
   }
 
-  read(doc: DocumentSession): [number, number] | null | string {
+  read(
+    doc: DocumentSession,
+  ): [number, number] | null | 'selectionSingle' | 'selectionChanged' {
     const range = this.captured;
     if (!range) return null;
     if (!this.sameCue(doc, range)) {
       if (range.start === range.end && doc.selectedIds.size > 1) return null;
-      return 'Select text in a single cue and reopen Subtitle plugins.';
+      return 'selectionSingle';
     }
-    if (range.text !== doc.text)
-      return 'The editor text changed. Place the caret again and reopen Subtitle plugins.';
+    if (range.text !== doc.text) return 'selectionChanged';
     return [range.start, range.end];
   }
 

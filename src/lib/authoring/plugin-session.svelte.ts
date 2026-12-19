@@ -148,9 +148,15 @@ export class PluginSession {
       sceneFilterOffsetMs: uint(plugin.filter, 'invalidFilter'),
     };
   }
+  private selectedRange() {
+    const selection = this.subtitles.pluginSelection.read(this.subtitles);
+    if (typeof selection !== 'string') return selection;
+    const t = interfaceText().getFixedT(null, 'plugins');
+    return t(selection, { title: t('title') });
+  }
   private invocation(): PluginInput {
     const input = this.input();
-    const range = this.subtitles.pluginSelection.read(this.subtitles);
+    const range = this.selectedRange();
     if (typeof range === 'string') {
       if (this.action || Object.hasOwn(input.settings, 'Action'))
         throw new Error(range);
@@ -412,7 +418,7 @@ export class PluginSession {
     )
       return;
     if (action) {
-      const range = this.subtitles.pluginSelection.read(this.subtitles);
+      const range = this.selectedRange();
       if (typeof range === 'string') {
         this.error = range;
         return;
