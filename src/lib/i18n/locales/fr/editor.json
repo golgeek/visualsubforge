@@ -90,5 +90,10 @@
   "none": "Aucun",
   "subtitleStatus": "Sous-titres · {{status}}",
   "liveFeedback": "Commentaires en direct des extensions",
-  "disableFeedback": "Désactiver les commentaires en direct"
+  "disableFeedback": "Désactiver les commentaires en direct",
+  "staleRevision": "Les sous-titres ont changé.",
+  "documentReplaced": "Un autre document est ouvert.",
+  "outcomeUnknown": "VSF n’a pas pu confirmer le résultat.",
+  "workerUnavailable": "VSF ne peut pas accéder au document. Conservez vos brouillons et réessayez.",
+  "invalidSession": "La session de modification est invalide. Vérifiez le sous-titre actif et réessayez."
 }

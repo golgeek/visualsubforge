@@ -88,5 +88,10 @@
   "none": "None",
   "subtitleStatus": "Subtitles · {{status}}",
   "liveFeedback": "Live plugin feedback",
-  "disableFeedback": "Disable live feedback"
+  "disableFeedback": "Disable live feedback",
+  "staleRevision": "The subtitles changed.",
+  "documentReplaced": "A different document is open.",
+  "outcomeUnknown": "VSF could not confirm the result.",
+  "workerUnavailable": "VSF cannot access the document. Keep your drafts and try again.",
+  "invalidSession": "The editing session is invalid. Check the current cue and try again."
 }

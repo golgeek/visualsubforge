@@ -969,9 +969,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             revision: args.revision,
           });
           host.dataset.clipboardCalls = String(++clipboardCalls);
-          const failure = new URLSearchParams(location.search).get(
-            'clipboardError',
-          );
+          const failure =
+            host.dataset.clipboardError ??
+            new URLSearchParams(location.search).get('clipboardError');
+          if (failure?.startsWith('clipboard'))
+            throw {
+              kind: 'rejected',
+              message: 'Raw refusal',
+              reason: { kind: failure, value: host.dataset.clipboardDetail },
+            };
           if (command === 'copy_cues' && failure === 'outcomeUnknown')
             throw { kind: failure, message: 'Lost clipboard reply' };
           if (command === 'copy_cues')
@@ -981,7 +987,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               startMs: 1000,
               endMs: 12000,
             };
-          if (failure === 'staleRevision')
+          if (failure === 'staleRevision' || failure === 'documentReplaced')
             throw { kind: failure, message: 'Stale subtitle revision' };
           const start =
             args.placement?.kind === 'atCursor'
@@ -1088,6 +1094,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (action.kind === 'status') {
             if (clipboardTrial)
               host.dataset.statusReads = String(++statusReads);
+            if (host.dataset.offline) throw new Error('Offline');
             return structuredClone(snapshot);
           }
           commands.push(action.kind);
@@ -1099,6 +1106,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               await new Promise((resolve) => setTimeout(resolve, 120));
             editCount++;
             if (auditionTrial) host.dataset.acceptedEdits = String(editCount);
+            if (host.dataset.editFailure) {
+              host.dataset.editRequests = String(editCount);
+              if (host.dataset.editFailure === 'staleRevision') {
+                snapshot = { ...snapshot, revision: snapshot.revision + 1 };
+                throw {
+                  kind: 'staleRevision',
+                  message: 'Refused a stale edit',
+                };
+              }
+            }
             if (rejectEdit)
               throw { kind: 'rejected', message: 'Modeled invalid timing' };
             assert(
@@ -1122,6 +1139,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   : c,
               ),
             };
+            if (host.dataset.editFailure === 'outcomeUnknown')
+              throw { kind: 'outcomeUnknown', message: 'Lost edit reply' };
           } else if (snapPreviewTrial && action.kind === 'create') {
             host.dataset.createdStart = String(action.startMs);
             snapshot = {

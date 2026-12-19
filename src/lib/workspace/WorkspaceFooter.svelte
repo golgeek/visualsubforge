@@ -121,6 +121,9 @@
 
 <style>
   footer {
+    /* Keep a multi-line result and Dismiss inside the scrollable workspace
+       even when the panes have reached their minimum height. */
+    min-height: 20px;
     min-width: 0;
     display: flex;
     gap: 4px 16px;
@@ -182,6 +185,7 @@
   }
   .message {
     flex: 1 1 9rem;
+    line-height: 1.5;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

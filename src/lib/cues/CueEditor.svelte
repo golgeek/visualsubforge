@@ -511,7 +511,7 @@
       onmousedown={(e) => e.preventDefault()}
       onclick={() => void editing.discard()}>{t('discard')}</button
     >
-    <div class="edit-status">
+    <div class="edit-status" class:recovery={!!subtitles.editError}>
       {#if subtitles.editError}
         <span id={errorId} role="alert" title={subtitles.editError}
           >{subtitles.editError}</span
@@ -554,7 +554,17 @@
   .commit-error {
     outline: 1px solid var(--err);
   }
+  /* Keep the controls still while a failed edit moves between recovery
+     messages. Let long translations use a full row on narrow panels. */
+  .edit-status.recovery {
+    flex-basis: 36rem;
+  }
+
   #cue-commit-error {
+    flex: 1;
+    line-height: 1.25;
+    height: 3lh;
+    overflow-y: auto;
     color: var(--err);
     min-width: 0;
     overflow-wrap: anywhere;
@@ -719,6 +729,14 @@
   }
 
   @container (max-width: 42rem) {
+    #cue-commit-error {
+      height: 5lh;
+      flex-basis: 100%;
+      order: 1;
+    }
+    .edit-status.recovery {
+      display: contents;
+    }
     .editorfooter {
       gap: 4px;
     }

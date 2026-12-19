@@ -1,3 +1,4 @@
+import { english } from '../../../src/lib/i18n/language';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
 import {
   documentAction,
@@ -168,18 +169,29 @@ async function run() {
         : mode === 'unknown'
           ? 'Transport disconnected'
           : mode === 'workerUnknown'
-            ? 'Worker failed'
+            ? english.t('editor:outcomeUnknown')
             : mode === 'stringFailure'
               ? 'Transport unavailable'
-              : 'Localized refusal';
-    const outcome =
-      mode === 'refreshFailure'
-        ? 'Could not refresh subtitles; draft retained.'
-        : 'Current subtitles refreshed; draft retained. Review it before applying again.';
+              : english.t(
+                  mode === 'replacement'
+                    ? 'editor:documentReplaced'
+                    : 'editor:staleRevision',
+                );
+    const outcome = english.t(
+      mode === 'refreshFailure' ? 'editor:refreshFailed' : 'editor:refreshed',
+      { message: reason },
+    );
     assert(
-      String(failure) === `Error: ${reason} — ${outcome}`,
+      String(failure) === `Error: ${outcome}`,
       `${mode}: incorrect displayed error: ${String(failure)}`,
     );
+    if (failure instanceof Error && failure.cause instanceof DocumentFailure) {
+      assert(
+        failure.cause.detail.message ===
+          (mode === 'workerUnknown' ? 'Worker failed' : 'Localized refusal'),
+        'Lost original diagnostic',
+      );
+    }
     assert(
       failure instanceof Error && failure.cause !== undefined,
       `${mode}: original cause lost`,

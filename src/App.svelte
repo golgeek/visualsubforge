@@ -2058,7 +2058,7 @@
     display: grid;
     grid-template-rows:
       minmax(40px, auto) minmax(var(--workspace-min-height), 1fr)
-      minmax(20px, auto) auto;
+      max-content auto;
     isolation: isolate;
     overflow: auto;
   }
@@ -2070,7 +2070,7 @@
   }
   main.start-visible {
     grid-template-rows:
-      minmax(40px, auto) minmax(0, 1fr) minmax(20px, auto)
+      minmax(40px, auto) minmax(0, 1fr) max-content
       auto;
   }
   .workspace.start-hidden {

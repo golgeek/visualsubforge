@@ -1,3 +1,5 @@
+import { documentFailureText } from './document/failure-text';
+import { interfaceText } from './i18n/interface.svelte';
 import { documentDir } from '@tauri-apps/api/path';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { shortcutPreset } from './workspace/shortcut-settings';
@@ -10,11 +12,12 @@ import { defaultTiming } from './timing/magnetic-timing';
 import { defaultQualityProfile } from './generated/quality-defaults';
 
 export type DocumentAction = IPC.visualsubforge_document_Action_Deserialize;
-export type DocumentCommandError = IPC.visualsubforge_document_CommandError;
-/** Retain the wire discriminant while presenting the backend's useful message. */
+export type DocumentCommandError =
+  IPC.visualsubforge_document_CommandError_Serialize;
+/** Retain the wire details when presenting localized recovery guidance. */
 export class DocumentFailure extends Error {
   constructor(readonly detail: DocumentCommandError) {
-    super(detail.message);
+    super(documentFailureText(detail, interfaceText()));
     this.name = 'DocumentFailure';
   }
 }

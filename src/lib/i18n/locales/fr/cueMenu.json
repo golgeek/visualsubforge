@@ -46,5 +46,16 @@
   "retry": "Le document ou le média a changé. Vérifiez la sélection et relancez la commande.",
   "check": "{{message}} — Document actualisé. Vérifiez le presse-papiers avant de copier à nouveau.",
   "checkBoth": "{{message}} — Impossible d’actualiser les sous-titres. Vérifiez le document et le presse-papiers avant de continuer.",
-  "verify": "{{message}} Vérifiez le document actuel et relancez la commande."
+  "verify": "{{message}} Vérifiez le document actuel et relancez la commande.",
+  "beforePaste": "Le document a changé. Vérifiez-le avant de coller.",
+  "pasteRefreshed": "{{message}} Sous-titres actualisés. Vérifiez si le collage a eu lieu avant de recommencer.",
+  "pasteOffline": "{{message}} Impossible d’actualiser les sous-titres. Actualisez-les avant de continuer.",
+  "clipboardBusy": "Le presse-papiers est occupé. Réessayez dans un instant.",
+  "clipboardEmpty": "Le presse-papiers ne contient pas de texte. Copiez des sous-titres avant de coller.",
+  "clipboardLimit": "Le texte du presse-papiers dépasse 16 Mio. Copiez moins de sous-titres à la fois.",
+  "clipboardUnavailable": "VSF ne peut pas accéder au presse-papiers. {{detail}}",
+  "clipboardFailed": "L’opération sur le presse-papiers a échoué. {{detail}}",
+  "clipboardInput": "VSF n’a pas pu lire les sous-titres copiés. Vérifiez leur format. {{detail}}",
+  "clipboardShift": "Ce collage placerait des sous-titres hors de la plage de temps autorisée. Déplacez le curseur et réessayez.",
+  "cueTooLarge": "Le sous-titre n° {{number}} dépasse 64 Kio. Raccourcissez-le avant de le copier."
 }

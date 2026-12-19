@@ -241,7 +241,7 @@ export class DocumentSession {
   }
   async pasteCues(expected: DocumentSnapshot, placement: ClipboardPlacement) {
     if (this.accepted !== expected || this.dirty)
-      throw new Error('The document changed. Review it before pasting.');
+      throw new Error(interfaceText().t('cueMenu:beforePaste'));
     const selected = this.selected;
     const options: CommandOptions = {};
     let reply: CuePasteReply | undefined;
@@ -264,12 +264,14 @@ export class DocumentSession {
         await this.refreshExclusively(expected, selected, false).catch(
           () => {},
         );
-        if (error.detail.kind === 'outcomeUnknown')
+        if (!this.stateConfirmed || error.detail.kind === 'outcomeUnknown')
           throw new Error(
-            error.message +
-              (this.stateConfirmed
-                ? ' — Current subtitles refreshed. Review them before pasting again.'
-                : ' — Could not refresh subtitles. Refresh before continuing.'),
+            interfaceText().t(
+              this.stateConfirmed
+                ? 'cueMenu:pasteRefreshed'
+                : 'cueMenu:pasteOffline',
+              { message: error.message },
+            ),
             { cause: error },
           );
       }

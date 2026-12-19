@@ -42,5 +42,16 @@
   "retry": "The document or media changed. Review the current selection and invoke the command again.",
   "check": "{{message}} — Document refreshed. Check the clipboard before copying again.",
   "checkBoth": "{{message}} — Could not refresh subtitles. Check the document and clipboard before continuing.",
-  "verify": "{{message}} Review the current document and invoke the command again."
+  "verify": "{{message}} Review the current document and invoke the command again.",
+  "beforePaste": "The document changed. Review it before pasting.",
+  "pasteRefreshed": "{{message}} Subtitles refreshed. Check for new cues before pasting again.",
+  "pasteOffline": "{{message}} Could not refresh subtitles. Refresh before continuing.",
+  "clipboardBusy": "The clipboard is busy. Try again in a moment.",
+  "clipboardEmpty": "The clipboard contains no text. Copy subtitles before pasting.",
+  "clipboardLimit": "Clipboard text exceeds 16 MiB. Copy fewer cues at a time.",
+  "clipboardUnavailable": "VSF cannot access the clipboard. {{detail}}",
+  "clipboardFailed": "The clipboard operation failed. {{detail}}",
+  "clipboardInput": "VSF could not read the copied subtitles. Check their format. {{detail}}",
+  "clipboardShift": "Pasting here would move cues outside the supported time range. Move the cursor and try again.",
+  "cueTooLarge": "Cue {{number}} exceeds 64 KiB. Shorten it before copying."
 }

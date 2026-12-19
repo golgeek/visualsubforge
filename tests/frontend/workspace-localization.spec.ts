@@ -8,7 +8,7 @@ async function fits(area: Locator) {
   ).toBeLessThanOrEqual(1);
 }
 async function enlarge(page: Page) {
-  await page.addStyleTag({
+  return page.addStyleTag({
     content: `
     :is(.toolbar, main > footer, .updates, dialog[open], .settings-content),
     :is(.toolbar, main > footer, .updates, dialog[open], .settings-content) :is(span,button,label,small,p) {
@@ -168,7 +168,7 @@ for (const language of layoutLocales) {
       await expect(dialog).toHaveCount(0);
       await expect(toolbar.locator('nav button').first()).toBeEnabled();
       await open();
-      await enlarge(page);
+      const larger = await enlarge(page);
       await expect(radio.first()).toBeChecked();
       await submit.focus();
       await expect(submit).toBeInViewport({ ratio: 1 });
@@ -200,7 +200,25 @@ for (const language of layoutLocales) {
       await fits(footer);
       await fits(toolbar.locator('.filename'));
       await toolbar.screenshot({ path: info.outputPath('toolbar.png') });
-      await footer.screenshot({ path: info.outputPath('result.png') });
+      const checkResult = async (name: string) => {
+        await footer.scrollIntoViewIfNeeded();
+        await expect(footer.locator('.notice-action').first()).toBeInViewport({
+          ratio: 1,
+        });
+        // Scrolling snaps to CSS pixels even for fractional line heights.
+        expect(
+          await footer.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return Math.max(
+              el.scrollHeight - el.clientHeight,
+              -box.top,
+              box.bottom - innerHeight,
+            );
+          }),
+        ).toBeLessThanOrEqual(1);
+        await footer.screenshot({ path: info.outputPath(name) });
+      };
+      await checkResult('result.png');
       const scenes = page.locator('.scenes .status');
       await fits(scenes);
       expect(
@@ -209,6 +227,8 @@ for (const language of layoutLocales) {
       await scenes
         .locator('..')
         .screenshot({ path: info.outputPath('scenes.png') });
+      await larger.evaluate((style) => (style as HTMLStyleElement).remove());
+      await checkResult('standard-result.png');
       await footer.locator('.notice-action').first().click();
       await expect(footer.locator('.result')).toHaveCount(0);
     });
