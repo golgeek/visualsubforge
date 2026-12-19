@@ -1,8 +1,11 @@
+import { createTranslator } from '../i18n/language.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { workspaceActions } from '../../../tests/frontend/ipc-contract-samples.ts';
 import {
   actions,
+  actionsFor,
+  matchingActions,
   actionDescription,
   unavailable,
   shortcutLabel,
@@ -161,4 +164,59 @@ test('menu title case preserves short words and scene-change search aliases', ()
     assert.ok(actionDescription(id).aliases.includes('shot'));
     assert.ok(actionDescription(id).aliases.includes('cut'));
   }
+});
+
+test('French display labels keep English and translated search terms and stable IDs', () => {
+  const fr = createTranslator('fr');
+  const commands = actionsFor(fr);
+  assert.deepEqual(
+    commands.map((a) => a.id),
+    actions.map((a) => a.id),
+  );
+  for (const action of actions) {
+    const display = commands.find((a) => a.id === action.id)!;
+    assert.equal(display.shortcut, actionDescription(action.id).shortcut);
+    assert.equal(display.group, action.group);
+    assert.equal(display.native, action.native);
+    for (const term of [
+      action.label,
+      display.label,
+      ...action.aliases,
+      display.groupLabel,
+    ])
+      assert.ok(matchingActions(commands, term).includes(display), term);
+  }
+  for (const query of [
+    'cOuPe',
+    'scene',
+    'shot',
+    'cut',
+    'détecter',
+    'detecter',
+    'review',
+    'révision',
+  ]) {
+    assert.ok(
+      matchingActions(commands, query, 'Review').some(
+        (a) => a.id === 'scanScenes',
+      ),
+      query,
+    );
+    assert.equal(
+      matchingActions(commands, query, 'File').some(
+        (a) => a.id === 'scanScenes',
+      ),
+      false,
+    );
+  }
+  const partial = fr.cloneInstance({ forkResourceStore: true });
+  partial.removeResourceBundle('fr', 'actions');
+  assert.equal(
+    actionsFor(partial).find((a) => a.id === 'save')!.label,
+    'Save Subtitles',
+  );
+  assert.equal(
+    commands.find((a) => a.id === 'save')!.label,
+    'Enregistrer les sous-titres',
+  );
 });

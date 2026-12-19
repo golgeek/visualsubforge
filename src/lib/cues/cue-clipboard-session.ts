@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { tick } from 'svelte';
 import { copyCues, DocumentFailure } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -39,6 +40,7 @@ export class CueClipboard {
       this.media.status,
       this.media.editCursorSeconds,
       clickedMs,
+      interfaceText(),
     );
   }
   async run(action: CueClipboardAction, clickedMs: number | null = null) {

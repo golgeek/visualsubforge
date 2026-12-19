@@ -1,15 +1,16 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import {
-    actions,
+    actionsFor,
+    matchingActions,
     platformKey,
     type ActionId,
   } from '../workspace/action-registry';
   import {
     shortcutModes,
-    presetNames,
+    presetIds,
     shortcutPreset,
     shortcutFromEvent,
-    shortcutError,
   } from '../workspace/shortcut-settings';
   import type { ShortcutPreferences, ShortcutMode } from '../client';
   let {
@@ -21,18 +22,12 @@
     disabled: boolean;
     onchange: (value: ShortcutPreferences) => void;
   } = $props();
+  const t = $derived(interfaceText().getFixedT(null, 'shortcuts'));
   let query = $state('');
   let recording = $state('');
   let recordError = $state('');
-  const filtered = $derived(
-    actions.filter((action) =>
-      [action.label, action.group, ...action.aliases]
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(query.trim().toLocaleLowerCase()),
-    ),
-  );
-  const conflict = $derived(shortcutError(value));
+  const commands = $derived(actionsFor(interfaceText()));
+  const filtered = $derived(matchingActions(commands, query));
   const binding = (action: ActionId, mode: ShortcutMode) => {
     const item = value.bindings.find(
       (item) => item.action === action && item.mode === mode,
@@ -51,8 +46,7 @@
     event.preventDefault();
     event.stopPropagation();
     if (event.isComposing || event.getModifierState('AltGraph')) {
-      recordError =
-        'Finish composing text before recording a shortcut. AltGr stays available for typing.';
+      recordError = t('composing');
       recording = '';
       return;
     }
@@ -65,11 +59,12 @@
 </script>
 
 <section aria-labelledby="shortcuts-settings-title">
-  <h3 id="shortcuts-settings-title">Shortcuts</h3>
+  <h3 id="shortcuts-settings-title">{t('title')}</h3>
   <div class="toolbar">
     <label
-      >Preset <select
-        aria-label="Shortcut preset"
+      >{t('preset')}
+      <select
+        aria-label={t('presetLabel')}
         {disabled}
         value={value.preset}
         onchange={(event) => {
@@ -82,9 +77,9 @@
             );
         }}
       >
-        {#each Object.entries(presetNames) as [id, name] (id)}
+        {#each presetIds as id (id)}
           {#if id !== 'custom' || value.preset === 'custom'}<option value={id}
-              >{name}</option
+              >{t(id)}</option
             >{/if}
         {/each}
       </select></label
@@ -94,38 +89,27 @@
       autocorrect="off"
       autocapitalize="off"
       spellcheck="false"
-      aria-label="Search shortcuts"
+      aria-label={t('search')}
       type="search"
-      placeholder="Search shortcuts"
+      placeholder={t('search')}
       bind:value={query}
     />
   </div>
   <p>
-    Single-key editing is opt-in. Single keys act only in the list or waveform;
-    Tab plays in cue text and Shift+Tab replays. Escape leaves text. Other
-    fields keep normal Tab navigation.
+    {t('single')}
   </p>
   {#if value.preset === 'visualSubSyncClassic'}<p>
-      Classic maps available VSS actions: F1 play from start, F2 loop, Ctrl/⌘+O
-      open project, Ctrl/⌘+D shift, Ctrl/⌘+Y redo. VSF cue editing and protected
-      navigation remain unchanged; this is a supported mapping, not a complete
-      legacy mode.
+      {t('classic')}
     </p>{/if}
   <p>
-    Type a chord such as CmdOrCtrl+Shift+J, or choose Record and press it. Empty
-    removes a binding. Everywhere overlaps both focus modes. Native menus show
-    the primary Everywhere binding; text history, Escape, formatting and OS keys
-    retain their owners.
+    {t('instructions')}
   </p>
-  {#if conflict}<p role="alert" class="error">
-      {conflict}. The conflicting change has not been saved.
-    </p>{/if}
   {#if recordError}<p role="alert" class="error">{recordError}</p>{/if}
   <div class="bindings">
     {#each filtered as action (action.id)}
       <div class="binding-row" data-shortcut-action={action.id}>
-        <strong>{action.label}<small>{action.group}</small></strong>
-        {#each shortcutModes as mode (mode.id)}
+        <strong>{action.label}<small>{action.groupLabel}</small></strong>
+        {#each shortcutModes as mode (mode)}
           {@const locked = [
             'quit',
             'focusWaveform',
@@ -133,48 +117,58 @@
             'pasteCues',
           ].includes(action.id)}
           <label
-            >{mode.label}<span>
+            >{t(mode)}<span>
               <input
-                aria-label={`${action.label} — ${mode.label}`}
+                aria-label={t('binding', {
+                  action: action.label,
+                  mode: t(mode),
+                })}
                 disabled={disabled || locked}
-                value={mode.id === 'workspace' && action.id === 'copyCues'
+                value={mode === 'workspace' && action.id === 'copyCues'
                   ? 'CmdOrCtrl+C'
-                  : mode.id === 'workspace' && action.id === 'pasteCues'
+                  : mode === 'workspace' && action.id === 'pasteCues'
                     ? 'CmdOrCtrl+V'
-                    : binding(action.id, mode.id)}
-                placeholder="Unassigned"
+                    : binding(action.id, mode)}
+                placeholder={t('unassigned')}
                 maxlength="48"
                 onblur={() => (recording = '')}
-                onkeydown={(event) => record(event, action.id, mode.id)}
+                onkeydown={(event) => record(event, action.id, mode)}
                 onchange={(event) =>
-                  change(action.id, mode.id, event.currentTarget.value)}
+                  change(action.id, mode, event.currentTarget.value)}
               />
               <button
                 type="button"
                 disabled={disabled || locked}
-                aria-label={`Record ${action.label} — ${mode.label}`}
+                aria-label={t('recordLabel', {
+                  action: action.label,
+                  mode: t(mode),
+                })}
                 onclick={(event) => {
-                  recording = `${action.id}/${mode.id}`;
+                  recording = `${action.id}/${mode}`;
                   recordError = '';
                   (
                     event.currentTarget
                       .previousElementSibling as HTMLInputElement
                   )?.focus();
                 }}
-                >{recording === `${action.id}/${mode.id}`
-                  ? 'Press…'
-                  : 'Record'}</button
+                >{recording === `${action.id}/${mode}`
+                  ? t('press')
+                  : t('record')}</button
               >
             </span></label
           >
         {/each}
       </div>
     {/each}
-    {#if !filtered.length}<p>No matching shortcuts.</p>{/if}
+    {#if !filtered.length}<p>{t('noResults')}</p>{/if}
   </div>
 </section>
 
 <style>
+  section {
+    container-type: inline-size;
+    overflow-wrap: anywhere;
+  }
   h3 {
     margin: 0 0 12px;
   }
@@ -199,7 +193,7 @@
   }
   .binding-row {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     padding: 12px 0;
     border-bottom: 1px solid var(--line);
@@ -227,7 +221,34 @@
     width: 100%;
   }
   .toolbar input {
-    width: 200px;
+    width: min(100%, 280px);
+  }
+  .toolbar label,
+  select,
+  .binding-row label {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .toolbar label {
+    flex-wrap: wrap;
+  }
+  @container (max-width: 480px) {
+    .binding-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    label span {
+      flex-wrap: wrap;
+    }
+    input {
+      flex: 1 1 10em;
+    }
+    select {
+      width: 100%;
+    }
+    button {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
   }
   button {
     font-size: 11px;

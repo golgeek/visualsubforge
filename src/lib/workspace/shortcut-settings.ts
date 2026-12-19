@@ -1,3 +1,4 @@
+import { english } from '../i18n/language.ts';
 import presets from './shortcut-presets.json' with { type: 'json' };
 import descriptions from './action-descriptions.json' with { type: 'json' };
 import type {
@@ -13,18 +14,18 @@ import {
   type ShortcutKey,
 } from './action-registry.ts';
 
-export const presetNames: Record<ShortcutPreferences['preset'], string> = {
-  current: 'Current VSF bindings',
-  vsfDefault: 'Single-key editing',
-  visualSubSyncClassic: 'VisualSubSync classic',
-  custom: 'Custom',
-};
-export const shortcutModes: { id: ShortcutMode; label: string }[] = [
-  { id: 'global', label: 'Everywhere' },
-  { id: 'alternate', label: 'Everywhere (alternate)' },
-  { id: 'workspace', label: 'List / waveform' },
-  { id: 'text', label: 'Cue text' },
-];
+export const presetIds = [
+  'current',
+  'vsfDefault',
+  'visualSubSyncClassic',
+  'custom',
+] as const satisfies readonly ShortcutPreferences['preset'][];
+export const shortcutModes = [
+  'global',
+  'alternate',
+  'workspace',
+  'text',
+] as const satisfies readonly ShortcutMode[];
 export function shortcutPreset(
   preset: Exclude<ShortcutPreferences['preset'], 'custom'>,
 ): ShortcutPreferences {
@@ -56,28 +57,37 @@ export function shortcutConflict(
       canonicalShortcut(other.key) === canonicalShortcut(binding.key),
   );
 }
-export function shortcutError(settings: ShortcutPreferences): string | null {
+export function shortcutError(
+  settings: ShortcutPreferences,
+  text = english,
+): string | null {
   for (const mac of [false, true]) {
     const error = validateBindings(
       settings.bindings.map((binding) => ({
         ...binding,
         key: platformKey(binding, mac),
       })),
+      text,
     );
     if (error) return error;
   }
   return null;
 }
-function validateBindings(bindings: ShortcutBinding[]): string | null {
+function validateBindings(
+  bindings: ShortcutBinding[],
+  text: typeof english,
+): string | null {
+  const t = text.getFixedT(null, 'shortcuts');
+  const label = text.getFixedT(null, 'actions');
   const slots = new Set<string>();
   for (const [index, binding] of bindings.entries()) {
     const slot = `${binding.action}/${binding.mode}`;
     if (!(binding.action in descriptions) || slots.has(slot))
-      return 'Unknown action or duplicate focus mode';
+      return t('invalid');
     slots.add(slot);
     if (!binding.key) continue;
     if (binding.action === 'copyCues' || binding.action === 'pasteCues')
-      return 'Copy and paste use the platform clipboard shortcuts';
+      return t('clipboard');
     const parts = binding.key.split('+');
     const key = parts.pop()!;
     const modifiers = ['CmdOrCtrl', 'Alt', 'Shift'].filter((m) =>
@@ -91,13 +101,13 @@ function validateBindings(bindings: ShortcutBinding[]): string | null {
       ) ||
       (matchesByCharacter(key) && parts.includes('Shift'))
     )
-      return 'Use CmdOrCtrl, Alt, Shift and a supported key, in that order';
+      return t('order');
     if (
       parts.includes('CmdOrCtrl') &&
       parts.includes('Alt') &&
       key.length === 1
     )
-      return 'Ctrl+Alt character keys are reserved for AltGr text input';
+      return t('altGr');
     const modified = parts.includes('CmdOrCtrl') || parts.includes('Alt');
     if (
       globalMode(binding.mode) &&
@@ -106,14 +116,14 @@ function validateBindings(bindings: ShortcutBinding[]): string | null {
       !(key === 'Escape' && binding.action === 'focusWaveform') &&
       !(key === '?' && binding.action === 'shortcutSheet')
     )
-      return 'Everywhere shortcuts need a command/Alt modifier or a function key';
+      return t('modifier');
     if (
       binding.mode === 'text' &&
       !modified &&
       !/^F\d+$/.test(key) &&
       key !== 'Tab'
     )
-      return 'Cue-text shortcuts must preserve ordinary typing';
+      return t('typing');
     const reserved = [
       'CmdOrCtrl+A',
       'CmdOrCtrl+B',
@@ -132,10 +142,13 @@ function validateBindings(bindings: ShortcutBinding[]): string | null {
       (binding.key === 'Escape' && binding.action !== 'focusWaveform') ||
       (binding.key === 'CmdOrCtrl+Q' && binding.action !== 'quit')
     )
-      return 'This shortcut is reserved for text editing or the operating system';
+      return t('reserved');
     const conflict = shortcutConflict(bindings, binding, index);
     if (conflict)
-      return `${descriptions[binding.action as ActionId].label} conflicts with ${descriptions[conflict.action as ActionId].label} in an overlapping focus mode`;
+      return t('conflict', {
+        action: label(binding.action as ActionId),
+        other: label(conflict.action as ActionId),
+      });
   }
   for (const [action, key] of [
     ['quit', 'CmdOrCtrl+Q'],
@@ -146,7 +159,7 @@ function validateBindings(bindings: ShortcutBinding[]): string | null {
         (b) => b.action === action && b.mode === 'global' && b.key === key,
       )
     )
-      return `${action} keeps its reserved ${key} binding`;
+      return t('locked', { action: label(action as ActionId), key });
   return null;
 }
 export function shortcutFromEvent(event: ShortcutKey): string | null {

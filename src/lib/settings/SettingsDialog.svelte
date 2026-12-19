@@ -111,7 +111,7 @@
   const appearanceText = $derived(
     interfaceText().getFixedT(null, 'appearance'),
   );
-  const pages = [
+  const pages = $derived([
     {
       id: 'editing',
       label: 'Editing',
@@ -142,8 +142,10 @@
     },
     {
       id: 'shortcuts',
-      label: 'Shortcuts',
-      keywords: 'keyboard rebind conflict preset classic default keys',
+      label: interfaceText().t('shortcuts:title'),
+      keywords:
+        'shortcuts keyboard rebind conflict preset classic default keys ' +
+        interfaceText().t('shortcuts:keywords'),
     },
     {
       id: 'appearance',
@@ -157,7 +159,7 @@
       keywords:
         'updates version automatic GitHub counting units utf16 source rendered speed calculation coverage',
     },
-  ] as const;
+  ] as const);
   type Page = (typeof pages)[number]['id'];
   let page = $state<Page>('editing');
   let query = $state('');
@@ -290,7 +292,7 @@
           : 'Changes save automatically'}</span
       >
     </header>
-    <div class="body">
+    <div class="body" class:shortcut-page={shown('shortcuts')}>
       <nav aria-label="Settings pages">
         <input
           autocomplete="off"
@@ -561,23 +563,27 @@
     </div>
     <footer>
       <div class="feedback" aria-live="polite">
-        {#if session.validation}<p class="error">
-            {session.validation} — not saved.
+        {#if session.validation}<p class="error" role="alert">
+            {interfaceText().t('shortcuts:unsaved', {
+              error: session.validation,
+            })}
           </p>{/if}{#if session.error || transferError}<p
             class="error"
             role="alert"
           >
             {session.error || transferError}
           </p>{/if}
-        <p>
-          {project
-            ? transferNotice
-            : session.saving
-              ? 'Saving…'
-              : session.notice ||
-                transferNotice ||
-                (session.dirty ? 'Unsaved changes' : 'Settings are up to date')}
-        </p>
+        {#if !session.validation}<p>
+            {project
+              ? transferNotice
+              : session.saving
+                ? 'Saving…'
+                : session.notice ||
+                  transferNotice ||
+                  (session.dirty
+                    ? 'Unsaved changes'
+                    : 'Settings are up to date')}
+          </p>{/if}
       </div>
       <div class="footer-actions">
         {#if project}
@@ -796,6 +802,36 @@
     }
     dl {
       grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 480px) {
+    .shortcut-page nav {
+      flex-basis: 112px;
+      padding: 4px;
+    }
+    .shortcut-page nav button {
+      padding-inline: 4px;
+    }
+  }
+  @media (max-height: 450px) {
+    footer {
+      max-height: 60%;
+      display: flex;
+      flex-direction: column;
+      overflow: auto;
+    }
+    .feedback {
+      min-height: 2em;
+      overflow-wrap: anywhere;
+    }
+    .footer-actions {
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .footer-actions button {
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
   }
 </style>

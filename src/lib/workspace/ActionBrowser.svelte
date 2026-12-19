@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { onMount } from 'svelte';
   import Kbd from '../ui/Kbd.svelte';
-  import { shortcutModes, presetNames } from './shortcut-settings';
   import {
     actionsFor,
+    matchingActions,
     platformKey,
     unavailable,
     type ActionId,
@@ -30,21 +31,16 @@
     oncue: (id: number) => Promise<void>;
     onclose: () => Promise<void>;
   } = $props();
+  const t = $derived(interfaceText().getFixedT(null, 'shortcuts'));
   let dialog: HTMLDialogElement;
   let input: HTMLInputElement;
   let query = $state('');
   let pending = $state(false);
   const mac = navigator.platform.startsWith('Mac');
   const search = $derived(query.trim().toLocaleLowerCase());
-  const filtered = $derived(
-    actionsFor(shortcuts).filter(
-      (action) =>
-        (!group || action.group === group) &&
-        [action.label, action.group, ...action.aliases].some((text) =>
-          text.toLocaleLowerCase().includes(search),
-        ),
-    ),
-  );
+  const commands = $derived(actionsFor(interfaceText(), shortcuts));
+  const filtered = $derived(matchingActions(commands, query, group));
+  const menu = $derived(interfaceText().getFixedT(null, 'menus'));
   const groups = $derived([...new Set(filtered.map((action) => action.group))]);
   const matches = $derived(
     mode === 'commands' && search
@@ -63,10 +59,12 @@
   );
   const title = $derived(
     mode === 'shortcuts'
-      ? 'Keyboard shortcuts'
+      ? t('sheet')
       : mode === 'actionMenu'
-        ? (group ?? 'Commands')
-        : 'Command palette',
+        ? group
+          ? menu(group)
+          : t('commands')
+        : t('palette'),
   );
   async function run(operation: () => Promise<void>) {
     if (pending) return;
@@ -123,10 +121,11 @@
 >
   <header>
     <h2 id="action-browser-title">{title}</h2>
-    {#if shortcuts && mode === 'shortcuts'}<span
-        >{presetNames[shortcuts.preset]}</span
+    {#if shortcuts && mode === 'shortcuts'}<span>{t(shortcuts.preset)}</span
       >{/if}
-    <button disabled={pending} onclick={() => void run(onclose)}>Close</button>
+    <button disabled={pending} onclick={() => void run(onclose)}
+      >{t('close')}</button
+    >
   </header>
   <input
     autocomplete="off"
@@ -135,15 +134,11 @@
     spellcheck="false"
     bind:this={input}
     bind:value={query}
-    aria-label={mode === 'shortcuts'
-      ? 'Search shortcuts'
-      : 'Search actions or cues'}
-    placeholder={mode === 'commands'
-      ? 'Search actions, cue text, or #21'
-      : 'Search actions'}
+    aria-label={mode === 'shortcuts' ? t('search') : t('searchAll')}
+    placeholder={mode === 'commands' ? t('hint') : t('searchActions')}
   />
   <div class="results">
-    {#if matches.length}<h3>Cues</h3>
+    {#if matches.length}<h3>{t('cues')}</h3>
       {#each matches as { cue, number } (cue.id)}
         <button
           data-result
@@ -153,9 +148,9 @@
         >
       {/each}{/if}
     {#each groups as group (group)}
-      <h3>{group}</h3>
+      <h3>{menu(group as ActionGroup)}</h3>
       {#each filtered.filter((action) => action.group === group) as action (action.id)}
-        {@const reason = unavailable(action.id, context)}
+        {@const reason = unavailable(action.id, context, interfaceText())}
         {@const shortcut = mac
           ? (action.macShortcut ?? action.shortcut)
           : action.shortcut}
@@ -169,19 +164,18 @@
               {#if shortcuts}
                 {#each shortcuts.bindings.filter((binding) => binding.action === action.id && platformKey(binding, mac)) as binding (binding.mode)}
                   <span
-                    ><small
-                      >{shortcutModes.find((mode) => mode.id === binding.mode)
-                        ?.label}</small
-                    ><Kbd shortcut={platformKey(binding, mac)} /></span
+                    ><small>{t(binding.mode)}</small><Kbd
+                      shortcut={platformKey(binding, mac)}
+                    /></span
                   >
-                {:else}<small>Unassigned</small>{/each}
+                {:else}<small>{t('unassigned')}</small>{/each}
               {:else}
                 <Kbd {shortcut} />
                 {#each action.alternateShortcuts as alternative (alternative)}<Kbd
                     shortcut={alternative}
                   />{/each}
                 {#if !shortcut && !action.alternateShortcuts.length}<small
-                    >Unassigned</small
+                    >{t('unassigned')}</small
                   >{/if}
               {/if}
             </span>
@@ -194,21 +188,22 @@
             disabled={pending || !!reason}
             onclick={() => void run(() => onaction(action.id))}
             ><span
-              >{action.label}{#if reason}<small>{reason}</small>{/if}</span
+              >{#if context.checks?.[action.id]}<span
+                  class="check"
+                  aria-hidden="true">✓</span
+                >{/if}{action.label}{#if reason}<small>{reason}</small
+                >{/if}</span
             ><Kbd {shortcut} /></button
           >
         {/if}
       {/each}
     {/each}
     {#if !filtered.length && !matches.length}<p>
-        No matching actions or cues.
+        {t('empty')}
       </p>{/if}
   </div>
   {#if mode === 'shortcuts'}<p class="note">
-      Plain keys in the list / waveform never replace ordinary text typing.
-      Check focus modes in Settings → Shortcuts. Plain Space stays text in the
-      editor. Hold Space during playback in Timing mode to create a cue. Native
-      menu shortcuts and text-input history retain their platform behavior.
+      {t('note')}
     </p>{/if}
 </dialog>
 
@@ -231,6 +226,16 @@
     justify-content: space-between;
     gap: 16px;
   }
+  header,
+  .shortcut-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    overflow-wrap: anywhere;
+  }
+  .shortcut-row > span,
+  .bindings > span {
+    min-width: 0;
+  }
   header {
     margin-bottom: 14px;
   }
@@ -242,7 +247,7 @@
     width: 100%;
   }
   .results {
-    max-height: min(460px, calc(100vh - 240px));
+    max-height: min(460px, max(120px, calc(100dvh - 240px)));
     overflow: auto;
     margin-top: 12px;
   }
@@ -253,6 +258,7 @@
     margin: 14px 8px 4px;
   }
   .results button {
+    white-space: normal;
     width: 100%;
     text-align: left;
     border-color: transparent;
@@ -262,6 +268,10 @@
   .results button span {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+  .check {
+    color: var(--accent);
+    margin-inline-end: 6px;
   }
   .results button:hover:not(:disabled),
   .results button:focus-visible {
@@ -279,6 +289,28 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+  }
+  @media (max-height: 480px) {
+    dialog {
+      padding: 8px;
+      max-height: calc(100dvh - 20px);
+    }
+    header {
+      margin-bottom: 6px;
+    }
+    .results {
+      margin-top: 4px;
+      max-height: none;
+      overflow: visible;
+    }
+    h3 {
+      margin-top: 6px;
+    }
+    header,
+    .shortcut-row,
+    .results button {
+      column-gap: 8px;
+    }
   }
   .note {
     color: var(--text-muted);

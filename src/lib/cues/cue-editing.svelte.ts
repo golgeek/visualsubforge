@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   cueGroupActions,
   cueSplitMidpoint,
@@ -226,17 +227,17 @@ export class CueEditing {
   private selectionReason = $derived(
     this.selectionReply && this.selectionReply.target === this.selectionTarget
       ? this.selectionReply.reason
-      : 'Checking cue selection…',
+      : interfaceText().getFixedT(null, 'availability')('checking'),
   );
   dialogueReason = $derived(
     this.selectionTarget?.ids.length === 2
       ? this.selectionReason
-      : 'Select two adjacent cues',
+      : interfaceText().getFixedT(null, 'availability')('two'),
   );
   midpointReason = $derived(
     this.selectionTarget?.ids.length === 1
       ? this.selectionReason
-      : 'Select one cue',
+      : interfaceText().getFixedT(null, 'availability')('one'),
   );
   operations = $derived.by(() => {
     const context = this.context;
@@ -246,10 +247,14 @@ export class CueEditing {
           return {
             operation,
             label,
-            plan: planCueOperation(operation, {
-              ...context,
-              draftDirty: false,
-            }),
+            plan: planCueOperation(
+              operation,
+              {
+                ...context,
+                draftDirty: false,
+              },
+              interfaceText(),
+            ),
             reason: '',
           };
         } catch (error) {

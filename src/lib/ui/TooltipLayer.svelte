@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import Kbd from './Kbd.svelte';
   import type { Tooltips } from './tooltips.svelte';
+  let height = $state(0);
   let { owner }: { owner: Tooltips } = $props();
 </script>
 
@@ -10,9 +12,11 @@
     role="tooltip"
     id="workspace-tooltip"
     style:left={`${owner.content.x}px`}
-    style:top={`${owner.content.y}px`}
+    bind:offsetHeight={height}
+    style:top={`min(${owner.content.y}px, calc(100dvh - ${height + 8}px))`}
   >
-    <span>{description.label}</span><Kbd shortcut={description.shortcut} />
+    <span>{interfaceText().getFixedT(null, 'actions')(owner.content.id)}</span
+    ><Kbd shortcut={description.shortcut} />
   </div>
 {/if}
 
@@ -24,6 +28,9 @@
     display: flex;
     gap: 12px;
     max-width: 264px;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+    row-gap: 2px;
     padding: 7px 10px;
     color: var(--text);
     background: var(--surface-raised);

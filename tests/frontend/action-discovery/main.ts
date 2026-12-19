@@ -20,8 +20,8 @@ import {
 // Production workspace, modeled IPC. Visibility follows accepted media status;
 // no requests or document ownership are replaced by UI-only action flags.
 const host = document.querySelector<HTMLElement>('#test')!;
-const heading = document.querySelector('#result')!;
-const output = document.querySelector('#checks')!;
+const heading = document.querySelector<HTMLElement>('#result')!;
+const output = document.querySelector<HTMLElement>('#checks')!;
 const media = { ...emptyStatus, available: true, surfaceAboveWebview: true };
 const snapshot = {
   ...emptyDocument,
@@ -427,4 +427,14 @@ async function run() {
       Reflect.deleteProperty(window, name);
   }
 }
-void run();
+const preview = new URLSearchParams(location.search).get('preview');
+if (preview) {
+  preferences.appearance.uiLanguage = preview;
+  preferences.automaticUpdates = false;
+  host.addEventListener('fixture-action', (event) =>
+    callbacks.get(listener)?.({ payload: (event as CustomEvent).detail }),
+  );
+  heading.hidden = true;
+  output.hidden = true;
+  mount(App, { target: host });
+} else void run();

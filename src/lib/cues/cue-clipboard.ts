@@ -1,3 +1,4 @@
+import { english } from '../i18n/language.ts';
 import type { CuePasteReply, DocumentSnapshot, MediaStatus } from '../client';
 export const clipboardActions = [
   'copyCues',
@@ -18,20 +19,21 @@ export function clipboardReason(
   media: Pick<MediaStatus, 'loaded'>,
   editCursorSeconds: number | null,
   clickedMs: number | null,
+  text = english,
 ): string | null {
-  if (!doc.loaded) return 'Open subtitles first';
+  const t = text.getFixedT(null, 'availability');
+  if (!doc.loaded) return t('subtitles');
   // Rust omits the format projection for loaded SRT documents.
   const format = doc.format?.name ?? 'srt';
   if (action === 'copyCues') {
     if (!['srt', 'ass', 'ssa'].includes(format))
-      return `Copy Cues supports SRT, ASS and SSA (current format: ${format.toUpperCase()})`;
+      return t('copyFormat', { format: format.toUpperCase() });
   } else if (format !== 'srt')
-    return `Pasting cues requires SRT (current format: ${format.toUpperCase()})`;
-  if (action === 'copyCues' && !selected) return 'Select at least one cue';
+    return t('pasteFormat', { format: format.toUpperCase() });
+  if (action === 'copyCues' && !selected) return t('atLeastOne');
   if (action !== 'pasteCuesAtCursor') return null;
-  if (clickedMs === null && !media.loaded) return 'Open media first';
-  if (clickedMs === null && editCursorSeconds === null)
-    return 'Place the edit cursor first';
+  if (clickedMs === null && !media.loaded) return t('media');
+  if (clickedMs === null && editCursorSeconds === null) return t('cursor');
   return null;
 }
 export function cursorAnchor(

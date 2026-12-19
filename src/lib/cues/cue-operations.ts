@@ -1,3 +1,4 @@
+import { english } from '../i18n/language.ts';
 import type { Cue, DocumentAction } from '../client';
 
 export type CueOperation =
@@ -24,10 +25,14 @@ export interface CueOperationPlan {
   selection: number | null | 'created';
 }
 const maxMilliseconds = 9_999 * 3_600_000 + 3_599_999;
-function milliseconds(seconds: number, step: number): number {
+function milliseconds(
+  seconds: number,
+  step: number,
+  text: typeof english,
+): number {
   const value = Math.round((seconds * 1000) / step) * step;
   if (!Number.isFinite(seconds) || seconds < 0 || value > maxMilliseconds)
-    throw new Error('Cue time must be between zero and 9999:59:59,999.');
+    throw new Error(text.t('availability:bound'));
   return value;
 }
 
@@ -36,26 +41,22 @@ function milliseconds(seconds: number, step: number): number {
 export function planCueOperation(
   operation: CueOperation,
   context: OperationContext,
+  text = english,
 ): CueOperationPlan {
+  const t = text.getFixedT(null, 'availability');
   const { cues, selected, loaded, draftDirty, positionSeconds, range } =
     context;
-  if (!loaded && operation !== 'createCue')
-    throw new Error('Open subtitles or create a cue first.');
-  if (draftDirty)
-    throw new Error('Apply or revert the current draft before changing cues.');
+  if (!loaded && operation !== 'createCue') throw new Error(t('newCue'));
+  if (draftDirty) throw new Error(t('finishDraft'));
   const index = cues.findIndex((cue) => cue.id === selected);
   const step = context.timeStepMs ?? 1;
   const cue = cues[index];
   if (operation === 'createCue') {
-    if (!range && context.waitingForPlayhead)
-      throw new Error('Wait for the playhead to settle');
+    if (!range && context.waitingForPlayhead) throw new Error(t('settle'));
     const start = range?.[0] ?? positionSeconds ?? (cue?.endMs ?? 0) / 1000;
-    const startMs = milliseconds(start, step);
-    const endMs = milliseconds(range?.[1] ?? start + 2, step);
-    if (endMs <= startMs)
-      throw new Error(
-        `The new cue needs a range of at least ${step} millisecond${step === 1 ? '' : 's'}.`,
-      );
+    const startMs = milliseconds(start, step, text);
+    const endMs = milliseconds(range?.[1] ?? start + 2, step, text);
+    if (endMs <= startMs) throw new Error(t('minimum', { count: step }));
     return {
       action: {
         kind: 'create',
@@ -67,18 +68,16 @@ export function planCueOperation(
       selection: 'created',
     };
   }
-  if (!cue) throw new Error('Select a cue first.');
+  if (!cue) throw new Error(t('selected'));
   if (operation === 'deleteCue')
     return {
       action: { kind: 'delete', cueId: cue.id },
       selection: cues[index + 1]?.id ?? cues[index - 1]?.id ?? null,
     };
   if (operation === 'splitCue') {
-    if (positionSeconds === null)
-      throw new Error('Wait for a settled media playhead before splitting.');
-    const atMs = milliseconds(positionSeconds, step);
-    if (atMs <= cue.startMs || atMs >= cue.endMs)
-      throw new Error('The split point must be strictly inside the cue.');
+    if (positionSeconds === null) throw new Error(t('split'));
+    const atMs = milliseconds(positionSeconds, step, text);
+    if (atMs <= cue.startMs || atMs >= cue.endMs) throw new Error(t('within'));
     return {
       action: { kind: 'split', cueId: cue.id, atMs },
       selection: 'created',
@@ -86,8 +85,7 @@ export function planCueOperation(
   }
   const first = operation === 'mergePrevious' ? cues[index - 1] : cue;
   const second = operation === 'mergePrevious' ? cue : cues[index + 1];
-  if (!first || !second)
-    throw new Error('There is no cue on that side to merge.');
+  if (!first || !second) throw new Error(t('merge'));
   return {
     action: { kind: 'merge', firstId: first.id, secondId: second.id },
     selection: first.id,

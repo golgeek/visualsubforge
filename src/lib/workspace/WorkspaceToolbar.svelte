@@ -49,6 +49,7 @@
     onchanges?: () => void;
     sceneState: { pending: boolean; running: boolean };
   } = $props();
+  const menu = $derived(interfaceText().getFixedT(null, 'menus'));
   const doc = $derived(subtitles.snapshot);
   const status = $derived(media.status);
   const draftDirty = $derived(subtitles.dirty);
@@ -60,12 +61,12 @@
 >
   <strong>{chrome?.menus ? 'VSF' : 'VisualSubForge'}</strong>
   {#if chrome?.menus}
-    <nav aria-label="Application menus">
+    <nav aria-label={menu('application')}>
       {#each groups as group (group)}
         <button
           disabled={!workspace.canAct}
           aria-haspopup="dialog"
-          onclick={() => ongroup?.(group)}>{group}</button
+          onclick={() => ongroup?.(group)}>{menu(group)}</button
         >
       {/each}
     </nav>
@@ -205,6 +206,10 @@
     display: flex;
     gap: 2px;
     flex-shrink: 0;
+  }
+  nav {
+    flex-wrap: wrap;
+    max-width: 100%;
   }
   nav button {
     background: transparent;

@@ -1,3 +1,5 @@
+import { english } from '../i18n/language.ts';
+import type { i18n } from 'i18next';
 import descriptions from './action-descriptions.json' with { type: 'json' };
 import type {
   WorkspaceAction,
@@ -69,11 +71,44 @@ export function actionDescription(
       .map((binding) => platformKey(binding)),
   };
 }
-export function actionsFor(shortcuts?: ShortcutPreferences) {
-  return actions.map((action) => ({
-    id: action.id,
-    ...actionDescription(action.id, shortcuts),
-  }));
+// Group ids and English search terms stay stable even when display names change.
+export function actionsFor(text: i18n, shortcuts?: ShortcutPreferences) {
+  const label = text.getFixedT(null, 'actions');
+  const group = text.getFixedT(null, 'menus');
+  const aliases = text.getFixedT(null, 'aliases');
+  return actions.map((action) => {
+    const display = label(action.id);
+    const groupLabel = group(action.group as ActionGroup);
+    return {
+      id: action.id,
+      ...actionDescription(action.id, shortcuts),
+      label: display,
+      groupLabel,
+      searchTerms: [
+        action.label,
+        action.group,
+        ...action.aliases,
+        display,
+        groupLabel,
+        ...(action.aliases.length ? [aliases(action.id) ?? ''] : []),
+      ].map(searchText),
+    };
+  });
+}
+function searchText(value: string) {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+export function matchingActions(
+  entries: ReturnType<typeof actionsFor>,
+  query: string,
+  group: ActionGroup | null = null,
+) {
+  const search = searchText(query.trim());
+  return entries.filter(
+    (action) =>
+      (!group || action.group === group) &&
+      action.searchTerms.some((term) => term.includes(search)),
+  );
 }
 export function isNativeAction(id: ActionId): id is WorkspaceAction {
   return descriptions[id].native;
@@ -106,28 +141,33 @@ export interface ActionContext {
   operations: Partial<Record<ActionId, string | null>>;
 }
 /** Presentation eligibility only. Operation owners recheck before dispatch/commit. */
-export function unavailable(id: ActionId, state: ActionContext): string | null {
-  if (!state.ready) return 'Workspace is starting';
-  if (state.busy) return 'Finish the current operation';
+export function unavailable(
+  id: ActionId,
+  state: ActionContext,
+  text = english,
+): string | null {
+  const t = text.getFixedT(null, 'availability');
+  if (!state.ready) return t('starting');
+  if (state.busy) return t('busy');
   if (id in state.operations) return state.operations[id] ?? null;
   switch (id) {
     case 'fitCueEnd':
-      return state.cue ? null : 'Select a cue first';
+      return state.cue ? null : t('firstCue');
     case 'startReview':
     case 'compareOriginal':
     case 'endReview':
-      return state.document ? null : 'Open subtitles first';
+      return state.document ? null : t('subtitles');
     case 'compareFiles':
       return null;
     case 'openMedia':
-      return state.available ? null : 'Video playback is unavailable';
+      return state.available ? null : t('playback');
     case 'saveProject':
     case 'saveProjectAs':
       return state.projectAttached || state.document || state.media
         ? null
-        : 'Open subtitles or media';
+        : t('project');
     case 'closeMedia':
-      return state.media || state.failedMedia ? null : 'Open media first';
+      return state.media || state.failedMedia ? null : t('media');
     case 'playRange':
     case 'restartPlayback':
     case 'stopPlayback':
@@ -143,82 +183,64 @@ export function unavailable(id: ActionId, state: ActionContext): string | null {
     case 'seekForward':
     case 'seekBackFar':
     case 'seekForwardFar':
-      return state.media ? null : 'Open media first';
+      return state.media ? null : t('media');
     case 'playSelectionStart':
     case 'playSelectionEnd':
-      return !state.media
-        ? 'Open media first'
-        : state.range
-          ? null
-          : 'Select a time range';
+      return !state.media ? t('media') : state.range ? null : t('range');
     case 'playPreviousCue':
     case 'playNextCue':
     case 'resync':
-      return !state.media
-        ? 'Open media first'
-        : state.cues
-          ? null
-          : 'Open subtitles with cues';
+      return !state.media ? t('media') : state.cues ? null : t('cues');
     case 'scanScenes':
       return !state.media
-        ? 'Open media first'
+        ? t('media')
         : state.scenesPending || state.scenesRunning
-          ? 'A scene-change scan is already running'
+          ? t('scanning')
           : null;
     case 'cancelSceneScan':
-      return state.scenesRunning && !state.scenesPending
-        ? null
-        : 'No scene-change scan is running';
+      return state.scenesRunning && !state.scenesPending ? null : t('noScan');
     case 'previousScene':
     case 'nextScene':
       return state.media &&
         (id === 'previousScene' ? state.previousScene : state.nextScene)
         ? null
-        : 'Needs a scene-change scan and a nearby scene change';
+        : t('nearby');
     case 'undo':
-      return state.undo || state.draft ? null : 'Nothing to undo';
+      return state.undo || state.draft ? null : t('undo');
     case 'redo':
-      return state.draft
-        ? 'New typing replaces redo history'
-        : state.redo
-          ? null
-          : 'Nothing to redo';
+      return state.draft ? t('typing') : state.redo ? null : t('redo');
     case 'apply':
     case 'revertDraft':
-      return state.draft ? null : 'No unapplied edit';
+      return state.draft ? null : t('draft');
     case 'setStart':
     case 'setEnd':
-      return !state.cue
-        ? 'Select a cue'
-        : state.media
-          ? null
-          : 'Open media first';
+      return !state.cue ? t('cue') : state.media ? null : t('media');
     case 'focusText':
     case 'previousCue':
     case 'nextCue':
-      return state.cue ? null : 'Select a cue';
+      return state.cue ? null : t('cue');
     case 'styles':
     case 'fonts':
-      return state.styled ? null : 'Open ASS or SSA subtitles';
+      return state.styled ? null : t('styled');
     case 'convertSubtitles':
       return !state.document
-        ? 'Open subtitles first'
+        ? t('subtitles')
         : state.webvtt
-          ? 'WebVTT export is not available'
+          ? t('webvtt')
           : null;
     case 'fixAllTiming':
     case 'fixGaps':
     case 'fixReadingSpeed':
     case 'shiftCues':
-      return state.cues ? null : 'Open subtitles with cues';
+      return state.cues ? null : t('cues');
     case 'snapShots':
     case 'textTools':
       // Opening review is safe; its session explains missing coverage and gates
       // preparation/acceptance. A completed empty scan is valid coverage too.
-      return state.cues ? null : 'Open subtitles with cues';
+      return state.cues ? null : t('cues');
     case 'previousProblem':
     case 'nextProblem':
-      return state.document ? null : 'Open subtitles first';
+      return state.document ? null : t('subtitles');
     case 'save':
     case 'saveAs':
     case 'closeSubtitles':
@@ -227,7 +249,7 @@ export function unavailable(id: ActionId, state: ActionContext): string | null {
     case 'find':
     case 'replace':
     case 'problems':
-      return state.document ? null : 'Open subtitles first';
+      return state.document ? null : t('subtitles');
     default:
       return null;
   }

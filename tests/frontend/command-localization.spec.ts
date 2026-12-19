@@ -1,0 +1,141 @@
+import { expect, test, type Locator } from '@playwright/test';
+
+for (const locale of ['en', 'fr', 'pseudo']) {
+  for (const [width, height] of [
+    [1100, 720],
+    [400, 300],
+  ] as const) {
+    test(`localized commands ${locale} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const fr = locale === 'fr';
+      const query = locale === 'pseudo' ? 'en&pseudo' : locale;
+      await page.goto('/tests/frontend/action-discovery/?preview=' + query);
+      const nav = page.locator('header.toolbar nav');
+      const view = nav.locator('button').nth(3);
+      await expect(view).toBeEnabled();
+      const checkWidth = async (area: Locator) => {
+        expect(
+          await area.evaluate((el) => el.scrollWidth - el.clientWidth),
+        ).toBeLessThanOrEqual(1);
+      };
+      const capture = async (name: string) => {
+        await page.screenshot({ path: info.outputPath(name + '.png') });
+      };
+      const dialog = page.locator('dialog[open]');
+      const action = async (detail: string) => {
+        await page
+          .locator('#test')
+          .evaluate(
+            (el, action) =>
+              el.dispatchEvent(
+                new CustomEvent('fixture-action', { detail: action }),
+              ),
+            detail,
+          );
+        await expect(dialog).toBeVisible();
+      };
+      const close = async () => {
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await expect(view).toBeEnabled();
+      };
+      await checkWidth(nav);
+      await view.click();
+      await expect(
+        dialog.locator('[data-action="layoutTiming"]'),
+      ).toHaveAttribute('aria-pressed', 'true');
+      if (fr) await expect(dialog).toHaveAccessibleName('Affichage');
+      await checkWidth(dialog);
+      await capture('menu');
+      const layout = dialog.locator('[data-action="layoutTiming"]');
+      await layout.focus();
+      await expect(layout.locator('.check')).toBeInViewport({ ratio: 1 });
+      await capture('checked');
+      await close();
+      const search = dialog.locator('input').first();
+      await page.keyboard.press('Control+k');
+      await expect(search).toBeFocused();
+      const play = dialog.locator('[data-action="play"]');
+      await search.fill('Pause / Resume');
+      await expect(play).toBeDisabled();
+      if (fr) await expect(play).toContainText('Ouvrez d’abord un média');
+      await search.fill('Enforce minimum gaps');
+      const gaps = dialog.locator('[data-action="fixGaps"]');
+      await expect(gaps).toBeEnabled();
+      if (fr) {
+        await search.fill('intervalle minimal');
+        await expect(gaps).toHaveText(/Corriger les intervalles/);
+      }
+      await search.fill('playback');
+      await checkWidth(dialog.locator('.results'));
+      await capture('palette');
+      await page.addStyleTag({
+        content:
+          'dialog :is(button, input, label, small, .shortcut-row, .note, strong),[role="tooltip"] {font-size:16px !important}',
+      });
+      await search.fill('Timing and Scene Settings');
+      await expect(
+        dialog.locator('[data-action="timingSettings"]'),
+      ).toBeEnabled();
+      await checkWidth(dialog.locator('.results'));
+      await capture('larger');
+      await close();
+      await action('shortcutSheet');
+      await search.fill('Split at Playhead');
+      const split = dialog.locator('[data-action="splitCue"]');
+      await expect(split).toContainText('Ctrl+Shift+K');
+      if (fr) await expect(split).toContainText('Scinder à la tête de lecture');
+      await checkWidth(dialog);
+      await capture('sheet');
+      await close();
+      const tooltip = page.getByRole('tooltip');
+      await page
+        .locator('[data-tooltip-action="splitCue"]')
+        .first()
+        .dispatchEvent('pointerenter');
+      await expect(tooltip).toContainText('Ctrl+Shift+K');
+      if (fr)
+        await expect(tooltip).toContainText('Scinder à la tête de lecture');
+      await capture('tooltip');
+      await expect(tooltip).toBeInViewport({ ratio: 1 });
+      await page
+        .locator('[data-tooltip-action="splitCue"]')
+        .first()
+        .dispatchEvent('pointerleave');
+      await action('settings');
+      await dialog
+        .getByRole('button', { name: /Shortcuts|Raccourcis|Shoortcuuts/ })
+        .first()
+        .click();
+      const panel = dialog.locator(
+        'section[aria-labelledby="shortcuts-settings-title"]',
+      );
+      const filter = panel.locator('input[type=search]');
+      await expect(filter).toBeEnabled();
+      await filter.fill('shift / align');
+      const row = panel.locator('[data-shortcut-action="shiftCues"]');
+      const binding = row.locator('input').first();
+      await expect(binding).toHaveValue('CmdOrCtrl+D');
+      await checkWidth(dialog.locator('.settings-content'));
+      await capture('preset');
+      await binding.focus();
+      await row.locator('strong').scrollIntoViewIfNeeded();
+      await checkWidth(row);
+      await capture('binding');
+      await binding.fill('CmdOrCtrl+Shift+D');
+      await binding.press('Tab');
+      const conflict = dialog.getByRole('alert');
+      await expect(conflict).toBeVisible();
+      if (fr) await expect(conflict).toContainText('Supprimer le sous-titre');
+      await conflict.scrollIntoViewIfNeeded();
+      await expect(
+        dialog.locator('.footer-actions button').last(),
+      ).toBeInViewport({ ratio: 1 });
+      await expect(conflict).toBeInViewport({ ratio: 1 });
+      await capture('conflict');
+      await checkWidth(dialog.locator('.settings-content'));
+    });
+  }
+}

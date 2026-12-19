@@ -187,9 +187,12 @@ list never opens old documents or starts checking. Frontend capture is debounced
 and serialized, suppresses obsolete replies and does not retry failed mutations.
 Removal waits for pending capture and changes only metadata. Recent opens enter
 the same protected workspace operations as picker/drop actions.
-Action labels, aliases and shortcut descriptions live in
+English action labels, aliases and shortcut descriptions live in
 `workspace/action-descriptions.json`, imported by the frontend and embedded by
-Rust's native menu builder. Version-6 preferences hold validated bindings by
+Rust's native menu builder. The English actions and aliases catalogs are derived
+from that registry. Translations use the same command IDs. Search indexes both
+languages, while menu grouping and dispatch use stable identifiers.
+Version-6 preferences hold validated bindings by
 focus mode; bundled presets share one JSON source across Rust and TypeScript.
 The pure workspace router resolves those bindings while retaining composition,
 repeat, text-history and Windows fallback rules. `WorkspaceCommands` derives discovery eligibility and delegates commands

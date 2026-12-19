@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { tick } from 'svelte';
 import {
   getPreferences,
@@ -169,7 +170,10 @@ export class SettingsSession {
     // A field handler and the bubbling form event can both resume after tick.
     // Retire the previous continuation's timer before replacing its handle.
     this.clearTimer();
-    this.validation = this.valid() ?? shortcutError(this.draft.shortcuts) ?? '';
+    this.validation =
+      this.valid() ??
+      shortcutError(this.draft.shortcuts, interfaceText()) ??
+      '';
     if (this.validation || !this.dirty || this.retryRequired) return;
     this.error = '';
     this.notice = '';
@@ -186,7 +190,10 @@ export class SettingsSession {
     }
     if (!this.alive || !this.ready || this.uncertain) return false;
     await tick();
-    this.validation = this.valid() ?? shortcutError(this.draft.shortcuts) ?? '';
+    this.validation =
+      this.valid() ??
+      shortcutError(this.draft.shortcuts, interfaceText()) ??
+      '';
     if (this.validation) return false;
     if (!this.dirty) return true;
     if (this.retryRequired && !retry) return false;
