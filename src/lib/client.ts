@@ -1,4 +1,4 @@
-import { projectFailureText } from './project/save-failure';
+import { createFailureText, projectFailureText } from './project/save-failure';
 import { documentFailureText } from './document/failure-text';
 import { interfaceText } from './i18n/interface.svelte';
 import { documentDir } from '@tauri-apps/api/path';
@@ -674,7 +674,22 @@ export function attachProject(
 }
 export const abortProjectRestore = commands.projectAbortRestore;
 export const detachProject = commands.projectDetach;
-export const createProject = commands.createProject;
+export type CreateProjectResponse = Awaited<
+  ReturnType<typeof commands.createProject>
+>;
+export async function createProject(
+  request: Parameters<typeof commands.createProject>[0],
+) {
+  let result: CreateProjectResponse;
+  try {
+    result = await commands.createProject(request);
+  } catch (cause) {
+    throw new Error(createFailureText(cause, interfaceText()), { cause });
+  }
+  if (result.kind === 'created' || result.kind === 'markerMediaChanged')
+    return result;
+  return { ...result, error: createFailureText(result.error, interfaceText()) };
+}
 export type CreateProjectOutcome = Awaited<ReturnType<typeof createProject>>;
 export function saveProject(
   request: Parameters<typeof commands.projectSave>[0],

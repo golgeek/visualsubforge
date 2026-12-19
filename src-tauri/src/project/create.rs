@@ -1,6 +1,30 @@
 use super::*;
 use crate::ipc_number::SafeU64;
-use vsf_application::create_project::{Outcome, Targets};
+use vsf_application::create_project::{Outcome, TargetError, Targets};
+
+#[derive(Debug, serde::Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CreateFailure {
+    Target {
+        reason: TargetError,
+    },
+    DocumentChanged,
+    Document {
+        reason: crate::document::CommandError,
+    },
+    Project {
+        reason: ProjectSaveFailure,
+    },
+    Detail {
+        detail: String,
+    },
+}
+
+impl CreateResponse {
+    fn refused(error: CreateFailure) -> Self {
+        Self::Publication(Outcome::NothingWritten { error })
+    }
+}
 
 #[derive(Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -16,7 +40,7 @@ pub struct CreateRequest {
 #[derive(serde::Serialize, specta::Type)]
 #[serde(untagged)]
 pub enum CreateResponse {
-    Publication(Outcome<Attachment>),
+    Publication(Outcome<Attachment, CreateFailure>),
     Decision(CreateDecision),
 }
 
@@ -27,11 +51,14 @@ pub enum CreateDecision {
 }
 
 fn create(app: &tauri::AppHandle, request: CreateRequest) -> Result<CreateResponse> {
-    let targets = Targets::new(
+    let targets = match Targets::new(
         &request.folder,
         &request.project_name,
         request.companion_name.as_deref(),
-    )?;
+    ) {
+        Ok(targets) => targets,
+        Err(reason) => return Ok(CreateResponse::refused(CreateFailure::Target { reason })),
+    };
     let original = request
         .workspace
         .subtitle_path
@@ -56,10 +83,11 @@ fn create(app: &tauri::AppHandle, request: CreateRequest) -> Result<CreateRespon
         },
         |project| {
             let projects = app.state::<Projects>();
-            projects
-                .require_unattached()
-                .map_err(|error| error.to_string())?;
-            app.state::<crate::document::Documents>()
+            if let Err(reason) = projects.require_unattached() {
+                return Ok(CreateResponse::refused(CreateFailure::Project { reason }));
+            }
+            Ok(app
+                .state::<crate::document::Documents>()
                 .create_project(
                     (request.generation.get(), request.revision.get()),
                     original.as_deref(),
@@ -76,6 +104,7 @@ fn create(app: &tauri::AppHandle, request: CreateRequest) -> Result<CreateRespon
                     },
                 )
                 .map(CreateResponse::Publication)
+                .unwrap_or_else(CreateResponse::refused))
         },
     )
 }
@@ -88,7 +117,7 @@ pub async fn create_project(
 ) -> Result<CreateResponse> {
     tauri::async_runtime::spawn_blocking(move || {
         create(&app, request)
-            .unwrap_or_else(|error| CreateResponse::Publication(Outcome::NothingWritten { error }))
+            .unwrap_or_else(|detail| CreateResponse::refused(CreateFailure::Detail { detail }))
     })
     .await
     .map_err(|e| format!("Project worker failed: {e}"))

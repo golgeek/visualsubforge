@@ -10,7 +10,7 @@ import {
   defaultPreferences,
   emptyDocument,
   emptyStatus,
-  type CreateProjectOutcome,
+  type CreateProjectResponse,
   type createProject,
   type DocumentAction,
   type DocumentSnapshot,
@@ -292,11 +292,29 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           );
           host.dataset.createRequest = JSON.stringify(req);
           await new Promise((resolve) => setTimeout(resolve, 90));
-          let result: CreateProjectOutcome;
-          if (req.projectName === 'Taken.vsfproject') {
+          let result: CreateProjectResponse;
+          if (req.projectName === 'ChangedSubtitles.vsfproject') {
             result = {
               kind: 'nothingWritten',
-              error: 'Output already exists: Taken.vsfproject',
+              error: {
+                kind: 'document',
+                reason: {
+                  kind: 'rejected',
+                  message: 'Edited elsewhere',
+                  reason: { kind: 'saveChangedOnDisk' },
+                },
+              },
+            };
+          } else if (req.projectName === 'Taken.vsfproject') {
+            result = {
+              kind: 'nothingWritten',
+              error: {
+                kind: 'target',
+                reason: {
+                  kind: 'exists',
+                  path: req.folder + '/Taken.vsfproject',
+                },
+              },
             };
           } else if (
             req.companionName &&
@@ -308,7 +326,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             result = {
               kind: 'subtitleSavedProjectFailed',
               subtitlePath: snapshot.path,
-              error: 'Project write failed',
+              error: {
+                kind: 'project',
+                reason: { kind: 'write', detail: 'EACCES • Été <b>東京</b>' },
+              },
             };
           } else {
             if (req.companionName)

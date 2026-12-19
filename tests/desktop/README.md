@@ -65,7 +65,8 @@ After a second edit reaches the recovery checkpoint, the runner stops its own
 test process and changes the copy on disk. It restarts VSF, recovers the edit,
 checks that saving over the external edit is refused and saves to a new file.
 It compares the original, external edit and recovered file byte for byte.
-It then creates a project in each language and compares the stored settings
+It checks the localized refusal for an existing project name and verifies the
+other file stayed intact. It then creates a project in each language and compares the stored settings
 and references after accounting for the different subtitle filenames.
 An external edit to the project forces a partial save. Retrying after the
 conflict is resolved must preserve a newer edit to the subtitle file.
@@ -89,7 +90,7 @@ and the hit target at the field center on animation frames. It repeats with 16 p
 editor controls and 20 px cue text. This checks webview text enlargement.
 System display scaling and physical pointer input need separate verification.
 
-The desktop CI jobs retain screenshots of Start, the editor, both save errors,
+The desktop CI jobs retain screenshots of Start, the editor, subtitle and project errors,
 timing validation, recovery and Settings at 1100×720 and 400×300 (requested) in
 `desktop-workflow-results-<os>` for seven days. The receipt records the actual
 viewport. The runner scrolls to the status, recovery or language controls before

@@ -88,8 +88,10 @@ for (const language of layoutLocales) {
         ).toHaveValue('/destination');
         await expectStableLayout(create, fixed, async () => {
           await primary.click();
-          await expect(alert).toContainText('Taken.vsfproject');
-          await expect(alert).toBeInViewport();
+          await expect(alert).toHaveText(
+            t('createExists', { path: '/destination/Taken.vsfproject' }),
+          );
+          await expect(alert).toBeInViewport({ ratio: 0.99 });
         });
         await capture(create, 'collision');
         await name.fill('Blocked');
@@ -99,8 +101,10 @@ for (const language of layoutLocales) {
           await expect(create.getByRole('status')).toHaveText(
             t('companionSaved', { path: '/destination/Été.fr.ass' }),
           );
-          await expect(alert).toHaveText('Project write failed');
-          await expect(alert).toBeInViewport();
+          await expect(alert).toHaveText(
+            t('saveWrite', { detail: 'EACCES • Été <b>東京</b>' }),
+          );
+          await expect(alert).toBeInViewport({ ratio: 0.99 });
         });
         await capture(create, 'createdPartial');
         await name.fill('Finished');
@@ -120,7 +124,7 @@ for (const language of layoutLocales) {
         await expectStableLayout(create, fixed, async () => {
           await primary.click();
           await expect(alert).toHaveText(t('changedOnCreate'));
-          await expect(alert).toBeInViewport();
+          await expect(alert).toBeInViewport({ ratio: 0.99 });
         });
         await expect(host).not.toHaveAttribute('data-create-writes', /.+/);
         await expect(button(create, t('onlyAs'))).toHaveCount(0);
@@ -142,6 +146,30 @@ for (const language of layoutLocales) {
         await button(create, t('only')).click();
         await expect(host).toHaveAttribute('data-subtitle-writes', '1');
         await expect(host).not.toHaveAttribute('data-create-writes', /.+/);
+        await load('start-screen/?preview&createProject=srt');
+        await button(page.locator('main'), ui.t('start:open')).click();
+        await page
+          .getByLabel(ui.t('editor:text'), { exact: true })
+          .fill('Nouvelle version');
+        await button(page.locator('main'), ui.t('workspace:save')).click();
+        await name.fill('ChangedSubtitles');
+        await expectStableLayout(create, fixed, async () => {
+          await primary.click();
+          await expect(alert).toHaveText(
+            t('createSubtitleChanged', {
+              cancel: ui.t('workspace:cancel'),
+              action: ui.t('actions:saveAs'),
+            }),
+          );
+          await expect(alert).toBeInViewport({ ratio: 0.99 });
+        });
+        await capture(create, 'externalEdit');
+        await button(create, ui.t('workspace:cancel')).click();
+        await expect(create).toHaveCount(0);
+        await expect(host).not.toHaveAttribute('data-subtitle-writes', /.+/);
+        await expect(
+          page.getByLabel(ui.t('editor:text'), { exact: true }),
+        ).toHaveValue('Nouvelle version');
         await load(
           'projects/?referenceTrial=destinations&protected&partial&rules',
         );

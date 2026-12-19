@@ -62,7 +62,9 @@ test('ASS creation keeps an edited companion name, reports partial publication a
   await expect(dialog.getByRole('status')).toHaveText(
     'Subtitle saved to /destination/Speaker.fr.ass',
   );
-  await expect(dialog.getByRole('alert')).toHaveText('Project write failed');
+  await expect(dialog.getByRole('alert')).toContainText(
+    'EACCES • Été <b>東京</b>',
+  );
   await expect(page.locator('footer')).not.toContainText('Project created');
   await expect(
     page.getByText('Subtitles · Saved', { exact: true }),

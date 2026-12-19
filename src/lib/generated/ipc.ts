@@ -1702,6 +1702,40 @@ export type visualsubforge_project_create_CreateDecision_Serialize = {
   identity: visualsubforge_project_MediaIdentity_Serialize;
 };
 
+export type visualsubforge_project_create_CreateFailure =
+  | visualsubforge_project_create_CreateFailure_Serialize
+  | visualsubforge_project_create_CreateFailure_Deserialize;
+
+export type visualsubforge_project_create_CreateFailure_Deserialize =
+  | ({ kind: 'target'; reason: vsf_application_create_project_TargetError } & {
+      detail?: never;
+    })
+  | ({ kind: 'documentChanged' } & { detail?: never; reason?: never })
+  | ({
+      kind: 'document';
+      reason: visualsubforge_document_CommandError_Deserialize;
+    } & { detail?: never })
+  | ({
+      kind: 'project';
+      reason: visualsubforge_project_save_failure_ProjectSaveFailure;
+    } & { detail?: never })
+  | ({ kind: 'detail'; detail: string } & { reason?: never });
+
+export type visualsubforge_project_create_CreateFailure_Serialize =
+  | ({ kind: 'target'; reason: vsf_application_create_project_TargetError } & {
+      detail?: never;
+    })
+  | ({ kind: 'documentChanged' } & { detail?: never; reason?: never })
+  | ({
+      kind: 'document';
+      reason: visualsubforge_document_CommandError_Serialize;
+    } & { detail?: never })
+  | ({
+      kind: 'project';
+      reason: visualsubforge_project_save_failure_ProjectSaveFailure;
+    } & { detail?: never })
+  | ({ kind: 'detail'; detail: string } & { reason?: never });
+
 export type visualsubforge_project_create_CreateRequest =
   | visualsubforge_project_create_CreateRequest_Serialize
   | visualsubforge_project_create_CreateRequest_Deserialize;
@@ -1729,11 +1763,17 @@ export type visualsubforge_project_create_CreateResponse =
   | visualsubforge_project_create_CreateResponse_Deserialize;
 
 export type visualsubforge_project_create_CreateResponse_Deserialize =
-  | vsf_application_create_project_Outcome<visualsubforge_project_store_Attachment_Deserialize>
+  | vsf_application_create_project_Outcome<
+      visualsubforge_project_store_Attachment_Deserialize,
+      visualsubforge_project_create_CreateFailure_Deserialize
+    >
   | visualsubforge_project_create_CreateDecision_Deserialize;
 
 export type visualsubforge_project_create_CreateResponse_Serialize =
-  | vsf_application_create_project_Outcome<visualsubforge_project_store_Attachment_Serialize>
+  | vsf_application_create_project_Outcome<
+      visualsubforge_project_store_Attachment_Serialize,
+      visualsubforge_project_create_CreateFailure_Serialize
+    >
   | visualsubforge_project_create_CreateDecision_Serialize;
 
 export type visualsubforge_document_cue_end_fit_CueEndFitConfirmation =
@@ -3085,10 +3125,10 @@ export type visualsubforge_updates_Outcome =
   | { kind: 'available'; version: string }
   | { kind: 'failed'; reason: visualsubforge_updates_Failure };
 
-export type vsf_application_create_project_Outcome<T> =
+export type vsf_application_create_project_Outcome<T, E> =
   | { kind: 'created'; attachment: T }
-  | { kind: 'subtitleSavedProjectFailed'; subtitlePath: string; error: string }
-  | { kind: 'nothingWritten'; error: string };
+  | { kind: 'subtitleSavedProjectFailed'; subtitlePath: string; error: E }
+  | { kind: 'nothingWritten'; error: E };
 
 export type visualsubforge_document_review_exchange_OutputKind =
   'package' | 'report' | 'readable';
@@ -4763,6 +4803,14 @@ export type visualsubforge_text_review_Target = {
   cueIndex: number;
   matchIndex: number;
 };
+
+export type vsf_application_create_project_TargetError =
+  | { kind: 'folder' }
+  | { kind: 'filename' }
+  | { kind: 'extension' }
+  | { kind: 'collision' }
+  | { kind: 'exists'; path: string }
+  | { kind: 'destination'; detail: string };
 
 export type vsf_application_quality_profile_TextAlgorithm = 'vss_utf16_v1';
 

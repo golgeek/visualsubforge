@@ -36,6 +36,10 @@ async function capture(
       document
         .querySelector('footer .message')
         .scrollIntoView({ block: 'end' });
+    if (view === 'create-conflict')
+      document
+        .querySelector('dialog[open] [role=alert]')
+        .scrollIntoView({ block: 'end' });
     if (view === 'project-conflict')
       document
         .querySelector('dialog[open] .error')
@@ -47,7 +51,7 @@ async function capture(
       scale: devicePixelRatio,
       overflow: [
         ...document.querySelectorAll(
-          '.toolbar,.start-screen,.welcome,.settings-content,.recovery,.recovery-row,dialog.project-reference[open],dialog.project-reference[open] :is(section,.actions)',
+          '.toolbar,.start-screen,.welcome,.settings-content,.recovery,.recovery-row,dialog.project-reference[open],dialog.project-reference[open] :is(section,.actions),dialog[open] :is(.fields,.actions,[role=alert])',
         ),
       ]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -248,7 +252,23 @@ export async function localization({
     // VSF writes subtitles before the project. Change each file independently
     // to prove a failed project write and its retry protect the newer bytes.
     const project = join(root, 'Travail 東京-' + language + '.vsfproject');
+    const taken = join(root, 'Déjà pris 東京-' + language + '.vsfproject');
+    const originalProject = 'other work';
+    await writeFile(taken, originalProject, { flag: 'wx' });
     await menu('saveProjectAs');
+    await submitCreateProject(browser, taken);
+    await until('localized project name collision', () =>
+      browser.execute(
+        (expected) =>
+          document.querySelector('dialog[open] [role=alert]')?.textContent ===
+          expected,
+        text.t('project:createExists', { path: taken }),
+      ),
+    );
+    await photo('create-conflict', 1100, 720);
+    await photo('create-conflict', 400, 300);
+    await browser.setWindowSize(1100, 720);
+    assert.equal(await readFile(taken, 'utf8'), originalProject);
     await submitCreateProject(browser, project);
     await until('localized project created', () =>
       browser.execute(

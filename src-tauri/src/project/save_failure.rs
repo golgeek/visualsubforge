@@ -1,5 +1,4 @@
-//! Save Project returns typed reasons. Creation and import still attach text
-//! diagnostics to their own partial-write outcomes.
+//! Save Project and first creation share typed publication failures.
 use serde::Serialize;
 
 pub(crate) type SaveResult<T> = Result<T, ProjectSaveFailure>;

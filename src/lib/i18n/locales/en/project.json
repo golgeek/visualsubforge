@@ -110,5 +110,10 @@
   "saveDetail": "Unable to save the project. {{detail}}",
   "attachmentChanged": "The active project changed. Try again from the current workspace.",
   "referenceCheck": "Cannot check the project references. {{detail}}",
-  "afterSubtitleSave": "The project changed on disk. Choose “{{dismiss}}”, then “{{action}}” to keep both versions."
+  "afterSubtitleSave": "The project changed on disk. Choose “{{dismiss}}”, then “{{action}}” to keep both versions.",
+  "createFolder": "Choose an existing destination folder.",
+  "createFilename": "Enter a filename without a folder path.",
+  "createExists": "A file already exists at {{path}}. Choose a different name or folder.",
+  "createSubtitleChanged": "The subtitles changed on disk. Choose “{{cancel}}”, then “{{action}}” to keep both versions.",
+  "createDetail": "Could not create the project. {{detail}}"
 }

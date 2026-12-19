@@ -206,6 +206,7 @@
     overflow: auto;
     min-height: 3em;
     padding: 4px;
+    padding-inline-end: 8px;
   }
   button {
     max-width: 100%;
@@ -323,6 +324,18 @@
     }
     .cancel {
       grid-column: 1;
+    }
+  }
+  /* Leave room for expanded warnings above the fixed decision row. */
+  @media (max-height: 340px) {
+    dialog {
+      height: calc(100dvh - 12px);
+      max-height: calc(100dvh - 12px);
+      padding-block: 6px;
+    }
+    .actions {
+      padding-top: 4px;
+      margin-top: 2px;
     }
   }
   p {

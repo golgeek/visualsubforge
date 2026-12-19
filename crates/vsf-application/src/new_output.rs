@@ -19,7 +19,7 @@ impl fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
-fn location(path: &Path) -> Result<PathBuf, Error> {
+pub(crate) fn location(path: &Path) -> Result<PathBuf, Error> {
     let absolute = std::path::absolute(path).map_err(|e| Error::Io(e.to_string()))?;
     let name = absolute
         .file_name()
@@ -42,16 +42,23 @@ pub fn resolve(path: &Path) -> Result<PathBuf, Error> {
     Ok(path)
 }
 pub fn require_absent(path: &Path) -> Result<(), Error> {
+    if exists(path)? {
+        return Err(Error::InvalidInput(format!(
+            "Output already exists: {}",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+/// Inspect the directory entry itself, including a dangling symlink.
+pub(crate) fn exists(path: &Path) -> Result<bool, Error> {
     match fs::symlink_metadata(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(Error::Io(format!(
             "Cannot inspect output {}: {error}",
             path.display()
         ))),
-        Ok(_) => Err(Error::InvalidInput(format!(
-            "Output already exists: {}",
-            path.display()
-        ))),
+        Ok(_) => Ok(true),
     }
 }
 /// Compare resolved output names conservatively across filesystem case and

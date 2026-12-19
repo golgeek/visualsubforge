@@ -148,9 +148,18 @@ impl Session<'_> {
         path: &Path,
         protected: impl IntoIterator<Item = &'a Path>,
     ) -> Result<(), String> {
+        self.save_new_detailed(revision, path, protected)
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn save_new_detailed<'a>(
+        self,
+        revision: u64,
+        path: &Path,
+        protected: impl IntoIterator<Item = &'a Path>,
+    ) -> Result<(), SaveError> {
         self.publish(revision, Some(path), protected, true, copy_tags)
             .map(|_| ())
-            .map_err(|e| e.to_string())
     }
 
     fn publish<'a>(

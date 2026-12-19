@@ -14,17 +14,10 @@ pub struct Targets {
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-pub enum Outcome<T> {
-    Created {
-        attachment: T,
-    },
-    SubtitleSavedProjectFailed {
-        subtitle_path: String,
-        error: String,
-    },
-    NothingWritten {
-        error: String,
-    },
+pub enum Outcome<T, E> {
+    Created { attachment: T },
+    SubtitleSavedProjectFailed { subtitle_path: String, error: E },
+    NothingWritten { error: E },
 }
 
 pub fn has_project_extension(path: &Path) -> bool {
@@ -35,14 +28,34 @@ pub fn has_project_extension(path: &Path) -> bool {
             .is_some_and(|name| name.eq_ignore_ascii_case(".vsfproject"))
 }
 
+#[derive(Debug, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum TargetError {
+    Folder,
+    Filename,
+    Extension,
+    Collision,
+    Exists { path: String },
+    Destination { detail: String },
+}
+
+impl From<new_output::Error> for TargetError {
+    fn from(error: new_output::Error) -> Self {
+        Self::Destination {
+            detail: error.to_string(),
+        }
+    }
+}
+
 impl Targets {
     pub fn new(
         folder: &Path,
         project_name: &str,
         companion_name: Option<&str>,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, TargetError> {
         if !folder.is_absolute() || !folder.is_dir() {
-            return Err("Choose an existing destination folder".into());
+            return Err(TargetError::Folder);
         }
         let output = |name: &str| {
             if name.trim().is_empty()
@@ -52,12 +65,19 @@ impl Targets {
                     [Component::Normal(_)]
                 )
             {
-                return Err("Enter a filename inside the chosen folder".to_owned());
+                return Err(TargetError::Filename);
             }
-            new_output::resolve(&folder.join(name)).map_err(|e| e.to_string())
+            let selected = folder.join(name);
+            let path = new_output::location(&selected)?;
+            if new_output::exists(&path)? {
+                return Err(TargetError::Exists {
+                    path: selected.to_string_lossy().into_owned(),
+                });
+            }
+            Ok(path)
         };
         if !has_project_extension(Path::new(project_name)) {
-            return Err("Project filename must end in .vsfproject".into());
+            return Err(TargetError::Extension);
         }
         let project = output(project_name)?;
         let companion = companion_name.map(output).transpose()?;
@@ -65,19 +85,19 @@ impl Targets {
             .as_ref()
             .is_some_and(|p| new_output::equivalent_name(p, &project))
         {
-            return Err("Choose different project and companion filenames".into());
+            return Err(TargetError::Collision);
         }
         Ok(Self { project, companion })
     }
 
     /// A saved reference returns None; a subtitle published in this operation
     /// returns its path, including when an ordinary dirty subtitle was saved.
-    pub fn publish<S, T>(
+    pub fn publish<S, T, E>(
         &self,
         state: &mut S,
-        subtitle: impl FnOnce(&mut S) -> Result<Option<PathBuf>, String>,
-        project: impl FnOnce(&mut S) -> Result<T, String>,
-    ) -> Outcome<T> {
+        subtitle: impl FnOnce(&mut S) -> Result<Option<PathBuf>, E>,
+        project: impl FnOnce(&mut S) -> Result<T, E>,
+    ) -> Outcome<T, E> {
         match subtitle(state) {
             Err(error) => Outcome::NothingWritten { error },
             Ok(written) => match project(state) {
@@ -107,18 +127,39 @@ mod tests {
     }
 
     #[test]
+    fn invalid_targets_have_distinct_reasons_before_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        assert!(matches!(
+            Targets::new(&folder.join("missing"), "a.vsfproject", None),
+            Err(TargetError::Folder)
+        ));
+        assert!(matches!(
+            Targets::new(folder, "a.txt", None),
+            Err(TargetError::Extension)
+        ));
+        assert!(matches!(
+            Targets::new(folder, "../a.vsfproject", None),
+            Err(TargetError::Filename)
+        ));
+        assert!(matches!(
+            Targets::new(folder, "a.vsfproject", Some("A.VSFPROJECT")),
+            Err(TargetError::Collision)
+        ));
+        assert_eq!(fs::read_dir(folder).unwrap().count(), 0);
+    }
+
+    #[test]
     fn collisions_are_refused_before_either_write_and_partial_retries_only_the_project() {
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path();
         for name in ["sample.fr.srt", "sample.vsfproject"] {
             let path = folder.join(name);
             fs::write(&path, b"existing").unwrap();
-            assert!(
-                Targets::new(folder, "sample.vsfproject", Some("sample.fr.srt"))
-                    .err()
-                    .unwrap()
-                    .contains(name)
-            );
+            assert!(matches!(
+                Targets::new(folder, "sample.vsfproject", Some("sample.fr.srt")),
+                Err(TargetError::Exists { path }) if Path::new(&path).ends_with(name)
+            ));
             assert_eq!(fs::read(&path).unwrap(), b"existing");
             assert_eq!(fs::read_dir(folder).unwrap().count(), 1);
             fs::remove_file(path).unwrap();

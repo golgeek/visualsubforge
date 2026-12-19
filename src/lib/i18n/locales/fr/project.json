@@ -110,5 +110,10 @@
   "saveDetail": "Impossible d’enregistrer le projet. {{detail}}",
   "attachmentChanged": "Le projet actif a changé. Réessayez depuis l’espace de travail actuel.",
   "referenceCheck": "Impossible de vérifier les références du projet. {{detail}}",
-  "afterSubtitleSave": "Le projet a changé sur le disque. Choisissez « {{dismiss}} », puis « {{action}} » pour conserver les deux versions."
+  "afterSubtitleSave": "Le projet a changé sur le disque. Choisissez « {{dismiss}} », puis « {{action}} » pour conserver les deux versions.",
+  "createFolder": "Choisissez un dossier de destination existant.",
+  "createFilename": "Saisissez un nom de fichier sans chemin de dossier.",
+  "createExists": "Un fichier existe déjà à cet emplacement : {{path}}. Choisissez un autre nom ou dossier.",
+  "createSubtitleChanged": "Les sous-titres ont changé sur le disque. Choisissez « {{cancel}} », puis « {{action}} » pour conserver les deux versions.",
+  "createDetail": "Impossible de créer le projet. {{detail}}"
 }

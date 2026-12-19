@@ -942,7 +942,9 @@ dirty subtitle uses its existing conflict-checked Save.
 
 The typed result records what reached disk. `Created` carries the attachment.
 `NothingWritten` keeps the dialog editable. `SubtitleSavedProjectFailed` carries
-the actual saved subtitle path and the project error. The frontend refreshes
+the actual saved subtitle path and the project error. Both failures retain typed
+reasons for target validation, document state, subtitle saves and project writes.
+The client renders those reasons in the interface language. The frontend refreshes
 the editor's saved state and offers a project-only retry in the same dialog.
 For attached projects, ProjectWorkflow reuses established destinations and confirms new paths and changed references. It selects the project path before
 DocumentSession prepares any required subtitle save. The prepared write is

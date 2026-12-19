@@ -444,13 +444,12 @@ impl Loaded {
         };
         if new_file {
             session
-                .save_new(
+                .save_new_detailed(
                     revision,
                     destination.ok_or(SaveError::SaveAs("Choose a companion filename"))?,
                     protected,
                 )
                 .map(|_| None)
-                .map_err(SaveError::Other)
         } else {
             session.save_detailed(revision, destination, protected)
         }
@@ -1296,22 +1295,22 @@ mod tests {
         let documents = Documents::default();
         let draft = first_cue(&mut documents.0.lock().unwrap());
         let version = (draft.generation, draft.revision);
-        assert!(
-            documents
-                .create_project((version.0, version.1 + 1), None, &targets, |_, _, _, _| Ok(
-                    ()
-                ))
-                .is_err()
-        );
+        use crate::project::{ProjectSaveFailure, create::CreateFailure};
+        assert!(matches!(
+            documents.create_project((version.0, version.1 + 1), None, &targets, |_, _, _, _| Ok(
+                ()
+            )),
+            Err(CreateFailure::DocumentChanged)
+        ));
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
         let partial = documents
             .create_project(version, None, &targets, |_, _, _, _| {
-                Err::<(), _>("injected project failure".into())
+                Err::<(), _>(ProjectSaveFailure::Busy)
             })
             .unwrap();
         let path = targets.companion.as_ref().unwrap();
         assert!(
-            matches!(partial, Outcome::SubtitleSavedProjectFailed {subtitle_path, ..} if Path::new(&subtitle_path) == path)
+            matches!(partial, Outcome::SubtitleSavedProjectFailed {subtitle_path, error: CreateFailure::Project {reason: ProjectSaveFailure::Busy}} if Path::new(&subtitle_path) == path)
         );
         let saved = documents.0.lock().unwrap().snapshot();
         assert!(!saved.dirty && saved.can_undo);
