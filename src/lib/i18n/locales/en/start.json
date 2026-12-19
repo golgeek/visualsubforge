@@ -36,5 +36,12 @@
   "invalidPath": "Invalid file path.",
   "unsupportedFile": "Unsupported file type. Choose SRT, ASS, SSA, VTT, a video/audio file, .vsfproject or .vssprj.",
   "filePair": "Open a project by itself, or pair one video/audio file with one subtitle file.",
-  "opening": "Opening…"
+  "opening": "Opening…",
+  "openFailed": "Cannot open files",
+  "invalidUnicode": "The filename is not valid Unicode. Rename the file and try again.",
+  "resolvePath": "VSF could not resolve the file path.",
+  "launchUnavailable": "VSF could not read the file selection. Try opening the files again.",
+  "finderLocal": "Only local files can be opened from Finder.",
+  "bundleMissing": "VSF could not locate the VisualSubForge app bundle.",
+  "startFailed": "VSF could not start another instance of VisualSubForge."
 }

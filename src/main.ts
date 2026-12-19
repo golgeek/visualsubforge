@@ -12,7 +12,7 @@ void Promise.all([
   getSystemRegion().catch(() => null),
   takeLaunchFiles()
     .then((launchFiles) => ({ launchFiles }))
-    .catch((error: unknown) => ({ launchError: String(error) })),
+    .catch((error: unknown) => ({ launchError: error })),
 ]).then(([region, props]) => {
   setDateRegion(region);
   mount(App, { target, props });

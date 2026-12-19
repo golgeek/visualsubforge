@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { expectStableLayout } from './stable-layout';
 import { layoutLocales, localeText } from './locale-cases';
 const fixture = '/tests/frontend/projects/?';
 
@@ -135,6 +136,57 @@ for (const language of layoutLocales) {
     [1100, 720],
     [400, 300],
   ] as const) {
+    test(`launch rejection waits for the language ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(
+        fixture +
+          'launch=/a.srt&holdLanguage&launchError=invalidUnicode&language=' +
+          query,
+      );
+      const body = page.locator('body');
+      const message = page.locator('main > footer .message');
+      await expect(body).toHaveAttribute('data-waiting-for-language', 'true');
+      await expect(message).toHaveText('');
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event('release-language')),
+      );
+      await expect(page.locator('.start-screen')).toBeVisible();
+      await expect(message).toHaveText(text.t('start:invalidUnicode'));
+      await expect(body).not.toHaveAttribute('data-launch-opens', /.+/);
+      await page.evaluate(() => document.fonts.ready);
+      for (const large of [false, true]) {
+        if (large)
+          await page.addStyleTag({
+            content: 'main > footer .message {font-size:16px!important}',
+          });
+        await expect(message).toBeInViewport({ ratio: 0.99 });
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        const overflow = await message.evaluate((el) =>
+          Math.max(
+            el.scrollWidth - el.clientWidth,
+            el.scrollHeight - el.clientHeight,
+          ),
+        );
+        expect(overflow).toBeLessThanOrEqual(1);
+        await page.screenshot({
+          path: info.outputPath((large ? 'large-' : '') + 'rejected.png'),
+        });
+      }
+      const start = page.locator('.start-screen');
+      const open = start.locator('.drop');
+      await open.scrollIntoViewIfNeeded();
+      await open.focus();
+      const scroll = await page.evaluate(() => window.scrollY);
+      await expectStableLayout(start, '.drop, .actions button', async () => {
+        await open.press('Enter');
+        await expect(body).toHaveAttribute('data-picker', 'workspace');
+        await expect(message).toHaveText(text.t('workspace:ready'));
+      });
+      await expect(open).toBeFocused();
+      expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+    });
     test(`opening progress ${language} at ${width}x${height}`, async ({
       page,
     }, info) => {

@@ -2613,6 +2613,16 @@ export type vsf_application_language_advice_LanguageAdvice =
   | { kind: 'skippedWords'; value: number }
   | { kind: 'markup'; value: vsf_application_subtitle_markup_MarkupWarning };
 
+export type visualsubforge_launch_LaunchFailure =
+  | { kind: 'fileCount' }
+  | { kind: 'invalidPath' }
+  | { kind: 'invalidUnicode' }
+  | { kind: 'resolvePath'; detail: string }
+  | { kind: 'launchUnavailable' }
+  | { kind: 'finderLocal' }
+  | { kind: 'bundleMissing' }
+  | { kind: 'startFailed'; detail: string };
+
 export type visualsubforge_preferences_layout_LayoutPreferences =
   | visualsubforge_preferences_layout_LayoutPreferences_Serialize
   | visualsubforge_preferences_layout_LayoutPreferences_Deserialize;

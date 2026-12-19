@@ -198,9 +198,12 @@ waits for the scan.
 Each desktop process owns one workspace. Before Tauri setup, LaunchFiles
 holds one group of absolute argument paths or a startup error. A cold Finder
 event can fill an empty group. The frontend takes the group once through typed
-IPC before mount. On macOS, later Finder opens ask Launch Services for a fresh
+IPC before mount. Rust sends a stable reason and any OS detail. WorkspaceStartup
+renders the error after the interface language is resolved. On macOS, later Finder opens ask Launch Services for a fresh
 instance of the same bundle, with paths passed as arguments. This keeps edits,
-undo history and the native player independent in each window.
+undo history and the native player independent in each window. If that request
+fails, a worker reads the dialog labels published with the native menu snapshot.
+Before publication it uses the bundled English Start catalog.
 
 When files are pending, WorkspaceStartup waits for the initial media poll as
 well as document status and preferences. It applies the interface language

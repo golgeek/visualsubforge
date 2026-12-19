@@ -1,4 +1,5 @@
-import { startInterface } from '../i18n/interface.svelte';
+import { launchMessage } from '../start/launch-error';
+import { interfaceText, startInterface } from '../i18n/interface.svelte';
 import { defaultPreferences, getPreferences } from '../client';
 import type { Workspace } from './workspace.svelte';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -10,20 +11,24 @@ export class WorkspaceStartup {
     private subtitles: DocumentSession,
     private preferences: WorkspacePreferences,
   ) {}
-  private async loadPreferences() {
+  private async loadPreferences(launchError?: unknown) {
     const saved = await getPreferences().catch((e) => {
       if (this.alive) this.workspace.error = String(e);
       return defaultPreferences;
     });
     // Opening a file may wait for the player. Translate that wait as soon as
     // preferences arrive, without allowing commands or opening the file early.
-    if (this.alive) startInterface(saved.appearance.uiLanguage);
+    if (this.alive) {
+      startInterface(saved.appearance.uiLanguage);
+      if (launchError !== undefined && !this.workspace.error)
+        this.workspace.error = launchMessage(launchError, interfaceText());
+    }
     return saved;
   }
-  start(initialMedia?: Promise<void>) {
+  start(initialMedia?: Promise<void>, launchError?: unknown) {
     void Promise.all([
       this.subtitles.command({ kind: 'status' }),
-      this.loadPreferences(),
+      this.loadPreferences(launchError),
       initialMedia,
     ])
       .then(([, saved]) => {

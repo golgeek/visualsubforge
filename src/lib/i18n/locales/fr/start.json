@@ -39,5 +39,12 @@
   "invalidPath": "Chemin de fichier invalide.",
   "unsupportedFile": "Type de fichier non pris en charge. Choisissez un fichier SRT, ASS, SSA, VTT, vidéo, audio, .vsfproject ou .vssprj.",
   "filePair": "Ouvrez le projet seul ou associez un fichier vidéo ou audio à un fichier de sous-titres.",
-  "opening": "Ouverture…"
+  "opening": "Ouverture…",
+  "openFailed": "Ouverture des fichiers impossible",
+  "invalidUnicode": "Le nom du fichier contient des caractères Unicode invalides. Renommez le fichier et réessayez.",
+  "resolvePath": "VSF ne peut pas déterminer le chemin du fichier.",
+  "launchUnavailable": "VSF ne peut pas lire la sélection. Essayez de rouvrir les fichiers.",
+  "finderLocal": "Le Finder ne peut ouvrir que des fichiers locaux dans VSF.",
+  "bundleMissing": "VSF ne trouve pas l’application VisualSubForge.",
+  "startFailed": "VSF ne peut pas lancer une autre instance de VisualSubForge."
 }

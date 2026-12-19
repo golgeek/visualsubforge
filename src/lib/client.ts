@@ -858,6 +858,7 @@ export function cueFixesAccept(id: number): Promise<DocumentSnapshot> {
   return commands.cueFixesAccept(id).catch(sceneReviewFailure);
 }
 
+export type LaunchFailure = IPC.visualsubforge_launch_LaunchFailure;
 export async function takeLaunchFiles(): Promise<string[]> {
   return isTauri() ? commands.takeLaunchFiles() : [];
 }

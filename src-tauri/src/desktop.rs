@@ -3,6 +3,8 @@ pub(crate) mod region;
 mod shortcuts;
 mod subtitle_matches;
 use serde::{Deserialize, Serialize};
+#[cfg(target_os = "macos")]
+pub(crate) use shortcuts::launch_dialog;
 pub(crate) use shortcuts::with_shortcuts;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{

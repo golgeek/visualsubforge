@@ -1,3 +1,4 @@
+import { launchLabels } from '../start/launch-error.ts';
 import { english } from '../i18n/language.ts';
 import type { i18n } from 'i18next';
 import descriptions from './action-descriptions.json' with { type: 'json' };
@@ -95,6 +96,7 @@ export function nativeMenuLabels(text: i18n): Record<string, string> {
   return Object.fromEntries([
     ...actions.filter(({ native }) => native).map(({ id }) => [id, action(id)]),
     ...groups.map((id) => [id, menu(id)]),
+    ...launchLabels(text),
   ]);
 }
 

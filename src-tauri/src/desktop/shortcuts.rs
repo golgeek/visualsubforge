@@ -85,6 +85,23 @@ impl MenuText {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn launch_dialog(
+    app: &tauri::AppHandle,
+    failure: &crate::launch::LaunchFailure,
+) -> (String, String) {
+    let runtime = app.try_state::<Runtime>();
+    let current = runtime.as_ref().and_then(|state| state.current.lock().ok());
+    failure.dialog(|key| {
+        current
+            .as_ref()?
+            .text
+            .labels
+            .get(&format!("launch.{key}"))
+            .cloned()
+    })
+}
+
 pub(super) fn sync(app: &tauri::AppHandle, state: super::MenuState) -> Result<(), String> {
     let runtime = app.state::<Runtime>();
     let mut current = runtime

@@ -984,10 +984,10 @@
 
   let {
     launchFiles = [],
-    launchError = '',
+    launchError,
   }: {
     launchFiles?: string[];
-    launchError?: string;
+    launchError?: unknown;
   } = $props();
   let launching = $state(untrack(() => launchFiles.length > 0));
   const launchProgress = settled(() => launching);
@@ -1055,6 +1055,12 @@
       : interfaceText().t('playback:spaceHelp'),
   );
   const startVisible = $derived(!doc.loaded && !status.loaded);
+  // Keep the status in the same row for the first Start session, even if a
+  // retry clears the launch error while the pointer is over Open.
+  let rejectedLaunch = $state(untrack(() => launchError !== undefined));
+  $effect(() => {
+    if (!startVisible) rejectedLaunch = false;
+  });
   const recent = disposeWithComponent(new RecentWork());
   let recentSavedIdentity = '';
   let recentSavedRevision = '';
@@ -1411,9 +1417,8 @@
     run,
   });
   onMount(() => {
-    if (launchError) workspace.error = launchError;
     const initialMedia = media.startPolling();
-    startup.start(launching ? initialMedia : undefined);
+    startup.start(launching ? initialMedia : undefined, launchError);
     void recent.load();
     menus.startListening();
     if (nativeMenus) void opener.startListening();
@@ -1478,6 +1483,7 @@
 <main
   aria-busy={!workspace.canAct}
   class:start-visible={startVisible}
+  class:rejected-launch={rejectedLaunch}
   style:--workspace-height={`${layout.workspaceHeight}px`}
   style:--workspace-min-height={`${layout.panes.minimum + 16}px`}
   style:--table-min-height={`${layout.panes.tableMinimum}px`}
@@ -2169,6 +2175,14 @@
       min-height: 100dvh;
       grid-template-rows: auto;
       overflow: visible;
+    }
+
+    /* The footer would otherwise be below the entire recent work list. */
+    main.start-visible.rejected-launch > :global(footer) {
+      grid-row: 2;
+    }
+    main.start-visible.rejected-launch > :global(footer .message) {
+      min-height: 3lh;
     }
 
     .workspace {

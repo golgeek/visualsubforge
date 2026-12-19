@@ -4,6 +4,7 @@ import { chooseCommand } from '../command-discovery';
 import type { updateMenu } from '../../../src/lib/client';
 import { defaultPreferences } from '../../../src/lib/client';
 import type {
+  LaunchFailure,
   LegacyImportReview,
   ProjectMediaChoice,
   ProjectReferenceIssue,
@@ -181,6 +182,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     ) {
       calls.push(command);
       if (command === 'preferences_get') {
+        if (query.has('holdLanguage')) {
+          document.body.dataset.waitingForLanguage = 'true';
+          await new Promise<void>((resolve) =>
+            window.addEventListener('release-language', () => resolve(), {
+              once: true,
+            }),
+          );
+        }
         const preferences = structuredClone(defaultPreferences);
         const language = query.get('language');
         if (language) preferences.appearance.uiLanguage = language;
@@ -193,6 +202,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           );
           return query.getAll('match');
         case 'take_launch_files':
+          if (query.get('launchError') === 'invalidUnicode')
+            return Promise.reject({
+              kind: 'invalidUnicode',
+            } satisfies LaunchFailure);
           if (query.has('launchError')) throw new Error('Invalid launch path');
           return launch;
         case 'recent_list':
@@ -270,6 +283,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return structuredClone(recovery);
           return { entries: [], error: null };
         case 'choose_file':
+          if (query.get('launchError') === 'invalidUnicode') {
+            document.body.dataset.picker = args.kind;
+            return null;
+          }
           if (launch.length) throw new Error('Unexpected picker at launch');
           if (
             saving &&
