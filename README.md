@@ -50,6 +50,7 @@ Found a problem? [Send a test report](https://github.com/golgeek/visualsubforge/
 
 - [Build the desktop app](docs/build.md) with `make build`.
 - [Set up a development environment](CONTRIBUTING.md#install-and-launch).
+- [Translate the desktop interface](TRANSLATING.md) or suggest a wording correction on GitHub.
 - [Explore the architecture](ARCHITECTURE.md).
 - [Check feature and platform coverage](docs/status.md#feature-and-platform-matrix).
 - [Run the desktop tests](tests/desktop/README.md).
