@@ -18,6 +18,7 @@ import {
 
 // Production workspace, modeled IPC. Visibility follows accepted media status;
 // no requests or document ownership are replaced by UI-only action flags.
+const language = new URLSearchParams(location.search).get('language');
 const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
 const output = document.querySelector('#checks')!;
@@ -118,6 +119,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'preferences_get':
           return {
             ...structuredClone(defaultPreferences),
+            ...(language
+              ? {
+                  appearance: {
+                    ...defaultPreferences.appearance,
+                    uiLanguage: language,
+                  },
+                  automaticUpdates: false,
+                }
+              : {}),
             layout: structuredClone(stored),
           };
         case 'layout_save':
@@ -246,6 +256,23 @@ async function place(
   );
 }
 async function run() {
+  if (language) {
+    heading.setAttribute('hidden', '');
+    output.setAttribute('hidden', '');
+    mount(App, { target: host });
+    await until(
+      () =>
+        !!listener &&
+        host.querySelector('main')?.getAttribute('aria-busy') === 'false',
+    );
+    host.addEventListener('command', (event) =>
+      callbacks.get(listener)!({
+        payload: (event as CustomEvent<string>).detail,
+      }),
+    );
+    host.dataset.ready = 'true';
+    return;
+  }
   await pauseChecks(passed);
   await ownerChecks(passed);
   let app = mount(App, { target: host });
@@ -457,7 +484,10 @@ async function run() {
     await until(
       () =>
         !remember.disabled &&
-        host.textContent!.includes('Choose Save to keep the project layout'),
+        host
+          .querySelector('.scope p:not(.reserved)')
+          ?.textContent?.includes('Choose Save to keep the project layout') ===
+          true,
     );
     // WebKit can deliver the remounted workspace's resize after the scope
     // control is ready. Exercise the swap at the measured, visible size.

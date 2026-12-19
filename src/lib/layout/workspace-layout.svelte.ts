@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   arrangementGeometry,
   minimum,
@@ -127,7 +128,7 @@ export class WorkspaceLayout {
     return `grid-area:${row * 2 + 1}/${start}/${row * 2 + 2}/${end};${value.panels.length === 2 ? (column === 0 ? 'margin-right:3px;' : 'margin-left:3px;') : ''}`;
   }
   async arrange(value: Arrangement) {
-    const reason = refusal(value, this.space);
+    const reason = refusal(value, this.space, interfaceText());
     if (reason) throw new Error(reason);
     await this.change(() => {
       this.current.custom = structuredClone(value);
@@ -173,7 +174,7 @@ export class WorkspaceLayout {
           await this.select('timing');
           return;
         }
-        next = movePanel(next, { panel, kind: 'hide' });
+        next = movePanel(next, { panel, kind: 'hide' }, interfaceText());
       } else {
         const cueRow = next.rows.find(
           (row) => row.panels.length === 1 && row.panels[0] === 'cues',

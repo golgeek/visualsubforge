@@ -706,6 +706,13 @@
     flex-shrink: 0;
   }
 
+  /* Fallback glyphs can otherwise increase both bars by several pixels.
+     Follow the text size while keeping the same line box across scripts. */
+  .editorbar button,
+  .editorfooter button {
+    line-height: 1.2;
+  }
+
   @container (max-width: 42rem) {
     .editorfooter {
       gap: 4px;

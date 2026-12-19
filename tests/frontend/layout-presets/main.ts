@@ -1,3 +1,4 @@
+import { english } from '../../../src/lib/i18n/language';
 import { qualitySettingsData } from '../quality-settings-data';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { emptyQuality } from '../empty-quality';
@@ -247,10 +248,10 @@ async function run() {
     const editor = host.querySelector('[aria-label="Subtitle text"]');
     const video = host.querySelector('.video-space');
     for (const [id, label] of [
-      ['editorAbove', 'Editor above list'],
+      ['editorAbove', english.t('actions:layoutEditorAbove')],
       ['review', 'Review'],
       ['translation', 'Translation'],
-      ['bigPicture', 'Big picture'],
+      ['bigPicture', english.t('actions:layoutBigPicture')],
       ['timing', 'Timing'],
     ]) {
       boundsBeforeRestore = false;
@@ -319,7 +320,7 @@ async function run() {
         boundsBeforeRestore,
         'Recovery acknowledges current native bounds',
       );
-      await choose('Big picture');
+      await choose(english.t('actions:layoutBigPicture'));
       assert(
         host.querySelector('.workspace')?.getAttribute('data-preset') ===
           'bigPicture',
@@ -377,7 +378,7 @@ async function run() {
         host.querySelector('main')?.getAttribute('aria-busy') === 'false',
     );
     await until(() => stored.timing.wavePct === 63 && saves > 0);
-    await choose('Big picture');
+    await choose(english.t('actions:layoutBigPicture'));
     assert(stored.timing.wavePct === 63, 'Other preset retains timing sizes');
     await choose('Timing');
     assert(
