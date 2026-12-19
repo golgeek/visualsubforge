@@ -307,8 +307,7 @@ export class WorkspaceDialogsState {
       this.findInputs.caseSensitive = operation.caseSensitive;
     }
     if (accepted) {
-      this.workspace.notice =
-        'Text changes accepted. Undo restores the whole change.';
+      this.workspace.notice = interfaceText().t('textTools:accepted');
       this.quality.restart();
     }
     await this.modal.close();

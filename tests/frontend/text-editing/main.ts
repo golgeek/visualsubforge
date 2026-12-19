@@ -39,6 +39,7 @@ const original: DocumentSnapshot = {
 let doc = structuredClone(original),
   before = structuredClone(original);
 let view: TextView = structuredClone(sample);
+const tools = new URLSearchParams(location.search).get('tools');
 const find = new URLSearchParams(location.search).get('find');
 if (find === 'paging') {
   doc.cues = Array.from({ length: 102 }, (_, index) => ({
@@ -359,6 +360,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           const rows = view.rows
             .slice(offset, offset + limit)
             .map((r) => ({ ...r, matches: r.matches.slice(0, 100) }));
+          if (host.hasAttribute('data-preparing'))
+            return structuredClone({ ...view, phase: 'preparing', rows: [] });
           return structuredClone({ ...view, offset, rows });
         }
         case 'text_matches':
@@ -451,6 +454,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     },
   },
 });
+if (tools === 'spelling') {
+  languageEnabled = true;
+  doc.cues[0]!.text = '😀 <i>helo helo</i>';
+}
 const app = mount(App, { target: host });
 async function run() {
   try {
@@ -758,7 +765,21 @@ async function run() {
     await unmount(app);
   }
 }
-if (failurePhase) {
+if (tools) {
+  heading.setAttribute('hidden', '');
+  output.setAttribute('hidden', '');
+  await until(
+    () => host.querySelector('main')?.getAttribute('aria-busy') === 'false',
+  );
+  if (tools === 'draft') {
+    const editor = host.querySelector('textarea')!;
+    editor.value = 'Keep this draft';
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    await tick();
+  }
+  if (tools === 'spelling') await chooseCommand(host, 'problems');
+  else await open();
+} else if (failurePhase) {
   await open();
   await mode('replace');
   input('Find text', 'été');
