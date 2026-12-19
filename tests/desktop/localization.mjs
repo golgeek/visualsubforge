@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { nativeMenus, historyMenu } from './native-menus.mjs';
+import { timingRedraw } from './localized-redraw.mjs';
 import { recoveryPaths } from './recovery-driver.mjs';
 import { preferences } from '../frontend/ipc-contract-samples.ts';
 import { createTranslator } from '../../src/lib/i18n/language.ts';
@@ -118,7 +119,9 @@ export async function localization({
       (doc) => doc.loaded && doc.cues[0]?.text === '<i>世界</i>',
     );
     await photo('editor', 1100, 720);
+    await timingRedraw(browser, text, { until, record, evidence });
     await photo('editor', 400, 300);
+    await timingRedraw(browser, text, { until, record, evidence });
     await browser.setWindowSize(1100, 720);
     const changed = 'Été שלום 世界';
     await edit(changed);

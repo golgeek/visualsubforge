@@ -75,8 +75,14 @@ with the catalogs, checks the theme, density and Undo/Redo states, and records
 predefined Edit roles on Windows and macOS separately. Check the visible menus,
 shortcut legends and native role behavior on each OS as well.
 
+At each window size the test enters an incomplete time, a time outside the valid
+range and the original time. It samples control positions, focus, scroll offsets
+and the hit target at the field center on animation frames. It repeats with 16 px
+editor controls and 20 px cue text. This checks webview text enlargement.
+System display scaling and physical pointer input need separate verification.
+
 The desktop CI jobs retain screenshots of Start, the editor, both save errors,
-recovery and Settings at requested window sizes of 1100×720 and 400×300 in
+timing validation, recovery and Settings at 1100×720 and 400×300 (requested) in
 `desktop-workflow-results-<os>` for seven days. The receipt records the actual
 viewport. The runner scrolls to the status, recovery or language controls before
 capture. Inspect the screenshots for clipping and misplaced controls. These runs
