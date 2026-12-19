@@ -419,6 +419,7 @@
   </div>
   {#if reviewChange || removal}<div
       class="original"
+      data-comment-pane
       aria-label={t('original')}
       use:measurePaneControl={(height) => (originalHeight = height)}
     >
@@ -587,6 +588,9 @@
     max-height: min(12rem, 22vh);
     flex-shrink: 0;
     font-size: 11px;
+  }
+  .original:has(:global(form)) {
+    max-height: clamp(calc(5rem + 6 * var(--font-size-sm)), 22vh, 12rem);
   }
   .original:has(.removal-nav) {
     max-height: clamp(9rem, 22vh, 12rem);

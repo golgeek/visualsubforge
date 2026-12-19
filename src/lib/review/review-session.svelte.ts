@@ -305,12 +305,12 @@ export class ReviewSession {
   }
   private projectionKey: ReviewReply['key'] | undefined;
   async comment(edit: CommentEdit, inlineName: string, projection: boolean) {
-    if (!this.canCompose) return 'The workspace is busy. Try posting again.';
+    if (!this.canCompose) return interfaceText().t('comments:busy');
     const key = this.key();
     // A previous page can remain visible while comparison is in progress.
     const rendered = projection ? this.projectionKey : this.page?.key;
     if (JSON.stringify(rendered) !== JSON.stringify(key))
-      return 'The review changed. Try posting again after comparison.';
+      return interfaceText().t('comments:wait');
     let posted = false;
     await this.task(async () => {
       if (!this.name() && edit.kind !== 'delete')
@@ -324,7 +324,7 @@ export class ReviewSession {
     }, key.revision);
     return posted
       ? null
-      : this.workspace.error || 'The review changed. Try posting again.';
+      : this.workspace.error || interfaceText().t('comments:changed');
   }
   async navigateThread(forward: boolean) {
     if (!this.workspace.canAct || !this.page?.statistics) return;
