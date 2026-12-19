@@ -521,7 +521,9 @@ Replacement and repair acceptance still require the captured snapshot.
 Settings persistence epochs and picker guards remain in the dialog.
 Legacy import and project decisions share WorkspaceDecision presentation.
 Import publication stays separate from save and exit. Rust reports typed
-compatibility warnings and file issues. The dialog translates those reasons
+compatibility warnings, source diagnostics and publication failures. A stale
+review requires fresh inspection. A destination error preserves the current
+review for retry. The dialog translates those reasons
 while preserving INI fields, values, paths and external diagnostics as data.
 Recent work, text previews and legacy import identify bundled quality profiles
 by matching both their saved fingerprint and name to Rust-generated metadata.

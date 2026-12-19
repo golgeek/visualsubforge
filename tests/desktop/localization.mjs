@@ -48,7 +48,7 @@ async function capture(
       document
         .querySelector('dialog[open] article [role=alert]')
         .scrollIntoView({ block: 'center' });
-    if (view === 'create-conflict')
+    if (view === 'create-conflict' || view === 'import-duplicate')
       document
         .querySelector('dialog[open] [role=alert]')
         .scrollIntoView({ block: 'end' });
@@ -114,12 +114,16 @@ export async function localization({
   const legacyText =
     '[VisualSubSync]\r\nSubtitlesFile=Épisode 東京.srt\r\nDictionary=Français\r\nTextPipeSource=<b>東京</b>\r\n';
   await writeFile(legacy, legacyText, { flag: 'wx' });
+  const malformed = join(root, 'Doublon 東京.vssprj');
+  const duplicate = '[VisualSubsync]\r\nVideoSource=a\r\nVideoSource=b';
+  await writeFile(malformed, duplicate, { flag: 'wx' });
   let projectTemplate;
   for (const language of ['en', 'fr']) {
     const text = createTranslator(language);
     const output = join(root, `copy-${language}.srt`);
     let browser = await launch([
       { kind: 'subtitles', path: file },
+      { kind: 'legacyProject', path: malformed },
       { kind: 'legacyProject', path: legacy },
       {
         kind: 'saveSubtitles',
@@ -159,6 +163,30 @@ export async function localization({
     await review.$('button=' + label('choose')).click();
     const inspect = review.$('button=' + label('review'));
     await until('legacy source selected', () => inspect.isEnabled());
+    await inspect.click();
+    await until('duplicate legacy key', () =>
+      review.$('[role=alert]').isExisting(),
+    );
+    assert.equal(
+      await browser.execute(() =>
+        document.querySelector('dialog[open] [role=alert]').textContent.trim(),
+      ),
+      label('duplicateKey', {
+        field: '[visualsubsync] videosource',
+        line: '3',
+      }),
+    );
+    await photo('import-duplicate', 1100, 720);
+    await photo('import-duplicate', 400, 300);
+    await browser.setWindowSize(1100, 720);
+    assert.equal(await readFile(malformed, 'utf8'), duplicate);
+    await review.$('button=' + label('choose')).click();
+    await until(
+      'corrected legacy project selected',
+      async () =>
+        !(await review.$('[role=alert]').isExisting()) &&
+        (await inspect.isEnabled()),
+    );
     await inspect.click();
     await until('legacy notices', () => review.$('li').isExisting());
     assert.equal(

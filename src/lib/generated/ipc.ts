@@ -2687,6 +2687,17 @@ export type visualsubforge_preferences_layout_LayoutPreferences_Serialize = {
   bigPicture: visualsubforge_preferences_layout_PaneSizes_Serialize;
 };
 
+export type visualsubforge_project_import_api_LegacyImportFailure =
+  | { kind: 'input'; reason: vsf_application_legacy_project_LegacyInputFailure }
+  | { kind: 'target'; reason: vsf_application_create_project_TargetError }
+  | { kind: 'protectInputs' }
+  | { kind: 'missingReferences' }
+  | { kind: 'mediaUnavailable'; detail: string }
+  | { kind: 'mediaChanged' }
+  | { kind: 'workerFailed' }
+  | { kind: 'inspectionFailed'; detail: string }
+  | { kind: 'publicationFailed'; detail: string };
+
 export type visualsubforge_project_import_api_LegacyImportPhase =
   | 'preparing'
   | 'reviewing'
@@ -2735,7 +2746,7 @@ export type visualsubforge_project_import_api_LegacyImportReview = {
   running: boolean;
   report: visualsubforge_project_import_api_LegacyImportReport | null;
   outputPath: string | null;
-  error: string | null;
+  error: visualsubforge_project_import_api_LegacyImportFailure | null;
 };
 
 export type visualsubforge_project_import_api_LegacyImportWarning = {
@@ -2744,6 +2755,36 @@ export type visualsubforge_project_import_api_LegacyImportWarning = {
   value: string | null;
   kind: vsf_application_legacy_project_WarningKind;
 };
+
+/**
+ *  File diagnostics carry identifiers and source lines separately from the
+ *  explanation. The caller also owns the deadline and cancellation signal.
+ */
+export type vsf_application_legacy_project_LegacyInputFailure =
+  | { kind: 'tooLarge' }
+  | { kind: 'utf32' }
+  | { kind: 'invalidUtf8' }
+  | { kind: 'truncatedUtf16' }
+  | { kind: 'invalidUtf16' }
+  | { kind: 'controlCharacter' }
+  | { kind: 'invalidSection'; line: number }
+  | { kind: 'missingSection'; line: number }
+  | { kind: 'missingEquals'; line: number }
+  | { kind: 'invalidKey'; line: number }
+  | { kind: 'duplicateKey'; line: number; section: string; key: string }
+  | { kind: 'invalidValue'; line: number }
+  | { kind: 'tooManySettings' }
+  | { kind: 'missingProject' }
+  | { kind: 'wrongExtension' }
+  | { kind: 'notFile' }
+  | { kind: 'projectUnavailable'; detail: string }
+  | { kind: 'noDirectory' }
+  | { kind: 'sourceChanged' }
+  | { kind: 'chooseSubtitles' }
+  | { kind: 'subtitlesUnavailable'; detail: string }
+  | { kind: 'subtitlesChanged' }
+  | { kind: 'cancelled' }
+  | { kind: 'deadline' };
 
 export type vsf_application_quality_profile_LineRule = {
   enabled: boolean;

@@ -54,13 +54,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut times = vec![];
         for run in 0..21 {
             let start = Instant::now();
-            let result = legacy_project::inspect(&source, &Overrides::default(), || Ok(()))?;
+            let result = legacy_project::inspect(&source, &Overrides::default(), || Ok(()))
+                .map_err(|e| format!("{e:?}"))?;
             assert!(result.ready());
             assert_eq!(result.subtitle_cues, Some(10_000));
             assert_eq!(result.source_bytes, project_bytes);
             assert_eq!(result.subtitle_bytes.as_ref(), Some(&original));
             assert_eq!(result.project.view.focused_ms, Some(1501));
-            legacy_project::verify_text_inputs(&result, || Ok(()))?;
+            legacy_project::verify_text_inputs(&result, || Ok(())).map_err(|e| format!("{e:?}"))?;
             assert_eq!(fs::read(&source)?, project_bytes);
             assert_eq!(fs::read(&subtitles)?, original);
             let elapsed = start.elapsed().as_secs_f64() * 1000.;

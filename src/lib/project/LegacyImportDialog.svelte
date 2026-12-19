@@ -123,7 +123,9 @@
     {#if session.view?.phase === 'cancelled'}<p role="status">
         {t('cancelled')}
       </p>{/if}
-    {#if session.view?.phase === 'stale'}<p role="alert">{t('stale')}</p>{/if}
+    {#if session.view?.phase === 'stale' && !session.error}<p role="alert">
+        {t('stale')}
+      </p>{/if}
     {#if session.error}<p bind:this={failure} role="alert">
         {session.error}
       </p>{/if}

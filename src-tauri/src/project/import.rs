@@ -6,6 +6,7 @@ mod prepare;
 #[cfg(test)]
 mod tests;
 use super::Result;
+use LegacyImportFailure as Failure;
 pub use api::*;
 use api::{
     LegacyImportPhase as ImportPhase, LegacyImportReport as ImportReport,
@@ -21,6 +22,7 @@ use std::{
     thread::JoinHandle,
     time::{Duration, Instant},
 };
+use vsf_application::legacy_project::LegacyInputFailure as InputFailure;
 
 const DEADLINE: Duration = Duration::from_secs(10);
 
@@ -43,7 +45,7 @@ struct Job {
 struct JobState {
     phase: ImportPhase,
     prepared: Option<Arc<Prepared>>,
-    error: Option<String>,
+    error: Option<Failure>,
     output: Option<String>,
 }
 impl JobState {
@@ -56,12 +58,12 @@ impl JobState {
         }
     }
 }
-fn checkpoint(cancel: &AtomicBool, started: Instant) -> Result<()> {
+fn checkpoint(cancel: &AtomicBool, started: Instant) -> std::result::Result<(), InputFailure> {
     if cancel.load(Ordering::Acquire) {
-        return Err("Legacy project import cancelled".into());
+        return Err(InputFailure::Cancelled);
     }
     if started.elapsed() >= DEADLINE {
-        return Err("Legacy project import exceeded its ten-second deadline".into());
+        return Err(InputFailure::Deadline);
     }
     Ok(())
 }
@@ -90,8 +92,7 @@ impl Importer {
             if !matches!(state.phase, ImportPhase::Published | ImportPhase::Cancelled) {
                 state.phase = ImportPhase::Failed;
                 state.prepared = None;
-                state.error =
-                    Some("Legacy project import worker failed; inspect the project again".into());
+                state.error = Some(Failure::WorkerFailed);
             }
         }
         Ok(())
@@ -144,7 +145,7 @@ impl Importer {
                 let started = Instant::now();
                 let result = (|| {
                     checkpoint(&worker_cancel, started)?;
-                    hook()?;
+                    hook().map_err(|detail| Failure::InspectionFailed { detail })?;
                     prepare::inspect(request, policy, || checkpoint(&worker_cancel, started))
                 })();
                 let mut state = worker_state
@@ -289,7 +290,7 @@ impl Importer {
                         } else {
                             ImportPhase::Reviewing
                         };
-                        state.error = Some(error.message);
+                        state.error = Some(error.failure);
                     }
                 }
             });

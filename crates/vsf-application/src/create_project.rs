@@ -7,7 +7,7 @@ pub struct Targets {
     pub companion: Option<PathBuf>,
 }
 
-#[derive(Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(
     tag = "kind",
@@ -28,7 +28,7 @@ pub fn has_project_extension(path: &Path) -> bool {
             .is_some_and(|name| name.eq_ignore_ascii_case(".vsfproject"))
 }
 
-#[derive(Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum TargetError {
@@ -46,6 +46,18 @@ impl From<new_output::Error> for TargetError {
             detail: error.to_string(),
         }
     }
+}
+
+/// Both creation and legacy import refuse every existing directory entry,
+/// including a dangling symlink. Publication still enforces no replacement.
+pub fn resolve_new(selected: &Path) -> Result<PathBuf, TargetError> {
+    let path = new_output::location(selected)?;
+    if new_output::exists(&path)? {
+        return Err(TargetError::Exists {
+            path: selected.to_string_lossy().into_owned(),
+        });
+    }
+    Ok(path)
 }
 
 impl Targets {
@@ -67,14 +79,7 @@ impl Targets {
             {
                 return Err(TargetError::Filename);
             }
-            let selected = folder.join(name);
-            let path = new_output::location(&selected)?;
-            if new_output::exists(&path)? {
-                return Err(TargetError::Exists {
-                    path: selected.to_string_lossy().into_owned(),
-                });
-            }
-            Ok(path)
+            resolve_new(&folder.join(name))
         };
         if !has_project_extension(Path::new(project_name)) {
             return Err(TargetError::Extension);

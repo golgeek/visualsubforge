@@ -1427,7 +1427,12 @@ export const legacyImportCancelled = {
   running: false,
 } satisfies LegacyImportReview;
 export const legacyImportStale = {
-  error: 'Inspect the project again',
+  error: {
+    kind: 'input',
+    reason: {
+      kind: 'subtitlesChanged',
+    },
+  },
   id: 1,
   outputPath: null,
   phase: 'stale',
@@ -1435,7 +1440,15 @@ export const legacyImportStale = {
   running: false,
 } satisfies LegacyImportReview;
 export const legacyImportFailed = {
-  error: 'Inspect the project again',
+  error: {
+    kind: 'input',
+    reason: {
+      key: 'videosource',
+      kind: 'duplicateKey',
+      line: 3,
+      section: 'visualsubsync',
+    },
+  },
   id: 1,
   outputPath: null,
   phase: 'failed',

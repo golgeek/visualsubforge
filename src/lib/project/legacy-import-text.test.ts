@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createTranslator } from '../i18n/language.ts';
 import {
   importReferenceText,
+  importFailureText,
   importWarningText,
 } from './legacy-import-text.ts';
 
@@ -44,5 +45,38 @@ test('legacy import localizes reasons and retains only literal technical detail'
   assert.equal(
     importReferenceText('EACCES' as never, ui),
     t('referenceProblem', { detail: 'EACCES' }),
+  );
+});
+
+test('import worker errors keep source identifiers literal and ignore unknown codes', () => {
+  const ui = createTranslator('fr');
+  const t = ui.getFixedT(null, 'legacyImport');
+  const key = '<img>{{key}} 東京';
+  const failure = (reason: unknown) =>
+    importFailureText({ kind: 'input', reason } as never, ui);
+  assert.equal(
+    failure({ kind: 'duplicateKey', line: 3, section: 'ini', key }),
+    t('duplicateKey', { line: '3', field: '[ini] ' + key }),
+  );
+  for (const kind of [
+    'tooLarge',
+    'wrongExtension',
+    'invalidUtf8',
+    'deadline',
+    'sourceChanged',
+    'subtitlesChanged',
+  ] as const) {
+    assert.equal(failure({ kind }), t(kind));
+  }
+  for (const reason of [
+    null,
+    { kind: 'actions:quit' },
+    { kind: 'missingEquals', line: 0 },
+  ]) {
+    assert.equal(failure(reason), t('importFailed', { detail: '' }).trim());
+  }
+  assert.equal(
+    importFailureText({ kind: 'other', detail: key } as never, ui),
+    t('importFailed', { detail: key }),
   );
 });

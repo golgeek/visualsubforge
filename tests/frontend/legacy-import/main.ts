@@ -11,7 +11,12 @@ import type {
   LegacyImportRequest,
   LegacyImportReview,
 } from '../../../src/lib/client';
-import { legacyImportReview, textView } from '../ipc-contract-samples';
+import {
+  legacyImportReview,
+  legacyImportFailed,
+  legacyImportStale,
+  textView,
+} from '../ipc-contract-samples';
 
 const params = new URLSearchParams(location.search);
 const preview = params.has('preview');
@@ -266,7 +271,7 @@ async function lifecycle() {
     assert(session.canStart, 'Cancelled worker could not restart');
     state.view = review();
     await session.start();
-    state.view = { ...state.view, phase: 'stale', error: 'Subtitles changed' };
+    state.view = structuredClone(legacyImportStale);
     await session.poll();
     assert(
       !session.canPublish &&
@@ -287,6 +292,7 @@ let picked: string | null = '/fixture/old.vssprj';
 let pickerKind: FileChoice | undefined;
 let publications = 0;
 let failOutput = false;
+let malformed = params.has('failures');
 let closed: { path: string | undefined; open: boolean | undefined } | null =
   null;
 function lastClose() {
@@ -311,6 +317,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return picked;
         case 'project_import_start':
           request = args.request!;
+          if (malformed) {
+            malformed = false;
+            view = structuredClone(legacyImportFailed);
+            return 1;
+          }
           view = review();
           if (preview) {
             view.report!.sourcePath = request.path;
@@ -362,17 +373,25 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'project_import_publish':
           publications++;
-          view = failOutput
-            ? {
-                ...view,
-                error: 'Output already exists; choose a new filename.',
-              }
-            : {
-                ...view,
-                phase: 'published',
-                error: null,
-                outputPath: args.path!,
-              };
+          if (params.has('failures') && publications === 2) {
+            view = { ...view, phase: 'stale', error: legacyImportStale.error };
+            return;
+          }
+          view =
+            failOutput || (params.has('failures') && publications === 1)
+              ? {
+                  ...view,
+                  error: {
+                    kind: 'target',
+                    reason: { kind: 'exists', path: args.path! },
+                  },
+                }
+              : {
+                  ...view,
+                  phase: 'published',
+                  error: null,
+                  outputPath: args.path!,
+                };
           return;
         default:
           throw new Error(`Unexpected IPC ${command}`);
@@ -436,7 +455,7 @@ async function run() {
     picked = '/new/copy.vsfproject';
     failOutput = true;
     button('Create new VSF project…').click();
-    await until(() => host.textContent!.includes('Output already exists'));
+    await until(() => host.textContent!.includes('A file already exists'));
     assert(
       !button('Create new VSF project…').disabled,
       'Failed destination lost review',

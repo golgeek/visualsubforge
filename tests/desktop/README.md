@@ -61,6 +61,8 @@ On headless Linux, append `-- --localization` to the virtual display command abo
 The test starts in English, selects French in Settings and reopens the same
 isolated profile. In both languages it checks the labels, editing, Undo, Redo
 and a failed Save As to a missing folder before saving a Unicode SRT copy.
+A duplicate VisualSubSync setting reports its line number without changing
+the source file. The same dialog then accepts a different project for review.
 A legacy project with missing media cannot be imported. The test checks the
 localized reason, the original settings and the active subtitle after closing
 the review without publishing.

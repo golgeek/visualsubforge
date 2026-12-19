@@ -255,7 +255,20 @@ fn failed_destinations_retain_the_review_for_retry_and_never_replace_files() {
             .unwrap();
         let view = settled(&importer, id);
         assert_eq!(view.phase, ImportPhase::Reviewing);
-        assert!(view.error.is_some() && view.report.unwrap().can_publish);
+        assert!(view.report.unwrap().can_publish);
+        use vsf_application::create_project::TargetError;
+        let Some(Failure::Target { reason }) = view.error else {
+            panic!("expected target error");
+        };
+        if path == existing {
+            assert!(
+                matches!(reason, TargetError::Exists{path: selected} if selected == existing.to_string_lossy())
+            );
+        } else if path.ends_with("wrong.srt") {
+            assert!(matches!(reason, TargetError::Extension));
+        } else {
+            assert!(matches!(reason, TargetError::Destination { .. }));
+        }
         assert_eq!(fs::read(&existing).unwrap(), b"existing project");
         no_temporary(root.path());
     }
@@ -306,7 +319,20 @@ fn changes_after_temporary_write_make_the_review_stale_without_publishing() {
             "{changed}: {:?}",
             view.error
         );
-        assert!(view.error.unwrap().contains("changed"));
+        assert!(matches!(
+            (changed, view.error),
+            (
+                "source",
+                Some(Failure::Input {
+                    reason: InputFailure::SourceChanged
+                })
+            ) | (
+                "subtitles",
+                Some(Failure::Input {
+                    reason: InputFailure::SubtitlesChanged
+                })
+            ) | ("media", Some(Failure::MediaChanged))
+        ));
         assert!(!output.exists());
         assert_eq!(fs::read(path).unwrap(), changed_bytes);
         assert!(
@@ -367,7 +393,9 @@ fn a_competing_file_created_after_preparation_wins_without_partial_overwrite() {
         .unwrap();
     let view = settled(&importer, id);
     assert_eq!(view.phase, ImportPhase::Reviewing);
-    assert!(view.error.unwrap().contains("publish"));
+    assert!(
+        matches!(view.error,Some(Failure::PublicationFailed{detail}) if detail.contains("publish"))
+    );
     assert_eq!(fs::read(output).unwrap(), b"competing writer");
     no_temporary(root.path());
 }
@@ -419,15 +447,13 @@ fn failed_workers_deadlines_and_exhausted_ids_are_explicit_and_do_not_destroy_a_
             .contains("identities exhausted")
     );
     assert_eq!(importer.view(id).unwrap().phase, ImportPhase::Reviewing);
-    assert!(
-        checkpoint(&AtomicBool::new(false), Instant::now() - DEADLINE)
-            .unwrap_err()
-            .contains("deadline")
+    assert_eq!(
+        checkpoint(&AtomicBool::new(false), Instant::now() - DEADLINE),
+        Err(InputFailure::Deadline)
     );
-    assert!(
-        checkpoint(&AtomicBool::new(true), Instant::now())
-            .unwrap_err()
-            .contains("cancelled")
+    assert_eq!(
+        checkpoint(&AtomicBool::new(true), Instant::now()),
+        Err(InputFailure::Cancelled)
     );
 }
 
@@ -529,7 +555,7 @@ fn missing_optional_reference_names_are_protected_and_temporary_write_failure_is
         .unwrap();
     let view = settled(&importer, id);
     assert_eq!(view.phase, ImportPhase::Reviewing);
-    assert!(view.error.unwrap().contains("preserve all original inputs"));
+    assert!(matches!(view.error, Some(Failure::ProtectInputs)));
     assert!(!protected.exists());
     let output = root.path().join("copy.vsfproject");
     importer
@@ -547,4 +573,26 @@ fn missing_optional_reference_names_are_protected_and_temporary_write_failure_is
         .unwrap();
     assert_eq!(settled(&importer, id).phase, ImportPhase::Published);
     assert_eq!(fs::read_to_string(request.path).unwrap(), source);
+}
+
+#[test]
+fn malformed_source_can_be_reviewed_again_after_correction() {
+    let (_root, request, _) = fixture("srt");
+    let original = fs::read(&request.path).unwrap();
+    let malformed = b"[VisualSubsync]\r\nVideoSource=a\r\nVideoSource=b";
+    fs::write(&request.path, malformed).unwrap();
+    let importer = Importer::default();
+    let id = importer.start(request.clone(), Policy::default()).unwrap();
+    let view = settled(&importer, id);
+    assert_eq!(view.phase, ImportPhase::Failed);
+    assert!(matches!(
+        view.error,
+        Some(Failure::Input {
+            reason: InputFailure::DuplicateKey { line: 3, .. }
+        })
+    ));
+    assert!(view.report.is_none());
+    assert_eq!(fs::read(&request.path).unwrap(), malformed);
+    fs::write(&request.path, original).unwrap();
+    start(&importer, request);
 }

@@ -1,3 +1,4 @@
+import { english } from '../../src/lib/i18n/language.ts';
 import { recoverDocument } from './recovery-driver.mjs';
 import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import { submitCreateProject } from './create-project.mjs';
@@ -329,7 +330,9 @@ export async function legacyImportWorkflow({
         assert.equal(await absent(destination), true);
         await click('Create new VSF project…');
         await until('competing output refused', async () =>
-          /already exists/.test(await modalText()),
+          (await modalText()).includes(
+            english.t('project:createExists', { path: competing }),
+          ),
         );
         assert.equal(
           await readFile(competing, 'utf8'),
@@ -337,18 +340,24 @@ export async function legacyImportWorkflow({
         );
         await click('Create new VSF project…');
         await until('missing output directory refused', async () =>
-          /directory|No such/.test(await modalText()),
+          (await modalText()).includes(
+            english.t('project:saveDestination', { detail: '' }).trim(),
+          ),
         );
-        for (const [path, bytes] of [
-          [legacy, legacyBytes],
-          [source, Buffer.from(original)],
-          [video, videoBytes],
+        for (const [path, bytes, message] of [
+          [legacy, legacyBytes, english.t('legacyImport:sourceChanged')],
+          [
+            source,
+            Buffer.from(original),
+            english.t('legacyImport:subtitlesChanged'),
+          ],
+          [video, videoBytes, english.t('legacyImport:mediaChanged')],
         ]) {
           const changed = Buffer.concat([bytes, Buffer.from('external')]);
           await writeFile(path, changed);
           await click('Create new VSF project…');
           await until('changed import input refused', async () =>
-            (await modalText()).includes('A source file changed'),
+            (await modalText()).includes(message),
           );
           assert.deepEqual(await readFile(path), changed);
           assert.equal(await absent(destination), true);

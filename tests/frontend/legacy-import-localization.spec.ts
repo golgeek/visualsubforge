@@ -176,6 +176,44 @@ for (const language of layoutLocales) {
             publications: 1,
           }),
         );
+        await page.goto(
+          '/tests/frontend/legacy-import/?preview&failures&language=' + query,
+        );
+        if (large)
+          await page.addStyleTag({
+            content: 'dialog[open]{font-size:16px!important}',
+          });
+        await button(t('choose')).click();
+        await locate.click();
+        await review.click();
+        const error = dialog.locator('.content > [role=alert]');
+        await expect(error).toHaveText(
+          t('duplicateKey', {
+            field: '[visualsubsync] videosource',
+            line: '3',
+          }),
+        );
+        await expect(error).toBeInViewport();
+        await expect(report).toHaveCount(0);
+        await capture('duplicate', error);
+        await review.click();
+        await expect(create).toBeEnabled();
+        await create.click();
+        await expect(error).toHaveText(
+          text.t('project:createExists', { path: '/new/Été.vsfproject' }),
+        );
+        await expect(error).toBeInViewport();
+        await expect(create).toBeEnabled();
+        await capture('occupied', error);
+        await create.click();
+        await expect(error).toHaveText(t('subtitlesChanged'));
+        await expect(error).toBeInViewport();
+        await expect(create).toBeDisabled();
+        await capture('stale', error);
+        await review.click();
+        await expect(error).toHaveCount(0);
+        await create.click();
+        await expect(receipt).toContainText('/new/Été.vsfproject');
       }
     });
   }

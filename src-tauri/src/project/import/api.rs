@@ -142,6 +142,35 @@ impl LegacyImportReport {
         })
     }
 }
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum LegacyImportFailure {
+    Input {
+        reason: engine::LegacyInputFailure,
+    },
+    Target {
+        reason: vsf_application::create_project::TargetError,
+    },
+    ProtectInputs,
+    MissingReferences,
+    MediaUnavailable {
+        detail: String,
+    },
+    MediaChanged,
+    WorkerFailed,
+    InspectionFailed {
+        detail: String,
+    },
+    PublicationFailed {
+        detail: String,
+    },
+}
+impl From<engine::LegacyInputFailure> for LegacyImportFailure {
+    fn from(reason: engine::LegacyInputFailure) -> Self {
+        Self::Input { reason }
+    }
+}
+
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LegacyImportReview {
@@ -150,7 +179,7 @@ pub struct LegacyImportReview {
     pub running: bool,
     pub report: Option<LegacyImportReport>,
     pub output_path: Option<String>,
-    pub error: Option<String>,
+    pub error: Option<LegacyImportFailure>,
 }
 
 #[tauri::command]
@@ -266,8 +295,18 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
         );
         view.output_path =
             (phase == LegacyImportPhase::Published).then(|| "/fixture/new.vsfproject".into());
-        view.error = matches!(phase, LegacyImportPhase::Stale | LegacyImportPhase::Failed)
-            .then(|| "Inspect the project again".into());
+        view.error = match phase {
+            LegacyImportPhase::Stale => Some(engine::LegacyInputFailure::SubtitlesChanged.into()),
+            LegacyImportPhase::Failed => Some(
+                engine::LegacyInputFailure::DuplicateKey {
+                    line: 3,
+                    section: "visualsubsync".into(),
+                    key: "videosource".into(),
+                }
+                .into(),
+            ),
+            _ => None,
+        };
         samples.push((
             name,
             "LegacyImportReview",
