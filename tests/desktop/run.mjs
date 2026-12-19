@@ -87,6 +87,7 @@ const { values } = parseArgs({
     batch: { type: 'boolean', default: false },
     resync: { type: 'boolean', default: false },
     language: { type: 'boolean', default: false },
+    localization: { type: 'boolean', default: false },
     styles: { type: 'boolean', default: false },
     fonts: { type: 'boolean', default: false },
     conversion: { type: 'boolean', default: false },
@@ -115,7 +116,11 @@ if (
   !['accept', 'cancel'].includes(values.extraction)
 )
   throw new Error('Choose --extraction=accept or --extraction=cancel.');
-for (const lane of ['live-performance', 'typography-performance']) {
+for (const lane of [
+  'live-performance',
+  'typography-performance',
+  'localization',
+]) {
   if (
     values[lane] &&
     Object.entries(values).some(
@@ -301,7 +306,7 @@ async function launch(choices, dataRoot = root, args = []) {
     browser.execute(
       () =>
         !!window.__TAURI__?.core &&
-        !!document.querySelector('[aria-label="Subtitle text"]'),
+        !!document.querySelector('.editor textarea'),
     ),
   );
   await installEditorInput(browser);
@@ -382,7 +387,7 @@ async function menu(action) {
   assert.equal(result, null);
 }
 async function edit(text) {
-  const input = await browser.$('[aria-label="Subtitle text"]');
+  const input = await browser.$('.editor textarea');
   await input.setValue(text);
   await commitCue(browser);
   return documentIs(
@@ -418,6 +423,25 @@ async function quitNormally() {
 }
 
 async function runWorkflows() {
+  if (values.localization) {
+    const { localization } = await import('./localization.mjs');
+    await localization({
+      root,
+      evidence,
+      launch,
+      menu,
+      invoke,
+      edit,
+      documentIs,
+      until,
+      record,
+      quit: async () => {
+        await quitNormally();
+        await terminate();
+      },
+    });
+    return;
+  }
   if (values['live-performance'] || values['typography-performance']) {
     const benchmark = values['live-performance']
       ? livePerformance

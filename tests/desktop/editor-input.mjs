@@ -7,7 +7,7 @@ export async function installEditorInput(browser) {
       );
     window.__vsfEditorInput = {
       commit: () => {
-        const editor = document.querySelector('[aria-label="Subtitle text"]');
+        const editor = document.querySelector('.editor textarea');
         if (!editor || editor.disabled)
           throw new Error('Cue editor unavailable');
         editor.dispatchEvent(

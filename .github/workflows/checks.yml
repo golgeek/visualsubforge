@@ -271,7 +271,8 @@ jobs:
       - name: Record independent Windows GDI font metrics
         if: runner.os == 'Windows'
         run: python scripts/vss-gdi.py
-      - run: npm run tauri -- build --debug --no-bundle --features desktop-e2e --config tests/desktop/tauri.test.json --config .github/tauri.prebuilt.json -- --locked
+      - id: desktop-build
+        run: npm run tauri -- build --debug --no-bundle --features desktop-e2e --config tests/desktop/tauri.test.json --config .github/tauri.prebuilt.json -- --locked
       - name: Real webview, IPC, persistence and recovery (Linux virtual display)
         if: runner.os == 'Linux'
         timeout-minutes: 5
@@ -287,6 +288,18 @@ jobs:
         env:
           VSF_E2E_COLD_WEBVIEW2: ${{ runner.os == 'Windows' && '1' || '' }}
         run: npm run test:desktop
+      - name: Verify the interface language across a desktop restart
+        if: ${{ !cancelled() && steps.desktop-build.outcome == 'success' }}
+        timeout-minutes: 5
+        shell: bash
+        env:
+          VSF_E2E_COLD_WEBVIEW2: ${{ runner.os == 'Windows' && '1' || '' }}
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            GDK_BACKEND=x11 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --localization
+          else
+            npm run test:desktop -- --localization
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:

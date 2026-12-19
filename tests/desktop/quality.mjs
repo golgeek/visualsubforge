@@ -49,7 +49,7 @@ export async function qualitySettings({
   }
   await chooseProfile('sw3-uk-en-subset');
   assert.match(
-    await (await browser.$('.coverage')).getText(),
+    await (await browser.$('dialog[open] .coverage')).getText(),
     /Partial coverage/,
   );
   await until(

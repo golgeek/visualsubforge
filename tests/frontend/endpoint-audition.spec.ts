@@ -131,6 +131,8 @@ test('late retarget after one-shot completion preserves cue preview and editor f
     const rowHeight = el
       .querySelector('.cue-row')!
       .getBoundingClientRect().height;
+    // Override the layout minimum so only the final row fits in this fixture.
+    el.style.minHeight = '0';
     el.style.maxHeight = rowHeight + 'px';
     el.scrollTop = el.scrollHeight;
   });

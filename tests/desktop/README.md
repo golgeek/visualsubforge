@@ -54,6 +54,22 @@ The lane generates six unsorted ASS rows, checks format precision, disjoint
 selection, filtered and following-file-row scopes, and compares every cue
 before and after Undo. File choices and pointer events are supplied by the driver.
 
+## Interface language
+
+Run `npm run test:desktop -- --localization` with the same instrumented build.
+On headless Linux, append `-- --localization` to the virtual display command above.
+The test starts in English, selects French in Settings, quits and reopens the
+same isolated profile. It checks labels against the catalogs and verifies that
+editing, Undo, Redo and Save As preserve the expected Unicode SRT bytes in both
+languages. Translation contributors can use the existing catalog checks without
+writing a desktop workflow for each language.
+
+The desktop CI jobs retain screenshots of Start, the editor and Settings at
+requested window sizes of 1100×720 and 400×300 in `desktop-workflow-results-<os>`
+for seven days. The receipt records the actual viewport. Inspect the screenshots
+for clipping and misplaced controls. These runs use unpackaged builds and supply
+file choices and menu events through the driver.
+
 ## The test boundary
 
 The pinned embedded WebDriver serves a loopback port for the owned application;

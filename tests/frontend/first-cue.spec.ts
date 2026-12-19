@@ -55,7 +55,7 @@ test('first cue uses the marked range after cancelled extraction and focuses edi
   const times = await page.locator('#first-cue-times').innerText();
   await chooser.click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Picture-based: needs OCR');
+  await expect(dialog).toContainText(localeText('en').t('extraction:picture'));
   await dialog.getByRole('button', { name: 'Extract' }).click();
   await expect(dialog).toContainText('Extracting track');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
