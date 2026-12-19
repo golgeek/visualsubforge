@@ -1,3 +1,4 @@
+import { startInterface } from '../../../src/lib/i18n/interface.svelte';
 import { testGestures } from './gestures';
 import { pluginTrigger } from '../../../src/lib/authoring/plugin-trigger';
 import { testLive } from './live.svelte';
@@ -15,9 +16,9 @@ import {
 } from '../../../src/lib/client';
 import { styledDocument, pluginReview } from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
-const host = document.querySelector('#test')!;
-const heading = document.querySelector('#result')!;
-const output = document.querySelector('#checks')!;
+const host = document.querySelector<HTMLElement>('#test')!;
+const heading = document.querySelector<HTMLElement>('#result')!;
+const output = document.querySelector<HTMLElement>('#checks')!;
 function assert(v: unknown, m: string) {
   if (!v) throw new Error(m);
 }
@@ -43,12 +44,18 @@ async function until(check: () => boolean) {
   await tick();
   await visualCheckpoint();
 }
-const folderPreview = new URLSearchParams(location.search).has('vssFolder');
+const params = new URLSearchParams(location.search);
+const folderPreview = params.has('vssFolder');
+const language = folderPreview && params.get('language');
 let saved: PluginChoice[] = [];
 let pendingSave: Promise<void> | null = null;
 const imported = {
   trust: {
-    root: folderPreview ? '/Subtitles/jsplugin' : '/fixtures/Règles VSS',
+    root: language
+      ? '/Subtitles/Équipe/Contrôle de qualité/jsplugin'
+      : folderPreview
+        ? '/Subtitles/jsplugin'
+        : '/fixtures/Règles VSS',
     entry: 'duration.js',
     fingerprint: 'a'.repeat(64),
   },
@@ -99,7 +106,39 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       if (command === 'plugin_choices_save') {
         if (pendingSave) await pendingSave;
         saved = structuredClone(args.items!);
+        if (language)
+          host.dataset.saved = saved.map((item) => item.trust.entry).join(',');
         return null;
+      }
+      if (command === 'plugin_inspect' && language) {
+        const scenario = host.dataset.scenario;
+        const oversized = scenario === 'large';
+        const entries =
+          scenario === 'limit'
+            ? Array.from({ length: 33 }, (_, i) => 'checker' + i + '.js')
+            : [
+                'duration.js',
+                'general/general_plugin.js',
+                'vérification_des_sous_titres_et_des_intervalles.js',
+                ...(oversized ? [] : ['legacy.js']),
+              ];
+        return {
+          entries: entries.map((entry) => ({
+            ...structuredClone(imported),
+            path: imported.trust.root + '/' + entry,
+            trust: { ...imported.trust, entry },
+            name: entry === 'duration.js' ? 'Duration' : entry,
+          })),
+          dependencies: ['common/common.js', 'action_étendue.js'],
+          windows1252: scenario ? [] : ['legacy.js'],
+          unavailable: [oversized ? 'large.js' : 'broken.js'],
+          oversized,
+          utf8Only: Object.fromEntries(
+            entries
+              .filter((entry) => entry !== 'legacy.js')
+              .map((entry) => [entry, 'b'.repeat(64)]),
+          ),
+        };
       }
       if (command === 'plugin_inspect')
         return {
@@ -137,6 +176,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       }
       if (command === 'plugin_start') {
         starts++;
+        if (language) host.dataset.starts = String(starts);
         input = structuredClone(args.input!);
         cancelled = false;
         if (batchMode) {
@@ -296,6 +336,17 @@ async function run() {
   try {
     await subtitles.command({ kind: 'status' });
     const list = new PluginList();
+    if (language) {
+      await Promise.all([
+        import('@fontsource-variable/inter/wght.css'),
+        import('../../../src/lib/ui/tokens.css'),
+        import('../../../src/lib/ui/base.css'),
+      ]);
+      startInterface(language);
+      heading.hidden = output.hidden = true;
+      host.dataset.starts = '0';
+      host.dataset.saved = '';
+    }
     if (folderPreview) await list.reload();
     app = mount(PluginDialog, {
       target: host,

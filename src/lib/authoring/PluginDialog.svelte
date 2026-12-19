@@ -251,41 +251,30 @@
     {/if}
   {:else}
     {#if list.storageError}<p role="alert">
-        Preferences not saved. {list.storageError}
+        {t('notSaved', { error: list.storageError })}
       </p>{/if}
     {#if folder}
       {@const slots = maxPackages - list.retainedPackages(previous).length}
       <section class="review">
-        <h3>Review VSS folder</h3>
+        <h3>{t('reviewFolder')}</h3>
         <p>{folder.entries[0]?.trust.root}</p>
+        <p>{t('trustNotice')}</p>
         <p>
-          Trust only code you know. Scripts can read the entire subtitle
-          document. The helper limits runtime and memory but is not an operating
-          system sandbox. Pixel widths are estimates.
-        </p>
-        <p>
-          Choose entries to keep. The original folder stays unchanged. Shared
-          scripts stay available to each entry. {previous
-            ? 'This replaces the previous folder and removes unchecked entries.'
-            : ''}
+          {t('keepEntries')}
+          {#if previous}{t('replaceFolder')}{/if}
         </p>
         {#if folder.windows1252.length}
-          <p>
-            These scripts are not UTF-8. Confirm their encoding to include them.
-            Otherwise VSF skips them and any plugin that loads one will fail.
-          </p>
+          <p>{t('encodingNotice')}</p>
           <label>
             <input type="checkbox" bind:checked={useWindows1252} />
-            Read as Windows-1252 · {folder.windows1252.join(', ')}
+            {t('readLegacy', { files: folder.windows1252.join(', ') })}
           </label>
         {/if}
         {#if folder.unavailable.length}
           <p role="alert">
-            Skipped · {folder.unavailable.join(', ')}.
-            {folder.oversized
-              ? 'Decoding exceeds the 1 MiB limit. Reduce the folder size and refresh.'
-              : 'Unsupported encoding. Convert these files to UTF-8 and refresh.'}
-            Plugins that load these scripts will fail.
+            {t(folder.oversized ? 'tooLarge' : 'unsupported', {
+              files: folder.unavailable.join(', '),
+            })}
           </p>
         {/if}
         <div class="entries">
@@ -296,10 +285,9 @@
                   type="checkbox"
                   bind:group={checked}
                   value={entry}
-                />{entry.trust.entry}
-                {entry.trust.entry === 'general/general_plugin.js'
-                  ? '· General actions'
-                  : ''}</label
+                />{entry.trust.entry === 'general/general_plugin.js'
+                  ? t('generalEntry', { file: entry.trust.entry })
+                  : entry.trust.entry}</label
               >
             {/if}
           {/each}
@@ -307,41 +295,50 @@
         {#if folder.dependencies.length}
           <details>
             <summary
-              >Shared, action or unrecognized scripts ({folder.dependencies
-                .length})</summary
+              >{t('shared', { total: folder.dependencies.length })}</summary
             >
             <p>{folder.dependencies.join(', ')}</p>
           </details>
         {/if}
-        <p role="status">
-          {selected.length} selected · {slots} available. The {maxPackages}-package
-          limit includes VSF manifests and disabled entries.
-          {#if selected.length > slots}Uncheck {selected.length - slots} to import.{/if}
-        </p>
-        {#if session.error}<p role="alert">{session.error}</p>{/if}
-        <button
-          data-variant="primary"
-          disabled={!selected.length ||
-            selected.length > slots ||
-            session.pending}
-          onclick={() => void approve()}>Trust and import</button
-        >
-        <button
-          onclick={() => {
-            folder = null;
-            session.error = '';
-          }}>Cancel import</button
-        >
+        <div class="approval">
+          <p role="status" class="capacity">
+            {t('capacity', {
+              selected: selected.length,
+              slots,
+              limit: maxPackages,
+            })}
+            {#if folder.entries.length > slots}
+              <span class="excess" class:reserved={selected.length <= slots}>
+                {t('overLimit', {
+                  count: Math.max(1, selected.length - slots),
+                })}
+              </span>
+            {/if}
+          </p>
+          {#if session.error}<p role="alert">{session.error}</p>{/if}
+          <div class="actions">
+            <button
+              data-variant="primary"
+              disabled={!selected.length ||
+                selected.length > slots ||
+                session.pending}
+              onclick={() => void approve()}>{t('trustImport')}</button
+            >
+            <button
+              onclick={() => {
+                folder = null;
+                session.error = '';
+              }}>{t('cancelImport')}</button
+            >
+          </div>
+        </div>
       </section>
     {/if}
-    <p>
-      Choose trusted local packages. Checks are read-only. Preview and accept
-      fixes one plugin at a time. Use Run checker to list VSS actions.
-    </p>
+    <p>{t('intro')}</p>
     <div class="actions">
       <button
         disabled={!session.canStart}
-        onclick={() => void inspect('import')}>Import VSS folder…</button
+        onclick={() => void inspect('import')}>{t('importFolder')}</button
       >
       {#if !multi && !root}
         <button disabled={!session.canStart} onclick={() => void session.pick()}
@@ -351,11 +348,11 @@
       {#if session.path}
         <button
           disabled={!session.canStart || list.full}
-          onclick={() => void session.pick(true)}>Add checker…</button
+          onclick={() => void session.pick(true)}>{t('add')}</button
         >
       {/if}
-      <span aria-label="Plugin path" title={session.path}
-        >{session.path || 'Choose a local manifest.json package.'}</span
+      <span class="plugin-path" aria-label={t('path')} title={session.path}
+        >{session.path || t('pickManifest')}</span
       >
     </div>
     {#if root || list.storageError}
@@ -363,19 +360,19 @@
         {#if root}
           <button
             disabled={!session.canStart}
-            onclick={() => void inspect('refresh')}>Refresh</button
+            onclick={() => void inspect('refresh')}>{t('refresh')}</button
           >
           <button
             disabled={!session.canStart}
-            onclick={() => void inspect('move')}>Relocate…</button
+            onclick={() => void inspect('move')}>{t('relocate')}</button
           >
           <button
             disabled={!session.canStart}
-            onclick={() => root && list.forget(root)}>Forget folder</button
+            onclick={() => root && list.forget(root)}>{t('forget')}</button
           >
         {/if}
         <button disabled={!session.canStart} onclick={() => void list.reload()}
-          >Reload saved choices</button
+          >{t('reload')}</button
         >
       </div>
     {/if}
@@ -461,13 +458,13 @@
     <div class="options">
       {#if multi || root || !list.current.enabled || toggled === session.path}
         <fieldset disabled={!session.canStart}>
-          <legend>Checkers · {enabled} enabled</legend>
+          <legend>{t('checkers', { total: enabled })}</legend>
           <div class="checkers">
             {#each list.items as item, index (item.path)}
               <div class="checker">
                 <input
                   type="checkbox"
-                  aria-label={`Enable ${item.path}`}
+                  aria-label={t('enableChecker', { path: item.path })}
                   onchange={() => {
                     toggled = item.path;
                     list.forgetActions(item);
@@ -483,20 +480,19 @@
                 <button
                   data-variant="quiet"
                   disabled={!index}
-                  aria-label={`Move ${item.path} up`}
-                  onclick={() => list.earlier(index)}>Move up</button
+                  aria-label={t('moveChecker', { path: item.path })}
+                  onclick={() => list.earlier(index)}>{t('moveUp')}</button
                 >
                 <button
                   data-variant="quiet"
-                  aria-label={`Remove ${item.path}`}
-                  onclick={() => list.remove(index)}>Remove</button
+                  aria-label={t('removeChecker', { path: item.path })}
+                  onclick={() => list.remove(index)}>{t('remove')}</button
                 >
               </div>
             {/each}
           </div>
           <p class="note">
-            Tick packages to run together. Select a name to edit its settings,
-            run it alone or preview its fixes.
+            {t('checkerHint')}
           </p>
         </fieldset>
       {/if}
@@ -632,7 +628,8 @@
               >
               <button
                 aria-label={`Remove setting ${index + 1}`}
-                onclick={() => session.settings.splice(index, 1)}>Remove</button
+                onclick={() => session.settings.splice(index, 1)}
+                >{t('remove')}</button
               >
             </div>{/each}
         </details>
@@ -645,7 +642,7 @@
           data-variant="primary"
           disabled={!session.canRunEnabled || !enabled}
           onclick={() => void session.runEnabled()}
-          >Run enabled ({enabled})</button
+          >{t('runEnabled', { total: enabled })}</button
         >
       {/if}
       <button
@@ -985,6 +982,25 @@
   .parameter {
     overflow-wrap: anywhere;
   }
+  .capacity {
+    font-variant-numeric: tabular-nums;
+  }
+  .excess {
+    display: block;
+  }
+  .reserved {
+    visibility: hidden;
+  }
+  .review label,
+  .review button,
+  .actions button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .review input {
+    flex-shrink: 0;
+  }
   .entries {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
@@ -1109,12 +1125,10 @@
       gap: 10px;
     }
   }
-  [aria-label='Plugin path'] {
+  .plugin-path {
     min-width: 0;
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    flex: 1 1 15rem;
+    overflow-wrap: anywhere;
   }
   .multi .note {
     margin: 8px 0;
@@ -1219,6 +1233,16 @@
     font-size: 12px;
   }
   @media (max-width: 600px) {
+    .checker {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+    .checker button:first-of-type {
+      grid-column: 2 / -1;
+    }
+    .checker button:nth-of-type(2) {
+      grid-column: 2;
+      justify-self: end;
+    }
     .comparison {
       grid-template-columns: 1fr;
     }

@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { pluginChoices, pluginChoicesSave, type PluginChoice } from '../client';
 import { SvelteMap } from 'svelte/reactivity';
 import type { PluginAction } from './plugin-actions';
@@ -220,9 +221,7 @@ export class PluginList {
       const saved = await pluginChoices();
       const local = this.items.filter((item) => item.path && !item.trust);
       if (saved.length + local.length > maxPackages)
-        throw new Error(
-          'Remove a local manifest to make room for saved VSS plugins.',
-        );
+        throw new Error(interfaceText().t('plugins:makeRoom'));
       this.baseline = structuredClone(saved);
       this.items =
         saved.length || local.length ? [...saved, ...local] : [checker('')];
@@ -296,7 +295,7 @@ export class PluginList {
     while (this.writing) await this.writing;
     if (this.loading || this.storageError)
       throw new Error(
-        this.storageError || 'Wait for saved VSS plugins to load.',
+        this.storageError || interfaceText().t('plugins:waitForLoad'),
       );
   }
 
@@ -315,12 +314,10 @@ export class PluginList {
     const other = this.retainedPackages(previous);
     if (entries.length + other.length > maxPackages)
       throw new Error(
-        `Choose at most ${maxPackages} plugins, including existing packages.`,
+        interfaceText().t('plugins:maximum', { limit: maxPackages }),
       );
     if (entries.some((entry) => other.some((item) => item.path === entry.path)))
-      throw new Error(
-        'Already imported. Select a plugin in that folder and choose Refresh.',
-      );
+      throw new Error(interfaceText().t('plugins:duplicate'));
     // Refresh in place. Leave other packs and native manifests in their
     // original slots, even if a folder scan reports a different order.
     const incoming = [...entries];
