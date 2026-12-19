@@ -38,5 +38,6 @@
   "fileCount": "Ouvrez un projet ou choisissez un fichier vidéo ou audio et un fichier de sous-titres.",
   "invalidPath": "Chemin de fichier invalide.",
   "unsupportedFile": "Type de fichier non pris en charge. Choisissez un fichier SRT, ASS, SSA, VTT, vidéo, audio, .vsfproject ou .vssprj.",
-  "filePair": "Ouvrez le projet seul ou associez un fichier vidéo ou audio à un fichier de sous-titres."
+  "filePair": "Ouvrez le projet seul ou associez un fichier vidéo ou audio à un fichier de sous-titres.",
+  "opening": "Ouverture…"
 }

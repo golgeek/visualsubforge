@@ -1508,7 +1508,7 @@
   />
   {#if startVisible && launching}
     <div class="opening" role="status">
-      {launchProgress.showUpdating ? 'Opening…' : ''}
+      {launchProgress.showUpdating ? interfaceText().t('start:opening') : ''}
     </div>
   {:else if startVisible}
     <StartScreen
@@ -1927,6 +1927,7 @@
     />
   {/if}
   <WorkspaceFooter
+    {launching}
     markersDirty={!!markers.status?.dirty}
     checkError={quality.error ||
       quality.projectionError ||
@@ -2066,6 +2067,9 @@
   }
 
   .opening {
+    /* Like Start, paint above the zero-size video surface's shadow. */
+    z-index: 2;
+    overflow-wrap: anywhere;
     align-self: center;
     text-align: center;
     color: var(--text-muted);

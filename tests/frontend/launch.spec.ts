@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { layoutLocales, localeText } from './locale-cases';
 const fixture = '/tests/frontend/projects/?';
 
 for (const { files, opened } of [
@@ -27,7 +28,9 @@ for (const { files, opened } of [
     await page.goto(fixture + params);
     const body = page.locator('body');
     await expect(body).toHaveAttribute('data-waiting-for-media', 'true');
-    await expect(page.getByText('Opening…', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(localeText('en').t('start:opening'), { exact: true }),
+    ).toBeVisible();
     await expect(body).not.toHaveAttribute('data-launch-opens', /.+/);
     await page.evaluate(() => window.dispatchEvent(new Event('release-media')));
     await expect(body).toHaveAttribute(
@@ -124,3 +127,67 @@ test('audio-only launch keeps the ordinary controls', async ({ page }) => {
     0,
   );
 });
+
+for (const language of layoutLocales) {
+  const text = localeText(language);
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  for (const [width, height] of [
+    [1100, 720],
+    [400, 300],
+  ] as const) {
+    test(`opening progress ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const file = '/Épisode 東京.srt';
+      await page.goto(
+        fixture +
+          'holdMedia&launch=' +
+          encodeURIComponent(file) +
+          '&language=' +
+          query,
+      );
+      const body = page.locator('body');
+      await expect(body).toHaveAttribute('data-waiting-for-media', 'true');
+      const opening = page.locator('.opening[role=status]');
+      await expect(opening).toHaveText(text.t('start:opening'));
+      await expect(page.locator('main > footer .message')).not.toHaveText(
+        text.t('workspace:ready'),
+      );
+      await expect(page.locator('.start-screen')).toHaveCount(0);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      for (const large of [false, true]) {
+        if (large)
+          await page.addStyleTag({
+            content: '.opening {font-size:20px!important}',
+          });
+        await expect(opening).toBeInViewport({ ratio: 0.99 });
+        expect(
+          await opening.evaluate((el) => el.scrollWidth - el.clientWidth),
+        ).toBeLessThanOrEqual(1);
+        // The video backdrop can cover a status that still has a visible DOM box.
+        // Compare its pixels with the same box without its text in this locale.
+        const shown = await opening.screenshot();
+        const hidden = await opening.screenshot({
+          style: '.opening {color: transparent !important}',
+        });
+        expect(shown.equals(hidden)).toBe(false);
+        await page.screenshot({
+          path: info.outputPath((large ? 'large-' : '') + 'opening.png'),
+        });
+      }
+      await expect(body).not.toHaveAttribute('data-launch-opens', /.+/);
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event('release-media')),
+      );
+      await expect(body).toHaveAttribute(
+        'data-launch-opens',
+        JSON.stringify([file]),
+      );
+      await expect(opening).toHaveCount(0);
+      await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+    });
+  }
+}

@@ -203,7 +203,9 @@ instance of the same bundle, with paths passed as arguments. This keeps edits,
 undo history and the native player independent in each window.
 
 When files are pending, WorkspaceStartup waits for the initial media poll as
-well as document status and preferences. App then hands the group to
+well as document status and preferences. It applies the interface language
+as soon as preferences arrive so a slow media poll shows translated progress.
+App then hands the group to
 WorkspaceOpen once the workspace can act. Start stays hidden until the request
 settles, including the first loaded status after a media open acknowledgement.
 

@@ -10,20 +10,24 @@ export class WorkspaceStartup {
     private subtitles: DocumentSession,
     private preferences: WorkspacePreferences,
   ) {}
+  private async loadPreferences() {
+    const saved = await getPreferences().catch((e) => {
+      if (this.alive) this.workspace.error = String(e);
+      return defaultPreferences;
+    });
+    // Opening a file may wait for the player. Translate that wait as soon as
+    // preferences arrive, without allowing commands or opening the file early.
+    if (this.alive) startInterface(saved.appearance.uiLanguage);
+    return saved;
+  }
   start(initialMedia?: Promise<void>) {
     void Promise.all([
       this.subtitles.command({ kind: 'status' }),
-      getPreferences().catch((e) => {
-        if (this.alive) this.workspace.error = String(e);
-        return defaultPreferences;
-      }),
+      this.loadPreferences(),
       initialMedia,
     ])
       .then(([, saved]) => {
-        if (this.alive) {
-          startInterface(saved.appearance.uiLanguage);
-          this.preferences.initialize(saved);
-        }
+        if (this.alive) this.preferences.initialize(saved);
       })
       .catch((e) => {
         if (this.alive) this.workspace.error = String(e);

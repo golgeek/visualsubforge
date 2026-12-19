@@ -11,6 +11,7 @@
   const t = $derived(interfaceText().getFixedT(null, 'workspace'));
   let {
     workspace,
+    launching,
     matches,
     media,
     gestures,
@@ -23,6 +24,7 @@
     checkError,
   }: {
     workspace: Workspace;
+    launching: boolean;
     matches: MatchingSubtitles;
     media: MediaSession;
     gestures: TimingGesture;
@@ -94,7 +96,7 @@
         >{workspace.notice}</span
       >{:else if colorWarning}<span class="color-warning" title={colorWarning}
         >{colorWarning}</span
-      >{:else}{t('ready')}{/if}</span
+      >{:else if !launching && workspace.ready}{t('ready')}{/if}</span
   >{#if gestures.fitPreview}
     <button
       class="notice-action"
