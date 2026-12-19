@@ -1,32 +1,40 @@
 import { english } from '../i18n/language.ts';
-import sceneLabels from '../i18n/locales/en/scenes.json' with { type: 'json' };
 import type {
   QualityMetric,
   QualityRule,
   SceneSnapshot,
   TimingFixView,
 } from '../client';
-export const qualityRules: { id: QualityRule; label: string }[] = [
-  { id: 'empty', label: 'Empty cue' },
-  { id: 'duration_short', label: 'Too short' },
-  { id: 'duration_long', label: 'Too long' },
-  { id: 'cps_low', label: 'CPS too low' },
-  { id: 'cps_high', label: 'CPS too high' },
-  { id: 'rs_low', label: 'RS too low' },
-  { id: 'rs_high', label: 'RS too high' },
-  { id: 'speed_unavailable', label: 'Speed unavailable' },
-  { id: 'line_count', label: 'Too many lines' },
-  { id: 'line_length', label: 'Line length' },
-  { id: 'overlap', label: 'Overlap' },
-  { id: 'gap', label: 'Minimum gap' },
-  { id: 'scene_start', label: 'Start near shot change' },
-  { id: 'scene_end', label: 'End near shot change' },
-  { id: 'spelling', label: 'Spelling' },
-  { id: 'typography', label: 'Typography' },
-  { id: 'capitalization', label: 'Capitalization' },
-  { id: 'dialogue_marker', label: 'Dialogue marker' },
-  { id: 'language_coverage', label: 'Language coverage' },
+export function cueIssueLabel(rule: QualityRule, text = english) {
+  if (rule === 'rs_high') return text.t('issues:fast');
+  if (rule === 'rs_low') return text.t('issues:slow');
+  return text.t(`issues:${rule}`);
+}
+const ruleIds: QualityRule[] = [
+  'empty',
+  'duration_short',
+  'duration_long',
+  'cps_low',
+  'cps_high',
+  'rs_low',
+  'rs_high',
+  'speed_unavailable',
+  'line_count',
+  'line_length',
+  'overlap',
+  'gap',
+  'scene_start',
+  'scene_end',
+  'spelling',
+  'typography',
+  'capitalization',
+  'dialogue_marker',
+  'language_coverage',
 ];
+export const qualityRules = ruleIds.map((id) => ({
+  id,
+  label: english.t(`issues:${id}`),
+}));
 export function timingFamily(rule: QualityRule) {
   switch (rule) {
     case 'gap':
@@ -62,8 +70,8 @@ export function sceneSnapshotKey(
     : '';
 }
 
-export function sceneEvidence(snapshot: SceneSnapshot): string {
-  return sceneLabels[snapshot.coverage];
+export function sceneEvidence(snapshot: SceneSnapshot, text = english): string {
+  return text.t(`scenes:${snapshot.coverage}`);
 }
 
 export function provisionalScenes(
@@ -74,22 +82,27 @@ export function provisionalScenes(
 export function sceneCoverage(
   coverage: TimingFixView['coverage'] | undefined,
   snapshot?: SceneSnapshot | null,
+  text = english,
 ): string {
   switch (coverage) {
     case 'checked':
-      return 'Scene buffers checked against the completed Standard scan. Visual detection is heuristic and can miss cuts.';
+      return text.t('issues:checked');
     case 'reduced':
-      return 'Scene buffers checked against the completed Reduced scan. Reduced detection can miss cuts; review proposed timings against the video.';
+      return text.t('issues:reduced');
     case 'partial':
-      return `${snapshot ? sceneEvidence(snapshot) : 'Incomplete scene scan'} · provisional. Only known cuts are checked.`;
+      return text.t('issues:partial', {
+        scan: snapshot
+          ? sceneEvidence(snapshot, text)
+          : text.t('issues:incomplete'),
+      });
     case 'unavailable':
-      return 'No scene scan available · provisional. Scene buffers have no known cuts to check.';
+      return text.t('issues:noScan');
     case 'noMedia':
-      return 'No video is attached. Shot-change checks are unavailable.';
+      return text.t('issues:noMedia');
     case 'notRequired':
-      return 'Scene checks are disabled because both scene buffers are zero.';
+      return text.t('issues:notRequired');
     default:
-      return 'Scene coverage has not yet been checked.';
+      return text.t('issues:unknown');
   }
 }
 export function rate(value: QualityMetric['data']['cps']): string {

@@ -1,3 +1,4 @@
+import { qualityView } from '../ipc-contract-samples';
 import { inspectorProjection } from './inspector';
 import { chooseCommand } from '../command-discovery';
 import { modelPlayback } from '../model-playback';
@@ -97,6 +98,7 @@ const snapPreviewTrial = new URLSearchParams(location.search).has(
 if (snapPreviewTrial) original.cues[0]!.endMs = 2100;
 const systemMpvTrial = new URLSearchParams(location.search).has('systemMpv');
 let stepPolls = 0;
+const editorTrial = new URLSearchParams(location.search).has('editorMetrics');
 const language = new URLSearchParams(location.search).get('language');
 if (language) {
   heading.hidden = true;
@@ -105,6 +107,8 @@ if (language) {
 const auditionTrial = new URLSearchParams(location.search).has('assAudition');
 if (auditionTrial)
   original.format = { name: 'ass', timeStepMs: 10, styles: [], scriptInfo: [] };
+if (new URLSearchParams(location.search).has('editorVtt'))
+  original.format = { name: 'vtt', timeStepMs: 1, styles: [], scriptInfo: [] };
 const metricLayoutTrial = new URLSearchParams(location.search).get(
   'metricLayout',
 );
@@ -303,7 +307,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return {
             ...preferences,
             showQualityMetrics:
-              readDelay !== null || defaultPreferences.showQualityMetrics,
+              editorTrial ||
+              readDelay !== null ||
+              defaultPreferences.showQualityMetrics,
           };
         }
         case 'recovery_status':
@@ -409,6 +415,22 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             request.selected === null
               ? null
               : issueProjection(request.selected);
+          if (editorTrial && request.selected !== null) {
+            const cue = snapshot.cues.find((c) => c.id === request.selected)!;
+            const metric = structuredClone(qualityView.selected);
+            const size = cue.text.length;
+            const duration = cue.endMs - cue.startMs;
+            Object.assign(metric.data, {
+              cueId: String(cue.id),
+              characters: size,
+              lineCharacters: [size],
+              durationMs: duration,
+              rs: { status: 'finite', value: (size * 1000) / (duration - 500) },
+              cps: { status: 'finite', value: (size * 1000) / duration },
+            });
+            metric.longestLine = size;
+            view.selected = metric;
+          }
           const findings = snapshot.cues
             .map((c) => c.id)
             .flatMap((id) =>

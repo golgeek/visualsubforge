@@ -1,5 +1,7 @@
 import editor from './locales/en/editor.json' with { type: 'json' };
 import frEditor from './locales/fr/editor.json' with { type: 'json' };
+import issues from './locales/en/issues.json' with { type: 'json' };
+import frIssues from './locales/fr/issues.json' with { type: 'json' };
 import measurements from './locales/en/measurements.json' with { type: 'json' };
 import frMeasurements from './locales/fr/measurements.json' with { type: 'json' };
 import waveform from './locales/en/waveform.json' with { type: 'json' };
@@ -45,6 +47,7 @@ const aliases = Object.fromEntries(
 
 export const catalogs = {
   en: {
+    issues,
     editor,
     measurements,
     waveform,
@@ -64,6 +67,7 @@ export const catalogs = {
     start,
   },
   fr: {
+    issues: frIssues,
     editor: frEditor,
     measurements: frMeasurements,
     waveform: frWaveform,

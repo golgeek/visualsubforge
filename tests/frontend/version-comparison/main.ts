@@ -206,6 +206,9 @@ function loaded(path: string) {
     })),
   };
 }
+const removalLanguage = new URLSearchParams(location.search).get(
+  'removalLanguage',
+);
 const safety = new URLSearchParams(location.search).has('draftSafety')
   ? new DraftSafetyModel(
       host,
@@ -254,6 +257,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'preferences_get':
           return structuredClone({
             ...defaultPreferences,
+            ...(removalLanguage && {
+              automaticUpdates: false,
+              appearance: {
+                ...defaultPreferences.appearance,
+                uiLanguage: removalLanguage,
+              },
+            }),
             layout: storedLayout,
           });
         case 'quality_read':
@@ -1510,6 +1520,27 @@ if (safety) {
       payload: (e as CustomEvent<string>).detail,
     }),
   );
+  mount(App, { target: host });
+} else if (removalLanguage) {
+  document.querySelector<HTMLElement>('#result')!.hidden = true;
+  document.querySelector<HTMLElement>('#checks')!.hidden = true;
+  loaded('/working.srt');
+  doc.review = { path: '/original.srt', dirty: false, epoch: ++epoch, options };
+  rows = [
+    ...Array.from({ length: 3 }, (_, i) => ({
+      ...change(i + 1),
+      kind: 'removed' as const,
+      revised: [],
+      words: [{ kind: 'removed' as const, text: 'Original' }],
+    })),
+    {
+      ...change(4),
+      kind: 'unchanged',
+      text_changed: false,
+      original: [cue(4, 'Revised')],
+      words: [{ kind: 'equal', text: 'Revised' }],
+    },
+  ];
   mount(App, { target: host });
 } else if (new URLSearchParams(location.search).has('bulkRevert')) {
   mount(App, { target: host });

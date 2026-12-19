@@ -252,17 +252,22 @@
       >
     {/if}
     {#if doc.format && subtitles.styled}
+      {@const missingStyle =
+        cue &&
+        !doc.format.styles.some((style) => style.name === subtitles.style)}
+      {@const styleLabel = missingStyle
+        ? t('undefinedStyle', { name: subtitles.style })
+        : subtitles.style}
       <label
         >{t('style')}
         <select
           onkeydown={editorKeydown}
           aria-label={t('cueStyle')}
+          title={styleLabel}
           bind:value={subtitles.style}
           disabled={!cue || busy || confirming}
         >
-          {#if cue && !doc.format.styles.some((style) => style.name === subtitles.style)}<option
-              value={subtitles.style}
-              >{t('undefinedStyle', { name: subtitles.style })}</option
+          {#if missingStyle}<option value={subtitles.style}>{styleLabel}</option
             >{/if}
           {#each doc.format.styles as style (style.name)}<option
               value={style.name}>{style.name}</option
@@ -499,11 +504,14 @@
     flex-shrink: 0;
     font-size: 11px;
   }
+  .original:has(.removal-nav) {
+    max-height: clamp(9rem, 22vh, 12rem);
+  }
   .quality-readout {
     display: flex;
     flex-direction: column;
     gap: 3px;
-    max-height: 100px;
+    max-height: 16rem;
     flex-shrink: 0;
     overflow: auto;
     font-size: 11px;
@@ -552,13 +560,15 @@
   }
 
   .editorbar label {
+    max-width: 100%;
     display: flex;
     align-items: center;
     gap: 5px;
   }
 
   .editorbar select {
-    max-width: 150px;
+    min-width: 0;
+    max-width: max(150px, 14em);
   }
 
   .editorbar small {
