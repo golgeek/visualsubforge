@@ -80,5 +80,7 @@
   "imported": "Import de « {{name}} » terminé.",
   "importWarning": "Import de « {{name}} » terminé · {{warnings}}.",
   "timingExport": "Préréglage de calage exporté",
-  "qualityExport": "Profil de qualité exporté"
+  "qualityExport": "Profil de qualité exporté",
+  "rulesApplied": "Règles appliquées. Choisissez « {{save}} » pour conserver ces modifications.",
+  "rulesMatch": "Les règles correspondent à celles du projet enregistré."
 }

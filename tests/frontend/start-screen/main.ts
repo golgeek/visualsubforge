@@ -15,6 +15,8 @@ import {
   type DocumentAction,
   type DocumentSnapshot,
   type MediaAction,
+  type Preferences,
+  type TimingSettings,
   type RecentEntry,
   type RecoveryStatus,
 } from '../../../src/lib/client';
@@ -108,6 +110,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         handler?: number;
         event?: string;
         enabled?: boolean;
+        draft?: Preferences;
+        epoch?: number;
+        timing?: TimingSettings;
         version?: string;
         manual?: boolean;
         kind?: string;
@@ -196,7 +201,31 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               timing: defaultPreferences.timing,
             },
             [defaultPreferences.quality],
+            query.has('projectRules')
+              ? {
+                  profile: defaultPreferences.quality,
+                  timing: defaultPreferences.timing,
+                }
+              : undefined,
           );
+        case 'preferences_save':
+          if (!query.has('projectRules'))
+            throw new Error('Unexpected settings save');
+          host.dataset.reviewer = args.draft!.reviewName ?? '';
+          return {
+            epoch: args.epoch! + 1,
+            preferences: args.draft,
+            previous: defaultPreferences,
+          };
+        case 'project_quality_apply':
+          if (!query.has('projectRules')) throw new Error('No project rules');
+          host.dataset.ruleGap = String(args.timing!.cueGapMs);
+          snapshot = {
+            ...snapshot,
+            projectRulesDirty:
+              args.timing!.cueGapMs !== defaultPreferences.timing.cueGapMs,
+          };
+          return structuredClone(snapshot);
         case 'language_words':
           return {
             epoch: 1,

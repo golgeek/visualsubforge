@@ -80,5 +80,7 @@
   "imported": "Imported {{name}}.",
   "importWarning": "Imported {{name}} · {{warnings}}.",
   "timingExport": "Timing preset exported",
-  "qualityExport": "Quality profile exported"
+  "qualityExport": "Quality profile exported",
+  "rulesApplied": "Rules applied · Choose {{save}} to keep these changes",
+  "rulesMatch": "Project rules match the saved project"
 }

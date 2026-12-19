@@ -100,14 +100,15 @@ export class WorkspaceDialogsState {
       throw error;
     }
     this.preferences.restoreTiming(timing);
+    const text = interfaceText();
     this.workspace.notice = this.subtitles.snapshot.projectRulesDirty
-      ? 'Rules applied · Choose Save to keep these changes'
-      : 'Project rules match the saved project';
+      ? text.t('settings:rulesApplied', { save: text.t('workspace:save') })
+      : text.t('settings:rulesMatch');
   }
   acceptSettings(value: Preferences, projectOwned: boolean) {
     if (!this.alive || this.modal.identity !== 'settings') return;
     this.preferences.accept(value, projectOwned);
-    this.workspace.notice = 'Settings saved';
+    this.workspace.notice = interfaceText().t('settings:saved');
   }
   async closeSettings(policyUncertain: boolean) {
     if (!this.alive || this.modal.identity !== 'settings') return;
