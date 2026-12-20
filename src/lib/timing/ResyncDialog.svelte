@@ -359,6 +359,8 @@
     margin: 0;
   }
   .source {
+    /* A path and the translated prompt can have different baselines. */
+    align-self: start;
     display: grid;
     grid-template-columns: minmax(0, 1fr) fit-content(50%);
     gap: 8px;

@@ -479,6 +479,11 @@
   .findings {
     margin-block: 10px;
   }
+  /* Keep the scroll range while the keyed rows are replaced. Otherwise
+     WebKit scrolls the focused pager down when the old page disappears. */
+  nav + .findings {
+    min-height: calc(100% - 4em);
+  }
   nav {
     margin-block: 10px;
     display: grid;
