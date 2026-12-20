@@ -36,6 +36,20 @@ for (const language of layoutLocales) {
         );
       const wave = page.locator('.wavecanvas canvas').first();
       await wave.focus();
+      // Enlarging the footer resizes the workspace before ResizeObserver
+      // updates the pane heights. Measure only after that setup change.
+      await page.waitForFunction(() => {
+        const main = document.querySelector('main');
+        const workspace = document.querySelector<HTMLElement>('.workspace');
+        const strip = document.querySelector('.transport .strip');
+        if (!main || !workspace || !strip) return false;
+        return (
+          main.style.getPropertyValue('--workspace-height') ===
+            `${workspace.clientHeight}px` &&
+          parseFloat(workspace.style.getPropertyValue('--transport-height')) >=
+            strip.getBoundingClientRect().height
+        );
+      });
       const bounds = () =>
         page
           .locator(
