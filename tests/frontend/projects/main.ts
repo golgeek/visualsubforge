@@ -330,6 +330,42 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           openedPath = args.path;
           recordOpen(openedPath!);
           if (failOpen) throw new Error('Project media has changed');
+          if (referenceTrial === 'fileIssue') {
+            const reason = query.get('cause')!;
+            const file =
+              reason === 'packageUnavailable'
+                ? 'final.vsfreview'
+                : reason.startsWith('original') ||
+                    reason.startsWith('reference')
+                  ? 'final.srt'
+                  : 'final.mkv';
+            const issue = {
+              path: '/Révisions/東京/' + 'tournage-'.repeat(12) + file,
+              reason,
+              message: 'EIO • original 東京.srt',
+            };
+            const base = { ...structuredClone(project), token: 0 };
+            if (reason === 'referenceUnavailable')
+              return {
+                ...base,
+                referenceIssue: { ...issue, canReload: false },
+              };
+            if (
+              reason.startsWith('original') ||
+              reason === 'packageUnavailable'
+            )
+              return { ...base, reviewIssue: { ...issue, canReload: true } };
+            return {
+              ...base,
+              mediaIssue: {
+                ...issue,
+                identity:
+                  reason === 'verificationFailed'
+                    ? null
+                    : project.mediaIdentity,
+              },
+            };
+          }
           if (testMediaRelink) {
             const choice = typeof args.media === 'object' ? args.media : null;
             mediaRequests.push(choice ?? null);
@@ -339,6 +375,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 token: 0,
                 mediaIssue: {
                   path: choice?.path ?? '/missing.mkv',
+                  reason: choice ? 'sampleMatch' : 'mediaUnavailable',
                   message: choice ? 'Possible match' : 'Media unavailable',
                   identity: choice ? project.mediaIdentity : null,
                 },
@@ -893,11 +930,15 @@ async function run() {
     if (referenceTrial === 'changedReference')
       referenceIssue = {
         path: '/Révisions/東京/' + 'tournage-'.repeat(12) + 'final.srt',
+        reason: 'referenceChanged',
         message: 'Reference content changed',
         canReload: true,
       };
     await until(workspaceReady);
-    await restoreProject();
+    // The file issue trial cancels before attachment, so it cannot wait for
+    // restoreProject's successful attachment signal.
+    if (referenceTrial === 'fileIssue') menuAction('openProject');
+    else await restoreProject();
     if (referenceTrial) {
       chosenPath = '/other.srt';
       switch (referenceTrial) {
@@ -905,6 +946,7 @@ async function run() {
           projectSaveError = 'Cannot save project: permission denied';
           menuAction('quit');
           break;
+        case 'fileIssue':
         case 'changedReference':
         case 'skipRelink':
         case 'destinations':
@@ -1477,6 +1519,7 @@ async function run() {
     await tick();
     referenceIssue = {
       path: '/reference.srt',
+      reason: 'referenceChanged',
       message: 'Reference content changed',
       canReload: true,
     };
@@ -1525,6 +1568,7 @@ async function run() {
     referenceIssue = {
       ...referenceIssue,
       canReload: false,
+      reason: 'referenceUnavailable',
       message: 'Reference unavailable',
     };
     menuAction('openProject');

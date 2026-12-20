@@ -23,6 +23,7 @@
   class="project-reference"
   bind:this={dialog}
   aria-labelledby="project-reference-title"
+  aria-describedby="project-reference-error"
   oncancel={(event) => {
     event.preventDefault();
     onchoose('cancel');
@@ -38,8 +39,10 @@
             ? t('changed')
             : t('missing')}
     </h2>
+    <p id="project-reference-error" class="error" title={issue.detail}>
+      {issue.message}
+    </p>
     <p>{issue.path}</p>
-    <p class="error">{issue.message}</p>
     {#if issue.media}<p>
         {t('rescan')}
       </p>{/if}
@@ -71,5 +74,25 @@
   }
   .actions {
     justify-content: flex-end;
+  }
+  /* A long path must not bury the warning above the choices. */
+  @media (max-height: 360px) {
+    h2,
+    .error {
+      line-height: 1.15;
+      margin-bottom: 0.35em;
+    }
+    .project-reference .actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .actions button {
+      padding: 4px;
+      line-height: 1.2;
+    }
+    .actions button:last-child:nth-child(odd) {
+      grid-column: 1/-1;
+    }
   }
 </style>

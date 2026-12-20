@@ -115,5 +115,16 @@
   "createFilename": "Saisissez un nom de fichier sans chemin de dossier.",
   "createExists": "Un fichier existe déjà à cet emplacement : {{path}}. Choisissez un autre nom ou dossier.",
   "createSubtitleChanged": "Les sous-titres ont changé sur le disque. Choisissez « {{cancel}} », puis « {{action}} » pour conserver les deux versions.",
-  "createDetail": "Impossible de créer le projet. {{detail}}"
+  "createDetail": "Impossible de créer le projet. {{detail}}",
+  "issue_referenceChanged": "Rechargez la référence modifiée ou choisissez le fichier attendu.",
+  "issue_referenceUnavailable": "Vérifiez l’accès à la référence ou indiquez son nouvel emplacement.",
+  "issue_originalChanged": "L’original a changé. Choisissez le fichier attendu ou terminez la révision.",
+  "issue_originalUnavailable": "Choisissez le fichier original ou terminez la révision.",
+  "issue_packageUnavailable": "Choisissez le dossier de révision attendu ou terminez la révision.",
+  "issue_mediaUnavailable": "Vérifiez l’accès au média, choisissez un autre fichier ou ouvrez le projet sans média.",
+  "issue_verificationFailed": "Scènes non vérifiées. Choisissez l’original ou ouvrez le projet sans média.",
+  "issue_markerMismatch": "Avec cette vidéo, les corrections de scène seront ignorées. Choisissez l’original pour les conserver.",
+  "issue_sampleMatch": "Taille et octets comparés identiques. Confirmez pour réassocier cette vidéo.",
+  "issue_differentMedia": "Le média a changé. Confirmez le remplacement ou ouvrez le projet sans média.",
+  "issue_unknown": "Vérifiez le fichier avant d’ouvrir ce projet."
 }

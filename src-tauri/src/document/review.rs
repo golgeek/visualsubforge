@@ -1088,6 +1088,9 @@ impl Context {
     }
 }
 impl ReviewProjectContext {
+    pub(crate) fn is_package(&self) -> bool {
+        self.package.is_some()
+    }
     pub(crate) fn has_discussion(&self) -> bool {
         !self.discussion.empty() || self.package.is_some()
     }

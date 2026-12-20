@@ -2341,6 +2341,22 @@ export type visualsubforge_desktop_FileDialogLabels = {
   filter: string;
 };
 
+/**
+ *  Project-open diagnostics stay out of the saved project. A changed
+ *  review original can only be relocated or detached, never reloaded.
+ */
+export type visualsubforge_project_FileIssueReason =
+  | 'referenceChanged'
+  | 'referenceUnavailable'
+  | 'originalChanged'
+  | 'originalUnavailable'
+  | 'packageUnavailable'
+  | 'mediaUnavailable'
+  | 'verificationFailed'
+  | 'markerMismatch'
+  | 'sampleMatch'
+  | 'differentMedia';
+
 export type visualsubforge_plugin_review_Finding = {
   cueId: string;
   message: string;
@@ -3036,12 +3052,14 @@ export type visualsubforge_project_MediaIssue =
 
 export type visualsubforge_project_MediaIssue_Deserialize = {
   path: string;
+  reason: visualsubforge_project_FileIssueReason;
   message: string;
   identity: visualsubforge_project_MediaIdentity_Deserialize | null;
 };
 
 export type visualsubforge_project_MediaIssue_Serialize = {
   path: string;
+  reason: visualsubforge_project_FileIssueReason;
   message: string;
   identity: visualsubforge_project_MediaIdentity_Serialize | null;
 };
@@ -3797,6 +3815,7 @@ export type visualsubforge_document_translation_ReferenceInfo = {
 };
 
 export type visualsubforge_document_translation_project_ReferenceIssue = {
+  reason: visualsubforge_project_FileIssueReason;
   path: string;
   message: string;
   canReload: boolean;

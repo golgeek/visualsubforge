@@ -1527,6 +1527,7 @@ export const changedReferenceProject = {
     canReload: true,
     message: 'Reference content changed',
     path: 'reference.srt',
+    reason: 'referenceChanged',
   },
   scenes: null,
   subtitlePath: 'target.srt',

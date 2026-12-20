@@ -1,5 +1,5 @@
 import { interfaceText } from '../i18n/interface.svelte';
-import { errorMessage } from '../ui/error-message';
+import { DiagnosticError, errorMessage } from '../ui/error-message';
 import { hasProjectExtension } from '../start/file-kinds';
 import {
   projectDefaults,
@@ -38,6 +38,28 @@ import type {
   ProjectExitChoice,
   ProjectSaveFailure,
 } from './ProjectSaveFailureDialog.svelte';
+
+function describeIssue(
+  issue: Pick<ProjectReferenceIssue, 'reason' | 'message'>,
+) {
+  const ui = interfaceText();
+  const key = `issue_${issue.reason}` as const;
+  const known = ui.exists(`project:${key}`);
+  const message = known
+    ? ui.getFixedT(null, 'project')(key)
+    : ui.t('project:issue_unknown');
+  const detail =
+    [
+      'referenceUnavailable',
+      'originalUnavailable',
+      'packageUnavailable',
+      'mediaUnavailable',
+      'verificationFailed',
+    ].includes(issue.reason) || !known
+      ? issue.message
+      : undefined;
+  return detail ? { message, detail } : { message };
+}
 
 const client = {
   chooseFile,
@@ -306,10 +328,13 @@ export class ProjectWorkflow {
         this.check(operation);
         if (project.mediaIssue) {
           const issue = project.mediaIssue;
-          if (!this.workspace.referenceIssue) throw new Error(issue.message);
+          const diagnostic = describeIssue(issue);
+          if (!this.workspace.referenceIssue)
+            throw new DiagnosticError(diagnostic.message, diagnostic.detail);
           const answer = await this.workspace.referenceIssue({
             path: issue.path,
-            message: issue.message,
+            reason: issue.reason,
+            ...diagnostic,
             canReload: !!issue.identity,
             media: true,
           });
@@ -337,8 +362,13 @@ export class ProjectWorkflow {
             throw new Error(interfaceText().t('project:playbackRequired'));
           return project;
         }
-        if (!this.workspace.referenceIssue) throw new Error(issue.message);
-        const choice = await this.workspace.referenceIssue(issue);
+        const diagnostic = describeIssue(issue);
+        if (!this.workspace.referenceIssue)
+          throw new DiagnosticError(diagnostic.message, diagnostic.detail);
+        const choice = await this.workspace.referenceIssue({
+          ...issue,
+          ...diagnostic,
+        });
         this.check(operation);
         if (choice === 'cancel') return null;
         if (project.reviewIssue) {

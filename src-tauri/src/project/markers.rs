@@ -533,7 +533,10 @@ mod tests {
             Some(&identify(&path).unwrap())
         );
         let issue = resolve_media(&mut project, dir.path(), None).unwrap();
-        assert!(issue.message.contains("without the saved corrections"));
+        assert_eq!(
+            issue.reason,
+            crate::project::FileIssueReason::MarkerMismatch
+        );
         assert!(super::super::read(&project_path).is_err());
         let confirmed = MediaChoice::Confirm {
             path: issue.path,

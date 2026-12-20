@@ -115,5 +115,16 @@
   "createFilename": "Enter a filename without a folder path.",
   "createExists": "A file already exists at {{path}}. Choose a different name or folder.",
   "createSubtitleChanged": "The subtitles changed on disk. Choose “{{cancel}}”, then “{{action}}” to keep both versions.",
-  "createDetail": "Could not create the project. {{detail}}"
+  "createDetail": "Could not create the project. {{detail}}",
+  "issue_referenceChanged": "Reload the changed reference or choose the expected file.",
+  "issue_referenceUnavailable": "Check that the reference is accessible or choose another location.",
+  "issue_originalChanged": "The original has changed. Choose the expected file or end the review.",
+  "issue_originalUnavailable": "Choose the original file or end the review.",
+  "issue_packageUnavailable": "Choose the expected review package or end the review.",
+  "issue_mediaUnavailable": "Check access to the media, choose another file or open without media.",
+  "issue_verificationFailed": "Cannot verify saved scene changes. Choose the original or open without media.",
+  "issue_markerMismatch": "Using this video will omit saved scene corrections. Choose the original to keep them.",
+  "issue_sampleMatch": "Size and sampled bytes match. Confirm to relink this video.",
+  "issue_differentMedia": "Media changed. Confirm the replacement or open without media.",
+  "issue_unknown": "Check the file before opening this project."
 }

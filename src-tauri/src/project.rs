@@ -279,9 +279,27 @@ pub enum MediaChoice {
     },
     Skip,
 }
+/// Project-open diagnostics stay out of the saved project. A changed
+/// review original can only be relocated or detached, never reloaded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum FileIssueReason {
+    ReferenceChanged,
+    ReferenceUnavailable,
+    OriginalChanged,
+    OriginalUnavailable,
+    PackageUnavailable,
+    MediaUnavailable,
+    VerificationFailed,
+    MarkerMismatch,
+    SampleMatch,
+    DifferentMedia,
+}
+
 #[derive(Serialize, specta::Type)]
 pub struct MediaIssue {
     path: String,
+    reason: FileIssueReason,
     message: String,
     identity: Option<MediaIdentity>,
 }
@@ -403,6 +421,13 @@ fn resolve(
                         if issue.can_reload {
                             issue.message="The review original changed. Choose the expected original file or end the review.".into();
                         }
+                        issue.reason = if issue.can_reload {
+                            FileIssueReason::OriginalChanged
+                        } else if description.is_package() {
+                            FileIssueReason::PackageUnavailable
+                        } else {
+                            FileIssueReason::OriginalUnavailable
+                        };
                         issue.can_reload = true;
                         (crate::document::review::Context::default(), Some(issue))
                     }
@@ -474,6 +499,7 @@ fn resolve_media_with_verifier(
                         return Some(MediaIssue {
                             path: path.to_string_lossy().into_owned(),
                             identity: None,
+                            reason: FileIssueReason::VerificationFailed,
                             message,
                         });
                     }
@@ -494,21 +520,32 @@ fn resolve_media_with_verifier(
             let sampled = project.media_identity.as_ref().is_some_and(|saved| {
                 saved.size == identity.size && saved.sample_hash == identity.sample_hash
             });
+            let (reason, message) = if marker_content == Some(false) {
+                (
+                    FileIssueReason::MarkerMismatch,
+                    "This file differs from the video with the saved scene changes. Confirm to use it without the saved corrections, or choose the original video.",
+                )
+            } else if sampled {
+                (
+                    FileIssueReason::SampleMatch,
+                    "Size and sampled bytes match. Confirm this file to relink the video.",
+                )
+            } else {
+                (
+                    FileIssueReason::DifferentMedia,
+                    "Project media has changed. Confirm this replacement or continue without media.",
+                )
+            };
             Some(MediaIssue {
                 path: path.to_string_lossy().into_owned(),
                 identity: Some(identity),
-                message: if marker_content == Some(false) {
-                    "This file differs from the video with the saved scene changes. Confirm to use it without the saved corrections, or choose the original video."
-                } else if sampled {
-                    "Size and sampled bytes match. Confirm this file to relink the video."
-                } else {
-                    "Project media has changed. Confirm this replacement or continue without media."
-                }
-                .into(),
+                reason,
+                message: message.into(),
             })
         }
         Err(error) => Some(MediaIssue {
             path: path.to_string_lossy().into_owned(),
+            reason: FileIssueReason::MediaUnavailable,
             message: format!("Project media unavailable: {error}"),
             identity: None,
         }),
@@ -1301,14 +1338,14 @@ pub(crate) mod tests {
             }),
         )
         .unwrap();
-        assert!(issue.message.contains("sampled bytes match"));
+        assert_eq!(issue.reason, FileIssueReason::SampleMatch);
         let choice = MediaChoice::Confirm {
             path: selected,
             identity: issue.identity.unwrap(),
         };
         fs::write(&path, b"different").unwrap();
         let changed = resolve_media(&mut project, dir.path(), Some(&choice)).unwrap();
-        assert!(changed.message.contains("media has changed"));
+        assert_eq!(changed.reason, FileIssueReason::DifferentMedia);
         let confirmed = MediaChoice::Confirm {
             path: changed.path,
             identity: changed.identity.unwrap(),
@@ -1420,6 +1457,7 @@ pub(crate) fn translation_ipc_samples() -> Vec<(&'static str, &'static str, serd
                 project,
                 Some(ReferenceIssue {
                     path: "reference.srt".into(),
+                    reason: FileIssueReason::ReferenceChanged,
                     message: "Reference content changed".into(),
                     can_reload: true,
                 }),

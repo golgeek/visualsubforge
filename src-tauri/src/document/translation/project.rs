@@ -34,6 +34,7 @@ pub struct ReferenceOverride {
 #[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReferenceIssue {
+    pub reason: crate::project::FileIssueReason,
     pub path: String,
     pub message: String,
     pub can_reload: bool,
@@ -159,31 +160,35 @@ impl ProjectContext {
             .reference
             .as_ref()
             .map(|r| absolute(base, overrides.path.as_deref().unwrap_or(&r.path)));
-        let issue = |message: String, can_reload| ReferenceIssue {
+        use crate::project::FileIssueReason;
+        let issue = |message: String, reason| ReferenceIssue {
+            reason,
             path: path
                 .as_ref()
                 .map_or_else(String::new, |path| path.to_string_lossy().into_owned()),
             message,
-            can_reload,
+            can_reload: reason == FileIssueReason::ReferenceChanged,
         };
-        self.validate().map_err(|e| issue(e, false))?;
+        self.validate()
+            .map_err(|e| issue(e, FileIssueReason::ReferenceUnavailable))?;
         let copied_from = self
             .copied_from
             .as_ref()
             .map(|o| o.restore(base))
             .transpose()
-            .map_err(|e| issue(e, false))?;
+            .map_err(|e| issue(e, FileIssueReason::ReferenceUnavailable))?;
         let mut dirty = false;
         let reference = match (&self.reference, path.as_ref()) {
             (Some(expected), Some(path)) => {
-                let mut file = loader(path).map_err(|e| issue(e, false))?;
+                let mut file =
+                    loader(path).map_err(|e| issue(e, FileIssueReason::ReferenceUnavailable))?;
                 let changed = file.reference.fingerprint() != expected.sha256
                     || file.reference.format().extension() != expected.format;
                 if changed && !overrides.reload {
-                    return Err(issue("The reference content changed. Explicitly reload it or choose the expected reference file.".into(), true));
+                    return Err(issue("The reference content changed. Explicitly reload it or choose the expected reference file.".into(), FileIssueReason::ReferenceChanged));
                 }
-                file.offset =
-                    engine::Offset::new(expected.offset_ms.get()).map_err(|e| issue(e, false))?;
+                file.offset = engine::Offset::new(expected.offset_ms.get())
+                    .map_err(|e| issue(e, FileIssueReason::ReferenceUnavailable))?;
                 dirty = changed || overrides.path.is_some();
                 Some(file)
             }

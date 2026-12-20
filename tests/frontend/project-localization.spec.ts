@@ -1,6 +1,55 @@
-import { expect, test } from '@playwright/test';
+import {
+  expect,
+  test,
+  type TestInfo,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { layoutLocales, localeText } from './locale-cases';
 import { expectStableLayout } from './stable-layout';
+
+async function checkPrompt(
+  page: Page,
+  info: TestInfo,
+  dialog: Locator,
+  cancel: Locator,
+  error: Locator,
+  mode: string,
+) {
+  await page.evaluate(() => document.fonts.ready);
+  for (const size of ['normal', 'large']) {
+    if (size === 'large')
+      await page.addStyleTag({
+        content:
+          'dialog[open],dialog[open] :is(p,button,strong){font-size:16px!important}dialog[open] h2{font-size:1.35em!important}',
+      });
+    await expect(cancel).toBeFocused();
+    for (const button of await dialog.getByRole('button').all())
+      await expect(button).toBeInViewport({ ratio: 1 });
+    expect(
+      await dialog.evaluate((el) =>
+        [el, ...el.querySelectorAll('section,.actions,button,h2,p')]
+          .filter((n) => n.scrollWidth > n.clientWidth + 1)
+          .map((n) => n.textContent),
+      ),
+    ).toEqual([]);
+    await expectStableLayout(dialog, '.actions,button', async () => {
+      if (
+        (await dialog.getAttribute('aria-describedby')) ===
+        'project-reference-error'
+      ) {
+        await expect(error).toBeInViewport({ ratio: 0.99 });
+        await expect(dialog).toHaveAccessibleDescription(
+          (await error.innerText()).trim(),
+        );
+      } else await error.scrollIntoViewIfNeeded();
+      await expect(error).toBeInViewport();
+      await dialog.screenshot({
+        path: info.outputPath(mode + '-' + size + '.png'),
+      });
+    });
+  }
+}
 
 for (const language of layoutLocales) {
   const ui = localeText(language);
@@ -52,6 +101,10 @@ for (const language of layoutLocales) {
                 .map((n) => n.textContent),
             ),
           ).toEqual([]);
+          if (route === 'changedReference' || route === 'skipQuit')
+            await expect(dialog.locator('.error')).toBeInViewport({
+              ratio: 0.99,
+            });
           await dialog.screenshot({ path: info.outputPath(key + '.png') });
           const content = dialog.locator('section');
           await expectStableLayout(dialog, '.actions,button', async () => {
@@ -88,6 +141,9 @@ for (const language of layoutLocales) {
         t('changed'),
         t('cancelOpen'),
       );
+      await expect(changed.locator('.error')).toHaveText(
+        t('issue_referenceChanged'),
+      );
       await expect(changed).toContainText(
         '/Révisions/東京/' + 'tournage-'.repeat(12) + 'final.srt',
       );
@@ -100,6 +156,9 @@ for (const language of layoutLocales) {
         '/captions.srt',
       );
       const media = await show('skipQuit', t('resolveMedia'), t('cancelOpen'));
+      await expect(media.locator('.error')).toHaveText(
+        t('issue_mediaUnavailable'),
+      );
       await media
         .getByRole('button', { name: t('withoutMedia'), exact: true })
         .click();
@@ -130,6 +189,62 @@ for (const language of layoutLocales) {
     [400, 300],
     [1100, 720],
   ] as const) {
+    test(`project file issues ${language} at ${width}px`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      for (const [cause, title] of [
+        ['referenceUnavailable', 'missing'],
+        ['originalChanged', 'reviewIssue'],
+        ['originalUnavailable', 'reviewIssue'],
+        ['packageUnavailable', 'reviewIssue'],
+        ['markerMismatch', 'resolveMedia'],
+        ['differentMedia', 'resolveMedia'],
+        ['sampleMatch', 'resolveMedia'],
+        ['verificationFailed', 'resolveMedia'],
+      ] as const) {
+        await page.goto(
+          '/tests/frontend/projects/?language=' +
+            query +
+            '&referenceTrial=fileIssue&cause=' +
+            cause,
+        );
+        const dialog = page.getByRole('dialog', {
+          name: t(title),
+          exact: true,
+        });
+        const action = (name: string) =>
+          dialog.getByRole('button', { name, exact: true });
+        const cancel = action(t('cancelOpen'));
+        await expect(cancel).toBeFocused();
+        await expect(dialog).toContainText('/Révisions/東京/');
+        const error = dialog.locator('.error');
+        await expect(error).toHaveText(t(`issue_${cause}`));
+        if (cause.endsWith('Unavailable') || cause === 'verificationFailed')
+          await expect(error).toHaveAttribute(
+            'title',
+            'EIO • original 東京.srt',
+          );
+        else await expect(error).not.toHaveAttribute('title');
+        await expect(action(t('reload'))).toHaveCount(0);
+        await expect(action(t('endReview'))).toHaveCount(
+          title === 'reviewIssue' ? 1 : 0,
+        );
+        await expect(action(t('useMedia'))).toHaveCount(
+          title === 'resolveMedia' && cause !== 'verificationFailed' ? 1 : 0,
+        );
+        await expect(action(t('withoutMedia'))).toHaveCount(
+          title === 'resolveMedia' ? 1 : 0,
+        );
+        await checkPrompt(page, info, dialog, cancel, error, cause);
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await expect(page.locator('body')).not.toHaveAttribute(
+          'data-detached',
+          'yes',
+        );
+      }
+    });
     test(`project save refusal ${language} at ${width}px`, async ({
       page,
     }, info) => {
@@ -185,31 +300,7 @@ for (const language of layoutLocales) {
           await expect(dialog).toContainText(
             t('partial', { path: '/copy.srt', project: '/copy.vsfproject' }),
           );
-        await page.evaluate(() => document.fonts.ready);
-        for (const size of ['normal', 'large']) {
-          if (size === 'large')
-            await page.addStyleTag({
-              content:
-                'dialog[open],dialog[open] :is(p,button){font-size:16px!important}dialog[open] h2{font-size:1.35em!important}',
-            });
-          await expect(cancel).toBeFocused();
-          for (const button of await dialog.getByRole('button').all())
-            await expect(button).toBeInViewport({ ratio: 1 });
-          expect(
-            await dialog.evaluate((el) =>
-              [el, ...el.querySelectorAll('section,.actions,button,h2,p')]
-                .filter((n) => n.scrollWidth > n.clientWidth + 1)
-                .map((n) => n.textContent),
-            ),
-          ).toEqual([]);
-          await expectStableLayout(dialog, '.actions,button', async () => {
-            await error.scrollIntoViewIfNeeded();
-            await expect(error).toBeInViewport();
-            await dialog.screenshot({
-              path: info.outputPath(mode + '-' + size + '.png'),
-            });
-          });
-        }
+        await checkPrompt(page, info, dialog, cancel, error, mode);
         if (quitting) {
           await cancel.click();
           await expect(dialog).toBeHidden();

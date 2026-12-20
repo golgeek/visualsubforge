@@ -653,7 +653,7 @@ export type ProjectReferenceOverride = NonNullable<
 >;
 export type ProjectReferenceIssue = NonNullable<
   OpenedProject['referenceIssue']
-> & { reviewOriginal?: boolean; media?: boolean };
+> & { reviewOriginal?: boolean; media?: boolean; detail?: string };
 export type ProjectMediaChoice = Parameters<typeof commands.projectOpen>[3];
 export function openProject(
   path: string,

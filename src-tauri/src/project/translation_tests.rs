@@ -158,14 +158,18 @@ fn missing_changed_and_relocated_references_require_explicit_choices_before_atta
     fs::write(&reference, SRT.replace("Été", "Hiver")).unwrap();
     let changed = projects.open(&path).unwrap();
     assert_eq!(changed.token, 0);
-    assert!(serde_json::to_value(changed).unwrap()["referenceIssue"]["canReload"] == true);
+    let issue = &serde_json::to_value(changed).unwrap()["referenceIssue"];
+    assert_eq!(issue["reason"], "referenceChanged");
+    assert_eq!(issue["canReload"], true);
     assert!(projects.attach(0).is_err());
     let replacement = root.join("relocated.srt");
     fs::write(&replacement, SRT).unwrap();
     fs::remove_file(&reference).unwrap();
     let missing = projects.open(&path).unwrap();
     assert_eq!(missing.token, 0);
-    assert!(serde_json::to_value(missing).unwrap()["referenceIssue"]["canReload"] == false);
+    let issue = &serde_json::to_value(missing).unwrap()["referenceIssue"];
+    assert_eq!(issue["reason"], "referenceUnavailable");
+    assert_eq!(issue["canReload"], false);
     // A failed preflight does not invalidate the active save identity.
     projects
         .save(&path, Some(original.token), &project)
@@ -404,10 +408,16 @@ fn review_project_roundtrip_options_independent_translation_and_missing_original
     write(&path, &project).unwrap();
     fs::write(&original, SRT.replace("Été", "Changed")).unwrap();
     let changed = projects.open(&path).unwrap();
-    assert!(!serde_json::to_value(changed).unwrap()["reviewIssue"].is_null());
+    assert_eq!(
+        serde_json::to_value(changed).unwrap()["reviewIssue"]["reason"],
+        "originalChanged"
+    );
     fs::remove_file(&original).unwrap();
     let missing = projects.open(&path).unwrap();
-    assert!(!serde_json::to_value(missing).unwrap()["reviewIssue"].is_null());
+    assert_eq!(
+        serde_json::to_value(missing).unwrap()["reviewIssue"]["reason"],
+        "originalUnavailable"
+    );
 }
 
 #[test]
@@ -450,6 +460,11 @@ fn v4_review_saves_as_v4_until_discussion_and_missing_package_preserves_v5() {
     let token = attach(&projects, &docs, opened.token).unwrap().token;
     let previous = fs::read(&path).unwrap();
     fs::rename(&source, root.join("moved.vsfreview")).unwrap();
+    let missing = projects.open(&path).unwrap();
+    assert_eq!(
+        serde_json::to_value(missing).unwrap()["reviewIssue"]["reason"],
+        "packageUnavailable"
+    );
     loaded.options.follow_playback = !loaded.options.follow_playback;
     assert!(
         projects
