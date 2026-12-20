@@ -134,7 +134,8 @@ export class CueEditing {
     // Modal/decision focus transfer already owns draft protection. Do not
     // mutate underneath a newly mounted review or a Save/Discard decision.
     this.clearTimer();
-    if (this.effects.canCommit())
+    // Tabbing to Retry must not resubmit a rejected draft before activation.
+    if (this.effects.canCommit() && !this.subtitles.editError)
       void this.subtitles.commitAutomatically(this.textSession).catch(() => {});
     this.textSession = null;
   }

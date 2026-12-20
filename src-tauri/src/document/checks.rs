@@ -30,7 +30,7 @@ pub(super) struct Checks {
     completed_at_ms: Option<crate::ipc_number::SafeU64>,
     report_id: Option<crate::ipc_number::SafeU64>,
     error: Option<String>,
-    draft: Option<Result<Draft>>,
+    draft: Option<std::result::Result<Draft, subtitle_formats::Error>>,
     draft_metric: Option<Metric>,
     draft_error: Option<String>,
     cancelled: bool,
@@ -412,8 +412,7 @@ impl Documents {
                     Some(
                         source
                             .prepare_text(value.text)
-                            .map(|text| Draft { text, ..value })
-                            .map_err(String::from),
+                            .map(|text| Draft { text, ..value }),
                     )
                 }
             };
@@ -520,6 +519,7 @@ fn project_view(
     } else {
         Phase::Idle
     };
+    let preparation_error = checks.draft.as_ref().and_then(|d| d.as_ref().err());
     let mut view = View {
         key,
         id: checks.id.try_into()?,
@@ -551,12 +551,10 @@ fn project_view(
             && checks.draft_metric.is_none()
             && checks.draft_error.is_none()
             && !checks.cancelled,
-        draft_error: checks
-            .draft
-            .as_ref()
-            .and_then(|d| d.as_ref().err())
-            .or(checks.draft_error.as_ref())
-            .cloned(),
+        draft_error: preparation_error
+            .map(ToString::to_string)
+            .or_else(|| checks.draft_error.clone()),
+        draft_problem: preparation_error.and_then(CueTextProblem::from_preparation),
     };
     let Some(AcceptedReport {
         data: report,

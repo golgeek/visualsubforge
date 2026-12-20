@@ -1971,6 +1971,13 @@ export type vsf_application_comparison_CueSnapshot = {
   reading_speed: vsf_application_quality_metrics_Rate;
 };
 
+/**
+ *  The draft checker and the editor use the same format validation. Only
+ *  classify errors from Source::prepare_text, never the diagnostic prose.
+ */
+export type visualsubforge_document_CueTextProblem =
+  'srtBlankLine' | 'webVttPayload';
+
 export type visualsubforge_document_cue_clipboard_CueTransferSummary = {
   loss: vsf_application_ass_transfer_AssTransferLoss | null;
   count: number;
@@ -3922,7 +3929,8 @@ export type visualsubforge_document_Rejection =
   | { kind: 'pasteFormat'; value: string }
   | { kind: 'missingCue' }
   | { kind: 'noSelection' }
-  | { kind: 'cueTooLarge'; value: number };
+  | { kind: 'cueTooLarge'; value: number }
+  | { kind: 'cueText'; value: visualsubforge_document_CueTextProblem };
 
 export type visualsubforge_scenes_markers_RemoveTarget =
   | visualsubforge_scenes_markers_RemoveTarget_Serialize
@@ -5315,6 +5323,7 @@ export type visualsubforge_quality_check_View_Deserialize = {
   draft: visualsubforge_quality_check_Metric | null;
   draftChecking: boolean;
   draftError: string | null;
+  draftProblem: visualsubforge_document_CueTextProblem | null;
 };
 
 export type visualsubforge_quality_check_View_Serialize = {
@@ -5346,6 +5355,7 @@ export type visualsubforge_quality_check_View_Serialize = {
   draft: visualsubforge_quality_check_Metric | null;
   draftChecking: boolean;
   draftError: string | null;
+  draftProblem?: visualsubforge_document_CueTextProblem | null;
 };
 
 /**  Keep the INI key, line and untrusted value separate from the explanation. */

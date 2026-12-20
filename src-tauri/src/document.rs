@@ -107,6 +107,28 @@ pub enum Rejection {
     MissingCue,
     NoSelection,
     CueTooLarge(u32),
+    CueText(CueTextProblem),
+}
+
+/// The draft checker and the editor use the same format validation. Only
+/// classify errors from Source::prepare_text, never the diagnostic prose.
+#[derive(Clone, Copy, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CueTextProblem {
+    SrtBlankLine,
+    WebVttPayload,
+}
+impl CueTextProblem {
+    fn from_preparation(error: &subtitle_formats::Error) -> Option<Self> {
+        match error {
+            subtitle_formats::Error::SrtBlankLine => Some(Self::SrtBlankLine),
+            subtitle_formats::Error::Validation {
+                format: subtitle_formats::Format::WebVtt,
+                ..
+            } => Some(Self::WebVttPayload),
+            _ => None,
+        }
+    }
 }
 
 /// Structured failures for the document IPC command. Other adapters retain their
@@ -134,7 +156,23 @@ pub enum CommandError {
         message: String,
     },
 }
+impl From<String> for CommandError {
+    fn from(message: String) -> Self {
+        Self::rejected(message)
+    }
+}
+impl From<subtitle_core::Error> for CommandError {
+    fn from(error: subtitle_core::Error) -> Self {
+        Self::rejected(error.to_string())
+    }
+}
 impl CommandError {
+    fn cue_text(error: subtitle_formats::Error) -> Self {
+        match CueTextProblem::from_preparation(&error) {
+            Some(problem) => Self::refusal(Rejection::CueText(problem), error),
+            None => Self::rejected(error.to_string()),
+        }
+    }
     fn rejected(message: String) -> Self {
         Self::Rejected {
             message,
@@ -669,7 +707,6 @@ impl Store {
             return Ok(self.snapshot());
         }
         self.apply_current(action, revision, text_session)
-            .map_err(CommandError::rejected)
     }
     // Called only after the version check, under the same document lock.
     fn apply_current(
@@ -677,7 +714,7 @@ impl Store {
         action: Action,
         revision: u64,
         text_session: Option<String>,
-    ) -> Result<Snapshot> {
+    ) -> std::result::Result<Snapshot, CommandError> {
         match action {
             Action::EditStyled {
                 cue_id,
@@ -690,18 +727,23 @@ impl Store {
                 let source = loaded
                     .source()
                     .ass()
-                    .ok_or("Style assignment requires ASS/SSA subtitles")?;
+                    .ok_or_else(|| "Style assignment requires ASS/SSA subtitles".to_owned())?;
                 let current = loaded
                     .editor
                     .document()
                     .cues()
                     .iter()
                     .find(|c| c.id() == CueId(cue_id))
-                    .ok_or("Cue no longer exists")?;
+                    .ok_or_else(|| {
+                        CommandError::refusal(Rejection::MissingCue, "Cue no longer exists")
+                    })?;
                 if current.metadata().and_then(|m| m.style_name()) != Some(style.as_str()) {
                     source.validate_style(&style)?;
                 }
-                let text = loaded.source().prepare_text(text)?;
+                let text = loaded
+                    .source()
+                    .prepare_text(text)
+                    .map_err(CommandError::cue_text)?;
                 loaded.apply_cue_edit(
                     revision,
                     Edit::StyledText {
@@ -728,7 +770,11 @@ impl Store {
                 end_ms,
                 text,
             } => {
-                let text = self.loaded_mut()?.source().prepare_text(text)?;
+                let text = self
+                    .loaded_mut()?
+                    .source()
+                    .prepare_text(text)
+                    .map_err(CommandError::cue_text)?;
                 self.loaded_mut()?.apply_cue_edit(
                     revision,
                     Edit::Text {
@@ -752,7 +798,7 @@ impl Store {
                 // Build the first cue off to the side: invalid input must not
                 // publish an empty document or consume a generation.
                 let mut untitled = if self.loaded.is_none() {
-                    let parsed = srt::parse("")?;
+                    let parsed = srt::parse("").map_err(String::from)?;
                     Some(Loaded {
                         editor: Editor::with_properties(parsed.document, parsed.source.into()),
                         path: None,
@@ -771,8 +817,11 @@ impl Store {
                     Some(loaded) => loaded,
                     None => self.loaded_mut()?,
                 };
-                let text = loaded.source().prepare_text(text)?;
-                let metadata = loaded.source().default_metadata()?;
+                let text = loaded
+                    .source()
+                    .prepare_text(text)
+                    .map_err(CommandError::cue_text)?;
+                let metadata = loaded.source().default_metadata().map_err(String::from)?;
                 loaded.apply_edit(
                     revision,
                     Edit::Create {
@@ -812,7 +861,9 @@ impl Store {
                     .cues()
                     .iter()
                     .find(|c| c.id() == CueId(cue_id))
-                    .ok_or("Cue no longer exists")?;
+                    .ok_or_else(|| {
+                        CommandError::refusal(Rejection::MissingCue, "Cue no longer exists")
+                    })?;
                 vsf_application::subtitle_operations::validate_split(
                     cue,
                     loaded.source().format(),

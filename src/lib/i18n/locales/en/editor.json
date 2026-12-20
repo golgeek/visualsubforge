@@ -93,5 +93,10 @@
   "documentReplaced": "A different document is open.",
   "outcomeUnknown": "VSF could not confirm the result.",
   "workerUnavailable": "VSF cannot access the document. Keep your drafts and try again.",
-  "invalidSession": "The editing session is invalid. Check the current cue and try again."
+  "invalidSession": "The editing session is invalid. Check the current cue and try again.",
+  "srtBlankLine": "SRT cannot contain blank lines. Use a separate cue.",
+  "webVttPayload": "In WebVTT, replace {{arrow}} with {{escaped}} and remove empty lines, CR and NUL.",
+  "draftBlankLine": "Remove blank lines.",
+  "draftWebVtt": "Check the WebVTT text.",
+  "draftFailed": "Try editing the cue again."
 }

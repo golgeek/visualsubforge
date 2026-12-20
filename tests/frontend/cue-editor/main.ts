@@ -679,6 +679,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             host.dataset.fitObserved = `${view.key.epoch}/${view.sceneSnapshot.revision}`;
           }
           const request = args.request!;
+          if (
+            host.dataset.textRefusal &&
+            (request.draft?.kind === 'update' || request.draft === null)
+          ) {
+            view.draftError = 'Original draft diagnostic';
+            view.draftProblem = host.dataset.textRefusal as NonNullable<
+              QualityView['draftProblem']
+            >;
+          }
           if (request.draft?.kind === 'update')
             host.dataset.checkedText = request.draft.value.text;
           if (request.selected !== null) selectedForChecks = request.selected;
@@ -1288,6 +1297,20 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   message: 'Refused a stale edit',
                 };
               }
+            }
+            if (host.dataset.textRefusal) {
+              host.dataset.editRequests = String(editCount);
+              if (editCount > 1)
+                await new Promise<void>((resolve) =>
+                  host.addEventListener('release-edit', () => resolve(), {
+                    once: true,
+                  }),
+                );
+              throw {
+                kind: 'rejected',
+                message: 'Original edit diagnostic',
+                reason: { kind: 'cueText', value: host.dataset.textRefusal },
+              };
             }
             if (rejectEdit)
               throw { kind: 'rejected', message: 'Modeled invalid timing' };

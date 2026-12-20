@@ -101,6 +101,16 @@
   const cue = $derived(subtitles.cue);
   const selected = $derived(subtitles.selected);
   const draftDirty = $derived(subtitles.dirty);
+  let retrying = $state(false);
+  async function retryEdit() {
+    if (busy || subtitles.committing || retrying) return;
+    retrying = true;
+    try {
+      await editing.flush().catch(() => false);
+    } finally {
+      retrying = false;
+    }
+  }
   const errorId = $derived(
     subtitles.editError ? 'cue-commit-error' : undefined,
   );
@@ -119,10 +129,23 @@
   const metricLabel = $derived(
     draftMetric || (!acceptedMetric && draftDirty) ? t('draft') : t('accepted'),
   );
-  const metricError = $derived(
-    (draftDirty && (draftTimeError || quality.view?.draftError)) ||
-      (!lineMetric && quality.error),
+  const draftDetail = $derived(
+    draftDirty && !draftTimeError && quality.view?.draftError,
   );
+  const metricError = $derived.by(() => {
+    if (draftDirty && draftTimeError) return draftTimeError;
+    if (draftDetail) {
+      switch (quality.view?.draftProblem) {
+        case 'srtBlankLine':
+          return t('draftBlankLine');
+        case 'webVttPayload':
+          return t('draftWebVtt');
+        default:
+          return t('draftFailed');
+      }
+    }
+    return !lineMetric && quality.error;
+  });
   const pausedMetricStale = $derived(
     quality.paused &&
       !!acceptedMetric &&
@@ -367,20 +390,20 @@
     {#if showQualityMetrics && cue}
       <div
         class="metric-slot"
-        class:invalidTime={!!draftTimeError}
+        class:invalidMetric={!!metricError}
         aria-busy={pausedMetricStale || updating.showUpdating}
       >
         {#if metricError}<span
             role="alert"
-            title={!lineMetric && !draftTimeError && !quality.view?.draftError
-              ? quality.detail || undefined
-              : undefined}
+            title={draftDetail ||
+              (!draftTimeError && quality.detail) ||
+              undefined}
             >{t(draftDirty ? 'draftError' : 'metricsError', {
               error: metricError,
             })}</span
           >
         {/if}
-        {#if lineMetric && report && (!metricError || draftTimeError)}
+        {#if lineMetric && report}
           {#if pausedMetricStale}<span>{t('lastChecked')}</span>{/if}
           <CueMetrics
             value={lineMetric}
@@ -523,17 +546,25 @@
     >
     <div
       class="edit-status"
-      class:recovery={!!subtitles.editError && !draftTimeError}
+      class:recovery={(retrying || !!subtitles.editError) && !draftTimeError}
     >
-      {#if subtitles.editError}
-        <span id={errorId} role="alert" title={subtitles.editError}
-          >{subtitles.editError}</span
+      {#if subtitles.editError || retrying}
+        <span
+          id="cue-commit-error"
+          aria-busy={retrying}
+          role="alert"
+          title={subtitles.editError || undefined}
+          >{retrying
+            ? interfaceText().t('workspace:working')
+            : subtitles.editError}</span
         >
         <button
-          disabled={busy || subtitles.committing}
+          disabled={!retrying && (busy || subtitles.committing)}
+          aria-disabled={retrying}
+          aria-busy={retrying}
+          aria-describedby="cue-commit-error"
           onmousedown={(e) => e.preventDefault()}
-          onclick={() => void editing.flush().catch(() => {})}
-          >{t('retry')}</button
+          onclick={retryEdit}>{t('retry')}</button
         >
       {:else}
         <span
@@ -584,12 +615,18 @@
   }
 
   #cue-commit-error {
+    /* Show the literal WebVTT delimiter as three characters. */
+    font-variant-ligatures: none;
     flex: 1;
     line-height: 1.25;
     overflow-y: auto;
     color: var(--err);
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  #cue-commit-error[aria-busy='true'] {
+    color: var(--text-muted);
   }
 
   .recovery #cue-commit-error {
@@ -723,16 +760,16 @@
     align-items: center;
     overflow-wrap: anywhere;
   }
-  /* Keep the last reading as a size reference while parsing a time.
+  /* Keep the last reading as a size reference during draft validation.
      Its wrapped meters can be several lines taller than the error. */
-  .metric-slot.invalidTime {
+  .metric-slot.invalidMetric {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
-  .invalidTime > :global(*) {
+  .invalidMetric > :global(*) {
     grid-area: 1 / 1;
   }
-  .invalidTime > :global(:not([role='alert'])) {
+  .invalidMetric > :global(:not([role='alert'])) {
     visibility: hidden;
   }
   .metric-slot[aria-busy='true'] {

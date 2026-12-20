@@ -221,6 +221,8 @@ pub(crate) struct View {
     pub draft: Option<Metric>,
     pub draft_checking: bool,
     pub draft_error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draft_problem: Option<crate::document::CueTextProblem>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

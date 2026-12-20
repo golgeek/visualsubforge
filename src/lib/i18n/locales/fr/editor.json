@@ -95,5 +95,10 @@
   "documentReplaced": "Un autre document est ouvert.",
   "outcomeUnknown": "VSF n’a pas pu confirmer le résultat.",
   "workerUnavailable": "VSF ne peut pas accéder au document. Conservez vos brouillons et réessayez.",
-  "invalidSession": "La session de modification est invalide. Vérifiez le sous-titre actif et réessayez."
+  "invalidSession": "La session de modification est invalide. Vérifiez le sous-titre actif et réessayez.",
+  "srtBlankLine": "Le format SRT interdit les lignes vides. Créez un sous-titre séparé.",
+  "webVttPayload": "En WebVTT, remplacez {{arrow}} par {{escaped}} et retirez les lignes vides, CR et NUL.",
+  "draftBlankLine": "Retirez les lignes vides.",
+  "draftWebVtt": "Vérifiez le texte WebVTT.",
+  "draftFailed": "Modifiez à nouveau le texte."
 }

@@ -1151,7 +1151,7 @@ fn rejected_format_draft_reports_the_commit_error() {
         draft_for_text(&docs, "Valid draft");
         let view = draft_for_text(&docs, bad);
         let error = docs
-            .apply(
+            .apply_command(
                 Action::Edit {
                     cue_id: 1,
                     start_ms: 1000,
@@ -1162,7 +1162,22 @@ fn rejected_format_draft_reports_the_commit_error() {
                 0,
             )
             .unwrap_err();
-        assert_eq!(view.draft_error.as_deref(), Some(error.as_str()), "{ext}");
+        assert_eq!(view.draft_error.as_deref(), Some(error.message()), "{ext}");
+        let expected = if ext == "srt" {
+            "srtBlankLine"
+        } else {
+            "webVttPayload"
+        };
+        let rejected = serde_json::to_value(&error).unwrap();
+        assert_eq!(rejected["reason"]["kind"], "cueText");
+        assert_eq!(rejected["reason"]["value"], expected);
+        assert_eq!(
+            serde_json::to_value(&view).unwrap()["draftProblem"],
+            expected
+        );
+        let accepted = docs.apply(Action::Status, 1, 0).unwrap();
+        assert_eq!(accepted.cues[0].text, "Hi");
+        assert_eq!(accepted.revision, 0);
         assert!(view.draft.is_none());
     }
 }

@@ -56,6 +56,18 @@ export function documentFailureText(
           return text.t('availability:copyFormat', { format: 'WebVTT (VTT)' });
         case 'pasteFormat':
           return text.t('availability:pasteFormat', { format: reason.value });
+        case 'cueText':
+          switch (reason.value) {
+            case 'srtBlankLine':
+              return text.t('editor:srtBlankLine');
+            case 'webVttPayload':
+              return text.t('editor:webVttPayload', {
+                arrow: '-->',
+                escaped: '--&gt;',
+              });
+            default:
+              return text.t('editor:draftFailed');
+          }
         case 'cueTooLarge':
           return text.t('cueMenu:cueTooLarge', { number: reason.value });
         case 'missingCue':

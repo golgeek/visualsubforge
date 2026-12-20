@@ -171,3 +171,111 @@ for (const language of layoutLocales) {
     });
   }
 }
+
+for (const language of layoutLocales) {
+  const t = localeText(language).getFixedT(null, 'editor');
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  for (const [width, height] of [
+    [1100, 720],
+    [400, 300],
+  ] as const) {
+    test(`draft refusals ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const host = page.locator('#test');
+      const draft = page.locator('.editor textarea');
+      const slot = page.locator('.metric-slot');
+      const bar = page.locator('.editorfooter');
+      const alert = bar.getByRole('alert');
+      const retry = bar.getByRole('button', { name: t('retry'), exact: true });
+      const capture = async (root: Locator, name: string) => {
+        await root.screenshot({ path: info.outputPath(name + '.png') });
+        expect
+          .soft(
+            await root.evaluate((el) =>
+              [el, ...el.querySelectorAll('button,[role=alert]')]
+                .filter(
+                  (e) =>
+                    e.scrollWidth - e.clientWidth > 1 ||
+                    e.scrollHeight - e.clientHeight > 1,
+                )
+                .map((e) => [
+                  e.className,
+                  e.scrollWidth - e.clientWidth,
+                  e.scrollHeight - e.clientHeight,
+                ]),
+            ),
+            name,
+          )
+          .toEqual([]);
+      };
+      for (const [reason, hint, value] of [
+        ['srtBlankLine', 'draftBlankLine', '字幕\n\nمرحبا'],
+        ['webVttPayload', 'draftWebVtt', 'Mon texte --> 東京'],
+        ['future', 'draftFailed', 'Mon brouillon'],
+      ] as const) {
+        await page.goto(
+          '/tests/frontend/cue-editor/?explanations&editorMetrics&language=' +
+            query,
+        );
+        await expect(slot).toContainText(t('accepted'));
+        await host.evaluate((el, r) => (el.dataset.textRefusal = r), reason);
+        await draft.fill(value);
+        const expected =
+          reason === 'webVttPayload'
+            ? t(reason, { arrow: '-->', escaped: '--&gt;' })
+            : t(reason === 'future' ? 'draftFailed' : reason);
+        await expect(alert).toHaveText(expected);
+        await expect(draft).toHaveAccessibleDescription(expected);
+        await expect(draft).toHaveValue(value);
+        const hintAlert = slot.getByRole('alert');
+        await expect(hintAlert).toHaveText(t('draftError', { error: t(hint) }));
+        await expect(hintAlert).toHaveAttribute(
+          'title',
+          'Original draft diagnostic',
+        );
+        await expect(retry).toBeEnabled();
+        for (const scale of ['', 'large-']) {
+          if (scale)
+            await page.addStyleTag({
+              content:
+                '.metric-slot span,.editorfooter :is(button,span){font-size:16px!important}',
+            });
+          await capture(slot, scale + reason + '-metrics');
+          await capture(bar, scale + reason + '-editor');
+        }
+        await retry.focus();
+        await expect(retry).toBeFocused();
+        await expect(host).toHaveAttribute('data-edit-requests', '1');
+        await expectStableLayout(
+          page.locator('.editor'),
+          '.editorfooter button,textarea',
+          async () => {
+            await retry.press('Enter');
+            await expect(host).toHaveAttribute('data-edit-requests', '2');
+            await expect(retry).toBeFocused();
+            await expect(retry).toBeDisabled();
+            await expect(alert).toHaveText(
+              localeText(language).t('workspace:working'),
+            );
+            await retry.press('Enter');
+            await expect(host).toHaveAttribute('data-edit-requests', '2');
+            await capture(bar, reason + '-retry');
+            await host.dispatchEvent('release-edit');
+            await expect(alert).toHaveText(expected);
+            await expect(retry).toBeFocused();
+          },
+        );
+        await expect(draft).toHaveValue(value);
+        await host.evaluate((el) => delete el.dataset.textRefusal);
+        await draft.fill('Bonjour 東京');
+        await expect(page.locator('[data-cue-id="1"]')).toContainText(
+          'Bonjour 東京',
+        );
+        await expect(alert).toHaveCount(0);
+        await expect(hintAlert).toHaveCount(0);
+      }
+    });
+  }
+}
