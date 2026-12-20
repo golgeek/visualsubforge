@@ -1,0 +1,146 @@
+// Inspect unmodified preview builds on a disposable hosted account. The
+// native helpers target this process and never send input to the desktop.
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { homedir, networkInterfaces, release } from 'node:os';
+import { join } from 'node:path';
+import { argv, env, platform, arch } from 'node:process';
+import { setTimeout as wait } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { preferences } from '../frontend/ipc-contract-samples.ts';
+
+const run = promisify(execFile);
+const mac = platform === 'darwin';
+const linux = platform === 'linux';
+if (!linux) assert.equal(env.VSF_HOSTED, 'github-hosted');
+assert.match(env.VSF_PACKAGE_SHA ?? '', /^[0-9a-f]{40}$/);
+const evidence = join(env.RUNNER_TEMP, 'startup');
+await mkdir(evidence);
+const config = linux
+  ? join(env.RUNNER_TEMP, 'language-profile')
+  : mac
+    ? join(homedir(), 'Library', 'Application Support')
+    : env.APPDATA;
+const profile = join(config, 'com.golgeek.visualsubforge');
+// Refuse to overwrite any existing profile, even on a runner.
+await mkdir(config, { recursive: true });
+await mkdir(profile);
+const settings = join(profile, 'settings-v1.json');
+const report = {
+  platform,
+  arch,
+  release: release(),
+  source: env.VSF_PACKAGE_SHA,
+  locale: linux
+    ? 'fr_CA.UTF-8'
+    : Intl.DateTimeFormat().resolvedOptions().locale,
+  trials: [],
+};
+const save = () =>
+  writeFile(join(evidence, 'receipt.json'), JSON.stringify(report, null, 2));
+if (linux) {
+  assert.deepEqual(
+    Object.keys(networkInterfaces()).filter((name) => name !== 'lo'),
+    [],
+  );
+  assert.deepEqual(
+    (await readFile('/proc/net/dev', 'utf8'))
+      .trim()
+      .split('\n')
+      .slice(2)
+      .map((line) => line.split(':')[0].trim()),
+    ['lo'],
+  );
+}
+
+async function observe(pid, image) {
+  if (linux) {
+    const { stdout } = await run('xdotool', [
+      'search',
+      '--all',
+      '--onlyvisible',
+      '--pid',
+      String(pid),
+      '--name',
+      '^VisualSubForge$',
+    ]);
+    const id = stdout.trim();
+    assert.match(id, /^\d+$/);
+    await run('import', ['-window', id, image]);
+    await run('wmctrl', ['-ic', '0x' + Number(id).toString(16)]);
+    return null; // Inspect the GTK bar and webview together in the PNG.
+  }
+  const options = {
+    timeout: 20000,
+    env: { ...env, VSF_MENU_PID: String(pid), VSF_STARTUP_IMAGE: image },
+  };
+  const { stdout } = mac
+    ? await run(join(env.RUNNER_TEMP, 'vsf-menus'), [], options)
+    : await run(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `
+      $ErrorActionPreference = 'Stop'
+      Add-Type -TypeDefinition (Get-Content -Raw -LiteralPath 'tests/desktop/WindowsMenus.cs') -ReferencedAssemblies 'System.Drawing.dll'
+      [WindowsMenus]::Startup([int]$env:VSF_MENU_PID, $env:VSF_STARTUP_IMAGE)
+    `,
+        ],
+        options,
+      );
+  return stdout.trim();
+}
+
+for (const [name, language] of [
+  ['english', 'en'],
+  ['french', 'fr'],
+  ['automatic', null],
+  ['fallback', 'qaa-ZZ'],
+]) {
+  const appearance = { ...preferences.appearance, uiLanguage: language };
+  await writeFile(
+    settings,
+    JSON.stringify({ ...preferences, appearance, automaticUpdates: false }),
+  );
+  const image = join(evidence, name + '.png');
+  const app = spawn(
+    mac ? '/usr/bin/sandbox-exec' : argv[2],
+    mac
+      ? [
+          '-p',
+          '(version 1)(allow default)(deny network-outbound (remote ip "*:*"))',
+          argv[2],
+        ]
+      : [],
+    {
+      stdio: 'inherit',
+      env: linux
+        ? {
+            ...env,
+            XDG_CONFIG_HOME: config,
+            LANGUAGE: 'fr_CA',
+            LC_ALL: 'fr_CA.UTF-8',
+            LANG: 'fr_CA.UTF-8',
+          }
+        : env,
+    },
+  );
+  const exit = once(app, 'exit', { signal: AbortSignal.timeout(45000) });
+  try {
+    await Promise.race([wait(6500), exit]);
+    assert.equal(app.exitCode, null, 'App exited before capture');
+    const heading = await observe(app.pid, image);
+    const [code] = await exit;
+    report.trials.push({ name, language, heading, code });
+    await save();
+    assert.equal(code, 0);
+    if (!linux && language !== null)
+      assert.equal(heading, language === 'fr' ? 'Fichier' : 'File');
+  } finally {
+    if (app.exitCode === null) app.kill();
+  }
+}

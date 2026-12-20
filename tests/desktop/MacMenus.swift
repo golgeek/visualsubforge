@@ -37,13 +37,11 @@ struct MacMenus {
         let env = ProcessInfo.processInfo.environment
         guard env["GITHUB_ACTIONS"] == "true", env["VSF_MENU_IMAGES"] == "1",
               let pid = pid_t(env["VSF_MENU_PID"] ?? ""), pid > 0,
-              let prefix = env["VSF_MENU_PREFIX"], let titles = env["VSF_MENU_TITLES"],
               let app = NSRunningApplication(processIdentifier: pid),
               app.executableURL?.lastPathComponent.lowercased() == "visualsubforge",
               AXIsProcessTrusted(), CGPreflightScreenCaptureAccess() else {
             throw InspectionError("No matching desktop test or existing inspection access")
         }
-        let labels = try JSONDecoder().decode([String: String].self, from: Data(titles.utf8))
         let target = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(target, 1)
         guard let value = attribute(target, kAXMenuBarAttribute),
@@ -51,6 +49,25 @@ struct MacMenus {
             throw InspectionError("Missing VSF menu bar")
         }
         let headings = children(value as! AXUIElement)
+        if let image = env["VSF_STARTUP_IMAGE"] {
+            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            let windows = content.windows.filter {
+                $0.owningApplication?.processID == pid && $0.windowLayer == 0 && $0.frame.width >= 400
+            }
+            guard windows.count == 1, let window = windows.first,
+                  let title = headings.compactMap({ attribute($0, kAXTitleAttribute) as? String })
+                    .first(where: { $0 == "File" || $0 == "Fichier" }) else {
+                throw InspectionError("No matching VSF startup window and heading")
+            }
+            try await save(window, path: image)
+            guard app.terminate() else { throw InspectionError("VSF did not accept quit") }
+            print(title)
+            return
+        }
+        guard let prefix = env["VSF_MENU_PREFIX"], let titles = env["VSF_MENU_TITLES"] else {
+            throw InspectionError("Missing menu titles")
+        }
+        let labels = try JSONDecoder().decode([String: String].self, from: Data(titles.utf8))
         for key in ["File", "Edit", "Cue", "Playback", "Review", "View", "Help"] {
             guard !app.isTerminated, let title = labels[key],
                   let heading = headings.first(where: {
@@ -88,7 +105,12 @@ struct MacMenus {
         guard candidates.count == 1, let popup = candidates.first else {
             throw InspectionError("Expected one new VSF menu window, found \(candidates.count)")
         }
-        let filter = SCContentFilter(desktopIndependentWindow: popup)
+        try await save(popup, path: path)
+    }
+
+    @MainActor
+    private static func save(_ window: SCWindow, path: String) async throws {
+        let filter = SCContentFilter(desktopIndependentWindow: window)
         let config = SCStreamConfiguration()
         let scale = CGFloat(filter.pointPixelScale)
         config.width = Int((filter.contentRect.width * scale).rounded())

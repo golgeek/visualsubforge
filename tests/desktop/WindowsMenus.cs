@@ -23,6 +23,7 @@ public static class WindowsMenus
     [DllImport("user32.dll")] static extern IntPtr GetMenu(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr GetSubMenu(IntPtr menu, int index);
     [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuString(IntPtr menu, uint index, StringBuilder label, int capacity, uint flags);
     delegate bool WindowCallback(IntPtr window, IntPtr data);
     [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint id, WindowCallback callback, IntPtr data);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
@@ -59,20 +60,34 @@ public static class WindowsMenus
             throw new InvalidOperationException("Could not post to the VSF menu bar");
     }
 
-    static void Capture(IntPtr popup, string path) {
+    static void Capture(IntPtr popup, string path, uint flags = 0) {
         Rect rect;
         if (!GetWindowRect(popup, out rect)) throw new InvalidOperationException("Menu closed");
         using (var image = new Bitmap(rect.right - rect.left, rect.bottom - rect.top, PixelFormat.Format24bppRgb)) {
             using (var graphics = Graphics.FromImage(image)) {
                 IntPtr dc = graphics.GetHdc();
                 try {
-                    if (!PrintWindow(popup, dc, 0)) throw new InvalidOperationException("Menu did not paint");
+                    if (!PrintWindow(popup, dc, flags)) throw new InvalidOperationException("Window did not paint");
                 } finally {
                     graphics.ReleaseHdc(dc);
                 }
             }
             image.Save(path, ImageFormat.Png);
         }
+    }
+
+    public static string Startup(int pid, string path) {
+        var app = Process.GetProcessById(pid);
+        IntPtr window = app.MainWindowHandle;
+        IntPtr bar = GetMenu(window);
+        var label = new StringBuilder(128);
+        const uint MF_BYPOSITION = 0x400, PW_RENDERFULLCONTENT = 2;
+        if (!Owned(window, pid) || app.MainWindowTitle != "VisualSubForge" || GetMenuItemCount(bar) != Names.Length ||
+            GetMenuString(bar, 0, label, label.Capacity, MF_BYPOSITION) == 0)
+            throw new InvalidOperationException("No VSF heading");
+        Capture(window, path, PW_RENDERFULLCONTENT);
+        if (!app.CloseMainWindow()) throw new InvalidOperationException("VSF did not accept close");
+        return label.ToString();
     }
 
     public static void Inspect(int pid, string prefix) {

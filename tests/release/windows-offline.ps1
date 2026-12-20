@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory)][string]$Output,
     [string]$Bundle,
     [string]$Fixtures,
+    [string]$Desktop,
     [switch]$ControlOnly
 )
 
@@ -13,7 +14,10 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
     throw 'Run this isolation check only in a disposable GitHub Windows runner'
 }
 if (Test-Path -LiteralPath $Output) { throw 'Choose a new evidence directory' }
-if (-not $ControlOnly -and (-not $Bundle -or -not $Fixtures)) {
+if ($Desktop -and ($ControlOnly -or $Bundle -or $env:VSF_HOSTED -ne 'github-hosted')) {
+    throw 'Desktop mode needs its own GitHub-hosted job'
+}
+if (-not $ControlOnly -and -not $Desktop -and (-not $Bundle -or -not $Fixtures)) {
     throw 'Bundle and Fixtures are required for package validation'
 }
 $Output = [IO.Path]::GetFullPath($Output)
@@ -25,7 +29,13 @@ $probe = Join-Path $PSScriptRoot 'windows-network-probe.py'
 $cliOutput = Join-Path $Output 'cli'
 $relocated = Join-Path $cliOutput 'Relocated VSF Preview'
 $programs = @($python)
-if (-not $ControlOnly) {
+if ($Desktop) {
+    $app = (Get-Item -LiteralPath (Join-Path $Desktop 'visualsubforge.exe')).FullName
+    $webviews = @(Get-ChildItem "${env:ProgramFiles(x86)}/Microsoft/EdgeWebView/Application/*/msedgewebview2.exe" -File)
+    if (-not $webviews.Count) { throw 'No installed WebView2 runtime found' }
+    $programs += $app
+    $programs += $webviews.FullName
+} elseif (-not $ControlOnly) {
     $programs += @('vsf.exe', 'ffmpeg.exe', 'ffprobe.exe') | ForEach-Object { Join-Path $relocated $_ }
 }
 $profiles = @(Get-NetFirewallProfile -PolicyStore PersistentStore | Select-Object Name, Enabled)
@@ -76,7 +86,10 @@ try {
     }
     $evidence.blocked = Test-ConnectionControl
     if ($evidence.blocked.connected) { throw 'Connection succeeded despite the program block' }
-    if (-not $ControlOnly) {
+    if ($Desktop) {
+        & node (Join-Path $PSScriptRoot '../desktop/packaged-startup.mjs') $app
+        if ($LASTEXITCODE -ne 0) { throw 'Packaged startup check failed under network isolation' }
+    } elseif (-not $ControlOnly) {
         & $python (Join-Path $PSScriptRoot 'packaged-cli.py') --bundle $Bundle --bin . `
             --fixtures $Fixtures --output $cliOutput
         if ($LASTEXITCODE -ne 0) { throw 'Packaged CLI checks failed under network isolation' }

@@ -112,6 +112,27 @@ receipt, including the shortcuts and checkmarks. The separate preflight
 in `desktop-menu/permissions.txt` records the runner's permissions even if
 the image helper fails. Missing images still require a visual check.
 
+### Offline startup of preview packages
+
+Run **Optional desktop workflows** manually on the same branch as a
+successful, manually started preview package build. Select Linux (amd64
+Debian package), macOS (arm64 unsigned app) or Windows (x64 portable
+archive) and enter the package run ID in `localization_run`. The build
+commit must be an ancestor of the selected branch tip. Leaving the ID
+empty runs the usual desktop tests. Use only disposable hosted runners.
+
+The check starts the packaged executable with English, French, Automatic
+and an unsupported saved language. Compare each `startup` screenshot
+with its receipt, including the native File heading and Start text. Linux
+uses fr-CA in a network namespace with only loopback. Windows applies
+the package test's temporary outbound blocks to VSF and installed WebView2
+executables. macOS denies outbound IP connections for the app process.
+The latter two checks leave the runner online. They do not prove isolation
+of independently launched system services. A passing job alone cannot
+confirm the displayed language or rule out a blank webview screenshot.
+
+### Redraw checks
+
 At each window size the test enters an incomplete time, a time outside the valid
 range and the original time. It samples control positions, focus, scroll offsets
 and the hit target at the field center on animation frames. It repeats with 16 px
