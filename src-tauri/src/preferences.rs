@@ -1117,7 +1117,7 @@ mod tests {
                     language: Language::French,
                     word: "Namex".into()
                 },
-                |_| Err("injected failure".into())
+                |_| Err("injected failure".to_owned().into())
             )
             .is_err()
         );

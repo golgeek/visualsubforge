@@ -21,7 +21,7 @@ import {
   qualityView as qualitySample,
 } from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
-const host = document.querySelector('#test')!;
+const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
 const output = document.querySelector('#checks')!;
 const original: DocumentSnapshot = {
@@ -249,8 +249,22 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'quality_cancel':
           return;
         case 'language_words_change':
+          if (host.dataset.wordFailure) {
+            const kind = host.dataset.wordFailure;
+            host.dataset.wordPending = 'yes';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-word', () => resolve(), {
+                once: true,
+              }),
+            );
+            delete host.dataset.wordPending;
+            return Promise.reject({ kind, detail: 'Dictionary • 東京' });
+          }
           if (wordFailure)
-            throw new Error('Injected personal-word save failure');
+            return Promise.reject({
+              kind: 'storage',
+              detail: 'Injected personal-word save failure',
+            });
           assert(args.epoch === wordEpoch, 'Word update used a stale epoch');
           if (args.change?.kind === 'ignore') ignoredWord = true;
           if (args.change?.kind === 'remember') rememberedWord = true;
@@ -737,8 +751,12 @@ async function run() {
     wordFailure = true;
     await actionable('Add personal word');
     button('Add personal word').click();
-    await until(() =>
-      host.textContent!.includes('Injected personal-word save failure'),
+    await until(
+      () =>
+        host.textContent!.includes(english.t('findings:wordsStorage')) &&
+        !!host.querySelector(
+          '.problems [role=alert][title*="Injected personal-word save failure"]',
+        ),
     );
     assert(
       !rememberedWord && host.textContent!.includes(spellingFinding),

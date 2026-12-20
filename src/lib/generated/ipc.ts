@@ -5216,6 +5216,13 @@ export type visualsubforge_waveform_WaveformView_Serialize = {
   peaks: [number, number][];
 };
 
+export type visualsubforge_language_tools_WordFailure =
+  | { kind: 'stale' }
+  | { kind: 'notReady' }
+  | { kind: 'invalidList'; detail: string }
+  | { kind: 'storage'; detail: string }
+  | { kind: 'unavailable'; detail: string };
+
 /**  Serializable user data. Never mutate the shared bundled dictionaries. */
 export type vsf_application_language_dictionary_WordLists = {
   englishUs: string[];

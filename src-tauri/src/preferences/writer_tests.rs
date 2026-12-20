@@ -285,6 +285,10 @@ fn dedicated_writers_wait_for_replacement_and_preserve_the_other_writer() {
                         },
                         |edit| edit.persist(&path),
                     )
+                    .map_err(|error| match error {
+                        crate::language_tools::WordFailure::Storage { detail } => detail,
+                        other => panic!("unexpected word failure: {other:?}"),
+                    })
                 }),
             ];
             for job in jobs {

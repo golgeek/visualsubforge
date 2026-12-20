@@ -1,3 +1,4 @@
+import { english } from '../../src/lib/i18n/language.ts';
 import { recoverDocument } from './recovery-driver.mjs';
 import {
   chooseProjectReference,
@@ -70,10 +71,20 @@ export async function languageTools({
       }, label),
     );
   async function closeSettings() {
-    const dialog = await browser.$(
-      'dialog[open][aria-labelledby="settings-title"]',
+    // Auto-save can disable Close between locating it and dispatching a click.
+    await until('enabled Settings close', () =>
+      browser.execute(() => {
+        const dialog = document.querySelector(
+          'dialog[open][aria-labelledby="settings-title"]',
+        );
+        const close = [...(dialog?.querySelectorAll('button') ?? [])].find(
+          (button) => button.textContent.trim() === 'Close' && !button.disabled,
+        );
+        if (!close) return false;
+        close.click();
+        return true;
+      }),
     );
-    await (await dialog.$('button=Close')).click();
     await ready();
   }
   const input = (label, value) =>
@@ -378,10 +389,11 @@ export async function languageTools({
         await click('Add personal word');
         await until('native personal-word persistence failure', () =>
           browser.execute(
-            () =>
-              !!document.querySelector(
-                '[aria-label="Subtitle issues"] [role="alert"]',
-              ),
+            (message) =>
+              document
+                .querySelector('.problems [role="alert"]')
+                ?.textContent.trim() === message,
+            english.t('findings:wordsStorage'),
           ),
         );
         assert.deepEqual(await invoke('language_words'), beforeWords);

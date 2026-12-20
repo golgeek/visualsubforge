@@ -1,6 +1,8 @@
 <script lang="ts">
   import { expectedText, explanationText, manualText } from './finding-text';
   import { profileName, profileLimitations } from './profile-text';
+  import type { visualsubforge_language_tools_WordFailure as WordFailure } from '../generated/ipc';
+  import { diagnosticDetail } from '../ui/error-message';
   import { interfaceText } from '../i18n/interface.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { onMount, tick } from 'svelte';
@@ -249,17 +251,50 @@
       !disabled,
   );
   let wordPending = $state(false);
-  let wordError = $state('');
-  const error = $derived(session.error || session.view?.error || wordError);
+  let wordError = $state<{
+    key: QualityView['key'];
+    message: string;
+    detail: string;
+  } | null>(null);
+  const checkError = $derived(session.error || session.view?.error);
+  const wordAlert = $derived(
+    !checkError &&
+      wordError &&
+      wordError.key.epoch === view?.key.epoch &&
+      wordError.key.generation === view.key.generation &&
+      wordError.key.revision === view.key.revision
+      ? wordError
+      : null,
+  );
+  const error = $derived(checkError || wordAlert?.message);
+  function wordFailure(cause: unknown) {
+    switch ((cause as Partial<WordFailure> | null)?.kind) {
+      case 'stale':
+        return t('wordsStale');
+      case 'notReady':
+        return t('wordsNotReady');
+      case 'invalidList':
+        return t('wordsInvalid');
+      case 'storage':
+        return t('wordsStorage');
+      default:
+        return t('wordsUnavailable');
+    }
+  }
   async function wordChange(change: LanguageWordChange) {
     if (!view || !usable || wordPending) return;
     wordPending = true;
-    wordError = '';
+    wordError = null;
+    const key = view.key;
     try {
-      await changeLanguageWords(view.key.epoch, change);
+      await changeLanguageWords(key.epoch, change);
       session.restart();
     } catch (e) {
-      wordError = String(e);
+      wordError = {
+        key,
+        message: wordFailure(e),
+        detail: diagnosticDetail(e),
+      };
     } finally {
       wordPending = false;
     }
@@ -284,7 +319,12 @@
 <section class="problems" aria-label={t('region')}>
   <header>
     <div class="status-slot" data-summary={summary || t('open')}>
-      {#if error}<span role="alert" title={error}>{error}</span>
+      {#if error}<span
+          role="alert"
+          class:word-alert={!!wordAlert}
+          title={wordAlert?.detail ? error + ' · ' + wordAlert.detail : error}
+          >{error}</span
+        >
       {:else}<span role="status"
           >{!documentLoaded
             ? t('open')
@@ -311,7 +351,10 @@
         ></button
       >{/if}
     <button
-      onclick={() => session.restart()}
+      onclick={() => {
+        wordError = null;
+        session.restart();
+      }}
       aria-label={t('again')}
       title={t('again')}
       disabled={disabled || !documentLoaded}
@@ -443,7 +486,8 @@
               : ''}.
           </p>
           <button
-            disabled={!usable || wordPending}
+            disabled={!usable}
+            aria-disabled={!usable || wordPending}
             onclick={() => void wordChange({ kind: 'clearIgnored' })}
             >{t('clear')}</button
           >
@@ -542,7 +586,8 @@
               >{/if}
             {#if finding.rule === 'spelling'}
               <button
-                disabled={!usable || wordPending}
+                disabled={!usable}
+                aria-disabled={!usable || wordPending}
                 onclick={() =>
                   void wordChange({
                     kind: 'ignore',
@@ -551,7 +596,8 @@
                   })}>{t('ignore')}</button
               >
               <button
-                disabled={!usable || wordPending}
+                disabled={!usable}
+                aria-disabled={!usable || wordPending}
                 onclick={() =>
                   void wordChange({
                     kind: 'remember',
@@ -741,6 +787,11 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .status-slot .word-alert[role='alert'] {
+    overflow: auto;
+    white-space: normal;
+    text-overflow: clip;
   }
   [role='alert'] {
     color: var(--err);
