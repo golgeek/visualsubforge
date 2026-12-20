@@ -31,5 +31,11 @@
   "busy": "The workspace is busy. Try posting again.",
   "wait": "The review changed. Try posting again after comparison.",
   "changed": "The review changed. Try posting again.",
-  "nameSaveFailed": "Name unconfirmed"
+  "nameSaveFailed": "Name unconfirmed",
+  "discussionChanged": "Review changed",
+  "invalid": "Check name and text",
+  "tooLong": "{{limit}} characters max",
+  "exported": "Already exported",
+  "hasReplies": "Has replies",
+  "unconfirmed": "Check discussion"
 }

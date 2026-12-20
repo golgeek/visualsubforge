@@ -7,13 +7,27 @@ use exchange::{ImportChoice, Inspection, OutputKind, PackageLink};
 mod operations;
 mod presentation;
 use crate::ipc_number::SafeU64;
-use discussion::{CommentEdit, Discussion, DiscussionPage, ThreadIndex};
+use discussion::{CommentEdit, CommentFailure, Discussion, DiscussionPage, ThreadIndex};
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     thread::JoinHandle,
 };
 use vsf_application::comparison as engine;
 use vsf_application::review_package;
+
+/// Keep legacy command diagnostics as strings on the wire. Discussion
+/// edits also identify the recovery action without parsing their prose.
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(untagged)]
+pub enum ReviewFailure {
+    Comment(CommentFailure),
+    Detail(String),
+}
+impl From<String> for ReviewFailure {
+    fn from(detail: String) -> Self {
+        Self::Detail(detail)
+    }
+}
 
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Context {
@@ -595,7 +609,22 @@ impl Documents {
         }
         ReferenceFile::load(path, || Ok(()))
     }
-    pub(crate) fn review_action(&self, action: ReviewAction) -> Result<ReviewReply> {
+    pub(crate) fn review_action(
+        &self,
+        action: ReviewAction,
+    ) -> std::result::Result<ReviewReply, ReviewFailure> {
+        let ReviewAction::Comment { key, author, edit } = action else {
+            return self.review_command(action).map_err(ReviewFailure::Detail);
+        };
+        let mut store = self
+            .0
+            .lock()
+            .map_err(|_| ReviewFailure::Detail("Document unavailable".into()))?;
+        store.comment(key, author, now_ms()?, edit)?;
+        Ok(store.review_page(None, 0, 100, None, &[])?)
+    }
+
+    fn review_command(&self, action: ReviewAction) -> Result<ReviewReply> {
         if let ReviewAction::InspectPackage { key, path } = &action {
             return self.import_review(*key, Path::new(path), None);
         }
@@ -765,9 +794,7 @@ impl Documents {
         match action {
             ReviewAction::Attach { .. } | ReviewAction::Inspect { .. } => unreachable!(),
             ReviewAction::Status => {}
-            ReviewAction::Comment { key, author, edit } => {
-                store.comment(key, author, now_ms()?, edit)?;
-            }
+            ReviewAction::Comment { .. } => unreachable!(),
             ReviewAction::Threads {
                 key,
                 open,
@@ -982,11 +1009,11 @@ impl Documents {
 pub async fn review_action(
     documents: tauri::State<'_, Documents>,
     action: ReviewAction,
-) -> Result<ReviewReply> {
+) -> std::result::Result<ReviewReply, ReviewFailure> {
     let documents = documents.inner().clone();
     tauri::async_runtime::spawn_blocking(move || documents.review_action(action))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| ReviewFailure::Detail(e.to_string()))?
 }
 
 #[derive(Clone, Serialize, Deserialize, specta::Type)]

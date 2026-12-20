@@ -642,6 +642,29 @@ fn discussion_is_independent_of_editor_and_survives_project_and_recovery() {
             edit,
         })
     };
+    let before_key = key(&d);
+    for (index, text, kind) in [
+        (u32::MAX, "Check".into(), "changed"),
+        (row.original[0].source_index, "  ".into(), "invalid"),
+        (row.original[0].source_index, "é".repeat(10_001), "tooLong"),
+    ] {
+        let error = post(CommentEdit::Post {
+            change_key: row.key.clone(),
+            source_index: index,
+            text,
+        })
+        .err()
+        .expect("rejected comment");
+        let wire = serde_json::to_value(error).unwrap();
+        assert_eq!(wire["kind"], kind);
+        if kind == "tooLong" {
+            assert_eq!(wire["limit"], 10_000);
+        } else {
+            assert!(wire["detail"].is_string());
+        }
+        assert_eq!(key(&d), before_key);
+        assert!(ready(&d).discussion.unwrap().rows.is_empty());
+    }
     post(CommentEdit::Post {
         change_key: row.key,
         source_index: row.original[0].source_index,
@@ -682,6 +705,13 @@ fn discussion_is_independent_of_editor_and_survives_project_and_recovery() {
             .threads
             .is_some()
     );
+    assert!(matches!(
+        post(CommentEdit::Delete {
+            thread_id: t.id.clone(),
+            message_id: t.first_message_id.clone()
+        }),
+        Err(ReviewFailure::Comment(CommentFailure::HasReplies))
+    ));
     let restored = {
         let mut s = d.0.lock().unwrap();
         let c = &mut s.loaded_mut().unwrap().review;
@@ -694,13 +724,13 @@ fn discussion_is_independent_of_editor_and_survives_project_and_recovery() {
         assert!(reopened.discussion == c.discussion && recovery.discussion == c.discussion);
         reopened.discussion
     };
-    assert!(
+    assert!(matches!(
         post(CommentEdit::Delete {
             thread_id: t.id.clone(),
             message_id: t.first_message_id
-        })
-        .is_err()
-    );
+        }),
+        Err(ReviewFailure::Comment(CommentFailure::Exported))
+    ));
     let event = restored.threads[0]
         .messages
         .iter()
@@ -1242,10 +1272,9 @@ fn cross_format_reverts_preserve_history_and_review_context() {
             },
             ReviewAction::RevertBlock { key, first: 0 },
         ] {
-            let reason = d
-                .review_action(command)
-                .err()
-                .expect("mixed formats must be rejected");
+            let Err(ReviewFailure::Detail(reason)) = d.review_action(command) else {
+                panic!("mixed formats must be rejected");
+            };
             assert!(reason.contains("same format"), "{reason}");
             assert_eq!(reason.contains("Export Subtitles"), original_ext != "vtt");
             let mismatch = &before["review"]["revertMismatch"];
@@ -1675,9 +1704,8 @@ fn inspect_rejects_identical_and_aliased_files_before_replace() {
             original: original.to_string_lossy().into(),
             revised: Some(revised.to_string_lossy().into()),
         });
-        assert_eq!(
-            result.err().as_deref(),
-            Some("Choose a different original file")
+        assert!(
+            matches!(result, Err(ReviewFailure::Detail(reason)) if reason == "Choose a different original file")
         );
         let current = snapshot(&d);
         assert_eq!(current.path, edited.path);

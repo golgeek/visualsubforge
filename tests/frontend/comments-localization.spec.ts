@@ -112,16 +112,64 @@ for (const language of layoutLocales) {
         );
         await expectStableLayout(form, 'textarea,button', async () => {
           await post.click();
-          await expect(form.getByRole('alert')).toContainText(
+          await expect(form.getByRole('alert')).toHaveText(t('unconfirmed'));
+          await expect(page.locator('main > footer .message')).toHaveAttribute(
+            'title',
             'Refused comment',
           );
         });
         await expect(field).toHaveValue('REJECT · Le soleil se couche.');
         await capture('error');
+        const reject = (cause: object | null) =>
+          host.evaluate((el, failure) => {
+            if (failure) el.dataset.commentFailure = JSON.stringify(failure);
+            else delete el.dataset.commentFailure;
+          }, cause);
+        for (const [failure, expected] of [
+          [
+            { kind: 'changed', detail: 'Unknown thread' },
+            t('discussionChanged'),
+          ],
+          [{ kind: 'invalid', detail: 'Control characters' }, t('invalid')],
+          [{ kind: 'tooLong', limit: 10000 }, t('tooLong', { limit: 10000 })],
+          [{ kind: 'tooLong', limit: 'oops' }, t('unconfirmed')],
+        ] as const) {
+          await reject(failure);
+          await expectStableLayout(form, 'textarea,button', async () => {
+            await post.click();
+            await expect(form.getByRole('alert')).toHaveText(expected);
+          });
+          await expect(field).toHaveValue('REJECT · Le soleil se couche.');
+          await expect(thread).toHaveCount(0);
+          await capture(
+            failure.kind === 'tooLong' && failure.limit === 'oops'
+              ? 'unknown'
+              : failure.kind,
+          );
+        }
+        await reject(null);
         await field.fill('Le soleil se couche.');
         await post.click();
         await expect(thread).toContainText('Le soleil se couche.');
         await expect(card).toContainText(t('count', { count: 1 }));
+        const remove = button(thread, t('delete'));
+        await remove.scrollIntoViewIfNeeded();
+        for (const kind of ['exported', 'hasReplies'] as const) {
+          await reject({ kind });
+          const alert = card.getByRole('alert');
+          await expectStableLayout(thread, 'button', async () => {
+            await remove.click();
+            await expect(alert).toHaveText(t(kind));
+          });
+          await expect(thread).toContainText('Le soleil se couche.');
+          await panel.screenshot({
+            path: info.outputPath(kind + (large ? '-large' : '') + '.png'),
+          });
+          await expect
+            .soft(alert)
+            .toBeInViewport({ ratio: 0.99, timeout: 500 });
+        }
+        await reject(null);
         await button(thread, t('reply')).click();
         await expect(thread.locator('textarea')).toBeFocused();
         await capture('reply', thread.locator('form'));

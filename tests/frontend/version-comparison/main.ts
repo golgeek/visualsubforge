@@ -1,3 +1,4 @@
+import { english } from '../../../src/lib/i18n/language';
 import { modelPlayback } from '../model-playback';
 import { DraftSafetyModel } from './draft-safety-model';
 import { qualitySettingsData } from '../quality-settings-data';
@@ -412,6 +413,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (a.kind === 'comment') {
             const edit = a.edit;
             host.dataset.edit = JSON.stringify(edit);
+            if (host.dataset.commentFailure)
+              throw JSON.parse(host.dataset.commentFailure);
             if (edit.kind === 'post') {
               if (edit.text.includes('REJECT'))
                 throw new Error('Refused comment');
@@ -1145,7 +1148,7 @@ async function run() {
       () =>
         !!changes
           .querySelector('[role="alert"]')
-          ?.textContent?.includes('Refused comment'),
+          ?.textContent?.includes(english.t('comments:unconfirmed')),
     );
     assert(
       changes.querySelector<HTMLTextAreaElement>('form textarea')?.value ===

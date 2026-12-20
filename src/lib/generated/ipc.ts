@@ -1599,6 +1599,13 @@ export type visualsubforge_document_review_discussion_CommentEdit =
     }
   | { kind: 'delete'; threadId: string; messageId: string };
 
+export type visualsubforge_document_review_discussion_CommentFailure =
+  | { kind: 'changed'; detail: string }
+  | { kind: 'invalid'; detail: string }
+  | { kind: 'tooLong'; limit: number }
+  | { kind: 'exported' }
+  | { kind: 'hasReplies' };
+
 export type visualsubforge_plugin_review_Content = {
   startMs: number;
   endMs: number;
@@ -4046,6 +4053,13 @@ export type visualsubforge_document_review_presentation_ReviewBandChange = {
   original: (vsf_application_quality_metrics_Rating | null)[];
   revised: (vsf_application_quality_metrics_Rating | null)[];
 };
+
+/**
+ *  Keep legacy command diagnostics as strings on the wire. Discussion
+ *  edits also identify the recovery action without parsing their prose.
+ */
+export type visualsubforge_document_review_ReviewFailure =
+  visualsubforge_document_review_discussion_CommentFailure | string;
 
 export type visualsubforge_document_review_ReviewFormatMismatch = {
   working: string;

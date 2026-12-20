@@ -22,6 +22,7 @@
   };
   let composer = $state.raw<Intent | null>(null);
   let error = $state('');
+  let failedThread = $state<string>();
   let name = $state('');
   const hintId = $props.id();
   let activeForm: HTMLFormElement | undefined;
@@ -56,6 +57,7 @@
   }
   function choose(intent: Intent | null) {
     error = '';
+    failedThread = undefined;
     composer = intent;
   }
   async function send(edit: CommentEdit) {
@@ -72,6 +74,10 @@
     }
     if (submitted !== composer) return;
     error = result ?? '';
+    // Feedback below the last thread may be outside the visible dock.
+    // Keep direct actions beside the affected thread's status.
+    failedThread =
+      result && !composer && edit.kind !== 'post' ? edit.threadId : undefined;
     if (!result && edit.kind !== 'delete' && !draft) choose(null);
   }
   function post() {
@@ -157,6 +163,9 @@
     class:current={review.currentThread === thread.id}
   >
     <strong>{status === 'reopen' ? t('resolved') : t('open')}</strong>
+    {#if error && failedThread === thread.id}
+      <span class="thread-error" role="alert">{error}</span>
+    {/if}
     {#each thread.messages as m (m.id)}
       <p>
         <b>{m.author}</b> · <time>{formatDateTime(m.at_ms!)}</time>
@@ -292,7 +301,11 @@
     </div>
   </form>
 {/snippet}
-{#if error && !composer}<p role="alert">{error}</p>{/if}
+{#if error && !composer && !threads.some((thread) => thread.id === failedThread)}<p
+    role="alert"
+  >
+    {error}
+  </p>{/if}
 
 <style>
   section,
@@ -461,6 +474,10 @@
       max-height: 3.6em;
     }
   }
+  .thread-error {
+    margin-inline-start: 0.5em;
+  }
+  .thread-error,
   .actions [role='alert'] {
     color: var(--err);
   }

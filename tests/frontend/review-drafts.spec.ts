@@ -1,3 +1,4 @@
+import { english } from '../../src/lib/i18n/language';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 
 const button = (root: Locator | Page, name: string) =>
@@ -120,7 +121,9 @@ test('drafts survive filters, Statistics, closing Changes and a rejected post wi
   await expect(panel.locator('textarea[readonly]')).toHaveCount(0);
   await row.locator('form input').fill('Robin');
   await button(row, 'Post').click();
-  await expect(row.getByRole('alert')).toContainText('Refused comment');
+  await expect(row.getByRole('alert')).toHaveText(
+    english.t('comments:unconfirmed'),
+  );
   await button(panel, 'Timing').click();
   await expect(rows).toHaveCount(1);
   await button(panel, 'All').click();

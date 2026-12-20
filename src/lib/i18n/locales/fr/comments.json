@@ -32,5 +32,11 @@
   "wait": "La révision a changé. Réessayez de publier après la comparaison.",
   "changed": "La révision a changé. Réessayez de publier.",
   "count_many": "{{count}} discussions",
-  "nameSaveFailed": "Nom non confirmé"
+  "nameSaveFailed": "Nom non confirmé",
+  "discussionChanged": "Révision modifiée",
+  "invalid": "Vérifiez nom et texte",
+  "tooLong": "{{limit}} caractères max.",
+  "exported": "Déjà exporté",
+  "hasReplies": "Réponses reçues",
+  "unconfirmed": "Vérifiez la discussion"
 }

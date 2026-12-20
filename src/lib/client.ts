@@ -1,3 +1,4 @@
+import { DiagnosticError } from './ui/error-message';
 import { createFailureText, projectFailureText } from './project/save-failure';
 import { ExtractionError } from './extraction/failure';
 import { documentFailureText } from './document/failure-text';
@@ -954,4 +955,29 @@ export type ReviewThread = NonNullable<
 >['detached'][number];
 export type CommentEdit = Extract<ReviewAction, { kind: 'comment' }>['edit'];
 export const reviewAction = (action: ReviewAction) =>
-  commands.reviewAction(action);
+  commands.reviewAction(action).catch((cause: unknown) => {
+    if (action.kind !== 'comment') throw cause;
+    throw new DiagnosticError(commentFailureText(cause), cause);
+  });
+
+function commentFailureText(cause: unknown) {
+  const t = interfaceText().getFixedT(null, 'comments');
+  if (cause && typeof cause === 'object' && 'kind' in cause) {
+    const failure =
+      cause as IPC.visualsubforge_document_review_discussion_CommentFailure;
+    switch (failure.kind) {
+      case 'changed':
+        return t('discussionChanged');
+      case 'invalid':
+      case 'exported':
+      case 'hasReplies':
+        return t(failure.kind);
+      case 'tooLong':
+        if (Number.isSafeInteger(failure.limit) && failure.limit > 0)
+          return t('tooLong', { limit: failure.limit });
+    }
+  }
+  // An interrupted response may follow a successful write. Don't tell the
+  // author to repost until they have checked the refreshed discussion.
+  return t('unconfirmed');
+}
