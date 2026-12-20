@@ -1,5 +1,6 @@
 import { interfaceText } from '../i18n/interface.svelte';
 import { errorMessage } from '../ui/error-message';
+import { ExtractionError } from './failure';
 import { languageName } from './language';
 import { chooseFile, extractionAction, type ExtractionReply } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -16,6 +17,11 @@ export class ExtractionSession {
   extracting = $state<number | null>(null);
   result = $state.raw<{ generation: number; message: string } | null>(null);
   error = $state('');
+  errorDetail = $state('');
+  private showError(cause: unknown) {
+    this.error = errorMessage(cause);
+    this.errorDetail = cause instanceof ExtractionError ? cause.detail : '';
+  }
   elapsed = $state(0);
   notice = $state.raw<{ path: string; count: number } | null>(null);
   // Session bookkeeping must not retrigger the media observer when marked seen.
@@ -63,21 +69,22 @@ export class ExtractionSession {
       reply = await extractionAction({ kind: 'view', id: reply.id });
     }
     if (!this.current(epoch)) return null;
-    if (reply.error) throw new Error(reply.error);
+    if (reply.error) throw new ExtractionError(reply.error, interfaceText());
     return reply.status === 'cancelled' ? null : reply;
   }
-  private async load(path: string, message = '') {
+  private async load(path: string, previous: unknown = '') {
     const epoch = ++this.epoch;
     this.busy = true;
-    this.error = '';
+    this.showError('');
     this.view = null;
+    this.selected = null;
     this.elapsed = 0;
     this.extracting = null;
     try {
       const reply = await this.job({ kind: 'list', path }, epoch);
       if (!reply) return;
       this.view = reply;
-      this.error = message;
+      this.showError(previous);
       const usable = reply.listing?.tracks.filter((t) => !t.unavailable) ?? [];
       // Keep the offer available after Cancel, using the chooser's fresh listing.
       if (this.notice?.path === path)
@@ -88,7 +95,7 @@ export class ExtractionSession {
         (usable.find((t) => t.default) ?? usable[0])?.index ?? null;
     } catch (error) {
       if (this.current(epoch)) {
-        this.error = errorMessage(error);
+        this.showError(error);
         if (this.modal.identity !== 'extraction')
           this.workspace.error = this.error;
       }
@@ -123,7 +130,7 @@ export class ExtractionSession {
       await this.modal.open('extraction');
       chooserOpen = true;
       if (!ownsView()) return;
-      this.error = '';
+      this.showError('');
       this.elapsed = 0;
       this.extracting = index;
       this.id = null;
@@ -193,7 +200,7 @@ export class ExtractionSession {
         chooserOpen = true;
         if (!ownsView()) return;
       }
-      await this.load(path, errorMessage(error));
+      await this.load(path, error);
     } finally {
       if (this.current(epoch)) {
         this.busy = false;

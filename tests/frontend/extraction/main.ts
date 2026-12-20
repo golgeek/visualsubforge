@@ -248,6 +248,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return destination;
         case 'extraction_action': {
           const action = args.action as ExtractionAction;
+          const kind = host.dataset.extractionFailure;
+          if (kind) {
+            const error = { kind, detail: 'FFmpeg · Été <b>東京</b>' };
+            if (
+              action.kind === 'list' &&
+              (kind === 'toolsUnavailable' || kind === 'readFailed')
+            ) {
+              return { ...reply, listing: null, status: 'failed', error };
+            }
+            if (action.kind === 'start') {
+              if (kind === 'extractFailed')
+                return { ...reply, listing: null, status: 'failed', error };
+              if (kind !== 'documentFailed') throw error;
+            }
+            if (action.kind === 'accept' && kind === 'documentFailed')
+              throw error;
+          }
           if (action.kind === 'start') {
             assert(
               action.listingId === reply.id,
@@ -255,9 +272,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             );
             if (staleSelection) {
               staleSelection = false;
-              throw new Error(
-                'Media changed. Choose a track from the refreshed list.',
-              );
+              throw {
+                kind: 'sourceChanged',
+                detail: 'Changed stream',
+              } satisfies NonNullable<ExtractionReply['error']>;
             }
             starts++;
             reply = {
@@ -473,7 +491,11 @@ async function run() {
       'chooser preserves stream order, default and unavailable picture reason',
     );
     button('Extract').click();
-    await until(() => host.textContent?.includes('refreshed list') === true);
+    await until(
+      () =>
+        host.textContent?.includes(english.t('extraction:sourceChanged')) ===
+        true,
+    );
     assert(!snapshot.loaded, 'Stale stream replaced the document');
     button('Extract').click();
     await until(

@@ -2225,6 +2225,18 @@ export type visualsubforge_extraction_ExtractionAction_Serialize =
       revision?: never;
     });
 
+/**
+ *  The worker and synchronous commands share a failure contract. Preserve
+ *  tool and filesystem details without classifying their English wording.
+ */
+export type visualsubforge_extraction_ExtractionFailure =
+  | { kind: 'sourceChanged'; detail: string }
+  | { kind: 'toolsUnavailable'; detail: string }
+  | { kind: 'readFailed'; detail: string }
+  | { kind: 'extractFailed'; detail: string }
+  | { kind: 'documentFailed'; detail: string }
+  | { kind: 'unavailable'; detail: string };
+
 export type visualsubforge_extraction_ExtractionReply =
   | visualsubforge_extraction_ExtractionReply_Serialize
   | visualsubforge_extraction_ExtractionReply_Deserialize;
@@ -2236,7 +2248,7 @@ export type visualsubforge_extraction_ExtractionReply_Deserialize = {
   trackRestrictions: {
     [key in number]: media_analysis_subtitle_tracks_TrackRestriction;
   };
-  error: string | null;
+  error: visualsubforge_extraction_ExtractionFailure | null;
   snapshot: visualsubforge_document_Snapshot_Deserialize | null;
   provenance: vsf_application_subtitle_extraction_Provenance | null;
   cueCount: number;
@@ -2251,7 +2263,7 @@ export type visualsubforge_extraction_ExtractionReply_Serialize = {
   trackRestrictions?: {
     [key in number]: media_analysis_subtitle_tracks_TrackRestriction;
   };
-  error: string | null;
+  error: visualsubforge_extraction_ExtractionFailure | null;
   snapshot: visualsubforge_document_Snapshot_Serialize | null;
   provenance: vsf_application_subtitle_extraction_Provenance | null;
   cueCount: number;

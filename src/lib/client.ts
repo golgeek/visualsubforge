@@ -1,4 +1,5 @@
 import { createFailureText, projectFailureText } from './project/save-failure';
+import { ExtractionError } from './extraction/failure';
 import { documentFailureText } from './document/failure-text';
 import { FileDialogError, fileDialogLabels } from './i18n/file-dialogs';
 import { interfaceText } from './i18n/interface.svelte';
@@ -942,7 +943,9 @@ export type ExtractionReply = Awaited<
   ReturnType<typeof commands.extractionAction>
 >;
 export const extractionAction = (action: ExtractionAction) =>
-  commands.extractionAction(action);
+  commands.extractionAction(action).catch((cause: unknown) => {
+    throw new ExtractionError(cause, interfaceText());
+  });
 export type ReviewAction = Parameters<typeof commands.reviewAction>[0];
 export type ReviewReply = Awaited<ReturnType<typeof commands.reviewAction>>;
 export type ReviewChange = ReviewReply['rows'][number];

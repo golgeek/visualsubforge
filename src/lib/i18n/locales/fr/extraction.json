@@ -35,5 +35,11 @@
   "missingDocument": "Aucun sous-titre reçu. Vérifiez le document actuel avant de réessayer.",
   "picture": "Ces sous-titres en images nécessitent une reconnaissance de caractères (OCR).",
   "teletext": "Les sous-titres télétexte ne sont pas pris en charge.",
-  "unsupportedCodec": "Ce codec de sous-titres n’est pas pris en charge."
+  "unsupportedCodec": "Ce codec de sous-titres n’est pas pris en charge.",
+  "sourceChanged": "Le média a changé. Choisissez une piste dans la liste actualisée.",
+  "toolsUnavailable": "Vérifiez que FFmpeg et ffprobe sont installés.",
+  "readFailed": "Pistes illisibles. Vérifiez le fichier vidéo.",
+  "extractFailed": "Échec de l’extraction. Essayez une autre piste.",
+  "documentFailed": "Vérifiez les sous-titres actuels avant de réessayer.",
+  "unavailable": "Extraction indisponible. Rouvrez la vidéo."
 }

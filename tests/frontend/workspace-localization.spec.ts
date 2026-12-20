@@ -141,6 +141,81 @@ for (const language of layoutLocales) {
       );
     });
 
+    test(`extraction failure and refresh ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/tests/frontend/extraction/?preview=' + query);
+      const host = page.locator('#test');
+      const dialog = page.locator('dialog[open]');
+      const alert = dialog.getByRole('alert');
+      const submit = dialog.locator('footer button').last();
+      const cancel = dialog.locator('footer button').first();
+      const radio = dialog.getByRole('radio').first();
+      const open = async () => {
+        await expect(
+          page.locator('header.toolbar nav button').first(),
+        ).toBeEnabled();
+        await host.dispatchEvent('fixture-extract');
+      };
+      for (const large of [false, true]) {
+        if (large) await enlarge(page);
+        await open();
+        await expect(radio).toBeChecked();
+        await page.evaluate(() => document.fonts.ready);
+        const box = await submit.boundingBox();
+        for (const kind of [
+          'sourceChanged',
+          'extractFailed',
+          'documentFailed',
+          'unavailable',
+          'readFailed',
+          'toolsUnavailable',
+        ] as const) {
+          await host.evaluate((node: HTMLElement, value) => {
+            node.dataset.extractionFailure = value;
+          }, kind);
+          // The last failed refresh invalidated both the listing and the selection.
+          if (kind === 'toolsUnavailable') await open();
+          else await submit.click();
+          await expect(alert).toHaveText(text.t(kind, { ns: 'extraction' }));
+          await expect(alert).toHaveAttribute(
+            'title',
+            'FFmpeg · Été <b>東京</b>',
+          );
+          await expect(alert.locator('b')).toHaveCount(0);
+          await fits(dialog);
+          await expect(cancel).toBeEnabled();
+          await expect(cancel).toBeInViewport({ ratio: 1 });
+          if (kind === 'readFailed' || kind === 'toolsUnavailable') {
+            await expect(submit).toBeDisabled();
+            await expect(radio).toHaveCount(0);
+          } else {
+            await expect(submit).toBeEnabled();
+            await expect(radio).toBeChecked();
+          }
+          expect(await submit.boundingBox()).toEqual(box);
+          await alert.scrollIntoViewIfNeeded();
+          await expect(alert).toBeInViewport({ ratio: 0.99 });
+          await page.screenshot({
+            path: info.outputPath((large ? 'large-' : '') + kind + '.png'),
+          });
+          if (kind === 'readFailed' || kind === 'toolsUnavailable') {
+            await cancel.click();
+            await expect(dialog).toHaveCount(0);
+          }
+        }
+        await host.evaluate((node: HTMLElement) => {
+          delete node.dataset.extractionFailure;
+        });
+      }
+      await open();
+      await expect(radio).toBeChecked();
+      await expect(alert).toHaveCount(0);
+      await submit.click();
+      await expect(page.locator('main > footer .result')).toContainText('MP4');
+    });
+
     test(`localized workspace extraction ${language} at ${width}x${height}`, async ({
       page,
     }, info) => {

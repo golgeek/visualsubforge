@@ -28,7 +28,9 @@
   <div class="tracks">
     <h2 id="extraction-title">{t('title')}</h2>
     <p>{session.path.split(/[\\/]/).pop()}</p>
-    {#if session.error}<p role="alert">{session.error}</p>{/if}
+    {#if session.error}<p role="alert" title={session.errorDetail || undefined}>
+        {session.error}
+      </p>{/if}
     {#if session.busy}<p role="status">
         {session.accepting
           ? t('opening')
