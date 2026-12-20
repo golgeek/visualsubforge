@@ -22,6 +22,7 @@
     saveWarning,
     showExtraction = false,
     checkError,
+    checkDetail,
   }: {
     workspace: Workspace;
     launching: boolean;
@@ -34,6 +35,7 @@
     markersDirty?: boolean;
     saveWarning?: string | null;
     showExtraction?: boolean;
+    checkDetail?: string;
     checkError?: string | null;
   } = $props();
   const extract = $derived(interfaceText().getFixedT(null, 'extraction'));
@@ -52,6 +54,7 @@
       workspace.error ||
       status.error ||
       status.subtitlePreviewError ||
+      (qualityError && checkDetail) ||
       qualityError,
   );
 </script>

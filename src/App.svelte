@@ -1946,10 +1946,8 @@
   <WorkspaceFooter
     {launching}
     markersDirty={!!markers.status?.dirty}
-    checkError={quality.error ||
-      quality.projectionError ||
-      quality.view?.error ||
-      ''}
+    checkError={quality.error || quality.projectionError}
+    checkDetail={quality.error ? quality.detail : quality.projectionDetail}
     {workspace}
     {media}
     {gestures}

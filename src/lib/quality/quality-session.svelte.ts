@@ -1,6 +1,6 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- Collections are replaced as immutable projections; the private metric cache is not reactive state. */
 import { interfaceText } from '../i18n/interface.svelte';
-import { errorMessage } from '../ui/error-message';
+import { diagnosticDetail } from '../ui/error-message';
 import { SvelteMap } from 'svelte/reactivity';
 import { reconcileCueIssues, type IssueSeverity } from './cue-issues';
 import {
@@ -34,7 +34,20 @@ const client = { readQuality, cancelQuality };
 // admission. One in-flight read avoids unordered draft updates or polling queues.
 export class QualitySession {
   view = $state.raw<QualityView | null>(null);
-  error = $state('');
+  private failure = $state.raw<{
+    reason: 'readFailed' | 'pauseFailed';
+    detail: string;
+  } | null>(null);
+  get error() {
+    if (this.failure)
+      return interfaceText().t(this.failure.reason, { ns: 'issues' });
+    return this.view?.error || this.view?.phase === 'failed'
+      ? interfaceText().t('findings:failed')
+      : '';
+  }
+  get detail() {
+    return this.failure?.detail ?? this.view?.error ?? '';
+  }
   stale = $state(true);
   // Keep the configure debounce separate from the visual hold on an IPC read.
   refreshStarted = $state(false);
@@ -120,6 +133,7 @@ export class QualitySession {
   );
   issueIndexComplete = $state(false);
   projectionError = $state('');
+  projectionDetail = $state('');
   private reportKey = '';
   private indexedReport = 0;
   private afterWorker: number | null = null;
@@ -188,7 +202,7 @@ export class QualitySession {
       this.lastDraft = null;
     if (version !== this.version) {
       this.version = version;
-      this.error = '';
+      this.failure = null;
       this.view = null;
       this.clearProjection();
       this.draftSignature = undefined;
@@ -246,6 +260,7 @@ export class QualitySession {
     this.metricWindows.clear();
     this.issueIndexComplete = false;
     this.projectionError = '';
+    this.projectionDetail = '';
   }
   private reportIdentity(view: QualityView) {
     return JSON.stringify([view.reportId ?? view.id, view.key]);
@@ -308,9 +323,12 @@ export class QualitySession {
       });
     }
     const sequence = this.sequence;
+    if (!this.issueIndexComplete) {
+      this.projectionError = interfaceText().t('issues:missingIndex');
+      this.projectionDetail = '';
+      return;
+    }
     try {
-      if (!this.issueIndexComplete)
-        throw new Error(interfaceText().t('issues:missingIndex'));
       let offset = this.missingMetricWindow();
       while (offset !== undefined) {
         const page = await this.api.readQuality({
@@ -342,6 +360,7 @@ export class QualitySession {
         offset = this.missingMetricWindow();
       }
       this.projectionError = '';
+      this.projectionDetail = '';
     } catch (error) {
       if (
         this.alive &&
@@ -350,8 +369,10 @@ export class QualitySession {
         sequence === this.sequence &&
         version === this.version &&
         identity === this.reportKey
-      )
-        this.projectionError = errorMessage(error);
+      ) {
+        this.projectionError = interfaceText().t('issues:metricsReadFailed');
+        this.projectionDetail = diagnosticDetail(error);
+      }
     }
   }
   private clearTimer() {
@@ -445,7 +466,7 @@ export class QualitySession {
       )
         this.afterWorker = view.id;
       this.view = view;
-      this.error = '';
+      this.failure = null;
       this.stale = false;
       await this.project(view, request, version);
       if (
@@ -457,7 +478,10 @@ export class QualitySession {
     } catch (error) {
       if (this.alive && sequence === this.sequence) {
         this.retainCompletedIndex();
-        this.error = String(error);
+        this.failure = {
+          reason: 'readFailed',
+          detail: diagnosticDetail(error),
+        };
         this.listStale = true;
         this.stale = true;
         this.view = null;
@@ -487,7 +511,7 @@ export class QualitySession {
     this.listStale = true;
     this.view = null;
     this.clearProjection();
-    this.error = '';
+    this.failure = null;
     this.stale = true;
     ++this.sequence;
     this.schedule(0);
@@ -496,10 +520,11 @@ export class QualitySession {
     if (this.paused) return;
     this.clearTimer();
     this.paused = true;
-    ++this.sequence;
+    const sequence = ++this.sequence;
     if (this.id !== null)
       void this.api.cancelQuality(this.id).catch((e) => {
-        if (this.alive) this.error = String(e);
+        if (this.alive && this.paused && sequence === this.sequence)
+          this.failure = { reason: 'pauseFailed', detail: diagnosticDetail(e) };
       });
   }
   dispose() {

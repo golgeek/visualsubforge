@@ -104,5 +104,8 @@
   "fixesScene": "Scene changes updated. Check again.",
   "fixesFailed": "Cannot check fixes. Try again.",
   "fixesRecheck": "New scene data. Apply again to recheck.",
-  "fixesAccept": "Fixes unconfirmed. Check the cue."
+  "fixesAccept": "Fixes unconfirmed. Check the cue.",
+  "readFailed": "Cannot read results",
+  "pauseFailed": "Pause unconfirmed",
+  "metricsReadFailed": "Cannot read metrics"
 }

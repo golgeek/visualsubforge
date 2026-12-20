@@ -256,9 +256,8 @@
     message: string;
     detail: string;
   } | null>(null);
-  const checkError = $derived(session.error || session.view?.error);
   const wordAlert = $derived(
-    !checkError &&
+    !session.error &&
       wordError &&
       wordError.key.epoch === view?.key.epoch &&
       wordError.key.generation === view.key.generation &&
@@ -266,7 +265,8 @@
       ? wordError
       : null,
   );
-  const error = $derived(checkError || wordAlert?.message);
+  const error = $derived(session.error || wordAlert?.message);
+  const detail = $derived(wordAlert?.detail || session.detail);
   function wordFailure(cause: unknown) {
     switch ((cause as Partial<WordFailure> | null)?.kind) {
       case 'stale':
@@ -321,9 +321,7 @@
     <div class="status-slot" data-summary={summary || t('open')}>
       {#if error}<span
           role="alert"
-          class:word-alert={!!wordAlert}
-          title={wordAlert?.detail ? error + ' · ' + wordAlert.detail : error}
-          >{error}</span
+          title={detail ? error + ' · ' + detail : error}>{error}</span
         >
       {:else}<span role="status"
           >{!documentLoaded
@@ -334,9 +332,7 @@
                 ? t('checking')
                 : updating.showUpdating
                   ? t('updating')
-                  : session.view?.phase === 'failed'
-                    ? t('failed')
-                    : summary || t('waiting')}</span
+                  : summary || t('waiting')}</span
         >
       {/if}
     </div>
@@ -784,11 +780,6 @@
   .status-slot [role='alert'] {
     position: absolute;
     inset: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .status-slot .word-alert[role='alert'] {
     overflow: auto;
     white-space: normal;
     text-overflow: clip;

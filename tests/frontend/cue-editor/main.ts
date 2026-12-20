@@ -582,6 +582,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           return null;
         case 'quality_cancel':
+          if (host.dataset.pauseFault === 'late') {
+            host.dataset.pausing = 'yes';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-pause', () => resolve(), {
+                once: true,
+              }),
+            );
+            delete host.dataset.pausing;
+            throw new Error('Late cancellation failure');
+          }
+          if (host.dataset.pauseFault) throw new Error('Worker still running');
           return null;
         case 'timing_metric': {
           const request = args.request as unknown as Parameters<
@@ -653,6 +664,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               setTimeout(resolve, Number(readDelay ?? 90)),
             );
           const view = emptyQuality(args);
+          const fault =
+            host.dataset.checkFault ??
+            new URLSearchParams(location.search).get('checkFault');
+          if (fault === 'read') throw { detail: 'Diagnostic: read timed out' };
+          if (fault === 'worker')
+            return { ...view, phase: 'failed', error: 'Worker failed' };
+          if (fault === 'future') throw { kind: 'unknown' };
           if (fitTrial === 'provisional') {
             view.key.epoch = Number(host.dataset.fitProfileEpoch ?? 0);
             view.sceneSnapshot = fitSceneSnapshot(

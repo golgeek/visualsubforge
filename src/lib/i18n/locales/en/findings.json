@@ -6,7 +6,7 @@
   "paused": "Checking paused",
   "checking": "Checking…",
   "updating": "Updating…",
-  "failed": "Check failed",
+  "failed": "Check failed. Try again.",
   "waiting": "Open subtitles to check",
   "timing": "Review timing fixes…",
   "again": "Check again",

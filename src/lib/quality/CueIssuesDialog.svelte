@@ -16,6 +16,8 @@
     onclose: (showFile?: boolean) => Promise<void>;
   } = $props();
   let dialog: HTMLDialogElement;
+  // Keep the footer under the pointer if a refresh replaces the list with a notice.
+  let bounds = $state<DOMRectReadOnly>();
   const projection = $derived(
     !quality.stale && quality.view?.selectedIssues?.cueId === String(cueId)
       ? quality.view.selectedIssues
@@ -34,7 +36,16 @@
 >
   <h2>{t('heading')}</h2>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need focus here to scroll through the findings.) -->
-  <div class="content" role="region" aria-label={t('heading')} tabindex="0">
+  <div
+    class="content"
+    bind:contentRect={bounds}
+    style:height={!projection && bounds?.height
+      ? bounds.height + 'px'
+      : undefined}
+    role="region"
+    aria-label={t('heading')}
+    tabindex="0"
+  >
     {#if projection}
       <p>{t('groups', { count: projection.count })}</p>
       {#if quality.view && quality.view.scenePendingCues > 0}
@@ -80,7 +91,9 @@
           >{t('next')}</button
         >
       {/if}
-    {:else}<p>{quality.error || t('updating')}</p>{/if}
+    {:else}<p title={quality.detail || undefined}>
+        {quality.error || t('updating')}
+      </p>{/if}
   </div>
   <footer>
     <button onclick={() => void onclose(true)}>{t('file')}</button>

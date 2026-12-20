@@ -39,9 +39,11 @@ export async function projection(
   let held = false;
   let reads = 0;
   let fail = false;
+  let failMetrics = false;
   const session = new QualitySession({
     readQuality: async (request) => {
       reads++;
+      if (failMetrics && !request.run) throw new Error('Window failed');
       if (fail) throw new Error('Projection transport failed');
       const limit = Math.max(1, request.limit);
       const lastPage =
@@ -107,6 +109,24 @@ export async function projection(
     );
     passed(
       'The compact index preserves Problems filters, related-cue severity and original-index metric windows',
+    );
+
+    failMetrics = true;
+    session.configure({ ...input, metricOffsets: [0, 600] });
+    await session.poll();
+    assert(
+      session.projectionError === 'Cannot read metrics' &&
+        session.projectionDetail === 'Window failed' &&
+        session.issueIndexComplete,
+      'A partial metrics failure must keep the index and separate diagnostics',
+    );
+    failMetrics = false;
+    await session.poll();
+    assert(
+      !session.projectionError &&
+        !session.projectionDetail &&
+        session.metrics.has('601'),
+      'Recovered metrics retained the failure',
     );
 
     for (let i = 1; i <= 40; i++) {

@@ -109,5 +109,8 @@
   "fixesScene": "Plans modifiés. Revérifiez.",
   "fixesFailed": "Vérification impossible. Réessayez.",
   "fixesRecheck": "Nouvelles données de plans. Réappliquez pour vérifier.",
-  "fixesAccept": "Vérifiez les corrections du sous-titre."
+  "fixesAccept": "Vérifiez les corrections du sous-titre.",
+  "readFailed": "Lecture impossible",
+  "pauseFailed": "Pause non confirmée",
+  "metricsReadFailed": "Mesures manquantes"
 }

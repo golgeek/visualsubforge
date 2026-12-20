@@ -121,8 +121,7 @@
   );
   const metricError = $derived(
     (draftDirty && (draftTimeError || quality.view?.draftError)) ||
-      (!lineMetric && quality.error) ||
-      quality.view?.error,
+      (!lineMetric && quality.error),
   );
   const pausedMetricStale = $derived(
     quality.paused &&
@@ -371,7 +370,11 @@
         class:invalidTime={!!draftTimeError}
         aria-busy={pausedMetricStale || updating.showUpdating}
       >
-        {#if metricError}<span role="alert"
+        {#if metricError}<span
+            role="alert"
+            title={!lineMetric && !draftTimeError && !quality.view?.draftError
+              ? quality.detail || undefined
+              : undefined}
             >{t(draftDirty ? 'draftError' : 'metricsError', {
               error: metricError,
             })}</span
