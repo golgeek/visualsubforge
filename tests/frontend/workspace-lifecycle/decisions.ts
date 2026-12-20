@@ -20,8 +20,8 @@ export async function decisionCases(passed: (message: string) => void) {
       new WorkspaceDecision(
         cancelled,
         {
-          set error(value: string) {
-            events.push(value);
+          report(value: unknown) {
+            events.push(value instanceof Error ? value.message : String(value));
           },
         },
         {
@@ -106,7 +106,7 @@ export async function decisionCases(passed: (message: string) => void) {
     );
     assert(
       events.join('|') ===
-        'hide|show|close|render|restore|Error: Cannot restore video',
+        'hide|show|close|render|restore|Cannot restore video',
       `${name}: content must close and render before restoring video`,
     );
     decision.dispose();

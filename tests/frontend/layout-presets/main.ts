@@ -302,7 +302,12 @@ async function run() {
       )!.click();
       await until(
         () =>
-          !!host.textContent?.includes(`Injected layout ${failure} failure`) &&
+          host.querySelector('footer .message')?.getAttribute('title') ===
+            `Injected layout ${failure} failure` &&
+          host.querySelector('footer .message')?.textContent?.trim() ===
+            (failure === 'hide'
+              ? english.t('workspace:hideVideoFailed')
+              : english.t('workspace:restoreVideoFailed')) &&
           !host.querySelector('dialog[open]') &&
           host.querySelector('main')?.getAttribute('aria-busy') === 'false' &&
           !occluded,

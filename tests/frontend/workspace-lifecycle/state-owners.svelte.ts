@@ -79,7 +79,11 @@ export async function stateOwnerCases(passed: (message: string) => void) {
   let finishRestore!: () => void;
   const decision = new WorkspaceDecision<'yes' | 'cancel', string>(
     'cancel',
-    { error: '' },
+    {
+      report: (error) => {
+        throw error;
+      },
+    },
     {
       occlude: (hidden) =>
         new Promise<void>((resolve) => {

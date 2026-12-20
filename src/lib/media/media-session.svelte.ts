@@ -6,6 +6,7 @@ import {
   type MediaStatus,
 } from '../client';
 import { errorMessage } from '../ui/error-message';
+import { DesktopFailure } from '../workspace/desktop-failure';
 import { LiveLoop } from './live-loop';
 
 function openFailureText(status: MediaStatus, path: string, hadMedia: boolean) {
@@ -274,7 +275,7 @@ export class MediaSession {
             this.waveformRevision = null;
             this.clearSeek();
             this.awaitingFramePoll = false;
-            this.failed(error);
+            this.failed(new DesktopFailure('pointFailed', error));
           }
         }
       }
@@ -516,7 +517,8 @@ export class MediaSession {
         this.publish(next);
       }
     } catch (error) {
-      if (this.current(request)) this.failed(error);
+      if (this.current(request))
+        this.failed(new DesktopFailure('playbackStatusFailed', error));
     } finally {
       this.polling = false;
     }
@@ -552,11 +554,24 @@ export class MediaSession {
     }
   }
   async occlude(occluded: boolean) {
-    if (this.alive && this.value.available && this.value.surfaceAboveWebview)
+    if (!this.alive || !this.value.available || !this.value.surfaceAboveWebview)
+      return;
+    try {
       await this.send({ kind: 'occlude', occluded }, this.value.session);
+    } catch (error) {
+      throw new DesktopFailure(
+        occluded ? 'hideVideoFailed' : 'restoreVideoFailed',
+        error,
+      );
+    }
   }
   async layout(action: Extract<MediaAction, { kind: 'layout' }>) {
-    if (this.alive) await this.send(action, this.value.session);
+    if (!this.alive) return;
+    try {
+      await this.send(action, this.value.session);
+    } catch (error) {
+      throw new DesktopFailure('videoLayoutFailed', error);
+    }
   }
   dispose() {
     this.alive = false;

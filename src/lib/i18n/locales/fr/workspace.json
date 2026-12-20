@@ -95,5 +95,9 @@
   "moveFailed": "Impossible de déplacer la fenêtre.",
   "minimizeFailed": "Impossible de réduire la fenêtre.",
   "resizeFailed": "Redimensionnement non confirmé.",
-  "restoreVideoFailed": "Impossible de réafficher la vidéo."
+  "restoreVideoFailed": "Impossible de réafficher la vidéo.",
+  "hideVideoFailed": "Impossible de masquer la vidéo. Réessayez.",
+  "videoLayoutFailed": "Position vidéo incertaine. Redimensionnez la fenêtre.",
+  "playbackStatusFailed": "État de la lecture indisponible.",
+  "pointFailed": "Aperçu impossible à cette position."
 }

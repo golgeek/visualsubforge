@@ -593,3 +593,94 @@ for (const language of layoutLocales) {
     });
   }
 }
+
+for (const language of layoutLocales) {
+  const t = localeText(language).getFixedT(null, 'workspace');
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  for (const [width, height] of [
+    [1100, 720],
+    [400, 300],
+  ] as const) {
+    test(`video failures ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const footer = page.locator('main > footer');
+      const message = footer.locator('.message');
+      const host = page.locator('#test');
+      const dialog = page.locator('dialog[open]');
+      const reject = async (kind: string) =>
+        host.evaluate((el, k) => (el.dataset.rejectVideo = k), kind);
+      for (const size of ['', 'large-']) {
+        await page.goto(
+          '/tests/frontend/fast-editing/?videoFailures&preview=' + query,
+        );
+        await expect(message).toHaveText(t('playbackStatusFailed'));
+        await page.evaluate(() => document.fonts.ready);
+        if (size) await enlarge(page);
+        const capture = async (
+          name: string,
+          expected: string,
+          action: string,
+        ) => {
+          await expect(message).toHaveText(expected);
+          await expect(message).toHaveAttribute(
+            'title',
+            action === 'status'
+              ? 'Status · 東京'
+              : action + ' · Été <b>東京</b>',
+          );
+          await fits(footer);
+          await footer.screenshot({
+            path: info.outputPath(size + name + '.png'),
+          });
+          expect
+            .soft(
+              await message.evaluate((el) =>
+                Math.max(
+                  el.scrollWidth - el.clientWidth,
+                  el.scrollHeight - el.clientHeight,
+                ),
+              ),
+              name,
+            )
+            .toBeLessThanOrEqual(1);
+        };
+        await capture('status', t('playbackStatusFailed'), 'status');
+        await expectStableLayout(
+          host,
+          '.transport .controls button, main > footer',
+          async () => {
+            await reject('layout');
+            await page
+              .locator('.video-space')
+              .first()
+              .evaluate((el) => (el.style.transform = 'translateX(2px)'));
+            await expect(message).toHaveText(t('videoLayoutFailed'));
+          },
+        );
+        await capture('layout', t('videoLayoutFailed'), 'layout');
+        await reject('occlude');
+        await page.keyboard.press('Control+k');
+        await capture('hide', t('hideVideoFailed'), 'occlude');
+        await expect(dialog).toHaveCount(0);
+        await page.keyboard.press('Control+k');
+        await expect(dialog).toBeVisible();
+        await reject('occlude');
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await capture('restore', t('restoreVideoFailed'), 'occlude');
+        await reject('previewPoint');
+        const canvas = page.locator('.wavecanvas canvas').first();
+        await canvas.scrollIntoViewIfNeeded();
+        await canvas.click();
+        await capture('point', t('pointFailed'), 'previewPoint');
+        await expect(host).not.toHaveAttribute('data-reject-video', /.+/);
+        await page.keyboard.press('Control+k');
+        await expect(dialog).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+      }
+    });
+  }
+}

@@ -9,7 +9,12 @@ export async function nativeLayoutCases(passed: (message: string) => void) {
   document.body.append(host);
   let calls = 0;
   let reject!: (error: Error) => void;
-  const messages = { error: '' };
+  const messages = {
+    error: '',
+    report(value: unknown) {
+      this.error = String(value);
+    },
+  };
   const owner = new NativeVideoLayout(messages, {
     status: { ...emptyStatus, available: true, loaded: true },
     layout: () => {

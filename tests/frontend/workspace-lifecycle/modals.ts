@@ -25,8 +25,8 @@ export async function modalCases(passed: (message: string) => void) {
     let holdRenderWhenActive = true;
     const modal = new WorkspaceModal(
       {
-        set error(value: string) {
-          events.push(value);
+        report(value: unknown) {
+          events.push(value instanceof Error ? value.message : String(value));
         },
       },
       {

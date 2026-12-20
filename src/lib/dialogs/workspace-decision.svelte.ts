@@ -17,7 +17,7 @@ export class WorkspaceDecision<Choice, Payload = never> {
   private decision: PendingDecision<Choice>;
   constructor(
     private cancelled: Choice,
-    protected workspace: Pick<Workspace, 'error'>,
+    protected workspace: Pick<Workspace, 'report'>,
     private effects: DecisionEffects,
   ) {
     this.video = new HideVideo(effects);
@@ -75,7 +75,7 @@ export class WorkspaceDecision<Choice, Payload = never> {
         this.decision.answer(choice);
       },
       failed: (error) => {
-        this.workspace.error = String(error);
+        this.workspace.report(error);
         this.decision.answer(this.cancelled);
       },
     });

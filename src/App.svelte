@@ -210,7 +210,7 @@
 
   const media = disposeWithComponent(
     new MediaSession((failure) => {
-      if (!workspace.disposed) workspace.error = String(failure);
+      workspace.report(failure);
     }),
   );
 
@@ -243,7 +243,7 @@
         afterRender: tick,
       },
       (error) => {
-        if (!workspace.disposed) workspace.error = String(error);
+        workspace.report(error);
       },
       () => !workspace.confirming && !workspace.busy && !cueMenu.isOpen,
       () => preferences.preferences.shortcuts,
@@ -881,7 +881,7 @@
         await videoLayout.flush();
       },
       error: (error) => {
-        workspace.error = String(error);
+        workspace.report(error);
       },
       visiblePanels: () => ({
         review: view.problemsOpen,
@@ -1913,7 +1913,7 @@
         try {
           await videoLayout.flush();
         } catch (error) {
-          if (!workspace.disposed) workspace.error = String(error);
+          workspace.report(error);
         }
         await workspaceModal.close();
       }}

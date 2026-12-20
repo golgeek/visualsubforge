@@ -1,3 +1,4 @@
+import { english } from '../../../src/lib/i18n/language';
 import { qualitySettingsData } from '../quality-settings-data';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { pauseChecks } from './pause';
@@ -414,7 +415,10 @@ async function run() {
         () =>
           !host.querySelector('dialog[open]') &&
           !occluded &&
-          !!host.querySelector('footer .message')?.textContent?.includes(error),
+          host.querySelector('footer .message')?.getAttribute('title') ===
+            error &&
+          host.querySelector('footer .message')?.textContent?.trim() ===
+            english.t('workspace:videoLayoutFailed'),
       );
       assert(
         JSON.stringify(stored.custom) === saved,

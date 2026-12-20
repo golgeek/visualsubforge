@@ -1,4 +1,3 @@
-import { errorMessage } from '../ui/error-message';
 import { HideVideo, type HideVideoEffects } from './hide-video.svelte';
 import type { Workspace } from '../workspace/workspace.svelte';
 export type AuthoringModal = 'styles' | 'fonts' | 'conversion' | 'plugins';
@@ -30,7 +29,7 @@ export class WorkspaceModal {
   private video: HideVideo;
   private restoreFocus: RestoreFocus | null = null;
   constructor(
-    private workspace: Pick<Workspace, 'error'>,
+    private workspace: Pick<Workspace, 'report'>,
     private effects: Effects,
   ) {
     this.video = new HideVideo(effects);
@@ -55,7 +54,7 @@ export class WorkspaceModal {
     } catch (error) {
       if (!this.video.disposed) {
         this.restoreFocus = null;
-        this.workspace.error = errorMessage(error);
+        this.workspace.report(error);
       }
     }
   }
@@ -73,7 +72,7 @@ export class WorkspaceModal {
         this.identity = null;
       },
       failed: (error) => {
-        this.workspace.error = errorMessage(error);
+        this.workspace.report(error);
       },
       focus: () => {
         const restore = this.restoreFocus;

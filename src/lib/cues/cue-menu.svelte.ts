@@ -1,4 +1,10 @@
 import {
+  DiagnosticError,
+  diagnosticDetail,
+  errorMessage,
+} from '../ui/error-message';
+import { DesktopFailure } from '../workspace/desktop-failure';
+import {
   cueGroupActions,
   sceneMarkerTarget,
   type CueGroupActions,
@@ -355,12 +361,12 @@ export class CueMenu {
             );
           })
           .catch((error: unknown) => {
-            if (!this.video.disposed) this.workspace.error = String(error);
+            if (!this.video.disposed) this.workspace.report(error);
           });
       }
     } catch (error) {
       if (!this.video.disposed) {
-        this.workspace.error = String(error);
+        this.workspace.report(error);
         await this.video.close({
           hide: () => {
             this.context = null;
@@ -368,7 +374,21 @@ export class CueMenu {
           },
           restoreWhenIdle: attemptedHide,
           failed: (restoreError) => {
-            this.workspace.error = String(error) + ' · ' + String(restoreError);
+            const detail = [error, restoreError]
+              .map((cause) =>
+                cause instanceof DesktopFailure ||
+                cause instanceof DiagnosticError
+                  ? cause.detail
+                  : diagnosticDetail(cause),
+              )
+              .filter(Boolean)
+              .join(' · ');
+            this.workspace.report(
+              new DiagnosticError(
+                [error, restoreError].map(errorMessage).join(' · '),
+                detail,
+              ),
+            );
           },
         });
       }
@@ -386,7 +406,7 @@ export class CueMenu {
         this.returnFocus = null;
       },
       failed: (error) => {
-        this.workspace.error = String(error);
+        this.workspace.report(error);
       },
     });
   }
@@ -519,7 +539,7 @@ export class CueMenu {
         }
       }
     } catch (error) {
-      if (!this.video.disposed) this.workspace.error = String(error);
+      if (!this.video.disposed) this.workspace.report(error);
     } finally {
       const restore = this.keepHidden && !this.video.disposed;
       this.keepHidden = false;
@@ -527,7 +547,7 @@ export class CueMenu {
         if (restore)
           await this.effects.occlude(this.effects.remainingOcclusion());
       } catch (error) {
-        if (!this.video.disposed) this.workspace.error = String(error);
+        if (!this.video.disposed) this.workspace.report(error);
       } finally {
         this.committing = false;
       }

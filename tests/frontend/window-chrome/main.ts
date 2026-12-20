@@ -1,3 +1,4 @@
+import { english } from '../../../src/lib/i18n/language';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, tick, unmount } from 'svelte';
 import { WindowChrome } from '../../../src/lib/workspace/window-chrome.svelte';
@@ -234,8 +235,7 @@ async function run() {
   await fail.chrome.start(true);
   assert(
     fail.chrome.custom &&
-      fail.workspace.error ===
-        'Check the window controls. Restart if needed.' &&
+      fail.workspace.error === english.t('workspace:captionFailed') &&
       fail.workspace.errorDetail === 'Unknown native outcome' &&
       !fail.hidden &&
       !fail.workspace.busy &&
@@ -246,7 +246,7 @@ async function run() {
   fail.restoreFailure = true;
   await fail.chrome.maximize();
   assert(
-    fail.workspace.error === 'Cannot restore the video display.' &&
+    fail.workspace.error === english.t('workspace:restoreVideoFailed') &&
       fail.workspace.errorDetail === 'Video bounds unavailable' &&
       !fail.hidden &&
       !fail.workspace.busy,

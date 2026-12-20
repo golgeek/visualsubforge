@@ -22,6 +22,7 @@ const output = document.getElementById('checks')!;
 let snapshot: DocumentSnapshot = structuredClone(emptyDocument);
 const params = new URLSearchParams(location.search);
 const preview = params.get('preview');
+let failInitialStatus = params.has('videoFailures');
 const media: MediaStatus = {
   ...emptyStatus,
   available: true,
@@ -110,6 +111,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         state?: Parameters<typeof updateMenu>[0];
       },
     ) {
+      if (command === 'preferences_get' && params.has('videoFailures'))
+        await new Promise((resolve) => setTimeout(resolve, 200));
       if (command === 'preferences_get')
         return structuredClone({
           ...defaultPreferences,
@@ -143,6 +146,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'recovery_status':
           return { entries: [], error: null };
         case 'media_action': {
+          if (args.action?.kind === 'status' && failInitialStatus) {
+            failInitialStatus = false;
+            throw new Error('Status · 東京');
+          }
+          if (args.action && args.action.kind === host.dataset.rejectVideo) {
+            delete host.dataset.rejectVideo;
+            throw { detail: args.action.kind + ' · Été <b>東京</b>' };
+          }
           if (args.action?.kind === 'occlude') occluded = args.action.occluded;
           const action = args.action as MediaAction;
           modelPlayback(media, action);
@@ -881,6 +892,10 @@ async function run() {
   }
 }
 if (preview) {
+  if (params.has('videoFailures')) {
+    media.runState = 'idle';
+    media.paused = true;
+  }
   host.addEventListener('playback-warning', (event) => {
     const detail = (
       event as CustomEvent<

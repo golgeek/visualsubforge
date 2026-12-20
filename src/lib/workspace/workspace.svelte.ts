@@ -1,23 +1,8 @@
 import type { WorkspaceAction } from '../client';
 import { FileDialogError } from '../i18n/file-dialogs';
-import { interfaceText } from '../i18n/interface.svelte';
-import {
-  DiagnosticError,
-  diagnosticDetail,
-  errorMessage,
-} from '../ui/error-message';
+import { DiagnosticError, errorMessage } from '../ui/error-message';
+import { DesktopFailure, type WindowFailure } from './desktop-failure';
 import { WorkspaceActivity } from './workspace-activity.svelte';
-
-type WindowFailure =
-  | 'captionFailed'
-  | 'moveFailed'
-  | 'minimizeFailed'
-  | 'resizeFailed'
-  | 'restoreVideoFailed';
-type DesktopFailure = {
-  key: 'statusFailed' | 'menuFailed' | 'dropFailed' | WindowFailure;
-  detail: string;
-};
 
 interface WorkspaceEffects {
   activity: () => boolean;
@@ -41,13 +26,19 @@ export class Workspace {
     // when the workspace is ready, without replacing an action's error.
     if (key === 'dropFailed') this.dropUnavailable = true;
     if ((key === 'menuFailed' || key === 'dropFailed') && this.failure) return;
-    this.failure = { key, detail: diagnosticDetail(cause) };
+    this.report(
+      cause instanceof DesktopFailure ? cause : new DesktopFailure(key, cause),
+    );
+  }
+  report(error: unknown) {
+    if (!this.alive) return;
+    this.failure =
+      error instanceof DiagnosticError || error instanceof DesktopFailure
+        ? error
+        : errorMessage(error);
   }
   get error() {
-    if (typeof this.failure === 'object' && 'key' in this.failure)
-      return this.ready
-        ? interfaceText().t(this.failure.key, { ns: 'workspace' })
-        : '';
+    if (this.failure instanceof DesktopFailure && !this.ready) return '';
     return errorMessage(this.failure);
   }
   set error(message: string) {
@@ -59,8 +50,7 @@ export class Workspace {
   get menuFailed() {
     return (
       this.ready &&
-      typeof this.failure === 'object' &&
-      'key' in this.failure &&
+      this.failure instanceof DesktopFailure &&
       this.failure.key === 'menuFailed'
     );
   }
@@ -116,9 +106,7 @@ export class Workspace {
       if (this.alive) {
         if (options.windowFailure)
           this.desktopFailure(options.windowFailure, error);
-        else
-          this.failure =
-            error instanceof DiagnosticError ? error : errorMessage(error);
+        else this.report(error);
       }
       return false;
     } finally {

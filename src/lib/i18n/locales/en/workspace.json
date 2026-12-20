@@ -94,5 +94,9 @@
   "moveFailed": "Cannot move the window.",
   "minimizeFailed": "Cannot minimize the window.",
   "resizeFailed": "Window size change unconfirmed.",
-  "restoreVideoFailed": "Cannot restore the video display."
+  "restoreVideoFailed": "Cannot restore the video display.",
+  "hideVideoFailed": "Cannot hide the video. Try again.",
+  "videoLayoutFailed": "Cannot position the video. Resize the window.",
+  "playbackStatusFailed": "Cannot check playback status.",
+  "pointFailed": "Cannot preview this position."
 }
