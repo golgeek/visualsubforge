@@ -35,7 +35,7 @@ Open one pull request with both files. If you already opened it, commit the note
 
 - Use plain text in double quotes. Escape a quote as `\"` and a backslash as `\\`. Use a comma between entries. Keep keys unique.
 - Keep every placeholder exactly as written. You can move it. For example, `"commands": "{{shortcut}} finds any command"` can become `"commands": "Appuyez sur {{shortcut}} pour rechercher une commande"`. The app supplies the current shortcut.
-- For counts, translate the plural forms your language uses. French uses `cues_one`, `cues_many` and `cues_other`. Each retains `{{count}}`. The pull request check lists the forms for your language.
+- For counts, translate the plural forms your language uses. French uses `cues_one`, `cues_many` and `cues_other`. Each retains `{{count}}`. Run `npm run locales:check -- --missing` to list all missing forms for your language.
 - Preserve shortcuts, filenames, format names, timecode examples and technical identifiers. Do not add HTML or translation calls. Keep keyboard and screen reader instructions meaningful even when a button has only an icon.
 - Allow for changing numbers and filenames. If a clear translation needs more space, flag it for UI review. Avoid shortening the wording until it loses meaning.
 
@@ -48,7 +48,7 @@ Open one pull request with both files. If you already opened it, commit the note
 
 ## Checks and optional preview
 
-The pull request checks report missing entries by feature. Missing translations are allowed. For a failed check, open **Details** and find the file and key in the log. If a key appears twice, keep just one translation. Use hyphens in language folders (`pt-BR`). Invalid JSON, unknown keys, empty values and changed placeholders also need a correction. The [coverage tracker](https://github.com/golgeek/visualsubforge/issues/413) lists which parts of the UI have been migrated.
+The pull request checks show coverage by feature and list up to ten missing entries for a file. Missing translations are allowed. For a failed check, open **Details** and look for errors at the end of the log. If a key appears twice, keep just one translation. Use hyphens in language folders (`pt-BR`). Invalid JSON, unknown keys, empty values and changed placeholders also need a correction. The [coverage tracker](https://github.com/golgeek/visualsubforge/issues/413) lists which parts of the UI have been migrated.
 
 Compare languages using the **messages** count. A count label such as `cues` counts as one complete message when all the forms your language needs are present and valid. The **entries** count includes each form separately, so the same label takes two entries in English and three in French. English fallback never fills gaps in the report.
 

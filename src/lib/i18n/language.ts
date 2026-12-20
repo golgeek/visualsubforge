@@ -13,13 +13,17 @@ declare module 'i18next' {
 export function resolveLanguage(
   preference: string | null | undefined,
   preferred: readonly string[],
+  available: Readonly<Record<string, unknown>> = catalogs,
 ): string {
   for (const tag of preference ? [preference] : preferred) {
     try {
       const locale = new Intl.Locale(tag);
-      for (const candidate of [locale.baseName, locale.language]) {
-        if (Object.hasOwn(catalogs, candidate)) return candidate;
-      }
+      if (Object.hasOwn(available, locale.baseName)) return locale.baseName;
+      // Some hosts give a region instead of a script (zh-TW for zh-Hant).
+      const script = locale.script ?? locale.maximize().script;
+      const scripted = `${locale.language}-${script}`;
+      if (script && Object.hasOwn(available, scripted)) return scripted;
+      if (Object.hasOwn(available, locale.language)) return locale.language;
     } catch {
       // Skip malformed language tags supplied by the host.
     }

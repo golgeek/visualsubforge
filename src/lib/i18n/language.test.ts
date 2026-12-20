@@ -19,6 +19,17 @@ test('automatic language follows host order, explicit overrides take precedence'
   assert.equal(resolveLanguage(null, []), 'en');
 });
 
+test('Automatic tries exact, explicit or inferred script, then the parent language', () => {
+  const available = { 'zh-Hant': {}, zh: {}, 'zh-Hant-HK': {}, pt: {} };
+  for (const tag of ['zh-TW', 'zh-Hant-TW', 'zh-Hant-CN']) {
+    assert.equal(resolveLanguage(null, [tag, 'pt'], available), 'zh-Hant');
+  }
+  assert.equal(resolveLanguage(null, ['zh-Hant-HK'], available), 'zh-Hant-HK');
+  assert.equal(resolveLanguage(null, ['zh-CN'], available), 'zh');
+  assert.equal(resolveLanguage(null, ['pt-BR'], available), 'pt');
+  assert.equal(resolveLanguage(null, ['zh-CN'], { 'zh-Hant': {} }), 'en');
+});
+
 test('offline catalogs select plural forms and preserve filenames literally', () => {
   const en = createTranslator('en').getFixedT(null, 'start');
   const translator = createTranslator('fr').cloneInstance({
