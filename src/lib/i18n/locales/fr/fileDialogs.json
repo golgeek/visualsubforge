@@ -34,5 +34,9 @@
   "filterLegacy": "Projet VisualSubSync",
   "filterTiming": "Préréglages de calage",
   "filterSaveTiming": "Préréglage de calage VSF",
-  "filterQuality": "Profil de qualité VSF"
+  "filterQuality": "Profil de qualité VSF",
+  "unavailable": "Sélecteur indisponible. Réessayez.",
+  "portal": "Vérifiez le service de sélection de fichiers, puis réessayez.",
+  "incomplete": "Sélecteur fermé. Réessayez.",
+  "invalidSelection": "Choisissez un seul fichier ou dossier local."
 }

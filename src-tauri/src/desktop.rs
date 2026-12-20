@@ -530,6 +530,26 @@ pub async fn matching_subtitles(
     .map_err(|e| e.to_string())?
 }
 
+/// Keep the same IPC schema on every platform, including the test driver.
+#[derive(Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", content = "detail", rename_all = "camelCase")]
+#[cfg_attr(
+    any(not(target_os = "linux"), feature = "desktop-e2e"),
+    allow(dead_code)
+)]
+pub enum FileDialogFailure {
+    Unavailable(String),
+    Portal(String),
+    Incomplete(String),
+    InvalidSelection(String),
+}
+
+impl From<String> for FileDialogFailure {
+    fn from(detail: String) -> Self {
+        Self::Unavailable(detail)
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn choose_file(
@@ -537,7 +557,7 @@ pub async fn choose_file(
     kind: FileChoice,
     current: Option<String>,
     labels: FileDialogLabels,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, FileDialogFailure> {
     labels.validate(&kind)?;
     let subtitle_extension = if matches!(kind, FileChoice::SaveSubtitles) {
         let documents = app.state::<crate::document::Documents>().inner().clone();
@@ -554,7 +574,9 @@ pub async fn choose_file(
     #[cfg(feature = "desktop-e2e")]
     {
         let _ = (current, subtitle_extension);
-        app.state::<crate::desktop_test::Driver>().choose(kind)
+        app.state::<crate::desktop_test::Driver>()
+            .choose(kind)
+            .map_err(Into::into)
     }
 
     #[cfg(all(target_os = "linux", not(feature = "desktop-e2e")))]
@@ -641,7 +663,7 @@ pub async fn choose_file(
             .map(|p| {
                 p.into_path()
                     .map(|p| p.to_string_lossy().into_owned())
-                    .map_err(|e| e.to_string())
+                    .map_err(|e| FileDialogFailure::InvalidSelection(e.to_string()))
             })
             .transpose()
     })

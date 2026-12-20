@@ -361,6 +361,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return result;
         }
         case 'choose_file':
+          if (query.has('pickerFailure')) {
+            delete host.dataset.picker;
+            await new Promise((resolve) => setTimeout(resolve, 180));
+            const kind = host.dataset.pickerFailure;
+            if (kind) throw { kind, detail: 'EIO · Été <b>東京</b>' };
+            host.dataset.picker = args.kind ?? '';
+            return null;
+          }
           if (query.has('readFailure')) {
             host.dataset.picker = args.kind ?? '';
             return null;

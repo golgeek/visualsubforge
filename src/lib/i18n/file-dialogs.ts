@@ -1,4 +1,6 @@
 import type { i18n } from 'i18next';
+import { diagnosticDetail } from '../ui/error-message.ts';
+import type { visualsubforge_desktop_FileDialogFailure as Failure } from '../generated/ipc';
 import type { FileChoice } from '../client';
 import type { catalogs } from './catalogs.ts';
 
@@ -41,4 +43,30 @@ export function fileDialogLabels(kind: FileChoice, text: i18n) {
       ? t('exportConverted')
       : t(kind);
   return { title, filter: filter ? t(filter) : '' };
+}
+
+/** Keep native diagnostics separate from the localized message for the status bar. */
+export class FileDialogError extends Error {
+  readonly detail: string;
+  constructor(cause: unknown, text: i18n) {
+    const kind =
+      cause && typeof cause === 'object' && 'kind' in cause ? cause.kind : null;
+    const reasons = {
+      unavailable: true,
+      portal: true,
+      incomplete: true,
+      invalidSelection: true,
+    } satisfies Record<Failure['kind'], true>;
+    const key =
+      typeof kind === 'string' && Object.hasOwn(reasons, kind)
+        ? (kind as Failure['kind'])
+        : 'unavailable';
+    super(text.t(key, { ns: 'fileDialogs' }), { cause });
+    this.detail = diagnosticDetail(cause);
+  }
+
+  // Some dialog owners also render rejected commands through String(error).
+  override toString() {
+    return this.message;
+  }
 }

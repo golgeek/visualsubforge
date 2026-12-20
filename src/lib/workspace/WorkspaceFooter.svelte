@@ -85,7 +85,7 @@
     class="message"
     class:check-error={!!qualityError && !workspace.activity.visible}
     role="status"
-    title={primaryError || qualityError || undefined}
+    title={workspace.errorDetail || primaryError || qualityError || undefined}
     >{#if workspace.activity.visible}{t(
         'working',
       )}{:else if primaryError || qualityError}{primaryError ||

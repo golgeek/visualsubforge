@@ -16,7 +16,7 @@ use futures_util::{
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use tauri::Manager;
 
-use crate::desktop::{FileChoice, FileDialogLabels};
+use crate::desktop::{FileChoice, FileDialogFailure, FileDialogLabels};
 
 pub async fn choose_file(
     app: tauri::AppHandle,
@@ -24,10 +24,10 @@ pub async fn choose_file(
     current: Option<String>,
     subtitle_extension: &'static str,
     labels: FileDialogLabels,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, FileDialogFailure> {
     let window = app
         .get_webview_window("main")
-        .ok_or("Main window is missing")?;
+        .ok_or_else(|| "Main window is missing".to_owned())?;
     let parent = window.clone();
     let (sender, mut receiver) = tauri::async_runtime::channel(1);
     app.run_on_main_thread(move || {
@@ -44,7 +44,7 @@ pub async fn choose_file(
     let identifier = receiver
         .recv()
         .await
-        .ok_or("File picker stopped before replying")??;
+        .ok_or_else(|| "File picker stopped before replying".to_owned())??;
     let result = choose_with_parent(
         identifier,
         kind,
@@ -77,7 +77,7 @@ async fn choose_with_parent(
     current: Option<&str>,
     subtitle_extension: &str,
     labels: FileDialogLabels,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, FileDialogFailure> {
     // Subscribe before sending: ashpd waits for Response even if the service
     // disappears after replying with a request handle. Watch only this request's
     // lifetime, without a worker task or a deadline on user interaction. Dropping
@@ -104,10 +104,10 @@ async fn choose_with_parent(
             // Initial activation is expected. Loss or replacement of an existing
             // owner invalidates an outstanding request, even if a new one starts.
             if args.old_owner().as_ref().is_some() {
-                return Err("The desktop file picker disconnected. Reopen the picker after the session's FileChooser backend restarts.".into());
+                return Err(FileDialogFailure::Portal("The desktop file picker disconnected. Reopen the picker after the session's FileChooser backend restarts.".into()));
             }
         }
-        Err("The desktop file picker connection closed. Check the session bus and FileChooser backend, then reopen the picker.".into())
+        Err(FileDialogFailure::Portal("The desktop file picker connection closed. Check the session bus and FileChooser backend, then reopen the picker.".into()))
     };
     let request = request_file(identifier, kind, current, subtitle_extension, labels);
     pin_mut!(request, lost_service);
@@ -122,7 +122,7 @@ async fn request_file(
     current: Option<&str>,
     subtitle_extension: &str,
     labels: FileDialogLabels,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, FileDialogFailure> {
     let path = current.map(Path::new);
     let folder = path.and_then(Path::parent);
     let project = matches!(kind, FileChoice::Project | FileChoice::SaveProject);
@@ -263,19 +263,28 @@ async fn request_file(
     selected_path(response)
 }
 
-fn portal_failure(error: ashpd::Error) -> String {
-    format!(
-        "The desktop file picker failed. Check that the session's xdg-desktop-portal and FileChooser backend are running. Details: {error}"
-    )
+fn portal_failure(error: ashpd::Error) -> FileDialogFailure {
+    // Some GTK backends send Other for Escape. It is still an unsuccessful
+    // request. Only an explicit Cancelled response means normal cancellation.
+    if matches!(error, ashpd::Error::Response(ResponseError::Other)) {
+        return FileDialogFailure::Incomplete(error.to_string());
+    }
+    FileDialogFailure::Portal(format!(
+        "Check that the session's xdg-desktop-portal and FileChooser backend are running. Details: {error}"
+    ))
 }
 
-fn selected_path(response: Result<SelectedFiles, ashpd::Error>) -> Result<Option<String>, String> {
+fn selected_path(
+    response: Result<SelectedFiles, ashpd::Error>,
+) -> Result<Option<String>, FileDialogFailure> {
     let files = match response {
         Err(ashpd::Error::Response(ResponseError::Cancelled)) => return Ok(None),
         Err(error) => return Err(portal_failure(error)),
         Ok(files) => files,
     };
-    selected_uri(files.uris()).map(Some)
+    selected_uri(files.uris())
+        .map(Some)
+        .map_err(FileDialogFailure::InvalidSelection)
 }
 
 fn selected_uri(uris: &[url::Url]) -> Result<String, String> {
@@ -319,11 +328,20 @@ mod tests {
         match case.as_str() {
             "success" => assert_eq!(result, Ok(Some("/tmp/café subtitle.srt".into()))),
             "cancel" => assert_eq!(result, Ok(None)),
+            "other" => assert!(matches!(result, Err(FileDialogFailure::Incomplete(_)))),
+            "non-local" => assert!(matches!(
+                result,
+                Err(FileDialogFailure::InvalidSelection(_))
+            )),
             "disconnect" | "replace" => {
-                assert!(result.unwrap_err().contains("file picker disconnected"));
+                assert!(
+                    matches!(result, Err(FileDialogFailure::Portal(detail)) if detail.contains("file picker disconnected"))
+                );
             }
             "restart" => {
-                assert!(result.unwrap_err().contains("file picker disconnected"));
+                assert!(
+                    matches!(result, Err(FileDialogFailure::Portal(detail)) if detail.contains("file picker disconnected"))
+                );
                 // The replacement service starts independently. Retry in this
                 // same process to exercise ashpd's cached session connection.
                 for _ in 0..20 {
@@ -353,16 +371,18 @@ mod tests {
             selected_path(Err(ashpd::Error::Response(ResponseError::Cancelled))),
             Ok(None)
         );
+        assert!(matches!(
+            selected_path(Err(ashpd::Error::Response(ResponseError::Other))),
+            Err(FileDialogFailure::Incomplete(_))
+        ));
         for error in [
-            ashpd::Error::Response(ResponseError::Other),
             ashpd::Error::NoResponse,
             ashpd::Error::IO(std::io::Error::from(std::io::ErrorKind::NotFound)),
         ] {
-            assert!(
-                selected_path(Err(error))
-                    .unwrap_err()
-                    .contains("FileChooser backend")
-            );
+            assert!(matches!(
+                selected_path(Err(error)),
+                Err(FileDialogFailure::Portal(detail)) if detail.contains("FileChooser backend")
+            ));
         }
     }
 

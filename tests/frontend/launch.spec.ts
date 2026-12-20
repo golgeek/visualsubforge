@@ -136,6 +136,84 @@ for (const language of layoutLocales) {
     [1100, 720],
     [400, 300],
   ] as const) {
+    test(`file picker failure and retry ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(
+        '/tests/frontend/start-screen/?preview&pickerFailure&language=' + query,
+      );
+      const start = page.locator('.start-screen');
+      const hint = start.locator('#picker-feedback');
+      const message = page.locator('main > footer .message');
+      const host = page.locator('#test');
+      await expect(message).toHaveText(text.t('workspace:ready'));
+      await page.evaluate(() => document.fonts.ready);
+      for (const large of [false, true]) {
+        if (large)
+          await page.addStyleTag({
+            content:
+              '.open-hint,main > footer .message {font-size:16px!important}',
+          });
+        const open = start.locator(
+          large ? '.actions button[data-variant="primary"]' : '.drop',
+        );
+        if (width === 400)
+          await open.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await open.focus();
+        const scroll = await page.evaluate(() => window.scrollY);
+        await expectStableLayout(start, '.drop, .actions button', async () => {
+          for (const kind of [
+            'incomplete',
+            'invalidSelection',
+            'portal',
+            'unavailable',
+            '',
+          ] as const) {
+            await host.evaluate(
+              (node, value) =>
+                ((node as HTMLElement).dataset.pickerFailure = value),
+              kind,
+            );
+            await open.press('Enter');
+            if (kind) {
+              await expect(message).toHaveText(
+                text.t(kind, { ns: 'fileDialogs' }),
+              );
+              await expect(hint).toHaveText(
+                text.t(kind, { ns: 'fileDialogs' }),
+              );
+              await expect(hint).toBeInViewport({ ratio: 0.99 });
+              await expect(open).toHaveAccessibleDescription(
+                text.t(kind, { ns: 'fileDialogs' }),
+              );
+              await expect(message).toHaveAttribute(
+                'title',
+                'EIO · Été <b>東京</b>',
+              );
+              expect(
+                await message.evaluate((el) =>
+                  Math.max(
+                    el.scrollWidth - el.clientWidth,
+                    el.scrollHeight - el.clientHeight,
+                  ),
+                ),
+              ).toBeLessThanOrEqual(1);
+              await page.screenshot({
+                path: info.outputPath((large ? 'large-' : '') + kind + '.png'),
+              });
+            } else {
+              await expect(host).toHaveAttribute('data-picker', 'workspace');
+              await expect(message).toHaveText(text.t('workspace:ready'));
+              await expect(message).not.toHaveAttribute('title', /EIO/);
+              await expect(hint).toHaveCount(0);
+            }
+            await expect(open).toBeFocused();
+            expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+          }
+        });
+      }
+    });
     test(`unreadable preferences use Automatic ${language} at ${width}x${height}`, async ({
       page,
     }, info) => {

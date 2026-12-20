@@ -1,6 +1,6 @@
 import { createFailureText, projectFailureText } from './project/save-failure';
 import { documentFailureText } from './document/failure-text';
-import { fileDialogLabels } from './i18n/file-dialogs';
+import { FileDialogError, fileDialogLabels } from './i18n/file-dialogs';
 import { interfaceText } from './i18n/interface.svelte';
 import { documentDir } from '@tauri-apps/api/path';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -487,11 +487,12 @@ export function chooseFile(
   kind: FileChoice,
   current: string | null = null,
 ): Promise<string | null> {
-  return commands.chooseFile(
-    kind,
-    current,
-    fileDialogLabels(kind, interfaceText()),
-  );
+  const text = interfaceText();
+  return commands
+    .chooseFile(kind, current, fileDialogLabels(kind, text))
+    .catch((cause: unknown) => {
+      throw new FileDialogError(cause, text);
+    });
 }
 export async function updateMenu(state: MenuState): Promise<void> {
   if (isTauri()) await commands.updateMenu(state);

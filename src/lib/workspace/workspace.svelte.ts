@@ -1,4 +1,5 @@
 import type { WorkspaceAction } from '../client';
+import { FileDialogError } from '../i18n/file-dialogs';
 import { errorMessage } from '../ui/error-message';
 import { WorkspaceActivity } from './workspace-activity.svelte';
 
@@ -13,7 +14,19 @@ export class Workspace {
   readonly activity = new WorkspaceActivity();
   private tasks = $state(0);
   private alive = true;
-  error = $state('');
+  private failure = $state.raw<string | FileDialogError>('');
+  get error() {
+    return errorMessage(this.failure);
+  }
+  set error(message: string) {
+    this.failure = message;
+  }
+  get pickerError() {
+    return this.failure instanceof FileDialogError ? this.failure.message : '';
+  }
+  get errorDetail() {
+    return this.failure instanceof FileDialogError ? this.failure.detail : '';
+  }
   notice = $state('');
   ready = $state(false);
 
@@ -58,7 +71,9 @@ export class Workspace {
       await fn();
       return true;
     } catch (error) {
-      if (this.alive) this.error = errorMessage(error);
+      if (this.alive)
+        this.failure =
+          error instanceof FileDialogError ? error : errorMessage(error);
       return false;
     } finally {
       --this.tasks;

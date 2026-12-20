@@ -30,6 +30,11 @@
     recent: RecentWork;
     onrecent: (entry: RecentEntry) => Promise<void>;
   } = $props();
+  // Keep the initiating button focused during a delayed picker response.
+  // aria-disabled does not suppress clicks, so guard both entry points here.
+  function open() {
+    if (workspace.canAct) void onopen();
+  }
   const shortcut = $derived(
     shortcutLabel(
       actionDescription('commandPalette', shortcuts).shortcut,
@@ -46,8 +51,9 @@
     </p>
     <button
       class="drop"
-      disabled={!workspace.canAct}
-      onclick={() => void onopen()}
+      aria-disabled={!workspace.canAct}
+      aria-describedby={workspace.pickerError ? 'picker-feedback' : undefined}
+      onclick={open}
     >
       <strong>{t('drop')}</strong>
       <span
@@ -56,14 +62,21 @@
       >
       <span>{t('choose')}</span>
     </button>
-    {#if shortcut}
-      <p>{t('commands', { shortcut })}</p>
-    {/if}
+    <p class="open-hint">
+      {#if workspace.pickerError}
+        <span id="picker-feedback" title={workspace.errorDetail || undefined}
+          >{workspace.pickerError}</span
+        >
+      {:else if shortcut}
+        {t('commands', { shortcut })}
+      {/if}
+    </p>
     <div class="actions">
       <button
         data-variant="primary"
-        disabled={!workspace.canAct}
-        onclick={() => void onopen()}>{t('open')}</button
+        aria-disabled={!workspace.canAct}
+        aria-describedby={workspace.pickerError ? 'picker-feedback' : undefined}
+        onclick={open}>{t('open')}</button
       >
       <button disabled={!workspace.canAct} onclick={() => void onnew()}
         >{t('new')}</button
@@ -112,6 +125,7 @@
     white-space: normal;
     width: 100%;
     min-height: 200px;
+    scroll-margin-bottom: 4em;
     padding: 24px;
     gap: 14px;
     border: 2px dashed var(--line-strong);
@@ -129,6 +143,17 @@
   }
   .drop span {
     color: var(--text-muted);
+  }
+  /* The footer can be below the recent list. Use the existing hint position
+     between the two Open buttons, reserving room for a wrapped response. */
+  .open-hint {
+    /* A fallback font for some scripts can increase normal line height. */
+    line-height: 1.5;
+    min-height: 2lh;
+    margin-top: 8px;
+  }
+  #picker-feedback {
+    color: var(--err);
   }
   .actions {
     display: flex;

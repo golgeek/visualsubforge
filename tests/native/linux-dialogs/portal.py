@@ -62,9 +62,11 @@ def main():
             # PID belongs to the bus created by check.py, never the desktop bus.
             os.kill(int(os.environ["VSF_PORTAL_TEST_BUS_PID"]), signal.SIGTERM)
         else:
-            code = 1 if case == "cancel" else 0
+            code = {"cancel": 1, "other": 2}.get(case, 0)
+            uri = ("https://example.invalid/non-local.srt" if case == "non-local"
+                   else "file:///tmp/caf%C3%A9%20subtitle.srt")
             values = {} if code else {
-                "uris": GLib.Variant("as", ["file:///tmp/caf%C3%A9%20subtitle.srt"])
+                "uris": GLib.Variant("as", [uri])
             }
             active = replacement if case == "restart" else connection
             active.emit_signal(

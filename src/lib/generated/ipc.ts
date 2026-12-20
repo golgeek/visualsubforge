@@ -2308,6 +2308,13 @@ export type visualsubforge_desktop_FileChoice =
   | 'qualityPreset'
   | 'saveQualityPreset';
 
+/**  Keep the same IPC schema on every platform, including the test driver. */
+export type visualsubforge_desktop_FileDialogFailure =
+  | { kind: 'unavailable'; detail: string }
+  | { kind: 'portal'; detail: string }
+  | { kind: 'incomplete'; detail: string }
+  | { kind: 'invalidSelection'; detail: string };
+
 /**  Only display text crosses from the UI. File types and paths stay native. */
 export type visualsubforge_desktop_FileDialogLabels = {
   title: string;

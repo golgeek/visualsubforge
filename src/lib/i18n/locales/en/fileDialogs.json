@@ -34,5 +34,9 @@
   "filterLegacy": "VisualSubSync project",
   "filterTiming": "Timing presets",
   "filterSaveTiming": "VSF timing preset",
-  "filterQuality": "VSF quality profile"
+  "filterQuality": "VSF quality profile",
+  "unavailable": "Picker failed. Try again.",
+  "portal": "Check the file picker service, then retry.",
+  "incomplete": "Picker closed. Try again.",
+  "invalidSelection": "Select one local file or folder."
 }
