@@ -950,7 +950,7 @@ fn project(
                             before: content(&r.before)?,
                             after: content(&r.after)?,
                             outside_scope: r.outside_scope,
-                            warning: r.warning.clone(),
+                            warning: r.warning,
                         })
                     })
                     .collect::<Result<Vec<_>>>()

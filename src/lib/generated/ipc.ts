@@ -3067,6 +3067,9 @@ export type visualsubforge_scenes_markers_MarkerTarget_Serialize = {
  */
 export type visualsubforge_scenes_markers_MarkerTrack = number | null;
 
+export type vsf_application_plugins_MarkupWarning =
+  'tooLarge' | 'changed' | 'placement';
+
 export type vsf_application_subtitle_markup_MarkupWarning =
   | 'unbalancedHtml'
   | 'incompleteAss'
@@ -4343,7 +4346,7 @@ export type visualsubforge_plugin_review_Row = {
   before: visualsubforge_plugin_review_Content;
   after: visualsubforge_plugin_review_Content;
   outsideScope: boolean;
-  warning: string | null;
+  warning: vsf_application_plugins_RowWarning | null;
 };
 
 export type visualsubforge_preferences_layout_arrangement_Row =
@@ -4373,6 +4376,12 @@ export type vsf_application_quality_timing_fix_review_Row = {
   startMoved: boolean;
   timecodes: string[];
   ghosts: vsf_application_quality_timing_fix_review_Ghost[];
+};
+
+/**  The plugin supplies edits. VSF determines their split and formatting risks. */
+export type vsf_application_plugins_RowWarning = {
+  part: vsf_application_plugins_SplitPart | null;
+  markup: vsf_application_plugins_MarkupWarning | null;
 };
 
 export type visualsubforge_preferences_layout_arrangement_Row_Deserialize = {
@@ -4835,6 +4844,8 @@ export type vsf_application_quality_profile_SpeedRule = {
   minimumCps: number | null;
   maximumCps: number | null;
 };
+
+export type vsf_application_plugins_SplitPart = 'first' | 'second';
 
 export type vsf_application_comparison_Statistics = {
   original_cues: number;

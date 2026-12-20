@@ -90,7 +90,7 @@ pub(crate) struct Row {
     pub before: Content,
     pub after: Content,
     pub outside_scope: bool,
-    pub warning: Option<String>,
+    pub warning: Option<vsf_application::plugins::RowWarning>,
 }
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

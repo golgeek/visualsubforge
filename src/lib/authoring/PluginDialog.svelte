@@ -97,6 +97,7 @@
         : undefined),
   );
   let dialog: HTMLDialogElement;
+  let headerHeight = $state(0);
   let folder = $state<Awaited<ReturnType<typeof pluginInspect>> | null>(null);
   let previous = $state<string>();
   let checked = $state<PluginChoice[]>([]);
@@ -212,13 +213,14 @@
   bind:this={dialog}
   class:multi
   class:compact={!!preview}
+  style:--header-height={headerHeight + 'px'}
   aria-labelledby="plugin-title"
   oncancel={(e) => {
     e.preventDefault();
     if (session.canClose) onclose();
   }}
 >
-  <header>
+  <header bind:offsetHeight={headerHeight}>
     {#if preview}
       <h2 id="plugin-title" title={preview.action.label}>
         {t('preview', { action: preview.action.label })}
@@ -957,7 +959,23 @@
                   })}{#if row.outsideScope}
                     · {t('outside')}{/if}
                 </h4>
-                {#if row.warning}<p role="note">{row.warning}</p>{/if}
+                {#if row.warning}
+                  {@const { part, markup } = row.warning}
+                  <p role="note">
+                    {#if part}<strong
+                        >{t(
+                          part === 'first' ? 'splitFirst' : 'splitSecond',
+                        )}</strong
+                      >{/if}
+                    {#if markup}{t(
+                        markup === 'tooLarge'
+                          ? 'markupLarge'
+                          : markup === 'placement'
+                            ? 'markupPlacement'
+                            : 'markupChanged',
+                      )}{/if}
+                  </p>
+                {/if}
                 <div class="comparison">
                   {#each [false, true] as after (after)}{@const value = after
                       ? row.after
@@ -1112,7 +1130,7 @@
     height: min(460px, 78vh);
     overflow-wrap: anywhere;
     padding-top: 0;
-    scroll-padding-top: 72px;
+    scroll-padding-top: var(--header-height);
   }
   .compact header {
     position: sticky;
@@ -1152,8 +1170,15 @@
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
     }
+  }
+  /* Like the pager, let the header scroll away on short screens. A wrapped
+     title and buttons can otherwise cover most of a formatting warning. */
+  @media (max-height: 450px) {
+    .compact header {
+      position: static;
+    }
     dialog.compact {
-      scroll-padding-top: 112px;
+      scroll-padding-top: 0;
     }
   }
   .compact .source {

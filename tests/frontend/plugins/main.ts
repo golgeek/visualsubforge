@@ -369,7 +369,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             );
           }
           view.rows[1]!.outsideScope = true;
-          view.rows[1]!.warning = 'Markup is preserved in the raw text.';
+          view.rows[1]!.warning = { part: null, markup: 'changed' };
+          if (changesPreview) {
+            view.rows[2]!.warning = { part: 'first', markup: null };
+            view.rows[3]!.warning = { part: 'second', markup: 'placement' };
+            view.rows[4]!.warning = { part: null, markup: 'tooLarge' };
+          }
         }
         return starts;
       }
