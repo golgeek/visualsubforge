@@ -3453,6 +3453,11 @@ export type visualsubforge_timing_review_Phase =
 export type visualsubforge_document_cue_clipboard_Placement =
   { kind: 'original' } | { kind: 'atCursor'; cursorMs: number };
 
+export type visualsubforge_plugin_review_PluginAcceptanceFailure =
+  | { kind: 'packageChanged'; detail: string }
+  | { kind: 'refused'; detail: string }
+  | { kind: 'unconfirmed'; detail: string };
+
 export type visualsubforge_plugin_choices_PluginChoice = {
   trust: visualsubforge_plugin_choices_PluginTrust;
   path: string;

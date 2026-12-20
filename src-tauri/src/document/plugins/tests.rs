@@ -1219,7 +1219,10 @@ fn imported_dependency_changes_prevent_acceptance_and_repeat_execution() {
     assert!(preview.approximate_text_width);
     fs::write(&shared, "// replaced").unwrap();
     let pending = f.docs.plugin_begin_accept(id, &request).unwrap();
-    assert!(pending.verify().is_err());
+    let refusal = view::PluginAcceptanceFailure::from(pending.verify().err().unwrap());
+    let wire = serde_json::to_value(refusal).unwrap();
+    assert_eq!(wire["kind"], "packageChanged");
+    assert!(wire["detail"].as_str().is_some_and(|s| !s.is_empty()));
     let again = f.start(request);
     assert_eq!(finished(&f.docs, again).phase, Phase::Failed);
     assert_eq!(before, value(&f.docs));

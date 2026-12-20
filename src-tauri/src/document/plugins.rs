@@ -183,12 +183,11 @@ pub(crate) struct VerifiedAcceptance {
     deadline: std::time::Instant,
 }
 impl Acceptance {
-    pub(crate) fn verify(self) -> Result<VerifiedAcceptance> {
+    pub(crate) fn verify(self) -> vsf_application::plugin_files::Result<VerifiedAcceptance> {
         let deadline = std::time::Instant::now() + OPERATION_TIMEOUT;
         self.prepared
             .package
-            .verify(&Budget::new(&self.cancel, OPERATION_TIMEOUT))
-            .map_err(|e| e.to_string())?;
+            .verify(&Budget::new(&self.cancel, OPERATION_TIMEOUT))?;
         Ok(VerifiedAcceptance {
             pending: self,
             deadline,

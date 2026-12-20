@@ -25,6 +25,8 @@
   "textFailed": "Lecture du texte complet impossible. Prévisualisez à nouveau les modifications.",
   "cancelFailed": "Annulation non confirmée. Vérifiez l’état de l’extension avant de réessayer.",
   "acceptFailed": "Modifications non confirmées. Vérifiez les sous-titres avant de réessayer.",
+  "acceptChanged": "Les fichiers de l’extension ont changé. Aucune modification appliquée. Vérifiez les fichiers et relancez l’aperçu.",
+  "acceptRefused": "VSF n’a pas pu appliquer ces modifications. Vérifiez les sous-titres et relancez l’aperçu.",
   "refreshFailed": "Actualisation des sous-titres impossible. Réessayez.",
   "reviewFolder": "Vérifier le dossier VSS",
   "trustNotice": "Ne faites confiance qu’au code que vous connaissez. Les scripts peuvent lire tous les sous-titres du document. Le programme limite la durée d’exécution et la mémoire utilisée, mais le système d’exploitation n’isole pas les scripts. Les largeurs en pixels sont des estimations.",

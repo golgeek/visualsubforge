@@ -8,6 +8,52 @@ for (const language of layoutLocales) {
     [1100, 720],
     [400, 300],
   ] as const) {
+    test(`plugin refusal ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const query = language === 'pseudo' ? 'en&pseudo' : language;
+      const dialog = page.getByRole('dialog');
+      const button = (name: string) =>
+        dialog.getByRole('button', { name, exact: true });
+      for (const [kind, key] of [
+        ['packageChanged', 'acceptChanged'],
+        ['refused', 'acceptRefused'],
+        ['future', 'acceptFailed'],
+      ] as const) {
+        await page.goto(
+          '/tests/frontend/plugins/?vssFolder&changes&language=' + query,
+        );
+        await page
+          .locator('#test')
+          .evaluate((el, reason) => (el.dataset.refusal = reason), kind);
+        const preview = button(t('previewFixes'));
+        await preview.click();
+        await button(t('accept')).click();
+        const alert = dialog.getByText(t(key), { exact: true });
+        await expect(alert).toHaveAttribute(
+          'title',
+          'Été • 東京 / <b>manifest.json</b>',
+        );
+        await expect(preview).toBeEnabled();
+        await expect(button(t('refreshAccepted'))).toHaveCount(0);
+        for (const scale of ['base', 'large']) {
+          if (scale === 'large')
+            await page.addStyleTag({
+              content: 'dialog :is(button,p){font-size:16px!important}',
+            });
+          await alert.scrollIntoViewIfNeeded();
+          await expect(alert).toBeInViewport({ ratio: 1 });
+          expect(
+            await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+          ).toBeLessThanOrEqual(1);
+          await dialog.screenshot({
+            path: info.outputPath(kind + '-' + scale + '.png'),
+          });
+        }
+      }
+    });
+
     test(`plugin changes ${language} at ${width}x${height}`, async ({
       page,
     }, info) => {

@@ -1,6 +1,7 @@
 // Real WebView/Rust/helper/files and native preview. Chooser results and DOM
 // input are supplied. OS picker, physical input and full-scale gates are separate.
 import { recoverDocument } from './recovery-driver.mjs';
+import { createTranslator } from '../../src/lib/i18n/language.ts';
 import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -623,8 +624,9 @@ export async function pluginWorkflow({
           await until(
             'changed package refused',
             async () =>
-              /changed/i.test(await dialogText()) &&
-              (await browser.$('button=Preview plugin fixes').isEnabled()),
+              (await dialogText()).includes(
+                createTranslator('en').t('plugins:acceptChanged'),
+              ) && (await browser.$('button=Preview plugin fixes').isEnabled()),
           );
           assert.deepEqual(await status(), initial);
           report.controls.push({

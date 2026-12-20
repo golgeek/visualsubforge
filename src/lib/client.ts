@@ -217,8 +217,7 @@ function pluginCommandFailure(
     | 'startFailed'
     | 'viewFailed'
     | 'textFailed'
-    | 'cancelFailed'
-    | 'acceptFailed',
+    | 'cancelFailed',
 ) {
   return (cause: unknown): never => {
     throw new DiagnosticError(interfaceText().t(key, { ns: 'plugins' }), cause);
@@ -261,7 +260,22 @@ export const pluginText = (
     .pluginText(id, row, after, offset, limit)
     .catch(pluginCommandFailure('textFailed'));
 export const pluginAccept = (id: number, input: PluginInput) =>
-  commands.pluginAccept(id, input).catch(pluginCommandFailure('acceptFailed'));
+  commands.pluginAccept(id, input).catch((cause: unknown) => {
+    const t = interfaceText().getFixedT(null, 'plugins');
+    if (
+      cause &&
+      typeof cause === 'object' &&
+      'kind' in cause &&
+      'detail' in cause &&
+      typeof cause.detail === 'string'
+    ) {
+      if (cause.kind === 'packageChanged')
+        throw new DiagnosticError(t('acceptChanged'), cause);
+      if (cause.kind === 'refused')
+        throw new DiagnosticError(t('acceptRefused'), cause);
+    }
+    throw new DiagnosticError(t('acceptFailed'), cause);
+  });
 export async function pluginCancel(id: number): Promise<void> {
   await commands.pluginCancel(id).catch(pluginCommandFailure('cancelFailed'));
 }

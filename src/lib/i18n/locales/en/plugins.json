@@ -25,6 +25,8 @@
   "textFailed": "VSF couldn’t read the full text. Preview the changes again.",
   "cancelFailed": "VSF couldn’t confirm cancellation. Check the plugin status before trying again.",
   "acceptFailed": "VSF couldn’t confirm the changes. Check the subtitles before trying again.",
+  "acceptChanged": "The plugin files changed. No edits were applied. Check the files and preview the changes again.",
+  "acceptRefused": "VSF couldn’t apply these edits. Check the subtitles and preview the changes again.",
   "refreshFailed": "VSF couldn’t refresh the subtitles. Try refreshing again.",
   "reviewFolder": "Review VSS folder",
   "trustNotice": "Trust only code you know. Scripts can read the entire subtitle document. The helper limits runtime and memory but is not an operating system sandbox. Pixel widths are estimates.",

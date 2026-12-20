@@ -116,6 +116,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       if (language && command === host.dataset.fault)
         throw new Error('VSF • 東京 / <b>réglages</b>');
       if (command === 'plugin_accept' && changesPreview) {
+        if (host.dataset.refusal)
+          throw {
+            kind: host.dataset.refusal,
+            detail: 'Été • 東京 / <b>manifest.json</b>',
+          };
         await new Promise<void>((resolve) =>
           host.addEventListener('finish-accept', () => resolve(), {
             once: true,
