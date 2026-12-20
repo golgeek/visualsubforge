@@ -195,14 +195,20 @@ test('localized start uses the saved command shortcut and omits an unbound hint'
   page,
 }) => {
   const url = '/tests/frontend/start-screen/?preview&language=fr&paletteKey=';
-  const hint = page.locator('.start-screen .welcome p:not(.lead)');
+  const hint = page.locator('.start-screen .open-hint');
+  const open = page.locator('.start-screen .actions button').first();
+  const openTop = async () => {
+    await page.evaluate(() => document.fonts.ready);
+    return open.evaluate((el) => el.getBoundingClientRect().top);
+  };
   await page.goto(url + encodeURIComponent('CmdOrCtrl+Shift+Y'));
   await expect(hint).toContainText(/Ctrl\+Shift\+Y|⇧⌘Y/);
+  const top = await openTop();
   await page.goto(url);
-  await expect(
-    page.locator('.start-screen .actions button').first(),
-  ).toBeEnabled();
-  await expect(hint).toHaveCount(0);
+  await expect(open).toBeEnabled();
+  // Keep the space for picker feedback even without a shortcut.
+  await expect(hint).toBeEmpty();
+  expect(await openTop()).toBe(top);
 });
 
 for (const language of allLocales) {
