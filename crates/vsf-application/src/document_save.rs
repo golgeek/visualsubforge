@@ -51,6 +51,25 @@ fn copy_tags(_: &Path, _: &crate::atomic_file::Prepared) -> std::io::Result<()> 
     Ok(())
 }
 
+/// A metadata warning is only returned after successful publication.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", content = "detail", rename_all = "camelCase")]
+pub enum SaveWarning {
+    FinderTags(String),
+}
+
+impl std::fmt::Display for SaveWarning {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::FinderTags(detail) => write!(
+                f,
+                "Subtitles saved. Finder tags could not be preserved: {detail}"
+            ),
+        }
+    }
+}
+
 /// Classify failures where they occur, keeping the original diagnostic for
 /// text-only callers. The save transaction and its lease have one owner.
 #[derive(Debug)]
@@ -130,6 +149,7 @@ impl Session<'_> {
         protected: impl IntoIterator<Item = &'a Path>,
     ) -> Result<Option<String>, String> {
         self.save_detailed(revision, destination, protected)
+            .map(|warning| warning.map(|w| w.to_string()))
             .map_err(|e| e.to_string())
     }
 
@@ -138,7 +158,7 @@ impl Session<'_> {
         revision: u64,
         destination: Option<&Path>,
         protected: impl IntoIterator<Item = &'a Path>,
-    ) -> Result<Option<String>, SaveError> {
+    ) -> Result<Option<SaveWarning>, SaveError> {
         self.publish(revision, destination, protected, false, copy_tags)
     }
 
@@ -169,7 +189,7 @@ impl Session<'_> {
         protected: impl IntoIterator<Item = &'a Path>,
         new_file: bool,
         copy: impl FnOnce(&Path, &crate::atomic_file::Prepared) -> std::io::Result<()>,
-    ) -> Result<Option<String>, SaveError> {
+    ) -> Result<Option<SaveWarning>, SaveError> {
         if revision != self.editor.revision() {
             return Err(SaveError::Other(
                 "Subtitle document changed; refresh before retrying this operation".into(),
@@ -227,7 +247,7 @@ impl Session<'_> {
         } else {
             copy(&target, &prepared)
                 .err()
-                .map(|e| format!("Subtitles saved. Finder tags could not be preserved: {e}"))
+                .map(|e| SaveWarning::FinderTags(e.to_string()))
         };
         if new_file {
             prepared.commit_new()?;
@@ -402,7 +422,16 @@ mod tests {
         })
         .unwrap()
         .unwrap();
-        assert!(warning.contains("tag copy refused"));
+        assert_eq!(
+            warning.to_string(),
+            "Subtitles saved. Finder tags could not be preserved: tag copy refused"
+        );
+        assert_eq!(
+            serde_json::to_value(warning).unwrap(),
+            serde_json::json!({
+                "kind": "finderTags", "detail": "tag copy refused"
+            })
+        );
         assert!(!state.editor.dirty());
         assert!(fs::read_to_string(path).unwrap().contains("Edited"));
     }

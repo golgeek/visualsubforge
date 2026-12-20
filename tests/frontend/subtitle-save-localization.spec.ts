@@ -23,6 +23,74 @@ for (const language of layoutLocales) {
     [1100, 720],
     [400, 300],
   ] as const) {
+    test(`subtitle save warning ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const body = page.locator('body');
+      const toolbar = page.locator('.save-actions');
+      const save = toolbar.getByRole('button', {
+        name: ui('save'),
+        exact: true,
+      });
+      const footer = page.locator('main > footer');
+      const status = footer.locator('.message');
+      const warning = status.getByText(ui('finderTags'), { exact: true });
+      for (const scale of ['base', 'large']) {
+        await page.goto(
+          '/tests/frontend/projects/?referenceTrial=destinations&language=' +
+            query,
+        );
+        await expect(save).toBeEnabled();
+        if (scale === 'large')
+          await page.addStyleTag({
+            content:
+              'main > footer,main > footer span{font-size:16px!important}',
+          });
+        await body.evaluate((el: HTMLElement, detail) => {
+          el.dataset.tagWarning = detail;
+        }, detail);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await save.focus();
+        await expectStableLayout(
+          body,
+          'main > footer, .save-actions button, .editor textarea',
+          async () => {
+            await save.press('Enter');
+            await expect(warning).toHaveAttribute('title', detail);
+            await expect(status).toHaveText(
+              text.t('project:bothSaved') + ' · ' + ui('finderTags'),
+            );
+            await expect(page.locator('.document-line')).toContainText(
+              ui('saved'),
+            );
+          },
+        );
+        await expect(page.locator('.editor textarea')).toHaveValue(
+          'Project cue',
+        );
+        await footer.scrollIntoViewIfNeeded();
+        expect(
+          await status.evaluate((el) => el.scrollWidth - el.clientWidth),
+        ).toBeLessThanOrEqual(1);
+        await footer.screenshot({
+          path: info.outputPath('tags-' + scale + '.png'),
+        });
+        await body.evaluate((el: HTMLElement) => {
+          delete el.dataset.tagWarning;
+        });
+        await toolbar
+          .getByRole('combobox', { name: ui('saveMenu') })
+          .selectOption('saveAs');
+        await expect(body).toHaveAttribute(
+          'data-working-subtitle',
+          '/copy.srt',
+        );
+        await expect(warning).toHaveCount(0);
+        await expect(status).toHaveText(text.t('project:subtitleSuccess'));
+      }
+    });
+
     test(`subtitle save recovery ${language} at ${width}x${height}`, async ({
       page,
     }, info) => {

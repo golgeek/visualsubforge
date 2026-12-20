@@ -82,6 +82,8 @@
   "openWorkspaceChanged": "The workspace changed while opening subtitles. Open the file again.",
   "saveChangedOnDisk": "The file changed on disk. Choose “{{action}}” to keep both versions.",
   "saveBusy": "Another VSF window is saving this file. Wait for it to finish, then retry.",
+  "finderTags": "Finder tags not copied.",
+  "saveWarning": "Check the saved file.",
   "saveAsRequired": "Choose “{{action}}” and select a new filename.",
   "saveProtected": "Choose a different filename to protect the original file.",
   "saveFormat": "Save this file as .{{extension}}. To change formats, use conversion instead.",

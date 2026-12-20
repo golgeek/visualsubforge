@@ -4492,6 +4492,12 @@ export type visualsubforge_project_SaveRequest_Serialize = {
   token: number | null;
 } & visualsubforge_project_WorkspaceInput_Serialize;
 
+/**  A metadata warning is only returned after successful publication. */
+export type vsf_application_document_save_SaveWarning = {
+  kind: 'finderTags';
+  detail: string;
+};
+
 export type visualsubforge_scenes_Saved =
   | visualsubforge_scenes_Saved_Serialize
   | visualsubforge_scenes_Saved_Deserialize;
@@ -4802,7 +4808,7 @@ export type vsf_application_review_package_threads_SnapshotCue = {
 };
 
 export type visualsubforge_document_Snapshot_Deserialize = {
-  saveWarning: string | null;
+  saveWarning: vsf_application_document_save_SaveWarning | null;
   projectRulesDirty: boolean;
   suggestedSavePath: string | null;
   translation: visualsubforge_document_translation_Summary | null;
@@ -4821,7 +4827,7 @@ export type visualsubforge_document_Snapshot_Deserialize = {
 };
 
 export type visualsubforge_document_Snapshot_Serialize = {
-  saveWarning?: string | null;
+  saveWarning?: vsf_application_document_save_SaveWarning | null;
   projectRulesDirty?: boolean;
   suggestedSavePath?: string | null;
   translation?: visualsubforge_document_translation_Summary | null;

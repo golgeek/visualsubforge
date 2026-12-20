@@ -804,6 +804,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               };
             if (query.has('conflict'))
               throw new Error('Subtitle file changed on disk');
+            doc.saveWarning = document.body.dataset.tagWarning
+              ? { kind: 'finderTags', detail: document.body.dataset.tagWarning }
+              : null;
             doc.requiresSaveAs = doc.dirty = false;
           }
           if (referenceTrial === 'translation' && action.kind === 'edit') {

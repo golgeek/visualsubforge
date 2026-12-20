@@ -83,6 +83,8 @@
   "openWorkspaceChanged": "L’espace de travail a changé pendant l’ouverture des sous-titres. Ouvrez à nouveau le fichier.",
   "saveChangedOnDisk": "Le fichier a changé sur le disque. Choisissez « {{action}} » pour garder les deux versions.",
   "saveBusy": "VSF enregistre déjà ce fichier dans une autre fenêtre. Attendez la fin, puis réessayez.",
+  "finderTags": "Tags Finder non copiés.",
+  "saveWarning": "Vérifiez le fichier enregistré.",
   "saveAsRequired": "Choisissez « {{action}} » et donnez un nouveau nom au fichier.",
   "saveProtected": "Choisissez un autre nom de fichier pour préserver l’original.",
   "saveFormat": "Enregistrez ce fichier en .{{extension}}. Pour changer de format, utilisez la conversion.",

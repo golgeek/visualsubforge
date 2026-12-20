@@ -1,5 +1,6 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
+  import type { DocumentSnapshot } from '../client';
   import MatchingSubtitleOffer from '../start/MatchingSubtitleOffer.svelte';
   import type { MatchingSubtitles } from '../start/matching-subtitles.svelte';
   import type { ExtractionSession } from '../extraction/extraction-session.svelte';
@@ -33,7 +34,7 @@
     extraction?: ExtractionSession;
     documentGeneration?: number;
     markersDirty?: boolean;
-    saveWarning?: string | null;
+    saveWarning?: DocumentSnapshot['saveWarning'];
     showExtraction?: boolean;
     checkDetail?: string;
     checkError?: string | null;
@@ -61,7 +62,6 @@
 
 <footer>
   {#if markersDirty}<span>{t('unsavedScenes')}</span>{/if}
-  {#if saveWarning}<span role="status">{saveWarning}</span>{/if}
   <span class="activity-slot" class:visible={workspace.activity.visible}>
     <span class="spinner" aria-hidden="true"></span>
   </span>
@@ -114,7 +114,17 @@
             diagnostics: playback('diagnostics'),
           })}</span
         ></span
-      >{:else if !launching && workspace.ready}{t('ready')}{/if}</span
+      >{:else if !launching && workspace.ready}{t(
+        'ready',
+      )}{/if}{#if saveWarning}
+      <span class="save-warning"
+        >&nbsp;· <span title={saveWarning.detail}>
+          {saveWarning.kind === 'finderTags'
+            ? t('finderTags')
+            : t('saveWarning')}
+        </span>
+      </span>
+    {/if}</span
   >{#if gestures.fitPreview}
     <button
       class="notice-action"
@@ -197,8 +207,16 @@
     max-width: 100%;
     font-size: inherit;
   }
-  .result ~ .message {
+  .result ~ .message,
+  .message:has(.save-warning) {
     white-space: normal;
+  }
+  .save-warning {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: top;
+    font-weight: 600;
+    color: var(--text);
   }
   .check-error {
     color: var(--err);

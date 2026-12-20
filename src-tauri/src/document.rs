@@ -9,7 +9,7 @@ use std::{
 };
 use subtitle_core::{CueId, Edit, Editor, Milliseconds, TextCommit, TextEditSession};
 use subtitle_formats::{Source, srt};
-use vsf_application::document_save::SaveError;
+use vsf_application::document_save::{SaveError, SaveWarning};
 use vsf_application::subtitle_operations::GroupOperation;
 
 mod autosave;
@@ -221,7 +221,7 @@ impl CommandError {
 pub struct Documents(Arc<Mutex<Store>>, Arc<RecoveryControl>);
 #[derive(Default)]
 struct Store {
-    save_warning: Option<(u64, String)>,
+    save_warning: Option<(u64, SaveWarning)>,
     markers: marker_history::History,
     media_only_revision: u64,
     generation: u64,
@@ -346,7 +346,7 @@ pub enum Action {
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
-    save_warning: Option<String>,
+    save_warning: Option<SaveWarning>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     project_rules_dirty: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -463,7 +463,7 @@ impl Loaded {
         revision: u64,
         destination: Option<&Path>,
         new_file: bool,
-    ) -> std::result::Result<Option<String>, SaveError> {
+    ) -> std::result::Result<Option<SaveWarning>, SaveError> {
         let protected = self
             .translation
             .protected_paths()
