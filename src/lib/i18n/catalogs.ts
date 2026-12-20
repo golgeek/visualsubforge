@@ -1,4 +1,5 @@
 import { localeFiles } from '#locale-files';
+import fileDialogs from './locales/en/fileDialogs.json' with { type: 'json' };
 import profiles from './locales/en/profiles.json' with { type: 'json' };
 import snapping from './locales/en/snapping.json' with { type: 'json' };
 import settings from './locales/en/settings.json' with { type: 'json' };
@@ -52,6 +53,7 @@ const aliases = Object.fromEntries(
 ) as Partial<Record<Command, string>>;
 
 const reference = {
+  fileDialogs,
   profiles,
   snapping,
   settings,

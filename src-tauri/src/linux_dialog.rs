@@ -16,13 +16,14 @@ use futures_util::{
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use tauri::Manager;
 
-use crate::desktop::FileChoice;
+use crate::desktop::{FileChoice, FileDialogLabels};
 
 pub async fn choose_file(
     app: tauri::AppHandle,
     kind: FileChoice,
     current: Option<String>,
     subtitle_extension: &'static str,
+    labels: FileDialogLabels,
 ) -> Result<Option<String>, String> {
     let window = app
         .get_webview_window("main")
@@ -44,7 +45,14 @@ pub async fn choose_file(
         .recv()
         .await
         .ok_or("File picker stopped before replying")??;
-    let result = choose_with_parent(identifier, kind, current.as_deref(), subtitle_extension).await;
+    let result = choose_with_parent(
+        identifier,
+        kind,
+        current.as_deref(),
+        subtitle_extension,
+        labels,
+    )
+    .await;
     // Keep the parent wrapper alive for the entire modal request. The existing
     // frontend busy/exit gate prevents normal window closure during a picker.
     drop(window);
@@ -68,6 +76,7 @@ async fn choose_with_parent(
     kind: FileChoice,
     current: Option<&str>,
     subtitle_extension: &str,
+    labels: FileDialogLabels,
 ) -> Result<Option<String>, String> {
     // Subscribe before sending: ashpd waits for Response even if the service
     // disappears after replying with a request handle. Watch only this request's
@@ -100,7 +109,7 @@ async fn choose_with_parent(
         }
         Err("The desktop file picker connection closed. Check the session bus and FileChooser backend, then reopen the picker.".into())
     };
-    let request = request_file(identifier, kind, current, subtitle_extension);
+    let request = request_file(identifier, kind, current, subtitle_extension, labels);
     pin_mut!(request, lost_service);
     match select(request, lost_service).await {
         Either::Left((result, _)) | Either::Right((result, _)) => result,
@@ -112,6 +121,7 @@ async fn request_file(
     kind: FileChoice,
     current: Option<&str>,
     subtitle_extension: &str,
+    labels: FileDialogLabels,
 ) -> Result<Option<String>, String> {
     let path = current.map(Path::new);
     let folder = path.and_then(Path::parent);
@@ -133,41 +143,33 @@ async fn request_file(
         FileChoice::QualityPreset | FileChoice::SaveQualityPreset
     );
     let filter = || {
+        let named = FileFilter::new(&labels.filter);
         if matches!(kind, FileChoice::ReviewPackage) {
-            FileFilter::new("Review package or report")
-                .glob("*.vsfreview")
-                .glob("*.html")
+            named.glob("*.vsfreview").glob("*.html")
         } else if matches!(kind, FileChoice::SaveReviewPackage) {
-            FileFilter::new("Review package").glob("*.vsfreview")
+            named.glob("*.vsfreview")
         } else if matches!(kind, FileChoice::ComparisonReport) {
-            FileFilter::new("HTML report").glob("*.html")
+            named.glob("*.html")
         } else if plugin {
-            FileFilter::new("Plugin manifest").glob("*.json")
+            named.glob("*.json")
         } else if font {
-            FileFilter::new("Single fonts").glob("*.ttf").glob("*.otf")
+            named.glob("*.ttf").glob("*.otf")
         } else if quality {
-            FileFilter::new("VSF quality profile")
-                .glob("*.vsfpreset")
-                .glob("*.json")
+            named.glob("*.vsfpreset").glob("*.json")
         } else if preset {
             if saving_preset {
-                FileFilter::new("VSF timing preset").glob("*.vsfpreset")
+                named.glob("*.vsfpreset")
             } else {
-                FileFilter::new("Timing presets")
-                    .glob("*.vsfpreset")
-                    .glob("*.json")
-                    .glob("*.ini")
+                named.glob("*.vsfpreset").glob("*.json").glob("*.ini")
             }
         } else if project {
-            FileFilter::new("VSF project").glob("*.vsfproject")
+            named.glob("*.vsfproject")
         } else if legacy_project {
-            FileFilter::new("VisualSubSync project").glob("*.vssprj")
-        } else if conversion {
-            FileFilter::new("Converted subtitles").glob(&format!("*.{subtitle_extension}"))
-        } else if matches!(kind, FileChoice::SaveSubtitles) {
-            FileFilter::new("Subtitles (same format)").glob(&format!("*.{subtitle_extension}"))
+            named.glob("*.vssprj")
+        } else if conversion || matches!(kind, FileChoice::SaveSubtitles) {
+            named.glob(&format!("*.{subtitle_extension}"))
         } else {
-            FileFilter::new("Subtitles")
+            named
                 .glob("*.srt")
                 .glob("*.ass")
                 .glob("*.ssa")
@@ -182,11 +184,7 @@ async fn request_file(
         FileChoice::ProjectFolder | FileChoice::PluginFolder => {
             SelectedFiles::open_file()
                 .identifier(identifier)
-                .title(if matches!(kind, FileChoice::PluginFolder) {
-                    "Import VSS Folder"
-                } else {
-                    "Choose Project Folder"
-                })
+                .title(labels.title.as_str())
                 .modal(true)
                 .directory(true)
                 .multiple(false)
@@ -206,21 +204,7 @@ async fn request_file(
         | FileChoice::SaveQualityPreset => {
             SelectedFiles::save_file()
                 .identifier(identifier)
-                .title(if matches!(kind, FileChoice::SaveReviewPackage) {
-                    "Export Review Package"
-                } else if matches!(kind, FileChoice::ComparisonReport) {
-                    "Export Comparison Report"
-                } else if conversion {
-                    "Export Converted Subtitles to a New File"
-                } else if quality {
-                    "Export Quality Profile"
-                } else if preset {
-                    "Export Timing Preset"
-                } else if project {
-                    "Save VSF Project As"
-                } else {
-                    "Save Subtitles As"
-                })
+                .title(labels.title.as_str())
                 .modal(true)
                 .filter(filter())
                 .current_name(
@@ -256,35 +240,7 @@ async fn request_file(
             );
             let mut request = SelectedFiles::open_file()
                 .identifier(identifier)
-                .title(if matches!(kind, FileChoice::ReviewPackage) {
-                    "Open Review Package"
-                } else if matches!(kind, FileChoice::ReviewOriginal) {
-                    "Choose Original Subtitles"
-                } else if matches!(kind, FileChoice::ReviewRevised) {
-                    "Choose Revised Subtitles"
-                } else if plugin {
-                    "Choose Subtitle Plugin Manifest"
-                } else if font {
-                    "Choose Font Attachment"
-                } else if quality {
-                    "Import Quality Profile"
-                } else if preset {
-                    "Import Timing Preset"
-                } else if project {
-                    "Open VSF Project"
-                } else if legacy_project {
-                    "Import VisualSubSync Project"
-                } else if matches!(kind, FileChoice::Workspace) {
-                    "Open video, subtitles or project"
-                } else if subtitles {
-                    "Open Subtitles"
-                } else {
-                    match kind {
-                        FileChoice::ExtractSubtitles => "Open Subtitles from Video",
-                        FileChoice::VideoFonts => "Embed Fonts from Video",
-                        _ => "Open Media",
-                    }
-                })
+                .title(labels.title.as_str())
                 .modal(true)
                 .multiple(false)
                 .current_folder::<&Path>(folder)
@@ -347,11 +303,18 @@ mod tests {
     #[ignore = "run with tests/native/linux-dialogs/check.py on Linux"]
     fn private_portal_lifecycle() {
         let case = std::env::var("VSF_PORTAL_TEST_CASE").expect("private portal harness required");
+        // A non-English synthetic label proves the adapter forwards the provided
+        // text unchanged while Rust keeps the same subtitle patterns.
+        let labels = || FileDialogLabels {
+            title: "Choisir · 東京".into(),
+            filter: "Pistes".into(),
+        };
         let result = tauri::async_runtime::block_on(choose_with_parent(
             WindowIdentifier::from_xid(0),
             FileChoice::Subtitles,
             None,
             "srt",
+            labels(),
         ));
         match case.as_str() {
             "success" => assert_eq!(result, Ok(Some("/tmp/café subtitle.srt".into()))),
@@ -369,6 +332,7 @@ mod tests {
                         FileChoice::Subtitles,
                         None,
                         "srt",
+                        labels(),
                     ));
                     if let Ok(path) = retry {
                         assert_eq!(path, Some("/tmp/café subtitle.srt".into()));

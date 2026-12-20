@@ -269,6 +269,11 @@ full-text tooltips. The four WebKit editing commands use catalog labels.
 Predefined Edit roles on Windows and macOS keep their system titles, as do
 standard macOS application items.
 
+Each file chooser request carries a translated title and filter caption from
+the active interface catalog. Rust validates the captions before opening a
+dialog. The request kind still controls open, save or folder mode, extensions
+and default filenames. OS controls follow the desktop language.
+
 Version-6 preferences hold validated bindings by
 focus mode; bundled presets share one JSON source across Rust and TypeScript.
 The pure workspace router resolves those bindings while retaining composition,

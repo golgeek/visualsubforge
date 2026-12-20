@@ -80,9 +80,9 @@ def main():
         requests += 1
         parent, title, options = parameters.unpack()
         try:
-            assert name == "OpenFile" and title == "Open Subtitles", (name, title)
+            assert name == "OpenFile" and title == "Choisir · 東京", (name, title)
             assert options["modal"] and not options["multiple"], options
-            expected = [("Subtitles", [(0, "*.srt"), (0, "*.ass"),
+            expected = [("Pistes", [(0, "*.srt"), (0, "*.ass"),
                                         (0, "*.ssa"), (0, "*.vtt")])]
             assert options["filters"] == expected, options["filters"]
         except (AssertionError, KeyError) as error:

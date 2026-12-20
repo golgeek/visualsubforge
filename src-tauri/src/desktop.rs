@@ -442,6 +442,76 @@ pub enum FileChoice {
     QualityPreset,
     SaveQualityPreset,
 }
+/// Only display text crosses from the UI. File types and paths stay native.
+#[derive(Deserialize, specta::Type)]
+pub struct FileDialogLabels {
+    pub title: String,
+    /// Empty for unfiltered requests.
+    pub filter: String,
+}
+
+impl FileDialogLabels {
+    fn validate(&self, kind: &FileChoice) -> Result<(), String> {
+        let unfiltered = matches!(
+            kind,
+            FileChoice::Workspace
+                | FileChoice::ExtractSubtitles
+                | FileChoice::VideoFonts
+                | FileChoice::Media
+                | FileChoice::ProjectFolder
+                | FileChoice::PluginFolder
+        );
+        let valid = |s: &str| !s.trim().is_empty() && !s.chars().any(char::is_control);
+        let valid_filter = if unfiltered {
+            self.filter.is_empty()
+        } else {
+            valid(&self.filter)
+        };
+        if !valid(&self.title) || !valid_filter {
+            return Err("Invalid file picker labels".into());
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn file_picker_labels_cannot_hide_a_filter_or_pass_control_characters() {
+    let labels = |title: &str, filter: &str| FileDialogLabels {
+        title: title.into(),
+        filter: filter.into(),
+    };
+    assert!(
+        labels("Fichier · 東京", "Sous-titres")
+            .validate(&FileChoice::Subtitles)
+            .is_ok()
+    );
+    assert!(
+        labels("Ouvrir", "")
+            .validate(&FileChoice::Workspace)
+            .is_ok()
+    );
+    assert!(
+        labels("Ouvrir", "")
+            .validate(&FileChoice::Subtitles)
+            .is_err()
+    );
+    assert!(
+        labels("Ouvrir", " ")
+            .validate(&FileChoice::Subtitles)
+            .is_err()
+    );
+    assert!(
+        labels("Nul\0", "")
+            .validate(&FileChoice::Workspace)
+            .is_err()
+    );
+    assert!(
+        labels("Ouvrir", "Multi\nligne")
+            .validate(&FileChoice::SaveProject)
+            .is_err()
+    );
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn matching_subtitles(
@@ -466,7 +536,9 @@ pub async fn choose_file(
     app: tauri::AppHandle,
     kind: FileChoice,
     current: Option<String>,
+    labels: FileDialogLabels,
 ) -> Result<Option<String>, String> {
+    labels.validate(&kind)?;
     let subtitle_extension = if matches!(kind, FileChoice::SaveSubtitles) {
         let documents = app.state::<crate::document::Documents>().inner().clone();
         tauri::async_runtime::spawn_blocking(move || documents.subtitle_extension())
@@ -486,7 +558,7 @@ pub async fn choose_file(
     }
 
     #[cfg(all(target_os = "linux", not(feature = "desktop-e2e")))]
-    return crate::linux_dialog::choose_file(app, kind, current, subtitle_extension).await;
+    return crate::linux_dialog::choose_file(app, kind, current, subtitle_extension, labels).await;
 
     #[cfg(all(not(target_os = "linux"), not(feature = "desktop-e2e")))]
     tauri::async_runtime::spawn_blocking(move || {
@@ -514,90 +586,55 @@ pub async fn choose_file(
         ) {
             dialog = dialog.set_file_name(format!("Converted.{subtitle_extension}"));
         }
+        let dialog = dialog.set_title(labels.title);
+        let filter = labels.filter.as_str();
         let picked = match kind {
             FileChoice::QualityPreset => dialog
-                .set_title("Import Quality Profile")
-                .add_filter("VSF quality profile", &["vsfpreset", "json"])
+                .add_filter(filter, &["vsfpreset", "json"])
                 .blocking_pick_file(),
-            FileChoice::SaveQualityPreset => dialog
-                .set_title("Export Quality Profile")
-                .add_filter("VSF quality profile", &["vsfpreset"])
-                .blocking_save_file(),
             FileChoice::TimingPreset => dialog
-                .set_title("Import Timing Preset")
-                .add_filter("Timing presets", &["vsfpreset", "json", "ini"])
+                .add_filter(filter, &["vsfpreset", "json", "ini"])
                 .blocking_pick_file(),
-            FileChoice::SaveTimingPreset => dialog
-                .set_title("Export Timing Preset")
-                .add_filter("VSF timing preset", &["vsfpreset"])
+            FileChoice::SaveQualityPreset | FileChoice::SaveTimingPreset => dialog
+                .add_filter(filter, &["vsfpreset"])
                 .blocking_save_file(),
             FileChoice::Project => dialog
-                .set_title("Open VSF Project")
-                .add_filter("VSF project", &["vsfproject"])
+                .add_filter(filter, &["vsfproject"])
                 .blocking_pick_file(),
-            FileChoice::LegacyProject => dialog
-                .set_title("Import VisualSubSync Project")
-                .add_filter("VisualSubSync project", &["vssprj"])
-                .blocking_pick_file(),
-            FileChoice::PluginFolder => {
-                dialog.set_title("Import VSS Folder").blocking_pick_folder()
+            FileChoice::LegacyProject => {
+                dialog.add_filter(filter, &["vssprj"]).blocking_pick_file()
             }
-            FileChoice::ProjectFolder => dialog
-                .set_title("Choose Project Folder")
-                .blocking_pick_folder(),
+            FileChoice::PluginFolder | FileChoice::ProjectFolder => dialog.blocking_pick_folder(),
             FileChoice::SaveProject => dialog
-                .set_title("Save VSF Project As")
-                .add_filter("VSF project", &["vsfproject"])
+                .add_filter(filter, &["vsfproject"])
                 .blocking_save_file(),
-            FileChoice::Workspace => dialog
-                .set_title("Open video, subtitles or project")
-                .blocking_pick_file(),
-            FileChoice::ExtractSubtitles => dialog
-                .set_title("Open Subtitles from Video")
-                .blocking_pick_file(),
-            FileChoice::VideoFonts => dialog
-                .set_title("Embed Fonts from Video")
-                .blocking_pick_file(),
-            FileChoice::Media => dialog.set_title("Open Media").blocking_pick_file(),
+            FileChoice::Workspace
+            | FileChoice::ExtractSubtitles
+            | FileChoice::VideoFonts
+            | FileChoice::Media => dialog.blocking_pick_file(),
             FileChoice::Font => dialog
-                .set_title("Choose Font Attachment")
-                .add_filter("Single fonts", &["ttf", "otf"])
+                .add_filter(filter, &["ttf", "otf"])
                 .blocking_pick_file(),
-            FileChoice::Plugin => dialog
-                .set_title("Choose Subtitle Plugin Manifest")
-                .add_filter("Plugin manifest", &["json"])
-                .blocking_pick_file(),
+            FileChoice::Plugin => dialog.add_filter(filter, &["json"]).blocking_pick_file(),
             FileChoice::ReviewPackage => dialog
-                .set_title("Open Review Package")
-                .add_filter("Review package or report", &["vsfreview", "html"])
+                .add_filter(filter, &["vsfreview", "html"])
                 .blocking_pick_file(),
             FileChoice::SaveReviewPackage => dialog
-                .set_title("Export Review Package")
-                .add_filter("Review package", &["vsfreview"])
+                .add_filter(filter, &["vsfreview"])
                 .blocking_save_file(),
-            FileChoice::ComparisonReport => dialog
-                .set_title("Export Comparison Report")
-                .add_filter("HTML report", &["html"])
-                .blocking_save_file(),
-            FileChoice::ReviewOriginal => dialog
-                .set_title("Compare: choose original")
-                .add_filter("Subtitles", &["srt", "ass", "ssa", "vtt"])
-                .blocking_pick_file(),
-            FileChoice::ReviewRevised => dialog
-                .set_title("Compare: choose revised")
-                .add_filter("Subtitles", &["srt", "ass", "ssa", "vtt"])
-                .blocking_pick_file(),
-            FileChoice::Subtitles => dialog
-                .set_title("Open Subtitles")
-                .add_filter("Subtitles", &["srt", "ass", "ssa", "vtt"])
-                .blocking_pick_file(),
-            FileChoice::SaveSubtitles => dialog
-                .set_title("Save Subtitles As")
-                .add_filter("Subtitles (same format)", &[subtitle_extension])
-                .blocking_save_file(),
-            FileChoice::ExportSrt | FileChoice::ExportAss | FileChoice::ExportSsa => dialog
-                .set_title("Export Converted Subtitles to a New File")
-                .add_filter("Converted subtitles", &[subtitle_extension])
+            FileChoice::ComparisonReport => {
+                dialog.add_filter(filter, &["html"]).blocking_save_file()
+            }
+            FileChoice::ReviewOriginal | FileChoice::ReviewRevised | FileChoice::Subtitles => {
+                dialog
+                    .add_filter(filter, &["srt", "ass", "ssa", "vtt"])
+                    .blocking_pick_file()
+            }
+            FileChoice::SaveSubtitles
+            | FileChoice::ExportSrt
+            | FileChoice::ExportAss
+            | FileChoice::ExportSsa => dialog
+                .add_filter(filter, &[subtitle_extension])
                 .blocking_save_file(),
         };
         picked

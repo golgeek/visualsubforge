@@ -18,8 +18,8 @@ The successful path is a synthetic URI, not a file opened or written by the test
 Cases cover a Unicode selection, explicit cancellation, service disconnect,
 owner replacement, bus loss, and a successful retry in the same application
 process after service restart. Failures occur after the method returns its
-request handle but before a Response signal. The mock checks the Open Subtitles
-title, single-selection flag, modality flag and SRT/ASS/SSA/WebVTT filters. Invalid
+request handle but before a Response signal. The mock checks synthetic Unicode title and filter labels for Open Subtitles,
+the single-selection and modality flags and the SRT/ASS/SSA/WebVTT patterns. Invalid
 requests receive an explicit D-Bus error so contract drift fails promptly rather
 than leaving an unanswered method call. The harness bounds
 each test to 20 seconds and reaps its own service and bus even after failures.

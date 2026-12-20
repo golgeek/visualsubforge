@@ -79,7 +79,8 @@ export const commands = {
   chooseFile: (
     kind: visualsubforge_desktop_FileChoice,
     current: string | null,
-  ) => __TAURI_INVOKE<string | null>('choose_file', { kind, current }),
+    labels: visualsubforge_desktop_FileDialogLabels,
+  ) => __TAURI_INVOKE<string | null>('choose_file', { kind, current, labels }),
   systemRegion: () => __TAURI_INVOKE<string | null>('system_region'),
   buildIdentity: () => __TAURI_INVOKE<string>('build_identity'),
   updateMenu: (state: visualsubforge_desktop_MenuState) =>
@@ -2306,6 +2307,13 @@ export type visualsubforge_desktop_FileChoice =
   | 'saveTimingPreset'
   | 'qualityPreset'
   | 'saveQualityPreset';
+
+/**  Only display text crosses from the UI. File types and paths stay native. */
+export type visualsubforge_desktop_FileDialogLabels = {
+  title: string;
+  /**  Empty for unfiltered requests. */
+  filter: string;
+};
 
 export type visualsubforge_plugin_review_Finding = {
   cueId: string;
