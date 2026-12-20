@@ -19,11 +19,15 @@ export async function nativeMenus(
   preference,
   { invoke, until, record },
 ) {
-  const { preferred, language, region } = await browser.execute(() => ({
-    preferred: navigator.languages,
+  const { webview, language, region } = await browser.execute(() => ({
+    webview: navigator.languages,
     language: document.documentElement.lang,
     region: Intl.DateTimeFormat().resolvedOptions().locale,
   }));
+  const native = await invoke('system_languages');
+  if (platform !== 'linux')
+    assert.ok(native.length, 'missing OS language list');
+  const preferred = native.length ? native : webview;
   const expectedLanguage =
     preference === null
       ? resolveLanguage(null, preferred)
@@ -49,6 +53,8 @@ export async function nativeMenus(
   await record({
     step: 'attached native menu',
     preference,
+    native,
+    webview,
     preferred,
     language,
     region,
@@ -74,9 +80,30 @@ export async function nativeMenus(
       )
       .map(({ id }) => id),
   ];
-  if (platform === 'linux')
-    expected.push('editCut', 'editCopy', 'editPaste', 'editSelectAll');
-  else assert.equal(roles.filter((item) => item.parent === 'Edit').length, 4);
+  const edit = ['editCut', 'editCopy', 'editPaste', 'editSelectAll'];
+  const roleTitles = (parent) =>
+    roles
+      .filter((item) => item.parent === parent)
+      .map(({ text }) =>
+        platform === 'win32' ? text.replaceAll('&&', '&') : text,
+      );
+  if (platform === 'linux') expected.push(...edit);
+  else
+    assert.deepEqual(
+      roleTitles('Edit'),
+      edit.map((key) => labels[key]),
+    );
+  if (platform === 'darwin') {
+    const application = items.find((item) => item.text === 'VisualSubForge');
+    assert.ok(application, 'missing application menu');
+    assert.deepEqual(roleTitles(application.id), [
+      labels.appAbout,
+      labels.appHide,
+      labels.appHideOthers,
+      labels.appShowAll,
+      labels.appQuit,
+    ]);
+  } else assert.deepEqual(roleTitles('Help'), [labels.appAbout]);
   for (const id of expected) {
     const item = byId.get(id);
     assert.ok(item, 'missing native menu item ' + id);

@@ -2,7 +2,7 @@
   import { presetFailureText, timingImportText } from './preset-text';
   import { profileName } from '../quality/profile-text';
   import { languageNames } from '../i18n/catalogs';
-  import { interfaceText } from '../i18n/interface.svelte';
+  import { interfaceLanguage, interfaceText } from '../i18n/interface.svelte';
   import { english, resolveLanguage } from '../i18n/language';
   import { windowPlatform } from '../client';
   import { politeStatus } from '../ui/polite-status';
@@ -515,7 +515,7 @@
             data-restart={appearanceText('restart')}
             data-system={appearanceText('system')}
           >
-            {#if resolveLanguage(draft.appearance.uiLanguage, navigator.languages) !== interfaceText().language}
+            {#if interfaceLanguage(draft.appearance.uiLanguage) !== interfaceText().language}
               <span>{appearanceText('restart')}</span>
             {:else if !draft.appearance.uiLanguage}
               <span>{appearanceText('system')}</span>

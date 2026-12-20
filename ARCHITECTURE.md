@@ -221,8 +221,10 @@ settles, including the first loaded status after a media open acknowledgement.
 The Appearance section of version-6 preferences stores an optional interface
 language tag. Rust validates the stored value and the existing section merge
 handles saves, conflicts and undo. At startup, the webview resolves the saved
-override or the first supported browser language, sets the document language
+override or the first supported preferred language, sets the document language
 and direction, and publishes one i18next instance before workspace readiness.
+Rust reads the ordered native language list from macOS and Windows. Startup
+and Settings use the webview list on Linux or when the native list is unavailable.
 Changes take effect on restart. Svelte interpolates translated messages as text.
 The offline catalogs in `src/lib/i18n/locales` use English keys for type checking
 and English fallback for partial translations. Vite bundles each language folder
@@ -279,8 +281,9 @@ lock, since native menu changes dispatch back to the UI thread.
 GTK renders submenu headings when it builds the menu bar. Linux attaches the
 bar after the labels arrive. Headings can shrink with the window and have
 full-text tooltips. The four WebKit editing commands use catalog labels.
-Predefined Edit roles on Windows and macOS keep their system titles, as do
-standard macOS application items.
+Rust keeps handles to predefined Edit, About and macOS application items.
+It updates their titles from the same catalogs without replacing the native
+roles or changing keyboard accelerators.
 
 Each file chooser request carries a translated title and filter caption from
 the active interface catalog. Rust validates the captions before opening a

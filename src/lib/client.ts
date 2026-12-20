@@ -856,6 +856,9 @@ export async function saveLayout(layout: Preferences['layout']): Promise<void> {
 export function getSystemRegion(): Promise<string | null> {
   return isTauri() ? commands.systemRegion() : Promise.resolve(null);
 }
+export function getSystemLanguages(): Promise<string[]> {
+  return isTauri() ? commands.systemLanguages() : Promise.resolve([]);
+}
 export function getPreferences(): Promise<Preferences> {
   return commands.preferencesGet();
 }

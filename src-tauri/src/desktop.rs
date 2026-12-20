@@ -11,7 +11,9 @@ pub(crate) use shortcuts::with_shortcuts;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     Manager,
-    menu::{CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, SubmenuBuilder},
+    menu::{
+        CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder,
+    },
 };
 #[cfg(all(not(target_os = "linux"), not(feature = "desktop-e2e")))]
 use tauri_plugin_dialog::DialogExt;
@@ -223,17 +225,33 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
         short_version: cfg!(target_os = "macos").then(String::new),
         ..Default::default()
     };
+    // Keep handles to the native roles. Their generated IDs are not catalog keys.
+    let mut roles = Vec::new();
+    let mut role = |key, item: PredefinedMenuItem<tauri::Wry>| {
+        roles.push((key, item.clone()));
+        item
+    };
+    let about = role(
+        "appAbout",
+        PredefinedMenuItem::about(app, None, Some(about))?,
+    );
     #[cfg(target_os = "macos")]
     let application = SubmenuBuilder::new(app, "VisualSubForge")
-        .about(Some(about))
+        .item(&about)
         .separator()
         .item(&item("settings")?)
         .separator()
-        .hide()
-        .hide_others()
-        .show_all()
+        .item(&role("appHide", PredefinedMenuItem::hide(app, None)?))
+        .item(&role(
+            "appHideOthers",
+            PredefinedMenuItem::hide_others(app, None)?,
+        ))
+        .item(&role(
+            "appShowAll",
+            PredefinedMenuItem::show_all(app, None)?,
+        ))
         .separator()
-        .quit()
+        .item(&role("appQuit", PredefinedMenuItem::quit(app, None)?))
         .build()?;
     let checked_ids = [
         "translationReference",
@@ -262,7 +280,14 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
             }
             #[cfg(not(target_os = "linux"))]
             {
-                group = group.cut().copy().paste().select_all();
+                group = group
+                    .item(&role("editCut", PredefinedMenuItem::cut(app, None)?))
+                    .item(&role("editCopy", PredefinedMenuItem::copy(app, None)?))
+                    .item(&role("editPaste", PredefinedMenuItem::paste(app, None)?))
+                    .item(&role(
+                        "editSelectAll",
+                        PredefinedMenuItem::select_all(app, None)?,
+                    ));
             }
             group = group.separator();
         }
@@ -339,7 +364,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
         }
         #[cfg(not(target_os = "macos"))]
         if name == "Help" {
-            group = group.separator().about(Some(about.clone()));
+            group = group.separator().item(&about);
         }
         let group = group.build()?;
         groups.push(group);
@@ -357,7 +382,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
     // webview supplies its resolved language. Shortcuts can load in the meantime.
     #[cfg(not(target_os = "linux"))]
     app.set_menu(menu.clone())?;
-    app.manage(shortcuts::Runtime::new(descriptions, menu));
+    app.manage(shortcuts::Runtime::new(descriptions, menu, roles));
     #[cfg(target_os = "macos")]
     if let Some(help) = groups.last() {
         help.set_as_help_menu_for_nsapp()?;

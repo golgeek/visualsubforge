@@ -82,6 +82,7 @@ export const commands = {
     labels: visualsubforge_desktop_FileDialogLabels,
   ) => __TAURI_INVOKE<string | null>('choose_file', { kind, current, labels }),
   systemRegion: () => __TAURI_INVOKE<string | null>('system_region'),
+  systemLanguages: () => __TAURI_INVOKE<string[]>('system_languages'),
   buildIdentity: () => __TAURI_INVOKE<string>('build_identity'),
   updateMenu: (state: visualsubforge_desktop_MenuState) =>
     __TAURI_INVOKE<null>('update_menu', { state }),
@@ -1317,7 +1318,7 @@ export type visualsubforge_preferences_appearance_Appearance_Deserialize = {
   theme: visualsubforge_preferences_appearance_Theme;
   density: visualsubforge_preferences_appearance_Density;
   customTitleBar: boolean;
-  /**  None follows the webview's preferred languages at startup. */
+  /**  None follows the user's preferred languages at startup. */
   uiLanguage?: string | null;
 };
 
@@ -1325,7 +1326,7 @@ export type visualsubforge_preferences_appearance_Appearance_Serialize = {
   theme: visualsubforge_preferences_appearance_Theme;
   density: visualsubforge_preferences_appearance_Density;
   customTitleBar: boolean;
-  /**  None follows the webview's preferred languages at startup. */
+  /**  None follows the user's preferred languages at startup. */
   uiLanguage?: string | null;
 };
 

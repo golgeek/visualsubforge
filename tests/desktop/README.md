@@ -88,10 +88,10 @@ an unsupported version and a damaged recovery snapshot. The test checks both
 warnings, verifies that VSF kept the files intact and disabled recovery for
 the damaged snapshot, then replaces the history fixture and reloads the list. A read-only probe
 in the instrumented build reads the attached native menu. The receipt includes
-the webview language preferences,
+the native and webview language preferences,
 formatting region, native titles and checkmarks. The test compares VSF labels
-with the catalogs, checks the theme, density and Undo/Redo states, and records
-predefined Edit roles on Windows and macOS separately. Check the visible menus,
+with the catalogs, checks the theme, density and Undo/Redo states, and verifies
+the titles of predefined Edit roles and macOS application items. Check the visible menus,
 shortcut legends and native role behavior on each OS as well.
 
 On GitHub-hosted Windows runners, the localization test also asks the test

@@ -2,7 +2,10 @@ import { hookList } from '../plugins/hook-sample';
 import { PluginList } from '../../../src/lib/authoring/plugin-batch.svelte';
 import { builtinQualityProfiles, pluginReview } from '../ipc-contract-samples';
 import { languageNames } from '../../../src/lib/i18n/catalogs';
-import { startInterface } from '../../../src/lib/i18n/interface.svelte';
+import {
+  setSystemLanguages,
+  startInterface,
+} from '../../../src/lib/i18n/interface.svelte';
 import { qualitySettingsData } from '../quality-settings-data';
 import { mount, tick, unmount } from 'svelte';
 import { UpdateSession } from '../../../src/lib/updates/update-session.svelte';
@@ -362,8 +365,9 @@ if (preview) {
   if (sample.has('pseudo')) {
     languageNames.fr = 'Français (Canada)';
   }
-  saved.appearance.uiLanguage = preview;
-  startInterface(preview);
+  setSystemLanguages(sample.getAll('systemLanguage'));
+  saved.appearance.uiLanguage = preview === 'automatic' ? null : preview;
+  startInterface(saved.appearance.uiLanguage);
   if (sample.has('hooks')) open(hookList());
   else if (sample.has('pluginShortcuts')) {
     const plugins = new PluginList();

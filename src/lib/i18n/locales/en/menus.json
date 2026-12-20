@@ -14,6 +14,11 @@
   "editCopy": "Copy",
   "editPaste": "Paste",
   "editSelectAll": "Select All",
+  "appAbout": "About VisualSubForge",
+  "appHide": "Hide VisualSubForge",
+  "appHideOthers": "Hide Others",
+  "appShowAll": "Show All",
+  "appQuit": "Quit VisualSubForge",
   "cueText": "cue text",
   "application": "Application menus"
 }

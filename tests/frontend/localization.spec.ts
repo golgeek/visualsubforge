@@ -2,6 +2,32 @@ import { expectStableLayout } from './stable-layout';
 import { allLocales, localeText } from './locale-cases';
 import { expect, test } from '@playwright/test';
 
+test('Automatic uses the OS list for startup and the restart hint even in an English webview', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'languages', { value: ['en-US'] });
+  });
+  await page.goto(
+    '/tests/frontend/appearance/?preview=automatic&systemLanguage=fr-CA&systemLanguage=en-US',
+  );
+  const text = localeText('fr');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  await page
+    .getByRole('button', { name: text.t('settings:appearance') })
+    .click();
+  const picker = page.locator('.language-choice select');
+  await expect(picker).toHaveValue('');
+  const hint = page.getByText(text.t('appearance:restart'), { exact: true });
+  await expect(hint).toBeHidden();
+  await picker.selectOption('en');
+  await expect(hint).toBeVisible();
+  await picker.selectOption('');
+  await expect(hint).toBeHidden();
+  await page.goto('/tests/frontend/appearance/?preview=automatic');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+});
+
 for (const language of allLocales) {
   for (const [width, height] of [
     [1100, 720],

@@ -164,7 +164,7 @@ enregistrés** and restart the app.
 **Automatic** follows your system’s preferred languages in order. A regional
 preference such as Canadian French can use the French translation. If no
 language matches, VSF uses English. English also fills in missing messages.
-Some system menus and file dialog controls follow the operating system.
+VSF translates its menu titles. File dialog controls follow the operating system.
 Plugins can supply their own wording.
 
 The setting leaves subtitle text, timecodes, spelling dictionaries and

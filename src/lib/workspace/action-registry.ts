@@ -72,7 +72,7 @@ export function actionDescription(
       .map((binding) => platformKey(binding)),
   };
 }
-// Send only VSF-owned titles. Native Edit roles outside Linux stay OS-owned.
+// Native roles keep their platform behavior and receive the same catalog titles.
 export function nativeMenuLabels(text: i18n): Record<string, string> {
   const action = text.getFixedT(null, 'actions');
   const menu = text.getFixedT(null, 'menus');
@@ -91,6 +91,11 @@ export function nativeMenuLabels(text: i18n): Record<string, string> {
     'editCopy',
     'editPaste',
     'editSelectAll',
+    'appAbout',
+    'appHide',
+    'appHideOthers',
+    'appShowAll',
+    'appQuit',
     'cueText',
   ] as const;
   return Object.fromEntries([

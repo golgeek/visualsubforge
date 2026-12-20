@@ -22,6 +22,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             desktop::matching_subtitles,
             desktop::choose_file,
             desktop::region::system_region,
+            desktop::region::system_languages,
             desktop::build_identity,
             desktop::update_menu,
             desktop::announce_status,

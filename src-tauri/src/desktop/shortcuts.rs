@@ -11,6 +11,7 @@ use tauri::{Manager, menu::MenuItemKind};
 pub(super) struct Runtime {
     current: Mutex<Published>,
     menu: tauri::menu::Menu<tauri::Wry>,
+    roles: Vec<(&'static str, tauri::menu::PredefinedMenuItem<tauri::Wry>)>,
     descriptions: BTreeMap<String, super::ActionDescription>,
 }
 
@@ -18,10 +19,12 @@ impl Runtime {
     pub(super) fn new(
         descriptions: BTreeMap<String, super::ActionDescription>,
         menu: tauri::menu::Menu<tauri::Wry>,
+        roles: Vec<(&'static str, tauri::menu::PredefinedMenuItem<tauri::Wry>)>,
     ) -> Self {
         Self {
             current: Mutex::default(),
             menu,
+            roles,
             descriptions,
         }
     }
@@ -143,6 +146,11 @@ pub(super) fn sync(app: &tauri::AppHandle, state: super::MenuState) -> Result<()
                 .map(|title| title.replace('&', "&&")),
         }
     };
+    for (key, role) in &runtime.roles {
+        if let Some(text) = label(key) {
+            role.set_text(text).map_err(|e| e.to_string())?;
+        }
+    }
     super::sync_menu(
         runtime.menu.items().map_err(|e| e.to_string())?,
         &state,
