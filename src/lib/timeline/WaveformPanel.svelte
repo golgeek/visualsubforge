@@ -168,7 +168,7 @@
   const duration = $derived(timeline.duration);
   const range = $derived(timeline.range);
   const wave = $derived(timeline.wave);
-  const waveError = $derived(timeline.error);
+  const waveFailure = $derived(timeline.failure);
   const waveGeneration = $derived(timeline.generation);
   const waveWidth = $derived(timeline.width);
   const waveCues = $derived(timeline.waveCues);
@@ -310,6 +310,7 @@
   <div class="wavecanvas" bind:this={waveHost}>
     <Waveform
       view={wave}
+      diagnostic={waveFailure?.detail ?? ''}
       {sceneCuts}
       {issues}
       {cueNumbers}
@@ -488,12 +489,17 @@
         onfinish={(commit) => void gestures.finish(commit)}
       />
     {/if}
-    {#if status.loaded && !wave?.peaks.length}<div class="wave-message">
-        {waveError ||
-          wave?.error ||
-          (wave?.running || waveGeneration !== null
-            ? t('analyzing')
-            : t('noTrack'))}
+    {#if status.loaded && (!wave?.peaks.length || waveFailure)}<div
+        class="wave-message"
+        role="status"
+      >
+        <span class:backed={waveFailure && wave?.peaks.length}
+          >{waveFailure
+            ? t(waveFailure.key)
+            : wave?.running || waveGeneration !== null
+              ? t('analyzing')
+              : t('noTrack')}</span
+        >
       </div>{/if}
   </div>
 </section>
@@ -622,12 +628,17 @@
     /* Leave the ruler and subtitle labels clear. */
     top: calc(50% - 7px);
     transform: translateY(-50%);
-    line-height: 1.15;
+    line-height: 1.1;
     left: 4px;
     right: 4px;
     pointer-events: none;
     color: var(--text-muted);
     text-align: center;
+  }
+
+  .wave-message .backed {
+    background: var(--surface-panel);
+    padding-inline: 3px;
   }
 
   @container (width < 220px) {

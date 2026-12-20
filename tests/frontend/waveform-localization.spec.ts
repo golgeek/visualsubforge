@@ -1,3 +1,4 @@
+import { expectStableLayout } from './stable-layout';
 import { layoutLocales, localeText } from './locale-cases';
 import { expect, test } from '@playwright/test';
 
@@ -144,6 +145,121 @@ for (const language of layoutLocales) {
         panel.getByRole('button', { name: text.t('playback:mediaAction') }),
       ).toBeEnabled();
       await panel.screenshot({ path: info.outputPath('empty.png') });
+    });
+  }
+}
+
+for (const language of layoutLocales) {
+  const text = localeText(language);
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  for (const [width, height] of [
+    [1100, 720],
+    [400, 300],
+  ] as const) {
+    test(`waveform failures ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const host = page.locator('#test');
+      const panel = page.locator('.wave.panel');
+      const canvas = panel.locator('.wavecanvas canvas');
+      const message = panel.locator('.wave-message');
+      const mode = async (value: string) =>
+        host.evaluate((el, v) => (el.dataset.wave = v), value);
+      for (const scenario of ['start', 'analysis', 'read'] as const) {
+        await page.goto(
+          '/tests/frontend/extraction/?firstCue=none&preview=' + query,
+        );
+        await expect(
+          page.locator('header.toolbar nav button').first(),
+        ).toBeEnabled();
+        await mode(scenario);
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event('open-media')),
+        );
+        await expect(message).toHaveText(text.t(`waveform:${scenario}Failed`));
+        await expect(canvas).toHaveAttribute('title', /Été <b>東京<\/b>/);
+        await expect(canvas).toHaveAttribute('title', new RegExp('\\n'));
+        await page.evaluate(() => document.fonts.ready);
+        for (const size of ['', 'large-']) {
+          if (size)
+            await page.addStyleTag({
+              content:
+                '.wave .panelbar :is(label,button,strong), .wave .wave-message, .diagnostics {font-size:16px !important}',
+            });
+          await panel.scrollIntoViewIfNeeded();
+          await panel.screenshot({
+            path: info.outputPath(size + scenario + '.png'),
+          });
+          const bounds = await canvas.boundingBox();
+          const msg = await message.boundingBox();
+          expect.soft(msg!.y - bounds!.y).toBeGreaterThanOrEqual(20);
+          expect
+            .soft(bounds!.y + bounds!.height - msg!.y - msg!.height)
+            .toBeGreaterThanOrEqual(34);
+          expect
+            .soft(await panel.evaluate((el) => el.scrollWidth - el.clientWidth))
+            .toBeLessThanOrEqual(1);
+          if (scenario === 'analysis') {
+            await page.evaluate(() =>
+              window.dispatchEvent(new Event('show-diagnostics')),
+            );
+            const diagnostic = page.locator('.diagnostics');
+            const detail = diagnostic.locator('p').last();
+            await expect(detail).toContainText(
+              text.t('waveform:analysisFailed'),
+            );
+            await expect(detail).toContainText('FFmpeg · Été <b>東京</b>');
+            await detail.scrollIntoViewIfNeeded();
+            await expect(detail).toBeInViewport({ ratio: 1 });
+            expect(
+              await diagnostic.evaluate(
+                (el) => el.scrollWidth - el.clientWidth,
+              ),
+            ).toBeLessThanOrEqual(1);
+            await diagnostic.screenshot({
+              path: info.outputPath(size + 'detail.png'),
+            });
+            await diagnostic.getByRole('button').click();
+          }
+        }
+        if (scenario === 'read') {
+          await canvas.focus();
+          await expectStableLayout(
+            panel,
+            '.panelbar button, .wavecanvas canvas',
+            async () => {
+              await mode('unknown');
+              await expect(canvas).toHaveAttribute(
+                'title',
+                text.t('waveform:hint'),
+              );
+              await expect(message).toHaveText(text.t('waveform:readFailed'));
+              await mode('running');
+              await expect(message).toHaveText(text.t('waveform:analyzing'));
+              await panel.screenshot({ path: info.outputPath('pending.png') });
+              await mode('');
+              await expect(message).toHaveCount(0);
+              await expect(canvas).toBeFocused();
+              await panel.screenshot({
+                path: info.outputPath('recovered.png'),
+              });
+            },
+          );
+          // Keep the last peaks while zooming. Returning to the cached window
+          // clears the error even when the backend still rejects new reads.
+          await mode('read');
+          await panel.locator('.zoom button').first().click();
+          await expect(message).toHaveText(text.t('waveform:readFailed'));
+          await panel.screenshot({ path: info.outputPath('zoom.png') });
+          await panel.locator('.zoom button').nth(1).click();
+          await expect(message).toHaveCount(0);
+          await expect(canvas).toHaveAttribute(
+            'title',
+            text.t('waveform:hint'),
+          );
+        }
+      }
     });
   }
 }

@@ -83,6 +83,7 @@ let eventHandler = 0;
 let scans = 0;
 let drop = 0;
 const query = new URLSearchParams(location.search);
+window.addEventListener('show-diagnostics', () => menuAction('diagnostics'));
 window.addEventListener('open-media', () => menuAction('openMedia'));
 window.addEventListener('drop-video', () => {
   callbacks.get(drop)!({ payload: { paths: ['/synthetic/Next.mkv'] } });
@@ -195,11 +196,30 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'recovery_status':
           return { entries: [], error: null };
         case 'waveform_start':
-          return 1;
+          if (host.dataset.wave === 'start') throw 'Audio · Été <b>東京</b>';
+          return media.session;
         case 'waveform_view':
+          if (host.dataset.wave === 'read')
+            throw { detail: 'Read · Été <b>東京</b>' };
+          if (host.dataset.wave === 'unknown') throw { code: 'future' };
+          if (
+            host.dataset.wave === 'analysis' ||
+            host.dataset.wave === 'running'
+          )
+            return {
+              ...waveformView,
+              generation: media.session,
+              durationSeconds: 100,
+              running: host.dataset.wave === 'running',
+              error:
+                host.dataset.wave === 'analysis'
+                  ? 'FFmpeg · Été <b>東京</b>'
+                  : null,
+              peaks: [],
+            };
           return {
             ...waveformView,
-            generation: 1,
+            generation: media.session,
             durationSeconds: 100,
             peaks: Array.from({ length: 2000 }, (_, i) => {
               const peak = Math.abs(Math.sin(i / 91) * Math.cos(i * 83));

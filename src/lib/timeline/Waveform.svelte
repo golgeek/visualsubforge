@@ -49,6 +49,7 @@
   const waveText = $derived(interfaceText().getFixedT(null, 'waveform'));
   let {
     view,
+    diagnostic,
     start,
     span,
     position,
@@ -94,6 +95,7 @@
     timeStepMs?: number;
     editingCueId?: number | null;
     view: WaveformView | null;
+    diagnostic?: string;
     start: number;
     span: number;
     position: number | null;
@@ -1492,9 +1494,14 @@
     ? waveText('pluginCanvas', { help: pluginHelp })
     : waveText('canvas')}
   aria-describedby={guides.length ? snapId : undefined}
-  title={pluginHelp
-    ? waveText('pluginHint', { help: pluginHelp })
-    : waveText('hint')}
+  title={[
+    diagnostic,
+    pluginHelp
+      ? waveText('pluginHint', { help: pluginHelp })
+      : waveText('hint'),
+  ]
+    .filter(Boolean)
+    .join('\n')}
   tabindex="0"
   onclick={pointerClick}
   ondblclick={activate}

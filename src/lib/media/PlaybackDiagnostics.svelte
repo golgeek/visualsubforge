@@ -76,9 +76,12 @@
       {t('stream', { index: timeline.wave?.audioStreamIndex ?? '—' })} ·
       {t('origin', { seconds: timeline.wave?.containerOriginSeconds ?? '—' })}
     </p>
-    {#if timeline.error || timeline.wave?.error}<p>
-        {timeline.error || timeline.wave?.error}
-      </p>{/if}
+    {#if timeline.failure}
+      <p>
+        {interfaceText().t(timeline.failure.key, { ns: 'waveform' })}
+        {timeline.failure.detail}
+      </p>
+    {/if}
   </aside>
 {/if}
 
