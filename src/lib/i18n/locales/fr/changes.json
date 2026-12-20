@@ -83,5 +83,6 @@
   "convert": "Dans Fichier → Exporter les sous-titres…, créez une copie au format {{other}}. Ouvrez-la puis relancez la comparaison avec l’original.",
   "changed": "La révision a changé. Réessayez avec la comparaison actuelle.",
   "saveFirst": "Enregistrez les sous-titres avant de commencer une révision",
-  "saveProject": "Enregistrez les sous-titres avant d’enregistrer un projet de révision."
+  "saveProject": "Enregistrez les sous-titres avant d’enregistrer un projet de révision.",
+  "unavailable": "Comparaison indisponible"
 }

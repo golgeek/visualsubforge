@@ -83,13 +83,19 @@
   aria-busy={review.loadingPage}
 >
   {#if review.revertDisabledReason}<p>{review.revertDisabledReason}</p>{/if}
-  {#if review.error}<p role="alert">{review.error}</p>{/if}
   {#if review.page?.statistics}{@const s = review.page.statistics}
     <div class="overview">
-      <p>
-        {t('count', { count: s.changes })} · {t('open', {
-          count: review.page.discussion?.open ?? 0,
-        })}
+      <p class="summary" data-failure={t('unavailable')}>
+        <span class:concealed={review.failureDetail !== null}>
+          {t('count', { count: s.changes })} · {t('open', {
+            count: review.page.discussion?.open ?? 0,
+          })}
+        </span>
+        {#if review.failureDetail !== null}
+          <span role="alert" title={review.failureDetail || undefined}
+            >{t('unavailable')}</span
+          >
+        {/if}
       </p>
       {#if buckets.length}<div class="spark" aria-label={t('timeline')}>
           {#each buckets as bucket, i (i)}
@@ -172,6 +178,10 @@
     </div>
     {#if !s.changes}<p>{t('empty')}</p>{/if}
     {#if rendering}<p>{rendering}</p>{/if}
+  {:else if review.failureDetail !== null}
+    <p role="alert" title={review.failureDetail || undefined}>
+      {t('unavailable')}
+    </p>
   {:else}<p>
       {review.attached || review.page?.working ? t('comparing') : t('attach')}
     </p>{/if}
@@ -486,6 +496,24 @@
     margin: 0;
     font-size: 11px;
     line-height: 1.3;
+  }
+  /* A delayed rejection must not move filters under the pointer. */
+  .summary {
+    display: grid;
+  }
+  .summary span,
+  .summary::after {
+    grid-area: 1 / 1;
+  }
+  .summary::after {
+    content: attr(data-failure);
+  }
+  .summary::after,
+  .concealed {
+    visibility: hidden;
+  }
+  [role='alert'] {
+    color: var(--err);
   }
   .spark {
     grid-column: 1 / -1;

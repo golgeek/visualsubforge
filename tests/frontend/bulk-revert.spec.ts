@@ -1,3 +1,4 @@
+import { english } from '../../src/lib/i18n/language';
 import { expect, test } from '@playwright/test';
 
 for (const target of ['all', 'timing'] as const) {
@@ -61,7 +62,11 @@ test('a rejected comparison page clears loading and a later read enables bulk re
     el.dataset.rejectFilter = 'timing';
   });
   await panel.getByRole('button', { name: 'Timing', exact: true }).click();
-  await expect(panel.getByRole('alert')).toContainText(
+  await expect(panel.getByRole('alert')).toHaveText(
+    english.t('changes:unavailable'),
+  );
+  await expect(panel.getByRole('alert')).toHaveAttribute(
+    'title',
     'Comparison page read failed',
   );
   await expect.soft(panel).toHaveAttribute('aria-busy', 'false');

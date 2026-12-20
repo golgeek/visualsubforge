@@ -1,5 +1,6 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- Checked sets are replaced atomically. Navigation sets and the export timestamp are local snapshots. */
 import { interfaceText } from '../i18n/interface.svelte';
+import { diagnosticDetail } from '../ui/error-message';
 import { SvelteMap } from 'svelte/reactivity';
 import {
   reviewRows,
@@ -217,7 +218,8 @@ export class ReviewSession {
         await this.select(reply.rows[0], undefined, reply.key);
       }
     } catch (e) {
-      if (this.alive && sequence === this.moveSequence) this.error = String(e);
+      if (this.alive && sequence === this.moveSequence)
+        this.failureDetail = diagnosticDetail(e);
     }
   }
   setTableFilter(value: TableFilter) {
@@ -233,7 +235,8 @@ export class ReviewSession {
   offset = $state(0);
   filter = $state<ReviewReply['rows'][number]['kind'] | null>(null);
   private selectedCue = $state<number | null>(null);
-  error = $state('');
+  // A failure without a readable diagnostic still needs a visible alert.
+  failureDetail = $state<string | null>(null);
   projection = $state.raw<ReviewChange[]>([]);
   showOriginal = $state(true);
   includeUnchanged = $state(false);
@@ -348,7 +351,7 @@ export class ReviewSession {
       else if (r.discussion?.detached[0])
         this.frameThread(r.discussion.detached[0]);
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive) this.failureDetail = diagnosticDetail(error);
     }
   }
   frameThread(t: ReviewThread) {
@@ -540,7 +543,7 @@ export class ReviewSession {
         serial === this.projectionSequence &&
         JSON.stringify(key) === JSON.stringify(this.key())
       )
-        this.error = String(error);
+        this.failureDetail = diagnosticDetail(error);
     }
   }
   async select(change: ReviewChange, block?: BlockRow, key = this.page?.key) {
@@ -614,7 +617,7 @@ export class ReviewSession {
         );
       }
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive) this.failureDetail = diagnosticDetail(error);
     }
   }
   async revert(change: ReviewChange | null) {
@@ -914,7 +917,7 @@ export class ReviewSession {
             ? { key: reply.key, filter, matched: reply.matched }
             : null;
       }
-      this.error = reply.error ?? '';
+      this.failureDetail = reply.error ?? null;
       if (reply.working) {
         pollScheduled = true;
         setTimeout(() => {
@@ -932,7 +935,7 @@ export class ReviewSession {
     } catch (error) {
       if (this.alive && sequence === this.sequence) {
         this.bulkPage = null;
-        this.error = String(error);
+        this.failureDetail = diagnosticDetail(error);
       }
     } finally {
       if (sequence === this.sequence && !pollScheduled)

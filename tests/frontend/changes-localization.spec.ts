@@ -105,6 +105,35 @@ for (const language of layoutLocales) {
           exact: true,
         });
         await host.evaluate((el) => {
+          el.dataset.rejectFilter = 'added';
+        });
+        await added.focus();
+        await added.evaluate((el) =>
+          el.scrollIntoView({ block: 'center', inline: 'center' }),
+        );
+        await expectStableLayout(
+          panel,
+          '.overview, .filters, nav button',
+          async () => {
+            await added.press('Enter');
+            const alert = panel.getByRole('alert');
+            await expect(alert).toHaveText(t('unavailable'));
+            await expect(alert).toHaveAttribute(
+              'title',
+              'Comparison page read failed',
+            );
+            await expect(added).toBeFocused();
+            await expect(bulk).toBeDisabled();
+          },
+        );
+        await capture('unavailable', overview);
+        await host.evaluate((el) => {
+          delete el.dataset.rejectFilter;
+        });
+        await nav.getByRole('button', { name: t('all'), exact: true }).click();
+        await expect(panel.getByRole('alert')).toHaveCount(0);
+        await expect(bulk).toBeEnabled();
+        await host.evaluate((el) => {
           el.dataset.holdFilter = 'added';
         });
         await added.focus();

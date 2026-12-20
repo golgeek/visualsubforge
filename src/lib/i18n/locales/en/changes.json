@@ -77,5 +77,6 @@
   "convert": "Use File → Export Subtitles… to make a copy in {{other}}, open it, then choose Compare with Original again.",
   "changed": "The review changed. Try again with the current comparison.",
   "saveFirst": "Save the subtitles before starting a review",
-  "saveProject": "Save the subtitles before saving a review project."
+  "saveProject": "Save the subtitles before saving a review project.",
+  "unavailable": "Comparison unavailable"
 }
