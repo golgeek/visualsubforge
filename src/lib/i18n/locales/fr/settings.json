@@ -1,5 +1,6 @@
 {
   "title": "Paramètres",
+  "appearanceFailed": "Modification non confirmée. Vérifiez l’apparence dans les paramètres.",
   "project": "Règles de ce projet",
   "projectSaved": "Enregistrées avec le projet",
   "automatic": "Enregistrement automatique",

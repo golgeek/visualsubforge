@@ -10,6 +10,67 @@ for (const language of layoutLocales) {
     [1100, 720],
     [400, 300],
   ] as const) {
+    test(`appearance command failures ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(
+        '/tests/frontend/version-comparison/?draftSafety&reviewDrafts&removalLanguage=' +
+          query,
+      );
+      const root = page.locator('html');
+      const host = page.locator('#test');
+      const status = page.locator('main > footer .message');
+      const command = (action: string) =>
+        host.evaluate(
+          (el, detail) =>
+            el.dispatchEvent(new CustomEvent('fixture-command', { detail })),
+          action,
+        );
+      await expect(page.locator('button.comparison')).toBeVisible();
+      await expect(status).toHaveText(text.t('workspace:ready'));
+      await page.evaluate(() => document.fonts.ready);
+      for (const [action, attr, before, after] of [
+        ['themeLight', 'data-theme', 'dark', 'light'],
+        ['densityComfortable', 'data-density', 'compact', 'comfortable'],
+      ] as const) {
+        await expect(root).toHaveAttribute(attr, before);
+        if (attr === 'data-density')
+          await page.addStyleTag({
+            content: 'main > footer .message{font-size:16px!important}',
+          });
+        await host.evaluate((el) =>
+          el.setAttribute('data-reject-preference', 'true'),
+        );
+        await status.scrollIntoViewIfNeeded();
+        await expectStableLayout(
+          page.locator('main'),
+          'footer, .wavecanvas canvas',
+          async () => {
+            await command(action);
+            await expect(status).toHaveText(t('appearanceFailed'));
+            await expect(status).toHaveAttribute('title', 'EIO • Élodie 東京');
+          },
+        );
+        await expect(root).toHaveAttribute(attr, before);
+        expect(
+          await status.evaluate((el) =>
+            Math.max(
+              el.scrollWidth - el.clientWidth,
+              el.scrollHeight - el.clientHeight,
+            ),
+          ),
+        ).toBeLessThanOrEqual(1);
+        await page.screenshot({ path: info.outputPath(action + '.png') });
+        await host.evaluate((el) =>
+          el.removeAttribute('data-reject-preference'),
+        );
+        await command(action);
+        await expect(root).toHaveAttribute(attr, after);
+        await expect(status).toHaveText(text.t('workspace:ready'));
+        await expect(status).not.toHaveAttribute('title', /EIO/);
+      }
+    });
     test(`settings notices ${language} at ${width}x${height}`, async ({
       page,
     }, info) => {

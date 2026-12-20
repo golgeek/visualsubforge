@@ -93,17 +93,23 @@ for (const language of layoutLocales) {
         await capture('draft');
         const host = page.locator('#test');
         await host.evaluate((el) =>
-          el.setAttribute('data-reject-name', 'true'),
+          el.setAttribute('data-reject-preference', 'true'),
         );
         await expectStableLayout(form, 'input,textarea,button', async () => {
           await post.click();
           await expect(form.getByRole('alert')).toHaveText(t('nameSaveFailed'));
+          await expect(page.locator('main > footer .message')).toHaveAttribute(
+            'title',
+            'EIO • Élodie 東京',
+          );
         });
         await expect(name).toHaveValue('Camille');
         await expect(field).toHaveValue('REJECT · Le soleil se couche.');
         await expect(thread).toHaveCount(0);
         await capture('name-error');
-        await host.evaluate((el) => el.removeAttribute('data-reject-name'));
+        await host.evaluate((el) =>
+          el.removeAttribute('data-reject-preference'),
+        );
         await expectStableLayout(form, 'textarea,button', async () => {
           await post.click();
           await expect(form.getByRole('alert')).toContainText(

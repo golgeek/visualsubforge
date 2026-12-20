@@ -212,7 +212,11 @@ export class WorkspaceCommands {
           try {
             await session.load();
             if (workspace.disposed) return;
-            if (!session.ready) throw new Error(session.error);
+            const failed = () =>
+              session.actionFailure(
+                interfaceText().t('settings:appearanceFailed'),
+              );
+            if (!session.ready) throw failed();
             switch (id) {
               case 'themeSystem':
                 session.draft.appearance.theme = 'system';
@@ -230,8 +234,7 @@ export class WorkspaceCommands {
                 session.draft.appearance.density = 'comfortable';
                 break;
             }
-            if (!(await session.flush()))
-              throw new Error(session.error || session.notice);
+            if (!(await session.flush())) throw failed();
           } finally {
             session.dispose();
           }

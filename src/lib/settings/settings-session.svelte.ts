@@ -1,5 +1,6 @@
 import { settingsFailureText } from './settings-failure';
 import { interfaceText } from '../i18n/interface.svelte';
+import { DiagnosticError } from '../ui/error-message';
 import { tick } from 'svelte';
 import {
   getPreferences,
@@ -105,6 +106,12 @@ export class SettingsSession {
   private failedRemember = false;
   private failedId: string | null = null;
   private retryRequired = $state(false);
+  private failureCause: unknown;
+  // Inline commands dispose their session immediately. They cannot offer
+  // the dialog's reconciliation button or claim that a write was rejected.
+  actionFailure(message: string) {
+    return new DiagnosticError(this.validation || message, this.failureCause);
+  }
   get needsRetry() {
     return this.retryRequired && this.dirty && !this.uncertain;
   }
@@ -121,6 +128,7 @@ export class SettingsSession {
     const sequence = ++this.sequence;
     this.loading = true;
     this.error = '';
+    this.failureCause = undefined;
     try {
       const [data, words] = await Promise.all([
         this.client.getQualitySettings(),
@@ -141,8 +149,10 @@ export class SettingsSession {
       this.builtins = data.builtins;
       this.ready = true;
     } catch (error) {
-      if (this.alive)
+      if (this.alive) {
+        this.failureCause = error;
         this.error = error instanceof Error ? error.message : String(error);
+      }
     } finally {
       if (this.alive) this.loading = false;
     }
@@ -212,6 +222,7 @@ export class SettingsSession {
       return Promise.resolve(false);
     this.saving = true;
     this.error = '';
+    this.failureCause = undefined;
     const id = crypto.randomUUID();
     const pending = (async () => {
       await Promise.resolve();
@@ -220,8 +231,9 @@ export class SettingsSession {
         const receipt = await this.client
           .savePreferences(copy(baseline), value, this.epoch!, id)
           .catch((cause: unknown) => {
-            throw new Error(
+            throw new DiagnosticError(
               settingsFailureText(cause, interfaceText(), 'save'),
+              cause,
             );
           });
         if (!this.alive) return false;
@@ -243,6 +255,8 @@ export class SettingsSession {
         return true;
       } catch (error) {
         if (this.alive) {
+          this.failureCause =
+            error instanceof DiagnosticError ? error.cause : error;
           this.error = error instanceof Error ? error.message : String(error);
           this.uncertain = true;
           this.retryRequired = true;

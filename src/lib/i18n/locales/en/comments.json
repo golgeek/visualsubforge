@@ -31,5 +31,5 @@
   "busy": "The workspace is busy. Try posting again.",
   "wait": "The review changed. Try posting again after comparison.",
   "changed": "The review changed. Try posting again.",
-  "nameSaveFailed": "Name not saved"
+  "nameSaveFailed": "Name unconfirmed"
 }

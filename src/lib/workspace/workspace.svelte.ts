@@ -1,7 +1,11 @@
 import type { WorkspaceAction } from '../client';
 import { FileDialogError } from '../i18n/file-dialogs';
 import { interfaceText } from '../i18n/interface.svelte';
-import { diagnosticDetail, errorMessage } from '../ui/error-message';
+import {
+  DiagnosticError,
+  diagnosticDetail,
+  errorMessage,
+} from '../ui/error-message';
 import { WorkspaceActivity } from './workspace-activity.svelte';
 
 type DesktopFailure = {
@@ -20,7 +24,7 @@ export class Workspace {
   readonly activity = new WorkspaceActivity();
   private tasks = $state(0);
   private alive = true;
-  private failure = $state.raw<string | FileDialogError | DesktopFailure>('');
+  private failure = $state.raw<string | DiagnosticError | DesktopFailure>('');
   desktopFailure(key: DesktopFailure['key'], cause: unknown) {
     // A listener can fail before preferences arrive. Resolve its wording
     // when the workspace is ready, without replacing an action's error.
@@ -99,7 +103,7 @@ export class Workspace {
     } catch (error) {
       if (this.alive)
         this.failure =
-          error instanceof FileDialogError ? error : errorMessage(error);
+          error instanceof DiagnosticError ? error : errorMessage(error);
       return false;
     } finally {
       --this.tasks;

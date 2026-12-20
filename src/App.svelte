@@ -716,10 +716,8 @@
       await session.load();
       if (session.ready) session.draft.reviewName = name;
       if (!session.ready || !(await session.flush()))
-        throw new Error(
-          session.error ||
-            session.validation ||
-            interfaceText().t('comments:nameSaveFailed'),
+        throw session.actionFailure(
+          interfaceText().t('comments:nameSaveFailed'),
         );
     } finally {
       session.dispose();

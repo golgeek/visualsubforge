@@ -32,5 +32,5 @@
   "wait": "La révision a changé. Réessayez de publier après la comparaison.",
   "changed": "La révision a changé. Réessayez de publier.",
   "count_many": "{{count}} discussions",
-  "nameSaveFailed": "Nom non enregistré"
+  "nameSaveFailed": "Nom non confirmé"
 }

@@ -1,5 +1,6 @@
 {
   "title": "Settings",
+  "appearanceFailed": "Change unconfirmed. Check appearance in Settings.",
   "project": "Rules for this project",
   "projectSaved": "Saved with the project",
   "automatic": "Changes save automatically",
