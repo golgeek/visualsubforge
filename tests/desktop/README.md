@@ -137,8 +137,17 @@ invoke Open Subtitles through the packaged app's File menu. Check the
 checks the dialog owner and title before closing it. The Mac helper looks
 for one new modal panel or sheet and uses its Cancel button or accessibility
 Cancel action. An attached sheet may appear in the main window capture.
-AppKit can hide the title or render the panel in another process. A missing capture leaves
-that check open. Neither helper selects a file or changes the OS text size.
+AppKit can hide the title or render the panel in another process. A missing
+capture leaves that check open. Neither helper selects a file or changes
+the OS text size.
+
+Two more launches on those runners open the same Unicode SRT and the
+two-second SDR color bars from `tests/fixtures/video-color`. Compare
+`video-en.png` and `video-fr.png` with their `-playing.png` captures.
+Check the subtitle text, the transport clock and the change from Play
+to Pause. The helper invokes the localized Playback command and checks
+that the SRT bytes survive both runs. The clip has no audio. A missing
+video layer or a clock that has not advanced needs separate investigation.
 
 ### Redraw checks
 

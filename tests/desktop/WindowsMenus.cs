@@ -24,6 +24,7 @@ public static class WindowsMenus
     [DllImport("user32.dll")] static extern IntPtr GetSubMenu(IntPtr menu, int index);
     [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
     [DllImport("user32.dll")] static extern uint GetMenuItemID(IntPtr menu, int index);
+    [DllImport("user32.dll")] static extern uint GetMenuState(IntPtr menu, uint index, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint command);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuString(IntPtr menu, uint index, StringBuilder label, int capacity, uint flags);
@@ -79,24 +80,30 @@ public static class WindowsMenus
         }
     }
 
-    // Only the disposable packaged-startup job exercises a real chooser.
     // Match the exact translated command, ignoring the accelerator column.
-    static void OpenPicker(int pid, IntPtr owner, IntPtr file, string path) {
-        const uint MF_BYPOSITION = 0x400, GW_OWNER = 4;
-        const int WM_COMMAND = 0x111, WM_CLOSE = 0x10;
-        var action = Environment.GetEnvironmentVariable("VSF_PICKER_ACTION");
-        var title = Environment.GetEnvironmentVariable("VSF_PICKER_TITLE");
+    static void Invoke(int pid, IntPtr owner, IntPtr menu, string action) {
+        const uint MF_BYPOSITION = 0x400, MF_DISABLED = 2, MF_GRAYED = 1;
+        const int WM_COMMAND = 0x111;
         int command = -1;
-        for (int i = 0; i < GetMenuItemCount(file); i++) {
+        for (int i = 0; i < GetMenuItemCount(menu); i++) {
             var label = new StringBuilder(512);
-            if (GetMenuString(file, (uint)i, label, label.Capacity, MF_BYPOSITION) == 0 ||
+            if (GetMenuString(menu, (uint)i, label, label.Capacity, MF_BYPOSITION) == 0 ||
                 label.ToString().Split('\t')[0].Replace("&&", "&") != action) continue;
-            if (command != -1) throw new InvalidOperationException("Ambiguous subtitle command");
-            command = checked((int)GetMenuItemID(file, i));
+            if (command != -1 || (GetMenuState(menu, (uint)i, MF_BYPOSITION) & (MF_DISABLED | MF_GRAYED)) != 0)
+                throw new InvalidOperationException("Ambiguous or disabled command " + action);
+            command = checked((int)GetMenuItemID(menu, i));
         }
-        if (command <= 0 || command > 65535 || String.IsNullOrEmpty(title))
-            throw new InvalidOperationException("No matching subtitle command");
+        if (command <= 0 || command > 65535)
+            throw new InvalidOperationException("No matching command " + action);
         Post(owner, pid, WM_COMMAND, command);
+    }
+
+    static void OpenPicker(int pid, IntPtr owner, IntPtr file, string path) {
+        const uint GW_OWNER = 4;
+        const int WM_CLOSE = 0x10;
+        var title = Environment.GetEnvironmentVariable("VSF_PICKER_TITLE");
+        if (String.IsNullOrEmpty(title)) throw new InvalidOperationException("No subtitle picker title");
+        Invoke(pid, owner, file, Environment.GetEnvironmentVariable("VSF_PICKER_ACTION"));
         for (int i = 0; i < 60; i++) {
             Thread.Sleep(100);
             IntPtr dialog = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "#32770", title);
@@ -126,6 +133,18 @@ public static class WindowsMenus
         Capture(window, path, PW_RENDERFULLCONTENT);
         var picker = Environment.GetEnvironmentVariable("VSF_PICKER_IMAGE");
         if (!String.IsNullOrEmpty(picker)) OpenPicker(pid, window, GetSubMenu(bar, 0), picker);
+        var playing = Environment.GetEnvironmentVariable("VSF_PLAY_IMAGE");
+        if (!String.IsNullOrEmpty(playing)) {
+            int index = Array.IndexOf(Names, "Playback");
+            var group = new StringBuilder(128);
+            if (GetMenuString(bar, (uint)index, group, group.Capacity, MF_BYPOSITION) == 0 ||
+                group.ToString() != Environment.GetEnvironmentVariable("VSF_PLAY_HEADING"))
+                throw new InvalidOperationException("No matching Playback menu");
+            Invoke(pid, window, GetSubMenu(bar, index), Environment.GetEnvironmentVariable("VSF_PLAY_ACTION"));
+            Thread.Sleep(850);
+            if (!Owned(window, pid)) throw new InvalidOperationException("Lost VSF window");
+            Capture(window, playing, PW_RENDERFULLCONTENT);
+        }
         if (!app.CloseMainWindow()) throw new InvalidOperationException("VSF did not accept close");
         return label.ToString();
     }

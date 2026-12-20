@@ -67,6 +67,14 @@ struct MacMenus {
                let file = headings.first(where: { attribute($0, kAXTitleAttribute) as? String == title }) {
                 try await openPicker(file, action: action, target: target, pid: pid, main: window, path: path)
             }
+            if let path = env["VSF_PLAY_IMAGE"] {
+                guard let group = env["VSF_PLAY_HEADING"], let action = env["VSF_PLAY_ACTION"],
+                      let menu = headings.first(where: { attribute($0, kAXTitleAttribute) as? String == group }),
+                      panels(target).isEmpty else { throw InspectionError("No accessible Playback menu") }
+                _ = try press(menu, action: action)
+                try await Task.sleep(nanoseconds: 850_000_000)
+                try await save(window, path: path)
+            }
             guard app.terminate() else { throw InspectionError("VSF did not accept quit") }
             print(title)
             return
@@ -129,25 +137,32 @@ struct MacMenus {
     }
 
     @MainActor
+    private static func press(_ menu: AXUIElement, action: String) throws -> AXError {
+        let opened = AXUIElementPerformAction(menu, kAXPressAction as CFString)
+        guard opened == .success || opened == .cannotComplete else {
+            throw InspectionError("Menu did not open for \(action)")
+        }
+        let matches = children(menu).flatMap(children).filter {
+            attribute($0, kAXRoleAttribute) as? String == kAXMenuItemRole &&
+            attribute($0, kAXTitleAttribute) as? String == action
+        }
+        guard matches.count == 1, let item = matches.first,
+              attribute(item, kAXEnabledAttribute) as? Bool == true else {
+            throw InspectionError("Missing, ambiguous or disabled command \(action)")
+        }
+        let result = AXUIElementPerformAction(item, kAXPressAction as CFString)
+        guard result == .success || result == .cannotComplete else {
+            throw InspectionError("\(action) failed (\(result.rawValue))")
+        }
+        return result
+    }
+
+    @MainActor
     private static func openPicker(_ file: AXUIElement, action: String, target: AXUIElement,
                                    pid: pid_t, main: SCWindow, path: String) async throws {
         guard panels(target).isEmpty else { throw InspectionError("Unexpected panel before Open Subtitles") }
         let previous = Set(try await windows(pid).map { $0.windowID })
-        let opened = AXUIElementPerformAction(file, kAXPressAction as CFString)
-        guard opened == .success || opened == .cannotComplete else {
-            throw InspectionError("File menu did not open")
-        }
-        let matches = children(file).flatMap(children).filter {
-            attribute($0, kAXRoleAttribute) as? String == kAXMenuItemRole &&
-            attribute($0, kAXTitleAttribute) as? String == action
-        }
-        guard matches.count == 1, let item = matches.first else {
-            throw InspectionError("Missing or ambiguous Open Subtitles command")
-        }
-        let result = AXUIElementPerformAction(item, kAXPressAction as CFString)
-        guard result == .success || result == .cannotComplete else {
-            throw InspectionError("Open Subtitles action failed (\(result.rawValue))")
-        }
+        let result = try press(file, action: action)
         // AppKit can expose a sheet or a separate modal window. Never
         // capture a system service's window or send an Escape keystroke.
         var observed: [AXUIElement] = []

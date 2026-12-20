@@ -5,7 +5,7 @@ import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir, networkInterfaces, release } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { argv, env, platform, arch } from 'node:process';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -74,17 +74,25 @@ async function nativeLabels(language) {
       throw error;
     }
   };
-  const { openSubtitles } = await json('workspace/action-descriptions');
+  const { openSubtitles, play } = await json('workspace/action-descriptions');
   const english = await json('i18n/locales/en/fileDialogs');
   const menus = await json('i18n/locales/en/menus');
+  const groups = await translated('menus');
+  const actions = await translated('actions');
   return {
-    file: (await translated('menus')).File ?? menus.File,
-    action: (await translated('actions')).openSubtitles ?? openSubtitles.label,
-    title: (await translated('fileDialogs')).subtitles ?? english.subtitles,
+    file: groups.File ?? menus.File,
+    picker: {
+      action: actions.openSubtitles ?? openSubtitles.label,
+      title: (await translated('fileDialogs')).subtitles ?? english.subtitles,
+    },
+    playback: {
+      group: groups.Playback ?? menus.Playback,
+      action: actions.play ?? play.label,
+    },
   };
 }
 
-async function observe(pid, image, picker) {
+async function observe(pid, image, file, picker, playback) {
   if (linux) {
     const { stdout } = await run('xdotool', [
       'search',
@@ -107,10 +115,13 @@ async function observe(pid, image, picker) {
       ...env,
       VSF_MENU_PID: String(pid),
       VSF_STARTUP_IMAGE: image,
-      VSF_FILE_HEADING: picker?.file,
+      VSF_FILE_HEADING: file,
       VSF_PICKER_ACTION: picker?.action,
       VSF_PICKER_TITLE: picker?.title,
       VSF_PICKER_IMAGE: picker && join(evidence, picker.image),
+      VSF_PLAY_HEADING: playback?.group,
+      VSF_PLAY_ACTION: playback?.action,
+      VSF_PLAY_IMAGE: playback && join(evidence, playback.image),
     },
   };
   const { stdout } = mac
@@ -132,18 +143,29 @@ async function observe(pid, image, picker) {
   return stdout.trim();
 }
 
-for (const [name, language] of [
+const trials = [
   ['english', 'en'],
   ['french', 'fr'],
   ['automatic', null],
   ['fallback', 'qaa-ZZ'],
-]) {
+];
+// Exercise the unmodified player without depending on runner audio devices.
+const subtitle = join(evidence, 'Été 東京.srt');
+const source = '1\n00:00:00,000 --> 00:00:01,900\nÉté · 東京\n';
+if (!linux) {
+  await writeFile(subtitle, source, { flag: 'wx' });
+  trials.push(['video-en', 'en', true], ['video-fr', 'fr', true]);
+}
+for (const [name, language, video] of trials) {
   const appearance = { ...preferences.appearance, uiLanguage: language };
   await writeFile(
     settings,
     JSON.stringify({ ...preferences, appearance, automaticUpdates: false }),
   );
   const image = join(evidence, name + '.png');
+  const paths = video
+    ? [subtitle, resolve('tests/fixtures/video-color/sdr.mp4')]
+    : [];
   const app = spawn(
     mac ? '/usr/bin/sandbox-exec' : argv[2],
     mac
@@ -151,8 +173,9 @@ for (const [name, language] of [
           '-p',
           '(version 1)(allow default)(deny network-outbound (remote ip "*:*"))',
           argv[2],
+          ...paths,
         ]
-      : [],
+      : paths,
     {
       stdio: 'inherit',
       env: linux
@@ -170,19 +193,33 @@ for (const [name, language] of [
   try {
     await Promise.race([wait(6500), exit]);
     assert.equal(app.exitCode, null, 'App exited before capture');
-    const picker =
+    const labels =
       !linux && (language === 'en' || language === 'fr')
-        ? { ...(await nativeLabels(language)), image: name + '-picker.png' }
+        ? await nativeLabels(language)
         : undefined;
-    const heading = await observe(app.pid, image, picker);
+    const picker =
+      labels && !video
+        ? { ...labels.picker, image: name + '-picker.png' }
+        : undefined;
+    const playback = video
+      ? { ...labels.playback, image: name + '-playing.png' }
+      : undefined;
+    const heading = await observe(
+      app.pid,
+      image,
+      labels?.file,
+      picker,
+      playback,
+    );
     const [code] = await exit;
-    if (picker)
-      assert.ok((await readFile(join(evidence, picker.image))).length);
-    report.trials.push({ name, language, heading, picker, code });
+    const extra = playback ?? picker;
+    if (extra) assert.ok((await readFile(join(evidence, extra.image))).length);
+    if (video) assert.equal(await readFile(subtitle, 'utf8'), source);
+    report.trials.push({ name, language, heading, picker, playback, code });
     await save();
     assert.equal(code, 0);
     if (!linux && language !== null)
-      assert.equal(heading, picker?.file ?? (await nativeLabels('en')).file);
+      assert.equal(heading, labels?.file ?? (await nativeLabels('en')).file);
   } finally {
     if (app.exitCode === null) app.kill();
   }
