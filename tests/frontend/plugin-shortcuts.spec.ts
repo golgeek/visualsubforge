@@ -96,6 +96,12 @@ for (const language of layoutLocales) {
         content:
           '.bindings :is(button, input, label, strong, small, p, .plugin-feedback) {font-size:16px!important}',
       });
+      if (width === 400) {
+        // A decorated window can leave only 384 px for the webview.
+        await page.setViewportSize({ width: 384, height });
+        await photo('inactive-large', warning(rows.last()));
+        await page.setViewportSize({ width, height });
+      }
       await reject(
         'F8',
         text.t('shortcuts:pluginDuplicate', {

@@ -335,7 +335,12 @@
   }
   @container (max-width: 480px) {
     .plugin-feedback {
-      height: 3lh;
+      /* An inactive binding includes both the conflict and its consequence. */
+      height: 4lh;
+      line-height: 1.25;
+    }
+    .plugin-feedback p {
+      line-height: inherit;
     }
     .binding-row {
       grid-template-columns: minmax(0, 1fr);
