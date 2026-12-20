@@ -78,5 +78,18 @@
   "timedEffectsNeedReview": "The duration change affects timed tags, event effects or ambiguous markup. Review manually.",
   "vttReview": "The timing change affects absolute WebVTT markers or ambiguous markup. Review manually.",
   "invalidMappedRange": "Mapped cue has no valid duration",
-  "unknownIssue": "Review this cue manually."
+  "unknownIssue": "Review this cue manually.",
+  "chooseFailed": "Could not switch source videos. Try again.",
+  "draftFailed": "Check the cue draft and try again.",
+  "startFailed": "Check both videos and start analysis again.",
+  "statusFailed": "No progress update. Retrying…",
+  "pageFailed": "Could not load this page. Try again.",
+  "cancelFailed": "Could not confirm cancellation. Try again.",
+  "acceptFailed": "Could not confirm the changes. Check the timings.",
+  "timeout": "Analysis timed out. Try again.",
+  "invalidInput": "Check both videos and the subtitles.",
+  "analysisFailed": "Analysis failed. Check both videos.",
+  "readFailed": "Check file access and try again.",
+  "inputChanged": "A file changed. Analyze again.",
+  "toolsFailed": "Check that FFmpeg and ffprobe are installed."
 }

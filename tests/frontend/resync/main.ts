@@ -1,3 +1,4 @@
+import { interfaceText } from '../../../src/lib/i18n/interface.svelte';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { emptyQuality } from '../empty-quality';
 import { mount, unmount, tick } from 'svelte';
@@ -378,7 +379,8 @@ async function ownerCases() {
     assert(
       !(await f.session.accept()) &&
         f.subtitles.snapshot === before &&
-        f.session.error.includes('Input changed'),
+        f.session.error === interfaceText().t('resync:acceptFailed') &&
+        f.session.detail === 'Input changed',
       'Failed acceptance mutated the document',
     );
     f.dispose();
@@ -467,6 +469,8 @@ async function appCases() {
         },
       ) {
         calls.push(command);
+        if (language && command === host.dataset.reject)
+          throw new Error('IO /données/été.mkv');
         switch (command) {
           case 'recent_list':
           case 'recent_capture':
@@ -547,6 +551,16 @@ async function appCases() {
             captured = structuredClone(doc);
             return ++id;
           case 'resync_view':
+            if (language && host.dataset.failure)
+              return {
+                ...view(captured, 'failed'),
+                id,
+                complete: false,
+                error: {
+                  code: host.dataset.failure,
+                  detail: 'IO /données/été.mkv',
+                },
+              };
             if (language && args.cueOffset)
               await new Promise((resolve) => setTimeout(resolve, 120));
             return {

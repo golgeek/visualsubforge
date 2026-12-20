@@ -83,5 +83,18 @@
   "timedEffectsNeedReview": "Le changement de durée affecte les balises temporisées, les effets ou un balisage ambigu. Vérifiez ce sous-titre manuellement.",
   "vttReview": "Le changement de calage affecte les repères absolus WebVTT ou un balisage ambigu. Vérifiez ce sous-titre manuellement.",
   "invalidMappedRange": "La durée du sous-titre recalé est incorrecte",
-  "unknownIssue": "Vérifiez ce sous-titre manuellement."
+  "unknownIssue": "Vérifiez ce sous-titre manuellement.",
+  "chooseFailed": "Changement de vidéo source impossible. Réessayez.",
+  "draftFailed": "Vérifiez le brouillon et réessayez.",
+  "startFailed": "Vérifiez les deux vidéos et relancez l’analyse.",
+  "statusFailed": "État indisponible. Nouvelle tentative…",
+  "pageFailed": "Chargement de la page impossible. Réessayez.",
+  "cancelFailed": "Annulation non confirmée. Réessayez.",
+  "acceptFailed": "Modification non confirmée. Vérifiez le calage.",
+  "timeout": "Délai dépassé. Relancez l’analyse.",
+  "invalidInput": "Vérifiez les deux vidéos et les sous-titres.",
+  "analysisFailed": "Échec de l’analyse. Vérifiez les deux vidéos.",
+  "readFailed": "Vérifiez l’accès aux fichiers et réessayez.",
+  "inputChanged": "Un fichier a changé. Relancez l’analyse.",
+  "toolsFailed": "Vérifiez l’installation de FFmpeg et de ffprobe."
 }

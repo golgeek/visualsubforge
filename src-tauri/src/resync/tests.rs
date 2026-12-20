@@ -44,7 +44,10 @@ fn cancellation_keeps_admission_closed_until_cleanup_then_allows_retry() {
         .launch(1, capture.clone(), move |token, _| {
             started.send(token).unwrap();
             release_rx.recv_timeout(WAIT).unwrap();
-            Err("Late failure after cancellation".into())
+            Err(Failure::new(
+                FailureCode::Analysis,
+                "Late failure after cancellation",
+            ))
         })
         .unwrap();
     let token = started_rx.recv_timeout(WAIT).unwrap();
@@ -78,7 +81,9 @@ fn cancellation_keeps_admission_closed_until_cleanup_then_allows_retry() {
     );
     assert!(owner.admit_scene(|| Ok(())).is_ok());
     let next = owner
-        .launch(1, capture, |_, _| Err("New job failed".into()))
+        .launch(1, capture, |_, _| {
+            Err(Failure::new(FailureCode::Analysis, "New job failed"))
+        })
         .unwrap();
     assert!(next > id && owner.cancel(id).is_err());
     finish(&owner);
@@ -91,7 +96,8 @@ fn cancellation_keeps_admission_closed_until_cleanup_then_allows_retry() {
             .as_ref()
             .unwrap()
             .error
-            .as_deref(),
+            .as_ref()
+            .map(|error| error.detail.as_str()),
         Some("New job failed")
     );
     owner.shutdown();
@@ -118,6 +124,7 @@ fn worker_panic_is_reported_and_shutdown_waits_for_acceptance_and_worker_cleanup
             .error
             .as_ref()
             .unwrap()
+            .detail
             .contains("unexpectedly")
     );
     let (started, started_rx) = mpsc::channel();
@@ -126,7 +133,7 @@ fn worker_panic_is_reported_and_shutdown_waits_for_acceptance_and_worker_cleanup
         .launch(1, capture.clone(), move |token, _| {
             started.send(token).unwrap();
             release_rx.recv_timeout(WAIT).unwrap();
-            Err("Cancelled".into())
+            Err(Failure::new(FailureCode::Analysis, "Cancelled"))
         })
         .unwrap();
     let token = started_rx.recv_timeout(WAIT).unwrap();
@@ -186,7 +193,7 @@ fn polling_cancels_stale_documents_and_media_without_publishing_late_results() {
                 move |token, _| {
                     started.send(token).unwrap();
                     release_rx.recv_timeout(WAIT).unwrap();
-                    Err("Late failure".into())
+                    Err(Failure::new(FailureCode::Analysis, "Late failure"))
                 },
             )
             .unwrap();
@@ -211,7 +218,13 @@ fn polling_cancels_stale_documents_and_media_without_publishing_late_results() {
         finish(&owner);
         let view = serde_json::to_value(owner.view(id, 0, 0, &media, &docs).unwrap()).unwrap();
         assert_eq!(view["phase"], "failed");
-        assert!(view["error"].as_str().unwrap().contains("changed"));
+        assert_eq!(view["error"]["code"], "changed");
+        assert!(
+            view["error"]["detail"]
+                .as_str()
+                .unwrap()
+                .contains("changed")
+        );
         assert!(owner.accept(id, &media, &docs).is_err());
         owner.shutdown();
     }
@@ -261,7 +274,7 @@ fn actual_analysis_reviews_bounded_pages_accepts_once_and_rechecks_all_identitie
                 Duration::from_secs(90),
                 |next| *stage.lock().unwrap() = next,
             )
-            .map_err(|error| error.to_string())
+            .map_err(Failure::from)
         })
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(95);
@@ -357,5 +370,23 @@ fn actual_analysis_reviews_bounded_pages_accepts_once_and_rechecks_all_identitie
         );
         assert!(!owner.owner.lock().unwrap().accepting);
         owner.shutdown();
+    }
+}
+
+#[test]
+fn analysis_failure_keeps_the_reason_separate_from_external_details() {
+    use application::Error;
+    for (cause, code) in [
+        (Error::Cancelled, "cancelled"),
+        (Error::Timeout, "timeout"),
+        (Error::InvalidInput("bad path".into()), "invalidInput"),
+        (Error::Analysis("FFmpeg".into()), "analysis"),
+        (Error::Io("permission denied".into()), "read"),
+        (Error::InputChanged("source.mkv".into()), "inputChanged"),
+    ] {
+        let detail = cause.to_string();
+        let failure = serde_json::to_value(Failure::from(cause)).unwrap();
+        assert_eq!(failure["code"], code);
+        assert_eq!(failure["detail"], detail);
     }
 }

@@ -2285,6 +2285,11 @@ export type vsf_application_quality_statistics_Extreme = {
   relatedCueId: string | null;
 };
 
+export type visualsubforge_resync_Failure = {
+  code: visualsubforge_resync_FailureCode;
+  detail: string;
+};
+
 export type visualsubforge_updates_Failure =
   | 'connection'
   | 'timeout'
@@ -2293,6 +2298,16 @@ export type visualsubforge_updates_Failure =
   | 'tooLarge'
   | 'invalid'
   | 'storage';
+
+export type visualsubforge_resync_FailureCode =
+  | 'cancelled'
+  | 'timeout'
+  | 'invalidInput'
+  | 'analysis'
+  | 'read'
+  | 'inputChanged'
+  | 'tools'
+  | 'changed';
 
 export type vsf_application_quality_timing_fix_Families = {
   gaps: boolean;
@@ -5222,7 +5237,7 @@ export type visualsubforge_resync_view_View = {
   id: number;
   phase: visualsubforge_resync_view_Phase;
   stage: visualsubforge_resync_view_AnalysisStage;
-  error: string | null;
+  error: visualsubforge_resync_Failure | null;
   complete: boolean;
   format: string;
   timeStepMs: number;

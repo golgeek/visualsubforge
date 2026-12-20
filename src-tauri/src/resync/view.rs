@@ -24,7 +24,7 @@ pub struct View {
     id: SafeU64,
     phase: Phase,
     stage: AnalysisStage,
-    error: Option<String>,
+    error: Option<Failure>,
     complete: bool,
     format: String,
     time_step_ms: u32,
@@ -80,7 +80,10 @@ impl Resync {
                 || !documents.resync_is_current(&job.capture))
         {
             job.cancel();
-            job.error = Some("Subtitles or target video changed; analyze again".into());
+            job.error = Some(Failure::new(
+                FailureCode::Changed,
+                "Subtitles or target video changed; analyze again",
+            ));
         }
         let phase = if accepting {
             Phase::Accepting

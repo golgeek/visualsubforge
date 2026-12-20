@@ -133,21 +133,6 @@
         onclick={() => void session.cancel()}>{t('cancel')}</button
       >
     </div>
-    <p role="status">
-      {#if session.accepting}{t('accepting')}
-      {:else if session.cancelling || view?.phase === 'cancelling'}{t(
-          'cancelling',
-        )}
-      {:else if session.pending && view?.phase !== 'reviewing'}{t('working')}
-      {:else if view?.phase === 'analyzing'}{t([view.stage, 'working'])}
-      {:else if view?.phase === 'cancelled'}{t('cancelled')}
-      {:else if view?.phase === 'reviewing'}{t('mapped', {
-          ...quantity(view.totalCues),
-          mapped: number.format(view.totalCues - view.unresolvedCues),
-        })} · {t('matched', quantity(view.totalSections))}
-      {/if}
-    </p>
-    {#if session.error}<p class="error" role="alert">{session.error}</p>{/if}
     {#if view?.phase === 'reviewing'}
       <p>
         {t('grid', {
@@ -304,6 +289,25 @@
     {/if}
     <p>{t('protection')}</p>
   </div>
+  <div class="feedback">
+    <p role="status" hidden={!!session.error}>
+      {#if session.accepting}{t('accepting')}
+      {:else if session.cancelling || view?.phase === 'cancelling'}{t(
+          'cancelling',
+        )}
+      {:else if session.pending && view?.phase !== 'reviewing'}{t('working')}
+      {:else if view?.phase === 'analyzing'}{t([view.stage, 'working'])}
+      {:else if view?.phase === 'cancelled'}{t('cancelled')}
+      {:else if view?.phase === 'reviewing'}{t('mapped', {
+          ...quantity(view.totalCues),
+          mapped: number.format(view.totalCues - view.unresolvedCues),
+        })} · {t('matched', quantity(view.totalSections))}
+      {/if}
+    </p>
+    <p class="error" role="alert" title={session.detail || undefined}>
+      {session.error}
+    </p>
+  </div>
   <div class="footer">
     <button
       class="alternate"
@@ -330,8 +334,7 @@
   dialog[open] {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    gap: 8px;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
   }
   .content {
     overflow: auto;
@@ -340,7 +343,7 @@
     padding: 4px;
   }
   h2 {
-    margin: 0;
+    margin: 0 0 8px;
     font-size: 1.3em;
   }
   dl {
@@ -380,6 +383,7 @@
     width: min(100%, 32em);
   }
   .footer {
+    margin-top: 8px;
     justify-self: end;
   }
   /* Use the larger translated label for sizing through asynchronous changes. */
@@ -398,9 +402,6 @@
   .reserved {
     visibility: hidden;
   }
-  [role='status'] {
-    min-height: 2lh;
-  }
   .draft .actions {
     display: flex;
     gap: 8px;
@@ -416,6 +417,32 @@
     align-self: center;
     text-align: center;
     font-variant-numeric: tabular-nums;
+  }
+  /* A failed request must not push the retry control out of the scrollport. */
+  .feedback {
+    box-sizing: content-box;
+    line-height: 1.35;
+    height: 2lh;
+    border-top: 1px solid var(--line);
+    padding-top: 4px;
+    margin-top: 4px;
+  }
+  .feedback p {
+    margin: 0;
+    max-height: 100%;
+    overflow: auto;
+  }
+  @media (max-height: 400px) {
+    h2 {
+      font-size: 1.1em;
+      margin-bottom: 4px;
+    }
+    .footer {
+      margin-top: 4px;
+    }
+    .content {
+      padding-block: 0;
+    }
   }
   .error,
   .unresolved {
