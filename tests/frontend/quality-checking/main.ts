@@ -308,7 +308,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'cue_group_actions': {
           const reason =
             args.ids?.join(',') === '1,10'
-              ? 'Cues 1 and 10 are not adjacent'
+              ? {
+                  problem: { kind: 'nonAdjacent', first: 1, second: 10 },
+                  detail: 'Nonadjacent cues',
+                }
               : null;
           return { mergeRun: reason, mergeAsDialog: reason, deleteMany: null };
         }

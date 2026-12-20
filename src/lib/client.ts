@@ -1,3 +1,4 @@
+import { cueRefusal } from './cues/cue-refusal';
 import { DiagnosticError } from './ui/error-message';
 import { createFailureText, projectFailureText } from './project/save-failure';
 import { ExtractionError } from './extraction/failure';
@@ -75,17 +76,36 @@ export function fitCueEnd(
     .fitCueEnd(session, doc.generation, doc.revision, cueId, confirmation)
     .catch(transferFailure);
 }
-export type CueGroupActions = Awaited<
-  ReturnType<typeof commands.cueGroupActions>
->;
-export const cueGroupActions = (
+export const cueGroupActions = async (
   document: Pick<DocumentSnapshot, 'generation' | 'revision'>,
   ids: number[],
-) => commands.cueGroupActions(document.generation, document.revision, ids);
+) => {
+  const result = await commands
+    .cueGroupActions(document.generation, document.revision, ids)
+    .catch((cause: unknown) => {
+      throw new DiagnosticError(
+        interfaceText().t('cueMenu:groupFailed'),
+        cause,
+      );
+    });
+  const translate = (reason: typeof result.mergeRun) =>
+    reason === null ? null : cueRefusal(reason, interfaceText());
+  return {
+    mergeRun: translate(result.mergeRun),
+    mergeAsDialog: translate(result.mergeAsDialog),
+    deleteMany: translate(result.deleteMany),
+  };
+};
+export type CueGroupActions = Awaited<ReturnType<typeof cueGroupActions>>;
 export const cueSplitMidpoint = (
   document: Pick<DocumentSnapshot, 'generation' | 'revision'>,
   id: number,
-) => commands.cueSplitMidpoint(document.generation, document.revision, id);
+) =>
+  commands
+    .cueSplitMidpoint(document.generation, document.revision, id)
+    .catch((cause: unknown) => {
+      throw cueRefusal(cause, interfaceText());
+    });
 export type Cue = IPC.visualsubforge_document_CueView_Serialize;
 export type RecoveryStatus =
   IPC.visualsubforge_document_RecoveryStatus_Serialize;

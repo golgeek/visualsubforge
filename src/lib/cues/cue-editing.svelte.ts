@@ -43,7 +43,7 @@ export class CueEditing {
         target.ids.length === 1
           ? this.splitMidpoint(target, target.ids[0]!).then(() => null)
           : cueGroupActions(target, target.ids).then(
-              (actions) => actions.mergeAsDialog,
+              (actions) => actions.mergeAsDialog?.message ?? null,
             );
       void reason.then(
         (reason) => {
@@ -51,7 +51,7 @@ export class CueEditing {
         },
         (error: unknown) => {
           if (current && this.alive)
-            this.selectionReply = { target, reason: String(error) };
+            this.selectionReply = { target, reason: errorMessage(error) };
         },
       );
       return () => {

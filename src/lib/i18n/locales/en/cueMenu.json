@@ -53,5 +53,21 @@
   "clipboardFailed": "The clipboard operation failed. {{detail}}",
   "clipboardInput": "VSF could not read the copied subtitles. Check their format. {{detail}}",
   "clipboardShift": "Pasting here would move cues outside the supported time range. Move the cursor and try again.",
-  "cueTooLarge": "Cue {{number}} exceeds 64 KiB. Shorten it before copying."
+  "cueTooLarge": "Cue {{number}} exceeds 64 KiB. Shorten it before copying.",
+  "short": "Cue is too short to split in half: each half needs at least {{step}} ms.",
+  "namedWebVtt": "Edit this WebVTT cue manually to preserve its unique identifier.",
+  "eventEffects": "Edit manually to preserve effects tied to the cue timing.",
+  "largeCue": "Text exceeds 64 KiB. Review the cue manually.",
+  "webVttMarkup": "Edit manually to preserve WebVTT timestamps and markup.",
+  "timedMarkup": "Edit manually to preserve timed effects and markup.",
+  "positioning": "Merge cannot preserve positioning or styles. Edit these cues manually.",
+  "emptySpeaker": "Merge as dialog needs text in both cues",
+  "twoSpeakers": "Select exactly two cues to merge as dialog.",
+  "nonAdjacent": "Cues {{first}} and {{second}} are not adjacent",
+  "metadata": "Select cues with matching styles and metadata.",
+  "crossTag": "Merging would create an HTML tag. Edit the cues manually.",
+  "largeMerge": "Merged formatted text exceeds 64 KiB. Select fewer cues.",
+  "operationFailed": "VSF cannot apply this edit. Check the selection and format.",
+  "groupFailed": "VSF cannot check these cues. Select them again.",
+  "markerFailed": "Frame unavailable. Reopen the menu."
 }

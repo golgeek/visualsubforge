@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { CueMenuItem } from './cue-menu.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
   import { onMount } from 'svelte';
   let {
@@ -12,7 +13,7 @@
     x: number;
     y: number;
     scope: { summary: string; numbers: string } | null;
-    items: { id: string; label: string; reason?: string | null }[];
+    items: CueMenuItem[];
     onchoose: (id: string) => void;
     onclose: () => void;
   } = $props();
@@ -25,11 +26,13 @@
     return {
       addMarker: [
         { label: t('add'), reason: t('locating') },
+        { label: t('add'), reason: t('markerFailed') },
         { label: t('addAt', at) },
         { label: t('addEstimate', at) },
       ],
       removeMarker: [
         { label: t('remove'), reason: t('locating') },
+        { label: t('remove'), reason: t('markerFailed') },
         { label: t('remove'), reason: t('noMarker') },
         { label: t('manual', at) },
         { label: t('detected', at) },
@@ -102,6 +105,7 @@
     <button
       role="menuitem"
       aria-label={item.label}
+      title={item.detail || undefined}
       disabled={!!item.reason}
       aria-describedby={[
         scope && ['mergeRun', 'mergeAsDialog', 'deleteMany'].includes(item.id)
@@ -166,6 +170,11 @@
     color: var(--text);
     cursor: pointer;
     border-radius: 3px;
+  }
+  /* A disabled action still needs a readable explanation. */
+  button:disabled {
+    opacity: 1;
+    color: var(--text-muted);
   }
   button > span {
     grid-area: 1/1;

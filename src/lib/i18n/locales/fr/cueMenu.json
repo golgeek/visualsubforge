@@ -57,5 +57,21 @@
   "clipboardFailed": "L’opération sur le presse-papiers a échoué. {{detail}}",
   "clipboardInput": "VSF n’a pas pu lire les sous-titres copiés. Vérifiez leur format. {{detail}}",
   "clipboardShift": "Ce collage placerait des sous-titres hors de la plage de temps autorisée. Déplacez le curseur et réessayez.",
-  "cueTooLarge": "Le sous-titre n° {{number}} dépasse 64 Kio. Raccourcissez-le avant de le copier."
+  "cueTooLarge": "Le sous-titre n° {{number}} dépasse 64 Kio. Raccourcissez-le avant de le copier.",
+  "short": "Sous-titre trop court. Chaque moitié doit durer au moins {{step}} ms.",
+  "namedWebVtt": "Modifiez ce sous-titre WebVTT à la main pour conserver son identifiant unique.",
+  "eventEffects": "Modifiez le sous-titre à la main pour conserver les effets liés au minutage.",
+  "largeCue": "Le texte dépasse 64 Kio. Vérifiez le sous-titre à la main.",
+  "webVttMarkup": "Modifiez le texte à la main pour conserver les horodatages et les balises WebVTT.",
+  "timedMarkup": "Modifiez le texte à la main pour conserver les effets synchronisés et les balises.",
+  "positioning": "La fusion risque de modifier la position ou les styles. Modifiez les sous-titres à la main.",
+  "emptySpeaker": "Chaque sous-titre doit contenir du texte pour former un dialogue.",
+  "twoSpeakers": "Sélectionnez deux sous-titres pour former un dialogue.",
+  "nonAdjacent": "Les sous-titres {{first}} et {{second}} ne se suivent pas.",
+  "metadata": "Sélectionnez des sous-titres dont le style et les métadonnées sont identiques.",
+  "crossTag": "La fusion créerait une balise HTML. Modifiez les sous-titres à la main.",
+  "largeMerge": "Le texte mis en forme dépasserait 64 Kio. Sélectionnez moins de sous-titres.",
+  "operationFailed": "Modification impossible. Vérifiez la sélection et le format.",
+  "groupFailed": "Vérification impossible. Sélectionnez à nouveau les sous-titres.",
+  "markerFailed": "Image indisponible. Rouvrez le menu."
 }

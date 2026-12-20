@@ -33,6 +33,13 @@ import { clipboardActions, isCueClipboardAction } from './cue-clipboard';
 import type { CueClipboard } from './cue-clipboard-session';
 import { interfaceText } from '../i18n/interface.svelte';
 
+export interface CueMenuItem {
+  id: string;
+  label: string;
+  reason?: string | null;
+  detail?: string | undefined;
+}
+
 interface MenuContext {
   // A frame lookup updates the current menu without remounting its buttons.
   invocation: symbol;
@@ -40,9 +47,14 @@ interface MenuContext {
   y: number;
   cueId: number | null;
   tableIds: number[] | null;
-  markers: { target: MarkerTarget | null; reason: string | null } | null;
+  markers: {
+    target: MarkerTarget | null;
+    reason: string | null;
+    detail?: string;
+  } | null;
   group: CueGroupActions | null;
   midpointReason: string | null;
+  midpointDetail?: string;
   range: [number, number] | null;
   clickedMs: number | null;
   cursorMs: number | null;
@@ -91,7 +103,7 @@ export class CueMenu {
   get occluding() {
     return this.video.occluding || this.keepHidden;
   }
-  get items(): { id: string; label: string; reason?: string | null }[] {
+  get items(): CueMenuItem[] {
     return this.context ? this.itemsFor(this.context) : [];
   }
   private cursorSplit(menu: MenuContext, draftDirty = this.subtitles.dirty) {
@@ -109,14 +121,13 @@ export class CueMenu {
     const t = text.getFixedT(null, 'cueMenu');
     const ids = menu.tableIds;
     const group = menu.group;
-    const items: { id: string; label: string; reason?: string | null }[] =
-      clipboardActions
-        .filter((id) => ids || id !== 'copyCues')
-        .map((id) => ({
-          id,
-          label: text.t(`actions:${id}`),
-          reason: this.effects.clipboard.reason(id, menu.cursorMs),
-        }));
+    const items: CueMenuItem[] = clipboardActions
+      .filter((id) => ids || id !== 'copyCues')
+      .map((id) => ({
+        id,
+        label: text.t(`actions:${id}`),
+        reason: this.effects.clipboard.reason(id, menu.cursorMs),
+      }));
     if (ids) {
       items.push({
         id: 'shiftCues',
@@ -127,7 +138,7 @@ export class CueMenu {
       });
     }
     if (menu.markers) {
-      const { target, reason } = menu.markers;
+      const { target, reason, detail } = menu.markers;
       const time = (us: number) => formatTime(us / 1000).replace(',', '.');
       items.push(
         {
@@ -138,6 +149,7 @@ export class CueMenu {
               })
             : t('add'),
           reason,
+          detail,
         },
         {
           id: 'removeMarker',
@@ -154,6 +166,7 @@ export class CueMenu {
               )
             : t('remove'),
           reason: reason ?? (target?.remove ? null : t('noMarker')),
+          detail,
         },
       );
     }
@@ -168,7 +181,8 @@ export class CueMenu {
         ).map(([id, label]) => ({
           id,
           label,
-          reason: group[id],
+          reason: group[id]?.message ?? null,
+          detail: group[id]?.detail,
         })),
       );
       return items;
@@ -184,6 +198,7 @@ export class CueMenu {
         id: 'splitInHalf',
         label: t('half'),
         reason: menu.midpointReason,
+        detail: menu.midpointDetail,
       });
       // Menu commands settle pending fields before dispatch.
       const cursorSplit = this.cursorSplit(menu, false);
@@ -325,7 +340,9 @@ export class CueMenu {
         try {
           await this.effects.splitMidpoint(candidate, cueId);
         } catch (error) {
-          candidate.midpointReason = String(error);
+          candidate.midpointReason = errorMessage(error);
+          if (error instanceof DiagnosticError)
+            candidate.midpointDetail = error.detail;
         }
         if (this.video.disposed) return;
         verify();
@@ -345,7 +362,11 @@ export class CueMenu {
         void sceneMarkerTarget(session, anchor.anchorMs, anchor.source, snapMs)
           .then(
             (target) => ({ target, reason: null }),
-            (error: unknown) => ({ target: null, reason: String(error) }),
+            (error: unknown) => ({
+              target: null,
+              reason: interfaceText().t('cueMenu:markerFailed'),
+              detail: diagnosticDetail(error),
+            }),
           )
           .then(async (markers) => {
             if (this.context !== candidate || this.video.disposed) return;

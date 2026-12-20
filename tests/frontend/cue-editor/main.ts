@@ -876,6 +876,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 once: true,
               }),
             );
+          if (host.dataset.markerFailure) throw new Error('Frame • 東京');
           const atUs = Math.round(args.anchorMs! * 1000);
           return {
             session: media.session,
@@ -1114,7 +1115,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           );
           const cue = snapshot.cues.find((cue) => cue.id === args.cueId)!;
           if (cue.endMs - cue.startMs < 2)
-            throw 'Cue is too short to split in half: each half needs at least 1 ms.';
+            throw {
+              problem: { kind: 'short', step: 1 },
+              detail: 'Midpoint • 東京',
+            };
           return Math.round((cue.startMs + cue.endMs) / 2);
         }
         case 'cue_group_actions': {
@@ -1131,7 +1135,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             throw new Error('Cannot read accepted cue selection');
           const reason =
             scenario === 'webvtt'
-              ? 'WebVTT merge would change markup scope; close optional voice tags before merging these cues'
+              ? { problem: { kind: 'webVttMarkup' }, detail: 'WebVTT • 東京' }
               : null;
           const empty = snapshot.cues.some(
             (cue) => args.ids?.includes(cue.id) && !cue.text,
@@ -1140,7 +1144,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             mergeRun: reason,
             mergeAsDialog:
               reason ??
-              (empty ? 'Merge as dialog needs text in both cues' : null),
+              (empty
+                ? { problem: { kind: 'emptySpeaker' }, detail: 'Empty cue' }
+                : null),
             deleteMany: null,
           };
         }

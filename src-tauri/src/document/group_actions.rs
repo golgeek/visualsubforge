@@ -1,9 +1,13 @@
 //! Read-only availability for a captured selection. Trial edits run outside
 //! the store lock on a private document, through the same acceptance boundary.
-use super::{Documents, Editor, Result, Source};
+use super::{Documents, Editor, Source};
 use crate::ipc_number::SafeU64;
 use subtitle_core::CueId;
-use vsf_application::subtitle_operations::{GroupActions, group_actions};
+use vsf_application::subtitle_operations::{
+    CueRefusal, GroupActions, group_actions, split_midpoint_detailed,
+};
+
+type Result<T> = std::result::Result<T, CueRefusal>;
 
 impl Documents {
     fn inspect_cues<T>(
@@ -51,11 +55,8 @@ impl Documents {
                 .cues()
                 .iter()
                 .find(|cue| cue.id() == id)
-                .ok_or("Cue no longer exists")?;
-            let at = vsf_application::subtitle_operations::split_midpoint(
-                cue,
-                editor.properties().format(),
-            )?;
+                .ok_or(subtitle_core::Error::MissingCue { id })?;
+            let at = split_midpoint_detailed(cue, editor.properties().format())?;
             editor.apply_edit_with_properties(
                 0,
                 subtitle_core::Edit::Split { id, at },
@@ -102,6 +103,7 @@ pub async fn cue_split_midpoint(
 mod tests {
     use super::*;
     use crate::document::Action;
+    use vsf_application::subtitle_operations::CueProblem;
 
     fn srt(texts: &[&str]) -> String {
         texts
@@ -228,21 +230,24 @@ mod tests {
 
     #[test]
     fn midpoint_refuses_one_tick_and_unsafe_format_without_history() {
-        for (extension, source, reason) in [
+        for (extension, source, reason, problem) in [
             (
                 "srt",
                 "1\n00:00:01,000 --> 00:00:01,001\nOne tick\n".to_string(),
                 "too short",
+                CueProblem::Short { step: 1 },
             ),
             (
                 "ass",
                 super::super::ass_tests::ASS.replace("0:00:03.00", "0:00:01.01"),
                 "too short",
+                CueProblem::Short { step: 10 },
             ),
             (
                 "vtt",
                 "WEBVTT\n\nnamed\n00:01.000 --> 00:03.000\nNamed\n".to_string(),
                 "identifiers must stay unique",
+                CueProblem::NamedWebVtt,
             ),
         ] {
             let root = tempfile::tempdir().unwrap();
@@ -267,11 +272,11 @@ mod tests {
                 docs.split_midpoint(before.generation, before.revision + 1, id)
                     .is_err()
             );
-            assert!(
-                docs.split_midpoint(before.generation, before.revision, id)
-                    .unwrap_err()
-                    .contains(reason)
-            );
+            let refusal = docs
+                .split_midpoint(before.generation, before.revision, id)
+                .unwrap_err();
+            assert_eq!(refusal.problem, problem);
+            assert!(refusal.detail.contains(reason));
             let after = docs.0.lock().unwrap().snapshot();
             assert_eq!(before.revision, after.revision);
             assert!(!after.can_undo);
@@ -379,6 +384,19 @@ mod tests {
                     }
                 };
                 let result = docs.0.lock().unwrap().apply(action, generation, revision);
+                if i < 2 && selected == [1, 3] {
+                    assert_eq!(
+                        reason.as_ref().unwrap().problem,
+                        CueProblem::NonAdjacent {
+                            first: 1,
+                            second: 3
+                        }
+                    );
+                }
+                if i < 2 && format == "ass" {
+                    assert_eq!(reason.as_ref().unwrap().problem, CueProblem::Metadata);
+                }
+                let reason = reason.map(|r| r.detail);
                 assert_eq!(reason, result.err());
                 assert!(
                     match expected {

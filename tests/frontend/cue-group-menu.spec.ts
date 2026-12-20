@@ -223,7 +223,9 @@ test('the menu shows a format refusal returned by Rust', async ({ page }) => {
     menu.getByRole('menuitem', { name: 'Merge', exact: true }),
   ).toBeDisabled();
   await expect(
-    menu.getByText(/WebVTT merge would change markup scope/).first(),
+    menu
+      .getByText('Edit manually to preserve WebVTT timestamps and markup.')
+      .first(),
   ).toBeVisible();
   await expect(
     menu.getByRole('menuitem', { name: 'Delete 2 cues' }),
@@ -239,7 +241,7 @@ test('a failed group read leaves the menu closed and shows the error', async ({
   await page.locator('[data-cue-id="2"]').click({ modifiers: ['Shift'] });
   await first.click({ button: 'right' });
   await expect(page.locator('footer')).toContainText(
-    'Cannot read accepted cue selection',
+    'VSF cannot check these cues. Select them again.',
   );
   await expect(
     page.getByRole('menu', { name: 'Subtitle actions' }),

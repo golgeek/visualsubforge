@@ -215,8 +215,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return null;
         case 'cue_group_actions':
           return {
-            mergeRun: 'Nonadjacent cues',
-            mergeAsDialog: 'Nonadjacent cues',
+            mergeRun: {
+              problem: { kind: 'nonAdjacent', first: 1, second: 10 },
+              detail: 'Nonadjacent cues',
+            },
+            mergeAsDialog: {
+              problem: { kind: 'nonAdjacent', first: 1, second: 10 },
+              detail: 'Nonadjacent cues',
+            },
             deleteMany: null,
           };
         case 'cue_split_midpoint': {

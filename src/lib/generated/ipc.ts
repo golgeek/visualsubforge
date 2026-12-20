@@ -1947,6 +1947,32 @@ export type visualsubforge_document_cue_clipboard_CuePasteReply_Serialize = {
   insertedIds: number[];
 } & visualsubforge_document_cue_clipboard_CueTransferSummary;
 
+/**
+ *  Keep the reason alongside the existing diagnostic. Desktop clients translate
+ *  the reason while edit commands and the CLI retain the original wording.
+ */
+export type vsf_application_subtitle_operations_CueProblem =
+  | { kind: 'short'; step: number }
+  | { kind: 'namedWebVtt' }
+  | { kind: 'eventEffects' }
+  | { kind: 'largeCue' }
+  | { kind: 'webVttMarkup' }
+  | { kind: 'timedMarkup' }
+  | { kind: 'positioning' }
+  | { kind: 'emptySpeaker' }
+  | { kind: 'twoSpeakers' }
+  | { kind: 'nonAdjacent'; first: number; second: number }
+  | { kind: 'metadata' }
+  | { kind: 'crossTag' }
+  | { kind: 'largeMerge' }
+  | { kind: 'missingCue' }
+  | { kind: 'other' };
+
+export type vsf_application_subtitle_operations_CueRefusal = {
+  problem: vsf_application_subtitle_operations_CueProblem;
+  detail: string;
+};
+
 export type visualsubforge_resync_view_CueRow = {
   id: string;
   text: string;
@@ -2585,9 +2611,9 @@ export type vsf_application_quality_timing_fix_review_Ghost = {
 };
 
 export type vsf_application_subtitle_operations_GroupActions = {
-  mergeRun: string | null;
-  mergeAsDialog: string | null;
-  deleteMany: string | null;
+  mergeRun: vsf_application_subtitle_operations_CueRefusal | null;
+  mergeAsDialog: vsf_application_subtitle_operations_CueRefusal | null;
+  deleteMany: vsf_application_subtitle_operations_CueRefusal | null;
 };
 
 export type visualsubforge_document_review_exchange_ImportCase =
