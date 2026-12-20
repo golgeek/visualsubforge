@@ -180,6 +180,8 @@
   "emptyFilter": "Aucun résultat pour ce filtre.",
   "reviewStatus": "Extension : {{phase}}",
   "packageChanged": "L’extension a changé. Examinez le paquet et relancez la vérification.",
+  "runnerFailed": "Échec de l’exécution de l’extension. Vérifiez l’installation de VSF.",
+  "invalidReply": "Le résultat de l’extension est invalide ou trop volumineux.",
   "retryChanged": "Les fichiers de l’extension ont changé. Vérifiez à nouveau le paquet.",
   "previewTimeout": "L’aperçu de {{name}} a dépassé le délai de {{seconds}} s. Aucune modification n’a été appliquée.",
   "checkerTimeout": "La vérification de {{name}} a dépassé le délai de {{seconds}} s. Aucune modification n’a été appliquée.",

@@ -14,6 +14,10 @@ export function pluginFailure({ problem, mode, error }: PluginReview) {
       return t('packageChanged');
     case 'retryChanged':
       return t('retryChanged');
+    case 'runnerFailed':
+      return t('runnerFailed');
+    case 'invalidReply':
+      return t('invalidReply');
     case 'timeout':
       return t(mode === 'fix' ? 'previewTimeout' : 'checkerTimeout', {
         name: problem.name,

@@ -38,6 +38,8 @@ enum WorkerError {
     Missing(engine::MissingInput),
     PackageChanged,
     RetryChanged,
+    RunnerFailed(String),
+    InvalidReply(String),
     Timeout {
         fingerprint: String,
         name: String,
@@ -511,6 +513,9 @@ impl Documents {
                             seconds: limit,
                             fingerprint: package.fingerprint().into(),
                         },
+                        vsf_plugin_host::Failure::Worker(detail)
+                        | vsf_plugin_host::Failure::Io(detail) => WorkerError::RunnerFailed(detail),
+                        vsf_plugin_host::Failure::Protocol(detail) => WorkerError::InvalidReply(detail),
                         other => WorkerError::Other(other.to_string()),
                     })?;
                 check()?;
@@ -858,6 +863,14 @@ fn project(
                 )),
             )
         }
+        Some(WorkerError::InvalidReply(detail)) => (
+            Some(view::PluginProblem::InvalidReply),
+            Some(detail.clone()),
+        ),
+        Some(WorkerError::RunnerFailed(detail)) => (
+            Some(view::PluginProblem::RunnerFailed),
+            Some(detail.clone()),
+        ),
         Some(WorkerError::Other(message)) => (None, Some(message.clone())),
         None => (None, None),
     };

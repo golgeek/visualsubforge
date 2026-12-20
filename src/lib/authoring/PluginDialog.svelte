@@ -750,7 +750,18 @@
   {/if}
   {#if session.pending && !view}<p role="status">{t('preparing')}</p>{/if}
   {#if session.accepting && preview}<p role="status">{t('accepting')}</p>{/if}
-  {#if session.error}<p role="alert">{session.error}</p>{/if}
+  {#if session.error}
+    <p
+      role="alert"
+      title={(view?.problem?.kind === 'runnerFailed' ||
+        view?.problem?.kind === 'invalidReply') &&
+      session.error === t(view.problem.kind)
+        ? (view.error ?? undefined)
+        : undefined}
+    >
+      {session.error}
+    </p>
+  {/if}
   {#if view?.canRetryPreview && session.current}
     <button
       disabled={!session.canRun}

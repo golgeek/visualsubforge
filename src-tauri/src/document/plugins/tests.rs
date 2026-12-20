@@ -939,6 +939,47 @@ fn installed_cli_helper_runs_from_desktop_directory_and_relocated_packages() {
 }
 
 #[test]
+fn missing_runner_is_distinct_from_an_identical_plugin_message() {
+    for legacy in [true, false] {
+        let f = Fixture::new("srt", legacy);
+        let before = value(&f.docs);
+        let desktop = f.root.path().join("App 世界").join("visualsubforge");
+        let run = |fail: Option<vsf_plugin_host::Failure>| {
+            let path = desktop.clone();
+            let id = f
+                .docs
+                .plugin_start_with(
+                    1,
+                    0,
+                    f.scenes.capture_quality(7, true).unwrap(),
+                    f.path.clone(),
+                    input(),
+                    move |execution, cancel, timeout| match fail {
+                        None => execute_from(&path, execution, cancel, timeout),
+                        Some(failure) => Err(failure),
+                    },
+                )
+                .unwrap();
+            let page = finished(&f.docs, id);
+            assert_eq!(page.phase, Phase::Failed);
+            assert!(!page.can_retry_preview);
+            assert_eq!(value(&f.docs), before);
+            page
+        };
+        let missing = run(None);
+        assert_eq!(missing.problem, Some(view::PluginProblem::RunnerFailed));
+        let diagnostic = missing.error.unwrap();
+        assert!(diagnostic.contains("App 世界"));
+        let invalid = run(Some(vsf_plugin_host::Failure::Protocol(diagnostic.clone())));
+        assert_eq!(invalid.problem, Some(view::PluginProblem::InvalidReply));
+        assert_eq!(invalid.error.as_deref(), Some(diagnostic.as_str()));
+        let external = run(Some(vsf_plugin_host::Failure::Script(diagnostic.clone())));
+        assert_eq!(external.problem, None);
+        assert_eq!(external.error, Some(diagnostic));
+    }
+}
+
+#[test]
 fn plugin_runner_uses_only_the_installation_sibling_and_rejects_missing_or_aliases() {
     let root = tempfile::tempdir().unwrap();
     let desktop = root.path().join("visualsubforge");

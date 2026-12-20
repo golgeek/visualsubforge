@@ -126,6 +126,8 @@ pub(crate) enum PluginProblem {
     RsTargetUnavailable,
     PackageChanged,
     RetryChanged,
+    RunnerFailed,
+    InvalidReply,
     Timeout { name: String, seconds: u8 },
 }
 #[derive(Serialize, specta::Type)]

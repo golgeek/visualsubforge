@@ -178,6 +178,8 @@
   "emptyFilter": "No findings to show for this filter.",
   "reviewStatus": "Plugin: {{phase}}",
   "packageChanged": "Plugin changed. Review the package and run the checker again.",
+  "runnerFailed": "The plugin runner failed. Check your VSF installation.",
+  "invalidReply": "The plugin returned an invalid or oversized result.",
   "retryChanged": "Plugin files changed. Check the package again.",
   "previewTimeout": "{{name}} timed out during preview execution (up to {{seconds}} s). No changes were applied.",
   "checkerTimeout": "{{name}} timed out during checker execution (up to {{seconds}} s). No changes were applied.",

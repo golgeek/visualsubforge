@@ -272,23 +272,25 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           view.approximateTextWidth = true;
           view.settings['extra_setting_'.repeat(5)] = 'Été';
           if (params.has('failures')) {
-            const missing = (
+            const issue = (
               [
                 'cursorUnavailable',
                 'rsTargetUnavailable',
                 'scenesUnavailable',
+                'runnerFailed',
+                'invalidReply',
               ] as const
             )[starts - 5];
             const timeout =
-              !missing &&
+              !issue &&
               (starts === 1 || (input.mode === 'fix' && !input.retryPreview));
             view = {
               ...view,
               phase: 'failed',
               name: null,
               canFix: false,
-              problem: missing
-                ? { kind: missing }
+              problem: issue
+                ? { kind: issue }
                 : timeout
                   ? {
                       kind: 'timeout',
@@ -300,13 +302,20 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                         ? 'retryChanged'
                         : 'packageChanged',
                     },
-              error: 'Worker diagnostic',
+              error:
+                issue === 'runnerFailed'
+                  ? 'VSF • 東京 / vsf.exe'
+                  : 'Worker diagnostic',
               canRetryPreview: timeout && input.mode === 'fix',
               rows: [],
               changesTotal: 0,
               findings: [],
               findingsTotal: 0,
             };
+            if (starts === 10) {
+              view.problem = null;
+              view.error = 'VSF • 東京 / vsf.exe';
+            }
             return starts;
           }
           if (input.mode === 'fix' && !input.retryPreview)

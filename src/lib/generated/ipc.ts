@@ -3359,6 +3359,8 @@ export type visualsubforge_plugin_review_PluginProblem =
   | { kind: 'rsTargetUnavailable' }
   | { kind: 'packageChanged' }
   | { kind: 'retryChanged' }
+  | { kind: 'runnerFailed' }
+  | { kind: 'invalidReply' }
   | { kind: 'timeout'; name: string; seconds: number };
 
 export type visualsubforge_plugin_choices_PluginSettingType =
