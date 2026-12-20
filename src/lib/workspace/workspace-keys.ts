@@ -196,7 +196,7 @@ interface KeyOwners {
 function cueClipboardFocus(target: EventTarget | null) {
   return (
     target instanceof Element &&
-    !!target.closest('.cue-row,canvas[aria-label^="Audio waveform"]') &&
+    !!target.closest('.cue-row, .wavecanvas canvas') &&
     !(target instanceof HTMLElement && target.isContentEditable)
   );
 }
