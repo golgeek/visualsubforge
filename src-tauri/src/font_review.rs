@@ -19,6 +19,23 @@ pub(crate) enum FontOperation {
     Replace { id: u32, path: String },
     Remove { id: u32 },
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum FontProblem {
+    Filename {
+        bytes: u32,
+    },
+    FileSize {
+        mib: u32,
+    },
+    Read,
+    Tools,
+    Video,
+    Extraction,
+    Attachment {
+        reason: vsf_application::authoring::attachments::AttachmentProblem,
+    },
+}
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FontReview {
@@ -32,6 +49,7 @@ pub(crate) struct FontReview {
     pub summary: Option<AttachmentSummary>,
     pub changed: bool,
     pub error: Option<String>,
+    pub problem: Option<FontProblem>,
 }
 #[tauri::command]
 #[specta::specta]

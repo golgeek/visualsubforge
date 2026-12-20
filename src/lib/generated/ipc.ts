@@ -1369,6 +1369,14 @@ export type vsf_application_authoring_attachments_AttachmentInventory = {
   fontBytesUpperBound: number;
 };
 
+export type vsf_application_authoring_attachments_AttachmentProblem =
+  | { kind: 'tooManyCues'; limit: number }
+  | { kind: 'tooManyRecords'; limit: number }
+  | { kind: 'readOnly' }
+  | { kind: 'invalidFont' }
+  | { kind: 'totalSize'; mib: number }
+  | { kind: 'other' };
+
 export type vsf_application_authoring_attachments_AttachmentSummary = {
   action: vsf_application_authoring_attachments_AttachmentAction;
   before: vsf_application_authoring_attachments_AttachmentEntry | null;
@@ -2486,6 +2494,18 @@ export type visualsubforge_font_review_FontOperation =
   | { kind: 'replace'; id: number; path: string }
   | { kind: 'remove'; id: number };
 
+export type visualsubforge_font_review_FontProblem =
+  | { kind: 'filename'; bytes: number }
+  | { kind: 'fileSize'; mib: number }
+  | { kind: 'read' }
+  | { kind: 'tools' }
+  | { kind: 'video' }
+  | { kind: 'extraction' }
+  | {
+      kind: 'attachment';
+      reason: vsf_application_authoring_attachments_AttachmentProblem;
+    };
+
 export type visualsubforge_font_review_FontReview =
   | visualsubforge_font_review_FontReview_Serialize
   | visualsubforge_font_review_FontReview_Deserialize;
@@ -2500,6 +2520,7 @@ export type visualsubforge_font_review_FontReview_Deserialize = {
   summary: vsf_application_authoring_attachments_AttachmentSummary | null;
   changed: boolean;
   error: string | null;
+  problem: visualsubforge_font_review_FontProblem | null;
 };
 
 export type visualsubforge_font_review_FontReview_Serialize = {
@@ -2512,6 +2533,7 @@ export type visualsubforge_font_review_FontReview_Serialize = {
   summary: vsf_application_authoring_attachments_AttachmentSummary | null;
   changed: boolean;
   error: string | null;
+  problem: visualsubforge_font_review_FontProblem | null;
 };
 
 export type vsf_application_text_formatting_Format =

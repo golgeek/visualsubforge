@@ -77,7 +77,9 @@ export async function fontAuthoring({
     until(`enabled ${label}`, () =>
       browser.execute((label) => {
         const button = [...document.querySelectorAll('button')].find(
-          (b) => b.textContent.trim() === label && !b.disabled,
+          (b) =>
+            b.textContent.trim() === label &&
+            !b.matches(':disabled,[aria-disabled=true]'),
         );
         if (!button) return false;
         button.click();
@@ -109,7 +111,9 @@ export async function fontAuthoring({
         () =>
           !!document.querySelector('[aria-label="Font change review"]') &&
           [...document.querySelectorAll('button')].some(
-            (b) => b.textContent.trim() === 'Accept font change' && !b.disabled,
+            (b) =>
+              b.textContent.trim() === 'Accept font change' &&
+              !b.matches(':disabled,[aria-disabled=true]'),
           ),
       ),
     );
@@ -224,7 +228,9 @@ export async function fontAuthoring({
       await until('font picker cancelled', () =>
         browser.execute(() =>
           [...document.querySelectorAll('button')].some(
-            (b) => b.textContent.trim() === 'Add font…' && !b.disabled,
+            (b) =>
+              b.textContent.trim() === 'Add font…' &&
+              !b.matches(':disabled,[aria-disabled=true]'),
           ),
         ),
       );

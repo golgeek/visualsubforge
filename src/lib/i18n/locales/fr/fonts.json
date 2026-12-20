@@ -72,5 +72,21 @@
   "changedFont": "Les sous-titres ont changé pendant le choix de la police. Actualisez les pièces jointes.",
   "changedVideo": "Les sous-titres ont changé pendant le choix de la vidéo. Actualisez les pièces jointes.",
   "changed": "Les sous-titres ou le brouillon ont changé. Actualisez les pièces jointes.",
-  "appliedNotice": "Modifications des polices appliquées. « {{undo}} » rétablit l’état précédent."
+  "appliedNotice": "Modifications des polices appliquées. « {{undo}} » rétablit l’état précédent.",
+  "filenameLimit": "Choisissez un fichier .ttf ou .otf dont le nom fait au plus {{bytes}} octets en UTF-8.",
+  "fileSize": "Choisissez un fichier ordinaire de {{mib}} Mio maximum.",
+  "readFailed": "Vérifiez que le fichier de police existe et est lisible.",
+  "toolsFailed": "Vérifiez l’installation de FFmpeg et réessayez.",
+  "videoFailed": "Vérifiez le fichier vidéo ou choisissez une autre vidéo.",
+  "extractFailed": "Extraction impossible. Vérifiez la vidéo et réessayez.",
+  "invalidFont": "Choisissez une police TTF ou OTF valide et compatible.",
+  "tooManyCues": "Modification des polices limitée à {{limit}} sous-titres.",
+  "recordLimit": "Le fichier peut contenir jusqu’à {{limit}} pièces jointes.",
+  "totalSize": "Choisissez une police plus petite. Limite totale de {{mib}} Mio.",
+  "fontProblem": "Cette police illisible ou non prise en charge reste en lecture seule.",
+  "graphicProblem": "Les images sont conservées en lecture seule.",
+  "draftFailed": "Vérifiez le brouillon et réessayez.",
+  "previewFailed": "Actualisez les pièces jointes et réessayez.",
+  "cancelFailed": "Annulation non confirmée. Actualisez les pièces jointes.",
+  "acceptFailed": "Modification non confirmée. Vérifiez les pièces jointes."
 }

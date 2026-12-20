@@ -1130,6 +1130,7 @@ export const fontReview = {
     path: '/fixture/Fixture.ttf',
   },
   phase: 'reviewing',
+  problem: null,
   summary: {
     action: 'add',
     after: {
@@ -1191,6 +1192,7 @@ export const fontInventory = {
     kind: 'inspect',
   },
   phase: 'reviewing',
+  problem: null,
   summary: null,
 } satisfies FontReview;
 export const conversionReview = {

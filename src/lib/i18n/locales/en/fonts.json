@@ -70,5 +70,21 @@
   "changedFont": "Subtitles changed while choosing a font. Refresh attachments.",
   "changedVideo": "Subtitles changed while choosing a video. Refresh attachments.",
   "changed": "Subtitles or the cue draft changed. Refresh attachments.",
-  "appliedNotice": "Font changes accepted. {{undo}} restores the whole change."
+  "appliedNotice": "Font changes accepted. {{undo}} restores the whole change.",
+  "filenameLimit": "Choose a .ttf or .otf file with a name up to {{bytes}} UTF-8 bytes.",
+  "fileSize": "Choose a regular file up to {{mib}} MiB.",
+  "readFailed": "Check that the font file exists and is readable.",
+  "toolsFailed": "Check the FFmpeg installation and try again.",
+  "videoFailed": "Check the video file or choose another video.",
+  "extractFailed": "Could not extract this font. Check the video and try again.",
+  "invalidFont": "Choose a valid, supported TTF or OTF font.",
+  "tooManyCues": "Font editing supports up to {{limit}} cues.",
+  "recordLimit": "The file can contain up to {{limit}} attachments.",
+  "totalSize": "Choose a smaller font. The total limit is {{mib}} MiB.",
+  "fontProblem": "This font is unreadable or unsupported. It stays read-only.",
+  "graphicProblem": "Graphics are kept as read-only attachments.",
+  "draftFailed": "Check the cue draft and try again.",
+  "previewFailed": "Refresh the attachments and try again.",
+  "cancelFailed": "Cancellation unconfirmed. Refresh the attachments.",
+  "acceptFailed": "Change unconfirmed. Check the attachments."
 }

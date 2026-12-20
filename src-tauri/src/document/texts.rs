@@ -54,6 +54,7 @@ enum WorkerReason {
     Other,
     Export(ExportFailure),
     Style(style_engine::StyleProblem),
+    Font(crate::font_review::FontProblem),
 }
 struct WorkerFailure {
     detail: String,

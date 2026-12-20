@@ -3,7 +3,8 @@ import { layoutLocales, localeText } from './locale-cases';
 import { expectStableLayout } from './stable-layout';
 
 for (const language of layoutLocales) {
-  const t = localeText(language).getFixedT(null, 'fonts');
+  const text = localeText(language);
+  const t = text.getFixedT(null, 'fonts');
   const query = language === 'pseudo' ? 'en&pseudo' : language;
   for (const [width, height] of [
     [1100, 720],
@@ -89,6 +90,10 @@ for (const language of layoutLocales) {
           await expect(button(t('previewRemoval'))).toBeDisabled();
         });
         await capture('graphic', dialog.locator('label').last());
+        const note = dialog.getByRole('note');
+        await expect(note).toHaveText(t('graphicProblem'));
+        await expect(note).toHaveAttribute('title', 'Read-only graphic');
+        await capture('graphic-note', note, dialog, 'end');
         await attachment.selectOption({ index: 0 });
         await button(t('embed')).click();
         const video = dialog.getByRole('combobox', { name: t('videoFont') });
@@ -124,6 +129,122 @@ for (const language of layoutLocales) {
         await expect(notices.locator('b')).toHaveCount(0);
         await capture('notices', notices.locator('summary'), notices);
         await capture('renderer', notices.locator('ul'), notices, 'end');
+      }
+    });
+
+    test(`font failures ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const dialog = page.getByRole('dialog', { name: t('title') });
+      const host = page.locator('#test');
+      const button = (name: string) =>
+        dialog.getByRole('button', { name, exact: true });
+      const add = button(t('addFile'));
+      const accept = button(t('accept'));
+      const problem = (kind = '') =>
+        host.evaluate((el, k) => (el.dataset.problem = k), kind);
+      const failures = [
+        ['picker', text.t('fileDialogs:unavailable')],
+        ['filename', t('filenameLimit', { bytes: '128' })],
+        ['fileSize', t('fileSize', { mib: '4' })],
+        ['read', t('readFailed')],
+        ['invalidFont', t('invalidFont')],
+        [
+          'tooManyCues',
+          t('tooManyCues', {
+            limit: new Intl.NumberFormat(text.language).format(100000),
+          }),
+        ],
+        ['tooManyRecords', t('recordLimit', { limit: '200' })],
+        ['totalSize', t('totalSize', { mib: '8' })],
+        ['readOnly', t('requiresSupport')],
+        ['future', t('previewFailed')],
+        ['tools', t('toolsFailed')],
+        ['video', t('videoFailed')],
+        ['extraction', t('extractFailed')],
+      ] as const;
+      for (const large of [false, true]) {
+        await page.goto('/tests/frontend/font-authoring/?language=' + query);
+        if (large)
+          await page.addStyleTag({
+            content:
+              'body, dialog, dialog :is(table,button,select,.note){font-size:16px!important}',
+          });
+        await expect(dialog.getByRole('status')).toHaveText(t('reviewing'));
+        await page.evaluate(() => document.fonts.ready);
+        await button(t('discard')).click();
+        const capture = async (name: string) => {
+          expect(
+            await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+          ).toBe(true);
+          await dialog.screenshot({
+            path: info.outputPath(name + (large ? '-large' : '') + '.png'),
+          });
+        };
+        const alert = dialog.locator('.feedback').getByRole('alert');
+        for (const [kind, message] of failures) {
+          await problem(kind);
+          const video = ['tools', 'video', 'extraction'].includes(kind);
+          const trigger = video ? button(t('embed')) : add;
+          const retry = async () => {
+            await trigger.focus();
+            await trigger.press('Enter');
+            await expect(alert).toHaveText(message);
+            await expect(alert).toHaveAttribute(
+              'title',
+              kind === 'picker'
+                ? 'Font chooser unavailable'
+                : 'Font / 日本語 / fixture.otf',
+            );
+            await expect(alert).toBeInViewport({ ratio: 1 });
+            await expect(trigger).toBeInViewport({ ratio: 1 });
+            if (!video) await expect(trigger).toBeFocused();
+          };
+          if (kind === 'picker' || video) await retry();
+          else
+            await expectStableLayout(
+              dialog,
+              '.actions button,.video-actions button',
+              retry,
+            );
+          await expect(accept).toHaveCount(0);
+          await capture(kind);
+        }
+        await problem();
+        await add.click();
+        await expect(accept).toBeEnabled();
+        await expect(alert).toHaveCount(0);
+        await problem('accept');
+        await accept.click();
+        const warning = dialog
+          .getByRole('alert')
+          .filter({ hasText: t('acceptFailed') });
+        await expect(warning).toHaveAttribute(
+          'title',
+          'Font review invalidated before acceptance',
+        );
+        await expect(warning).toBeInViewport({ ratio: 1 });
+        await expect(accept).toBeEnabled();
+        await capture('accept');
+        await problem('unsupported');
+        await button(t('refresh')).click();
+        const attachment = dialog.getByRole('combobox', {
+          name: t('attachment'),
+          exact: true,
+        });
+        await attachment.selectOption({ index: 1 });
+        const note = dialog.getByRole('note');
+        await expect(note).toHaveText(t('fontProblem'));
+        await expect(note).toHaveAttribute(
+          'title',
+          'Unsupported font structure',
+        );
+        await expect(add).toBeDisabled();
+        await expect(button(t('previewRemoval'))).toBeDisabled();
+        await expect(dialog.locator('dl')).toContainText('<b>opaque.ttf</b>');
+        await note.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+        await capture('unsupported');
       }
     });
   }

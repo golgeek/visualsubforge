@@ -25,6 +25,9 @@
     subtitles.snapshot.extractedFrom?.media_path || mediaPath,
   );
   const summary = $derived(session.view?.summary);
+  function reveal(node: HTMLElement) {
+    (node.closest('.feedback') ?? node).scrollIntoView({ block: 'nearest' });
+  }
   let dialog: HTMLDialogElement;
   onMount(() => {
     dialog.showModal();
@@ -39,6 +42,14 @@
     if (await session.accept()) onaccepted();
   }
 </script>
+
+{#snippet warning()}
+  {#if session.error}
+    <p role="alert" title={session.detail || undefined} use:reveal>
+      {session.error}
+    </p>
+  {/if}
+{/snippet}
 
 <dialog
   bind:this={dialog}
@@ -71,8 +82,10 @@
       aria-disabled={!session.canStart}
       onclick={() => void session.inspect()}>{t('refresh')}</button
     >
-    <button disabled={!session.canPut} onclick={() => void session.pick()}
-      >{t('addFile')}</button
+    <button
+      disabled={session.canStart && !session.canPut}
+      aria-disabled={!session.canPut}
+      onclick={() => void session.pick()}>{t('addFile')}</button
     >
     <button
       disabled={!session.canPut || !session.editable}
@@ -82,12 +95,22 @@
       disabled={!session.canChange || !session.editable}
       onclick={() => void session.remove()}>{t('previewRemoval')}</button
     >
+  </div>
+  <div class="feedback">
+    <p role="status">
+      {session.pending && !session.error
+        ? t('pending')
+        : session.view
+          ? t(session.view.phase)
+          : ''}
+    </p>
+    {#if !session.acceptanceError}{@render warning()}{/if}
+  </div>
+  <div class="video-actions">
     <button
       disabled={!session.running || session.pending || session.accepting}
       onclick={() => void session.cancel()}>{t('cancel')}</button
     >
-  </div>
-  <div class="video-actions">
     <button
       disabled={!session.canPut}
       onclick={() => void session.pickVideo(defaultVideo)}>{t('embed')}</button
@@ -120,10 +143,6 @@
       <p>{t('embedHelp')}</p>
     {:else}<p>{t('noVideoFonts')}</p>{/if}
   {/if}
-  <p role="status">
-    {session.pending ? t('pending') : session.view ? t(session.view.phase) : ''}
-  </p>
-  {#if session.error}<p role="alert">{session.error}</p>{/if}
   {#if session.inventory}
     {#if !session.inventoryCurrent}<p role="alert">{t('outdated')}</p>{/if}
     <p>{t('records', { count: session.inventory.total })}</p>
@@ -161,8 +180,12 @@
           <dt>SHA256</dt>
           <dd>{session.entry.sha256 ?? t('unavailable')}</dd>
         </dl>
-        {#if session.entry.problem}<p role="note">
-            {session.entry.problem}
+        {#if session.entry.problem}<p role="note" title={session.entry.problem}>
+            {t(
+              session.entry.kind === 'graphic'
+                ? 'graphicProblem'
+                : 'fontProblem',
+            )}
           </p>{/if}
       {/if}
     {:else}<p>{t('empty')}</p>{/if}
@@ -211,6 +234,7 @@
       <button disabled={!session.canAccept} onclick={() => void accept()}
         >{t('accept')}</button
       >
+      {#if session.acceptanceError}{@render warning()}{/if}
     </section>
   {/if}
   <p class="note">{t('restrictions')}</p>
@@ -236,9 +260,16 @@
     max-width: 100%;
     overflow-wrap: anywhere;
   }
-  [role='status'] {
-    min-height: 2.6em;
-    line-height: 1.3;
+  .feedback {
+    line-height: 1.25;
+    margin-block: 8px;
+    min-block-size: 3lh;
+  }
+  .feedback :global(p) {
+    margin: 0;
+  }
+  [role='alert'] {
+    color: var(--err);
   }
   dialog::backdrop {
     background: var(--scrim);
@@ -304,6 +335,9 @@
     overflow-wrap: anywhere;
   }
   @media (max-width: 560px) {
+    .feedback {
+      min-block-size: 4lh;
+    }
     dialog {
       padding: 12px;
     }
@@ -323,8 +357,8 @@
       gap: 6px;
       margin-block: 8px;
     }
-    .actions button:last-child {
-      grid-column: 1/-1;
+    .video-actions button {
+      flex: 1 1 100%;
     }
   }
   .note {

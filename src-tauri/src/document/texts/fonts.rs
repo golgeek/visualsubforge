@@ -1,9 +1,16 @@
 //! Font inspection and proposals share the text/style review worker. Captured
 //! bytes become immutable source properties; acceptance never rereads the file.
 use super::*;
-use crate::font_review::{FontOperation, FontReview};
+use crate::font_review::{FontOperation, FontProblem, FontReview};
 use std::{fs, io::Read};
 use vsf_application::authoring::{attachments as fonts, fonts::MAX_FONT_BYTES};
+
+fn failure(problem: FontProblem, detail: impl ToString) -> WorkerFailure {
+    WorkerFailure {
+        reason: WorkerReason::Font(problem),
+        detail: detail.to_string(),
+    }
+}
 
 pub(super) enum PreparedFont {
     Inventory(fonts::AttachmentInventory),
@@ -44,7 +51,7 @@ impl Documents {
         let request = operation.clone();
         store
             .texts
-            .launch(key, Request::Font(operation), profile, move |cancel| {
+            .launch_detailed(key, Request::Font(operation), profile, move |cancel| {
                 let start = Instant::now();
                 let mut checkpoint = || {
                     if cancel.load(Ordering::Relaxed) {
@@ -58,17 +65,19 @@ impl Documents {
                 if matches!(request, FontOperation::Inspect) {
                     return fonts::inspect(&source, checkpoint)
                         .map(PreparedFont::Inventory)
-                        .map(Prepared::Font);
+                        .map(Prepared::Font)
+                        .map_err(WorkerFailure::from);
                 }
                 let token = media_analysis::Cancellation::from_flag(cancel.clone());
                 if let FontOperation::VideoFonts { path } = &request {
                     let listing = media_analysis::subtitle_tracks::list(
-                        &media_analysis::Tools::discover().map_err(|e| e.to_string())?,
+                        &media_analysis::Tools::discover()
+                            .map_err(|e| failure(FontProblem::Tools, e))?,
                         Path::new(path),
                         &token,
                         Duration::from_secs(10),
                     )
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| failure(FontProblem::Video, e))?;
                     checkpoint()?;
                     return Ok(Prepared::Font(PreparedFont::VideoFonts(listing.fonts)));
                 }
@@ -88,13 +97,14 @@ impl Documents {
                     }
                     FontOperation::EmbedVideoFont { path, index } => {
                         let bytes = media_analysis::subtitle_tracks::extract_font(
-                            &media_analysis::Tools::discover().map_err(|e| e.to_string())?,
+                            &media_analysis::Tools::discover()
+                                .map_err(|e| failure(FontProblem::Tools, e))?,
                             Path::new(path),
                             *index,
                             &token,
                             Duration::from_secs(10),
                         )
-                        .map_err(|e| e.to_string())?;
+                        .map_err(|e| failure(FontProblem::Extraction, e))?;
                         checkpoint()?;
                         let extension = if bytes.starts_with(b"OTTO") {
                             "otf"
@@ -116,7 +126,7 @@ impl Documents {
                         return Err("Font inspection was already handled".into());
                     }
                 };
-                fonts::propose(
+                fonts::propose_detailed(
                     document
                         .as_ref()
                         .ok_or("Font proposal capture is unavailable")?,
@@ -124,6 +134,7 @@ impl Documents {
                     edit,
                     checkpoint,
                 )
+                .map_err(|e| failure(FontProblem::Attachment { reason: e.problem }, e.detail))
                 .map(Box::new)
                 .map(PreparedFont::Edit)
                 .map(Prepared::Font)
@@ -163,6 +174,10 @@ impl Documents {
             summary: proposal.map(|p| p.summary.clone()),
             changed: proposal.is_some_and(|p| p.changed),
             error: job.diagnostic(),
+            problem: job.error.as_ref().and_then(|e| match e.reason {
+                WorkerReason::Font(problem) => Some(problem),
+                _ => None,
+            }),
         })
     }
     pub(crate) fn font_cancel(&self, id: u64) -> Result<()> {
@@ -227,30 +242,51 @@ impl Documents {
 fn read_font(
     path: &Path,
     checkpoint: &mut impl FnMut() -> Result<()>,
-) -> Result<(String, Vec<u8>)> {
+) -> std::result::Result<(String, Vec<u8>), WorkerFailure> {
+    const MAX_FILENAME: u32 = 128;
+    let filename = FontProblem::Filename {
+        bytes: MAX_FILENAME,
+    };
+    let size = FontProblem::FileSize {
+        mib: (MAX_FONT_BYTES / 1024 / 1024) as u32,
+    };
     checkpoint()?;
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
-        .ok_or("Font filename must be UTF-8")?;
-    if name.len() > 128
+        .ok_or_else(|| failure(filename, "Font filename must be UTF-8"))?;
+    if name.len() > MAX_FILENAME as usize
         || !path
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| e.eq_ignore_ascii_case("ttf") || e.eq_ignore_ascii_case("otf"))
     {
-        return Err("Choose a .ttf or .otf filename of at most 128 UTF-8 bytes".into());
+        return Err(failure(
+            filename,
+            "Choose a .ttf or .otf filename of at most 128 UTF-8 bytes",
+        ));
     }
-    let metadata = fs::metadata(path).map_err(|e| format!("Cannot inspect font file: {e}"))?;
+    let metadata = fs::metadata(path)
+        .map_err(|e| failure(FontProblem::Read, format!("Cannot inspect font file: {e}")))?;
     if !metadata.is_file() || metadata.len() > MAX_FONT_BYTES as u64 {
-        return Err("Choose a regular font file no larger than 4 MiB".into());
+        return Err(failure(
+            size,
+            "Choose a regular font file no larger than 4 MiB",
+        ));
     }
-    let mut file = fs::File::open(path).map_err(|e| format!("Cannot open font file: {e}"))?;
-    let metadata = file
-        .metadata()
-        .map_err(|e| format!("Cannot inspect opened font file: {e}"))?;
+    let mut file = fs::File::open(path)
+        .map_err(|e| failure(FontProblem::Read, format!("Cannot open font file: {e}")))?;
+    let metadata = file.metadata().map_err(|e| {
+        failure(
+            FontProblem::Read,
+            format!("Cannot inspect opened font file: {e}"),
+        )
+    })?;
     if !metadata.is_file() || metadata.len() > MAX_FONT_BYTES as u64 {
-        return Err("Opened font must be a regular file no larger than 4 MiB".into());
+        return Err(failure(
+            size,
+            "Opened font must be a regular file no larger than 4 MiB",
+        ));
     }
     let mut bytes = Vec::with_capacity(metadata.len() as usize);
     let mut chunk = [0; 64 * 1024];
@@ -258,12 +294,12 @@ fn read_font(
         checkpoint()?;
         let count = file
             .read(&mut chunk)
-            .map_err(|e| format!("Cannot read font file: {e}"))?;
+            .map_err(|e| failure(FontProblem::Read, format!("Cannot read font file: {e}")))?;
         if count == 0 {
             break;
         }
         if bytes.len() + count > MAX_FONT_BYTES {
-            return Err("Font file grew beyond the 4 MiB limit".into());
+            return Err(failure(size, "Font file grew beyond the 4 MiB limit"));
         }
         bytes.extend_from_slice(&chunk[..count]);
     }
