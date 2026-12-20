@@ -144,6 +144,15 @@ export class MediaSession {
   get status() {
     return this.value;
   }
+  get playbackError() {
+    const { error, openFailure } = this.value;
+    if (!error) return '';
+    // A failed replacement already has localized recovery guidance. Later
+    // player events carry a native diagnostic, preserved on the status itself.
+    return openFailure === 'cleared'
+      ? error
+      : interfaceText().t('playback:playerFailed');
+  }
   get colorWarning() {
     const { loaded, videoColorWarning } = this.value;
     if (!loaded || !videoColorWarning) return '';
@@ -533,7 +542,14 @@ export class MediaSession {
     }
     if (!this.alive || this.value.session !== session)
       throw new Error(interfaceText().t('playback:changed'));
-    if (this.value.error) throw new Error(this.value.error);
+    if (this.value.error) {
+      const detail = this.value.error;
+      throw new Error(
+        this.value.openFailure === 'cleared'
+          ? detail
+          : interfaceText().t('playback:openFailed', { detail }),
+      );
+    }
   }
   async occlude(occluded: boolean) {
     if (this.alive && this.value.available && this.value.surfaceAboveWebview)

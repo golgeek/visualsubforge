@@ -45,6 +45,10 @@ export async function mediaRace() {
         state.loaded = false;
         return media.waitUntilLoaded(3, 0);
       },
+      () => {
+        state.error = 'libmpv • Épisode 東京';
+        return media.waitUntilLoaded(3);
+      },
     ]) {
       try {
         await attempt();

@@ -60,6 +60,7 @@ for (const language of layoutLocales) {
           t('discardChanged'),
           t('changed'),
           t('timedOut'),
+          t('openFailed', { detail: 'libmpv • Épisode 東京' }),
           t('rangeFailed', { detail: 'EIO' }),
         ],
       });

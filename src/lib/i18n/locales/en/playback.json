@@ -85,5 +85,6 @@
   "useSdr": "Dolby Vision Profile 5 color data unavailable. Use an SDR copy for accurate colors.",
   "colorUnknown": "Video colors may be inaccurate.",
   "previewFailed": "Preview unavailable. Check the cue list.",
-  "colorSummary": "Color warning. See {{diagnostics}}."
+  "colorSummary": "Color warning. See {{diagnostics}}.",
+  "playerFailed": "Playback failed. Try reopening the file."
 }

@@ -26,12 +26,13 @@ for (const language of layoutLocales) {
       const warn = (
         videoColorWarning: MediaStatus['videoColorWarning'],
         subtitlePreviewError: string | null = null,
+        error: string | null = null,
       ) =>
         host.evaluate(
           (el, detail) => {
             el.dispatchEvent(new CustomEvent('playback-warning', { detail }));
           },
-          { videoColorWarning, subtitlePreviewError },
+          { videoColorWarning, subtitlePreviewError, error },
         );
       const wave = page.locator('.wavecanvas canvas').first();
       await wave.focus();
@@ -70,8 +71,15 @@ for (const language of layoutLocales) {
       await expect(message).toHaveText(t('previewFailed'));
       await expect(message).toHaveAttribute('title', detail);
       await stable();
+      // A late player error takes priority over preview and color warnings.
+      const native = 'libmpv • Épisode 東京 • ' + 'path/'.repeat(40);
+      await warn('useSoftware', detail, native);
+      await expect(message).toHaveText(t('playerFailed'));
+      await expect(message).toHaveAttribute('title', native);
+      await stable();
       await warn(null);
       await expect(message).toHaveText(ready);
+      await expect(message).not.toHaveAttribute('title', native);
       await stable();
       await wave.press('Control+k');
       const dialog = page.locator('dialog[open]');

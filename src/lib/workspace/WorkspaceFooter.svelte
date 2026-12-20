@@ -41,7 +41,7 @@
   const status = $derived(media.status);
   const primaryError = $derived(
     workspace.error ||
-      status.error ||
+      media.playbackError ||
       (status.subtitlePreviewError ? playback('previewFailed') : ''),
   );
   const qualityError = $derived(

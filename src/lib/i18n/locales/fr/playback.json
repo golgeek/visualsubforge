@@ -85,5 +85,6 @@
   "useSdr": "Données de couleur Dolby Vision profil 5 indisponibles. Utilisez une copie SDR pour afficher les couleurs fidèlement.",
   "colorUnknown": "Les couleurs de la vidéo peuvent être incorrectes.",
   "previewFailed": "Aperçu indisponible. Consultez la liste des sous-titres.",
-  "colorSummary": "Alerte couleur. Voir « {{diagnostics}} »."
+  "colorSummary": "Alerte couleur. Voir « {{diagnostics}} ».",
+  "playerFailed": "Échec de lecture. Essayez de rouvrir le fichier."
 }
