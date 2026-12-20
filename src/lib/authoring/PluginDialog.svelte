@@ -1125,6 +1125,11 @@
     scrollbar-gutter: stable;
     overflow: auto;
   }
+  /* Leave room for the label and focus outline when WebKit scrolls back
+     to a setting above the visible part of the dialog. */
+  dialog:has(details[open] .preferences) {
+    scroll-padding-block: 32px 10px;
+  }
   dialog.compact {
     width: min(660px, 92vw);
     height: min(460px, 78vh);

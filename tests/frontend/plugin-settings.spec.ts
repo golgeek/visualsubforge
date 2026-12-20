@@ -75,10 +75,14 @@ for (const language of layoutLocales) {
       await expect(rs).toHaveAttribute('placeholder', t('noTarget'));
       await expect(run).toBeEnabled();
       await cps.focus();
+      // WebKit can scroll the offscreen field into view on the next paint.
+      // Measure validation from the point where the user can see the field.
+      await expect(cps).toBeInViewport({ ratio: 1 });
       await expectStableLayout(run.locator('..'), 'button', async () => {
         await cps.fill('-1');
         await expect(alert).toHaveText(t('invalidCps'));
         await expect(run).toBeDisabled();
+        await expect(cps).toBeFocused();
       });
       await photo('invalid', alert);
       await cps.fill('20');
@@ -91,6 +95,7 @@ for (const language of layoutLocales) {
       await expect(run).toBeEnabled();
       const override = button(t('override'));
       await override.focus();
+      await expect(override).toBeInViewport({ ratio: 1 });
       await expectStableLayout(
         form,
         '.parameter button, .preferences input',
