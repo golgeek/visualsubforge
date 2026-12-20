@@ -96,12 +96,18 @@ shortcut legends and native role behavior on each OS as well.
 
 On GitHub-hosted Windows runners, the localization test also asks the test
 process to paint its seven top-level dropdowns at each window size. The helper
-targets the application's menu bar by process ID, opens each heading without
-selecting a command, and uses PrintWindow only on a popup owned by that
-process. It does not move the system pointer. Inspect the `menu-*.png` files
-and the capture warnings in the receipt. An absent, blank or incomplete image
-leaves that visual check open, even when the item assertions passed. The
-webview text enlargement does not change Windows menu fonts.
+targets the application's menu bar by process ID and sends arrow keys to
+that window only. It checks the popup's thread, owner and menu handle before
+using PrintWindow. It does not move the system pointer or invoke a command.
+Inspect the `menu-*.png` files and the capture warnings in the receipt. An
+absent, blank or incomplete image leaves that visual check open, even when
+the item assertions passed. Webview text enlargement does not change
+Windows menu fonts.
+
+On the hosted Mac, `desktop-menu/permissions.txt` reports whether the runner
+can inspect other processes through Accessibility and capture their windows.
+The preflight does not request access, change permissions or capture images.
+Check the native menus separately even when both permissions are available.
 
 At each window size the test enters an incomplete time, a time outside the valid
 range and the original time. It samples control positions, focus, scroll offsets

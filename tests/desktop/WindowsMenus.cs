@@ -10,20 +10,24 @@ using System.Threading;
 
 public static class WindowsMenus
 {
-    const int WM_NCLBUTTONDOWN = 0x00A1, HTMENU = 5, WM_CANCELMODE = 0x001F;
+    const int WM_SYSCOMMAND = 0x0112, SC_KEYMENU = 0xF100, WM_CANCELMODE = 0x001F;
+    const int WM_KEYDOWN = 0x0100, VK_RIGHT = 0x27, VK_DOWN = 0x28;
+    const int MN_GETHMENU = 0x01E1, SMTO_ABORTIFHUNG = 2;
     static readonly string[] Names = { "File", "Edit", "Cue", "Playback", "Review", "View", "Help" };
 
     [StructLayout(LayoutKind.Sequential)]
     struct Rect {
         public int left, top, right, bottom;
-        public Point Center { get { return new Point((left + right) / 2, (top + bottom) / 2); } }
     }
 
     [DllImport("user32.dll")] static extern IntPtr GetMenu(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr GetSubMenu(IntPtr menu, int index);
     [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
-    [DllImport("user32.dll")] static extern bool GetMenuItemRect(IntPtr window, IntPtr menu, int index, out Rect rect);
-    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+    delegate bool WindowCallback(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint id, WindowCallback callback, IntPtr data);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr window, int message, IntPtr wParam,
+        IntPtr lParam, int flags, uint timeout, out IntPtr result);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
@@ -35,14 +39,24 @@ public static class WindowsMenus
         return window != IntPtr.Zero && GetWindowThreadProcessId(window, out owner) != 0 && owner == pid;
     }
 
-    static IntPtr Popup(IntPtr menu, int pid) {
-        Rect item;
-        if (!GetMenuItemRect(IntPtr.Zero, menu, 0, out item)) return IntPtr.Zero;
-        IntPtr window = WindowFromPoint(item.Center);
-        if (!Owned(window, pid)) return IntPtr.Zero;
-        var name = new StringBuilder(64);
-        GetClassName(window, name, name.Capacity);
-        return name.ToString() == "#32768" ? window : IntPtr.Zero;
+    // A hosted desktop can be covered or inactive. Locate the popup by its
+    // UI thread and menu handle, independently of the physical pointer.
+    static IntPtr Popup(uint thread, int pid) {
+        IntPtr found = IntPtr.Zero;
+        EnumThreadWindows(thread, delegate(IntPtr candidate, IntPtr data) {
+            if (!Owned(candidate, pid) || !IsWindowVisible(candidate)) return true;
+            var name = new StringBuilder(64);
+            GetClassName(candidate, name, name.Capacity);
+            if (name.ToString() != "#32768") return true;
+            found = candidate;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    static void Post(IntPtr window, int pid, int message, int value) {
+        if (!Owned(window, pid) || !PostMessage(window, message, (IntPtr)value, IntPtr.Zero))
+            throw new InvalidOperationException("Could not post to the VSF menu bar");
     }
 
     static void Capture(IntPtr popup, string path) {
@@ -67,34 +81,41 @@ public static class WindowsMenus
         IntPtr bar = GetMenu(window);
         if (!Owned(window, pid) || app.MainWindowTitle != "VisualSubForge" || GetMenuItemCount(bar) != Names.Length)
             throw new InvalidOperationException("No attached VSF menu bar");
+        int owner;
+        uint thread = GetWindowThreadProcessId(window, out owner);
+        if (thread == 0 || owner != pid || Popup(thread, pid) != IntPtr.Zero)
+            throw new InvalidOperationException("VSF not ready for menu inspection");
+
         for (int i = 0; i < Names.Length; i++) {
-            Rect heading;
-            if (!Owned(window, pid) || !GetMenuItemRect(window, bar, i, out heading))
-                throw new InvalidOperationException("Menu heading unavailable");
-            Point p = heading.Center;
             IntPtr menu = GetSubMenu(bar, i);
+            if (menu == IntPtr.Zero) throw new InvalidOperationException("Missing " + Names[i]);
             try {
-                // A non-client press opens the heading without selecting a command.
-                if (!PostMessage(window, WM_NCLBUTTONDOWN, (IntPtr)HTMENU,
-                                 (IntPtr)((p.Y << 16) | (p.X & 65535))))
-                    throw new InvalidOperationException("Could not open menu");
-                for (int attempt = 0; attempt < 20; attempt++) {
+                // Activate the bar, navigate across headings, then open the
+                // selected dropdown. No Enter, accelerator or global input.
+                Post(window, pid, WM_SYSCOMMAND, SC_KEYMENU);
+                Thread.Sleep(100);
+                for (int n = 0; n < i; n++) Post(window, pid, WM_KEYDOWN, VK_RIGHT);
+                Post(window, pid, WM_KEYDOWN, VK_DOWN);
+                IntPtr popup = IntPtr.Zero;
+                for (int attempt = 0; attempt < 20 && popup == IntPtr.Zero; attempt++) {
                     Thread.Sleep(40);
-                    IntPtr popup = Popup(menu, pid);
-                    if (popup == IntPtr.Zero) continue;
-                    Thread.Sleep(150);
-                    if (Popup(menu, pid) == popup) {
-                        Capture(popup, prefix + Names[i] + ".png");
-                        Console.WriteLine(Names[i]);
-                    }
-                    break;
+                    popup = Popup(thread, pid);
                 }
+                if (popup == IntPtr.Zero)
+                    throw new InvalidOperationException("No VSF popup for " + Names[i]);
+                Thread.Sleep(200);
+                IntPtr actual;
+                if (!Owned(popup, pid) || SendMessageTimeout(popup, MN_GETHMENU, IntPtr.Zero, IntPtr.Zero,
+                        SMTO_ABORTIFHUNG, 300, out actual) == IntPtr.Zero || actual != menu)
+                    throw new InvalidOperationException("Could not verify the " + Names[i] + " popup");
+                Capture(popup, prefix + Names[i] + ".png");
+                Console.WriteLine(Names[i]);
             } finally {
                 if (Owned(window, pid)) PostMessage(window, WM_CANCELMODE, IntPtr.Zero, IntPtr.Zero);
             }
-            for (int attempt = 0; attempt < 20 && Popup(menu, pid) != IntPtr.Zero; attempt++)
+            for (int attempt = 0; attempt < 20 && Popup(thread, pid) != IntPtr.Zero; attempt++)
                 Thread.Sleep(25);
-            if (Popup(menu, pid) != IntPtr.Zero) throw new InvalidOperationException("Menu still open");
+            if (Popup(thread, pid) != IntPtr.Zero) throw new InvalidOperationException("Menu still open");
         }
     }
 }

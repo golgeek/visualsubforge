@@ -301,6 +301,18 @@ jobs:
           else
             npm run test:desktop -- --localization
           fi
+      - name: Record macOS menu inspection permissions without prompting
+        if: ${{ !cancelled() && runner.os == 'macOS' && runner.environment == 'github-hosted' && steps.desktop-build.outcome == 'success' }}
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          mkdir -p test-results/desktop-menu
+          swift -e '
+            import ApplicationServices
+            import CoreGraphics
+            print("Accessibility", AXIsProcessTrusted())
+            print("Screen capture", CGPreflightScreenCaptureAccess())
+          ' | tee test-results/desktop-menu/permissions.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
