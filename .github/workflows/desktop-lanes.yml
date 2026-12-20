@@ -135,7 +135,8 @@ jobs:
             ditto -x -k ./*_aarch64_macos-unsigned.zip "$RUNNER_TEMP/preview"
           elif [[ "$RUNNER_OS" == Windows ]]; then
             tr -d '\r' < SHA256SUMS | grep '_x64_windows.zip$' | sha256sum --strict -c -
-            unzip -q ./*_x64_windows.zip -d "$RUNNER_TEMP/preview"
+            # Git Bash on hosted Windows does not include unzip.
+            pwsh -NoProfile -Command 'Expand-Archive -Path "./*_x64_windows.zip" -DestinationPath "../preview" -ErrorAction Stop'
           else
             sha256sum --strict -c SHA256SUMS
           fi
