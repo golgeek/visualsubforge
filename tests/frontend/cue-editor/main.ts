@@ -522,6 +522,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           host.dataset.gestureStarts = String(
             Number(host.dataset.gestureStarts ?? 0) + 1,
           );
+          if (host.dataset.gesture === 'rejected')
+            throw new Error('Été & Tools — <b>東京</b>');
           return hookSample.id;
         case 'plugin_view':
           if (authoringTrial) return structuredClone(pluginReview);

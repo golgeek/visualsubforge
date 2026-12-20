@@ -108,10 +108,14 @@ for (const language of layoutLocales) {
       await host.evaluate((el) => el.dispatchEvent(new Event('finish-accept')));
       const refresh = button(t('refreshAccepted'));
       await expect(refresh).toBeEnabled();
+      const warning = dialog.getByText(t('acceptFailed'));
+      await expect(warning).toHaveAttribute('title', 'Lost reply');
+      await photo('unconfirmed', warning);
       await expect(preview).toBeDisabled();
       await photo('uncertain', refresh.locator('..'));
       await refresh.click();
-      const failed = dialog.getByText(t('refreshFailed', { error: 'Offline' }));
+      const failed = dialog.getByText(t('refreshFailed'));
+      await expect(failed).toHaveAttribute('title', 'Offline');
       await expect(failed).toBeVisible();
       await photo('failed', failed);
       await refresh.click();

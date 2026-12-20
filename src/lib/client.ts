@@ -189,7 +189,23 @@ export async function statisticsCancel(id: number): Promise<void> {
   await commands.statisticsCancel(id);
 }
 
-export const pluginInspect = commands.pluginInspect;
+// A rejected command is a VSF failure. Plugin-supplied results and messages
+// travel in successful replies and must remain literal.
+function pluginCommandFailure(
+  key:
+    | 'inspectFailed'
+    | 'startFailed'
+    | 'viewFailed'
+    | 'textFailed'
+    | 'cancelFailed'
+    | 'acceptFailed',
+) {
+  return (cause: unknown): never => {
+    throw new DiagnosticError(interfaceText().t(key, { ns: 'plugins' }), cause);
+  };
+}
+export const pluginInspect = (root: string) =>
+  commands.pluginInspect(root).catch(pluginCommandFailure('inspectFailed'));
 export const pluginChoices = commands.pluginChoices;
 export const pluginChoicesSave = commands.pluginChoicesSave;
 export type PluginChoice = Awaited<ReturnType<typeof pluginChoices>>[number];
@@ -202,30 +218,32 @@ export const pluginStart = (
   path: string,
   input: PluginInput,
 ) =>
-  commands.pluginStart(
-    session,
-    document.generation,
-    document.revision,
-    path,
-    input,
-  );
+  commands
+    .pluginStart(session, document.generation, document.revision, path, input)
+    .catch(pluginCommandFailure('startFailed'));
 export const pluginView = (
   id: number,
   findingsOffset = 0,
   changesOffset = 0,
   limit = 100,
-) => commands.pluginView(id, findingsOffset, changesOffset, limit);
+) =>
+  commands
+    .pluginView(id, findingsOffset, changesOffset, limit)
+    .catch(pluginCommandFailure('viewFailed'));
 export const pluginText = (
   id: number,
   row: number,
   after: boolean,
   offset = 0,
   limit = 65536,
-) => commands.pluginText(id, row, after, offset, limit);
+) =>
+  commands
+    .pluginText(id, row, after, offset, limit)
+    .catch(pluginCommandFailure('textFailed'));
 export const pluginAccept = (id: number, input: PluginInput) =>
-  commands.pluginAccept(id, input);
+  commands.pluginAccept(id, input).catch(pluginCommandFailure('acceptFailed'));
 export async function pluginCancel(id: number): Promise<void> {
-  await commands.pluginCancel(id);
+  await commands.pluginCancel(id).catch(pluginCommandFailure('cancelFailed'));
 }
 
 export type StyleForm = Awaited<ReturnType<typeof commands.styleForm>>;

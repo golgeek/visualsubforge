@@ -1,6 +1,6 @@
 import { pluginFailure } from './plugin-failure';
 import { interfaceText } from '../i18n/interface.svelte';
-import { errorMessage } from '../ui/error-message';
+import { DiagnosticError, errorMessage } from '../ui/error-message';
 import { pluginStart, pluginView, pluginCancel } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
 import type { Workspace } from '../workspace/workspace.svelte';
@@ -168,6 +168,7 @@ export class DirectGesture {
     } catch (e) {
       if (workspace.disposed) return;
       if (this.cancelled) workspace.notice = t('gestureCancelled');
+      else if (e instanceof DiagnosticError) workspace.report(e);
       else
         workspace.error = t('gestureError', {
           detail: errorMessage(e),

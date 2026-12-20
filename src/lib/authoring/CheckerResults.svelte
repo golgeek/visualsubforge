@@ -44,7 +44,9 @@
 {:else if !batch.current()}
   <p role="alert">{t('inputsChanged')}</p>
 {:else if batch.error}
-  <p role="alert">{t('incompleteChecks', { error: batch.error })}</p>
+  <p role="alert" title={batch.errorDetail || undefined}>
+    {t('incompleteChecks', { error: batch.error })}
+  </p>
 {:else if batch.cancelled}
   <p role="status">{t('cancelledChecks')}</p>
 {:else}

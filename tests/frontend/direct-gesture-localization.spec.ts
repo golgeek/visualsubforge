@@ -44,6 +44,7 @@ for (const language of layoutLocales) {
         for (const [kind, expected] of [
           ['empty', t('gestureEmpty')],
           ['unavailable', error(t('gestureUnavailable'))],
+          ['rejected', t('startFailed')],
           ['error', error('Été & Tools — <b>東京</b>')],
           ['hold', t('gestureCancelled')],
         ] as const) {
@@ -65,10 +66,15 @@ for (const language of layoutLocales) {
             await expect(status).toHaveText(expected);
           });
           await expect(status.locator('b')).toHaveCount(0);
+          if (kind === 'rejected')
+            await expect(status).toHaveAttribute(
+              'title',
+              'Été & Tools — <b>東京</b>',
+            );
           if (kind === 'error' || kind === 'unavailable')
             await expect(status).toHaveAttribute('title', expected);
           await bar.scrollIntoViewIfNeeded();
-          if (width === 400)
+          if (width === 400 || kind === 'rejected')
             expect(
               await status.evaluate((el) => el.scrollWidth - el.clientWidth),
             ).toBeLessThanOrEqual(1);

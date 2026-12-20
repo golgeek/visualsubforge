@@ -145,7 +145,7 @@
           ),
       );
     } catch (e) {
-      session.error = String(e);
+      session.report(e);
     } finally {
       session.pending = session.choosing = false;
     }
@@ -158,7 +158,7 @@
       folder = null;
       await list.saved();
     } catch (e) {
-      session.error = String(e);
+      session.report(e);
     } finally {
       session.pending = false;
     }
@@ -240,6 +240,11 @@
       >
     {/if}
   </header>
+  {#if list.storageError}
+    <p role="alert" title={list.storageError.detail || undefined}>
+      {list.storageError.message}
+    </p>
+  {/if}
   {#if preview}
     <p class="note source" title={preview.action.plugin.path}>
       {preview.action.source} · {preview.action.plugin.path}
@@ -253,7 +258,7 @@
             await list.saved();
             onclose();
           } catch (e) {
-            session.error = String(e);
+            session.report(e);
           }
         }}>{t('restoreGesture')}</button
       >
@@ -279,9 +284,6 @@
       >
     {/if}
   {:else}
-    {#if list.storageError}<p role="alert">
-        {t('notSaved', { error: list.storageError })}
-      </p>{/if}
     {#if folder}
       {@const slots = maxPackages - list.retainedPackages(previous).length}
       <section class="review">
@@ -753,11 +755,12 @@
   {#if session.error}
     <p
       role="alert"
-      title={(view?.problem?.kind === 'runnerFailed' ||
-        view?.problem?.kind === 'invalidReply') &&
-      session.error === t(view.problem.kind)
-        ? (view.error ?? undefined)
-        : undefined}
+      title={session.errorDetail ||
+        ((view?.problem?.kind === 'runnerFailed' ||
+          view?.problem?.kind === 'invalidReply') &&
+        session.error === t(view.problem.kind)
+          ? (view.error ?? undefined)
+          : undefined)}
     >
       {session.error}
     </p>

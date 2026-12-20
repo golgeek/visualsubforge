@@ -1,3 +1,4 @@
+import { DiagnosticError, errorMessage } from '../ui/error-message';
 import { pluginFailure } from './plugin-failure';
 import { interfaceText } from '../i18n/interface.svelte';
 import { pluginChoices, pluginChoicesSave, type PluginChoice } from '../client';
@@ -212,7 +213,19 @@ export class PluginList {
   }
 
   loading = $state(false);
-  storageError = $state('');
+  // Startup can load choices before the interface language is known.
+  private storageFailure = $state.raw<{
+    key: 'makeRoom' | 'loadFailed' | 'notSaved';
+    cause?: unknown;
+  } | null>(null);
+  storageError = $derived(
+    this.storageFailure
+      ? new DiagnosticError(
+          interfaceText().t(this.storageFailure.key, { ns: 'plugins' }),
+          this.storageFailure.cause,
+        )
+      : null,
+  );
   private baseline: PluginChoice[] | null = null;
   private writing = $state.raw<Promise<void> | null>(null);
   get saving() {
@@ -226,15 +239,17 @@ export class PluginList {
       await this.writing;
       const saved = await pluginChoices();
       const local = this.items.filter((item) => item.path && !item.trust);
-      if (saved.length + local.length > maxPackages)
-        throw new Error(interfaceText().t('plugins:makeRoom'));
+      if (saved.length + local.length > maxPackages) {
+        this.storageFailure = { key: 'makeRoom' };
+        return;
+      }
       this.baseline = structuredClone(saved);
       this.items =
         saved.length || local.length ? [...saved, ...local] : [checker('')];
       this.active = 0;
-      this.storageError = '';
+      this.storageFailure = null;
     } catch (e) {
-      this.storageError = String(e);
+      this.storageFailure = { key: 'loadFailed', cause: e };
     } finally {
       this.loading = false;
     }
@@ -289,7 +304,7 @@ export class PluginList {
         this.baseline = next;
       })
       .catch((e) => {
-        this.storageError = String(e);
+        this.storageFailure = { key: 'notSaved', cause: e };
       })
       .finally(() => {
         this.writing = null;
@@ -299,10 +314,8 @@ export class PluginList {
   async saved() {
     this.persist();
     while (this.writing) await this.writing;
-    if (this.loading || this.storageError)
-      throw new Error(
-        this.storageError || interfaceText().t('plugins:waitForLoad'),
-      );
+    if (this.storageError) throw this.storageError;
+    if (this.loading) throw new Error(interfaceText().t('plugins:waitForLoad'));
   }
 
   forget(root: string) {
@@ -416,6 +429,13 @@ export class PluginBatch {
   findings = $state.raw<Finding[]>([]);
   truncated = $state(false);
   error = $state('');
+  errorDetail = $state('');
+  private fail(error: unknown) {
+    this.error = [this.progress, errorMessage(error)]
+      .filter(Boolean)
+      .join(' · ');
+    this.errorDetail = error instanceof DiagnosticError ? error.detail : '';
+  }
   private id: number | null = null;
   private cancellation: Promise<void> | null = null;
   constructor(
@@ -427,7 +447,7 @@ export class PluginBatch {
     this.cancelled = true;
     if (this.id !== null && !this.cancellation)
       this.cancellation = this.stop(this.id).catch((e) => {
-        this.error = String(e);
+        this.fail(e);
       });
   }
   private async stop(id: number) {
@@ -519,7 +539,7 @@ export class PluginBatch {
       }
       if (this.checking()) this.findings = findings;
     } catch (e) {
-      this.error = `${this.progress} · ${e instanceof Error ? e.message : String(e)}`;
+      this.fail(e);
       this.cancel();
     } finally {
       if (this.cancellation) await this.cancellation;

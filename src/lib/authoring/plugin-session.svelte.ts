@@ -1,3 +1,4 @@
+import { DiagnosticError, errorMessage } from '../ui/error-message';
 import { pluginFailure } from './plugin-failure';
 import { interfaceText } from '../i18n/interface.svelte';
 import type { PluginAction } from './plugin-actions';
@@ -74,7 +75,25 @@ export class PluginSession {
   choosing = $state(false);
   applyingDraft = $state(false);
   uncertain = $state(false);
-  error = $state('');
+  private failure = $state.raw<string | DiagnosticError>('');
+  get error() {
+    return errorMessage(this.failure);
+  }
+  set error(message: string) {
+    this.failure = message;
+  }
+  get errorDetail() {
+    return this.failure instanceof DiagnosticError ? this.failure.detail : '';
+  }
+  report(error: unknown) {
+    // The persistent preferences warning already provides the reload action.
+    this.failure =
+      error === this.list.storageError
+        ? ''
+        : error instanceof DiagnosticError
+          ? error
+          : errorMessage(error);
+  }
   private alive = true;
   private epoch = 0;
   private polling = false;
@@ -258,7 +277,7 @@ export class PluginSession {
   }
   private fail(error: unknown) {
     this.retire();
-    this.error = error instanceof Error ? error.message : String(error);
+    this.report(error);
   }
   async pick(append = false) {
     if (!this.canStart) return;
@@ -271,7 +290,7 @@ export class PluginSession {
       this.retire();
       this.list.choose(path, append);
     } catch (e) {
-      if (this.active(epoch)) this.error = String(e);
+      if (this.active(epoch)) this.report(e);
     } finally {
       if (this.active(epoch)) this.pending = this.choosing = false;
     }
@@ -286,7 +305,7 @@ export class PluginSession {
         this.error = interfaceText().t('plugins:draftChanged');
       return this.alive && applied && !this.subtitles.dirty;
     } catch (e) {
-      if (this.alive) this.error = String(e);
+      if (this.alive) this.report(e);
     } finally {
       if (this.alive) this.pending = this.applyingDraft = false;
     }
@@ -332,7 +351,7 @@ export class PluginSession {
           input,
         });
       } catch (e) {
-        this.error = checkerLabel(plugin.path) + ' · ' + String(e);
+        this.error = checkerLabel(plugin.path) + ' · ' + errorMessage(e);
         return;
       }
     }
@@ -360,7 +379,7 @@ export class PluginSession {
       try {
         await this.list.saved();
       } catch (e) {
-        this.error = String(e);
+        this.report(e);
         return;
       } finally {
         this.pending = false;
@@ -614,9 +633,9 @@ export class PluginSession {
       if (this.alive) this.uncertain = false;
     } catch (e) {
       if (this.alive)
-        this.error = interfaceText().t('plugins:refreshFailed', {
-          error: e instanceof Error ? e.message : String(e),
-        });
+        this.report(
+          new DiagnosticError(interfaceText().t('plugins:refreshFailed'), e),
+        );
     } finally {
       if (this.alive) this.pending = false;
     }

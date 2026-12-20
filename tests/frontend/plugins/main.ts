@@ -1,6 +1,9 @@
 import { hookList, hookSample } from './hook-sample';
 import ActionBrowser from '../../../src/lib/workspace/ActionBrowser.svelte';
-import { startInterface } from '../../../src/lib/i18n/interface.svelte';
+import {
+  interfaceText,
+  startInterface,
+} from '../../../src/lib/i18n/interface.svelte';
 import { gesturePacks, testGestures } from './gestures';
 import { pluginTrigger } from '../../../src/lib/authoring/plugin-trigger';
 import { testLive } from './live.svelte';
@@ -11,6 +14,7 @@ import PluginDialog from '../../../src/lib/authoring/PluginDialog.svelte';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
 import {
   emptyStatus,
+  pluginAccept,
   type DocumentSnapshot,
   type PluginInput,
   type PluginChoice,
@@ -109,6 +113,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         offset?: number;
       },
     ) => {
+      if (language && command === host.dataset.fault)
+        throw new Error('VSF • 東京 / <b>réglages</b>');
+      if (command === 'plugin_accept' && changesPreview) {
+        await new Promise<void>((resolve) =>
+          host.addEventListener('finish-accept', () => resolve(), {
+            once: true,
+          }),
+        );
+        failedRefreshes = 2;
+        throw new Error('Lost reply');
+      }
       if (command === 'plugin_choices') return structuredClone(saved);
       if (command === 'plugin_choices_save') {
         if (pendingSave) await pendingSave;
@@ -448,13 +463,7 @@ const subtitles = new DocumentSession({
       JSON.stringify(current) === JSON.stringify(input),
       'Acceptance changed invocation',
     );
-    if (changesPreview) {
-      await new Promise<void>((resolve) =>
-        host.addEventListener('finish-accept', () => resolve(), { once: true }),
-      );
-      failedRefreshes = 2;
-      throw new Error('Lost reply');
-    }
+    if (changesPreview) return pluginAccept(_id, current);
     doc = { ...doc, revision: doc.revision + 1, dirty: true, canUndo: true };
     return structuredClone(doc);
   },
@@ -475,6 +484,10 @@ async function run() {
         import('../../../src/lib/ui/tokens.css'),
         import('../../../src/lib/ui/base.css'),
       ]);
+      if (params.has('loadFailure')) {
+        host.dataset.fault = 'plugin_choices';
+        await list.reload();
+      }
       startInterface(language);
       heading.hidden = output.hidden = true;
       host.dataset.starts = '0';
@@ -561,7 +574,7 @@ async function run() {
         host.dataset.start = list.handlerLabel(packs.start) ?? '';
         host.dataset.end = list.handlerLabel(packs.end) ?? '';
       });
-    } else if (folderPreview) await list.reload();
+    } else if (folderPreview && !params.has('loadFailure')) await list.reload();
     app = mount(PluginDialog, {
       target: host,
       props: {
@@ -1230,10 +1243,13 @@ async function run() {
     );
     rejectSave(new Error('Previous permissions still apply'));
     await until(() =>
-      host.textContent!.includes('Previous permissions still apply'),
+      host.textContent!.includes(interfaceText().t('plugins:notSaved')),
     );
     assert(
-      !button('Close plugins').disabled && saved.length === 1,
+      !button('Close plugins').disabled &&
+        saved.length === 1 &&
+        host.querySelector('[role="alert"]')?.getAttribute('title') ===
+          'Previous permissions still apply',
       'Failed removal hid the previous grant or trapped the dialog',
     );
     pendingSave = null;
