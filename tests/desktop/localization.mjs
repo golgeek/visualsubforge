@@ -2,7 +2,11 @@ import { Buffer } from 'node:buffer';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { nativeMenus, historyMenu } from './native-menus.mjs';
+import {
+  nativeMenus,
+  historyMenu,
+  windowsMenuImages,
+} from './native-menus.mjs';
 import { timingRedraw } from './localized-redraw.mjs';
 import { recoveryPaths } from './recovery-driver.mjs';
 import { submitCreateProject } from './create-project.mjs';
@@ -142,6 +146,7 @@ async function recordView(
 
 export async function localization({
   root,
+  getPid,
   checkpoint,
   terminate,
   status,
@@ -201,8 +206,13 @@ export async function localization({
       await browser.$('.editor textarea').getAttribute('aria-label'),
       text.t('editor:text'),
     );
-    await photo('start', 1100, 720);
-    await photo('start', 400, 300);
+    for (const [width, height] of [
+      [1100, 720],
+      [400, 300],
+    ]) {
+      await photo('start', width, height);
+      await windowsMenuImages(getPid(), evidence, record, language, width);
+    }
     await browser.setWindowSize(1100, 720);
     await menu('openSubtitles');
     await documentIs(

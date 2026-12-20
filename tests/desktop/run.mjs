@@ -455,6 +455,7 @@ async function runWorkflows() {
       : (await import('./localized-playback.mjs')).localizedPlayback;
     await workflow({
       root,
+      getPid: () => app.pid,
       original,
       checkpoint,
       terminate,

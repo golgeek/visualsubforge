@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { platform } from 'node:process';
+import { execFile } from 'node:child_process';
+import { join } from 'node:path';
+import { env, platform } from 'node:process';
+import { promisify } from 'node:util';
 import {
   actions,
   nativeMenuLabels,
@@ -102,5 +105,68 @@ export async function historyMenu({ invoke, until }, undo, redo) {
       items.find((item) => item.id === 'undo')?.enabled === undo &&
       items.find((item) => item.id === 'redo')?.enabled === redo
     );
+  });
+}
+
+// A webview screenshot cannot include native dropdowns. Keep this optional
+// observation on disposable hosted runners, away from a developer's desktop.
+export async function windowsMenuImages(
+  pid,
+  evidence,
+  record,
+  language,
+  width,
+) {
+  if (
+    platform !== 'win32' ||
+    env.GITHUB_ACTIONS !== 'true' ||
+    env.VSF_MENU_IMAGES !== '1'
+  )
+    return;
+  const prefix = `menu-${language}-${width}-`;
+  const report = {
+    step: 'Windows dropdown images for visual review',
+    prefix,
+    language,
+    width,
+  };
+  const script = `
+    $ErrorActionPreference = 'Stop'
+    Add-Type -TypeDefinition (Get-Content -Raw -LiteralPath 'tests/desktop/WindowsMenus.cs') -ReferencedAssemblies 'System.Drawing.dll'
+    [WindowsMenus]::Inspect([int]$env:VSF_MENU_PID, $env:VSF_MENU_PREFIX)
+  `;
+  let stdout, warning;
+  try {
+    ({ stdout } = await promisify(execFile)(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+      {
+        env: {
+          ...env,
+          VSF_MENU_PID: String(pid),
+          VSF_MENU_PREFIX: join(evidence, prefix),
+        },
+        windowsHide: true,
+        timeout: 20000,
+      },
+    ));
+  } catch (error) {
+    // Lack of an interactive desktop must be visible in the evidence without
+    // skipping the independent menu assertions and restart checks.
+    stdout = error.stdout ?? '';
+    warning = error.killed
+      ? 'Menu capture timed out'
+      : String(error.stderr || error.message).slice(-600);
+  }
+  const images = stdout
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((name) => prefix + name + '.png');
+  await record({
+    ...report,
+    images,
+    warning:
+      warning || (images.length === 7 ? null : 'Incomplete menu capture'),
   });
 }
