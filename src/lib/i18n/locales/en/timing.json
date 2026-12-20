@@ -61,5 +61,16 @@
   "changedDocument": "Subtitles changed; preview again.",
   "changedDraft": "Cue draft changed; preview again.",
   "changedMedia": "Media changed; preview again.",
-  "changedScope": "Selection or scope changed; preview again."
+  "changedScope": "Selection or scope changed; preview again.",
+  "workerBusy": "Worker busy. Retry.",
+  "policyChanged": "Rules changed. Retry.",
+  "reviewOpen": "Close the other review.",
+  "sceneChanged": "Scene data changed.",
+  "draftFailed": "Check the cue draft.",
+  "recheck": "Apply again to recheck.",
+  "acceptFailed": "Timings unconfirmed.",
+  "coupled": "Restore linked cues or change scope.",
+  "restoreConflict": "Conflict. Restore defaults.",
+  "adjustConflict": "Conflict. Adjust selection.",
+  "linkedChanges": "Linked changes for cues {{cues}}"
 }

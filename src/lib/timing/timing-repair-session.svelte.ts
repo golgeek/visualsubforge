@@ -1,3 +1,4 @@
+import { diagnosticDetail } from '../ui/error-message';
 import { interfaceText } from '../i18n/interface.svelte';
 import { untrack } from 'svelte';
 import {
@@ -55,9 +56,16 @@ export class TimingRepairSession<V extends Review, S = string | null> {
   view = $state.raw<V | null>(null);
   preview = $state.raw<V | null>(null);
   error = $state('');
+  detail = $state('');
+  retrying = $state(false);
+  private report(message = '', cause?: unknown) {
+    this.error = message;
+    this.detail = diagnosticDetail(cause);
+  }
   selectionEvidenceChanged = $state(false);
   sceneApplyRejected = $state(false);
   applyNotice = $state('');
+  noticeDetail = $state('');
   pending = $state(false);
   accepting = $state(false);
   applyingDraft = $state(false);
@@ -99,6 +107,14 @@ export class TimingRepairSession<V extends Review, S = string | null> {
   private liveWanted = false;
   private attempts = 0;
   private admissionRetryable = false;
+  private get willRetryAdmission() {
+    return (
+      this.live &&
+      this.liveDirty &&
+      this.attempts < 2 &&
+      (!this.live.retainDisplay || this.admissionRetryable)
+    );
+  }
   private get superseded() {
     return this.live?.retainDisplay && this.liveDirty && !this.current;
   }
@@ -157,9 +173,10 @@ export class TimingRepairSession<V extends Review, S = string | null> {
             this.liveSignature = signature;
             this.liveDirty = true;
             this.attempts = 0;
+            this.retrying = false;
             this.preview = null;
             this.previewKey = '';
-            this.error = '';
+            this.report();
           }
           this.liveWanted = wanted;
           this.schedule(
@@ -220,16 +237,18 @@ export class TimingRepairSession<V extends Review, S = string | null> {
         return;
       }
       if (this.id === null) {
-        const retryable = !this.live.retainDisplay || this.admissionRetryable;
-        if (retryable && ++this.attempts < 3)
+        if (this.willRetryAdmission) {
+          this.attempts++;
           this.schedule(LIVE_REVIEW_DELAY_MS);
-        else {
+        } else {
           this.liveDirty = false;
+          this.retrying = false;
           this.endActivity?.();
         }
         return;
       }
       this.liveDirty = false;
+      this.retrying = false;
     }
     if (!this.alive) return;
     if (signature !== this.liveSignature || document !== this.liveDocument) {
@@ -288,7 +307,7 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     } catch (error) {
       if (sequence !== this.watchSequence) return;
       this.released = true;
-      this.error = String(error);
+      this.report(interfaceText().t('timing:failed'), error);
       this.endActivity?.();
     }
   }
@@ -342,7 +361,7 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     } catch (error) {
       if (this.active(epoch) && !this.superseded) {
         this.preview = null;
-        this.error = String(error);
+        this.report(interfaceText().t('timing:failed'), error);
       }
     } finally {
       this.polling = false;
@@ -350,9 +369,10 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     }
   }
   retry() {
-    if (!this.alive || this.accepting) return;
+    if (!this.alive || this.accepting || this.retrying) return;
+    this.retrying = !!this.live && this.liveWanted;
     this.released = true; // Refresh retires Apply before asynchronous admission.
-    this.error = '';
+    this.report();
     this.liveDirty = true;
     this.attempts = 0;
     if (this.live?.retainDisplay) {
@@ -408,11 +428,11 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     if (!this.canStart) return;
     this.pending = true;
     this.applyingDraft = true;
-    this.error = '';
+    this.report();
     try {
       await this.subtitles.apply();
     } catch (e) {
-      if (this.alive) this.error = String(e);
+      if (this.alive) this.report(interfaceText().t('timing:draftFailed'), e);
     } finally {
       if (this.alive) {
         this.pending = false;
@@ -440,10 +460,11 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     this.selectionEvidenceChanged = false;
     this.sceneApplyRejected = false;
     this.applyNotice = '';
+    this.noticeDetail = '';
     this.released = false;
     const epoch = ++this.epoch;
     this.pending = true;
-    this.error = '';
+    this.report();
     this.view = null;
     this.preview = null;
     this.previewKey = '';
@@ -476,13 +497,21 @@ export class TimingRepairSession<V extends Review, S = string | null> {
           refusal?.kind === 'selectionEvidenceChanged';
         this.admissionRetryable =
           refusal?.kind === 'workerBusy' || refusal?.kind === 'policyChanged';
-        if (
-          !this.superseded &&
-          (!this.live?.retainDisplay ||
-            !this.admissionRetryable ||
-            this.attempts >= 2)
-        )
-          this.error = refusal?.message ?? String(e);
+        if (!this.superseded && !this.willRetryAdmission) {
+          const key = {
+            workerBusy: 'workerBusy',
+            policyChanged: 'policyChanged',
+            reviewOpen: 'reviewOpen',
+            selectionEvidenceChanged: 'sceneChanged',
+            rejected: 'failed',
+          } as const;
+          this.report(
+            interfaceText().t(key[refusal?.kind ?? 'rejected'], {
+              ns: 'timing',
+            }),
+            refusal?.message ?? e,
+          );
+        }
         this.id = null;
         this.capture = null;
       }
@@ -510,7 +539,7 @@ export class TimingRepairSession<V extends Review, S = string | null> {
       this.id = null;
       this.capture = null;
       if (!this.live?.retainDisplay || !this.liveDirty)
-        this.error = interfaceText().t(reason);
+        this.report(interfaceText().t(reason));
       return;
     }
     if (this.released && view.phase === 'reviewing') return;
@@ -527,7 +556,13 @@ export class TimingRepairSession<V extends Review, S = string | null> {
       } else if (view.phase === 'stale' || view.phase === 'closed')
         this.retained = null;
     }
-    if (view.error) this.error = view.error;
+    if (view.error || view.phase === 'failed')
+      this.report(
+        interfaceText().t(
+          view.phase === 'stale' ? 'timing:stale' : 'timing:failed',
+        ),
+        view.error,
+      );
   }
   async poll() {
     if (
@@ -546,7 +581,8 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     } catch (e) {
       if (this.active(epoch)) {
         if (this.id !== null) void this.api.cancel(this.id).catch(() => {});
-        if (!this.superseded) this.error = String(e);
+        if (!this.superseded)
+          this.report(interfaceText().t('timing:failed'), e);
         this.view = null;
         this.id = null;
         this.capture = null;
@@ -564,7 +600,8 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     try {
       await this.read(epoch);
     } catch (e) {
-      if (this.active(epoch) && !this.superseded) this.error = String(e);
+      if (this.active(epoch) && !this.superseded)
+        this.report(interfaceText().t('timing:failed'), e);
     } finally {
       if (this.active(epoch)) this.pending = false;
       this.resumeDrive();
@@ -585,7 +622,8 @@ export class TimingRepairSession<V extends Review, S = string | null> {
       if (running && this.active(epoch))
         await this.waitForSignal(id, 'finished');
     } catch (error) {
-      if (this.active(epoch) && !this.superseded) this.error = String(error);
+      if (this.active(epoch) && !this.superseded)
+        this.report(interfaceText().t('timing:failed'), error);
     } finally {
       if (this.active(epoch)) {
         this.pending = false;
@@ -601,19 +639,27 @@ export class TimingRepairSession<V extends Review, S = string | null> {
     ++this.epoch;
     this.accepting = true;
     this.applyNotice = '';
-    this.error = '';
+    this.noticeDetail = '';
+    this.report();
     try {
       const accepted = await this.api.accept(this.id, this.capture.document);
       return this.alive && accepted;
     } catch (e) {
       if (this.alive) {
-        const message = e instanceof Error ? e.message : String(e);
         if (e instanceof SceneReviewFailure && e.kind === 'publicationRace') {
-          this.applyNotice = message;
+          this.applyNotice = interfaceText().t('timing:recheck');
+          this.noticeDetail = diagnosticDetail(e);
         } else {
-          this.error = message;
           this.sceneApplyRejected =
             e instanceof SceneReviewFailure && e.kind === 'sceneChanged';
+          this.report(
+            interfaceText().t(
+              this.sceneApplyRejected
+                ? 'timing:sceneChanged'
+                : 'timing:acceptFailed',
+            ),
+            e,
+          );
         }
       }
       return false;

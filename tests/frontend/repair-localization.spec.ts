@@ -109,8 +109,10 @@ for (const language of layoutLocales) {
       await capture('protected', gap);
       await host.evaluate((el) => el.setAttribute('data-fail-start', '1'));
       await gap.check();
-      await expect(dock.getByRole('alert')).toContainText(
-        'Injected preview failure',
+      await expect(dock.getByRole('alert')).toHaveText(text.t('timing:failed'));
+      await expect(dock.getByRole('alert')).toHaveAttribute(
+        'title',
+        /Injected preview failure/,
       );
       const retry = dock.locator('.preview-status button');
       await expect(retry).toHaveAccessibleName(text.t('timing:retry'));
@@ -120,6 +122,147 @@ for (const language of layoutLocales) {
       await expect(apply).toBeEnabled();
       await dock.locator('[data-nav-key=back-to-issues]').click();
       await expect(dock.locator('[data-review-timing]')).toBeFocused();
+    });
+  }
+}
+
+for (const language of layoutLocales) {
+  const t = localeText(language).getFixedT(null, 'timing');
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  for (const [width, height] of [
+    [1100, 720],
+    [400, 300],
+  ] as const) {
+    test(`timing refusals ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const host = page.locator('#test');
+      const set = async (key: string, value: string) =>
+        host.evaluate((el, [k, v]) => (el.dataset[k!] = v!), [key, value]);
+      const capture = async (root: Locator, key: string) => {
+        await root.screenshot({ path: info.outputPath(key + '.png') });
+        expect
+          .soft(
+            await root.evaluate((el) =>
+              [el, ...el.querySelectorAll('button,.preview-status,span[role]')]
+                .filter(
+                  (e) =>
+                    e.scrollWidth - e.clientWidth > 1 ||
+                    e.scrollHeight - e.clientHeight > 1,
+                )
+                .map((e) => [
+                  e.className,
+                  e.scrollWidth - e.clientWidth,
+                  e.scrollHeight - e.clientHeight,
+                ]),
+            ),
+            key,
+          )
+          .toEqual([]);
+      };
+      for (const size of ['', 'large-']) {
+        await page.goto(
+          '/tests/frontend/scene-quality/?policy&language=' + query,
+        );
+        const dock = page.locator('.review-dock');
+        const bar = dock.locator('.timing-review footer');
+        const retry = bar.getByRole('button', { name: t('retry') });
+        const alert = bar.getByRole('alert');
+        const apply = bar.locator('.apply');
+        await expect(apply).toBeEnabled();
+        if (size)
+          await page.addStyleTag({
+            content:
+              '.timing-review footer,.timing-review footer *{font-size:16px!important}',
+          });
+        await set('applyRefusal', 'publicationRace');
+        await apply.click();
+        await expect(
+          bar.getByRole('status').filter({ hasText: t('recheck') }),
+        ).toHaveAttribute('title', 'Apply diagnostic');
+        await expect(apply).toBeEnabled();
+        await capture(bar, size + 'race');
+        await set('applyRefusal', 'sceneChanged');
+        await apply.click();
+        await expect(alert).toHaveText(t('sceneChanged'));
+        await expect(apply).toBeDisabled();
+        await capture(bar, size + 'sceneChanged');
+        for (const reason of [
+          'policyChanged',
+          'workerBusy',
+          'reviewOpen',
+          'rejected',
+        ] as const) {
+          await set('timingRefusal', reason);
+          await retry.click();
+          await expect(alert).toHaveText(
+            t(reason === 'rejected' ? 'failed' : reason),
+          );
+          await expect(alert).toHaveAttribute('title', 'Timing diagnostic');
+          await expect(apply).toBeDisabled();
+          await capture(bar, size + reason);
+        }
+        await set('timingRefusal', '');
+        await set('holdReply', 'start');
+        await retry.focus();
+        await expectStableLayout(bar, 'button', async () => {
+          await retry.press('Enter');
+          await expect(host).toHaveAttribute('data-held-reply', 'start');
+          await expect(retry).toBeFocused();
+          await expect(retry).toBeDisabled();
+          await capture(bar, size + 'waiting');
+        });
+        await host.dispatchEvent('release-timing-reply');
+        await expect(apply).toBeEnabled();
+        await expect(alert).toHaveCount(0);
+        await set('linked', '1');
+        await dock.locator('.rules input').first().click();
+        await expect(alert).toHaveText(t('restoreConflict'));
+        await expect(alert).toHaveAttribute('title', 'Timing conflict');
+        await expect(apply).toBeDisabled();
+        const linked = dock.locator('.linked-changes');
+        await expect(linked).toContainText('202');
+        await linked.scrollIntoViewIfNeeded();
+        await capture(bar, size + 'conflict');
+        await capture(linked, size + 'cues');
+        await page.goto(
+          '/tests/frontend/batch-timing/?paged&language=' + query,
+        );
+        await expect(page.locator('main')).toHaveAttribute(
+          'aria-busy',
+          'false',
+        );
+        await set('timingRefusal', 'reviewOpen');
+        await host.dispatchEvent('open-shift');
+        const shift = page.locator('dialog.timing-review[open]');
+        const msg = shift.getByRole('alert');
+        if (size)
+          await page.addStyleTag({
+            content:
+              '.timing-review p,.timing-review button{font-size:16px!important}',
+          });
+        await expect(msg).toHaveText(t('reviewOpen'));
+        await expect(msg).toHaveAttribute('title', 'Shift diagnostic');
+        const shiftRetry = shift.getByRole('button', { name: t('retry') });
+        await shiftRetry.scrollIntoViewIfNeeded();
+        await capture(shift, size + 'shift');
+        await set('timingRefusal', '');
+        await set('failShift', '1');
+        await shiftRetry.click();
+        await expect(shift.locator('.apply')).toBeEnabled();
+        await shift.locator('.apply').click();
+        await expect(msg).toHaveText(t('acceptFailed'));
+        await shiftRetry.scrollIntoViewIfNeeded();
+        await capture(shift, size + 'shiftApply');
+        await set('linked', '1');
+        await shiftRetry.click();
+        await expect(msg).toHaveText(t('coupled'));
+        await expect(msg).toHaveAttribute('title', 'Coupled changes');
+        await expect(shift.locator('.apply')).toBeDisabled();
+        await msg.scrollIntoViewIfNeeded();
+        await capture(shift, size + 'linked');
+      }
     });
   }
 }

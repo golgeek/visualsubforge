@@ -66,5 +66,16 @@
   "changedDocument": "Les sous-titres ont changé. Actualisez l’aperçu.",
   "changedDraft": "Le sous-titre en cours de modification a changé. Actualisez l’aperçu.",
   "changedMedia": "Le média a changé. Actualisez l’aperçu.",
-  "changedScope": "La sélection ou la portée a changé. Actualisez l’aperçu."
+  "changedScope": "La sélection ou la portée a changé. Actualisez l’aperçu.",
+  "workerBusy": "Calage en cours.",
+  "policyChanged": "Règles modifiées.",
+  "reviewOpen": "Fermez l’autre révision.",
+  "sceneChanged": "Plans modifiés.",
+  "draftFailed": "Vérifiez le brouillon.",
+  "recheck": "Réappliquez pour vérifier.",
+  "acceptFailed": "Calage non confirmé.",
+  "coupled": "Rétablissez les sous-titres liés ou changez de portée.",
+  "restoreConflict": "Conflit. Rétablissez les choix par défaut.",
+  "adjustConflict": "Conflit. Modifiez la sélection.",
+  "linkedChanges": "Modifications liées aux sous-titres {{cues}}"
 }

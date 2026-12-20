@@ -114,7 +114,8 @@ for (const kind of ['workerBusy', 'policyChanged', 'rejected'] as const) {
     await dock.getByRole('checkbox', { name: /Gaps and overlaps/ }).uncheck();
     await expect(host).not.toHaveAttribute('data-next-start-error', /./);
     if (kind === 'rejected') {
-      await expect(dock.getByRole('alert')).toHaveText(message);
+      await expect(dock.getByRole('alert')).toHaveText('Preview failed.');
+      await expect(dock.getByRole('alert')).toHaveAttribute('title', message);
       await expect(dock.locator('.apply')).toBeDisabled();
     } else {
       await expect(dock.locator('.apply')).toBeEnabled();
@@ -132,7 +133,7 @@ test('a failed preview stays visible until Retry succeeds', async ({
     el.dataset.failStart = '1';
   });
   await dock.getByRole('checkbox', { name: /Gaps and overlaps/ }).uncheck();
-  await expect(dock.getByRole('alert')).toHaveText(/Injected preview failure/);
+  await expect(dock.getByRole('alert')).toHaveText('Preview failed.');
   await expect(dock.locator('.apply')).toBeDisabled();
   await host.evaluate((el) => {
     delete el.dataset.failStart;
@@ -251,7 +252,9 @@ test('a Shift preview replacing Fix gates Apply before the single reread returns
   await expect(apply).toBeDisabled();
   expect(await apply.boundingBox()).toEqual(before);
   await fixture.dispatchEvent('release-timing-reply');
-  await expect(dock.getByRole('alert')).toContainText('replaced');
+  const alert = dock.getByRole('alert');
+  await expect(alert).toHaveText('Preview failed.');
+  await expect(alert).toHaveAttribute('title', /replaced/);
   await expect(apply).toBeDisabled();
   expect(Number(await fixture.getAttribute('data-timing-reads'))).toBe(
     reads + 1,
@@ -726,9 +729,7 @@ test('a publication during the final guard allows another Apply before the Full 
     el.dataset.finalRace = '1';
   });
   await apply.click();
-  await expect(
-    dock.getByText('Recheck against the latest publication.'),
-  ).toBeVisible();
+  await expect(dock.getByText('Apply again to recheck.')).toBeVisible();
   await expect(apply).toBeEnabled();
   await apply.click();
   await expect(fixture).toHaveAttribute('data-requests', '2');
@@ -750,7 +751,7 @@ test('Retry preserves the Quick subset when Apply reports an unavailable proposa
     exact: true,
   });
   await apply.click();
-  await expect(dock.getByRole('alert')).toContainText('no longer available');
+  await expect(dock.getByRole('alert')).toHaveText('Timings unconfirmed.');
   await expect(
     dock.getByRole('button', { name: 'Refresh scene review' }),
   ).toHaveCount(0);

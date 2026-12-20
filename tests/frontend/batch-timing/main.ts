@@ -244,6 +244,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           host.dataset.cancelledFix = String(args.id);
           return;
         case 'batch_timing_start': {
+          if (host.dataset.timingRefusal)
+            throw {
+              kind: host.dataset.timingRefusal,
+              message: 'Shift diagnostic',
+            };
           if (preparingFix) {
             host.dataset.shiftWaiting = 'true';
             throw { kind: 'workerBusy', message: 'Fix worker is draining' };
@@ -309,6 +314,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             );
           return {
             ...structuredClone(view),
+            ...(host.dataset.linked
+              ? { selectionError: 'Coupled changes' }
+              : {}),
             offset: args.offset ?? 0,
             rows: view.rows
               .filter(
@@ -327,6 +335,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (view.id === args.id) view = { ...view, phase: 'cancelled' };
           return;
         case 'batch_timing_accept': {
+          if (host.dataset.failShift) throw new Error('Shift failed');
           if (failAccept) throw new Error('Subtitles changed; preview again');
           accepts++;
           before = structuredClone(doc);
@@ -486,7 +495,7 @@ async function run() {
       () =>
         host
           .querySelector('.timing-review [role="alert"]')
-          ?.textContent?.includes('Subtitles changed') ?? false,
+          ?.textContent?.includes('Timings unconfirmed.') ?? false,
     );
     assert(
       accepts === 0 && selected().length === 6,

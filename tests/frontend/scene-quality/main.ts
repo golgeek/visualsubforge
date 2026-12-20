@@ -278,6 +278,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return ++starts;
         case 'timing_fix_start': {
           starts++;
+          if (host.dataset.timingRefusal)
+            throw {
+              kind: host.dataset.timingRefusal,
+              message: 'Timing diagnostic',
+            };
           if (host.dataset.nextStartError) {
             const error = JSON.parse(host.dataset.nextStartError);
             delete host.dataset.nextStartError;
@@ -460,6 +465,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             end = offset + (args.limit ?? 100);
           return {
             ...structuredClone(view),
+            ...(host.dataset.linked
+              ? {
+                  selectionError: 'Timing conflict',
+                  selectionConflicts: [rows[0]!.unit.index, 201],
+                }
+              : {}),
             total: rows.length,
             changed: rows.filter((r) => r.selected).length,
             manualCount: manual.length,
@@ -488,6 +499,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (view.id === args.id) view = { ...view, phase: 'cancelled' };
           return;
         case 'timing_fix_accept': {
+          if (host.dataset.applyRefusal)
+            throw {
+              kind: host.dataset.applyRefusal,
+              message: 'Apply diagnostic',
+            };
           if (promotionTrial) {
             host.dataset.requests = String(
               Number(host.dataset.requests ?? 0) + 1,
@@ -688,9 +704,7 @@ async function run() {
     );
     failAccept = true;
     button('Apply 2 changes').click();
-    await until(() =>
-      host.textContent!.includes('Injected stale scene proposal'),
-    );
+    await until(() => host.textContent!.includes('Timings unconfirmed.'));
     assert(
       accepts === 0 && JSON.stringify(doc) === JSON.stringify(original),
       'Failed acceptance mutated document',

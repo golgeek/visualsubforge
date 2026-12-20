@@ -346,7 +346,7 @@
       >
     {:else if !scopeCount}
       <p role="status">{t('empty')}</p>
-    {:else if request && !session.error}
+    {:else if request && !session.error && !session.retrying}
       <p
         role="status"
         class="pending"
@@ -378,12 +378,24 @@
         >
       </p>
     {/if}
-    {#if session.error}<p role="alert">{session.error}</p>
+    {#if session.error || session.retrying || view?.phase === 'stale' || view?.phase === 'failed'}
+      <p
+        role={session.retrying ? 'status' : 'alert'}
+        id="shift-preview-error"
+        title={session.detail || undefined}
+      >
+        {session.retrying ? t('updating') : session.error || t('stale')}
+      </p>
+      {#if !subtitles.dirty}<button
+          aria-describedby="shift-preview-error"
+          aria-disabled={session.retrying}
+          aria-busy={session.retrying}
+          onclick={() => session.retry()}>{t('retry')}</button
+        >{/if}
     {/if}
-    {#if session.error || view?.phase === 'stale' || view?.phase === 'failed'}<button
-        onclick={() => session.retry()}>{t('retry')}</button
-      >{/if}
-    {#if view?.selectionError}<p role="alert">{view.selectionError}</p>{/if}
+    {#if view?.selectionError}<p role="alert" title={view.selectionError}>
+        {t('coupled')}
+      </p>{/if}
     {#if page}
       <div class="changes" aria-busy={!currentPage}>
         {#each page.rows as row (row.cueId)}

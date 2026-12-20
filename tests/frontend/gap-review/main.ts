@@ -307,9 +307,7 @@ async function run() {
     );
     failAccept = true;
     button('Apply 2 changes').click();
-    await until(() =>
-      host.textContent!.includes('Injected stale gap proposal'),
-    );
+    await until(() => host.textContent!.includes('Timings unconfirmed.'));
     assert(
       accepts === 0 && JSON.stringify(doc) === JSON.stringify(original),
       'Failed acceptance mutated document',

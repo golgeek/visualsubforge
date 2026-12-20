@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { diagnosticDetail } from '../ui/error-message';
   import { interfaceText } from '../i18n/interface.svelte';
   const timing = $derived(interfaceText().getFixedT(null, 'timing'));
   const t = $derived(interfaceText().getFixedT(null, 'repair'));
@@ -62,7 +63,7 @@
   const familyKeys = ['gaps', 'speed', 'shots'] as const;
   const choices = $derived(view.timingSelection);
   let manualPage = $state.raw<TimingFixView | null>(null);
-  let manualError = $state('');
+  let manualError = $state<string | null>(null);
   const input = (): TimingFixInput => ({
     options: { ...options },
     families: { ...view.families },
@@ -84,6 +85,14 @@
         context,
         previewIds,
       }),
+  );
+  const previewError = $derived(
+    session.error ||
+      (manualError !== null
+        ? timing('failed')
+        : session.view?.phase === 'stale'
+          ? timing('stale')
+          : ''),
   );
   // Checkbox actions replay against the defaults in one Rust publication.
   // Full can finish between a click and the next preview, ahead of scene polling.
@@ -162,6 +171,19 @@
   const visual = settled(() => updating || !session.preview);
   const coverage = $derived(result?.coverage);
   const provisional = $derived(provisionalScenes(coverage));
+  const linkedChanges = $derived.by(() => {
+    if (!current?.selectionError || !current.selectionConflicts.length)
+      return '';
+    // A unit on this page may also name a coupled endpoint. Other pages
+    // only supply the zero-based anchor of each conflicting change.
+    const labels = new Map(
+      current.rows.map((row) => [row.unit.index, row.cueLabel]),
+    );
+    const cues = current.selectionConflicts.map(
+      (index) => labels.get(index) ?? String(index + 1),
+    );
+    return timing('linkedChanges', { cues: cues.join(', ') });
+  });
   const unavailable = $derived(coverage === 'noMedia');
   $effect(() => {
     const id = pageId,
@@ -170,7 +192,7 @@
     let current = true;
     if (manualKey !== key) manualPage = null;
     manualKey = key;
-    manualError = '';
+    manualError = null;
     if (id !== null)
       void timingFixView(id, offset, 100, 'manual').then(
         (v) => {
@@ -180,7 +202,7 @@
           }
         },
         (e) => {
-          if (current) manualError = String(e);
+          if (current) manualError = diagnosticDetail(e);
         },
       );
     return () => {
@@ -359,7 +381,11 @@
           >
           {t('findings')}
         </div>
+        {#if linkedChanges}<p class="linked-changes" id={reviewId + '-linked'}>
+            {linkedChanges}
+          </p>{/if}
         <button
+          aria-describedby={linkedChanges ? reviewId + '-linked' : undefined}
           disabled={updating ||
             newerEvidence ||
             (!result.selectionError && !choices.toggled.length)}
@@ -541,22 +567,22 @@
   </div>
   <footer>
     <div class="preview-status">
-      {#if session.applyNotice}<span role="status">{session.applyNotice}</span
+      {#if session.applyNotice}<span
+          role="status"
+          title={session.noticeDetail || undefined}>{session.applyNotice}</span
         >{/if}
-      {#if session.error || manualError || session.view?.phase === 'failed' || session.view?.phase === 'stale'}
+      {#if previewError || session.retrying}
         <span
-          role="alert"
-          title={session.error ||
-            manualError ||
-            session.view?.error ||
-            timing('stale')}
-          >{session.error ||
-            manualError ||
-            session.view?.error ||
-            timing('stale')}</span
+          id={reviewId + '-error'}
+          role={session.retrying ? 'status' : 'alert'}
+          title={session.detail || manualError || undefined}
+          >{session.retrying ? timing('updating') : previewError}</span
         >
         <button
           aria-label={timing('retry')}
+          aria-disabled={session.retrying}
+          aria-busy={session.retrying}
+          aria-describedby={reviewId + '-error'}
           title={timing('retry')}
           onclick={() =>
             changedDefaults || session.sceneApplyRejected
@@ -565,7 +591,8 @@
         >
       {:else if current?.selectionError}<span
           role="alert"
-          title={current.selectionError}>{current.selectionError}</span
+          title={current.selectionError}
+          >{timing(provisional ? 'adjustConflict' : 'restoreConflict')}</span
         >
       {:else}
         <span role="status"
@@ -611,6 +638,8 @@
     display: flex;
     gap: 4px;
     height: 2.8em;
+    padding-inline-end: 3px;
+    line-height: 1.25;
     overflow: auto;
     align-items: safe center;
   }
@@ -618,6 +647,7 @@
     min-width: 0;
   }
   .preview-status button {
+    margin-inline-start: auto;
     width: auto;
     flex: none;
   }
@@ -818,16 +848,24 @@
       content: '↻';
     }
   }
-  @container (width < 350px) {
+  /* The short bottom dock needs a single row. In the narrower stacked
+     workspace the preview has its own row for two lines and a retry icon. */
+  @container (420px <= width < 580px) {
+    footer .apply {
+      width: 52%;
+    }
+  }
+  @container (width < 420px) {
     footer {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 0;
     }
     footer .apply {
       width: 100%;
     }
     .preview-status {
-      height: 1.6em;
+      height: 2.65em;
     }
   }
 
