@@ -88,6 +88,7 @@ const { values } = parseArgs({
     resync: { type: 'boolean', default: false },
     language: { type: 'boolean', default: false },
     localization: { type: 'boolean', default: false },
+    'automatic-language': { type: 'string' },
     'localized-playback': { type: 'boolean', default: false },
     styles: { type: 'boolean', default: false },
     fonts: { type: 'boolean', default: false },
@@ -121,6 +122,7 @@ for (const lane of [
   'live-performance',
   'typography-performance',
   'localization',
+  'automatic-language',
   'localized-playback',
 ]) {
   if (
@@ -449,6 +451,19 @@ async function quitNormally() {
 }
 
 async function runWorkflows() {
+  if (values['automatic-language']) {
+    const { automaticLanguage } = await import('./localization.mjs');
+    await automaticLanguage(values['automatic-language'], {
+      root,
+      evidence,
+      launch,
+      invoke,
+      until,
+      record,
+    });
+    await quitNormally();
+    return;
+  }
   if (values.localization || values['localized-playback']) {
     const workflow = values.localization
       ? (await import('./localization.mjs')).localization

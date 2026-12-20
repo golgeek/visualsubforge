@@ -7,7 +7,10 @@ import { timingRedraw } from './localized-redraw.mjs';
 import { recoveryPaths } from './recovery-driver.mjs';
 import { submitCreateProject } from './create-project.mjs';
 import { preferences } from '../frontend/ipc-contract-samples.ts';
-import { createTranslator } from '../../src/lib/i18n/language.ts';
+import {
+  createTranslator,
+  resolveLanguage,
+} from '../../src/lib/i18n/language.ts';
 
 // Match the browser enlargement checks inside each OS webview. Keep system
 // scale independent and restore the app's sheets before the next interaction.
@@ -138,6 +141,42 @@ async function recordView(
   assert.equal(state.language, language);
   assert.deepEqual(state.overflow, []);
   assert.equal(state.viewport[0] < 800, width < 800);
+}
+
+// Read the actual OS list through the production command. A fallback to an
+// English WebView must not silently turn this into another English-only test.
+export async function automaticLanguage(
+  expected,
+  { root, evidence, launch, invoke, until, record },
+) {
+  const initial = structuredClone(preferences);
+  initial.automaticUpdates = false;
+  delete initial.appearance.uiLanguage;
+  await writeFile(join(root, 'settings-v1.json'), JSON.stringify(initial), {
+    flag: 'wx',
+  });
+  const browser = await launch([]);
+  await until('Automatic startup', () =>
+    browser.$('.start-screen').isExisting(),
+  );
+  const native = await invoke('system_languages');
+  assert.equal(native[0], expected, JSON.stringify(native));
+  assert.equal(
+    (await invoke('preferences_get')).appearance.uiLanguage,
+    undefined,
+  );
+  const language = resolveLanguage(null, [expected]);
+  assert.notEqual(
+    language,
+    'en',
+    'Choose a supported non-English system language',
+  );
+  assert.equal(
+    await browser.execute(() => document.documentElement.lang),
+    language,
+  );
+  await nativeMenus(browser, null, { invoke, until, record });
+  await browser.saveScreenshot(join(evidence, 'automatic.png'));
 }
 
 export async function localization({

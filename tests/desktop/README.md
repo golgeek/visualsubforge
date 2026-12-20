@@ -94,6 +94,13 @@ with the catalogs, checks the theme, density and Undo/Redo states, and verifies
 the titles of predefined Edit roles and macOS application items. Check the visible menus,
 shortcut legends and native role behavior on each OS as well.
 
+On macOS or Windows with Canadian French first in the user's preferred
+languages, run `npm run test:desktop -- --automatic-language fr-CA`.
+This checks the first native preference, an absent override, the selected
+language, Start and the attached menu labels. The test command never changes
+system preferences. CI temporarily sets French first only on disposable
+GitHub-hosted accounts and restores the original list after the check.
+
 On GitHub-hosted Windows runners, the localization test also asks the test
 process to paint its seven top-level dropdowns at each window size. The helper
 targets the application's menu bar by process ID and sends arrow keys to

@@ -305,6 +305,40 @@ jobs:
           else
             npm run test:desktop -- --localization
           fi
+      # Only disposable hosted accounts. Restore the original list even on failure.
+      - name: Verify Automatic with Canadian French first on macOS
+        if: runner.os == 'macOS' && runner.environment == 'github-hosted'
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          previous=$(defaults read -g AppleLanguages 2>/dev/null || true)
+          restore_languages() {
+            if [[ -n "$previous" ]]; then
+              defaults write -g AppleLanguages "$previous"
+            else
+              defaults delete -g AppleLanguages
+            fi
+          }
+          trap restore_languages EXIT
+          defaults write -g AppleLanguages -array fr-CA en-US
+          npm run test:desktop -- --automatic-language fr-CA
+      - name: Verify Automatic with Canadian French first on Windows
+        if: runner.os == 'Windows' && runner.environment == 'github-hosted'
+        timeout-minutes: 3
+        shell: powershell
+        env:
+          VSF_E2E_COLD_WEBVIEW2: '1'
+        run: |
+          $previous = Get-WinUserLanguageList
+          try {
+            $languages = New-WinUserLanguageList -Language 'fr-CA'
+            $languages.Add('en-US')
+            Set-WinUserLanguageList -LanguageList $languages -Force
+            npm run test:desktop -- --automatic-language fr-CA
+            if ($LASTEXITCODE -ne 0) { throw 'Automatic startup failed' }
+          } finally {
+            Set-WinUserLanguageList -LanguageList $previous -Force
+          }
       - name: Record macOS menu inspection permissions without prompting
         if: ${{ !cancelled() && runner.os == 'macOS' && runner.environment == 'github-hosted' && steps.desktop-build.outcome == 'success' }}
         timeout-minutes: 1
