@@ -881,6 +881,9 @@ async function run() {
   }
 }
 if (preview) {
+  host.addEventListener('playback-position', (event) => {
+    media.positionSeconds = (event as CustomEvent<number>).detail;
+  });
   heading.hidden = true;
   output.hidden = true;
   if (params.has('empty')) {

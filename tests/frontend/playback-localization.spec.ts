@@ -179,6 +179,32 @@ for (const language of layoutLocales) {
       for (const field of await transport.locator('.range b').all())
         await fits(field);
       expect(await positions()).toEqual(paused);
+      // In the full workspace a shorter editor can move the entire strip
+      // while leaving all relative positions inside the strip unchanged.
+      await pause.click();
+      const meters = page.locator('.editor .metric-slot');
+      const move = async (seconds: number) => {
+        await page.locator('#test').evaluate((host, detail) => {
+          host.dispatchEvent(new CustomEvent('playback-position', { detail }));
+        }, seconds);
+        await expect(transport.locator('output')).toHaveText(
+          '00:00:0' + seconds + ',000',
+        );
+      };
+      await move(1);
+      await page.locator('.cue-followbar button').click();
+      await pause.scrollIntoViewIfNeeded();
+      await pause.focus();
+      await expect(meters.locator('span')).toBeVisible();
+      const playBox = await pause.boundingBox();
+      await move(3);
+      await expect(meters).toHaveAttribute('aria-hidden', 'true');
+      await expect(meters).toBeEmpty();
+      await expect(pause).toBeFocused();
+      expect(await pause.boundingBox()).toEqual(playBox);
+      await page
+        .locator('.editor')
+        .screenshot({ path: info.outputPath('gap.png') });
       for (const empty of ['empty', 'unavailable']) {
         await page.goto(
           url + '&empty' + (empty === 'unavailable' ? '&unavailable' : ''),

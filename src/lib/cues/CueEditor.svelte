@@ -390,6 +390,10 @@
             })}</span
           >{/if}
       </div>
+    {:else if showQualityMetrics && doc.cues.length}
+      <!-- Playback can cross an empty interval. Keep the meter row without
+           exposing the previous cue's measurements. -->
+      <div class="metric-slot" aria-hidden="true"></div>
     {/if}
   </div>
 
