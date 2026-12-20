@@ -1682,6 +1682,7 @@ export type visualsubforge_conversion_review_ConversionReview = {
   report: vsf_application_conversion_ConversionReport | null;
   outputPath: string | null;
   error: string | null;
+  exportFailure: visualsubforge_conversion_review_ExportFailure | null;
 };
 
 export type vsf_application_conversion_ConversionSeverity =
@@ -2143,6 +2144,9 @@ export type vsf_application_quality_check_Expectation =
   | { kind: 'maximumLines'; value: number }
   | { kind: 'maximumCharacters'; value: number }
   | { kind: 'preferredCharacters'; value: number };
+
+export type visualsubforge_conversion_review_ExportFailure =
+  'destination' | 'directory' | 'extension' | 'protected' | 'busy' | 'write';
 
 export type visualsubforge_extraction_ExtractionAction =
   | visualsubforge_extraction_ExtractionAction_Serialize

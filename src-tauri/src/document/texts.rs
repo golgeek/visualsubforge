@@ -2,6 +2,7 @@
 //! publication share the document lock; evaluation and shutdown join do not.
 use super::*;
 use crate::{
+    conversion_review::ExportFailure,
     quality_check::Key,
     text_review::{Match, Operation, Phase, Row, Target, TextView},
 };
@@ -48,6 +49,33 @@ pub(super) struct State {
     closed: bool,
     job: Option<Job>,
 }
+// Keep the worker's diagnostic intact. Publication also records the failed
+// operation so the desktop never has to interpret an OS error or a path.
+struct WorkerFailure {
+    detail: String,
+    export: Option<ExportFailure>,
+}
+impl WorkerFailure {
+    fn export(code: ExportFailure, detail: impl ToString) -> Self {
+        Self {
+            detail: detail.to_string(),
+            export: Some(code),
+        }
+    }
+}
+impl From<String> for WorkerFailure {
+    fn from(detail: String) -> Self {
+        Self {
+            detail,
+            export: None,
+        }
+    }
+}
+impl From<&str> for WorkerFailure {
+    fn from(detail: &str) -> Self {
+        detail.to_owned().into()
+    }
+}
 struct Job {
     id: u64,
     key: Key,
@@ -55,15 +83,18 @@ struct Job {
     profile: Profile,
     hash: String,
     cancel: Arc<AtomicBool>,
-    worker: Option<JoinHandle<Result<Prepared>>>,
+    worker: Option<JoinHandle<std::result::Result<Prepared, WorkerFailure>>>,
     proposal: Option<Prepared>,
-    error: Option<String>,
+    error: Option<WorkerFailure>,
     stale: bool,
     accepted: bool,
     publishing: bool,
     published_path: Option<String>,
 }
 impl Job {
+    fn diagnostic(&self) -> Option<String> {
+        self.error.as_ref().map(|e| e.detail.clone())
+    }
     fn cancel(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
         self.proposal = None;
@@ -138,7 +169,7 @@ impl State {
         let token = cancel.clone();
         let worker = std::thread::Builder::new()
             .name("document-review".into())
-            .spawn(move || run(token))
+            .spawn(move || run(token).map_err(WorkerFailure::from))
             .map_err(|e| format!("Cannot start document review: {e}"))?;
         self.job = Some(Job {
             id,
@@ -430,7 +461,7 @@ fn project(job: &Job, closed: bool, offset: u32, limit: u32) -> Result<TextView>
         profile_name: job.profile.name.clone(),
         profile_hash: job.hash.clone(),
         operation: operation.clone(),
-        error: job.error.clone(),
+        error: job.diagnostic(),
         total: 0,
         changed: 0,
         matches: 0,

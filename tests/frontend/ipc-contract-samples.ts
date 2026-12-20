@@ -1194,6 +1194,7 @@ export const fontInventory = {
 } satisfies FontReview;
 export const conversionReview = {
   error: null,
+  exportFailure: null,
   id: 1,
   key: {
     epoch: 0,
@@ -1276,6 +1277,7 @@ export const conversionReview = {
 } satisfies ConversionReview;
 export const conversionBlocked = {
   error: null,
+  exportFailure: null,
   id: 2,
   key: {
     epoch: 0,

@@ -160,7 +160,13 @@
         >
       </p>
     {/if}
-    {#if session.error}<p role="alert" use:reveal>{session.error}</p>{/if}
+    {#if session.error && (!report || !session.current)}<p
+        role="alert"
+        title={session.detail || undefined}
+        use:reveal
+      >
+        {session.error}
+      </p>{/if}
     {#if session.view?.phase === 'published'}
       <section aria-label={t('exported')} use:reveal>
         <h3>{t('complete')}</h3>
@@ -216,15 +222,26 @@
             disabled={!session.canPublish}
             onclick={() => void session.publish()}>{t('choose')}</button
           >
-          <p class="progress" role="status">
-            {session.view?.phase === 'cancelling'
-              ? t('cancelling')
-              : session.picking
-                ? t('picking')
-                : session.publishing
-                  ? t('publishing')
-                  : ''}
-          </p>
+          {#if session.error}
+            <p
+              class="progress"
+              role="alert"
+              title={session.detail || undefined}
+              use:reveal
+            >
+              {session.error}
+            </p>
+          {:else}
+            <p class="progress" role="status">
+              {session.view?.phase === 'cancelling'
+                ? t('cancelling')
+                : session.picking
+                  ? t('picking')
+                  : session.publishing
+                    ? t('publishing')
+                    : ''}
+            </p>
+          {/if}
         {/if}
       </section>
     {/if}

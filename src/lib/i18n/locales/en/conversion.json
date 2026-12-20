@@ -45,7 +45,7 @@
   "receipt": "Converted subtitles exported to {{path}}",
   "changed": "Subtitles changed during export. Waiting for its final status.",
   "invalid": "Subtitles, the cue draft or conversion options changed. Review again.",
-  "retry": "Export status is unavailable. Checking again. {{error}}",
+  "retry": "Export status unavailable. Checking again…",
   "pickerChanged": "Subtitles changed while choosing an output file. Review again.",
   "detail_canonical": "The open document, original file and Undo history remain unchanged.",
   "detail_cue_limit": "Reduce this cue before converting.",
@@ -99,5 +99,16 @@
   "issue_nested_override": "Nested ASS braces need manual review before SRT conversion.",
   "issue_ass_comments": "Non-rendered braced comments are removed from SRT text. Contained overrides are retained.",
   "issue_literal_angles": "An invisible U+2060 word joiner follows literal '<' characters so SRT players do not reinterpret ASS text as HTML.",
-  "issue_fansub_srt": "This SRT retains nonstandard ASS/SSA tags and escapes. Players without fansub-tag support may show raw syntax. Styles, canvas and attachments are unavailable."
+  "issue_fansub_srt": "This SRT retains nonstandard ASS/SSA tags and escapes. Players without fansub-tag support may show raw syntax. Styles, canvas and attachments are unavailable.",
+  "destination": "Choose an unused filename for the export.",
+  "directory": "Check access to the output folder or choose another.",
+  "extension": "Choose a new file ending in .{{extension}}.",
+  "protected": "Choose a different file to protect the source.",
+  "busy": "Another instance is saving this file. Wait and try again.",
+  "write": "Export failed. Check folder access and free space.",
+  "dispatchFailed": "Could not start the export. Choose a new file and retry.",
+  "draftFailed": "Check the cue draft and try again.",
+  "reviewFailed": "Could not prepare the conversion. Check the options and retry.",
+  "pickerFailed": "Could not select the output file. Try again.",
+  "cancelFailed": "Could not confirm cancellation. Check progress and retry."
 }

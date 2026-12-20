@@ -48,7 +48,7 @@
   "receipt": "Sous-titres convertis et exportés vers {{path}}",
   "changed": "Les sous-titres ont changé pendant l’exportation. En attente du résultat.",
   "invalid": "Les sous-titres, le brouillon ou les options de conversion ont changé. Relancez la vérification.",
-  "retry": "L’état de l’exportation est indisponible. Nouvelle vérification en cours. {{error}}",
+  "retry": "État de l’exportation indisponible. Nouvelle vérification…",
   "pickerChanged": "Les sous-titres ont changé pendant le choix du fichier de sortie. Relancez la vérification.",
   "detail_canonical": "Le document ouvert, le fichier original et l’historique d’annulation restent inchangés.",
   "detail_cue_limit": "Raccourcissez ce sous-titre avant la conversion.",
@@ -102,5 +102,16 @@
   "issue_nested_override": "Vérifiez manuellement les accolades ASS imbriquées avant la conversion en SRT.",
   "issue_ass_comments": "Les commentaires entre accolades qui ne s’affichent pas sont supprimés du texte SRT. Les balises qu’ils contiennent sont conservées.",
   "issue_literal_angles": "Un caractère de liaison invisible U+2060 suit chaque signe « < » littéral pour éviter que les lecteurs SRT n’interprètent le texte ASS comme du HTML.",
-  "issue_fansub_srt": "Ce fichier SRT conserve les balises et séquences d’échappement ASS et SSA non standard. Les lecteurs incompatibles risquent d’afficher le code brut. Les styles, le canevas et les pièces jointes ne sont pas disponibles."
+  "issue_fansub_srt": "Ce fichier SRT conserve les balises et séquences d’échappement ASS et SSA non standard. Les lecteurs incompatibles risquent d’afficher le code brut. Les styles, le canevas et les pièces jointes ne sont pas disponibles.",
+  "destination": "Choisissez un nom de fichier encore libre.",
+  "directory": "Vérifiez l’accès au dossier ou choisissez-en un autre.",
+  "extension": "Choisissez un nouveau fichier avec l’extension .{{extension}}.",
+  "protected": "Choisissez un autre fichier pour préserver la source.",
+  "busy": "Un autre enregistrement est en cours. Patientez et réessayez.",
+  "write": "Échec de l’exportation. Vérifiez l’accès au dossier et l’espace libre.",
+  "dispatchFailed": "Exportation impossible. Choisissez un nouveau fichier et réessayez.",
+  "draftFailed": "Vérifiez le brouillon et réessayez.",
+  "reviewFailed": "Préparation impossible. Vérifiez les options et relancez la conversion.",
+  "pickerFailed": "Sélection du fichier de sortie impossible. Réessayez.",
+  "cancelFailed": "Annulation non confirmée. Vérifiez l’état et réessayez."
 }

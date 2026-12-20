@@ -113,6 +113,54 @@ for (const language of layoutLocales) {
         await expect(report.locator('img,b')).toHaveCount(0);
         const path = '/fixture/' + 'Été字幕'.repeat(12) + '.ass';
         await capture('choose', choose);
+        const alert = report.getByRole('alert');
+        async function failure(code: string, message: string) {
+          await choose.scrollIntoViewIfNeeded();
+          await expectStableLayout(
+            root,
+            header + ',section>button',
+            async () => {
+              await choose.click();
+              await expect(host).toHaveAttribute('data-picker', 'open');
+              await host.evaluate(
+                (el, { path, code }) => {
+                  el.dataset.path = path;
+                  el.dataset.failure = code;
+                  el.dispatchEvent(new Event('pick'));
+                },
+                { path, code },
+              );
+              await expect(host).toHaveAttribute('data-publishing', path);
+              await host.evaluate((el) =>
+                el.dispatchEvent(new Event('finish')),
+              );
+              await expect(choose).toBeEnabled();
+              await expect(alert).toHaveText(message);
+              await expect(alert).toHaveAttribute(
+                'title',
+                'IO /données/été.ass',
+              );
+              await expect(alert).toBeInViewport({ ratio: 1 });
+              await expect(choose).toBeInViewport({ ratio: 1 });
+            },
+          );
+          await capture(code);
+        }
+        for (const code of [
+          'destination',
+          'directory',
+          'protected',
+          'busy',
+          'write',
+        ] as const)
+          await failure(code, t(code));
+        await failure('extension', t('extension', { extension: 'ass' }));
+        await failure('future', t('write'));
+        await host.evaluate((el) => {
+          delete el.dataset.path;
+          delete el.dataset.failure;
+          el.dataset.loseReceipt = 'yes';
+        });
         await expectStableLayout(root, header + ',section>button', async () => {
           await choose.click();
           await expect(host).toHaveAttribute('data-picker', 'open');
@@ -131,6 +179,14 @@ for (const language of layoutLocales) {
         });
         await capture('publishing');
         await host.evaluate((el) => el.dispatchEvent(new Event('finish')));
+        await expect(alert).toHaveText(t('retry'));
+        await expect(alert).toHaveAttribute('title', 'IO /données/été.ass');
+        await expect(choose).toBeDisabled();
+        await expect(cancel).toBeDisabled();
+        await capture('uncertain');
+        await host.evaluate((el) => {
+          delete el.dataset.lost;
+        });
         const receipt = root.getByRole('region', { name: t('exported') });
         await expect(receipt).toContainText(path);
         await expect(receipt).toBeInViewport();

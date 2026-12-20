@@ -116,7 +116,7 @@ impl Documents {
             operation,
             summary: proposal.map(|p| p.summary.clone()),
             changed: proposal.is_some_and(|p| p.changed),
-            error: job.error.clone(),
+            error: job.diagnostic(),
         })
     }
     pub(crate) fn style_cancel(&self, id: u64) -> Result<()> {
@@ -160,7 +160,7 @@ impl Documents {
         ) {
             let error = error.to_string();
             if let Some(job) = &mut store.texts.job {
-                job.error = Some(error.clone());
+                job.error = Some(error.clone().into());
             }
             return Err(error);
         }
