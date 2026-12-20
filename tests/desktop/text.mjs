@@ -2,6 +2,7 @@ import { commitCue } from './editor-input.mjs';
 import { chooseCommand } from './commands.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import textTools from '../../src/lib/i18n/locales/en/textTools.json' with { type: 'json' };
 
 export async function textEditing({
   browser,
@@ -194,7 +195,8 @@ export async function textEditing({
     await preview(operation);
     if (operation === 'reflow')
       assert.ok(
-        (await dialog.getText()).includes('Positioned or animated text'),
+        (await dialog.getText()).includes(textTools.skip_positioned),
+        'Reflow should explain why the positioned cue was skipped',
       );
     await accept('Accept text repairs');
     assert.deepEqual(
