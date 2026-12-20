@@ -106,8 +106,18 @@ const referenceRows = Array.from({ length: 201 }, (_, index) => ({
     index === 0
       ? '{\\an8}<i>Été 世界</i><img src=x onerror=alert(1)>'
       : `Reference ${index + 1}`,
-  reading: index === 0 ? 'Été 世界' : `Reference ${index + 1}`,
-  warning: index === 0 ? 'Layout is omitted from the reading view' : null,
+  reading:
+    index === 1 && query.has('largeReference')
+      ? null
+      : index === 0
+        ? 'Été 世界'
+        : `Reference ${index + 1}`,
+  warning:
+    index === 0
+      ? ({ kind: 'markup', value: 'unsupportedHtml' } as const)
+      : index === 1 && query.has('largeReference')
+        ? ({ kind: 'tooLong', value: 64 } as const)
+        : null,
   timed: false,
   layout: index === 0,
   truncated: false,
@@ -289,6 +299,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return structuredClone(recovery);
           return { entries: [], error: null };
         case 'choose_file':
+          if (document.body.dataset.badReference && args.kind === 'subtitles')
+            return '/invalid.srt';
           if (query.get('launchError') === 'invalidUnicode') {
             document.body.dataset.picker = args.kind;
             return null;
@@ -457,6 +469,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           };
         case 'translation_action': {
           const action = args.action as TranslationAction;
+          if (action.kind === 'setOffset' && document.body.dataset.rejectOffset)
+            throw new Error('EIO • référence 世界.srt');
           const key = () => ({
             generation: doc.generation,
             revision: doc.revision,
@@ -1745,8 +1759,9 @@ async function run() {
     button('Replace reference…');
     await until(
       () =>
-        host.textContent!.includes('Invalid reference file') &&
-        workspaceReady(),
+        !!host.querySelector(
+          '.translation [role=alert] [title="Invalid reference file"]',
+        ) && workspaceReady(),
     );
     assert(
       doc.translation?.reference?.path === '/reference.ass' &&

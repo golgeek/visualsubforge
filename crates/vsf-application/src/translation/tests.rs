@@ -410,7 +410,7 @@ fn reading_projection_preserves_format_distinctions_and_exposes_limits() {
     assert!(r.reading(1).is_err());
     let long = format!(
         "1\n00:00:01,000 --> 00:00:03,000\n{}\n\n",
-        "世".repeat(MAX_CUE_BYTES / 3 + 1)
+        "世".repeat(MAX_READING_BYTES / 3 + 1)
     );
     let r = Reference::parse(long.as_bytes().to_vec(), Some("srt"), || Ok(())).unwrap();
     assert!(r.reading(0).is_err());

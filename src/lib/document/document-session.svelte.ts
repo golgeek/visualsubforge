@@ -1,3 +1,4 @@
+import { DiagnosticError } from '../ui/error-message';
 import { interfaceText } from '../i18n/interface.svelte';
 import { PluginSelection } from '../authoring/plugin-selection';
 import { keepDraftOnAdoption } from './draft-adoption';
@@ -350,7 +351,10 @@ export class DocumentSession {
   ): Promise<boolean> {
     if (this.accepted !== expected)
       return Promise.reject(
-        new Error(interfaceText().t('translation:targetChanged')),
+        new DiagnosticError(
+          interfaceText().t('translation:targetChanged'),
+          null,
+        ),
       );
     try {
       return await this.update(
@@ -363,7 +367,10 @@ export class DocumentSession {
             reply.key.generation !== before.generation ||
             reply.key.revision !== before.revision
           )
-            throw new Error(interfaceText().t('translation:reopenTarget'));
+            throw new DiagnosticError(
+              interfaceText().t('translation:reopenTarget'),
+              null,
+            );
           return { ...before, translation: reply.context };
         },
         { preserveDraft: true },

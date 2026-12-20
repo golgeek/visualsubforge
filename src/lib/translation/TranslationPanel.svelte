@@ -22,6 +22,21 @@
     onclose: () => void;
   } = $props();
   const t = $derived(interfaceText().getFixedT(null, 'translation'));
+  function warningText(
+    warning: NonNullable<
+      NonNullable<TranslationSession['page']>['rows'][number]['warning']
+    >,
+  ) {
+    if (warning.kind === 'tooLong')
+      return t('tooLong', { limit: warning.value });
+    if (warning.kind === 'markup') {
+      const ui = interfaceText();
+      const key = `markup_${warning.value}` as const;
+      if (ui.exists(`findings:${key}`))
+        return ui.getFixedT(null, 'findings')(key);
+    }
+    return t('unavailable');
+  }
   const doc = $derived(subtitles.snapshot);
   const reference = $derived(doc.translation?.reference);
   let options = $state(false);
@@ -226,7 +241,7 @@
               {@const detail = session.page.selected}
               <section aria-label={t('selected')}>
                 <h3>{t('cue', { number: detail.index + 1 })}</h3>
-                {#if detail.warning}<p>{detail.warning}</p>{/if}
+                {#if detail.warning}<p>{warningText(detail.warning)}</p>{/if}
                 {#if detail.timed || detail.layout}
                   <p class="hint">
                     {t(
@@ -277,7 +292,7 @@
   {/if}
   {#if session.error}
     <div role="alert">
-      {session.error}
+      <span title={session.detail}>{session.error}</span>
       <button {disabled} onclick={() => session.retry()}>{t('retry')}</button>
     </div>
   {/if}

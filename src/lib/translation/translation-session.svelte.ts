@@ -1,4 +1,4 @@
-import { errorMessage } from '../ui/error-message';
+import { DiagnosticError } from '../ui/error-message';
 import { interfaceText } from '../i18n/interface.svelte';
 import {
   translationAction,
@@ -46,10 +46,13 @@ export class TranslationSession {
   selected = $state<number | null>(null);
   scrollTop = 0;
   private viewKey = '';
-  private actionError = $state('');
-  private queryError = $state('');
+  private actionError = $state.raw<DiagnosticError | null>(null);
+  private queryError = $state.raw<DiagnosticError | null>(null);
   get error() {
-    return this.actionError || this.queryError;
+    return (this.actionError ?? this.queryError)?.message ?? '';
+  }
+  get detail() {
+    return (this.actionError ?? this.queryError)?.detail || undefined;
   }
   loading = $state(false);
   querying = $state(false);
@@ -147,7 +150,7 @@ export class TranslationSession {
     this.desiredName = name;
     this.desired = input;
     if (!this.mutation) ++this.serial;
-    this.queryError = '';
+    this.queryError = null;
     this.startPump();
   }
   private current(serial: number) {
@@ -194,19 +197,33 @@ export class TranslationSession {
         const reply = await this.send({ kind: 'query', ...input, limit: 100 });
         const job = reply.job;
         if (!job)
-          throw new Error(interfaceText().t('translation:missingQuery'));
+          throw new DiagnosticError(
+            interfaceText().t('translation:missingQuery'),
+            null,
+          );
         this.id = job.id;
         const final = await this.finish(job, serial);
         if (!this.current(serial)) continue;
         if (!final || final.phase !== 'ready' || !same(final.key, input.key))
-          throw new Error(
-            final?.error ?? interfaceText().t('translation:queryCancelled'),
+          throw new DiagnosticError(
+            interfaceText().t(
+              final?.phase === 'failed' || final?.error
+                ? 'translation:queryFailed'
+                : 'translation:queryCancelled',
+            ),
+            final?.error,
           );
         this.page = final.page;
         this.published = name;
       } catch (error) {
         if (this.current(serial)) {
-          this.queryError = errorMessage(error);
+          this.queryError =
+            error instanceof DiagnosticError
+              ? error
+              : new DiagnosticError(
+                  interfaceText().t('translation:queryFailed'),
+                  error,
+                );
           this.published = name;
         }
       } finally {
@@ -230,7 +247,7 @@ export class TranslationSession {
   }
   retry() {
     this.published = '';
-    this.actionError = this.queryError = '';
+    this.actionError = this.queryError = null;
     this.startPump();
   }
   cancel() {
@@ -251,7 +268,7 @@ export class TranslationSession {
     this.mutation = this.loading = true;
     const serial = ++this.serial;
     this.page = null;
-    this.actionError = this.queryError = '';
+    this.actionError = this.queryError = null;
     const expected = this.document.snapshot;
     try {
       if (this.pumpTask) await this.pumpTask;
@@ -265,10 +282,20 @@ export class TranslationSession {
         status.key.revision !== expected.revision ||
         (expected.loaded && !same(status.key, referenceKey(expected)))
       )
-        throw new Error(interfaceText().t('translation:targetChanged'));
+        throw new DiagnosticError(
+          interfaceText().t('translation:targetChanged'),
+          null,
+        );
       return await operation(status.key, serial, expected);
     } catch (error) {
-      if (this.alive) this.actionError = errorMessage(error);
+      if (this.alive)
+        this.actionError =
+          error instanceof DiagnosticError
+            ? error
+            : new DiagnosticError(
+                interfaceText().t('translation:updateFailed'),
+                error,
+              );
       return false;
     } finally {
       this.loading = this.mutation = false;
@@ -278,15 +305,30 @@ export class TranslationSession {
   }
   load(path: string, copy: boolean) {
     return this.change(async (key, serial, expected) => {
-      const reply = await this.send({ kind: 'load', key, path, copy });
+      const reply = await this.send({ kind: 'load', key, path, copy }).catch(
+        (cause: unknown) => {
+          throw new DiagnosticError(
+            interfaceText().t('translation:loadFailed'),
+            cause,
+          );
+        },
+      );
       if (!reply.job)
-        throw new Error(interfaceText().t('translation:missingLoad'));
+        throw new DiagnosticError(
+          interfaceText().t('translation:missingLoad'),
+          null,
+        );
       this.id = reply.job.id;
       const ready = await this.finish(reply.job, serial);
       if (!this.current(serial)) return false;
       if (ready?.phase !== 'ready')
-        throw new Error(
-          ready?.error ?? interfaceText().t('translation:loadCancelled'),
+        throw new DiagnosticError(
+          interfaceText().t(
+            ready?.phase === 'failed' || ready?.error
+              ? 'translation:loadFailed'
+              : 'translation:loadCancelled',
+          ),
+          ready?.error,
         );
       // App protects replacement before a copy load; an attachment preserves drafts.
       const accepted = await this.document.changeTranslation(

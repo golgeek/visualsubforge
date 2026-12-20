@@ -57,5 +57,9 @@
   "changed": "The reference changed. Try again.",
   "copied": "Translation target created · Save will ask for a new file",
   "attached": "Reference attached",
-  "reopenTarget": "The target changed while updating the reference. Reopen the current target."
+  "reopenTarget": "The target changed while updating the reference. Reopen the current target.",
+  "tooLong": "This cue exceeds the {{limit}} KiB reading limit. The original is preserved.",
+  "queryFailed": "Could not read the reference cues. Try again.",
+  "loadFailed": "Check the reference file and open it again.",
+  "updateFailed": "Update unconfirmed. Check the current reference."
 }

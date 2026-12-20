@@ -422,7 +422,10 @@ fn mixed_formats_bounded_previews_invalid_pages_and_deadlines_are_explicit() {
         .page
         .unwrap();
     assert!(page.rows[0].truncated && page.rows[0].raw.len() <= 1024);
-    assert!(page.rows[0].warning.as_ref().unwrap().contains("64 KiB"));
+    assert!(matches!(
+        page.rows[0].warning,
+        Some(ReadingWarning::TooLong(64))
+    ));
     let selected = page.selected.unwrap();
     assert!(selected.truncated && selected.raw.len() <= 65_536);
     assert_eq!(fs::read_to_string(&reference).unwrap(), original);

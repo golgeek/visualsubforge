@@ -177,7 +177,8 @@ test('translation hides old details during selection, failure, cancellation and 
   await page.evaluate(() =>
     window.dispatchEvent(new Event('vsf-test-fail-selection')),
   );
-  await expect(panel.getByRole('alert')).toContainText(
+  await expect(panel.getByRole('alert').locator('span')).toHaveAttribute(
+    'title',
     'Cannot read reference cue',
   );
   await expect(detail).toHaveCount(0);

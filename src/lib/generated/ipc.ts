@@ -3694,6 +3694,10 @@ export type vsf_application_quality_statistics_RatingCount = {
   percentage: number | null;
 };
 
+export type visualsubforge_document_translation_ReadingWarning =
+  | { kind: 'markup'; value: vsf_application_subtitle_markup_MarkupWarning }
+  | { kind: 'tooLong'; value: number };
+
 export type visualsubforge_recent_RecentEntry =
   | visualsubforge_recent_RecentEntry_Serialize
   | visualsubforge_recent_RecentEntry_Deserialize;
@@ -4223,7 +4227,7 @@ export type visualsubforge_document_translation_Row = {
   overlapMs: number | null;
   raw: string;
   reading: string | null;
-  warning: string | null;
+  warning: visualsubforge_document_translation_ReadingWarning | null;
   timed: boolean;
   layout: boolean;
   truncated: boolean;

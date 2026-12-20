@@ -60,5 +60,9 @@
   "changed": "La référence a changé. Réessayez.",
   "copied": "Fichier cible créé · À l’enregistrement, choisissez un nouveau fichier",
   "attached": "Référence jointe",
-  "reopenTarget": "La cible a changé pendant la mise à jour de la référence. Rouvrez la cible actuelle."
+  "reopenTarget": "La cible a changé pendant la mise à jour de la référence. Rouvrez la cible actuelle.",
+  "tooLong": "Ce sous-titre dépasse la limite de lecture de {{limit}} Kio. L’original est conservé.",
+  "queryFailed": "Lecture des sous-titres de référence impossible. Réessayez.",
+  "loadFailed": "Vérifiez le fichier de référence et rouvrez-le.",
+  "updateFailed": "Mise à jour non confirmée. Vérifiez la référence actuelle."
 }

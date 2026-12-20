@@ -15,7 +15,7 @@ for (const language of layoutLocales) {
     }, info) => {
       await page.setViewportSize({ width, height });
       const url =
-        '/tests/frontend/projects/?referenceTrial=translation&delaySelection&language=' +
+        '/tests/frontend/projects/?referenceTrial=translation&delaySelection&largeReference&language=' +
         query;
       const panel = page.getByRole('region', { name: t('title') });
       const button = (name: string) =>
@@ -84,8 +84,16 @@ for (const language of layoutLocales) {
           await expect(selected).toHaveText(/Reference 2/);
           await expect(status).toHaveText(t('matchingCount', { count: 2 }));
         });
+        const limit = selected.getByText(t('tooLong', { limit: 64 }));
+        await expect(limit).toBeVisible();
+        await capture('limit' + key, limit);
         await first.press('Enter');
         await expect(selected).toContainText(t('layout'));
+        const markup = selected.getByText(
+          ui.t('findings:markup_unsupportedHtml'),
+        );
+        await expect(markup).toBeVisible();
+        await capture('markup' + key, markup);
         await expect(selected.locator('pre').first()).toHaveText('Été 世界');
         await capture('reading' + key, selected.locator('pre').first());
         await raw.check();
@@ -133,6 +141,59 @@ for (const language of layoutLocales) {
         await button(t('next')).click();
         await expect(first).toContainText('Reference 101');
         await capture('paging' + key, button(t('previous')));
+        await page.goto(url);
+        if (enlarged)
+          await page.addStyleTag({
+            content:
+              '.translation,.translation :is(button,input,select,label,span,strong,.summary,p,pre,h3,h4) {font-size:16px!important}',
+          });
+        await attach.click();
+        await second.press('Enter');
+        await expect(status).toHaveText(t('reading'));
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event('vsf-test-fail-selection')),
+        );
+        const failure = panel.getByRole('alert');
+        await expect(failure).toContainText(t('queryFailed'));
+        await expect(failure.locator('span')).toHaveAttribute(
+          'title',
+          'Cannot read reference cue',
+        );
+        await expect(selected).toHaveCount(0);
+        const retry = button(t('retry'));
+        await capture('retry' + key, retry);
+        await expect(retry).toBeInViewport({ ratio: 0.99 });
+        await retry.click();
+        await expect(failure).toHaveCount(0);
+        await expect(selected).toContainText('Reference 2');
+        await options.click();
+        await page.evaluate(() => {
+          document.body.dataset.badReference = '1';
+          document.body.dataset.rejectOffset = '1';
+        });
+        await button(t('replace')).click();
+        await expect(failure).toContainText(t('loadFailed'));
+        await expect(failure.locator('span')).toHaveAttribute(
+          'title',
+          'Invalid reference file',
+        );
+        await capture('load' + key, failure);
+        await expect(panel.locator('.source')).toHaveAttribute(
+          'title',
+          /original\.srt$/,
+        );
+        await offset.fill('+20');
+        await offset.press('Enter');
+        await expect(failure).toContainText(t('updateFailed'));
+        await expect(failure.locator('span')).toHaveAttribute(
+          'title',
+          'EIO • référence 世界.srt',
+        );
+        await capture('update' + key, failure);
+        await expect(offset).toHaveValue('+20');
+        await expect(
+          panel.getByText(t('offset', { value: '-1500' })),
+        ).toBeVisible();
       }
     });
   }
