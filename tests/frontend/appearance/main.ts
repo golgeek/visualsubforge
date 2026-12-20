@@ -61,6 +61,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               : undefined,
           );
         case 'language_notices':
+          if (host.dataset.failNotices) {
+            delete host.dataset.failNotices;
+            throw new Error('IPC / notices / 東京');
+          }
           if (host.dataset.holdNotices) {
             host.dataset.pending = 'yes';
             await new Promise<void>((resolve) =>

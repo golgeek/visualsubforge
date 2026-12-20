@@ -56,6 +56,7 @@
   "versions": "L’anglais américain utilise SCOWL 2020.12.07, taille 60. Le français utilise Grammalecte Classique 7.7 (MPL-2.0). VSF inclut ces dictionnaires de LibreOffice en lecture seule. Spellbook 0.4.2 (MPL-2.0) est un moteur alpha compatible avec Hunspell. Le traitement des mots composés et de la phonétique peut différer. Les suggestions sont limitées à huit et excluent les recherches par n-grammes dans tout le dictionnaire.",
   "limitations": "Les mots sont normalisés uniquement pour la recherche. Le dictionnaire personnel peut aider pour les noms et les variantes régionales. Vérifiez manuellement les balises inconnues, les dessins et le karaoké. Ces outils ne vérifient ni la grammaire ni la conformité aux normes d’un diffuseur.",
   "read": "Lire les licences fournies",
+  "readFailed": "Lecture impossible. Réessayez.",
   "englishNotice": "Dictionnaire anglais",
   "frenchNotice": "Dictionnaire français",
   "hashes": "Sources de référence et empreintes"

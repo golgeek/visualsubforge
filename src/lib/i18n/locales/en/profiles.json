@@ -56,6 +56,7 @@
   "versions": "US English uses SCOWL 2020.12.07, size 60. French uses Grammalecte Classique 7.7 (MPL-2.0). Both dictionaries ship with VSF as read-only data from LibreOffice. Spellbook 0.4.2 (MPL-2.0) is an alpha Hunspell-compatible engine. Some compound and phonetic behavior differs. Suggestions are limited to eight and exclude dictionary-wide ngram guesses.",
   "limitations": "Words are normalized only for lookup. Personal words can help with names and regional variants. Review unknown tags, drawings and karaoke manually. These tools do not check grammar or broadcaster compliance.",
   "read": "Read bundled license notices",
+  "readFailed": "Load failed. Try again.",
   "englishNotice": "English dictionary",
   "frenchNotice": "French dictionary",
   "hashes": "Pinned sources and hashes"

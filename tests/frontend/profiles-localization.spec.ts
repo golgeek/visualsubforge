@@ -126,6 +126,29 @@ for (const language of layoutLocales) {
         const read = button(t('read'));
         await read.focus();
         await read.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        const noticeError = dialog.locator('#notices-error');
+        await host.evaluate((el) => (el.dataset.failNotices = 'yes'));
+        await expectStableLayout(
+          dialog,
+          'main,details button,footer button',
+          async () => {
+            await read.press('Enter');
+            await expect(noticeError).toHaveText(t('readFailed'));
+            await expect(noticeError).toHaveAttribute(
+              'title',
+              'IPC / notices / 東京',
+            );
+            await expect(read).toHaveAccessibleDescription(t('readFailed'));
+            await expect(read).toBeFocused();
+            await expect(read).toBeEnabled();
+            await expect(noticeError).toBeInViewport({ ratio: 1 });
+          },
+        );
+        await dialog.screenshot({
+          path: info.outputPath(
+            large ? 'notice-error-large.png' : 'notice-error.png',
+          ),
+        });
         await host.evaluate((el) => (el.dataset.holdNotices = 'yes'));
         await expectStableLayout(
           dialog,
@@ -134,6 +157,8 @@ for (const language of layoutLocales) {
             await read.click();
             await expect(host).toHaveAttribute('data-pending', 'yes');
             await expect(read).toBeFocused();
+            await expect(noticeError).toHaveCount(0);
+            await expect(read).not.toHaveAttribute('aria-describedby');
             await host.dispatchEvent('release-notices');
             await expect(dialog.getByText(t('hashes'))).toBeVisible();
             await expect(read).toBeFocused();
