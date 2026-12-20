@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { interfaceText } from '../i18n/interface.svelte';
+  import { interfaceDateTime, interfaceText } from '../i18n/interface.svelte';
   import { tick } from 'svelte';
-  import { formatDateTime } from '../ui/date-format';
   import type { ReviewSession } from './review-session.svelte';
   import type { ReviewChange, ReviewThread, CommentEdit } from '../client';
   let {
@@ -168,7 +167,7 @@
     {/if}
     {#each thread.messages as m (m.id)}
       <p>
-        <b>{m.author}</b> · <time>{formatDateTime(m.at_ms!)}</time>
+        <b>{m.author}</b> · <time>{interfaceDateTime(m.at_ms!)}</time>
       </p>
       <p class="message">
         {m.type === 'comment'

@@ -27,17 +27,20 @@ export function setDateRegion(region: string | null) {
 
 // Keep the regional field order, punctuation and clock. Only the words come
 // from the interface language, which may not have an Intl locale for that region.
-let words: Intl.DateTimeFormat | undefined;
-export function setDateLanguage(language: string) {
-  words =
-    language === 'en'
-      ? undefined
-      : new Intl.DateTimeFormat(language, {
-          day: 'numeric',
-          month: 'short',
-          hour: 'numeric',
-          hour12: true,
-        });
+const wordFormats = new Map<string, Intl.DateTimeFormat>();
+function dateWords(language: string, date: Date) {
+  if (language === 'en') return undefined;
+  let words = wordFormats.get(language);
+  if (!words) {
+    words = new Intl.DateTimeFormat(language, {
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      hour12: true,
+    });
+    wordFormats.set(language, words);
+  }
+  return words.formatToParts(date);
 }
 
 const months = [
@@ -55,16 +58,18 @@ const months = [
   'Dec',
 ];
 
-export function formatDateTime(ms: number): string {
+export function formatDateTime(ms: number, language = 'en'): string {
   const date = new Date(ms);
   // A stored timestamp can be a safe integer but exceed the Date range.
   if (Number.isNaN(date.getTime())) return '—';
-  if (formatter && !words) return formatter.format(date);
-  const parts = words?.formatToParts(date);
+  const parts = dateWords(language, date);
+  if (formatter && !parts) return formatter.format(date);
   if (formatter) {
     return formatter
       .formatToParts(date)
       .map(({ type, value }) => {
+        // macOS may join date and time with the English word "at".
+        if (type === 'literal' && /\p{L}/u.test(value)) return ', ';
         if (type !== 'month' && type !== 'dayPeriod') return value;
         return parts?.find((part) => part.type === type)?.value ?? value;
       })

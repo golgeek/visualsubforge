@@ -1,10 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  formatDateTime,
-  setDateRegion,
-  setDateLanguage,
-} from './date-format.ts';
+import { formatDateTime, setDateRegion } from './date-format.ts';
 
 test('out-of-range dates use the same placeholder in every region', () => {
   const limit = 8_640_000_000_000_000;
@@ -34,7 +30,6 @@ test('English words follow the system region, with local hours and no seconds', 
 
 test('French date wording preserves regional order and clock including with no region', () => {
   const ms = new Date(2027, 3, 20, 15, 22, 51).getTime();
-  setDateLanguage('fr');
   try {
     for (const [region, expected] of [
       ['US', 'avr. 20, 2027, 3:22 PM'],
@@ -44,12 +39,11 @@ test('French date wording preserves regional order and clock including with no r
     ] as const) {
       setDateRegion(region);
       assert.equal(
-        formatDateTime(ms).replace(/[\u202f\u00a0]/gu, ' '),
+        formatDateTime(ms, 'fr').replace(/[\u202f\u00a0]/gu, ' '),
         expected,
       );
     }
   } finally {
-    setDateLanguage('en');
     setDateRegion(null);
   }
 });

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { interfaceText } from '../i18n/interface.svelte';
-  import { formatDateTime } from '../ui/date-format';
+  import { interfaceDateTime, interfaceText } from '../i18n/interface.svelte';
   import ReviewPrompt from './ReviewPrompt.svelte';
   import type { ExchangePrompt, ExchangeAnswer } from './review-session.svelte';
   let {
@@ -41,7 +40,7 @@
     <p>
       {t('author', {
         author: prompt.author || t('unnamed'),
-        date: formatDateTime(prompt.time),
+        date: interfaceDateTime(prompt.time),
       })}
     </p>
     {#if disabledReason}

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { recordedProfileName } from '../quality/profile-text';
-  import { interfaceText } from '../i18n/interface.svelte';
-  import { formatDateTime } from '../ui/date-format';
+  import { interfaceDateTime, interfaceText } from '../i18n/interface.svelte';
   import type { RecentWork } from './recent-work.svelte';
   import type { RecentEntry } from '../client';
   const t = $derived(interfaceText().getFixedT(null, 'start'));
@@ -44,7 +43,7 @@
               : ''}</span
           >
           <small
-            >{t('lastUsed', { date: formatDateTime(entry.usedAtMs) })}</small
+            >{t('lastUsed', { date: interfaceDateTime(entry.usedAtMs) })}</small
           >
           {#if entry.summary}
             <span
@@ -59,7 +58,7 @@
               })}
             >
               {t('lastChecked', {
-                date: formatDateTime(entry.summary.checkedAtMs),
+                date: interfaceDateTime(entry.summary.checkedAtMs),
               })} · {recordedProfileName(
                 entry.summary.profileName,
                 entry.summary.profileHash,

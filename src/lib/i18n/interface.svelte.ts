@@ -1,4 +1,4 @@
-import { setDateLanguage } from '../ui/date-format';
+import { formatDateTime } from '../ui/date-format';
 import { SvelteURLSearchParams } from 'svelte/reactivity';
 import { english, createTranslator, resolveLanguage } from './language.ts';
 
@@ -10,12 +10,17 @@ export function interfaceText() {
   return current;
 }
 
+// Recovery can render before preferences arrive. Read the reactive language
+// when formatting so dates update with the rest of the interface.
+export function interfaceDateTime(ms: number) {
+  return formatDateTime(ms, current.language);
+}
+
 export function startInterface(preference: string | null | undefined) {
   const language = resolveLanguage(preference, navigator.languages);
   const expand =
     import.meta.env.DEV &&
     new SvelteURLSearchParams(location.search).has('pseudo');
-  setDateLanguage(language);
   current = createTranslator(language, expand);
   document.documentElement.lang = language;
   document.documentElement.dir = current.dir();

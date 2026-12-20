@@ -72,7 +72,7 @@ const recovery: RecoveryStatus = {
       suggestedName: null,
       videoFilename: null,
       sourcePath: '/original.srt',
-      capturedMs: null,
+      capturedMs: query.has('holdPreferences') ? usedAtMs : null,
       revision: 1,
       error: null,
     },
@@ -213,6 +213,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               return { kind: 'current' };
           }
         case 'preferences_get': {
+          if (query.has('holdPreferences'))
+            await new Promise<void>((resolve) =>
+              host.addEventListener('fixture-preferences', () => resolve(), {
+                once: true,
+              }),
+            );
           if (query.has('readFailure'))
             return Promise.reject({ kind: 'detail', detail: 'EACCES • 東京' });
           const saved = structuredClone(defaultPreferences);

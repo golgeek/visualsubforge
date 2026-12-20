@@ -387,6 +387,34 @@ export async function localization({
         text.t('recovery:recover'),
       ),
     );
+    const snapshot = (await invoke('recovery_status')).entries.find((entry) =>
+      paths.includes(entry.sourcePath),
+    );
+    assert.ok(Number.isSafeInteger(snapshot?.capturedMs));
+    const { timestamp, month } = await browser.execute(
+      (paths, ms) => ({
+        timestamp: window
+          .__vsfRecoveryButton(paths)
+          .closest('.recovery-row')
+          .querySelector('time').textContent,
+        month: new Intl.DateTimeFormat(document.documentElement.lang, {
+          day: 'numeric',
+          month: 'short',
+        })
+          .formatToParts(ms)
+          .find((part) => part.type === 'month').value,
+      }),
+      paths,
+      snapshot.capturedMs,
+    );
+    assert.ok(timestamp.includes(month), `Expected ${month} in ${timestamp}`);
+    if (language === 'fr') assert.doesNotMatch(timestamp, /\bat\b/i);
+    await record({
+      step: 'localized recovery date',
+      language,
+      timestamp,
+      month,
+    });
     await photo('recovery', 1100, 720);
     await photo('recovery', 400, 300);
     await browser.setWindowSize(1100, 720);

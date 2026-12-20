@@ -1,8 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { recoveryMessage } from './recovery-text';
-  import { interfaceText } from '../i18n/interface.svelte';
-  import { formatDateTime } from '../ui/date-format';
+  import { interfaceDateTime, interfaceText } from '../i18n/interface.svelte';
   import type { Recovery } from './recovery.svelte';
   import type { Workspace } from '../workspace/workspace.svelte';
   const t = $derived(interfaceText().getFixedT(null, 'recovery'));
@@ -89,7 +88,7 @@
           <div class="identity" title={entry.sourcePath ?? label}>
             <span class="label">{label}</span>
             {#if entry.capturedMs !== null}
-              <time>{formatDateTime(entry.capturedMs)}</time>
+              <time>{interfaceDateTime(entry.capturedMs)}</time>
             {/if}
             {#if entry.error}<span
                 >{recoveryMessage(entry.error, interfaceText())}</span
