@@ -24,9 +24,14 @@ Add a new `changes/<slug>.md` file for each user-facing change. Use a unique
 issue number or a short lowercase name with hyphens. Write one line naming
 the task and what someone can do, for example
 `Editing: Press **Escape** to keep an edit and return to the waveform.`
-Choose `Timing`, `Editing`, `Checking`, `Files` or `Review`. For an internal
+Choose `Timing`, `Editing`, `Checking`, `Files`, `Review` or `Languages`. For an internal
 change, write a reason such as `Internal: Update the Linux build cache.`
 Internal entries stay out of the public notes. Leave merged entries in place.
+
+Include a public `Languages:` entry in the same PR that adds a new interface
+language, even for a partial translation. See the [two-file example](TRANSLATING.md#start-a-language).
+PRs limited to adding or editing JSON files in existing non-English translation
+folders can omit the note.
 
 **Release notes** checks a PR as one squash. Run that workflow manually to
 audit every first-parent commit since the most recent published tag, including

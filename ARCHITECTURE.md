@@ -43,7 +43,10 @@ close/reopen or occlusion. The mpv control worker remains independent of paintin
 
 The notes generator reads immutable Git blobs from the previous published
 tag through the candidate. PR review checks one prospective squash. The full
-audit also covers first-parent commits made outside PRs. The generator checks
+audit also covers first-parent commits made outside PRs. Both checks compare
+catalog paths against the committed parent. A new interface language requires
+a public `Languages:` entry. Changes limited to adding or editing catalog JSON in
+existing non-English languages need no entry. The generator checks
 the staged files and platform job results, renders the GitHub body, and runs
 the website's release parser on the candidate and the uploaded draft.
 The site can reuse an earlier guide ZIP verified by its own GitHub digest.

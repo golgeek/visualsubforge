@@ -6,7 +6,10 @@ const tasks = {
   Checking: 'Checking quality',
   Files: 'Projects and files',
   Review: 'Reviewing changes',
+  Languages: 'Interface languages',
 };
+
+const catalogPath = /^src\/lib\/i18n\/locales\/([^/]+)\/[^/]+\.json$/;
 
 function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8' }).trimEnd();
@@ -18,7 +21,7 @@ function resolve(ref) {
 
 // Read only committed blobs. An entry cannot be renamed, recycled or silently
 // edited after landing, even if it is deleted again before the tag.
-function additions(parent, commit) {
+function changes(parent, commit) {
   const diff = git(
     'diff',
     '--name-status',
@@ -27,12 +30,20 @@ function additions(parent, commit) {
     parent,
     commit,
     '--',
-    'changes/',
   );
   const fields = diff.split('\0');
   const entries = [];
+  const added = new Set();
+  let translationsOnly = !!diff;
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const file = fields[i + 1];
+    const locale = catalogPath.exec(file)?.[1];
+    if (locale && locale !== 'en' && ['A', 'M'].includes(fields[i])) {
+      if (fields[i] === 'A') added.add(locale);
+      continue;
+    }
+    translationsOnly = false;
+    if (!file.startsWith('changes/')) continue;
     if (fields[i] !== 'A' || !/^changes\/[a-z0-9][a-z0-9-]*\.md$/.test(file))
       throw new Error(
         `Add a unique changes/<slug>.md file. Cannot change ${file}.`,
@@ -48,7 +59,24 @@ function additions(parent, commit) {
       );
     entries.push({ file, covers: entry[1], task: entry[2], text: entry[3] });
   }
-  return entries;
+  // A new feature file can extend a partial translation. Look at the
+  // committed parent, even when reviewing a checkout with uncommitted edits.
+  if (added.size) {
+    const paths = git(
+      'ls-tree',
+      '-r',
+      '-z',
+      '--name-only',
+      parent,
+      '--',
+      'src/lib/i18n/locales/',
+    );
+    for (const path of paths.split('\0')) {
+      const locale = catalogPath.exec(path)?.[1];
+      added.delete(locale);
+    }
+  }
+  return { entries, translationsOnly, added };
 }
 
 function history(base, head) {
@@ -82,20 +110,30 @@ export function changelog(baseRef, headRef, review = false) {
   // A PR is reviewed as one prospective squash, regardless of its topic
   // commits. The release audit also accounts for pushes made without a PR.
   const commits = review ? [{ sha: head, parent: base }] : history(base, head);
-  const missing = new Set();
+  const missing = new Map();
   const notes = new Map();
   for (const { sha, parent } of commits) {
-    const entries = additions(parent, sha);
-    if (!entries.length) missing.add(sha);
+    const { entries, translationsOnly, added } = changes(parent, sha);
+    if (
+      added.size &&
+      !entries.some((entry) => entry.task === 'Languages' && !entry.covers)
+    )
+      missing.set(sha, [...added].join(', '));
+    else if (!entries.length && !translationsOnly) missing.set(sha, null);
     for (const entry of entries) {
       if (entry.covers && !review) {
         const matches = commits.filter(
           (c) => c.sha === entry.covers || c.pr === entry.covers,
         );
-        if (matches.length !== 1 || !missing.delete(matches[0].sha))
+        if (matches.length !== 1 || !missing.has(matches[0].sha))
           throw new Error(
             `Unknown or duplicate coverage for ${entry.covers} in ${entry.file}.`,
           );
+        if (missing.get(matches[0].sha) && entry.task !== 'Languages')
+          throw new Error(
+            entry.file + ' must use Languages for a new interface language.',
+          );
+        missing.delete(matches[0].sha);
       }
       if (entry.task === 'Internal') continue;
       const key = entry.text.replace(/\s+/g, ' ').toLowerCase();
@@ -104,9 +142,18 @@ export function changelog(baseRef, headRef, review = false) {
       notes.set(key, entry);
     }
   }
+  for (const [sha, languages] of missing)
+    if (languages)
+      throw new Error(
+        'New interface language (' +
+          languages +
+          ') in ' +
+          sha +
+          '. Add a changes/<slug>.md file starting with "Languages: " in the same PR. See TRANSLATING.md.',
+      );
   if (missing.size)
     throw new Error(
-      `Missing changes/<slug>.md entry or Internal reason for ${[...missing].join(', ')}.`,
+      `Missing changes/<slug>.md entry or Internal reason for ${[...missing.keys()].join(', ')}.`,
     );
   const groups = [];
   for (const [task, title] of Object.entries(tasks)) {

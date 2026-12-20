@@ -1,6 +1,6 @@
 # Translate the VisualSubForge desktop interface
 
-You can propose a correction or start a language from GitHub. A pull request can contain just one JSON file. The app discovers translations during the build and bundles them for offline use. You do not need to register a language, write tests or install the desktop app.
+You can correct an existing translation with just one JSON file on GitHub. To start a new language, include a release note in the same pull request. The app discovers translations during the build and bundles them for offline use. You do not need to register a language, write tests or install the desktop app.
 
 ## Correct a phrase
 
@@ -21,7 +21,15 @@ In the [locales directory](src/lib/i18n/locales), choose **Add file → Create n
 }
 ```
 
-Follow step 3 above. A partial translation is welcome. Omit unfinished entries and files. A regional translation can inherit text from its parent language. English is the final fallback. The language picker uses the language’s own name when available.
+A partial translation is welcome. Omit unfinished entries and files. A regional translation can inherit text from its parent language. English is the final fallback. The language picker uses the language’s own name when available.
+
+Commit the file on a branch or fork. On **the same branch**, open the [changes directory](changes) and create a uniquely named file such as `language-it.md`. Write one line in English starting with `Languages:` and describe what is available. For the example above, use
+
+```text
+Languages: Choose Italian for the Start screen. Untranslated text appears in English.
+```
+
+Open one pull request with both files. If you already opened it, commit the note to its branch. The **Release notes** check looks for the note when a language folder first gains a translation, including a regional or script variant. You can later add more JSON files or correct that translation without another note. For changes to the English reference, file removals or other work, follow the [general release-note rules](CONTRIBUTING.md#release-notes).
 
 ## Keep the meaning and the controls
 
