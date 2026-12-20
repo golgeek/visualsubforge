@@ -326,12 +326,17 @@
   .actions {
     flex: none;
   }
+  /* WebKit adds its own menu inset. Leave room for the status alongside
+     expanded labels so it doesn't push the first match out of sight. */
+  .actions select {
+    padding: 2px 4px;
+  }
   /* Reserve the same space for draft, count and progress at every width. */
   .summary {
     display: flex;
     align-items: center;
     gap: 6px;
-    flex: 1 0 min(190px, 100%);
+    flex: 1 0 min(176px, 100%);
     min-width: 0;
     min-height: max(24px, 2.5em);
     line-height: 1.2;
