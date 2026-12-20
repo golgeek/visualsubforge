@@ -1,6 +1,7 @@
 {
   "title": "Commencer le sous-titrage",
   "lead": "Ouvrez une vidéo et ses sous-titres, ou créez un fichier et calez les sous-titres sur la forme d’onde.",
+  "pickFile": "Choisir un fichier",
   "drop": "Déposez une vidéo, des sous-titres ou un projet",
   "choose": "Ou cliquez pour choisir un fichier",
   "commands": "Appuyez sur {{shortcut}} pour rechercher une commande",

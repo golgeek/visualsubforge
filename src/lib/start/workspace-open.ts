@@ -25,7 +25,7 @@ export class WorkspaceOpen {
       if (this.alive) this.unlisten = stop;
       else stop();
     } catch (error) {
-      if (this.alive) this.workspace.error = String(error);
+      if (this.alive) this.workspace.desktopFailure('dropFailed', error);
     }
   }
   async pick() {

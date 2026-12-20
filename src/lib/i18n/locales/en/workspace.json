@@ -27,6 +27,7 @@
   "working": "Working…",
   "ready": "Ready",
   "statusFailed": "Cannot read workspace state. Restart VSF.",
+  "dropFailed": "Drag and drop unavailable. Use Open.",
   "menuFailed": "Menu unavailable. Restart VSF.",
   "incomplete": "Scene evidence is incomplete · {{message}}",
   "applyEnd": "Apply cue end",

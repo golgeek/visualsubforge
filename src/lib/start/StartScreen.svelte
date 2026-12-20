@@ -55,12 +55,16 @@
       aria-describedby={workspace.pickerError ? 'picker-feedback' : undefined}
       onclick={open}
     >
-      <strong>{t('drop')}</strong>
+      <strong>{t(workspace.dropFailed ? 'pickFile' : 'drop')}</strong>
       <span
         >MP4, MKV, MOV · SRT, ASS, SSA, VTT · .vsfproject · VisualSubSync
         .vssprj</span
       >
-      <span>{t('choose')}</span>
+      <span
+        >{workspace.dropFailed
+          ? interfaceText().t('workspace:dropFailed')
+          : t('choose')}</span
+      >
     </button>
     <p class="open-hint">
       {#if workspace.pickerError}

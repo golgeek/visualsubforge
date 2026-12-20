@@ -1,6 +1,7 @@
 {
   "title": "Start subtitling",
   "lead": "Open a video and its subtitles, or start a new file and time it against the waveform.",
+  "pickFile": "Choose a file",
   "drop": "Drop a video, subtitles or a project",
   "choose": "Or click to choose a file",
   "commands": "{{shortcut}} finds any command",

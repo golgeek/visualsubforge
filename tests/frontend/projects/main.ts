@@ -241,7 +241,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'quality_cancel':
           return null;
         case 'plugin:event|listen':
-          if (args.event === 'tauri://drag-drop') dropHandler = args.handler!;
+          if (args.event === 'tauri://drag-drop') {
+            if (startupFailure === 'drop') throw new Error('Drop • 東京');
+            dropHandler = args.handler!;
+          }
           if (args.event !== 'workspace-action') return 2;
           if (startupFailure === 'listener') throw new Error('Listener • 東京');
           document.body.dataset.workspaceListener = 'waiting';
@@ -302,7 +305,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'choose_file':
           if (document.body.dataset.badReference && args.kind === 'subtitles')
             return '/invalid.srt';
-          if (query.get('launchError') === 'invalidUnicode') {
+          if (
+            startupFailure === 'drop' ||
+            query.get('launchError') === 'invalidUnicode'
+          ) {
             document.body.dataset.picker = args.kind;
             return null;
           }

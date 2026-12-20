@@ -276,6 +276,7 @@ for (const language of layoutLocales) {
       for (const [failure, detail] of [
         ['status', 'Status'],
         ['listener', 'Listener'],
+        ['drop', 'Drop'],
         ['menu', 'Menu'],
       ]) {
         await page.goto(
@@ -306,12 +307,14 @@ for (const language of layoutLocales) {
           text.t(
             failure === 'status'
               ? 'workspace:statusFailed'
-              : 'workspace:menuFailed',
+              : failure === 'drop'
+                ? 'workspace:dropFailed'
+                : 'workspace:menuFailed',
           ),
         );
         await expect(message).toHaveAttribute('title', detail + ' • 東京');
         const hint = page.locator('.open-hint .menu-feedback');
-        if (failure !== 'status') {
+        if (failure === 'listener' || failure === 'menu') {
           const mac = await page.evaluate(() =>
             navigator.platform.startsWith('Mac'),
           );
@@ -324,9 +327,9 @@ for (const language of layoutLocales) {
           if (large)
             await page.addStyleTag({
               content:
-                '.open-hint,main > footer .message {font-size:16px!important}',
+                '.open-hint,main > footer .message,.drop span {font-size:16px!important}',
             });
-          if (failure !== 'status') {
+          if (failure === 'listener' || failure === 'menu') {
             await hint.scrollIntoViewIfNeeded();
             await expect(hint).toBeInViewport({ ratio: 0.99 });
             expect(
@@ -336,6 +339,24 @@ for (const language of layoutLocales) {
                   el.parentElement!.clientHeight + 1,
               ),
             ).toBe(true);
+          }
+          if (failure === 'drop') {
+            await expect(open.locator('strong')).toHaveText(
+              text.t('start:pickFile'),
+            );
+            await expect(open).toContainText(text.t('workspace:dropFailed'));
+            await open.scrollIntoViewIfNeeded();
+            expect(
+              await open.evaluate((el) =>
+                Math.max(
+                  el.scrollWidth - el.clientWidth,
+                  el.scrollHeight - el.clientHeight,
+                ),
+              ),
+            ).toBeLessThanOrEqual(1);
+            await open.screenshot({
+              path: info.outputPath((large ? 'large-' : '') + 'choose.png'),
+            });
           }
           await message.scrollIntoViewIfNeeded();
           await expect(message).toBeInViewport({ ratio: 0.99 });
@@ -350,6 +371,21 @@ for (const language of layoutLocales) {
           await page.screenshot({
             path: info.outputPath((large ? 'large-' : '') + failure + '.png'),
           });
+        }
+        if (failure === 'drop') {
+          await open.scrollIntoViewIfNeeded();
+          await open.focus();
+          await expectStableLayout(
+            page.locator('.start-screen'),
+            '.drop, .actions button',
+            async () => {
+              await open.press('Enter');
+              await expect(body).toHaveAttribute('data-picker', 'workspace');
+              await expect(message).toHaveText(text.t('workspace:ready'));
+              await expect(open).toBeFocused();
+              await expect(open).toContainText(text.t('workspace:dropFailed'));
+            },
+          );
         }
       }
     });

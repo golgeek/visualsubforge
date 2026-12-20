@@ -9,7 +9,7 @@ import {
 import { WorkspaceActivity } from './workspace-activity.svelte';
 
 type DesktopFailure = {
-  key: 'statusFailed' | 'menuFailed';
+  key: 'statusFailed' | 'menuFailed' | 'dropFailed';
   detail: string;
 };
 
@@ -25,10 +25,16 @@ export class Workspace {
   private tasks = $state(0);
   private alive = true;
   private failure = $state.raw<string | DiagnosticError | DesktopFailure>('');
+  // A cancelled picker clears the footer, but cannot repair the subscription.
+  private dropUnavailable = $state(false);
+  get dropFailed() {
+    return this.ready && this.dropUnavailable;
+  }
   desktopFailure(key: DesktopFailure['key'], cause: unknown) {
     // A listener can fail before preferences arrive. Resolve its wording
     // when the workspace is ready, without replacing an action's error.
-    if (key === 'menuFailed' && this.failure) return;
+    if (key === 'dropFailed') this.dropUnavailable = true;
+    if (key !== 'statusFailed' && this.failure) return;
     this.failure = { key, detail: diagnosticDetail(cause) };
   }
   get error() {

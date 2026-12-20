@@ -27,6 +27,7 @@
   "working": "Traitement en cours…",
   "ready": "Prêt",
   "statusFailed": "État de l’espace de travail illisible. Redémarrez VSF.",
+  "dropFailed": "Glisser-déposer indisponible. Utilisez Ouvrir.",
   "menuFailed": "Menu indisponible. Redémarrez VSF.",
   "incomplete": "Données de détection incomplètes · {{message}}",
   "applyEnd": "Appliquer la fin du sous-titre",
