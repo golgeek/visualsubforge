@@ -131,6 +131,14 @@ The latter two checks leave the runner online. They do not prove isolation
 of independently launched system services. A passing job alone cannot
 confirm the displayed language or rule out a blank webview screenshot.
 
+On hosted Mac and Windows runners, the English and French trials also
+invoke Open Subtitles through the packaged app's File menu. Check the
+`*-picker.png` pair against the expected titles in the receipt. Windows
+checks the dialog owner and title before closing it. The Mac helper looks
+for an app-owned panel and presses its Cancel button. AppKit can hide
+the title or render the panel in another process. A missing capture leaves
+that check open. Neither helper selects a file or changes the OS text size.
+
 ### Redraw checks
 
 At each window size the test enters an incomplete time, a time outside the valid

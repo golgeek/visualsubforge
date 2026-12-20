@@ -1,4 +1,4 @@
-// Inspect only menu headings in the test app. Never send global input,
+// Inspect the test app's menus and packaged subtitle picker. Never send global input,
 // request access, or capture the display behind a menu.
 import AppKit
 import ApplicationServices
@@ -59,10 +59,14 @@ struct MacMenus {
             }
             guard windows.count == 1, let window = windows.first,
                   let title = headings.compactMap({ attribute($0, kAXTitleAttribute) as? String })
-                    .first(where: { $0 == "File" || $0 == "Fichier" }) else {
+                    .first(where: { $0 == (env["VSF_FILE_HEADING"] ?? "File") }) else {
                 throw InspectionError("No matching VSF startup window and heading")
             }
             try await save(window, path: image)
+            if let path = env["VSF_PICKER_IMAGE"], let action = env["VSF_PICKER_ACTION"],
+               let file = headings.first(where: { attribute($0, kAXTitleAttribute) as? String == title }) {
+                try await openPicker(file, action: action, target: target, pid: pid, path: path)
+            }
             guard app.terminate() else { throw InspectionError("VSF did not accept quit") }
             print(title)
             return
@@ -81,6 +85,51 @@ struct MacMenus {
             print(key)
             try await Task.sleep(nanoseconds: 150_000_000)
         }
+    }
+
+    @MainActor
+    private static func openPicker(_ file: AXUIElement, action: String, target: AXUIElement,
+                                   pid: pid_t, path: String) async throws {
+        let matches = children(file).flatMap(children).filter {
+            attribute($0, kAXRoleAttribute) as? String == kAXMenuItemRole &&
+            attribute($0, kAXTitleAttribute) as? String == action
+        }
+        guard matches.count == 1, let item = matches.first else {
+            throw InspectionError("Missing or ambiguous Open Subtitles command")
+        }
+        let previous = Set(try await windows(pid).map { $0.windowID })
+        let result = AXUIElementPerformAction(item, kAXPressAction as CFString)
+        guard result == .success || result == .cannotComplete else {
+            throw InspectionError("Open Subtitles action failed (\(result.rawValue))")
+        }
+        // AppKit can expose a sheet or a separate modal window. Never
+        // capture a system service's window or send an Escape keystroke.
+        for _ in 0..<20 {
+            try await Task.sleep(nanoseconds: 250_000_000)
+            let roots = attribute(target, kAXWindowsAttribute) as? [AXUIElement] ?? []
+            let panels = (roots + roots.flatMap(children)).filter {
+                attribute($0, kAXRoleAttribute) as? String == kAXSheetRole ||
+                attribute($0, kAXModalAttribute) as? Bool == true
+            }
+            guard let panel = panels.first, let cancel = attribute(panel, kAXCancelButtonAttribute),
+                  CFGetTypeID(cancel) == AXUIElementGetTypeID() else { continue }
+            try await Task.sleep(nanoseconds: 600_000_000)
+            let candidates = try await windows(pid).filter {
+                !previous.contains($0.windowID) && $0.frame.width >= 300 && $0.frame.height >= 150
+            }
+            guard candidates.count == 1, let sheet = candidates.first else { continue }
+            try await save(sheet, path: path)
+            guard AXUIElementPerformAction(cancel as! AXUIElement, kAXPressAction as CFString) == .success else {
+                throw InspectionError("Subtitle picker did not accept Cancel")
+            }
+            for _ in 0..<12 {
+                try await Task.sleep(nanoseconds: 200_000_000)
+                let remaining = try await windows(pid)
+                if !remaining.contains(where: { $0.windowID == sheet.windowID }) { return }
+            }
+            throw InspectionError("Subtitle picker did not close")
+        }
+        throw InspectionError("No matching VSF subtitle panel with a Cancel button")
     }
 
     @MainActor

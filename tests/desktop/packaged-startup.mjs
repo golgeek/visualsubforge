@@ -1,5 +1,5 @@
 // Inspect unmodified preview builds on a disposable hosted account. The
-// native helpers target this process and never send input to the desktop.
+// native helpers target only this process and its own windows.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -55,7 +55,36 @@ if (linux) {
   );
 }
 
-async function observe(pid, image) {
+// The preview workflow has Node but no frontend dependencies. Read the
+// same action and title as the app, including the English fallbacks.
+async function nativeLabels(language) {
+  const json = async (path) =>
+    JSON.parse(
+      await readFile(
+        new URL('../../src/lib/' + path + '.json', import.meta.url),
+        'utf8',
+      ),
+    );
+  const translated = async (feature) => {
+    if (language === 'en') return {};
+    try {
+      return await json('i18n/locales/' + language + '/' + feature);
+    } catch (error) {
+      if (error.code === 'ENOENT') return {};
+      throw error;
+    }
+  };
+  const { openSubtitles } = await json('workspace/action-descriptions');
+  const english = await json('i18n/locales/en/fileDialogs');
+  const menus = await json('i18n/locales/en/menus');
+  return {
+    file: (await translated('menus')).File ?? menus.File,
+    action: (await translated('actions')).openSubtitles ?? openSubtitles.label,
+    title: (await translated('fileDialogs')).subtitles ?? english.subtitles,
+  };
+}
+
+async function observe(pid, image, picker) {
   if (linux) {
     const { stdout } = await run('xdotool', [
       'search',
@@ -74,7 +103,15 @@ async function observe(pid, image) {
   }
   const options = {
     timeout: 20000,
-    env: { ...env, VSF_MENU_PID: String(pid), VSF_STARTUP_IMAGE: image },
+    env: {
+      ...env,
+      VSF_MENU_PID: String(pid),
+      VSF_STARTUP_IMAGE: image,
+      VSF_FILE_HEADING: picker?.file,
+      VSF_PICKER_ACTION: picker?.action,
+      VSF_PICKER_TITLE: picker?.title,
+      VSF_PICKER_IMAGE: picker && join(evidence, picker.image),
+    },
   };
   const { stdout } = mac
     ? await run(join(env.RUNNER_TEMP, 'vsf-menus'), [], options)
@@ -133,13 +170,19 @@ for (const [name, language] of [
   try {
     await Promise.race([wait(6500), exit]);
     assert.equal(app.exitCode, null, 'App exited before capture');
-    const heading = await observe(app.pid, image);
+    const picker =
+      !linux && (language === 'en' || language === 'fr')
+        ? { ...(await nativeLabels(language)), image: name + '-picker.png' }
+        : undefined;
+    const heading = await observe(app.pid, image, picker);
     const [code] = await exit;
-    report.trials.push({ name, language, heading, code });
+    if (picker)
+      assert.ok((await readFile(join(evidence, picker.image))).length);
+    report.trials.push({ name, language, heading, picker, code });
     await save();
     assert.equal(code, 0);
     if (!linux && language !== null)
-      assert.equal(heading, language === 'fr' ? 'Fichier' : 'File');
+      assert.equal(heading, picker?.file ?? (await nativeLabels('en')).file);
   } finally {
     if (app.exitCode === null) app.kill();
   }

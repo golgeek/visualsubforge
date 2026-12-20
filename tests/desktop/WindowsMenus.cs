@@ -1,5 +1,5 @@
 // Optional evidence from the Windows test app. Never send global input or
-// copy the desktop. PrintWindow asks a verified menu window to paint itself.
+// copy the desktop. PrintWindow asks a verified VSF window to paint itself.
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -23,6 +23,9 @@ public static class WindowsMenus
     [DllImport("user32.dll")] static extern IntPtr GetMenu(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr GetSubMenu(IntPtr menu, int index);
     [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
+    [DllImport("user32.dll")] static extern uint GetMenuItemID(IntPtr menu, int index);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint command);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuString(IntPtr menu, uint index, StringBuilder label, int capacity, uint flags);
     delegate bool WindowCallback(IntPtr window, IntPtr data);
     [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint id, WindowCallback callback, IntPtr data);
@@ -76,6 +79,41 @@ public static class WindowsMenus
         }
     }
 
+    // Only the disposable packaged-startup job exercises a real chooser.
+    // Match the exact translated command, ignoring the accelerator column.
+    static void OpenPicker(int pid, IntPtr owner, IntPtr file, string path) {
+        const uint MF_BYPOSITION = 0x400, GW_OWNER = 4;
+        const int WM_COMMAND = 0x111, WM_CLOSE = 0x10;
+        var action = Environment.GetEnvironmentVariable("VSF_PICKER_ACTION");
+        var title = Environment.GetEnvironmentVariable("VSF_PICKER_TITLE");
+        int command = -1;
+        for (int i = 0; i < GetMenuItemCount(file); i++) {
+            var label = new StringBuilder(512);
+            if (GetMenuString(file, (uint)i, label, label.Capacity, MF_BYPOSITION) == 0 ||
+                label.ToString().Split('\t')[0].Replace("&&", "&") != action) continue;
+            if (command != -1) throw new InvalidOperationException("Ambiguous subtitle command");
+            command = checked((int)GetMenuItemID(file, i));
+        }
+        if (command <= 0 || command > 65535 || String.IsNullOrEmpty(title))
+            throw new InvalidOperationException("No matching subtitle command");
+        Post(owner, pid, WM_COMMAND, command);
+        for (int i = 0; i < 60; i++) {
+            Thread.Sleep(100);
+            IntPtr dialog = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "#32770", title);
+            if (!Owned(dialog, pid) || GetWindow(dialog, GW_OWNER) != owner || !IsWindowVisible(dialog)) continue;
+            Thread.Sleep(700);
+            if (!Owned(dialog, pid)) break;
+            Capture(dialog, path, 2);
+            Post(dialog, pid, WM_CLOSE, 0);
+            for (int wait = 0; wait < 30; wait++) {
+                Thread.Sleep(100);
+                if (!Owned(dialog, pid) || !IsWindowVisible(dialog)) return;
+            }
+            throw new InvalidOperationException("Subtitle picker did not close");
+        }
+        throw new InvalidOperationException("No VSF subtitle picker with expected title");
+    }
+
     public static string Startup(int pid, string path) {
         var app = Process.GetProcessById(pid);
         IntPtr window = app.MainWindowHandle;
@@ -86,6 +124,8 @@ public static class WindowsMenus
             GetMenuString(bar, 0, label, label.Capacity, MF_BYPOSITION) == 0)
             throw new InvalidOperationException("No VSF heading");
         Capture(window, path, PW_RENDERFULLCONTENT);
+        var picker = Environment.GetEnvironmentVariable("VSF_PICKER_IMAGE");
+        if (!String.IsNullOrEmpty(picker)) OpenPicker(pid, window, GetSubMenu(bar, 0), picker);
         if (!app.CloseMainWindow()) throw new InvalidOperationException("VSF did not accept close");
         return label.ToString();
     }
