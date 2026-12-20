@@ -1,3 +1,4 @@
+import { interfaceText } from '../../../src/lib/i18n/interface.svelte';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { emptyQuality } from '../empty-quality';
 import { chooseCommand } from '../command-discovery';
@@ -329,7 +330,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'project_open':
           openedPath = args.path;
           recordOpen(openedPath!);
-          if (failOpen) throw new Error('Project media has changed');
+          if (failOpen)
+            throw {
+              kind: document.body.dataset.openFailure ?? 'read',
+              detail: 'EACCES • Été <b>東京</b>.srt',
+            };
           if (referenceTrial === 'fileIssue') {
             const reason = query.get('cause')!;
             const file =
@@ -942,6 +947,16 @@ async function run() {
     if (referenceTrial) {
       chosenPath = '/other.srt';
       switch (referenceTrial) {
+        case 'failedOpen':
+          document.querySelector('#result')!.remove();
+          document.querySelector('#checks')!.remove();
+          chosenPath = '/work.vsfproject';
+          failOpen = true;
+          window.addEventListener('vsf-test-failed-open', () =>
+            menuAction('openProject'),
+          );
+          document.body.dataset.readyForOpen = 'yes';
+          break;
         case 'failedQuit':
           projectSaveError = 'Cannot save project: permission denied';
           menuAction('quit');
@@ -1278,7 +1293,7 @@ async function run() {
     const session = media.session;
     menuAction('openProject');
     await until(
-      () => !!host.textContent?.includes('Project media has changed'),
+      () => !!host.textContent?.includes(interfaceText().t('project:openRead')),
     );
     assert(
       media.session === session && media.positionSeconds === 12.5 && doc.loaded,

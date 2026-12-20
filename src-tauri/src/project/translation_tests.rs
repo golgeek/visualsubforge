@@ -546,3 +546,32 @@ fn changed_subtitle_save_requires_consent_and_preserves_project_bytes() {
         replacement.to_str()
     );
 }
+
+#[test]
+fn failed_open_classifies_the_project_and_its_subtitles_before_attachment() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let (project, target, _) = fixture(&root, "srt", SRT);
+    let path = root.join("example.vsfproject");
+    let projects = Projects::default();
+    assert!(matches!(
+        projects.open(&path),
+        Err(ProjectOpenFailure::Read { .. })
+    ));
+    fs::write(&path, "{").unwrap();
+    assert!(matches!(
+        projects.open(&path),
+        Err(ProjectOpenFailure::Invalid { .. })
+    ));
+    write(&path, &project).unwrap();
+    fs::write(&target, b"\xff\x00").unwrap();
+    assert!(matches!(
+        projects.open(&path),
+        Err(ProjectOpenFailure::InvalidSubtitles { .. })
+    ));
+    fs::remove_file(&target).unwrap();
+    assert!(matches!(
+        projects.open(&path),
+        Err(ProjectOpenFailure::ReadSubtitles { .. })
+    ));
+}

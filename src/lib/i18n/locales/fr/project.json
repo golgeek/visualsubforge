@@ -126,5 +126,12 @@
   "issue_markerMismatch": "Avec cette vidéo, les corrections de scène seront ignorées. Choisissez l’original pour les conserver.",
   "issue_sampleMatch": "Taille et octets comparés identiques. Confirmez pour réassocier cette vidéo.",
   "issue_differentMedia": "Le média a changé. Confirmez le remplacement ou ouvrez le projet sans média.",
-  "issue_unknown": "Vérifiez le fichier avant d’ouvrir ce projet."
+  "issue_unknown": "Vérifiez le fichier avant d’ouvrir ce projet.",
+  "openRead": "Vérifiez l’accès au fichier de projet.",
+  "openInvalid": "Vérifiez le format et la version du projet.",
+  "openReadSubtitles": "Vérifiez l’accès aux sous-titres du projet.",
+  "openInvalidSubtitles": "Vérifiez le format des sous-titres du projet.",
+  "openProtected": "Séparez les sous-titres du fichier source.",
+  "openReplaced": "Ouverture remplacée. Réessayez.",
+  "openFailed": "Ouverture du projet impossible. Réessayez."
 }

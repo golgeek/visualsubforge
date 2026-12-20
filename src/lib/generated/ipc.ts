@@ -3609,6 +3609,16 @@ export type visualsubforge_document_translation_project_ProjectContext = {
   copiedFrom: visualsubforge_document_translation_project_ProjectOrigin | null;
 };
 
+export type visualsubforge_project_ProjectOpenFailure =
+  | { kind: 'read'; detail: string }
+  | { kind: 'tooLarge' }
+  | { kind: 'invalid'; detail: string }
+  | { kind: 'readSubtitles'; detail: string }
+  | { kind: 'invalidSubtitles'; detail: string }
+  | { kind: 'protectedSource'; detail: string }
+  | { kind: 'replaced' }
+  | { kind: 'detail'; detail: string };
+
 export type visualsubforge_document_translation_project_ProjectOrigin = {
   path: string;
   selected: string;

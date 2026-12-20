@@ -245,6 +245,66 @@ for (const language of layoutLocales) {
         );
       }
     });
+    test(`project open errors ${language} at ${width}px`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(
+        '/tests/frontend/projects/?language=' +
+          query +
+          '&referenceTrial=failedOpen',
+      );
+      const body = page.locator('body');
+      await expect(body).toHaveAttribute('data-ready-for-open', 'yes');
+      await page.evaluate(() => document.fonts.ready);
+      const footer = page.locator('footer');
+      const message = footer.locator('.message');
+      for (const size of ['normal', 'large']) {
+        if (size === 'large')
+          await page.addStyleTag({
+            content: 'footer,footer .message{font-size:16px!important}',
+          });
+        await footer.scrollIntoViewIfNeeded();
+        await expectStableLayout(body, 'footer,footer .message', async () => {
+          for (const [cause, key] of [
+            ['read', 'openRead'],
+            ['tooLarge', 'tooLarge'],
+            ['invalid', 'openInvalid'],
+            ['readSubtitles', 'openReadSubtitles'],
+            ['invalidSubtitles', 'openInvalidSubtitles'],
+            ['protectedSource', 'openProtected'],
+            ['replaced', 'openReplaced'],
+            ['future', 'openFailed'],
+          ] as const) {
+            await body.evaluate((el, cause) => {
+              el.setAttribute('data-open-failure', cause);
+              window.dispatchEvent(new Event('vsf-test-failed-open'));
+            }, cause);
+            await expect(message).toHaveText(t(key));
+            await expect(message).toHaveAttribute(
+              'title',
+              'EACCES • Été <b>東京</b>.srt',
+            );
+            await expect(message.locator('b')).toHaveCount(0);
+            expect(
+              await message.evaluate(
+                (el) =>
+                  el.scrollWidth <= el.clientWidth + 1 &&
+                  el.scrollHeight <= el.clientHeight + 1,
+              ),
+            ).toBe(true);
+            await footer.screenshot({
+              path: info.outputPath(cause + '-' + size + '.png'),
+            });
+          }
+        });
+      }
+      await expect(body).toHaveAttribute(
+        'data-working-subtitle',
+        '/captions.srt',
+      );
+      await expect(body).not.toHaveAttribute('data-detached', 'yes');
+    });
     test(`project save refusal ${language} at ${width}px`, async ({
       page,
     }, info) => {

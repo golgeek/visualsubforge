@@ -374,7 +374,10 @@ mod tests {
             assert_eq!(captured.path, active_path.canonicalize().unwrap());
             let latest = projects.open(&latest_path).unwrap();
             resume.send(()).unwrap();
-            assert!(slow.join().unwrap().err().unwrap().contains("replaced"));
+            assert!(matches!(
+                slow.join().unwrap(),
+                Err(crate::project::ProjectOpenFailure::Replaced)
+            ));
             let attached = projects.attach(latest.token).unwrap();
             assert_eq!(
                 Path::new(&attached.path),

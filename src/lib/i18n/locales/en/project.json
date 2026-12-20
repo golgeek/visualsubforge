@@ -126,5 +126,12 @@
   "issue_markerMismatch": "Using this video will omit saved scene corrections. Choose the original to keep them.",
   "issue_sampleMatch": "Size and sampled bytes match. Confirm to relink this video.",
   "issue_differentMedia": "Media changed. Confirm the replacement or open without media.",
-  "issue_unknown": "Check the file before opening this project."
+  "issue_unknown": "Check the file before opening this project.",
+  "openRead": "Check access to the project file.",
+  "openInvalid": "Check the project format and version.",
+  "openReadSubtitles": "Check access to the project subtitles.",
+  "openInvalidSubtitles": "Check the project subtitle format.",
+  "openProtected": "Choose subtitles separate from the source.",
+  "openReplaced": "Another request replaced this one. Try again.",
+  "openFailed": "Could not open the project. Try again."
 }

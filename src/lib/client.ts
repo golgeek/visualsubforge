@@ -661,7 +661,33 @@ export function openProject(
   review: Parameters<typeof commands.projectOpen>[2] = null,
   media: ProjectMediaChoice = null,
 ): Promise<OpenedProject> {
-  return commands.projectOpen(path, reference, review, media);
+  return commands
+    .projectOpen(path, reference, review, media)
+    .catch((cause: unknown) => {
+      const t = interfaceText().getFixedT(null, 'project');
+      const messages = {
+        read: 'openRead',
+        tooLarge: 'tooLarge',
+        invalid: 'openInvalid',
+        readSubtitles: 'openReadSubtitles',
+        invalidSubtitles: 'openInvalidSubtitles',
+        protectedSource: 'openProtected',
+        replaced: 'openReplaced',
+        detail: 'openFailed',
+      } as const satisfies Record<
+        IPC.visualsubforge_project_ProjectOpenFailure['kind'],
+        string
+      >;
+      const kind =
+        cause && typeof cause === 'object' && 'kind' in cause
+          ? cause.kind
+          : null;
+      const message =
+        typeof kind === 'string' && Object.hasOwn(messages, kind)
+          ? messages[kind as keyof typeof messages]
+          : 'openFailed';
+      throw new DiagnosticError(t(message), cause);
+    });
 }
 export function attachProject(
   token: number,

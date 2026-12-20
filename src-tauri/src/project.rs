@@ -252,18 +252,60 @@ pub(crate) fn portable(base: &Path, path: &Path) -> String {
         Err(_) => path.to_string_lossy().into_owned(),
     }
 }
-fn read_bytes(path: &Path) -> Result<Vec<u8>> {
+type OpenResult<T> = std::result::Result<T, ProjectOpenFailure>;
+
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ProjectOpenFailure {
+    Read { detail: String },
+    TooLarge,
+    Invalid { detail: String },
+    ReadSubtitles { detail: String },
+    InvalidSubtitles { detail: String },
+    ProtectedSource { detail: String },
+    Replaced,
+    Detail { detail: String },
+}
+impl From<String> for ProjectOpenFailure {
+    fn from(detail: String) -> Self {
+        Self::Detail { detail }
+    }
+}
+impl From<&str> for ProjectOpenFailure {
+    fn from(detail: &str) -> Self {
+        Self::from(detail.to_owned())
+    }
+}
+impl std::fmt::Display for ProjectOpenFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::TooLarge => "Project exceeds 128 MiB limit",
+            Self::Replaced => "Project open was replaced; open the project again",
+            Self::Read { detail }
+            | Self::Invalid { detail }
+            | Self::ReadSubtitles { detail }
+            | Self::InvalidSubtitles { detail }
+            | Self::ProtectedSource { detail }
+            | Self::Detail { detail } => detail,
+        })
+    }
+}
+fn read_bytes(path: &Path) -> OpenResult<Vec<u8>> {
     let mut bytes = Vec::new();
-    let (file, _) = open_regular_file(path).map_err(|error| match error {
-        OpenError::NotRegular => "Project must be a regular file".to_string(),
-        OpenError::Open(error) => format!("Cannot open project: {error}"),
-        OpenError::Metadata(error) => error.to_string(),
+    let (file, _) = open_regular_file(path).map_err(|error| ProjectOpenFailure::Read {
+        detail: match error {
+            OpenError::NotRegular => "Project must be a regular file".to_string(),
+            OpenError::Open(error) => format!("Cannot open project: {error}"),
+            OpenError::Metadata(error) => error.to_string(),
+        },
     })?;
     file.take(128 * 1024 * 1024 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| ProjectOpenFailure::Read {
+            detail: e.to_string(),
+        })?;
     if bytes.len() > 128 * 1024 * 1024 {
-        return Err("Project exceeds 128 MiB limit".into());
+        return Err(ProjectOpenFailure::TooLarge);
     }
     Ok(bytes)
 }
@@ -351,13 +393,21 @@ fn resolve(
     review_override: &crate::document::review::ProjectOverride,
     media_choice: Option<&MediaChoice>,
     verify: impl FnOnce(&ManualMarkers, &Path, &MediaIdentity) -> Result<bool>,
-) -> Result<Resolved> {
+) -> OpenResult<Resolved> {
     let mut project: Project =
-        serde_json::from_slice(bytes).map_err(|e| format!("Invalid project: {e}"))?;
+        serde_json::from_slice(bytes).map_err(|e| ProjectOpenFailure::Invalid {
+            detail: format!("Invalid project: {e}"),
+        })?;
     if let Some(profile) = &mut project.options.quality {
-        profile.upgrade_archived_sw3().map_err(|e| e.to_string())?;
+        profile
+            .upgrade_archived_sw3()
+            .map_err(|e| ProjectOpenFailure::Invalid {
+                detail: e.to_string(),
+            })?;
     }
-    project.validate()?;
+    project
+        .validate()
+        .map_err(|detail| ProjectOpenFailure::Invalid { detail })?;
     if project.options.quality.is_none() {
         project.options.quality = Some(
             crate::quality_profile::Policy::legacy(project.options.timing.clone(), "project")?
@@ -381,11 +431,14 @@ fn resolve(
         }
     }
     if let Some(subtitle) = &project.subtitle_path {
-        let subtitle = absolute(base, subtitle)
-            .canonicalize()
-            .map_err(|e| format!("Project subtitles are unavailable: {e}"))?;
+        let subtitle = absolute(base, subtitle).canonicalize().map_err(|e| {
+            ProjectOpenFailure::ReadSubtitles {
+                detail: format!("Project subtitles are unavailable: {e}"),
+            }
+        })?;
         // Opening the project must not touch the active workspace until references validate.
-        let bytes = crate::document::read_file(&subtitle)?;
+        let bytes = crate::document::read_file(&subtitle)
+            .map_err(|detail| ProjectOpenFailure::ReadSubtitles { detail })?;
         let parsed = vsf_application::subtitle_file::parse_document(
             &bytes,
             project
@@ -393,7 +446,9 @@ fn resolve(
                 .as_deref()
                 .or_else(|| subtitle.extension().and_then(|s| s.to_str())),
         )
-        .map_err(|e| format!("Project subtitles: {e}"))?;
+        .map_err(|e| ProjectOpenFailure::InvalidSubtitles {
+            detail: format!("Project subtitles: {e}"),
+        })?;
         project.subtitle_format = Some(parsed.source.format().extension().into());
         project.subtitle_path = Some(subtitle.to_string_lossy().into_owned());
     }
@@ -437,12 +492,17 @@ fn resolve(
         }
     };
     if let Some(target) = &project.subtitle_path {
-        review.reference.protect(Path::new(target))?;
+        review
+            .reference
+            .protect(Path::new(target))
+            .map_err(|detail| ProjectOpenFailure::ProtectedSource { detail })?;
     }
     if reference_issue.is_none()
         && let Some(target) = &project.subtitle_path
     {
-        translation.protect(Path::new(target))?;
+        translation
+            .protect(Path::new(target))
+            .map_err(|detail| ProjectOpenFailure::ProtectedSource { detail })?;
     }
     Ok(Resolved {
         saved_media,
@@ -555,12 +615,13 @@ fn resolve_media_with_verifier(
 fn read(path: &Path) -> Result<Project> {
     let resolved = resolve(
         path,
-        &read_bytes(path)?,
+        &read_bytes(path).map_err(|e| e.to_string())?,
         &ReferenceOverride::default(),
         &crate::document::review::ProjectOverride::default(),
         None,
         ManualMarkers::matches,
-    )?;
+    )
+    .map_err(|e| e.to_string())?;
     if let Some(issue) = resolved.media_issue {
         return Err(issue.message);
     }
@@ -577,7 +638,7 @@ pub async fn project_open(
     reference: Option<ReferenceOverride>,
     review: Option<crate::document::review::ProjectOverride>,
     media: Option<MediaChoice>,
-) -> Result<Opened> {
+) -> OpenResult<Opened> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<Projects>().open_review_with(
             Path::new(&path),
@@ -1087,7 +1148,7 @@ pub(crate) mod tests {
     #[test]
     fn project_json_refuses_fifo_without_a_writer() {
         let error = crate::fifo_test::read_without_writer(read_bytes).unwrap_err();
-        assert_eq!(error, "Project must be a regular file");
+        assert_eq!(error.to_string(), "Project must be a regular file");
     }
 
     pub(crate) fn fixture(root: &Path) -> Project {

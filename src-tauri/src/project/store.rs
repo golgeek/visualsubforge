@@ -128,11 +128,11 @@ impl Projects {
         }))
     }
     #[cfg(test)]
-    pub fn open(&self, path: &Path) -> Result<Opened> {
+    pub fn open(&self, path: &Path) -> OpenResult<Opened> {
         self.open_with(path, &ReferenceOverride::default())
     }
     #[cfg(test)]
-    pub fn open_with(&self, path: &Path, overrides: &ReferenceOverride) -> Result<Opened> {
+    pub fn open_with(&self, path: &Path, overrides: &ReferenceOverride) -> OpenResult<Opened> {
         self.open_review_with(
             path,
             overrides,
@@ -146,7 +146,7 @@ impl Projects {
         overrides: &ReferenceOverride,
         review_override: &crate::document::review::ProjectOverride,
         media_choice: Option<&MediaChoice>,
-    ) -> Result<Opened> {
+    ) -> OpenResult<Opened> {
         self.open_with_verifier(
             path,
             overrides,
@@ -163,16 +163,16 @@ impl Projects {
         review_override: &crate::document::review::ProjectOverride,
         media_choice: Option<&MediaChoice>,
         verify: impl FnOnce(&ManualMarkers, &Path, &MediaIdentity) -> Result<bool>,
-    ) -> Result<Opened> {
+    ) -> OpenResult<Opened> {
         let token = {
             let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
             let token = store.token()?;
             store.latest_open = Some(token);
             token
         };
-        let path = path
-            .canonicalize()
-            .map_err(|e| format!("Cannot open project: {e}"))?;
+        let path = path.canonicalize().map_err(|e| ProjectOpenFailure::Read {
+            detail: format!("Cannot open project: {e}"),
+        })?;
         let bytes = read_bytes(&path)?;
         let Resolved {
             saved_media,
@@ -211,7 +211,7 @@ impl Projects {
 
         let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
         if store.latest_open != Some(token) {
-            return Err("Project open was replaced; open the project again".into());
+            return Err(ProjectOpenFailure::Replaced);
         }
         if let Some(pending) = pending {
             let previous = store.pending.replace(pending);
@@ -293,7 +293,7 @@ impl Projects {
             .as_ref()
             .is_none_or(|pending| pending.token != token)
         {
-            return Err("Project open was replaced; open the project again".into());
+            return Err(ProjectOpenFailure::Replaced.to_string());
         }
         if store.pending.as_ref().is_none_or(|pending| {
             pending.media_path.as_deref() != media_path
@@ -419,8 +419,9 @@ impl Projects {
                 }
             })?;
         if let Some(saved) = active.filter(|saved| saved.path == path) {
-            let current =
-                read_bytes(&path).map_err(|detail| ProjectSaveFailure::Destination { detail })?;
+            let current = read_bytes(&path).map_err(|error| ProjectSaveFailure::Destination {
+                detail: error.to_string(),
+            })?;
             if current != saved.bytes {
                 return Err(ProjectSaveFailure::ChangedOnDisk);
             }
