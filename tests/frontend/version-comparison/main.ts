@@ -376,6 +376,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         }
         case 'review_action': {
           const a = args.action as ReviewAction;
+          if (a.kind === host.dataset.rejectReview)
+            throw JSON.parse(host.dataset.reviewFailure!);
           if (a.kind === 'inspectPackage')
             return {
               ...reply(),

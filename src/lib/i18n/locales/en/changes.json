@@ -78,5 +78,13 @@
   "changed": "The review changed. Try again with the current comparison.",
   "saveFirst": "Save the subtitles before starting a review",
   "saveProject": "Save the subtitles before saving a review project.",
-  "unavailable": "Comparison unavailable"
+  "unavailable": "Comparison unavailable",
+  "sameFile": "Choose a different original file.",
+  "originalChanged": "Original changed on disk. Reopen it first.",
+  "wrongExtension": "Keep the original file extension for the review copy.",
+  "openFailed": "Check that both comparison files can be opened.",
+  "startFailed": "Check the review copy and its destination.",
+  "packageFailed": "Check the package and reopen it.",
+  "exportFailed": "Check the review export and its destination.",
+  "editFailed": "Review update unconfirmed. Check Changes."
 }

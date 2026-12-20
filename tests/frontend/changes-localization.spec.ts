@@ -11,6 +11,100 @@ for (const language of layoutLocales) {
     [1100, 720],
     [400, 300],
   ] as const) {
+    test(`review file failures ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(
+        '/tests/frontend/version-comparison/?draftSafety&reviewDrafts&removalLanguage=' +
+          query,
+      );
+      const host = page.locator('#test');
+      const status = page.locator('main > footer .message');
+      const detail = 'EIO • Élodie 東京.srt';
+      await expect(page.locator('button.comparison')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      for (const large of [false, true]) {
+        if (large)
+          await page.addStyleTag({
+            content: 'main > footer .message{font-size:16px!important}',
+          });
+        for (const [command, action, cause, key] of [
+          ['compareOriginal', 'inspect', { kind: 'sameFile' }, 'sameFile'],
+          [
+            'compareOriginal',
+            'attach',
+            { kind: 'future', detail },
+            'openFailed',
+          ],
+          ['openReviewPackage', 'inspectPackage', detail, 'packageFailed'],
+          [
+            'startReview',
+            'start',
+            { kind: 'wrongExtension', detail },
+            'wrongExtension',
+          ],
+          [
+            'startReview',
+            'start',
+            { kind: 'originalChanged' },
+            'originalChanged',
+          ],
+          ['startReview', 'start', detail, 'startFailed'],
+          ['exportReviewPackage', 'export', detail, 'exportFailed'],
+          ['endReview', 'detach', detail, 'editFailed'],
+        ] as const) {
+          await expect(page.locator('main')).toHaveAttribute(
+            'aria-busy',
+            'false',
+          );
+          await status.scrollIntoViewIfNeeded();
+          await expectStableLayout(page.locator('main'), 'footer', async () => {
+            await host.evaluate(
+              (el, { action, command, cause }) => {
+                el.dataset.rejectReview = action;
+                el.dataset.reviewFailure = JSON.stringify(cause);
+                el.dispatchEvent(
+                  new CustomEvent('fixture-command', { detail: command }),
+                );
+              },
+              { action, command, cause },
+            );
+            if (action === 'export') {
+              const dialog = page.locator('dialog[open]');
+              await expect(dialog).toBeVisible();
+              const name = dialog.locator('.name input');
+              if (await name.count()) await name.fill('Sam');
+              await dialog
+                .getByRole('button', { name: kind('anyway'), exact: true })
+                .or(
+                  dialog.getByRole('button', {
+                    name: kind('continue'),
+                    exact: true,
+                  }),
+                )
+                .click();
+            }
+            await expect(status).toHaveText(t(key));
+          });
+          if (typeof cause === 'string' || 'detail' in cause)
+            await expect(status).toHaveAttribute('title', detail);
+          await expect(status).toBeInViewport({ ratio: 0.99 });
+          expect(
+            await status.evaluate((el) =>
+              Math.max(
+                el.scrollWidth - el.clientWidth,
+                el.scrollHeight - el.clientHeight,
+              ),
+            ),
+          ).toBeLessThanOrEqual(1);
+          await page.screenshot({
+            path: info.outputPath(key + (large ? '-large' : '') + '.png'),
+          });
+          await expect(page.locator('button.comparison')).toBeVisible();
+        }
+      }
+    });
     test(`localized changes ${language} at ${width}x${height}`, async ({
       page,
     }, info) => {

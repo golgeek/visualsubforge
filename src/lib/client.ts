@@ -956,9 +956,50 @@ export type ReviewThread = NonNullable<
 export type CommentEdit = Extract<ReviewAction, { kind: 'comment' }>['edit'];
 export const reviewAction = (action: ReviewAction) =>
   commands.reviewAction(action).catch((cause: unknown) => {
-    if (action.kind !== 'comment') throw cause;
-    throw new DiagnosticError(commentFailureText(cause), cause);
+    if (action.kind === 'comment')
+      throw new DiagnosticError(commentFailureText(cause), cause);
+    const message = reviewFailureText(action.kind, cause);
+    if (!message) throw cause; // Read failures are presented in Changes.
+    throw new DiagnosticError(message, cause);
   });
+
+function reviewFailureText(action: ReviewAction['kind'], cause: unknown) {
+  const t = interfaceText().getFixedT(null, 'changes');
+  if (cause && typeof cause === 'object' && 'kind' in cause) {
+    const failure =
+      cause as IPC.visualsubforge_document_review_ReviewFileFailure;
+    switch (failure.kind) {
+      case 'sameFile':
+      case 'originalChanged':
+      case 'wrongExtension':
+      case 'saveFirst':
+        return t(failure.kind);
+      case 'packageChanged':
+        return interfaceText().t('exchange:changed');
+      case 'reviewChanged':
+        return t('changed');
+    }
+  }
+  switch (action) {
+    case 'inspect':
+    case 'attach':
+      return t('openFailed');
+    case 'start':
+      return t('startFailed');
+    case 'inspectPackage':
+    case 'importPackage':
+      return t('packageFailed');
+    case 'export':
+      return t('exportFailed');
+    case 'revert':
+    case 'revertBlock':
+    case 'options':
+    case 'detach':
+      return t('editFailed');
+    default:
+      return null;
+  }
+}
 
 function commentFailureText(cause: unknown) {
   const t = interfaceText().getFixedT(null, 'comments');

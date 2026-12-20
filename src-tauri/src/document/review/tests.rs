@@ -109,7 +109,12 @@ fn start_review_rejects_incompatible_copy_before_adoption() {
         path: copy.to_string_lossy().into(),
         discard: false,
     });
-    assert!(result.is_err());
+    assert!(matches!(
+        result,
+        Err(ReviewFailure::File(
+            ReviewFileFailure::WrongExtension { .. }
+        ))
+    ));
     assert!(!copy.exists());
     assert_eq!(snapshot(&d).path, before.path);
     assert_eq!(key(&d), identity);
@@ -1722,9 +1727,10 @@ fn inspect_rejects_identical_and_aliased_files_before_replace() {
             original: original.to_string_lossy().into(),
             revised: Some(revised.to_string_lossy().into()),
         });
-        assert!(
-            matches!(result, Err(ReviewFailure::Detail(reason)) if reason == "Choose a different original file")
-        );
+        assert!(matches!(
+            result,
+            Err(ReviewFailure::File(ReviewFileFailure::SameFile))
+        ));
         let current = snapshot(&d);
         assert_eq!(current.path, edited.path);
         assert_eq!(current.generation, edited.generation);

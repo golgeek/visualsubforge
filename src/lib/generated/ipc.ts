@@ -4055,11 +4055,21 @@ export type visualsubforge_document_review_presentation_ReviewBandChange = {
 };
 
 /**
- *  Keep legacy command diagnostics as strings on the wire. Discussion
- *  edits also identify the recovery action without parsing their prose.
+ *  Keep technical diagnostics as strings on the wire. Expected failures
+ *  identify the recovery action without parsing their prose.
  */
 export type visualsubforge_document_review_ReviewFailure =
-  visualsubforge_document_review_discussion_CommentFailure | string;
+  | visualsubforge_document_review_discussion_CommentFailure
+  | visualsubforge_document_review_ReviewFileFailure
+  | string;
+
+export type visualsubforge_document_review_ReviewFileFailure =
+  | { kind: 'sameFile' }
+  | { kind: 'originalChanged' }
+  | { kind: 'packageChanged' }
+  | { kind: 'saveFirst' }
+  | { kind: 'reviewChanged' }
+  | { kind: 'wrongExtension'; detail: string };
 
 export type visualsubforge_document_review_ReviewFormatMismatch = {
   working: string;

@@ -15,13 +15,30 @@ use std::{
 use vsf_application::comparison as engine;
 use vsf_application::review_package;
 
-/// Keep legacy command diagnostics as strings on the wire. Discussion
-/// edits also identify the recovery action without parsing their prose.
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ReviewFileFailure {
+    SameFile,
+    OriginalChanged,
+    PackageChanged,
+    SaveFirst,
+    ReviewChanged,
+    WrongExtension { detail: String },
+}
+
+/// Keep technical diagnostics as strings on the wire. Expected failures
+/// identify the recovery action without parsing their prose.
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(untagged)]
 pub enum ReviewFailure {
     Comment(CommentFailure),
+    File(ReviewFileFailure),
     Detail(String),
+}
+impl From<&str> for ReviewFailure {
+    fn from(detail: &str) -> Self {
+        Self::Detail(detail.into())
+    }
 }
 impl From<String> for ReviewFailure {
     fn from(detail: String) -> Self {
@@ -593,7 +610,10 @@ fn now_ms() -> Result<u64> {
 impl Documents {
     // A package-backed original lives inside its container. Only the already
     // attached package can be reselected here; opening packages uses exchange.
-    fn load_review_original(&self, path: &Path) -> Result<ReferenceFile> {
+    fn load_review_original(
+        &self,
+        path: &Path,
+    ) -> std::result::Result<ReferenceFile, ReviewFailure> {
         let canonical = path
             .canonicalize()
             .map_err(|e| format!("Cannot open reference: {e}"))?;
@@ -609,30 +629,20 @@ impl Documents {
         if let Some(expected) = active_package {
             let package = vsf_application::review_file::read(&canonical)?;
             if package.original.sha256 != expected {
-                return Err("Review package original changed; open the package again".into());
+                return Err(ReviewFailure::File(ReviewFileFailure::PackageChanged));
             }
-            return exchange::reference(path, &package.original);
+            return exchange::reference(path, &package.original).map_err(ReviewFailure::Detail);
         }
-        ReferenceFile::load(path, || Ok(()))
+        ReferenceFile::load(path, || Ok(())).map_err(ReviewFailure::Detail)
     }
     pub(crate) fn review_action(
         &self,
         action: ReviewAction,
     ) -> std::result::Result<ReviewReply, ReviewFailure> {
-        let ReviewAction::Comment { key, author, edit } = action else {
-            return self.review_command(action).map_err(ReviewFailure::Detail);
-        };
-        let mut store = self
-            .0
-            .lock()
-            .map_err(|_| ReviewFailure::Detail("Document unavailable".into()))?;
-        store.comment(key, author, now_ms()?, edit)?;
-        Ok(store.review_page(None, 0, 100, None, &[])?)
-    }
-
-    fn review_command(&self, action: ReviewAction) -> Result<ReviewReply> {
         if let ReviewAction::InspectPackage { key, path } = &action {
-            return self.import_review(*key, Path::new(path), None);
+            return self
+                .import_review(*key, Path::new(path), None)
+                .map_err(ReviewFailure::Detail);
         }
         if let ReviewAction::ImportPackage {
             key,
@@ -642,7 +652,9 @@ impl Documents {
             discard,
         } = &action
         {
-            return self.import_review(*key, Path::new(path), Some((digest, *choice, *discard)));
+            return self
+                .import_review(*key, Path::new(path), Some((digest, *choice, *discard)))
+                .map_err(ReviewFailure::Detail);
         }
         if let ReviewAction::Export {
             output,
@@ -653,21 +665,23 @@ impl Documents {
             utc_offset_minutes,
         } = &action
         {
-            return self.publish_review(
-                *key,
-                Path::new(path),
-                output.unwrap_or(OutputKind::Readable),
-                author,
-                *utc_offset_minutes,
-                *include_unchanged,
-            );
+            return self
+                .publish_review(
+                    *key,
+                    Path::new(path),
+                    output.unwrap_or(OutputKind::Readable),
+                    author,
+                    *utc_offset_minutes,
+                    *include_unchanged,
+                )
+                .map_err(ReviewFailure::Detail);
         }
         if let ReviewAction::Inspect { original, revised } = &action {
             if let Some(revised) = revised
                 && same_file::is_same_file(original, revised)
                     .map_err(|e| format!("Cannot inspect comparison files: {e}"))?
             {
-                return Err("Choose a different original file".into());
+                return Err(ReviewFailure::File(ReviewFileFailure::SameFile));
             }
             let original = self.load_review_original(Path::new(original))?;
             let revised = revised
@@ -696,12 +710,12 @@ impl Documents {
                 store.check_review_key(key)?;
                 let loaded = store.loaded.as_ref().ok_or("Open subtitles first")?;
                 if loaded.subtitle_dirty() && !discard {
-                    return Err("Save or discard subtitle changes before starting a review".into());
+                    return Err(ReviewFailure::File(ReviewFileFailure::SaveFirst));
                 }
                 let source = loaded
                     .path
                     .clone()
-                    .ok_or("Save the subtitles before starting a review")?;
+                    .ok_or(ReviewFailure::File(ReviewFileFailure::SaveFirst))?;
                 let protected: Vec<_> = loaded
                     .translation
                     .protected_paths()
@@ -718,14 +732,19 @@ impl Documents {
             };
             let original = ReferenceFile::load(&source, || Ok(()))?;
             if original.reference.original_bytes() != saved {
-                return Err("Original changed on disk; reopen it first".into());
+                return Err(ReviewFailure::File(ReviewFileFailure::OriginalChanged));
             }
             let output = vsf_application::new_output::resolve(Path::new(&path))
                 .map_err(|e| e.to_string())?;
             let parsed = original.reference.copy_target();
             parsed
                 .source
-                .validate_save_extension(output.extension().and_then(|s| s.to_str()))?;
+                .validate_save_extension(output.extension().and_then(|s| s.to_str()))
+                .map_err(|detail| {
+                    ReviewFailure::File(ReviewFileFailure::WrongExtension {
+                        detail: detail.to_string(),
+                    })
+                })?;
             for p in protected {
                 vsf_application::new_output::protect_source(&output, &p)
                     .map_err(|e| e.to_string())?;
@@ -735,7 +754,7 @@ impl Documents {
             let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
             store.check_review_key(key)?;
             if store.checkpoint_key() != checkpoint || store.loaded_mut()?.saved_bytes != saved {
-                return Err("Document changed while preparing reviewed copy".into());
+                return Err(ReviewFailure::File(ReviewFileFailure::ReviewChanged));
             }
             prepared.commit_new()?;
             let loaded = store.loaded_mut()?;
@@ -755,7 +774,9 @@ impl Documents {
             store.invalidate_checks();
             store.next_review_epoch()?;
             let document = Some(store.snapshot());
-            return store.review_reply(document, 0, 100, None);
+            return store
+                .review_reply(document, 0, 100, None)
+                .map_err(ReviewFailure::Detail);
         }
         // File preparation runs outside Store. Adoption rechecks all identities.
         if let ReviewAction::Attach { key, path, discard } = action {
@@ -770,10 +791,12 @@ impl Documents {
             store.check_review_key(key)?;
             let loaded = store.loaded_mut()?;
             if loaded.path.as_ref() == Some(&original.origin.path) {
-                return Err("Choose a different original file".into());
+                return Err(ReviewFailure::File(ReviewFileFailure::SameFile));
             }
             if loaded.review.same_original(&original) {
-                return store.review_reply(None, 0, 100, None);
+                return store
+                    .review_reply(None, 0, 100, None)
+                    .map_err(ReviewFailure::Detail);
             }
             original.verify(|| Ok(()))?;
             loaded.review.check_discard(discard)?;
@@ -790,7 +813,9 @@ impl Documents {
             };
             store.next_review_epoch()?;
             let document = Some(store.snapshot());
-            return store.review_reply(document, 0, 100, None);
+            return store
+                .review_reply(document, 0, 100, None)
+                .map_err(ReviewFailure::Detail);
         }
         let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
         let mut document = None;
@@ -800,15 +825,23 @@ impl Documents {
         match action {
             ReviewAction::Attach { .. } | ReviewAction::Inspect { .. } => unreachable!(),
             ReviewAction::Status => {}
-            ReviewAction::Comment { .. } => unreachable!(),
+            ReviewAction::Comment { key, author, edit } => {
+                store.comment(key, author, now_ms()?, edit)?;
+            }
             ReviewAction::Threads {
                 key,
                 open,
                 offset,
                 limit,
-            } => return store.thread_page(key, open, offset, limit, None),
+            } => {
+                return store
+                    .thread_page(key, open, offset, limit, None)
+                    .map_err(ReviewFailure::Detail);
+            }
             ReviewAction::NavigateThread { key, from, forward } => {
-                return store.thread_page(key, true, 0, 1, Some((from, forward)));
+                return store
+                    .thread_page(key, true, 0, 1, Some((from, forward)))
+                    .map_err(ReviewFailure::Detail);
             }
             ReviewAction::Start { .. } => unreachable!(),
             ReviewAction::Export { .. }
@@ -850,7 +883,11 @@ impl Documents {
                 ids,
                 start_ms,
                 end_ms,
-            } => return store.review_projection(key, &ids, start_ms.get(), end_ms.get()),
+            } => {
+                return store
+                    .review_projection(key, &ids, start_ms.get(), end_ms.get())
+                    .map_err(ReviewFailure::Detail);
+            }
             ReviewAction::Navigate {
                 expanded,
                 key,
@@ -859,14 +896,16 @@ impl Documents {
                 forward,
                 filter,
             } => {
-                return store.navigate_review(
-                    key,
-                    from.as_ref(),
-                    cue_id.map(|id| id.get()),
-                    forward,
-                    filter,
-                    &expanded,
-                );
+                return store
+                    .navigate_review(
+                        key,
+                        from.as_ref(),
+                        cue_id.map(|id| id.get()),
+                        forward,
+                        filter,
+                        &expanded,
+                    )
+                    .map_err(ReviewFailure::Detail);
             }
             ReviewAction::Detach { key, discard } => {
                 store.check_review_key(key)?;

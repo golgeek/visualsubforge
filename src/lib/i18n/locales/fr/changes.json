@@ -84,5 +84,13 @@
   "changed": "La révision a changé. Réessayez avec la comparaison actuelle.",
   "saveFirst": "Enregistrez les sous-titres avant de commencer une révision",
   "saveProject": "Enregistrez les sous-titres avant d’enregistrer un projet de révision.",
-  "unavailable": "Comparaison indisponible"
+  "unavailable": "Comparaison indisponible",
+  "sameFile": "Choisissez un autre fichier original.",
+  "originalChanged": "Original modifié sur le disque. Rouvrez-le.",
+  "wrongExtension": "Gardez l’extension de l’original pour la copie de révision.",
+  "openFailed": "Vérifiez l’accès aux deux fichiers à comparer.",
+  "startFailed": "Vérifiez la copie de révision et sa destination.",
+  "packageFailed": "Vérifiez le dossier de révision et rouvrez-le.",
+  "exportFailed": "Vérifiez l’export de révision et sa destination.",
+  "editFailed": "Mise à jour non confirmée. Vérifiez les modifications."
 }

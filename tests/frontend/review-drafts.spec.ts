@@ -189,9 +189,9 @@ test('a clean saved review prompts once on loss, keeps drafts on failure and cle
   await host(page).evaluate((el) => (el.dataset.rejectAttach = 'true'));
   await command(page, 'compareOriginal');
   await button(dialog, 'Discard comments').click();
-  await expect(
-    page.getByText('Original unavailable', { exact: false }).first(),
-  ).toBeVisible();
+  const status = page.locator('main > footer .message');
+  await expect(status).toHaveText(english.t('changes:openFailed'));
+  await expect(status).toHaveAttribute('title', 'Original unavailable');
   await expect(first.locator('textarea')).toHaveValue('Unsent');
   await host(page).evaluate((el) => {
     delete el.dataset.rejectAttach;
