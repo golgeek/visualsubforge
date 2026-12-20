@@ -88,7 +88,7 @@ fn mp4_remux_with_b_frames_preserves_stripe_cuts() {
             Duration::from_secs(30),
             detail,
             |u| {
-                assert_eq!(u.note, None);
+                assert_eq!(u.unverified_candidates, 0);
             },
         )
         .unwrap();
@@ -156,33 +156,23 @@ fn required_header_and_verifier_child_failures_never_complete() {
     // A successful child can supply an unsupported layout or an unusable score.
     // A nonzero exit still fails, even with similar output.
     let missing = "printf 'frame:0 pts:1000000\\nlavfi.scd.score=9\\n'; exit 0";
-    for (argument, action, completes, expected_note) in [
-        ("trace_headers", "exit 71", false, None),
-        ("-ss", "exit 72", false, None),
+    for (argument, action, completes, expected_unverified) in [
+        ("trace_headers", "exit 71", false, 0),
+        ("-ss", "exit 72", false, 0),
         (
             "trace_headers",
             "echo '[trace_headers @ x] Packet: 5 bytes, pts N/A,' >&2; exit 73",
             false,
-            None,
+            0,
         ),
-        ("trace_headers", "exit 0", true, None),
-        (
-            "-ss",
-            missing,
-            true,
-            Some("1 candidate could not be verified"),
-        ),
-        (
-            "-ss",
-            "exit 0",
-            true,
-            Some("1 candidate could not be verified"),
-        ),
+        ("trace_headers", "exit 0", true, 0),
+        ("-ss", missing, true, 1),
+        ("-ss", "exit 0", true, 1),
     ] {
         fs::write(&wrapper, format!("#!/bin/sh\nfor arg do\nif [ \"$arg\" = '{argument}' ]; then {action}; fi\ndone\nexec ffmpeg \"$@\"\n")).unwrap();
         fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
         let mut complete = false;
-        let mut note = None;
+        let mut unverified = 0;
         let result = scan(
             &tools,
             &fixture("scene-stripes.mkv"),
@@ -192,13 +182,13 @@ fn required_header_and_verifier_child_failures_never_complete() {
             |u| {
                 if matches!(u.phase, Phase::Full) && u.progress == 1. {
                     complete = true;
-                    note = u.note;
+                    unverified = u.unverified_candidates;
                 }
             },
         );
         assert_eq!(result.is_ok(), completes, "{argument} {action}");
         assert_eq!(complete, completes);
-        assert_eq!(note.as_deref(), expected_note);
+        assert_eq!(unverified, expected_unverified);
         if let Ok(result) = result {
             assert!(result.seconds.is_empty(), "{argument} {action}");
         }

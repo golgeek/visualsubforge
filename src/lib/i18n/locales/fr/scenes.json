@@ -21,5 +21,19 @@
   "rescan": "Relancer l’analyse",
   "detection": "Détection des changements de plan",
   "readChanged": "Le média a changé pendant la lecture des changements de plan. Vérifiez le fichier actuel.",
-  "menuChanged": "Le média a changé. Rouvrez le menu de la forme d’onde."
+  "menuChanged": "Le média a changé. Rouvrez le menu de la forme d’onde.",
+  "startFailed": "Impossible de lancer l’analyse des plans.",
+  "cancelFailed": "Impossible d’arrêter l’analyse des plans.",
+  "readFailed": "Résultats indisponibles. Relancez l’analyse.",
+  "scanFailed": "Échec de l’analyse des plans. Réessayez.",
+  "trackMismatch": "Autre piste vidéo. Relancez l’analyse.",
+  "trackUnchecked": "Piste non vérifiée. Relancez l’analyse.",
+  "stoppedForResync": "Analyse arrêtée pour le recalage. Relancez-la.",
+  "rescanStopped": "Arrêt demandé. Analyse précédente affichée.",
+  "rescanFailed": "Échec de la reprise. Analyse précédente affichée.",
+  "sourceInvalid": "Vérifiez le fichier et rouvrez le média.",
+  "unverified_one": "{{count}} plan possible non vérifié",
+  "unverified_many": "{{count}} plans possibles non vérifiés",
+  "unverified_other": "{{count}} plans possibles non vérifiés",
+  "unknownNote": "Vérifiez les résultats de l’analyse des plans."
 }

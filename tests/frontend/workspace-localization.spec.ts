@@ -1,3 +1,4 @@
+import { expectStableLayout } from './stable-layout';
 import { layoutLocales, localeText } from './locale-cases';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
@@ -364,6 +365,132 @@ for (const language of layoutLocales) {
       await expect(tracks.nth(3)).toContainText('custom_sub');
       await submit.click();
       await expect(page.locator('main > footer .result')).toContainText('MP4');
+    });
+  }
+}
+
+for (const language of layoutLocales) {
+  const t = localeText(language).getFixedT(null, 'scenes');
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  for (const [width, height] of [
+    [1100, 720],
+    [400, 300],
+  ] as const) {
+    test(`scan warnings ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const host = page.locator('#test');
+      const set = async (data: Record<string, string>) =>
+        host.evaluate((el, patch) => {
+          Object.assign(el.dataset, patch);
+        }, data);
+      const signal = async (event: string) =>
+        page.evaluate((name) => window.dispatchEvent(new Event(name)), event);
+      const wave = page.locator('.wave.panel');
+      const bar = wave.locator('.panelbar');
+      const message = bar.locator('.scenes .status');
+      for (const size of ['', 'large-']) {
+        await page.goto(
+          '/tests/frontend/extraction/?firstCue=none&preview=' + query,
+        );
+        await expect(
+          page.locator('header.toolbar nav button').first(),
+        ).toBeEnabled();
+        if (size)
+          await page.addStyleTag({
+            content:
+              '.wave .panelbar :is(.status,button,label,strong){font-size:16px!important}',
+          });
+        await set({ sceneFailure: 'scenes_start' });
+        await signal('open-media');
+        await expect(message).toHaveText(t('startFailed'));
+        await expect(message).toHaveAttribute(
+          'title',
+          /Detector · Été <b>東京<\/b>/,
+        );
+        await page.evaluate(() => document.fonts.ready);
+        await bar.scrollIntoViewIfNeeded();
+        const capture = async (key: string) => {
+          await bar.screenshot({ path: info.outputPath(size + key + '.png') });
+          expect
+            .soft(
+              await message.evaluate((el) => el.scrollHeight - el.clientHeight),
+              size + key,
+            )
+            .toBeLessThanOrEqual(1);
+          expect
+            .soft(
+              await bar.evaluate((el) => el.scrollWidth - el.clientWidth),
+              size + key,
+            )
+            .toBeLessThanOrEqual(1);
+        };
+        await capture('start');
+        await set({ sceneFailure: 'scenes_view' });
+        await signal('rescan');
+        await expect(message).toHaveText(t('readFailed'));
+        await expect(message).toHaveAttribute('title', /Read · Été/);
+        await capture('read');
+        await set({ sceneFailure: '', sceneNote: 'trackMismatch' });
+        await signal('rescan');
+        await expect(message).toHaveText(t('trackMismatch'));
+        await capture('trackMismatch');
+        await expectStableLayout(
+          wave,
+          '.zoom button,.wavecanvas canvas,.scenes .status',
+          async () => {
+            for (const note of [
+              'trackUnchecked',
+              'sourceInvalid',
+              'stoppedForResync',
+              'rescanStopped',
+              'rescanFailed',
+              'future',
+              'scanFailed',
+            ] as const) {
+              const failure =
+                note === 'scanFailed' ||
+                note === 'sourceInvalid' ||
+                note === 'rescanFailed';
+              await set({
+                sceneNote: note === 'scanFailed' ? '' : note,
+                sceneError: failure ? 'FFmpeg · Été' : '',
+              });
+              await expect(message).toHaveText(
+                t(note === 'future' ? 'unknownNote' : note),
+              );
+              if (failure)
+                await expect(message).toHaveAttribute('title', /FFmpeg · Été/);
+              await capture(note);
+            }
+            for (const count of [1, 2, 1000000]) {
+              await set({
+                sceneNote: 'unverified',
+                sceneCount: String(count),
+                sceneError: '',
+              });
+              await expect(message).toHaveText(t('unverified', { count }));
+              await capture('count' + count);
+            }
+          },
+        );
+        await expectStableLayout(
+          wave,
+          '.zoom button,.wavecanvas canvas',
+          async () => {
+            await set({
+              sceneNote: '',
+              sceneRunning: '1',
+              sceneFailure: 'scenes_cancel',
+            });
+            await expect(wave.getByRole('progressbar')).toBeVisible();
+            await signal('stop-scan');
+            await expect(message).toHaveText(t('cancelFailed'));
+            await capture('cancel');
+          },
+        );
+      }
     });
   }
 }

@@ -4500,6 +4500,28 @@ export type vsf_application_quality_scene_SceneCoverage =
 export type vsf_application_quality_timing_fix_SceneEdges =
   'inward' | 'nearest';
 
+export type visualsubforge_scenes_SceneNote =
+  | visualsubforge_scenes_SceneNote_Serialize
+  | visualsubforge_scenes_SceneNote_Deserialize;
+
+export type visualsubforge_scenes_SceneNote_Deserialize =
+  | ({ kind: 'trackMismatch' } & { count?: never })
+  | ({ kind: 'trackUnchecked' } & { count?: never })
+  | ({ kind: 'stoppedForResync' } & { count?: never })
+  | ({ kind: 'rescanStopped' } & { count?: never })
+  | ({ kind: 'rescanFailed' } & { count?: never })
+  | ({ kind: 'sourceInvalid' } & { count?: never })
+  | { kind: 'unverified'; count: number };
+
+export type visualsubforge_scenes_SceneNote_Serialize =
+  | ({ kind: 'trackMismatch' } & { count?: never })
+  | ({ kind: 'trackUnchecked' } & { count?: never })
+  | ({ kind: 'stoppedForResync' } & { count?: never })
+  | ({ kind: 'rescanStopped' } & { count?: never })
+  | ({ kind: 'rescanFailed' } & { count?: never })
+  | ({ kind: 'sourceInvalid' } & { count?: never })
+  | { kind: 'unverified'; count: number };
+
 export type visualsubforge_scenes_context_SceneSnapshot =
   | visualsubforge_scenes_context_SceneSnapshot_Serialize
   | visualsubforge_scenes_context_SceneSnapshot_Deserialize;
@@ -4542,7 +4564,7 @@ export type visualsubforge_scenes_SceneView_Deserialize = {
   progress: number;
   partial: boolean;
   olderScan: boolean;
-  note: string | null;
+  note: visualsubforge_scenes_SceneNote_Deserialize | null;
 };
 
 export type visualsubforge_scenes_SceneView_Serialize = {
@@ -4561,7 +4583,7 @@ export type visualsubforge_scenes_SceneView_Serialize = {
   progress: number;
   partial: boolean;
   olderScan: boolean;
-  note: string | null;
+  note: visualsubforge_scenes_SceneNote_Serialize | null;
 };
 
 /**

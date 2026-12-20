@@ -575,6 +575,12 @@
     }
   }
   @container (width < 420px) {
+    /* At three rows the two-line scene status still needs clearance
+       between the waveform ruler and cue labels below. */
+    .wave .panelbar {
+      padding-block: 2px;
+      row-gap: 3px;
+    }
     .panelbar:has(.jump) strong,
     .panelbar:has(.jump) .spacer {
       display: none;

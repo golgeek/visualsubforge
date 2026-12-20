@@ -20,5 +20,18 @@
   "rescan": "Rescan",
   "detection": "Scene detection",
   "readChanged": "The media changed while reading scene changes. Check the current file.",
-  "menuChanged": "Media changed. Open the waveform menu again."
+  "menuChanged": "Media changed. Open the waveform menu again.",
+  "startFailed": "Cannot start the scene scan.",
+  "cancelFailed": "Cannot stop the scene scan.",
+  "readFailed": "Cannot read the scan. Rescan.",
+  "scanFailed": "Scene scan failed. Try again.",
+  "trackMismatch": "Different video track. Rescan.",
+  "trackUnchecked": "Track not verified. Rescan.",
+  "stoppedForResync": "Scan stopped for resync. Rescan to resume.",
+  "rescanStopped": "Rescan stopped, showing the previous scan.",
+  "rescanFailed": "Rescan failed, showing the previous scan.",
+  "sourceInvalid": "Check the file and reopen the media.",
+  "unverified_one": "{{count}} candidate unverified",
+  "unverified_other": "{{count}} candidates unverified",
+  "unknownNote": "Scene scan warning. Check the results."
 }
