@@ -149,6 +149,10 @@ restart persistence and both menu and keyboard invocation on your platform.
 **Coming soon.** The development build includes English and French for offline
 use. VSF 0.3.1 predates this setting.
 
+If you plan to return to VSF 0.3.1, select **Automatic** and wait for
+**Settings saved** before switching back. Version 0.3.1 cannot read a saved
+interface language override.
+
 1. Open **Settings → Appearance → Interface language**.
 2. Choose **English**, **Français** or **Automatic**.
 3. Wait for **Settings saved**, then quit and reopen VisualSubForge.

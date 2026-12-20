@@ -1309,7 +1309,19 @@ export type vsf_application_review_package_threads_Anchor_Serialize =
       original?: never;
     });
 
-export type visualsubforge_preferences_appearance_Appearance = {
+export type visualsubforge_preferences_appearance_Appearance =
+  | visualsubforge_preferences_appearance_Appearance_Serialize
+  | visualsubforge_preferences_appearance_Appearance_Deserialize;
+
+export type visualsubforge_preferences_appearance_Appearance_Deserialize = {
+  theme: visualsubforge_preferences_appearance_Theme;
+  density: visualsubforge_preferences_appearance_Density;
+  customTitleBar: boolean;
+  /**  None follows the webview's preferred languages at startup. */
+  uiLanguage?: string | null;
+};
+
+export type visualsubforge_preferences_appearance_Appearance_Serialize = {
   theme: visualsubforge_preferences_appearance_Theme;
   density: visualsubforge_preferences_appearance_Density;
   customTitleBar: boolean;
@@ -3543,7 +3555,7 @@ export type visualsubforge_preferences_Preferences =
 export type visualsubforge_preferences_Preferences_Deserialize = {
   version: number;
   layout: visualsubforge_preferences_layout_LayoutPreferences_Deserialize;
-  appearance: visualsubforge_preferences_appearance_Appearance;
+  appearance: visualsubforge_preferences_appearance_Appearance_Deserialize;
   shortcuts: visualsubforge_preferences_shortcuts_Shortcuts_Deserialize;
   reviewName?: string;
   automaticUpdates?: boolean | null;
@@ -3560,7 +3572,7 @@ export type visualsubforge_preferences_Preferences_Deserialize = {
 export type visualsubforge_preferences_Preferences_Serialize = {
   version: number;
   layout: visualsubforge_preferences_layout_LayoutPreferences_Serialize;
-  appearance: visualsubforge_preferences_appearance_Appearance;
+  appearance: visualsubforge_preferences_appearance_Appearance_Serialize;
   shortcuts: visualsubforge_preferences_shortcuts_Shortcuts_Serialize;
   reviewName: string;
   automaticUpdates: boolean | null;

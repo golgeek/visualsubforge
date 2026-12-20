@@ -725,6 +725,14 @@ mod tests {
             .remove("uiLanguage");
         fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
         assert_eq!(read(&path).unwrap().appearance.ui_language, None);
+        // The previous release rejects unknown appearance fields, even null.
+        save_consent(&path, true).unwrap();
+        let appearance = || {
+            let saved: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            saved["appearance"].clone()
+        };
+        assert_eq!(appearance(), old["appearance"]);
         for code in ["fr", "fr-CA", "zz"] {
             update(&path, |p| p.appearance.ui_language = Some(code.into())).unwrap();
             save_consent(&path, true).unwrap();
@@ -738,6 +746,8 @@ mod tests {
             read(&path).unwrap().appearance.ui_language.as_deref(),
             Some("zz")
         );
+        update(&path, |p| p.appearance.ui_language = None).unwrap();
+        assert_eq!(appearance(), old["appearance"]);
     }
 
     #[test]

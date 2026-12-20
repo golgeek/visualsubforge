@@ -655,7 +655,7 @@ export async function localization({
       browser.$('.start-screen').isExisting(),
     );
     assert.equal(
-      (await invoke('preferences_get')).appearance.uiLanguage,
+      (await invoke('preferences_get')).appearance.uiLanguage ?? null,
       preference,
     );
     await nativeMenus(browser, preference, { invoke, until, record });
