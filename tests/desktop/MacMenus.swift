@@ -74,6 +74,14 @@ struct MacMenus {
                 _ = try press(menu, action: action)
                 try await Task.sleep(nanoseconds: 850_000_000)
                 try await save(window, path: path)
+                // A cold player can still show the first frame when the
+                // transport switches to Playing. Check again through EOF.
+                let base = URL(fileURLWithPath: path).deletingPathExtension().path
+                for (suffix, delay) in [("later", 650), ("end", 1600)] {
+                    try await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
+                    guard !app.isTerminated else { throw InspectionError("Player exited during playback") }
+                    try await save(window, path: base + "-" + suffix + ".png")
+                }
             }
             guard app.terminate() else { throw InspectionError("VSF did not accept quit") }
             print(title)

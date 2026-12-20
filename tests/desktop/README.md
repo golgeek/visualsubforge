@@ -146,8 +146,11 @@ two-second SDR color bars from `tests/fixtures/video-color`. Compare
 `video-en.png` and `video-fr.png` with their `-playing.png` captures.
 Check the subtitle text, the transport clock and the change from Play
 to Pause. The helper invokes the localized Playback command and checks
-that the SRT bytes survive both runs. The clip has no audio. A missing
-video layer or a clock that has not advanced needs separate investigation.
+that the SRT bytes survive both runs. The clip has no audio. On macOS,
+compare the additional `-playing-later.png` and `-playing-end.png` samples.
+The first capture can show Playing while the clock is still at zero.
+A missing video layer or a clock that never advances needs separate
+investigation.
 
 ### Redraw checks
 
