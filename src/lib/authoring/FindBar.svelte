@@ -112,7 +112,7 @@
         }
         if (retired) return null;
         if (session.view?.phase !== 'reviewing' || !session.current)
-          throw new Error(session.error || t('changed'));
+          throw new Error(session.detail || session.error || t('changed'));
         total = session.view.matches;
         return new FindResults(session);
       } catch (failure) {

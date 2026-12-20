@@ -25,7 +25,11 @@ export class FindResults {
       view?.phase !== 'reviewing' ||
       this.session.error
     )
-      throw new Error(this.session.error || interfaceText().t('find:changed'));
+      throw new Error(
+        this.session.detail ||
+          this.session.error ||
+          interfaceText().t('find:changed'),
+      );
     return view;
   }
 

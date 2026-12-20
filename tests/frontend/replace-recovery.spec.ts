@@ -25,9 +25,10 @@ for (const phase of ['before', 'after']) {
           });
         await host.dispatchEvent('release-accept');
         await expect(host).toHaveAttribute('data-refreshed', /\d+/);
-        await expect(
-          page.getByText(/Interrupted text acceptance/),
-        ).toBeVisible();
+        await expect(page.locator('dialog [role=alert]')).toHaveAttribute(
+          'title',
+          /Interrupted text acceptance/,
+        );
         await page.getByRole('button', { name: 'Close text tools' }).click();
         const row = page.locator('[data-cue-id="1"]');
         await expect(row).toContainText(phase === 'after' ? 'summer' : 'été');
@@ -55,7 +56,10 @@ test('a failed text status read gates the dialog until a read-only retry', async
   await page.getByRole('button', { name: 'Accept Replace All' }).click();
   await expect(host).toHaveAttribute('data-mutations', '1');
   await host.dispatchEvent('release-accept');
-  await expect(page.getByText(/Status offline/)).toBeVisible();
+  await expect(page.locator('dialog [role=alert]')).toHaveAttribute(
+    'title',
+    /Status offline/,
+  );
   await expect(
     page.getByRole('button', { name: 'Preview text changes' }),
   ).toBeDisabled();

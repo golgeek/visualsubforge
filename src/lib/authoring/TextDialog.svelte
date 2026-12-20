@@ -49,6 +49,8 @@
   const ui = $derived(interfaceText());
   const t = $derived(ui.getFixedT(null, 'textTools'));
   const view = $derived(session.view);
+  // A page failure must not push the active result and its controls down.
+  const resultError = $derived(view?.phase === 'reviewing' && !!session.error);
   const searchable = $derived(
     session.mode === 'find' || session.mode === 'replace',
   );
@@ -92,9 +94,12 @@
     matchPending = true;
     try {
       const rows = await session.matches(cue, offset);
-      if (epoch === matchEpoch) matches = { cue, offset, rows };
+      if (epoch === matchEpoch) {
+        matches = { cue, offset, rows };
+        session.report('');
+      }
     } catch (e) {
-      if (epoch === matchEpoch) session.error = String(e);
+      if (epoch === matchEpoch) session.report(ui.t('find:pageUnavailable'), e);
     } finally {
       if (epoch === matchEpoch) matchPending = false;
     }
@@ -211,8 +216,15 @@
       <p>{t('searchRules')}</p>
       <p>{t('lineRules')}</p>
     </details>
-    <p role="status">
-      {#if session.accepting}{t('applying')}
+    <p
+      class="status"
+      class:error={resultError}
+      role={resultError ? 'alert' : 'status'}
+      title={(resultError && session.detail) || undefined}
+      aria-label={resultError ? session.error : undefined}
+    >
+      {#if resultError}{session.error}
+      {:else if session.accepting}{t('applying')}
       {:else if session.pending}{t('working')}
       {:else if session.uncertain}{t('uncertain')}
       {:else if view?.phase === 'preparing'}{t('preparing')}
@@ -229,9 +241,16 @@
           rows: t('rows', { count: view.total }),
         })}
       {:else if view?.phase === 'reviewing'}{t('inputsChanged')}
-      {:else}{t('begin')}{/if}
+      {:else if !session.error}{t('begin')}{/if}
     </p>
-    {#if session.error}<p role="alert" class="error">{session.error}</p>{/if}
+    {#if session.error && !resultError}<p
+        role="alert"
+        aria-label={session.error}
+        class="error"
+        title={session.detail || undefined}
+      >
+        {session.error}
+      </p>{/if}
     {#if session.uncertain}
       <button
         disabled={session.pending || session.accepting}
@@ -409,7 +428,7 @@
   .reserved {
     visibility: hidden;
   }
-  [role='status'] {
+  .status {
     min-height: 2lh;
     font-variant-numeric: tabular-nums;
   }
@@ -546,7 +565,7 @@
       padding: 8px;
       align-items: stretch;
     }
-    [role='status'] {
+    .status {
       min-height: 3lh;
     }
     .match button {

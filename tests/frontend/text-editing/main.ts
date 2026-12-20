@@ -368,6 +368,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               ],
             };
           }
+          if (host.hasAttribute('data-text-failure'))
+            view = {
+              ...view,
+              phase: 'failed',
+              error: 'Worker unavailable',
+              rows: [],
+            };
           return heldStart ?? starts;
         }
         case 'text_view': {
@@ -379,17 +386,21 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           const rows = view.rows
             .slice(offset, offset + limit)
             .map((r) => ({ ...r, matches: r.matches.slice(0, 100) }));
-          if (host.hasAttribute('data-preparing'))
+          if (view.phase !== 'failed' && host.hasAttribute('data-preparing'))
             return structuredClone({ ...view, phase: 'preparing', rows: [] });
           return structuredClone({ ...view, offset, rows });
         }
         case 'text_matches':
+          if (host.hasAttribute('data-reject-page'))
+            throw new Error('Missing page');
           return view.rows
             .find((row) => row.cueIndex === args.cueIndex)!
             .matches.slice(args.offset!, args.offset! + args.limit!);
         case 'choose_file':
           return '/other.srt';
         case 'text_cancel':
+          if (host.hasAttribute('data-reject-cancel'))
+            throw new Error('Cancel interrupted');
           cancelled.push(args.id!);
           host.setAttribute('data-cancelled', cancelled.join(','));
           return;
@@ -450,7 +461,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 host.addEventListener('release-edit', resolve, { once: true }),
               );
             }
-            if (failApply || a.text === 'Reject this draft')
+            if (
+              failApply ||
+              host.hasAttribute('data-reject-draft') ||
+              a.text === 'Reject this draft'
+            )
               throw { kind: 'rejected', message: 'Injected draft failure' };
             edits++;
             doc = {
@@ -552,8 +567,11 @@ async function run() {
     await until(() => !button('Accept Replace All').disabled);
     failAccept = true;
     button('Accept Replace All').click();
-    await until(() =>
-      host.textContent!.includes('Injected stale text preview'),
+    await until(
+      () =>
+        !!host.querySelector(
+          'dialog [role=alert][title*="Injected stale text preview"]',
+        ),
     );
     assert(
       accepts === 0 && doc.revision === original.revision,

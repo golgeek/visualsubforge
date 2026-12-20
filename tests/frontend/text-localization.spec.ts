@@ -10,6 +10,92 @@ for (const language of layoutLocales) {
     [1100, 720],
     [400, 300],
   ] as const) {
+    test(`text tool errors ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const host = page.locator('#test');
+      const dialog = page.locator('dialog[aria-labelledby=text-title][open]');
+      const alert = dialog.getByRole('alert');
+      const button = (name: string) =>
+        dialog.getByRole('button', { name, exact: true });
+      const open = async (mode: string) => {
+        await page.goto(
+          '/tests/frontend/text-editing/?language=' + query + '&tools=' + mode,
+        );
+        await expect(dialog).toBeVisible();
+      };
+      const capture = async (key: string, message: string) => {
+        await expect(alert).toHaveText(message);
+        for (const large of [false, true]) {
+          if (large)
+            await page.addStyleTag({
+              content:
+                'dialog :is(button,label,p,summary,select,input,h3,span,pre,strong) {font-size:16px!important}',
+            });
+          await alert.scrollIntoViewIfNeeded();
+          await expect(alert).toBeInViewport({ ratio: 0.99 });
+          await expect(dialog.locator('.actions')).toBeInViewport({ ratio: 1 });
+          expect(
+            await alert.evaluate((el) => el.scrollWidth - el.clientWidth),
+          ).toBeLessThanOrEqual(1);
+          await dialog.screenshot({
+            path: info.outputPath(key + (large ? '-large' : '') + '.png'),
+          });
+        }
+      };
+      await open('draft');
+      await host.evaluate((el) => el.setAttribute('data-reject-draft', ''));
+      await button(t('applyDraft')).click();
+      await capture('draft', t('draftFailed'));
+      await expect(button(t('search'))).toBeDisabled();
+      await button(t('cancel')).click();
+      await expect(
+        page.getByLabel(ui.t('editor:text'), { exact: true }),
+      ).toHaveValue('Keep this draft');
+      await open('paging&find=paging');
+      await dialog.getByLabel(ui.t('find:field')).fill('été');
+      await button(t('search')).click();
+      await host.evaluate((el) => el.setAttribute('data-reject-page', ''));
+      const next = button(t('nextMatches'));
+      await next.scrollIntoViewIfNeeded();
+      await expectStableLayout(
+        dialog,
+        '.actions button, .results nav button',
+        async () => {
+          await next.click();
+          await expect(alert).toHaveText(ui.t('find:pageUnavailable'));
+        },
+      );
+      await capture('page', ui.t('find:pageUnavailable'));
+      await expect(alert).toHaveAttribute('title', 'Missing page');
+      await host.evaluate((el) => el.removeAttribute('data-reject-page'));
+      await next.click();
+      await expect(button(t('goMatch', { match: 101, cue: 1 }))).toBeEnabled();
+      await expect(alert).toHaveCount(0);
+      await open('replace');
+      await dialog.getByLabel(ui.t('find:field')).fill('été');
+      await host.evaluate((el) => {
+        el.setAttribute('data-preparing', '');
+        el.setAttribute('data-reject-cancel', '');
+      });
+      await button(t('search')).click();
+      await button(t('cancelPreview')).click();
+      await capture('cancel', t('cancelFailed'));
+      await expect(alert).toHaveAttribute('title', 'Cancel interrupted');
+      await open('replace&acceptFailure=before');
+      await dialog.getByRole('combobox').selectOption('replace');
+      await dialog.getByLabel(ui.t('find:field')).fill('été');
+      await dialog.getByLabel(t('replacement')).fill('summer');
+      await button(t('preview')).click();
+      await button(t('acceptAll')).click();
+      await expect(host).toHaveAttribute('data-mutations', '1');
+      await host.dispatchEvent('release-accept');
+      await expect(button(t('close'))).toBeEnabled();
+      await capture('accept', t('acceptFailed'));
+      await expect(button(t('acceptAll'))).toBeDisabled();
+      await expect(host).toHaveAttribute('data-mutations', '1');
+    });
     test(`localized text tools ${language} at ${width}x${height}`, async ({
       page,
     }, info) => {
@@ -61,6 +147,18 @@ for (const language of layoutLocales) {
       const accept = button(t('acceptAll'));
       await expect(accept).toBeDisabled();
       await capture('inputs');
+      const alert = dialog.getByRole('alert');
+      await host.evaluate((el) => el.setAttribute('data-text-failure', ''));
+      await preview.click();
+      await expect(alert).toHaveText(t('previewFailed'));
+      await expect(alert).toHaveAttribute('title', 'Worker unavailable');
+      await expect(accept).toBeDisabled();
+      await expect(alert).toHaveAccessibleName(t('previewFailed'));
+      await capture('failed', alert);
+      const enlarged = await large();
+      await capture('failed-large', alert);
+      await enlarged.evaluate((el) => (el as Element).remove());
+      await host.evaluate((el) => el.removeAttribute('data-text-failure'));
       await host.evaluate((el) => el.setAttribute('data-preparing', ''));
       await preview.scrollIntoViewIfNeeded();
       const fixed =
@@ -92,7 +190,7 @@ for (const language of layoutLocales) {
       ]);
       await capture('review', row.locator('.comparison'));
       await capture('matches', button(t('goMatch', { match: 2, cue: 1 })));
-      await large();
+      const enlargedReview = await large();
       await capture('profile-large', profile);
       await capture('large', row.locator('.match').first());
       await capture('inputs-large', dialog.locator('select'));
@@ -104,13 +202,17 @@ for (const language of layoutLocales) {
         await expect(status).toHaveText(t('applying'));
         await expect(host).toHaveAttribute('data-mutations', '1');
         await host.dispatchEvent('release-accept');
-        await expect(dialog.getByRole('alert')).toContainText('Status offline');
+        await expect(alert).toHaveText(ui.t('find:refresh'));
+        await expect(alert).toHaveAttribute('title', /Status offline/);
         await expect(button(t('close'))).toBeDisabled();
         await expect(accept).toBeDisabled();
       });
       const refresh = button(t('refresh'));
       await expect(status).toHaveText(t('uncertain'));
       await capture('recovery', refresh);
+      await capture('refresh-error-large', alert);
+      await enlargedReview.evaluate((el) => (el as Element).remove());
+      await capture('refresh-error', alert);
       await host.evaluate((el) => el.removeAttribute('data-offline'));
       await refresh.click();
       await button(t('close')).click();

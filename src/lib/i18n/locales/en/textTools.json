@@ -59,5 +59,9 @@
   "accepted": "Text changes accepted. Undo restores the whole change.",
   "uncertain": "Refresh accepted subtitles to check whether the changes went through.",
   "suggestionCount_one": "{{count}} spelling suggestion",
-  "suggestionCount_other": "{{count}} spelling suggestions"
+  "suggestionCount_other": "{{count}} spelling suggestions",
+  "draftFailed": "Check the cue draft before continuing.",
+  "previewFailed": "Preview unavailable. Check your inputs and try again.",
+  "cancelFailed": "Cancellation unconfirmed. Check the preview.",
+  "acceptFailed": "No confirmation received. Check the subtitles before trying again."
 }

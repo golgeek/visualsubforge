@@ -62,5 +62,9 @@
   "uncertain": "Actualisez les sous-titres validés pour vérifier si les modifications ont été appliquées.",
   "suggestionCount_one": "{{count}} suggestion orthographique",
   "suggestionCount_other": "{{count}} suggestions orthographiques",
-  "suggestionCount_many": "{{count}} suggestions orthographiques"
+  "suggestionCount_many": "{{count}} suggestions orthographiques",
+  "draftFailed": "Vérifiez le brouillon du sous-titre avant de continuer.",
+  "previewFailed": "Aperçu indisponible. Vérifiez votre saisie et réessayez.",
+  "cancelFailed": "Annulation non confirmée. Vérifiez l’aperçu.",
+  "acceptFailed": "Aucune confirmation reçue. Vérifiez les sous-titres avant de réessayer."
 }
