@@ -60,8 +60,14 @@
     return ui.exists(`textTools:${key}`) ? t(key) : t('skip_manual');
   }
   const view = $derived(session.view);
-  // A page failure must not push the active result and its controls down.
-  const resultError = $derived(view?.phase === 'reviewing' && !!session.error);
+  // Reuse the status row for preview and page failures so retrying cannot
+  // shrink the scroll range. A running or uncertain operation still needs
+  // its progress message alongside any error.
+  const resultError = $derived(
+    !!session.error &&
+      !session.uncertain &&
+      (!view || view.phase === 'failed' || view.phase === 'reviewing'),
+  );
   const searchable = $derived(
     session.mode === 'find' || session.mode === 'replace',
   );

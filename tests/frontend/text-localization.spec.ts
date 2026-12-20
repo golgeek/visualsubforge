@@ -162,7 +162,7 @@ for (const language of layoutLocales) {
       await host.evaluate((el) => el.setAttribute('data-preparing', ''));
       await preview.scrollIntoViewIfNeeded();
       const fixed =
-        '.actions button,.inputs button,.inputs input,.inputs select,[role=status]';
+        '.actions button,.inputs button,.inputs input,.inputs select,.status';
       await expectStableLayout(dialog, fixed, async () => {
         await preview.click();
         await expect(status).toHaveText(t('preparing'));
