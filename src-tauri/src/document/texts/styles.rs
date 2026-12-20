@@ -75,9 +75,9 @@ impl Documents {
         let request = operation.clone();
         store
             .texts
-            .launch(key, Request::Style(operation), profile, move |cancel| {
+            .launch_detailed(key, Request::Style(operation), profile, move |cancel| {
                 let start = Instant::now();
-                style_engine::propose(&document, &source, &request, || {
+                style_engine::propose_detailed(&document, &source, &request, || {
                     if cancel.load(Ordering::Relaxed) {
                         return Err("Style preview cancelled".into());
                     }
@@ -87,6 +87,10 @@ impl Documents {
                     Ok(())
                 })
                 .map(Prepared::Style)
+                .map_err(|failure| WorkerFailure {
+                    detail: failure.detail,
+                    reason: WorkerReason::Style(failure.problem),
+                })
             })
     }
     pub(crate) fn style_view(&self, id: u64) -> Result<StyleReview> {
@@ -117,6 +121,10 @@ impl Documents {
             summary: proposal.map(|p| p.summary.clone()),
             changed: proposal.is_some_and(|p| p.changed),
             error: job.diagnostic(),
+            problem: job.error.as_ref().and_then(|e| match &e.reason {
+                WorkerReason::Style(problem) => Some(problem.clone()),
+                _ => None,
+            }),
         })
     }
     pub(crate) fn style_cancel(&self, id: u64) -> Result<()> {

@@ -1,3 +1,5 @@
+import { catalogs } from '../i18n/catalogs';
+import { diagnosticDetail } from '../ui/error-message';
 import { interfaceText } from '../i18n/interface.svelte';
 import {
   styleForm,
@@ -12,6 +14,43 @@ import {
 import type { DocumentSession } from '../document/document-session.svelte';
 const client = { styleForm, styleStart, styleView, styleCancel };
 
+// Translate the known captions in the table and validation errors alike.
+// The script owns non-standard field names.
+export function styleCaption(
+  field: string,
+  group: 'field' | 'script' = 'field',
+) {
+  const key = group + '_' + field.toLowerCase().replaceAll(' ', '_');
+  return Object.hasOwn(catalogs.en.styles, key)
+    ? interfaceText().getFixedT(
+        null,
+        'styles',
+      )(key as keyof typeof catalogs.en.styles)
+    : field;
+}
+function previewError(problem: StyleReview['problem']) {
+  const text = interfaceText();
+  const t = text.getFixedT(null, 'styles');
+  switch (problem?.kind) {
+    case 'field':
+      return t('invalidField', { field: styleCaption(problem.name) });
+    case 'defaultName':
+      return t('defaultName');
+    case 'ambiguous':
+      return t('ambiguousName');
+    case 'definition':
+      return t('invalidDefinition');
+    case 'reset':
+      return t('resetFailed');
+    case 'tooManyCues':
+      return t('tooManyCues', {
+        limit: new Intl.NumberFormat(text.language).format(problem.limit),
+      });
+    default:
+      return t('previewFailed');
+  }
+}
+
 // Only form drafts and review identity live here. Rust retains the candidate;
 // DocumentSession is the sole frontend adoption path for accepted snapshots.
 export class StyleSession {
@@ -22,6 +61,11 @@ export class StyleSession {
   accepting = $state(false);
   applyingDraft = $state(false);
   error = $state('');
+  detail = $state('');
+  private report(message = '', cause?: unknown) {
+    this.error = message;
+    this.detail = diagnosticDetail(cause);
+  }
   private alive = true;
   private epoch = 0;
   private polling = false;
@@ -87,9 +131,10 @@ export class StyleSession {
     if (!this.canStart) return;
     this.pending = this.applyingDraft = true;
     try {
+      this.report();
       await this.subtitles.apply();
     } catch (e) {
-      if (this.alive) this.error = String(e);
+      if (this.alive) this.report(interfaceText().t('styles:draftFailed'), e);
     } finally {
       if (this.alive) this.pending = this.applyingDraft = false;
     }
@@ -99,7 +144,7 @@ export class StyleSession {
     const epoch = ++this.epoch;
     const document = this.subtitles.snapshot;
     this.pending = true;
-    this.error = '';
+    this.report();
     this.view = null;
     try {
       if (this.id !== null) await this.api.styleCancel(this.id);
@@ -111,8 +156,11 @@ export class StyleSession {
         mode === 'new' ? null : selected,
       );
       if (!this.active(epoch)) return;
-      if (document !== this.subtitles.snapshot || this.subtitles.dirty)
-        throw new Error(interfaceText().t('styles:changed'));
+      if (document !== this.subtitles.snapshot || this.subtitles.dirty) {
+        this.report(interfaceText().t('styles:changed'));
+        this.mode = null;
+        return;
+      }
       this.mode = mode;
       this.selected = selected;
       this.formDocument = document;
@@ -126,7 +174,7 @@ export class StyleSession {
       }
     } catch (e) {
       if (this.active(epoch)) {
-        this.error = String(e);
+        this.report(interfaceText().t('styles:formFailed'), e);
         this.mode = null;
       }
     } finally {
@@ -148,7 +196,7 @@ export class StyleSession {
     };
     const epoch = ++this.epoch;
     this.pending = true;
-    this.error = '';
+    this.report();
     this.view = null;
     try {
       if (this.id !== null) await this.api.styleCancel(this.id);
@@ -163,17 +211,18 @@ export class StyleSession {
       this.id = id;
       await this.read(epoch);
     } catch (e) {
-      if (this.active(epoch)) this.fail(e);
+      if (this.active(epoch))
+        this.fail(interfaceText().t('styles:previewFailed'), e);
     } finally {
       if (this.active(epoch)) this.pending = false;
     }
   }
-  private fail(error: unknown) {
+  private fail(message: string, cause?: unknown) {
     if (this.id !== null) void this.api.styleCancel(this.id).catch(() => {});
     this.id = null;
     this.capture = null;
     this.view = null;
-    this.error = String(error);
+    this.report(message, cause);
   }
   private async read(epoch: number) {
     if (this.id === null) return;
@@ -184,13 +233,17 @@ export class StyleSession {
       return;
     }
     this.view = view;
-    if (view.error) this.error = view.error;
+    if (view.error || view.phase === 'failed')
+      this.report(previewError(view.problem), view.error);
   }
   async poll() {
     if (
       !this.alive ||
       this.pending ||
       this.accepting ||
+      // A failed preview has no candidate to invalidate. Polling it again
+      // would replace a cleared field warning with a stale-preview alert.
+      this.view?.phase === 'failed' ||
       this.polling ||
       this.id === null
     )
@@ -200,7 +253,8 @@ export class StyleSession {
     try {
       await this.read(epoch);
     } catch (e) {
-      if (this.active(epoch)) this.fail(e);
+      if (this.active(epoch))
+        this.fail(interfaceText().t('styles:previewFailed'), e);
     } finally {
       this.polling = false;
     }
@@ -214,7 +268,8 @@ export class StyleSession {
       await this.api.styleCancel(this.id);
       await this.read(epoch);
     } catch (e) {
-      if (this.active(epoch)) this.fail(e);
+      if (this.active(epoch))
+        this.fail(interfaceText().t('styles:cancelFailed'), e);
     } finally {
       if (this.active(epoch)) this.pending = false;
     }
@@ -223,7 +278,7 @@ export class StyleSession {
     if (!this.canAccept || this.id === null || !this.capture) return false;
     ++this.epoch;
     this.accepting = true;
-    this.error = '';
+    this.report();
     try {
       const accepted = await this.subtitles.acceptStyle(
         this.id,
@@ -231,7 +286,7 @@ export class StyleSession {
       );
       return this.alive && accepted;
     } catch (e) {
-      if (this.alive) this.error = String(e);
+      if (this.alive) this.report(interfaceText().t('styles:acceptFailed'), e);
       return false;
     } finally {
       if (this.alive) this.accepting = false;
@@ -247,7 +302,7 @@ export class StyleSession {
     this.mode = null;
     this.fields = [];
     this.view = null;
-    this.error = '';
+    this.report();
   }
   dispose() {
     if (!this.alive) return;

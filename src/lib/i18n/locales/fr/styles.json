@@ -94,5 +94,16 @@
   "script_collisions": "Collisions",
   "script_layoutresx": "Largeur de mise en page",
   "script_layoutresy": "Hauteur de mise en page",
-  "appliedNotice": "Modifications des styles appliquées. « {{undo}} » rétablit l’état précédent."
+  "appliedNotice": "Modifications des styles appliquées. « {{undo}} » rétablit l’état précédent.",
+  "invalidField": "Vérifiez la valeur de « {{field}} » et relancez l’aperçu.",
+  "ambiguousName": "Nom ambigu. Créez une copie avec un nom unique.",
+  "defaultName": "Conservez le nom Default. Renommez une copie.",
+  "invalidDefinition": "Vérifiez les champs du style et choisissez un nom unique.",
+  "resetFailed": "Vérifiez les balises de réinitialisation avant de renommer le style.",
+  "tooManyCues": "Modification des styles limitée à {{limit}} sous-titres.",
+  "previewFailed": "Vérifiez le style et relancez l’aperçu.",
+  "formFailed": "Ouverture impossible. Vérifiez la définition du style.",
+  "draftFailed": "Vérifiez le brouillon et réessayez.",
+  "cancelFailed": "Annulation non confirmée. Relancez l’aperçu.",
+  "acceptFailed": "Modification non confirmée. Vérifiez le style."
 }

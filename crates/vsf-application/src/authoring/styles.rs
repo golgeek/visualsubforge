@@ -77,14 +77,63 @@ pub fn propose(
     document: &Document,
     source: &Source,
     operation: &StyleOperation,
-    mut checkpoint: impl FnMut() -> Result<()>,
+    checkpoint: impl FnMut() -> Result<()>,
 ) -> Result<Proposal> {
+    propose_detailed(document, source, operation, checkpoint).map_err(|error| error.detail)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum StyleProblem {
+    Field { name: String },
+    Ambiguous,
+    DefaultName,
+    Definition,
+    Reset,
+    TooManyCues { limit: u32 },
+    Other,
+}
+
+#[derive(Debug)]
+pub struct StyleFailure {
+    pub problem: StyleProblem,
+    pub detail: String,
+}
+impl StyleFailure {
+    fn new(problem: StyleProblem, detail: impl Into<String>) -> Self {
+        Self {
+            problem,
+            detail: detail.into(),
+        }
+    }
+    fn field(name: &str, detail: impl Into<String>) -> Self {
+        Self::new(StyleProblem::Field { name: name.into() }, detail)
+    }
+}
+impl<T: Into<String>> From<T> for StyleFailure {
+    fn from(detail: T) -> Self {
+        Self::new(StyleProblem::Other, detail)
+    }
+}
+
+/// Same proposal and diagnostic as `propose`, plus the validation context for UI clients.
+pub fn propose_detailed(
+    document: &Document,
+    source: &Source,
+    operation: &StyleOperation,
+    mut checkpoint: impl FnMut() -> Result<()>,
+) -> std::result::Result<Proposal, StyleFailure> {
     checkpoint()?;
     let script = source
         .ass()
         .ok_or("Style authoring requires an ASS/SSA document")?;
-    if document.cues().len() > 100_000 {
-        return Err("Style authoring supports at most 100,000 cues".into());
+    const MAX_CUES: u32 = 100_000;
+    if document.cues().len() > MAX_CUES as usize {
+        return Err(StyleFailure::new(
+            StyleProblem::TooManyCues { limit: MAX_CUES },
+            "Style authoring supports at most 100,000 cues",
+        ));
     }
     let (index, original, changes, created) = match operation {
         StyleOperation::Create {
@@ -105,7 +154,13 @@ pub fn propose(
             } else {
                 default_style(script.variant())
             };
-            (None, base.with_field("Name", name)?, fields, true)
+            (
+                None,
+                base.with_field("Name", name)
+                    .map_err(|e| StyleFailure::field("Name", e))?,
+                fields,
+                true,
+            )
         }
         StyleOperation::Edit { name, fields } => {
             let index = script
@@ -128,7 +183,10 @@ pub fn propose(
                 .count()
                 > 1)
     {
-        return Err("This legacy starred style definition has ambiguous renderer identity; create a uniquely named copy".into());
+        return Err(StyleFailure::new(
+            StyleProblem::Ambiguous,
+            "This legacy starred style definition has ambiguous renderer identity; create a uniquely named copy",
+        ));
     }
     let mut seen = HashSet::new();
     let mut style = original.clone();
@@ -155,23 +213,30 @@ pub fn propose(
         if old_value == field.value {
             continue;
         }
-        validate_field(script.variant(), &field.name, &field.value)?;
-        style = style.with_field(&field.name, &field.value)?;
+        validate_field(script.variant(), &field.name, &field.value)
+            .map_err(|e| StyleFailure::field(&field.name, e))?;
+        style = style
+            .with_field(&field.name, &field.value)
+            .map_err(|e| StyleFailure::field(&field.name, e))?;
     }
     if created {
         for (name, value) in &style.fields {
             if supported_field(script.variant(), name) {
-                validate_field(script.variant(), name, value.trim())?;
+                validate_field(script.variant(), name, value.trim())
+                    .map_err(|e| StyleFailure::field(name, e))?;
             }
         }
     }
     let renamed = !created && style.name != original.name;
     if renamed && (original.name.eq_ignore_ascii_case("Default") || style.name == "Default") {
-        return Err(
-            "Keep the Default style name for renderer fallback; create a named copy instead".into(),
-        );
+        return Err(StyleFailure::new(
+            StyleProblem::DefaultName,
+            "Keep the Default style name for renderer fallback; create a named copy instead",
+        ));
     }
-    let mut updated = script.with_style(index, style.clone())?;
+    let mut updated = script
+        .with_style(index, style.clone())
+        .map_err(|e| StyleFailure::new(StyleProblem::Definition, e))?;
     let mut cues = Vec::with_capacity(document.cues().len());
     let mut changed_cues = 0;
     let mut affected_cues = 0;
@@ -194,7 +259,8 @@ pub fn propose(
             affected_cues += 1;
         }
         let next = if renamed {
-            let text = rename_resets(cue.text(), &original.name, &style.name)?;
+            let text = rename_resets(cue.text(), &original.name, &style.name)
+                .map_err(|e| StyleFailure::new(StyleProblem::Reset, e))?;
             let metadata = cue.metadata().ok_or("ASS/SSA cue has no event fields")?;
             let metadata = if assignment_matches {
                 let stars =

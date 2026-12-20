@@ -1096,6 +1096,7 @@ export const styleReview = {
     name: 'Title',
   },
   phase: 'reviewing',
+  problem: null,
   summary: {
     affectedCues: 1,
     changedComments: 0,

@@ -2,7 +2,10 @@ import { visualCheckpoint } from '../visual-checkpoint';
 import '@fontsource-variable/inter/wght.css';
 import '../../../src/lib/ui/tokens.css';
 import '../../../src/lib/ui/base.css';
-import { startInterface } from '../../../src/lib/i18n/interface.svelte';
+import {
+  interfaceText,
+  startInterface,
+} from '../../../src/lib/i18n/interface.svelte';
 import { mount, unmount, tick } from 'svelte';
 import StyleInspector from '../../../src/lib/authoring/StyleInspector.svelte';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
@@ -19,7 +22,7 @@ import {
   styleReview,
 } from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
-const host = document.querySelector('#test')!;
+const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
 const output = document.querySelector('#checks')!;
 const language = new URLSearchParams(location.search).get('language');
@@ -78,6 +81,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       args: { operation?: StyleOperation; name?: string | null },
     ) => {
       if (command === 'style_form') {
+        if (host.dataset.problem === 'form')
+          throw new Error('Style field size limit');
         const form: StyleForm = structuredClone(
           args.name ? styleForm : styleDefaults,
         );
@@ -102,6 +107,18 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             revision: doc.revision,
           },
         };
+        if (language && host.dataset.problem) {
+          view.phase = 'failed';
+          view.changed = false;
+          view.summary = null;
+          view.error = 'ASS / Fontsize / 0';
+          view.problem = {
+            kind: host.dataset.problem,
+            name: 'Fontsize',
+            limit: 100000,
+          } as StyleReview['problem'];
+          return requested;
+        }
         if (language && view.summary) {
           host.setAttribute('data-operation', JSON.stringify(operation));
           view.summary.referenceReviewCues = 2;
@@ -157,7 +174,8 @@ const subtitles = new DocumentSession({
     return structuredClone(doc);
   },
   styleAccept: async () => {
-    if (failAccept) throw new Error('Review invalidated before acceptance');
+    if (failAccept || host.dataset.problem === 'accept')
+      throw new Error('Review invalidated before acceptance');
     before = structuredClone(doc);
     const next =
       operation.fields.find((f) => f.name === 'Name')?.value ?? 'Title';
@@ -260,7 +278,7 @@ async function run() {
     failAccept = true;
     button('Accept style changes').click();
     await until(() =>
-      host.textContent!.includes('Review invalidated before acceptance'),
+      host.textContent!.includes(interfaceText().t('styles:acceptFailed')),
     );
     assert(accepted === 0 && !doc.dirty, 'Failed acceptance changed state');
     failAccept = false;

@@ -1,9 +1,11 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
-  import { catalogs } from '../i18n/catalogs';
   import { onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
-  import { StyleSession } from './style-session.svelte';
+  import {
+    StyleSession,
+    styleCaption as caption,
+  } from './style-session.svelte';
   let {
     subtitles,
     initial,
@@ -17,13 +19,8 @@
   } = $props();
   const text = $derived(interfaceText());
   const t = $derived(text.getFixedT(null, 'styles'));
-  function known(key: string): key is keyof typeof catalogs.en.styles {
-    return Object.hasOwn(catalogs.en.styles, key);
-  }
-  // The file owns the original field names. Translate only recognized captions.
-  function caption(field: string, group: 'field' | 'script' = 'field') {
-    const key = group + '_' + field.toLowerCase().replaceAll(' ', '_');
-    return known(key) ? t(key) : field;
+  function reveal(node: HTMLElement) {
+    (node.closest('.feedback') ?? node).scrollIntoView({ block: 'nearest' });
   }
   const session = untrack(() => new StyleSession(subtitles));
   const format = $derived(subtitles.snapshot.format);
@@ -37,6 +34,17 @@
   );
   const style = $derived(format?.styles.find((s) => s.name === name));
   const summary = $derived(session.view?.summary);
+  const obsoleteFailure = $derived(
+    session.view?.phase === 'failed' && !session.current,
+  );
+  const invalidField = $derived(
+    session.view?.problem?.kind === 'field' && session.current
+      ? session.view.problem.name.toLowerCase()
+      : null,
+  );
+  const reviewing = $derived(
+    summary && session.view?.phase === 'reviewing' && session.current,
+  );
   let dialog: HTMLDialogElement;
   onMount(() => {
     dialog.showModal();
@@ -50,6 +58,17 @@
     if (await session.accept()) onaccepted();
   }
 </script>
+
+{#snippet warning()}
+  {#if session.error && !obsoleteFailure}<p
+      role="alert"
+      id="style-error"
+      title={session.detail || undefined}
+      use:reveal
+    >
+      {session.error}
+    </p>{/if}
+{/snippet}
 
 <dialog
   bind:this={dialog}
@@ -105,6 +124,7 @@
       onclick={() => void session.begin('new', name)}>{t('new')}</button
     >
   </div>
+  {#if !session.mode}{@render warning()}{/if}
   {#if session.mode}
     <h3>{t(session.mode === 'new' ? 'create' : session.mode)}</h3>
     <p>{t('help')}</p>
@@ -116,6 +136,12 @@
             ><th scope="row" title={field.name}>{caption(field.name)}</th><td>
               {#if field.editable}<input
                   aria-label={t('input', { field: caption(field.name) })}
+                  aria-invalid={invalidField === field.name.toLowerCase()
+                    ? 'true'
+                    : undefined}
+                  aria-describedby={invalidField === field.name.toLowerCase()
+                    ? 'style-error'
+                    : undefined}
                   bind:value={field.value}
                   maxlength={field.name.toLowerCase() === 'name' ? 128 : 1024}
                   disabled={session.pending || session.accepting}
@@ -151,11 +177,17 @@
       </tbody>
     </table>
   {:else}<p>{t('empty')}</p>{/if}
-  <p role="status">
-    {session.pending ? t('pending') : session.view ? t(session.view.phase) : ''}
-  </p>
-  {#if session.error}<p role="alert">{session.error}</p>{/if}
-  {#if summary && session.view?.phase === 'reviewing' && session.current}
+  <div class:feedback={session.mode && !reviewing}>
+    <p role="status">
+      {session.pending
+        ? t('pending')
+        : session.view && !obsoleteFailure
+          ? t(session.view.phase)
+          : ''}
+    </p>
+    {#if session.mode && !reviewing}{@render warning()}{/if}
+  </div>
+  {#if reviewing && summary && session.view}
     <section aria-label={t('review')}>
       <h3>
         {t(summary.created ? 'created' : 'updated', { name: summary.name })}
@@ -193,6 +225,7 @@
       <button disabled={!session.canAccept} onclick={() => void accept()}
         >{t('accept')}</button
       >
+      {@render warning()}
     </section>
   {/if}
   <details>
@@ -291,7 +324,21 @@
   th:first-child {
     width: 40%;
   }
+  /* Allow a short status and a wrapping error to share the same space
+     through pending and failed previews. Longer text can still expand. */
+  .feedback {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+    min-block-size: calc(3lh + 4px);
+  }
+  .feedback :global(p) {
+    margin: 0;
+  }
   @media (max-width: 560px) {
+    .feedback {
+      min-block-size: calc(4lh + 4px);
+    }
     dialog {
       padding: 12px;
     }
@@ -307,6 +354,9 @@
     td {
       padding-inline: 4px;
     }
+  }
+  [role='alert'] {
+    color: var(--err);
   }
   .note {
     font-size: 12px;

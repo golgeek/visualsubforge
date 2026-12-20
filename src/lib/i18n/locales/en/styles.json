@@ -90,5 +90,16 @@
   "script_collisions": "Collisions",
   "script_layoutresx": "LayoutResX",
   "script_layoutresy": "LayoutResY",
-  "appliedNotice": "Style changes accepted. {{undo}} restores the whole change."
+  "appliedNotice": "Style changes accepted. {{undo}} restores the whole change.",
+  "invalidField": "Check the value of “{{field}}” and preview again.",
+  "ambiguousName": "This name is ambiguous. Make a copy with a unique name.",
+  "defaultName": "Keep the name Default. Rename a copy instead.",
+  "invalidDefinition": "Check the style fields and use a unique name.",
+  "resetFailed": "Check the style reset tags before renaming this style.",
+  "tooManyCues": "Style editing supports up to {{limit}} cues.",
+  "previewFailed": "Check the style and preview again.",
+  "formFailed": "Could not open this style. Check the original definition.",
+  "draftFailed": "Check the cue draft and try again.",
+  "cancelFailed": "Could not confirm cancellation. Preview again.",
+  "acceptFailed": "Could not confirm the change. Check the style."
 }

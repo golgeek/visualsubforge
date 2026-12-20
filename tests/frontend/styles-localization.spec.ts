@@ -141,5 +141,103 @@ for (const language of layoutLocales) {
         await capture('create', review);
       }
     });
+
+    test(`style failures ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const host = page.locator('#test');
+      const dialog = page.getByRole('dialog', {
+        name: t('title', { format: 'ASS' }),
+      });
+      const button = (name: string) =>
+        dialog.getByRole('button', { name, exact: true });
+      const preview = button(t('preview'));
+      const alert = dialog.getByRole('alert');
+      const size = dialog.getByRole('textbox', {
+        name: t('input', { field: t('field_fontsize') }),
+        exact: true,
+      });
+      for (const large of [false, true]) {
+        await page.goto('/tests/frontend/style-authoring/?language=' + query);
+        if (large)
+          await page.addStyleTag({
+            content:
+              'body, dialog, dialog :is(table,small,input,select,button,.note){font-size:16px!important}',
+          });
+        await button(text.t('fonts:discard')).click();
+        await page.evaluate(() => document.fonts.ready);
+        const problem = (kind = '') =>
+          host.evaluate((el, k) => (el.dataset.problem = k), kind);
+        async function capture(kind: string, message: string, title: string) {
+          await expect(alert).toHaveText(message);
+          await expect(alert).toHaveAttribute('title', title);
+          await expect(alert).toBeInViewport({ ratio: 1 });
+          expect(
+            await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+          ).toBe(true);
+          await dialog.screenshot({
+            path: info.outputPath(kind + (large ? '-large' : '') + '.png'),
+          });
+        }
+        await problem('form');
+        await button(t('edit')).click();
+        await capture('form', t('formFailed'), 'Style field size limit');
+        await problem();
+        await button(t('edit')).click();
+        await size.fill('0');
+        const field = t('invalidField', { field: t('field_fontsize') });
+        for (const [kind, message] of [
+          ['field', field],
+          ['ambiguous', t('ambiguousName')],
+          ['defaultName', t('defaultName')],
+          ['definition', t('invalidDefinition')],
+          ['reset', t('resetFailed')],
+          [
+            'tooManyCues',
+            t('tooManyCues', {
+              limit: new Intl.NumberFormat(text.language).format(100000),
+            }),
+          ],
+          ['future', t('previewFailed')],
+        ] as const) {
+          await problem(kind);
+          const retry = async () => {
+            await preview.focus();
+            await preview.press('Enter');
+            await expect(alert).toHaveText(message);
+            await expect(preview).toBeFocused();
+            await expect(preview).toBeInViewport({ ratio: 1 });
+          };
+          // The first activation after editing scrolls back down to Preview.
+          if (kind === 'field' || kind === 'ambiguous') await retry();
+          else await expectStableLayout(dialog, '.actions button', retry);
+          await capture(kind, message, 'ASS / Fontsize / 0');
+          await expect(button(t('accept'))).toHaveCount(0);
+          if (kind === 'field') {
+            await expect(size).toHaveAttribute('aria-invalid', 'true');
+            await expect(size).toHaveAccessibleDescription(field);
+            await size.fill('42');
+            await expect(dialog.getByRole('status')).toBeEmpty();
+            await expect(size).not.toHaveAttribute('aria-invalid');
+            await expect(alert).toHaveCount(0);
+          }
+        }
+        await problem();
+        await size.fill('42');
+        await preview.click();
+        await expect(button(t('accept'))).toBeEnabled();
+        await expect(size).not.toHaveAttribute('aria-invalid');
+        await expect(alert).toHaveCount(0);
+        await problem('accept');
+        await button(t('accept')).click();
+        await capture(
+          'accept',
+          t('acceptFailed'),
+          'Review invalidated before acceptance',
+        );
+        await expect(size).toHaveValue('42');
+      }
+    });
   }
 }

@@ -86,7 +86,10 @@ impl Documents {
             },
             output_path: job.published_path.clone(),
             error: job.diagnostic(),
-            export_failure: job.error.as_ref().and_then(|e| e.export),
+            export_failure: job.error.as_ref().and_then(|e| match e.reason {
+                WorkerReason::Export(code) => Some(code),
+                _ => None,
+            }),
         })
     }
     pub(crate) fn conversion_cancel(&self, id: u64) -> Result<()> {

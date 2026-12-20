@@ -4924,6 +4924,15 @@ export type vsf_application_authoring_styles_StyleOperation =
       fields: vsf_application_authoring_styles_StyleFieldValue[];
     };
 
+export type vsf_application_authoring_styles_StyleProblem =
+  | { kind: 'field'; name: string }
+  | { kind: 'ambiguous' }
+  | { kind: 'defaultName' }
+  | { kind: 'definition' }
+  | { kind: 'reset' }
+  | { kind: 'tooManyCues'; limit: number }
+  | { kind: 'other' };
+
 export type visualsubforge_style_review_StyleReview = {
   id: number;
   key: visualsubforge_quality_check_Key;
@@ -4932,6 +4941,7 @@ export type visualsubforge_style_review_StyleReview = {
   summary: vsf_application_authoring_styles_StyleSummary | null;
   changed: boolean;
   error: string | null;
+  problem: vsf_application_authoring_styles_StyleProblem | null;
 };
 
 export type vsf_application_authoring_styles_StyleSummary = {

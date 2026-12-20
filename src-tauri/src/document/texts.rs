@@ -49,17 +49,21 @@ pub(super) struct State {
     closed: bool,
     job: Option<Job>,
 }
-// Keep the worker's diagnostic intact. Publication also records the failed
-// operation so the desktop never has to interpret an OS error or a path.
+// Preserve each worker's diagnostic and any domain-specific reason together.
+enum WorkerReason {
+    Other,
+    Export(ExportFailure),
+    Style(style_engine::StyleProblem),
+}
 struct WorkerFailure {
     detail: String,
-    export: Option<ExportFailure>,
+    reason: WorkerReason,
 }
 impl WorkerFailure {
     fn export(code: ExportFailure, detail: impl ToString) -> Self {
         Self {
             detail: detail.to_string(),
-            export: Some(code),
+            reason: WorkerReason::Export(code),
         }
     }
 }
@@ -67,7 +71,7 @@ impl From<String> for WorkerFailure {
     fn from(detail: String) -> Self {
         Self {
             detail,
-            export: None,
+            reason: WorkerReason::Other,
         }
     }
 }
@@ -76,6 +80,7 @@ impl From<&str> for WorkerFailure {
         detail.to_owned().into()
     }
 }
+type WorkerResult = std::result::Result<Prepared, WorkerFailure>;
 struct Job {
     id: u64,
     key: Key,
@@ -83,7 +88,7 @@ struct Job {
     profile: Profile,
     hash: String,
     cancel: Arc<AtomicBool>,
-    worker: Option<JoinHandle<std::result::Result<Prepared, WorkerFailure>>>,
+    worker: Option<JoinHandle<WorkerResult>>,
     proposal: Option<Prepared>,
     error: Option<WorkerFailure>,
     stale: bool,
@@ -158,6 +163,17 @@ impl State {
         profile: Profile,
         run: impl FnOnce(Arc<AtomicBool>) -> Result<Prepared> + Send + 'static,
     ) -> Result<u64> {
+        self.launch_detailed(key, operation, profile, move |cancel| {
+            run(cancel).map_err(WorkerFailure::from)
+        })
+    }
+    fn launch_detailed(
+        &mut self,
+        key: Key,
+        operation: Request,
+        profile: Profile,
+        run: impl FnOnce(Arc<AtomicBool>) -> WorkerResult + Send + 'static,
+    ) -> Result<u64> {
         self.ensure_idle()?;
         let id = self
             .next_id
@@ -169,7 +185,7 @@ impl State {
         let token = cancel.clone();
         let worker = std::thread::Builder::new()
             .name("document-review".into())
-            .spawn(move || run(token).map_err(WorkerFailure::from))
+            .spawn(move || run(token))
             .map_err(|e| format!("Cannot start document review: {e}"))?;
         self.job = Some(Job {
             id,

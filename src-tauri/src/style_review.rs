@@ -7,7 +7,7 @@ use crate::{
 };
 use serde::Serialize;
 use tauri::Manager;
-use vsf_application::authoring::styles::{StyleOperation, StyleSummary};
+use vsf_application::authoring::styles::{StyleOperation, StyleProblem, StyleSummary};
 
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -32,6 +32,7 @@ pub(crate) struct StyleReview {
     pub summary: Option<StyleSummary>,
     pub changed: bool,
     pub error: Option<String>,
+    pub problem: Option<StyleProblem>,
 }
 #[tauri::command]
 #[specta::specta]
