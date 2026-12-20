@@ -145,6 +145,26 @@ for (const language of layoutLocales) {
         );
         await expect(button(t('check'))).toBeEnabled();
         await capture('conflict', distance);
+        if (width === 400 && large) {
+          // A decorated Windows window can leave only 384 × 222 for content.
+          await page.setViewportSize({ width: 384, height: 222 });
+          await feedback.evaluate((el) =>
+            el.scrollIntoView({ block: 'nearest' }),
+          );
+          await dialog.screenshot({
+            path: info.outputPath('compact-alert.png'),
+          });
+          await button(t('check')).focus();
+          for (const action of ['check', 'discard', 'close'] as const) {
+            if (action !== 'check') await page.keyboard.press('Tab');
+            await expect(button(t(action))).toBeFocused();
+            await expect(button(t(action))).toBeInViewport({ ratio: 1 });
+          }
+          await dialog.screenshot({
+            path: info.outputPath('compact-actions.png'),
+          });
+          await page.setViewportSize({ width, height });
+        }
         await button(t('check')).click();
         await expect(feedback).toHaveText(t('retained'));
         await expect(distance).toHaveValue('29');
