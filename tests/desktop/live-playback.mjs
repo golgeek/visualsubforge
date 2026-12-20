@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { previewAcknowledged } from './preview-acknowledgement.mjs';
 
-export async function makeClip(root) {
+export async function makeClip(root, { dualAudio = false } = {}) {
   const path = join(root, 'dialogue.mkv');
   await promisify(execFile)(
     process.env.VSF_FFMPEG ?? 'ffmpeg',
@@ -22,6 +22,24 @@ export async function makeClip(root) {
       'lavfi',
       '-i',
       'sine=frequency=440:sample_rate=48000:duration=12',
+      ...(dualAudio
+        ? [
+            '-f',
+            'lavfi',
+            '-i',
+            'sine=frequency=660:sample_rate=48000:duration=12',
+            '-map',
+            '0:v',
+            '-map',
+            '1:a',
+            '-map',
+            '2:a',
+            '-metadata:s:a:0',
+            'title=Français',
+            '-metadata:s:a:1',
+            'title=日本語',
+          ]
+        : []),
       '-c:v',
       'libx264',
       '-preset',

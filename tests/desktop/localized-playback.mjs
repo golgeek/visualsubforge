@@ -22,7 +22,7 @@ export async function localizedPlayback({
   for (const language of ['en', 'fr']) {
     const profile = join(root, language);
     await mkdir(profile);
-    const clip = await makeClip(profile);
+    const clip = await makeClip(profile, { dualAudio: true });
     const subtitles = join(profile, 'Épisode 東京.srt');
     await writeFile(subtitles, original, { flag: 'wx' });
     const initial = structuredClone(preferences);
@@ -66,6 +66,10 @@ export async function localizedPlayback({
       );
     });
     await record({ step: 'native video ready', language, opened });
+    assert.deepEqual(
+      opened.audioTracks.map((track) => track.title),
+      ['Français', '日本語'],
+    );
     const group = browser.$('.transport .strip > .controls:first-child');
     assert.equal(await group.getAttribute('aria-label'), t('playback'));
     const control = (key) =>
@@ -105,6 +109,61 @@ export async function localizedPlayback({
           await new Promise((resolve) =>
             requestAnimationFrame(() => requestAnimationFrame(resolve)),
           );
+          const select = document.querySelector('.transport select');
+          select.scrollIntoView({ block: 'center', inline: 'nearest' });
+          select.focus({ preventScroll: true });
+        });
+        const before = (await media()).audioTrack;
+        const target = opened.audioTracks.find((track) => track.id !== before);
+        const selector = browser.$('.transport select');
+        assert.equal(await selector.getAttribute('aria-label'), t('track'));
+        await monitorTransport(browser, true);
+        // Dispatch a DOM change so the native OS picker is not required.
+        // Verify the selected stream independently against the running player.
+        await browser.execute((id) => {
+          const el = document.querySelector('.transport select');
+          el.value = String(id);
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        }, target.id);
+        await until('confirmed audio track', async () => {
+          const status = await media();
+          assert.equal(status.session, opened.session);
+          assert.equal(status.error, null);
+          return (
+            status.audioTrack === target.id &&
+            (await selector.getValue()) === String(target.id) &&
+            (await selector.getAttribute('title')) === target.title &&
+            (await selector.getAttribute('aria-disabled')) !== 'true'
+          );
+        });
+        const trackShot = `transport-${language}-${width}-track${enlarged ? '-large' : ''}.png`;
+        await browser.saveScreenshot(join(evidence, trackShot));
+        const trackResult = await browser.execute(async () => {
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          );
+          return window.__vsfTransportTrial();
+        });
+        await record({
+          step: 'audio track confirmed',
+          language,
+          width,
+          enlarged,
+          before,
+          target,
+          screenshot: trackShot,
+          ...trackResult,
+        });
+        assert.ok(
+          trackResult.frames > 1 &&
+            trackResult.delta <= 1 &&
+            trackResult.connected &&
+            trackResult.focus &&
+            trackResult.scroll &&
+            trackResult.hit,
+          JSON.stringify(trackResult),
+        );
+        await browser.execute(() => {
           const button = document.querySelector(
             '.transport .strip > .controls:first-child button',
           );
@@ -214,15 +273,17 @@ export async function localizedPlayback({
 }
 
 // Follow the same controls across the actual asynchronous player replies.
-async function monitorTransport(browser) {
-  await browser.execute(() => {
+async function monitorTransport(browser, track = false) {
+  await browser.execute((track) => {
     const strip = document.querySelector('.transport .strip');
     const nodes = [
-      ...strip.querySelectorAll('.controls button,.play-state,.clocks output'),
+      ...strip.querySelectorAll(
+        '.controls button,.play-state,.clocks output,select',
+      ),
     ];
     const boxes = nodes.map((el) => el.getBoundingClientRect());
-    const button = nodes[0],
-      rect = boxes[0];
+    const button = track ? strip.querySelector('select') : nodes[0],
+      rect = button.getBoundingClientRect();
     const x = rect.x + rect.width / 2,
       y = rect.y + rect.height / 2;
     const offsets = [];
@@ -265,5 +326,5 @@ async function monitorTransport(browser) {
       delete window.__vsfTransportTrial;
       return state;
     };
-  });
+  }, track);
 }
