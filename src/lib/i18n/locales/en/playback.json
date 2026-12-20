@@ -78,5 +78,12 @@
   "timedOut": "Loading the media took too long. Try again.",
   "discardChanged": "The media changed after you confirmed the discard. Check the current file.",
   "nativeRequired": "Opening media requires a build with native playback enabled.",
-  "rangeFailed": "Could not update the playback range. {{detail}}"
+  "rangeFailed": "Could not update the playback range. {{detail}}",
+  "buildUnavailable": "Build information unavailable",
+  "updateDriver": "Dolby Vision Profile 5 colors may be wrong. Update your graphics driver or use an SDR copy.",
+  "useSoftware": "Dolby Vision Profile 5 colors may be wrong. Choose {{decoder}} in {{diagnostics}} and reopen the video.",
+  "useSdr": "Dolby Vision Profile 5 color data unavailable. Use an SDR copy for accurate colors.",
+  "colorUnknown": "Video colors may be inaccurate.",
+  "previewFailed": "Preview unavailable. Check the cue list.",
+  "colorSummary": "Color warning. See {{diagnostics}}."
 }

@@ -20,9 +20,7 @@
   } = $props();
   const status = $derived(media.status);
   const identity = $derived(
-    diagnostics
-      ? buildIdentity().catch(() => 'Build information unavailable')
-      : null,
+    diagnostics ? buildIdentity().catch(() => null) : null,
   );
 </script>
 
@@ -34,7 +32,11 @@
         >{t('close')}</button
       >
     </div>
-    <p>VisualSubForge {#await identity}…{:then value}{value}{/await}</p>
+    <p>
+      {#await identity}VisualSubForge …{:then value}{value
+          ? 'VisualSubForge ' + value
+          : t('buildUnavailable')}{/await}
+    </p>
     <label>
       {t('decode')}
       <select
@@ -61,7 +63,7 @@
       {t('clock', { mode: t(status.queuedAudioClock ? 'queued' : 'legacy') })}
     </p>
     {#if status.loaded}
-      {#if status.videoColorWarning}<p>{status.videoColorWarning}</p>{/if}
+      {#if media.colorWarning}<p>{media.colorWarning}</p>{/if}
       <p>
         {t('cursor', { seconds: media.editCursorSeconds.toFixed(3) })} ·
         {t('transport', { state: t(status.runState) })} ·

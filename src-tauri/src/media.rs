@@ -149,6 +149,20 @@ pub enum RunState {
     Paused,
 }
 
+// The shared IPC schema includes these codes on all platforms. Only
+// Windows currently checks the native renderer for Profile 5 mapping.
+#[cfg_attr(
+    not(any(test, all(feature = "media-prototype", target_os = "windows"))),
+    allow(dead_code)
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum VideoColorWarning {
+    UpdateDriver,
+    UseSoftware,
+    UseSdr,
+}
+
 #[derive(Clone, Default, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
@@ -185,7 +199,7 @@ pub struct Status {
     pub video_output_configured: bool,
     pub surface_above_webview: bool,
     pub hardware_decoder: Option<String>,
-    pub video_color_warning: Option<String>,
+    pub video_color_warning: Option<VideoColorWarning>,
     #[cfg(all(feature = "media-prototype", target_os = "windows"))]
     #[serde(skip)]
     #[specta(skip)]
@@ -283,8 +297,7 @@ impl Status {
         let matrix = player.text(c"video-out-params/colormatrix");
         let decoder = self.hardware_decoder.as_deref();
         self.video_color_warning =
-            windows_color_warning(profile, renderer.as_deref(), matrix.as_deref(), decoder)
-                .map(str::to_owned);
+            windows_color_warning(profile, renderer.as_deref(), matrix.as_deref(), decoder);
         if smoke {
             eprintln!(
                 "VSF Windows video: vo={} context={} profile={} matrix={} hwdec={}",
@@ -309,24 +322,20 @@ fn windows_color_warning(
     renderer: Option<&str>,
     matrix: Option<&str>,
     decoder: Option<&str>,
-) -> Option<&'static str> {
+) -> Option<VideoColorWarning> {
     if profile != Some(5.0) {
         return None;
     }
     if renderer != Some("gpu-next") {
-        return Some(
-            "Dolby Vision Profile 5 colors may be wrong. Update your graphics driver or use an SDR copy.",
-        );
+        return Some(VideoColorWarning::UpdateDriver);
     }
     if matrix == Some("dolbyvision") {
         return None;
     }
     if matches!(decoder, Some(name) if name != "no") {
-        Some(
-            "Dolby Vision Profile 5 colors may be wrong. Choose Software in Playback diagnostics and reopen the video.",
-        )
+        Some(VideoColorWarning::UseSoftware)
     } else {
-        Some("Dolby Vision Profile 5 color data unavailable. Use an SDR copy for accurate colors.")
+        Some(VideoColorWarning::UseSdr)
     }
 }
 
@@ -1173,21 +1182,18 @@ mod tests {
         let profile = Some(5.0);
         for decoder in [hardware, Some("no")] {
             assert_eq!(windows_color_warning(profile, next, mapped, decoder), None);
-            assert!(
-                windows_color_warning(profile, Some("gpu"), mapped, decoder)
-                    .unwrap()
-                    .contains("driver")
+            assert_eq!(
+                windows_color_warning(profile, Some("gpu"), mapped, decoder),
+                Some(VideoColorWarning::UpdateDriver)
             );
         }
-        assert!(
-            windows_color_warning(profile, next, Some("bt.2020-ncl"), hardware)
-                .unwrap()
-                .contains("Software")
+        assert_eq!(
+            windows_color_warning(profile, next, Some("bt.2020-ncl"), hardware),
+            Some(VideoColorWarning::UseSoftware)
         );
-        assert!(
-            windows_color_warning(profile, next, None, Some("no"))
-                .unwrap()
-                .contains("SDR")
+        assert_eq!(
+            windows_color_warning(profile, next, None, Some("no")),
+            Some(VideoColorWarning::UseSdr)
         );
     }
     #[test]

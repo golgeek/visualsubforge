@@ -37,13 +37,22 @@
     checkError?: string | null;
   } = $props();
   const extract = $derived(interfaceText().getFixedT(null, 'extraction'));
+  const playback = $derived(interfaceText().getFixedT(null, 'playback'));
   const status = $derived(media.status);
   const primaryError = $derived(
-    workspace.error || status.error || status.subtitlePreviewError,
+    workspace.error ||
+      status.error ||
+      (status.subtitlePreviewError ? playback('previewFailed') : ''),
   );
-  const colorWarning = $derived(status.loaded && status.videoColorWarning);
   const qualityError = $derived(
     checkError && !primaryError ? t('checks', { error: checkError }) : '',
+  );
+  const detail = $derived(
+    workspace.errorDetail ||
+      workspace.error ||
+      status.error ||
+      status.subtitlePreviewError ||
+      qualityError,
   );
 </script>
 
@@ -85,7 +94,7 @@
     class="message"
     class:check-error={!!qualityError && !workspace.activity.visible}
     role="status"
-    title={workspace.errorDetail || primaryError || qualityError || undefined}
+    title={detail || undefined}
     >{#if workspace.activity.visible}{t(
         'working',
       )}{:else if primaryError || qualityError}{primaryError ||
@@ -94,8 +103,14 @@
         >{t('incomplete', { message: gestures.fitPreview.message })}</span
       >{:else if workspace.notice}<span title={workspace.notice}
         >{workspace.notice}</span
-      >{:else if colorWarning}<span class="color-warning" title={colorWarning}
-        >{colorWarning}</span
+      >{:else if media.colorWarning}<span
+        class="color-warning"
+        title={media.colorWarning}
+        ><span class="remedy">{media.colorWarning}</span><span class="summary"
+          >{playback('colorSummary', {
+            diagnostics: playback('diagnostics'),
+          })}</span
+        ></span
       >{:else if !launching && workspace.ready}{t('ready')}{/if}</span
   >{#if gestures.fitPreview}
     <button
@@ -210,8 +225,24 @@
       -webkit-line-clamp: 2;
       line-clamp: 2;
     }
-    .color-warning {
-      white-space: nowrap;
+  }
+  /* A compact footer still points to the full remedy. Budget for text
+     scaling as well as neighboring notices and timing controls. */
+  .color-warning {
+    display: block;
+    container-type: inline-size;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .summary {
+    display: none;
+  }
+  @container (max-width: 88em) {
+    .remedy {
+      display: none;
+    }
+    .summary {
+      display: inline;
     }
   }
 </style>

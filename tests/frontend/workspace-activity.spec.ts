@@ -11,8 +11,8 @@ test('a video color warning leaves timing available and clears without moving th
   const host = page.locator('#test');
   const warning =
     'Dolby Vision Profile 5 colors may be wrong. Choose Software in Playback diagnostics and reopen the video.';
-  await host.evaluate((el, text) => (el.dataset.colorWarning = text), warning);
-  await expect(message).toHaveText(warning);
+  await host.evaluate((el) => (el.dataset.colorWarning = 'useSoftware'));
+  await expect(message).toHaveText(warning, { useInnerText: true });
   expect(await footer.boundingBox()).toEqual(bounds);
   await page.locator('.cue-row').nth(1).dblclick();
   await expect(host).toHaveAttribute('data-seeks', '1');

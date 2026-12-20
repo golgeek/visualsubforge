@@ -4726,7 +4726,7 @@ export type visualsubforge_media_Status_Deserialize = {
   videoOutputConfigured: boolean;
   surfaceAboveWebview: boolean;
   hardwareDecoder: string | null;
-  videoColorWarning: string | null;
+  videoColorWarning: visualsubforge_media_VideoColorWarning | null;
   decoderDrops: number | null;
   outputDrops: number | null;
   error: string | null;
@@ -4764,7 +4764,7 @@ export type visualsubforge_media_Status_Serialize = {
   videoOutputConfigured: boolean;
   surfaceAboveWebview: boolean;
   hardwareDecoder: string | null;
-  videoColorWarning: string | null;
+  videoColorWarning: visualsubforge_media_VideoColorWarning | null;
   decoderDrops: number | null;
   outputDrops: number | null;
   error: string | null;
@@ -5084,6 +5084,9 @@ export type vsf_application_quality_timing_fix_Unit = {
   effects: vsf_application_quality_timing_fix_Effect[];
   tradeOff: boolean;
 };
+
+export type visualsubforge_media_VideoColorWarning =
+  'updateDriver' | 'useSoftware' | 'useSdr';
 
 export type visualsubforge_plugin_review_View = {
   general: visualsubforge_plugin_review_General | null;

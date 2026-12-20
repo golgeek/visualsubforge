@@ -144,6 +144,23 @@ export class MediaSession {
   get status() {
     return this.value;
   }
+  get colorWarning() {
+    const { loaded, videoColorWarning } = this.value;
+    if (!loaded || !videoColorWarning) return '';
+    const t = interfaceText().getFixedT(null, 'playback');
+    switch (videoColorWarning) {
+      case 'updateDriver':
+      case 'useSdr':
+        return t(videoColorWarning);
+      case 'useSoftware':
+        return t('useSoftware', {
+          decoder: t('software'),
+          diagnostics: t('diagnostics'),
+        });
+      default:
+        return t('colorUnknown');
+    }
+  }
   get pending() {
     return this.waiting;
   }

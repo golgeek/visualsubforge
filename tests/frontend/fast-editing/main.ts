@@ -881,6 +881,15 @@ async function run() {
   }
 }
 if (preview) {
+  host.addEventListener('playback-warning', (event) => {
+    const detail = (
+      event as CustomEvent<
+        Pick<MediaStatus, 'videoColorWarning' | 'subtitlePreviewError'>
+      >
+    ).detail;
+    media.videoColorWarning = detail.videoColorWarning;
+    media.subtitlePreviewError = detail.subtitlePreviewError;
+  });
   host.addEventListener('playback-position', (event) => {
     media.positionSeconds = (event as CustomEvent<number>).detail;
   });
