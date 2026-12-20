@@ -2,11 +2,7 @@ import { Buffer } from 'node:buffer';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  nativeMenus,
-  historyMenu,
-  windowsMenuImages,
-} from './native-menus.mjs';
+import { nativeMenus, historyMenu, nativeMenuImages } from './native-menus.mjs';
 import { timingRedraw } from './localized-redraw.mjs';
 import { recoveryPaths } from './recovery-driver.mjs';
 import { submitCreateProject } from './create-project.mjs';
@@ -211,7 +207,7 @@ export async function localization({
       [400, 300],
     ]) {
       await photo('start', width, height);
-      await windowsMenuImages(getPid(), evidence, record, language, width);
+      await nativeMenuImages(getPid(), evidence, record, language, width);
     }
     await browser.setWindowSize(1100, 720);
     await menu('openSubtitles');

@@ -104,10 +104,13 @@ absent, blank or incomplete image leaves that visual check open, even when
 the item assertions passed. Webview text enlargement does not change
 Windows menu fonts.
 
-On the hosted Mac, `desktop-menu/permissions.txt` reports whether the runner
-can inspect other processes through Accessibility and capture their windows.
-The preflight does not request access, change permissions or capture images.
-Check the native menus separately even when both permissions are available.
+On the hosted Mac, the helper checks existing Accessibility and screen
+capture permissions. It never prompts for access. It opens only VSF menu
+headings matching the selected language. ScreenCaptureKit targets a new
+popup belonging to that test process. Check `menu-*.png` against the
+receipt, including the shortcuts and checkmarks. The separate preflight
+in `desktop-menu/permissions.txt` records the runner's permissions even if
+the image helper fails. Missing images still require a visual check.
 
 At each window size the test enters an incomplete time, a time outside the valid
 range and the original time. It samples control positions, focus, scroll offsets

@@ -110,22 +110,17 @@ export async function historyMenu({ invoke, until }, undo, redo) {
 
 // A webview screenshot cannot include native dropdowns. Keep this optional
 // observation on disposable hosted runners, away from a developer's desktop.
-export async function windowsMenuImages(
-  pid,
-  evidence,
-  record,
-  language,
-  width,
-) {
+export async function nativeMenuImages(pid, evidence, record, language, width) {
   if (
-    platform !== 'win32' ||
+    (platform !== 'win32' && platform !== 'darwin') ||
     env.GITHUB_ACTIONS !== 'true' ||
     env.VSF_MENU_IMAGES !== '1'
   )
     return;
+  const mac = platform === 'darwin';
   const prefix = `menu-${language}-${width}-`;
   const report = {
-    step: 'Windows dropdown images for visual review',
+    step: (mac ? 'macOS' : 'Windows') + ' dropdown images for visual review',
     prefix,
     language,
     width,
@@ -138,13 +133,16 @@ export async function windowsMenuImages(
   let stdout, warning;
   try {
     ({ stdout } = await promisify(execFile)(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', script],
+      mac ? join(env.RUNNER_TEMP, 'vsf-menus') : 'powershell.exe',
+      mac ? [] : ['-NoProfile', '-NonInteractive', '-Command', script],
       {
         env: {
           ...env,
           VSF_MENU_PID: String(pid),
           VSF_MENU_PREFIX: join(evidence, prefix),
+          VSF_MENU_TITLES: mac
+            ? JSON.stringify(nativeMenuLabels(createTranslator(language)))
+            : undefined,
         },
         windowsHide: true,
         timeout: 20000,

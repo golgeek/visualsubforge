@@ -294,8 +294,11 @@ jobs:
         shell: bash
         env:
           VSF_E2E_COLD_WEBVIEW2: ${{ runner.os == 'Windows' && '1' || '' }}
-          VSF_MENU_IMAGES: ${{ runner.os == 'Windows' && runner.environment == 'github-hosted' && '1' || '' }}
+          VSF_MENU_IMAGES: ${{ runner.os != 'Linux' && runner.environment == 'github-hosted' && '1' || '' }}
         run: |
+          if [[ "$RUNNER_OS" == macOS && "$VSF_MENU_IMAGES" == 1 ]]; then
+            MACOSX_DEPLOYMENT_TARGET=15.0 swiftc -parse-as-library tests/desktop/MacMenus.swift -o "$RUNNER_TEMP/vsf-menus" || echo "::warning::macOS menu image helper unavailable"
+          fi
           if [[ "$RUNNER_OS" == Linux ]]; then
             GDK_BACKEND=x11 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --localization
           else
