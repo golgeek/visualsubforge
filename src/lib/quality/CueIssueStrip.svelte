@@ -84,6 +84,7 @@
     plan?.fixed ? fixSummary(plan, interfaceText()) : '',
   );
   const fixLabel = $derived(plan ? t('issueFix', { count: plan.fixed }) : '');
+  const fixReason = $derived(fixes.retrying ? t('checkingFixes') : fixes.error);
   const canApply = $derived(fresh && fixes.canApply);
   const checking = settled(() => fixes.preparing);
   function explain(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
@@ -178,12 +179,17 @@
             ? `${summary}. ${interfaceText().t('findings:apply')}`
             : t('wait')}>{fixLabel}</button
         >
-      {:else if fixes.error}<span class="fix-reason" title={fixes.error}
-          >{fixes.error}</span
+      {:else if fixReason}<span
+          id="cue-fix-error"
+          class="fix-reason"
+          title={fixes.detail || fixReason}>{fixReason}</span
         >{#if !fixes.waitingForReview}<button
             disabled={disabled || updating.showUpdating}
             onclick={() => fresh && fixes.retry()}
-            title={fixes.error}>{t('retry')}</button
+            aria-disabled={fixes.retrying}
+            aria-busy={fixes.retrying}
+            aria-describedby="cue-fix-error"
+            title={fixReason}>{t('retry')}</button
           >{/if}
       {:else if checking.showUpdating}<span>{t('checkingFixes')}</span>
       {:else if plan && projection?.count}<span>{t('manual')}</span>

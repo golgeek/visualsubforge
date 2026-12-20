@@ -102,5 +102,12 @@
   "fixesChanged": "Les sous-titres ou le brouillon ont changé. Vérifiez à nouveau les corrections.",
   "fixesApplied": "Corrections sûres appliquées au sous-titre",
   "fixesExpired": "Corrections expirées. Relancez la vérification.",
-  "missingIndex": "Index des problèmes absent"
+  "missingIndex": "Index des problèmes absent",
+  "fixesWaiting": "Terminez la révision du calage.",
+  "fixesBusy": "Calage en cours. Réessayez.",
+  "fixesPolicy": "Règles modifiées. Revérifiez.",
+  "fixesScene": "Plans modifiés. Revérifiez.",
+  "fixesFailed": "Vérification impossible. Réessayez.",
+  "fixesRecheck": "Nouvelles données de plans. Réappliquez pour vérifier.",
+  "fixesAccept": "Vérifiez les corrections du sous-titre."
 }

@@ -97,5 +97,12 @@
   "fixesChanged": "The subtitles or draft changed. Check the fixes again.",
   "fixesApplied": "Safe cue fixes applied",
   "fixesExpired": "Cue fixes expired. Check again.",
-  "missingIndex": "Missing issue index"
+  "missingIndex": "Missing issue index",
+  "fixesWaiting": "Finish the timing review first.",
+  "fixesBusy": "Timing check busy. Try again.",
+  "fixesPolicy": "Rules changed. Check again.",
+  "fixesScene": "Scene changes updated. Check again.",
+  "fixesFailed": "Cannot check fixes. Try again.",
+  "fixesRecheck": "New scene data. Apply again to recheck.",
+  "fixesAccept": "Fixes unconfirmed. Check the cue."
 }

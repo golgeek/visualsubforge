@@ -712,6 +712,25 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         }
         case 'cue_fixes_start': {
           previewStarts.push(args.cueId!);
+          const failure = host.dataset.cueFailure;
+          if (failure === 'workerBusy') {
+            host.dataset.retryPending = 'yes';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-retry', () => resolve(), {
+                once: true,
+              }),
+            );
+            delete host.dataset.retryPending;
+          }
+          if (failure === 'reviewOpen' && args.cueId === 35)
+            throw { kind: failure, message: reviewInUse, waitId: ++nextWait };
+          if (
+            failure &&
+            failure !== 'preview' &&
+            failure !== 'accept' &&
+            failure !== 'race'
+          )
+            throw { kind: failure, message: reviewInUse, waitId: null };
           if (cueRefusal && args.origin !== 'user')
             throw {
               kind: cueRefusal,
@@ -723,6 +742,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return id;
         }
         case 'timing_slot_wait':
+          if (host.dataset.cueFailure === 'reviewOpen') {
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-review', () => resolve(), {
+                once: true,
+              }),
+            );
+            return null;
+          }
           if (cueRefusal === 'reviewOpen')
             await new Promise<void>((resolve) =>
               releaseWaits.set(args.id!, resolve),
@@ -752,8 +779,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               loaded: true,
             },
             cueId: String(plan.cue),
-            phase: 'reviewing',
-            error: null,
+            phase:
+              host.dataset.cueFailure === 'preview' ? 'failed' : 'reviewing',
+            error:
+              host.dataset.cueFailure === 'preview' ? 'Worker / 東京' : null,
             fixed,
             reflowed: coupled
               ? issues.issues.some((issue) => issue.rule === 'line_length')
@@ -771,6 +800,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'cue_fixes_cancel':
           return null;
         case 'cue_fixes_accept': {
+          if (
+            host.dataset.cueFailure === 'accept' ||
+            host.dataset.cueFailure === 'race'
+          )
+            throw {
+              kind:
+                host.dataset.cueFailure === 'race'
+                  ? 'publicationRace'
+                  : 'other',
+              message: 'Unconfirmed edit / 東京',
+            };
           const plan = plans.get(args.id!)!;
           assert(plan.version === snapshot.revision, 'Stale fix accepted');
           history.push(structuredClone(snapshot));
@@ -1522,7 +1562,10 @@ async function run() {
     await select(3);
     await until(
       () =>
-        host.querySelector('.fix-reason')?.textContent?.trim() === reviewInUse,
+        host.querySelector('.fix-reason')?.getAttribute('title') ===
+          reviewInUse &&
+        host.querySelector('.fix-reason')?.textContent?.trim() ===
+          'Finish the timing review first.',
     );
     const strip = host.querySelector('.issue-strip')!;
     assert(

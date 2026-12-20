@@ -38,7 +38,16 @@ for (const language of layoutLocales) {
               '.issue-strip .actions :is(span,button),main > footer,main > footer span {font-size:16px!important}',
           });
         await host.evaluate((el) => el.setAttribute('data-plan-epoch', '99'));
+        await host.evaluate((el) => (el.dataset.cueFailure = 'reviewOpen'));
         await page.locator('[data-cue-id="35"]').click();
+        await expect(plan.locator('.fix-reason')).toHaveText(t('fixesWaiting'));
+        await expect(retry).toHaveCount(0);
+        await expect(fix).toHaveCount(0);
+        await editor
+          .locator('.issue-strip .actions')
+          .screenshot({ path: file('waiting') });
+        await host.evaluate((el) => delete el.dataset.cueFailure);
+        await host.dispatchEvent('release-review');
         await expect(plan.locator('.fix-reason')).toHaveText(t('fixesExpired'));
         await expect(fix).toHaveCount(0);
         await expect(retry).toHaveAttribute('title', t('fixesExpired'));
@@ -67,6 +76,44 @@ for (const language of layoutLocales) {
         const area = editor.locator('textarea');
         const original = await area.inputValue();
         await host.evaluate((el) => el.removeAttribute('data-plan-epoch'));
+        const failure = (kind = '') =>
+          host.evaluate((el, k) => (el.dataset.cueFailure = k), kind);
+        const reason = plan.locator('.fix-reason');
+        for (const [kind, message] of [
+          ['workerBusy', t('fixesBusy')],
+          ['policyChanged', t('fixesPolicy')],
+          ['selectionEvidenceChanged', t('fixesScene')],
+          ['preview', t('fixesFailed')],
+          ['future', t('fixesFailed')],
+        ] as const) {
+          await failure(kind);
+          await retry.focus();
+          await expectStableLayout(
+            editor,
+            'textarea,.issue-strip,.actions,.issue-strip .actions button',
+            async () => {
+              await retry.press('Enter');
+              if (kind === 'workerBusy') {
+                await expect(host).toHaveAttribute('data-retry-pending', 'yes');
+                await expect(retry).toBeDisabled();
+                await expect(retry).toBeFocused();
+                await expect(reason).toHaveText(t('checkingFixes'));
+                await capture('pending');
+                await host.dispatchEvent('release-retry');
+              }
+              await expect(reason).toHaveText(message);
+              await expect(retry).toBeEnabled();
+              await expect(retry).toBeFocused();
+              await expect(retry).toHaveAccessibleDescription(message);
+              await expect(fix).toHaveCount(0);
+            },
+          );
+          if (kind === 'preview')
+            await expect(reason).toHaveAttribute('title', 'Worker / 東京');
+          await expect(area).toHaveValue(original);
+          await capture(kind);
+        }
+        await failure();
         await expectStableLayout(
           editor,
           'textarea,.issue-strip,.actions,.issue-strip .actions > button',
@@ -76,6 +123,24 @@ for (const language of layoutLocales) {
           },
         );
         await capture('ready');
+        await failure('race');
+        await fix.click();
+        await expect(bar.locator('.message')).toHaveText(t('fixesRecheck'));
+        await expect(area).toHaveValue(original);
+        await expect(fix).toBeEnabled();
+        await bar.screenshot({ path: file('race') });
+        await failure('accept');
+        await fix.click();
+        await expect(bar.locator('.message')).toHaveText(t('fixesAccept'));
+        await expect(area).toHaveValue(original);
+        await expect(bar.locator('.message')).toHaveAttribute(
+          'title',
+          'Unconfirmed edit / 東京',
+        );
+        await bar.screenshot({ path: file('accept') });
+        await failure();
+        if (await retry.isVisible()) await retry.click();
+        await expect(fix).toBeEnabled();
         await fix.click();
         await expect(area).toHaveValue(
           original.replace('early we', 'early\nwe'),
