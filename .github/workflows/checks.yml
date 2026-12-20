@@ -334,6 +334,9 @@ jobs:
             $languages = New-WinUserLanguageList -Language 'fr-CA'
             $languages.Add('en-US')
             Set-WinUserLanguageList -LanguageList $languages -Force
+            $preferred = (Get-WinUserLanguageList).LanguageTag
+            Write-Host "Windows preferred languages: $preferred"
+            if ($preferred[0] -ne 'fr-CA') { throw 'Windows did not apply the requested language order' }
             npm run test:desktop -- --automatic-language fr-CA
             if ($LASTEXITCODE -ne 0) { throw 'Automatic startup failed' }
           } finally {

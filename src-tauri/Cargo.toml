@@ -44,6 +44,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 
 [target.'cfg(target_os = "windows")'.dependencies]
 winapi-util = "0.1"
+windows = { version = "0.62", features = ["System_UserProfile"] }
 windows-sys = { version = "0.61", features = ["Win32_Globalization"] }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]

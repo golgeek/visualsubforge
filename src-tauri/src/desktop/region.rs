@@ -14,52 +14,18 @@ pub(crate) async fn system_languages() -> Vec<String> {
     }
     #[cfg(target_os = "windows")]
     {
-        use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
-        let mut count = 0;
-        let mut length = 0;
-        // SAFETY: null with zero capacity queries the required UTF-16 length.
-        // Both output pointers stay valid for the duration of each call.
-        #[allow(unsafe_code)]
-        let ok = unsafe {
-            GetUserPreferredUILanguages(
-                MUI_LANGUAGE_NAME,
-                &mut count,
-                std::ptr::null_mut(),
-                &mut length,
-            )
-        };
-        if ok == 0 || length == 0 {
+        use windows::System::UserProfile::GlobalizationPreferences;
+        // The Win32 MUI list can contain only the installed Windows display
+        // language even when the user has selected other languages for apps.
+        let Ok(languages) = GlobalizationPreferences::Languages().and_then(|list| list.First())
+        else {
             return Vec::new();
-        }
-        let mut names = vec![0u16; length as usize];
-        // SAFETY: length is the writable capacity in UTF-16 code units.
-        // Discard the result if the list grew between calls.
-        #[allow(unsafe_code)]
-        let ok = unsafe {
-            GetUserPreferredUILanguages(
-                MUI_LANGUAGE_NAME,
-                &mut count,
-                names.as_mut_ptr(),
-                &mut length,
-            )
         };
-        if ok == 0 {
-            return Vec::new();
-        }
-        language_names(&names)
+        languages.map(|language| language.to_string()).collect()
     }
     // WebKitGTK supplies the desktop's language preferences on Linux.
     #[cfg(target_os = "linux")]
     Vec::new()
-}
-
-#[cfg(any(target_os = "windows", test))]
-fn language_names(names: &[u16]) -> Vec<String> {
-    names
-        .split(|&unit| unit == 0)
-        .take_while(|name| !name.is_empty())
-        .filter_map(|name| String::from_utf16(name).ok())
-        .collect()
 }
 
 #[tauri::command]
@@ -120,13 +86,6 @@ fn posix_region(locale: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn windows_language_list_preserves_priority_and_stops_at_double_nul() {
-        let names: Vec<_> = "fr-CA\0en-US\0\0extra".encode_utf16().collect();
-        assert_eq!(language_names(&names), ["fr-CA", "en-US"]);
-        assert!(language_names(&[]).is_empty());
-    }
-
     #[test]
     fn posix_time_locale_needs_an_explicit_territory() {
         assert_eq!(posix_region("fr_CH.UTF-8@euro").as_deref(), Some("CH"));

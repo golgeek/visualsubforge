@@ -223,7 +223,9 @@ language tag. Rust validates the stored value and the existing section merge
 handles saves, conflicts and undo. At startup, the webview resolves the saved
 override or the first supported preferred language, sets the document language
 and direction, and publishes one i18next instance before workspace readiness.
-Rust reads the ordered native language list from macOS and Windows. Startup
+Rust reads the ordered native language list from NSLocale on macOS and
+GlobalizationPreferences on Windows. The latter uses the user's language
+preferences even when a Windows display language pack is absent. Startup
 and Settings use the webview list on Linux or when the native list is unavailable.
 Changes take effect on restart. Svelte interpolates translated messages as text.
 The offline catalogs in `src/lib/i18n/locales` use English keys for type checking
