@@ -764,6 +764,12 @@ export type visualsubforge_media_Action =
   | { kind: 'clearLoop' }
   | { kind: 'decode'; hardware: boolean };
 
+export type visualsubforge_updates_ActionFailure =
+  | { kind: 'invalidVersion' }
+  | { kind: 'storage' }
+  | { kind: 'browser' }
+  | { kind: 'detail'; detail: string };
+
 export type visualsubforge_document_Action_Deserialize =
   | ({
       kind: 'editStyled';

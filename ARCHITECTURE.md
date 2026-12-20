@@ -82,7 +82,10 @@ public GitHub releases API. Startup reads preferences locally. A non-modal
 footer asks for consent, and the display owner schedules a delayed check only
 after automatic checks have been enabled. Help can request a check explicitly.
 The webview uses the typed client and its existing CSP. The notice occupies a
-layout row outside the native video surface.
+layout row outside the native video surface. Failed consent writes leave the
+saved value in force. Release page and dismissal errors belong to the result
+that issued the command. The UI translates the action failure and preserves
+external details in the tooltip. An obsolete reply cannot replace a newer result.
 
 The desktop service reads and atomically writes consent through the preferences
 writer. Settings and the startup notice use the same consent command. General

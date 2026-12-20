@@ -21,5 +21,9 @@
   "setting": "Check for new versions automatically",
   "details": "GitHub sees your IP address when VSF checks. Updates are never downloaded or installed.",
   "keywords": "updates version automatic GitHub",
-  "development": "Development build. Update checks apply to releases only."
+  "development": "Development build. Update checks apply to releases only.",
+  "consentFailed": "Could not save your choice. Try again.",
+  "dismissFailed": "Could not dismiss this version. Try again.",
+  "openFailed": "Could not open the release page. Check your default browser.",
+  "invalidVersion": "Invalid release version. Check for updates again."
 }

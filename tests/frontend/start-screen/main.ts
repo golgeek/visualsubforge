@@ -159,6 +159,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'update_menu':
           return;
         case 'update_consent':
+          if (host.dataset.updateFailure === 'consent') {
+            host.dataset.savingConsent = 'yes';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-consent', () => resolve(), {
+                once: true,
+              }),
+            );
+            delete host.dataset.savingConsent;
+            return Promise.reject({ kind: 'detail', detail: 'EACCES • 東京' });
+          }
           sessionStorage.setItem(
             'update-consent',
             JSON.stringify(args.enabled),
@@ -166,6 +176,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'update_dismiss':
         case 'update_open':
+          if (host.dataset.updateFailure)
+            return Promise.reject({ kind: host.dataset.updateFailure });
           host.dataset[
             command === 'update_open' ? 'openedVersion' : 'dismissedVersion'
           ] = args.version;

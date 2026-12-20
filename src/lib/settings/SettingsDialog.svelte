@@ -185,6 +185,8 @@
       page = matching[0]!.id;
   });
   const shown = (id: Page) => page === id && matching.length > 0;
+  const showConsent = $derived(!project && shown('advanced'));
+  const consentError = $derived(showConsent ? updates.consentError : null);
   const wordLanguages = ['englishUs', 'french'] as const;
   onMount(() => {
     dialog.showModal();
@@ -384,12 +386,13 @@
             {/if}
           </section>
         {/if}
-        <section hidden={!!project || !shown('advanced')}>
+        <section hidden={!showConsent}>
           <h3>{updateText('title')}</h3>
           <label
             ><input
               type="checkbox"
-              disabled={disabled || updates.saving}
+              {disabled}
+              aria-disabled={updates.saving}
               checked={preferences.automaticUpdates === true}
               onchange={(event) => {
                 const enabled = event.currentTarget.checked;
@@ -400,7 +403,6 @@
             />
             {updateText('setting')}</label
           >
-          {#if updates.error}<p role="alert">{updates.error}</p>{/if}
           <p>
             {updateText('details')}
           </p>
@@ -556,6 +558,7 @@
     <footer>
       <div
         class="feedback"
+        class:showConsent
         class:presetPage={shown('timing') || shown('quality')}
         aria-live="polite"
       >
@@ -569,10 +572,20 @@
           >
             {session.error || transferError}
           </p>{/if}
-        {#if !session.validation && !session.error && !transferError}<p>
+        {#if consentError}
+          <p
+            class="error"
+            role="alert"
+            title={consentError.detail || undefined}
+          >
+            {updateText('consentFailed')}
+          </p>
+        {/if}
+        {#if !session.validation && !session.error && !transferError && !consentError}<p
+          >
             {project
               ? transferNotice
-              : session.saving
+              : session.saving || (showConsent && updates.saving)
                 ? t('saving')
                 : transferNotice ||
                   session.notice ||
@@ -775,6 +788,7 @@
   }
   /* Keep the scrollable pane and footer actions fixed across picker replies.
      Longer file names and diagnostics can scroll inside the feedback area. */
+  .feedback.showConsent p:only-child,
   .feedback.presetPage p:only-child {
     block-size: 2lh;
   }

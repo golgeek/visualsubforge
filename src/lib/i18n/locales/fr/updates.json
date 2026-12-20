@@ -21,5 +21,9 @@
   "setting": "Rechercher automatiquement les nouvelles versions",
   "details": "GitHub voit votre adresse IP lors de la vérification. VSF ne télécharge et n’installe aucune mise à jour.",
   "keywords": "mise à jour mises à jour version automatique GitHub",
-  "development": "Version de développement. La recherche de mises à jour concerne uniquement les versions publiées."
+  "development": "Version de développement. La recherche de mises à jour concerne uniquement les versions publiées.",
+  "consentFailed": "Choix non enregistré. Réessayez.",
+  "dismissFailed": "Impossible de masquer cette version. Réessayez.",
+  "openFailed": "Impossible d’ouvrir la page de la version. Vérifiez le navigateur par défaut.",
+  "invalidVersion": "Numéro de version invalide. Relancez la recherche."
 }

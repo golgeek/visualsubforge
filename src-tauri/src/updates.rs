@@ -255,26 +255,42 @@ pub async fn update_check(app: tauri::AppHandle, manual: bool) -> Outcome {
     service.finish(&token, outcome)
 }
 
+#[derive(Debug, PartialEq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ActionFailure {
+    InvalidVersion,
+    Storage,
+    Browser,
+    Detail { detail: String },
+}
+
+impl From<String> for ActionFailure {
+    fn from(detail: String) -> Self {
+        Self::Detail { detail }
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
-pub async fn update_consent(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+pub async fn update_consent(app: tauri::AppHandle, enabled: bool) -> Result<(), ActionFailure> {
     tauri::async_runtime::spawn_blocking(move || {
         preferences::save_consent(&preferences::settings_path(&app)?, enabled)
     })
     .await
     .map_err(|e| e.to_string())?
+    .map_err(Into::into)
 }
 
-fn checked_version(value: &str) -> Result<Version, String> {
+fn checked_version(value: &str) -> Result<Version, ActionFailure> {
     if value.len() > 128 {
-        return Err("Invalid release version".into());
+        return Err(ActionFailure::InvalidVersion);
     }
-    Version::parse(value).map_err(|_| "Invalid release version".into())
+    Version::parse(value).map_err(|_| ActionFailure::InvalidVersion)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn update_dismiss(app: tauri::AppHandle, version: String) -> Result<(), String> {
+pub async fn update_dismiss(app: tauri::AppHandle, version: String) -> Result<(), ActionFailure> {
     let version = checked_version(&version)?.to_string();
     tauri::async_runtime::spawn_blocking(move || {
         let path = preferences::settings_path(&app)?.with_file_name("update-check-v1.json");
@@ -283,7 +299,7 @@ pub async fn update_dismiss(app: tauri::AppHandle, version: String) -> Result<()
             true
         })
         .map(|_| ())
-        .map_err(|_| "Cannot save update preference".to_owned())
+        .map_err(|_| ActionFailure::Storage)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -291,7 +307,7 @@ pub async fn update_dismiss(app: tauri::AppHandle, version: String) -> Result<()
 
 #[tauri::command]
 #[specta::specta]
-pub async fn update_open(version: String) -> Result<(), String> {
+pub async fn update_open(version: String) -> Result<(), ActionFailure> {
     let version = checked_version(&version)?;
     tauri::async_runtime::spawn_blocking(move || {
         open::that(format!(
@@ -300,7 +316,7 @@ pub async fn update_open(version: String) -> Result<(), String> {
     })
     .await
     .map_err(|e| e.to_string())?
-    .map_err(|_| "Could not open the release page".into())
+    .map_err(|_| ActionFailure::Browser)
 }
 
 #[cfg(test)]
@@ -404,6 +420,13 @@ mod tests {
         let invalid = dir.path().join("invalid-history.json");
         fs::create_dir(&invalid).unwrap();
         assert!(history(&invalid, |_| true).is_err());
-        assert!(checked_version("https://example.org/").is_err());
+    }
+
+    #[test]
+    fn release_actions_reject_unknown_versions_before_any_side_effect() {
+        for invalid in ["https://example.org/", &"1".repeat(129), "1.0", ""] {
+            assert_eq!(checked_version(invalid), Err(ActionFailure::InvalidVersion));
+        }
+        assert_eq!(checked_version("1.2.3"), Ok(Version::new(1, 2, 3)));
     }
 }
