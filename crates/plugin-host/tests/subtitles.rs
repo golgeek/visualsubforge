@@ -6,7 +6,8 @@ use subtitle_core::{CueId, Editor, Milliseconds};
 use subtitle_formats::{Format, Parsed, parse};
 use vsf_application::{
     plugins::{
-        Api, Capture, Context, Key, Manifest, Mode, Package, Preferences, Proposal, Request, Scenes,
+        Api, Capture, Context, Key, Manifest, MarkupWarning, Mode, Package, Preferences, Proposal,
+        Request, Scenes,
     },
     subtitle_file,
 };
@@ -1796,7 +1797,10 @@ fn split_preview_flags_repositioned_italics_even_when_tag_order_is_unchanged() {
             assert_eq!(proposal.rows().len(), 2);
             for row in proposal.rows() {
                 assert!(
-                    row.warning.as_deref().unwrap().contains("formatting"),
+                    matches!(
+                        row.warning.unwrap().markup,
+                        Some(MarkupWarning::Changed | MarkupWarning::Placement)
+                    ),
                     "{:?}",
                     row.warning
                 );
