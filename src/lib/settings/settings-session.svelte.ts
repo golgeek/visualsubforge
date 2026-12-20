@@ -1,3 +1,4 @@
+import { settingsFailureText } from './settings-failure';
 import { interfaceText } from '../i18n/interface.svelte';
 import { tick } from 'svelte';
 import {
@@ -216,12 +217,13 @@ export class SettingsSession {
       await Promise.resolve();
       try {
         if (!this.alive) return false;
-        const receipt = await this.client.savePreferences(
-          copy(baseline),
-          value,
-          this.epoch!,
-          id,
-        );
+        const receipt = await this.client
+          .savePreferences(copy(baseline), value, this.epoch!, id)
+          .catch((cause: unknown) => {
+            throw new Error(
+              settingsFailureText(cause, interfaceText(), 'save'),
+            );
+          });
         if (!this.alive) return false;
         if (
           !Number.isSafeInteger(receipt?.epoch) ||
@@ -277,7 +279,11 @@ export class SettingsSession {
     this.clearTimer();
     this.loading = true;
     try {
-      const saved = await this.client.getPreferences();
+      const saved = await this.client
+        .getPreferences()
+        .catch((cause: unknown) => {
+          throw new Error(settingsFailureText(cause, interfaceText(), 'read'));
+        });
       const [data, words] = await Promise.all([
         this.client.getQualitySettings(this.failedId),
         this.client.getLanguageWords(),

@@ -1067,10 +1067,10 @@
   );
   const startVisible = $derived(!doc.loaded && !status.loaded);
   // Keep the status in the same row for the first Start session, even if a
-  // retry clears the launch error while the pointer is over Open.
-  let rejectedLaunch = $state(untrack(() => launchError !== undefined));
+  // retry clears the startup error while the pointer is over Open.
+  let showStartupStatus = $state(untrack(() => launchError !== undefined));
   $effect(() => {
-    if (!startVisible) rejectedLaunch = false;
+    if (!startVisible) showStartupStatus = false;
   });
   const recent = disposeWithComponent(new RecentWork());
   let recentSavedIdentity = '';
@@ -1382,7 +1382,9 @@
   );
 
   const startup = disposeWithComponent(
-    new WorkspaceStartup(workspace, subtitles, preferences),
+    new WorkspaceStartup(workspace, subtitles, preferences, () => {
+      showStartupStatus = true;
+    }),
   );
   const videoLayout = disposeWithComponent(
     new NativeVideoLayout(workspace, media),
@@ -1494,7 +1496,7 @@
 <main
   aria-busy={!workspace.canAct}
   class:start-visible={startVisible}
-  class:rejected-launch={rejectedLaunch}
+  class:startup-status={showStartupStatus}
   style:--workspace-height={`${layout.workspaceHeight}px`}
   style:--workspace-min-height={`${layout.panes.minimum + 16}px`}
   style:--table-min-height={`${layout.panes.tableMinimum}px`}
@@ -2189,10 +2191,10 @@
     }
 
     /* The footer would otherwise be below the entire recent work list. */
-    main.start-visible.rejected-launch > :global(footer) {
+    main.start-visible.startup-status > :global(footer) {
       grid-row: 2;
     }
-    main.start-visible.rejected-launch > :global(footer .message) {
+    main.start-visible.startup-status > :global(footer .message) {
       min-height: 3lh;
     }
 

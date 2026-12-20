@@ -54,7 +54,7 @@ for (const language of layoutLocales) {
                 ),
             ),
           ).toEqual([]);
-          if (['failure', 'invalid', 'retained'].includes(name)) {
+          if (['failure', 'invalid', 'retained', 'conflict'].includes(name)) {
             expect(
               await feedback.evaluate(
                 (el) => el.scrollHeight - el.clientHeight,
@@ -122,6 +122,21 @@ for (const language of layoutLocales) {
         await expect(feedback).toHaveText(t('retained'));
         await expect(distance).toHaveValue('29');
         await capture('retained', distance);
+        await expect(host).toHaveAttribute('data-saves', '2');
+        await host.evaluate((el) => (el.dataset.conflict = 'yes'));
+        await button(t('retry')).click();
+        const sections = new Intl.ListFormat(text.language).format([
+          t('qualityTiming'),
+          text.t('shortcuts:title'),
+        ]);
+        await expect(feedback).toHaveText(
+          t('conflict', { sections, check: t('check') }),
+        );
+        await expect(button(t('check'))).toBeEnabled();
+        await capture('conflict', distance);
+        await button(t('check')).click();
+        await expect(feedback).toHaveText(t('retained'));
+        await expect(distance).toHaveValue('29');
         await expect(host).toHaveAttribute('data-saves', '2');
         await button(t('retry')).click();
         await expect(host).toHaveAttribute('data-saves', '3');

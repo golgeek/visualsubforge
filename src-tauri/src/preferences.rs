@@ -18,6 +18,36 @@ use std::{
 };
 use tauri::Manager;
 type Result<T> = std::result::Result<T, String>;
+pub(crate) type SettingsResult<T> = std::result::Result<T, SettingsFailure>;
+
+/// These are the atomic sections of the three-way merge. Coupled fields
+/// (such as quality and timing) produce one conflict.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum SettingsSection {
+    Appearance,
+    Shortcuts,
+    QualityTiming,
+    CueMetrics,
+    WaveformZoom,
+    SceneScan,
+    ReviewName,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum SettingsFailure {
+    Conflict { sections: Vec<SettingsSection> },
+    WorkspaceChanged,
+    UnsupportedVersion,
+    Invalid { detail: String },
+    Detail { detail: String },
+}
+impl From<String> for SettingsFailure {
+    fn from(detail: String) -> Self {
+        Self::Detail { detail }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -212,8 +242,11 @@ pub(crate) fn write(path: &Path, value: &Preferences) -> Result<()> {
     if bytes.len() > 256 * 1024 {
         return Err("Settings file exceeds limit".into());
     }
-    fs::create_dir_all(path.parent().ok_or("Settings path has no parent")?)
-        .map_err(|e| e.to_string())?;
+    fs::create_dir_all(
+        path.parent()
+            .ok_or_else(|| "Settings path has no parent".to_owned())?,
+    )
+    .map_err(|e| e.to_string())?;
     crate::atomic_file::write_private(path, &bytes)
 }
 // Blocking workers only. If needed, acquire the document mutex BEFORE this lease.
@@ -221,12 +254,15 @@ pub(crate) fn write(path: &Path, value: &Preferences) -> Result<()> {
 // Independent opens contend even in one process (flock / LockFileEx).
 const SETTINGS_WAIT: Duration = Duration::from_secs(2);
 
-pub(crate) fn with_writer<T>(
+pub(crate) fn with_writer<T, E: From<String>>(
     path: &Path,
-    change: impl FnOnce(&Path, Preferences) -> Result<T>,
-) -> Result<T> {
-    fs::create_dir_all(path.parent().ok_or("Settings path has no parent")?)
-        .map_err(|e| e.to_string())?;
+    change: impl FnOnce(&Path, Preferences) -> std::result::Result<T, E>,
+) -> std::result::Result<T, E> {
+    fs::create_dir_all(
+        path.parent()
+            .ok_or_else(|| "Settings path has no parent".to_owned())?,
+    )
+    .map_err(|e| e.to_string())?;
     let target = vsf_application::document_save::resolve_path(path)?;
     let _lease = vsf_application::save_lease::acquire_with_wait(&target, SETTINGS_WAIT)?;
     change(&target, read(&target)?)
@@ -265,7 +301,7 @@ pub async fn layout_save(app: tauri::AppHandle, layout: LayoutPreferences) -> Re
 
 #[tauri::command]
 #[specta::specta]
-pub async fn preferences_get(app: tauri::AppHandle) -> Result<Preferences> {
+pub(crate) async fn preferences_get(app: tauri::AppHandle) -> SettingsResult<Preferences> {
     tauri::async_runtime::spawn_blocking(move || {
         let path = settings_path(&app)?;
         let docs = app.state::<crate::document::Documents>();
@@ -296,7 +332,7 @@ fn save_general_preferences(
     baseline: &Preferences,
     draft: &Preferences,
     publish: impl FnOnce(&shortcuts::Shortcuts, &mut dyn FnMut() -> Result<()>) -> Result<()>,
-) -> Result<(Preferences, Option<Preferences>)> {
+) -> SettingsResult<(Preferences, Option<Preferences>)> {
     with_writer(path, |target, latest| {
         let merged = merge::merge(&latest, baseline, draft)?;
         let changed = latest != merged;
@@ -318,7 +354,7 @@ pub(crate) async fn preferences_save(
     draft: Preferences,
     save_id: Option<String>,
     epoch: crate::ipc_number::SafeU64,
-) -> Result<SavedPreferences> {
+) -> SettingsResult<SavedPreferences> {
     tauri::async_runtime::spawn_blocking(move || {
         let path = settings_path(&app)?;
         app.state::<crate::document::Documents>().sync_preferences(
@@ -366,7 +402,7 @@ pub(crate) async fn timing_repair_options_save(
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn save_draft(path: &Path, draft: Preferences) -> Result<()> {
+    fn save_draft(path: &Path, draft: Preferences) -> SettingsResult<()> {
         save_general_preferences(path, &read(path)?, &draft, |_, persist| persist()).map(|_| ())
     }
     #[test]
@@ -1019,7 +1055,7 @@ mod tests {
         docs.apply_quality_defaults(
             docs.quality_context().unwrap().epoch,
             changed_defaults.policy().unwrap(),
-            || save_draft(&path, changed_defaults),
+            || save_draft(&path, changed_defaults).map_err(|error| format!("{error:?}")),
         )
         .unwrap();
         assert_eq!(

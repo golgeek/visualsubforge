@@ -186,20 +186,20 @@ impl Documents {
     pub(crate) fn sync_preferences(
         &self,
         expected: Option<(u64, Option<String>)>,
-        load: impl FnOnce() -> Result<(
+        load: impl FnOnce() -> crate::preferences::SettingsResult<(
             crate::preferences::Preferences,
             Option<crate::preferences::Preferences>,
         )>,
-    ) -> Result<crate::preferences::SavedPreferences> {
-        let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
+    ) -> crate::preferences::SettingsResult<crate::preferences::SavedPreferences> {
+        let mut store = self
+            .0
+            .lock()
+            .map_err(|_| "Document state unavailable".to_owned())?;
         if expected
             .as_ref()
             .is_some_and(|(epoch, _)| *epoch != store.quality.epoch)
         {
-            return Err(
-                "Workspace settings changed; check saved settings before applying this draft"
-                    .into(),
-            );
+            return Err(crate::preferences::SettingsFailure::WorkspaceChanged);
         }
         let next = store.quality.next_epoch()?;
         // The reader and writer both validate policy and personal words before
@@ -215,7 +215,7 @@ impl Documents {
             Self::adopt_preferences(&mut store, next, policy, personal)?;
         }
         let saved = crate::preferences::SavedPreferences {
-            epoch: store.quality.epoch.try_into()?,
+            epoch: store.quality.epoch.try_into().map_err(str::to_owned)?,
             preferences,
             previous,
         };
@@ -264,6 +264,7 @@ impl Documents {
             ))
         })
         .map(|_| ())
+        .map_err(|error| format!("{error:?}"))
     }
     #[cfg(test)]
     pub(crate) fn initialize_quality(&self, policy: Policy) -> Result<()> {
@@ -284,6 +285,7 @@ impl Documents {
             ))
         })
         .map(|_| ())
+        .map_err(|error| format!("{error:?}"))
     }
     pub(crate) fn reset_quality(&self) -> Result<()> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;

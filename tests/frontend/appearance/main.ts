@@ -111,6 +111,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             delete host.dataset.waiting;
             delete host.dataset.holdSave;
           }
+          if (host.dataset.conflict) {
+            delete host.dataset.conflict;
+            return Promise.reject({
+              kind: 'conflict',
+              sections: ['qualityTiming', 'shortcuts'],
+            });
+          }
           if (host.dataset.missingReceipt) {
             delete host.dataset.missingReceipt;
             return {};

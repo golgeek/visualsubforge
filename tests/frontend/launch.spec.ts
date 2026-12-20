@@ -136,6 +136,60 @@ for (const language of layoutLocales) {
     [1100, 720],
     [400, 300],
   ] as const) {
+    test(`unreadable preferences use Automatic ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript(
+        (tag) => {
+          Object.defineProperty(navigator, 'languages', { value: [tag] });
+        },
+        language === 'pseudo' ? 'en-US' : language,
+      );
+      await page.goto(
+        '/tests/frontend/start-screen/?preview&readFailure&language=' + query,
+      );
+      await expect(page.locator('html')).toHaveAttribute('lang', text.language);
+      await expect(page.locator('.start-screen')).toBeVisible();
+      const message = page.locator('main > footer .message');
+      await expect(message).toHaveText(
+        text.t('settings:readFailed', { detail: 'EACCES • 東京' }),
+      );
+      await page.evaluate(() => document.fonts.ready);
+      for (const large of [false, true]) {
+        if (large)
+          await page.addStyleTag({
+            content: 'main > footer .message {font-size:16px!important}',
+          });
+        await expect(message).toBeInViewport({ ratio: 0.99 });
+        expect(
+          await message.evaluate((el) =>
+            Math.max(
+              el.scrollHeight - el.clientHeight,
+              el.scrollWidth - el.clientWidth,
+            ),
+          ),
+        ).toBeLessThanOrEqual(1);
+        await page.screenshot({
+          path: info.outputPath((large ? 'large-' : '') + 'read.png'),
+        });
+      }
+      const start = page.locator('.start-screen');
+      const open = start.locator('.drop');
+      await open.scrollIntoViewIfNeeded();
+      await open.focus();
+      const scroll = await page.evaluate(() => window.scrollY);
+      await expectStableLayout(start, '.drop, .actions button', async () => {
+        await open.press('Enter');
+        await expect(page.locator('#test')).toHaveAttribute(
+          'data-picker',
+          'workspace',
+        );
+        await expect(message).toHaveText(text.t('workspace:ready'));
+      });
+      await expect(open).toBeFocused();
+      expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+    });
     test(`launch rejection waits for the language ${language} at ${width}x${height}`, async ({
       page,
     }, info) => {

@@ -82,5 +82,16 @@
   "timingExport": "Préréglage de calage exporté",
   "qualityExport": "Profil de qualité exporté",
   "rulesApplied": "Règles appliquées. Choisissez « {{save}} » pour conserver ces modifications.",
-  "rulesMatch": "Les règles correspondent à celles du projet enregistré."
+  "rulesMatch": "Les règles correspondent à celles du projet enregistré.",
+  "qualityTiming": "Qualité et calage",
+  "cueMetrics": "Mesures des sous-titres",
+  "waveformZoom": "Zoom de la forme d’onde",
+  "sceneScan": "Détection des scènes",
+  "reviewName": "Nom de révision",
+  "conflict": "Conflit dans {{sections}}. Choisissez « {{check}} ».",
+  "workspaceChanged": "Les paramètres ont changé. Choisissez « {{check}} ».",
+  "unsupportedVersion": "Cette version de VSF ne peut pas lire ces paramètres. Vérifiez la version qui les a enregistrés.",
+  "invalidDraft": "Vérifiez les paramètres avant de les enregistrer à nouveau. {{detail}}",
+  "readFailed": "VSF n’a pas pu lire les paramètres. {{detail}}",
+  "saveFailed": "Enregistrement non confirmé. Choisissez « {{check}} ». {{detail}}"
 }

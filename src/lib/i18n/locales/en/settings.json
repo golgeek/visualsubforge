@@ -82,5 +82,16 @@
   "timingExport": "Timing preset exported",
   "qualityExport": "Quality profile exported",
   "rulesApplied": "Rules applied · Choose {{save}} to keep these changes",
-  "rulesMatch": "Project rules match the saved project"
+  "rulesMatch": "Project rules match the saved project",
+  "qualityTiming": "Quality and timing",
+  "cueMetrics": "Cue metrics",
+  "waveformZoom": "Waveform zoom",
+  "sceneScan": "Scene scanning",
+  "reviewName": "Review name",
+  "conflict": "Conflicting changes in {{sections}}. Choose “{{check}}”.",
+  "workspaceChanged": "Workspace settings changed. Choose “{{check}}”.",
+  "unsupportedVersion": "This version of VSF cannot read these settings. Check the version that saved them.",
+  "invalidDraft": "Check the settings before saving again. {{detail}}",
+  "readFailed": "VSF could not read the settings. {{detail}}",
+  "saveFailed": "Save unconfirmed. Choose “{{check}}”. {{detail}}"
 }

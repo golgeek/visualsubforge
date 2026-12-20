@@ -101,7 +101,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           saves++;
           if (failure === 'before') throw new Error('Cannot save settings');
           if (args.epoch !== epoch)
-            throw new Error('Workspace settings changed; reopen Settings');
+            return Promise.reject({ kind: 'workspaceChanged' });
           const previous = current;
           current = structuredClone(args.draft!);
           epoch++;

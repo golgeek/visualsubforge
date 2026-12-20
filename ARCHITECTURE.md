@@ -1298,6 +1298,9 @@ previous values when the write changed the file. Undo submits this inverse
 through the same merge. An already-applied edit produces no Undo of its own.
 
 Settings adopts the reply and carries forward edits typed during the save.
+Rust distinguishes a stale workspace epoch from conflicting sections on disk.
+The UI translates the section identifiers and formats the list in the active
+interface language. Startup errors use the fallback language after selection.
 Invalid controls retain their draft. A failure blocks further writes until
 **Check saved settings** reads disk and reconciles outstanding edits. Only
 **Retry save** resubmits them. Rust keeps one in-process receipt identified by

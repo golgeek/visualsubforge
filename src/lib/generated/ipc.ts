@@ -4477,6 +4477,26 @@ export type visualsubforge_quality_profile_SettingsData_Serialize = {
   builtins: vsf_application_quality_profile_Profile_Serialize[];
 };
 
+export type visualsubforge_preferences_SettingsFailure =
+  | { kind: 'conflict'; sections: visualsubforge_preferences_SettingsSection[] }
+  | { kind: 'workspaceChanged' }
+  | { kind: 'unsupportedVersion' }
+  | { kind: 'invalid'; detail: string }
+  | { kind: 'detail'; detail: string };
+
+/**
+ *  These are the atomic sections of the three-way merge. Coupled fields
+ *  (such as quality and timing) produce one conflict.
+ */
+export type visualsubforge_preferences_SettingsSection =
+  | 'appearance'
+  | 'shortcuts'
+  | 'qualityTiming'
+  | 'cueMetrics'
+  | 'waveformZoom'
+  | 'sceneScan'
+  | 'reviewName';
+
 export type vsf_application_quality_check_Severity = 'violation' | 'advisory';
 
 /**  Half-open range in Comparison.changes, including unchanged rows in the indexing. */

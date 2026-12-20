@@ -28,6 +28,10 @@ async function capture(
       document
         .querySelector('.language-choice')
         .scrollIntoView({ block: 'center' });
+    if (view === 'settings-conflict')
+      document
+        .querySelector('dialog[open] .feedback')
+        .scrollIntoView({ block: 'nearest' });
     if (view === 'recovery')
       document
         .querySelector('.recovery-row')
@@ -188,7 +192,10 @@ export async function localization({
         (await inspect.isEnabled()),
     );
     await inspect.click();
-    await until('legacy notices', () => review.$('li').isExisting());
+    await until(
+      'legacy notices',
+      async () => (await review.$$('li')).length === 2,
+    );
     assert.equal(
       await review.$('article [role=alert]').getText(),
       label('missing'),
@@ -447,12 +454,51 @@ export async function localization({
     }, text.t('settings:appearance'));
     await until('language picker visible', () => picker.isDisplayed());
     assert.equal(await picker.getValue(), language);
+    // Another writer selects Automatic while this dialog still has the
+    // explicit language. Checking the conflict must not retry the save.
+    const settingsPath = join(root, 'settings-v1.json');
+    const remote = JSON.parse(await readFile(settingsPath, 'utf8'));
+    assert.equal(remote.appearance.uiLanguage, language);
+    remote.appearance.uiLanguage = null;
+    const externalSettings = JSON.stringify(remote);
+    await writeFile(settingsPath, externalSettings);
     const next = language === 'en' ? 'fr' : 'en';
     await browser.execute((code) => {
       const select = document.querySelector('.language-choice select');
       select.value = code;
       select.dispatchEvent(new Event('change', { bubbles: true }));
     }, next);
+    const settingsText = text.getFixedT(null, 'settings');
+    const settingsButton = (key) =>
+      browser.$('dialog[open]').$('button=' + settingsText(key));
+    const conflict = settingsText('conflict', {
+      sections: settingsText('appearance'),
+      check: settingsText('check'),
+    });
+    await until('localized settings conflict', () =>
+      browser.execute(
+        (message) =>
+          document
+            .querySelector('dialog[open] .feedback [role=alert]')
+            ?.textContent.trim() === message,
+        conflict,
+      ),
+    );
+    assert.equal(await readFile(settingsPath, 'utf8'), externalSettings);
+    await photo('settings-conflict', 1100, 720);
+    await photo('settings-conflict', 400, 300);
+    await browser.setWindowSize(1100, 720);
+    await settingsButton('check').click();
+    await until('settings draft retained', () =>
+      settingsButton('retry').isEnabled(),
+    );
+    assert.equal(await picker.getValue(), next);
+    assert.equal(await readFile(settingsPath, 'utf8'), externalSettings);
+    await settingsButton('retry').click();
+    await record({
+      step: 'checked changed language settings without overwriting an external edit',
+      language,
+    });
     await until(
       'persisted language override',
       async () =>

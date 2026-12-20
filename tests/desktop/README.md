@@ -59,7 +59,9 @@ before and after Undo. File choices and pointer events are supplied by the drive
 Run `npm run test:desktop -- --localization` with the same instrumented build.
 On headless Linux, append `-- --localization` to the virtual display command above.
 The test starts in English, selects French in Settings and reopens the same
-isolated profile. In both languages it checks the labels, editing, Undo, Redo
+isolated profile. It simulates a concurrent change to Automatic and checks
+that reading the saved settings preserves both the file and the draft until
+an explicit retry. In both languages it checks the labels, editing, Undo, Redo
 and a failed Save As to a missing folder before saving a Unicode SRT copy.
 A duplicate VisualSubSync setting reports its line number without changing
 the source file. The same dialog then accepts a different project for review.

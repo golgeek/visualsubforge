@@ -850,6 +850,7 @@
       overflow: auto;
     }
     .feedback {
+      max-height: 84px;
       flex-shrink: 0;
       overflow-wrap: anywhere;
     }

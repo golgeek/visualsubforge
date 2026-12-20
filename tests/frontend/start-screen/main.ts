@@ -186,6 +186,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               return { kind: 'current' };
           }
         case 'preferences_get': {
+          if (query.has('readFailure'))
+            return Promise.reject({ kind: 'detail', detail: 'EACCES • 東京' });
           const saved = structuredClone(defaultPreferences);
           const key = new URLSearchParams(location.search).get('paletteKey');
           if (key !== null) {
@@ -347,6 +349,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return result;
         }
         case 'choose_file':
+          if (query.has('readFailure')) {
+            host.dataset.picker = args.kind ?? '';
+            return null;
+          }
           if (createTrial && args.kind === 'subtitles') return path;
           if (args.kind === 'projectFolder') return '/destination';
           if (args.kind !== 'workspace')

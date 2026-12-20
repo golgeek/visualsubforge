@@ -1,3 +1,4 @@
+import { settingsFailureText } from '../settings/settings-failure';
 import { launchMessage } from '../start/launch-error';
 import { interfaceText, startInterface } from '../i18n/interface.svelte';
 import { defaultPreferences, getPreferences } from '../client';
@@ -10,16 +11,26 @@ export class WorkspaceStartup {
     private workspace: Workspace,
     private subtitles: DocumentSession,
     private preferences: WorkspacePreferences,
+    private showStartupStatus: () => void,
   ) {}
   private async loadPreferences(launchError?: unknown) {
-    const saved = await getPreferences().catch((e) => {
-      if (this.alive) this.workspace.error = String(e);
-      return defaultPreferences;
-    });
+    const result = await getPreferences().then(
+      (saved) => ({ saved }),
+      (failure: unknown) => ({ saved: defaultPreferences, failure }),
+    );
+    const { saved } = result;
     // Opening a file may wait for the player. Translate that wait as soon as
     // preferences arrive, without allowing commands or opening the file early.
     if (this.alive) {
       startInterface(saved.appearance.uiLanguage);
+      if ('failure' in result) {
+        this.showStartupStatus();
+        this.workspace.error = settingsFailureText(
+          result.failure,
+          interfaceText(),
+          'read',
+        );
+      }
       if (launchError !== undefined && !this.workspace.error)
         this.workspace.error = launchMessage(launchError, interfaceText());
     }
