@@ -151,11 +151,12 @@ jobs:
             tests/fixtures/generated/resync/evaluation.json
           retention-days: 7
   browser-workflows:
-    name: Browser workflows (modeled IPC, ${{ matrix.browser }})
+    name: Browser workflows (modeled IPC, ${{ matrix.browser }}, ${{ matrix.shard }}/4)
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
+        shard: [1, 2, 3, 4]
     timeout-minutes: 35
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright:v1.64.0-noble@sha256:06a9939e57531807f8d5fd76ce44b53165ffb7d7501d87ab10e285c20b1e971f
@@ -166,12 +167,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # Allow the full WebKit suite to finish on slower runners. Per-test limits stay unchanged.
-      - run: npm run test:browser -- --global-timeout=1800000 --project=${{ matrix.browser }}
+      # Use separate runners to retain the single-worker timing environment.
+      - run: npm run test:browser -- --global-timeout=1800000 --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
-          name: browser-workflow-results-${{ matrix.browser }}
+          name: browser-workflow-results-${{ matrix.browser }}-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
