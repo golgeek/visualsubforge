@@ -135,8 +135,9 @@ On hosted Mac and Windows runners, the English and French trials also
 invoke Open Subtitles through the packaged app's File menu. Check the
 `*-picker.png` pair against the expected titles in the receipt. Windows
 checks the dialog owner and title before closing it. The Mac helper looks
-for an app-owned panel and presses its Cancel button. AppKit can hide
-the title or render the panel in another process. A missing capture leaves
+for one new modal panel or sheet and uses its Cancel button or accessibility
+Cancel action. An attached sheet may appear in the main window capture.
+AppKit can hide the title or render the panel in another process. A missing capture leaves
 that check open. Neither helper selects a file or changes the OS text size.
 
 ### Redraw checks

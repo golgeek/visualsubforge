@@ -65,7 +65,7 @@ struct MacMenus {
             try await save(window, path: image)
             if let path = env["VSF_PICKER_IMAGE"], let action = env["VSF_PICKER_ACTION"],
                let file = headings.first(where: { attribute($0, kAXTitleAttribute) as? String == title }) {
-                try await openPicker(file, action: action, target: target, pid: pid, path: path)
+                try await openPicker(file, action: action, target: target, pid: pid, main: window, path: path)
             }
             guard app.terminate() else { throw InspectionError("VSF did not accept quit") }
             print(title)
@@ -88,8 +88,55 @@ struct MacMenus {
     }
 
     @MainActor
+    private static func panels(_ target: AXUIElement) -> [AXUIElement] {
+        let roots = attribute(target, kAXWindowsAttribute) as? [AXUIElement] ?? []
+        var result: [AXUIElement] = []
+        for root in roots {
+            let sheets = attribute(root, "AXSheets") as? [AXUIElement] ?? []
+            for node in [root] + sheets + children(root) {
+                let role = attribute(node, kAXRoleAttribute) as? String
+                let subrole = attribute(node, kAXSubroleAttribute) as? String
+                if role == kAXSheetRole || (role == kAXWindowRole &&
+                    (attribute(node, kAXModalAttribute) as? Bool == true ||
+                     subrole == "AXDialog" || subrole == "AXSystemDialog")) {
+                    if !result.contains(where: { CFEqual($0, node) }) { result.append(node) }
+                }
+            }
+        }
+        return result
+    }
+
+    @MainActor
+    private static func cancelButton(_ panel: AXUIElement) -> AXUIElement? {
+        if let button = attribute(panel, kAXCancelButtonAttribute),
+           CFGetTypeID(button) == AXUIElementGetTypeID() { return (button as! AXUIElement) }
+        // The hosted en-US runner may expose the system button only through
+        // groups in the sheet. Do not descend into the file list or webview.
+        var level = [panel]
+        for _ in 0..<6 {
+            var groups: [AXUIElement] = []
+            for node in level.flatMap(children) {
+                let role = attribute(node, kAXRoleAttribute) as? String
+                if role == kAXButtonRole && attribute(node, kAXTitleAttribute) as? String == "Cancel" {
+                    return node
+                }
+                if role == kAXGroupRole || role == "AXSplitGroup" { groups.append(node) }
+            }
+            if groups.isEmpty { break }
+            level = groups
+        }
+        return nil
+    }
+
+    @MainActor
     private static func openPicker(_ file: AXUIElement, action: String, target: AXUIElement,
-                                   pid: pid_t, path: String) async throws {
+                                   pid: pid_t, main: SCWindow, path: String) async throws {
+        guard panels(target).isEmpty else { throw InspectionError("Unexpected panel before Open Subtitles") }
+        let previous = Set(try await windows(pid).map { $0.windowID })
+        let opened = AXUIElementPerformAction(file, kAXPressAction as CFString)
+        guard opened == .success || opened == .cannotComplete else {
+            throw InspectionError("File menu did not open")
+        }
         let matches = children(file).flatMap(children).filter {
             attribute($0, kAXRoleAttribute) as? String == kAXMenuItemRole &&
             attribute($0, kAXTitleAttribute) as? String == action
@@ -97,39 +144,40 @@ struct MacMenus {
         guard matches.count == 1, let item = matches.first else {
             throw InspectionError("Missing or ambiguous Open Subtitles command")
         }
-        let previous = Set(try await windows(pid).map { $0.windowID })
         let result = AXUIElementPerformAction(item, kAXPressAction as CFString)
         guard result == .success || result == .cannotComplete else {
             throw InspectionError("Open Subtitles action failed (\(result.rawValue))")
         }
         // AppKit can expose a sheet or a separate modal window. Never
         // capture a system service's window or send an Escape keystroke.
+        var observed: [AXUIElement] = []
         for _ in 0..<20 {
             try await Task.sleep(nanoseconds: 250_000_000)
-            let roots = attribute(target, kAXWindowsAttribute) as? [AXUIElement] ?? []
-            let panels = (roots + roots.flatMap(children)).filter {
-                attribute($0, kAXRoleAttribute) as? String == kAXSheetRole ||
-                attribute($0, kAXModalAttribute) as? Bool == true
-            }
-            guard let panel = panels.first, let cancel = attribute(panel, kAXCancelButtonAttribute),
-                  CFGetTypeID(cancel) == AXUIElementGetTypeID() else { continue }
+            observed = panels(target)
+            guard observed.count == 1, let panel = observed.first else { continue }
             try await Task.sleep(nanoseconds: 600_000_000)
             let candidates = try await windows(pid).filter {
                 !previous.contains($0.windowID) && $0.frame.width >= 300 && $0.frame.height >= 150
             }
-            guard candidates.count == 1, let sheet = candidates.first else { continue }
-            try await save(sheet, path: path)
-            guard AXUIElementPerformAction(cancel as! AXUIElement, kAXPressAction as CFString) == .success else {
-                throw InspectionError("Subtitle picker did not accept Cancel")
+            guard candidates.count <= 1 else { throw InspectionError("Ambiguous VSF panel windows") }
+            // An attached sheet can be composited into the main window.
+            try await save(candidates.first ?? main, path: path, includeChildren: candidates.isEmpty)
+            let cancel = cancelButton(panel)
+            let actionName = cancel == nil ? kAXCancelAction : kAXPressAction
+            let closed = AXUIElementPerformAction(cancel ?? panel, actionName as CFString)
+            guard closed == .success || closed == .cannotComplete else {
+                throw InspectionError("Subtitle panel rejected \(actionName) (\(closed.rawValue))")
             }
             for _ in 0..<12 {
                 try await Task.sleep(nanoseconds: 200_000_000)
                 let remaining = try await windows(pid)
-                if !remaining.contains(where: { $0.windowID == sheet.windowID }) { return }
+                if panels(target).isEmpty && remaining.contains(where: { $0.windowID == main.windowID }) &&
+                    !remaining.contains(where: { $0.windowID == candidates.first?.windowID }) { return }
             }
             throw InspectionError("Subtitle picker did not close")
         }
-        throw InspectionError("No matching VSF subtitle panel with a Cancel button")
+        let layers = try await windows(pid).map { "\($0.windowLayer) \($0.frame.size)" }
+        throw InspectionError("Expected one VSF panel, found \(observed.count). AX \(result.rawValue), VSF layers \(layers)")
     }
 
     @MainActor
@@ -168,9 +216,10 @@ struct MacMenus {
     }
 
     @MainActor
-    private static func save(_ window: SCWindow, path: String) async throws {
+    private static func save(_ window: SCWindow, path: String, includeChildren: Bool = false) async throws {
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let config = SCStreamConfiguration()
+        config.includeChildWindows = includeChildren
         let scale = CGFloat(filter.pointPixelScale)
         config.width = Int((filter.contentRect.width * scale).rounded())
         config.height = Int((filter.contentRect.height * scale).rounded())
