@@ -18,6 +18,7 @@ type FeatureCard = {
   title: string;
   description: string;
   slug?: string;
+  guide?: string;
   cli?: boolean;
   shiftShortcut?: boolean;
   emphasis?: string;
@@ -61,6 +62,12 @@ export const featureGroups: {
           'Move subtitles from one version of a programme to another by matching scene changes. Unclear cues are left for you.',
         slug: 'resync',
         cli: true,
+      },
+      {
+        title: 'Interface language (coming soon)',
+        description:
+          'Use the desktop editor in English or French, even offline. Choose your language in Settings → Appearance and restart. Your subtitle text stays the same.',
+        guide: 'getting-started/#choose-the-interface-language',
       },
     ],
   },

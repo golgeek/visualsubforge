@@ -144,11 +144,31 @@ restart persistence and both menu and keyboard invocation on your platform.
 
 ## Appearance
 
-**Interface language** defaults to Automatic, which follows your system’s
-preferred languages. Choose English or Français to override it. Wait for
-Settings to save and restart VisualSubForge. The French interface is partial.
-Untranslated messages appear in English. Changing this setting leaves subtitle
-content, spelling dictionaries and reference tracks unchanged.
+### Interface language
+
+**Coming soon.** The development build includes English and French for offline
+use. VSF 0.3.1 predates this setting.
+
+1. Open **Settings → Appearance → Interface language**.
+2. Choose **English**, **Français** or **Automatic**.
+3. Wait for **Settings saved**, then quit and reopen VisualSubForge.
+
+To switch back from French, open **Paramètres → Apparence → Langue de
+l’interface**. Choose **English** or **Automatique**, wait for **Paramètres
+enregistrés** and restart the app.
+
+**Automatic** follows your system’s preferred languages in order. A regional
+preference such as Canadian French can use the French translation. If no
+language matches, VSF uses English. English also fills in missing messages.
+Some system menus and file dialog controls follow the operating system.
+Plugins can supply their own wording.
+
+The setting leaves subtitle text, timecodes, spelling dictionaries and
+translation references unchanged. In displayed dates, month names and
+AM/PM labels follow the interface language. Date order and clock format
+follow the system region when available.
+
+### Theme and control spacing
 
 Settings → Appearance selects System, Dark or Light and comfortable or compact
 control spacing. Changes use the same confirmed-save and Undo flow as other
@@ -157,7 +177,6 @@ on each color-scheme change. Dark and compact remain the migration defaults.
 Control density does not change the row density saved for each layout preset;
 choose that separately in Columns. The page body remains transparent for native
 video in both themes.
-
 
 On Linux, **Custom title bar (after restart)** opts into in-app minimize,
 maximize/restore and Close buttons. Native decorations remain the default; restart
