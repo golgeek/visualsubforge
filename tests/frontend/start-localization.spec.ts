@@ -337,17 +337,24 @@ for (const language of allLocales) {
         }
         await bad.getByRole('button').last().click();
         await expect(bad.getByRole('button').last()).toBeFocused();
-        await bad
-          .getByRole('button', { name: t('confirm'), exact: true })
-          .click();
+        const confirm = bad.getByRole('button', {
+          name: t('confirm'),
+          exact: true,
+        });
+        // The confirmation may already be near the top after scrolling a
+        // long recovery list. The error appears above the focused controls.
+        if (mixed && width === 400)
+          await confirm.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+        await confirm.click();
         await expect(page.locator('footer .message')).toContainText(t('inUse'));
         const failure = bad.locator('.confirmation .failure');
         await expect(failure).toHaveText(t('inUse'));
-        await expect(failure).toBeInViewport();
+        await expect(failure).toBeInViewport({ ratio: 1 });
         await expect(bad.getByRole('button').last()).toBeFocused();
         await expect(bad.getByRole('button').last()).toBeInViewport({
           ratio: 1,
         });
+        await page.screenshot({ path: info.outputPath(mode + '-failure.png') });
         await expect(rows).toHaveCount(mixed ? 2 : 1);
         await bad
           .getByRole('button', { name: t('cancel'), exact: true })

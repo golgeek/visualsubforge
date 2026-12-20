@@ -35,10 +35,15 @@
       confirmation?.isConnected &&
       (document.activeElement === document.body ||
         confirmation.contains(document.activeElement))
-    )
-      confirmation
-        .querySelector<HTMLButtonElement>('button:last-child')
-        ?.focus();
+    ) {
+      const cancel =
+        confirmation.querySelector<HTMLButtonElement>('button:last-child');
+      // A visible button can still leave the error above the viewport.
+      // Keep Cancel reachable even if the whole prompt cannot fit.
+      cancel?.focus({ preventScroll: true });
+      confirmation.scrollIntoView({ block: 'nearest' });
+      cancel?.scrollIntoView({ block: 'nearest' });
+    }
   }
 
   // A larger font can wrap a diagnostic and push an already focused action
@@ -193,6 +198,7 @@
     }
   }
   .confirmation {
+    scroll-margin-block: 12px;
     flex-basis: 100%;
     display: flex;
     flex-wrap: wrap;
