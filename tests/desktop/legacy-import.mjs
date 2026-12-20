@@ -567,6 +567,10 @@ export async function legacyImportWorkflow({
         video,
         '-map',
         '0:a:0',
+        // FFmpeg's test sine peaks at 1/8 scale. Give the trace enough
+        // height for solid pixels even in the compact waveform pane.
+        '-af',
+        'volume=4',
         '-c:a',
         'pcm_s16le',
         audio,
@@ -621,9 +625,7 @@ export async function legacyImportWorkflow({
     const waveform = await until('raw WAV waveform decoded and painted', () =>
       browser.execute(() => {
         if (document.querySelector('.wave-message')) return null;
-        const canvas = document.querySelector(
-          'canvas[aria-label^="Audio waveform:"]',
-        );
+        const canvas = document.querySelector('.wavecanvas > canvas');
         if (!canvas?.width || !canvas.height) return null;
         const pixels = canvas
           .getContext('2d')
