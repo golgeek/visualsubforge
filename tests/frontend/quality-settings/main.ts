@@ -95,7 +95,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               name: 'Timing only',
               timing: { ...initial.timing, cueGapMs: 167 },
             },
-            warnings: [],
+            legacy: null,
           };
         case 'preferences_save': {
           saves++;

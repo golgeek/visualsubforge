@@ -54,7 +54,18 @@ for (const language of layoutLocales) {
                 ),
             ),
           ).toEqual([]);
-          if (['failure', 'invalid', 'retained', 'conflict'].includes(name)) {
+          if (
+            [
+              'failure',
+              'invalid',
+              'retained',
+              'conflict',
+              'duplicate',
+              'extension',
+              'legacy',
+              'quality-error',
+            ].includes(name)
+          ) {
             expect(
               await feedback.evaluate(
                 (el) => el.scrollHeight - el.clientHeight,
@@ -140,10 +151,64 @@ for (const language of layoutLocales) {
         await expect(host).toHaveAttribute('data-saves', '2');
         await button(t('retry')).click();
         await expect(host).toHaveAttribute('data-saves', '3');
-        await button(snap('import')).click();
-        await expect(host).toHaveAttribute('data-gap', '200');
-        await expect(feedback).toHaveText(t('imported', { name: 'Guide été' }));
+        const selectPreset = async (kind: string) =>
+          host.evaluate((el, value) => {
+            el.dataset.preset = value;
+          }, kind);
+        const importPreset = button(snap('import'));
+        await importPreset.evaluate((el) =>
+          el.scrollIntoView({ block: 'start' }),
+        );
+        await importPreset.focus();
+        const scroll = () =>
+          dialog.locator('main').evaluate((el) => el.scrollTop);
+        const initialScroll = await scroll();
+        await expectStableLayout(
+          dialog,
+          'nav,main,[data-snapping] button,footer button',
+          async () => {
+            await selectPreset('duplicate');
+            await host.evaluate((el) => (el.dataset.holdPreset = 'yes'));
+            await importPreset.press('Enter');
+            await expect(host).toHaveAttribute('data-reading', 'yes');
+            await expect(importPreset).toBeDisabled();
+            await host.dispatchEvent('release-preset');
+            await expect(feedback).toHaveText(
+              t('presetDuplicate', { field: 'SpaceKeyBlankBetweenSubtitles' }),
+            );
+            await expect(importPreset).toBeFocused();
+            await expect(host).toHaveAttribute('data-saves', '3');
+            await expect(distance).toHaveValue('29');
+            await capture('duplicate');
+            await selectPreset('ini');
+            await importPreset.press('Enter');
+            await expect(feedback).toHaveText(
+              t('legacyTiming', {
+                name: 'Guide été',
+                mapped: '2',
+                ignored: '5',
+              }),
+            );
+            await expect(importPreset).toBeFocused();
+            await capture('legacy');
+            await selectPreset('json');
+            await importPreset.press('Enter');
+            await expect(host).toHaveAttribute('data-gap', '200');
+            await expect(feedback).toHaveText(
+              t('imported', { name: 'Guide été' }),
+            );
+            await expect(importPreset).toBeFocused();
+            expect(await scroll()).toBe(initialScroll);
+          },
+        );
         await capture('import', button(snap('import')));
+        await selectPreset('extension');
+        await button(snap('export')).click();
+        await expect(feedback).toHaveText(
+          t('presetExtension', { extension: '.vsfpreset' }),
+        );
+        await capture('extension', button(snap('export')));
+        await selectPreset('json');
         await button(snap('export')).click();
         await expect(feedback).toHaveText(t('timingExport'));
         await expect(host).toHaveAttribute(
@@ -168,6 +233,12 @@ for (const language of layoutLocales) {
         );
         await expect(dialog.getByLabel(t('french'))).toBeEnabled();
         await button(t('quality')).click();
+        const qualityImport = button(text.t('profiles:import'));
+        await qualityImport.click();
+        await expect(feedback).toHaveText(
+          t('presetQuality', { detail: 'line 12 • 東京' }),
+        );
+        await capture('quality-error', qualityImport);
         await capture(
           'counts',
           dialog.getByRole('heading', { name: t('flagged') }),

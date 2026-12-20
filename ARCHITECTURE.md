@@ -1297,6 +1297,11 @@ failure. The reply contains the new epoch, the merged values and the actual
 previous values when the write changed the file. Undo submits this inverse
 through the same merge. An already-applied edit produces no Undo of its own.
 
+Preset transfers return typed failures and, for VisualSubSync timing imports,
+counts of mapped and ignored fields. Settings formats the counts and preserves
+the file’s name, field identifiers and technical diagnostics. The exported
+preset format and its default name stay independent of the UI language.
+
 Settings adopts the reply and carries forward edits typed during the save.
 Rust distinguishes a stale workspace epoch from conflicting sections on disk.
 The UI translates the section identifiers and formats the list in the active

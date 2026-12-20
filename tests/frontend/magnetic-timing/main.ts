@@ -1,3 +1,4 @@
+import { english } from '../../../src/lib/i18n/language';
 import { modelPlayback } from '../model-playback';
 import { qualitySettingsData } from '../quality-settings-data';
 import { emptyQuality } from '../empty-quality';
@@ -152,15 +153,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'project_detach':
           return;
         case 'timing_preset_open':
-          // Rust Result errors reject with their serialized string payload.
-          if (failOpen) return Promise.reject('Invalid timing preset');
+          if (failOpen) return Promise.reject({ kind: 'encoding' });
           return {
             preset: {
               version: 1,
               name: 'Imported gap',
               timing: { ...defaultTiming, enabled: true, cueGapMs: 200 },
             },
-            warnings: [],
+            legacy: null,
           };
         case 'timing_preset_save':
           exported = args.preset;
@@ -565,7 +565,9 @@ async function run() {
     );
     failOpen = true;
     button('Import timing preset').click();
-    await until(() => !!host.textContent?.includes('Invalid timing preset'));
+    await until(
+      () => !!host.textContent?.includes(english.t('settings:presetEncoding')),
+    );
     await until(() => !button('Close').disabled);
     button('Close').click();
     await until(() => !!host.textContent?.includes('Cannot save settings'));

@@ -28,7 +28,7 @@ async function capture(
       document
         .querySelector('.language-choice')
         .scrollIntoView({ block: 'center' });
-    if (view === 'settings-conflict')
+    if (view === 'settings-conflict' || view === 'timing-duplicate')
       document
         .querySelector('dialog[open] .feedback')
         .scrollIntoView({ block: 'nearest' });
@@ -121,6 +121,10 @@ export async function localization({
   const malformed = join(root, 'Doublon 東京.vssprj');
   const duplicate = '[VisualSubsync]\r\nVideoSource=a\r\nVideoSource=b';
   await writeFile(malformed, duplicate, { flag: 'wx' });
+  const preset = join(root, 'Calage 東京.ini');
+  const ini =
+    '[Misc]\nSpaceKeyBlankBetweenSubtitles=100\nSpaceKeyBlankBetweenSubtitles=200';
+  await writeFile(preset, ini, { flag: 'wx' });
   let projectTemplate;
   for (const language of ['en', 'fr']) {
     const text = createTranslator(language);
@@ -314,6 +318,7 @@ export async function localization({
     browser = await launch([
       { kind: 'saveSubtitles', path: output },
       { kind: 'saveSubtitles', path: copy },
+      { kind: 'timingPreset', path: preset },
     ]);
     const paths = recoveryPaths(output);
     await until('localized recovery action', () =>
@@ -446,17 +451,43 @@ export async function localization({
     await menu('settings');
     const picker = browser.$('.language-choice select');
     await until('language preference loaded', () => picker.isEnabled());
-    await browser.execute((label) => {
-      const action = [
-        ...document.querySelectorAll('dialog[open] nav button'),
-      ].find((el) => el.textContent.trim() === label);
-      action.click();
-    }, text.t('settings:appearance'));
+    const settingsText = text.getFixedT(null, 'settings');
+    const page = (name) =>
+      browser.execute((label) => {
+        const action = [
+          ...document.querySelectorAll('dialog[open] nav button'),
+        ].find((el) => el.textContent.trim() === label);
+        action.click();
+      }, name);
+    const settingsPath = join(root, 'settings-v1.json');
+    const beforePreset = await readFile(settingsPath, 'utf8');
+    await page(settingsText('timing'));
+    await browser
+      .$('dialog[open]')
+      .$('button=' + text.t('snapping:import'))
+      .click();
+    const warning = settingsText('presetDuplicate', {
+      field: 'SpaceKeyBlankBetweenSubtitles',
+    });
+    const hasWarning = (message) =>
+      browser.execute(
+        (expected) =>
+          document
+            .querySelector('dialog[open] .feedback [role=alert]')
+            ?.textContent.trim() === expected,
+        message,
+      );
+    await until('localized duplicate timing field', () => hasWarning(warning));
+    await photo('timing-duplicate', 1100, 720);
+    await photo('timing-duplicate', 400, 300);
+    await browser.setWindowSize(1100, 720);
+    assert.equal(await readFile(preset, 'utf8'), ini);
+    assert.equal(await readFile(settingsPath, 'utf8'), beforePreset);
+    await page(settingsText('appearance'));
     await until('language picker visible', () => picker.isDisplayed());
     assert.equal(await picker.getValue(), language);
     // Another writer selects Automatic while this dialog still has the
     // explicit language. Checking the conflict must not retry the save.
-    const settingsPath = join(root, 'settings-v1.json');
     const remote = JSON.parse(await readFile(settingsPath, 'utf8'));
     assert.equal(remote.appearance.uiLanguage, language);
     remote.appearance.uiLanguage = null;
@@ -468,22 +499,13 @@ export async function localization({
       select.value = code;
       select.dispatchEvent(new Event('change', { bubbles: true }));
     }, next);
-    const settingsText = text.getFixedT(null, 'settings');
     const settingsButton = (key) =>
       browser.$('dialog[open]').$('button=' + settingsText(key));
     const conflict = settingsText('conflict', {
       sections: settingsText('appearance'),
       check: settingsText('check'),
     });
-    await until('localized settings conflict', () =>
-      browser.execute(
-        (message) =>
-          document
-            .querySelector('dialog[open] .feedback [role=alert]')
-            ?.textContent.trim() === message,
-        conflict,
-      ),
-    );
+    await until('localized settings conflict', () => hasWarning(conflict));
     assert.equal(await readFile(settingsPath, 'utf8'), externalSettings);
     await photo('settings-conflict', 1100, 720);
     await photo('settings-conflict', 400, 300);

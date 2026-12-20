@@ -2,7 +2,34 @@
 use serde::{Deserialize, Serialize};
 use std::{io::Read, path::Path};
 use vsf_application::regular_file::{OpenError, open_regular_file};
-type Result<T> = std::result::Result<T, String>;
+type Result<T> = std::result::Result<T, PresetFailure>;
+
+#[derive(Debug, PartialEq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum PresetFailure {
+    Version,
+    Name,
+    TimingRange,
+    IniEntry,
+    Duplicate { field: String },
+    Milliseconds { field: String },
+    Boolean,
+    NoTiming,
+    NotRegular,
+    TooLarge,
+    Encoding,
+    Json { detail: String },
+    Extension,
+    Quality { detail: String },
+    Detail { detail: String },
+}
+
+impl From<String> for PresetFailure {
+    fn from(detail: String) -> Self {
+        Self::Detail { detail }
+    }
+}
+
 const MAX_BYTES: u64 = 256 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -30,7 +57,7 @@ impl Default for Settings {
     }
 }
 impl Settings {
-    pub fn validate(&self) -> Result<()> {
+    pub fn validate(&self) -> std::result::Result<(), String> {
         if [self.cue_gap_ms, self.scene_before_ms, self.scene_after_ms]
             .iter()
             .any(|n| *n > 10_000)
@@ -51,21 +78,28 @@ pub struct Preset {
 impl Preset {
     fn validate(&self) -> Result<()> {
         if self.version != 1 {
-            return Err("Unsupported timing preset version".into());
+            return Err(PresetFailure::Version);
         }
         if self.name.trim().is_empty()
             || self.name.chars().count() > 120
             || self.name.chars().any(char::is_control)
         {
-            return Err("Preset name must contain 1–120 printable characters".into());
+            return Err(PresetFailure::Name);
         }
-        self.timing.validate()
+        self.timing
+            .validate()
+            .map_err(|_| PresetFailure::TimingRange)
     }
 }
 #[derive(Serialize, specta::Type)]
 pub struct Imported {
     preset: Preset,
-    warnings: Vec<String>,
+    legacy: Option<LegacyTiming>,
+}
+#[derive(Debug, PartialEq, Serialize, specta::Type)]
+pub struct LegacyTiming {
+    mapped: u32,
+    ignored: u32,
 }
 fn legacy(text: &str, name: &str) -> Result<Imported> {
     let mut settings = Settings::default();
@@ -82,8 +116,9 @@ fn legacy(text: &str, name: &str) -> Result<Imported> {
             section = line[1..line.len() - 1].to_ascii_lowercase();
             continue;
         }
-        let (key, value) = line.split_once('=').ok_or("Malformed VSS INI entry")?;
-        let key = key.trim().to_ascii_lowercase();
+        let (key, value) = line.split_once('=').ok_or(PresetFailure::IniEntry)?;
+        let field = key.trim();
+        let key = field.to_ascii_lowercase();
         let value = value.trim();
         let pair = (section.as_str(), key.as_str());
         let target = match pair {
@@ -94,18 +129,20 @@ fn legacy(text: &str, name: &str) -> Result<Imported> {
         };
         let supported = target.is_some() || pair == ("misc", "enablemousesnapping");
         if supported && !seen.insert((section.clone(), key.clone())) {
-            return Err(format!("Duplicate timing setting: {key}"));
+            return Err(PresetFailure::Duplicate {
+                field: field.into(),
+            });
         }
         if let Some(target) = target {
-            *target = value
-                .parse()
-                .map_err(|_| format!("Invalid nonnegative millisecond value for {key}"))?;
+            *target = value.parse().map_err(|_| PresetFailure::Milliseconds {
+                field: field.into(),
+            })?;
             mapped += 1;
         } else if pair == ("misc", "enablemousesnapping") {
             settings.enabled = match value.to_ascii_lowercase().as_str() {
                 "1" | "true" => true,
                 "0" | "false" => false,
-                _ => return Err("Invalid EnableMouseSnapping boolean".into()),
+                _ => return Err(PresetFailure::Boolean),
             };
             mapped += 1;
         } else {
@@ -113,7 +150,7 @@ fn legacy(text: &str, name: &str) -> Result<Imported> {
         }
     }
     if mapped == 0 {
-        return Err("No supported VSS timing settings found".into());
+        return Err(PresetFailure::NoTiming);
     }
     let preset = Preset {
         version: 1,
@@ -123,26 +160,23 @@ fn legacy(text: &str, name: &str) -> Result<Imported> {
     preset.validate()?;
     Ok(Imported {
         preset,
-        warnings: vec![format!(
-            "VSS timing subset: {mapped} fields imported, {ignored} unsupported entries ignored; omitted fields use VSF defaults. Plugin rules, frame conversion and scene filtering are not imported"
-        )],
+        legacy: Some(LegacyTiming { mapped, ignored }),
     })
 }
 fn read(path: &Path) -> Result<Imported> {
     let (file, _) = open_regular_file(path).map_err(|error| match error {
-        OpenError::NotRegular => "Preset must be a regular file".to_string(),
-        OpenError::Open(error) => format!("Cannot open timing preset: {error}"),
-        OpenError::Metadata(error) => error.to_string(),
+        OpenError::NotRegular => PresetFailure::NotRegular,
+        OpenError::Open(error) | OpenError::Metadata(error) => error.to_string().into(),
     })?;
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
     if bytes.len() as u64 > MAX_BYTES {
-        return Err("Timing preset exceeds 256 KiB".into());
+        return Err(PresetFailure::TooLarge);
     }
     let text = std::str::from_utf8(&bytes)
-        .map_err(|_| "Timing preset must be UTF-8")?
+        .map_err(|_| PresetFailure::Encoding)?
         .trim_start_matches('\u{feff}');
     if path
         .extension()
@@ -155,32 +189,33 @@ fn read(path: &Path) -> Result<Imported> {
                 .unwrap_or("Imported VSS timing"),
         );
     }
-    let preset: Preset =
-        serde_json::from_str(text).map_err(|e| format!("Invalid timing preset: {e}"))?;
+    let preset: Preset = serde_json::from_str(text).map_err(|e| PresetFailure::Json {
+        detail: e.to_string(),
+    })?;
     preset.validate()?;
     Ok(Imported {
         preset,
-        warnings: Vec::new(),
+        legacy: None,
     })
 }
 fn write(path: &Path, preset: &Preset) -> Result<()> {
     preset.validate()?;
     if path.extension().is_none_or(|s| s != "vsfpreset") {
-        return Err("Preset filename must end in .vsfpreset".into());
+        return Err(PresetFailure::Extension);
     }
     let bytes = serde_json::to_vec_pretty(preset).map_err(|e| e.to_string())?;
-    crate::atomic_file::write(path, &bytes)
+    crate::atomic_file::write(path, &bytes).map_err(Into::into)
 }
 #[tauri::command]
 #[specta::specta]
-pub async fn timing_preset_open(path: String) -> Result<Imported> {
+pub(crate) async fn timing_preset_open(path: String) -> Result<Imported> {
     tauri::async_runtime::spawn_blocking(move || read(Path::new(&path)))
         .await
         .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 #[specta::specta]
-pub async fn timing_preset_save(path: String, preset: Preset) -> Result<()> {
+pub(crate) async fn timing_preset_save(path: String, preset: Preset) -> Result<()> {
     tauri::async_runtime::spawn_blocking(move || write(Path::new(&path), &preset))
         .await
         .map_err(|e| e.to_string())?
@@ -194,10 +229,7 @@ mod tests {
     #[test]
     fn timing_preset_refuses_fifo_without_a_writer() {
         let result = crate::fifo_test::read_without_writer(read);
-        assert_eq!(
-            result.err().as_deref(),
-            Some("Preset must be a regular file")
-        );
+        assert_eq!(result.err(), Some(PresetFailure::NotRegular));
     }
 
     #[test]
@@ -217,7 +249,12 @@ mod tests {
         assert_eq!(read(&path).unwrap().preset.timing, preset.timing);
         let original = fs::read(&path).unwrap();
         preset.timing.cue_gap_ms = 10001;
-        assert!(write(&path, &preset).is_err());
+        assert_eq!(write(&path, &preset), Err(PresetFailure::TimingRange));
+        preset.timing.cue_gap_ms = 80;
+        assert_eq!(
+            write(&dir.path().join("bad.ini"), &preset),
+            Err(PresetFailure::Extension)
+        );
         assert_eq!(fs::read(&path).unwrap(), original);
     }
     #[test]
@@ -232,16 +269,32 @@ mod tests {
                 ..Settings::default()
             }
         );
-        assert!(imported.warnings[0].contains("2 unsupported"));
-        assert!(legacy("[Misc]\nSpaceKeyBlankBetweenSubtitles=-1", "Bad").is_err());
-        assert!(
-            legacy(
-                "[Misc]\nEnableMouseSnapping=1\nEnableMouseSnapping=0",
-                "Bad"
-            )
-            .is_err()
+        assert_eq!(
+            imported.legacy,
+            Some(LegacyTiming {
+                mapped: 4,
+                ignored: 2
+            })
         );
-        assert!(legacy("[Plugin]\nEnabled=1", "No timing").is_err());
+        for (text, reason) in [
+            (
+                "[Misc]\nSpaceKeyBlankBetweenSubtitles=-1",
+                PresetFailure::Milliseconds {
+                    field: "SpaceKeyBlankBetweenSubtitles".into(),
+                },
+            ),
+            (
+                "[Misc]\nEnableMouseSnapping=1\nEnableMouseSnapping=0",
+                PresetFailure::Duplicate {
+                    field: "EnableMouseSnapping".into(),
+                },
+            ),
+            ("[Misc]\nEnableMouseSnapping=maybe", PresetFailure::Boolean),
+            ("[Plugin]\nEnabled=1", PresetFailure::NoTiming),
+            ("[Misc]\nBroken", PresetFailure::IniEntry),
+        ] {
+            assert_eq!(legacy(text, "Bad").err(), Some(reason));
+        }
     }
     #[test]
     fn unknown_version_fields_and_oversized_files_are_rejected() {
@@ -253,13 +306,15 @@ mod tests {
             timing: Settings::default(),
         };
         fs::write(&path, serde_json::to_vec(&preset).unwrap()).unwrap();
-        assert!(read(&path).is_err());
+        assert_eq!(read(&path).err(), Some(PresetFailure::Version));
         fs::write(&path, vec![b' '; MAX_BYTES as usize + 1]).unwrap();
-        assert!(read(&path).is_err());
+        assert_eq!(read(&path).err(), Some(PresetFailure::TooLarge));
         let mut json = serde_json::to_value(&preset).unwrap();
         json["version"] = 1.into();
         json["execute"] = "script.js".into();
         fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
-        assert!(read(&path).is_err());
+        assert!(matches!(read(&path), Err(PresetFailure::Json { .. })));
+        fs::write(&path, [0xff]).unwrap();
+        assert_eq!(read(&path).err(), Some(PresetFailure::Encoding));
     }
 }

@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { presetFailureText, timingImportText } from './preset-text';
   import { profileName } from '../quality/profile-text';
   import { languageNames } from '../i18n/catalogs';
   import { interfaceText } from '../i18n/interface.svelte';
   import { english, resolveLanguage } from '../i18n/language';
   import { windowPlatform } from '../client';
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import TimingSettingsPanel from './TimingSettings.svelte';
   import QualitySettings from './QualitySettings.svelte';
   import ShortcutsSettings from './ShortcutsSettings.svelte';
@@ -218,6 +219,7 @@
   }
   async function transfer(kind: 'timing' | 'quality', importingFile: boolean) {
     if (disabled || session.saving || session.uncertain) return;
+    const trigger = document.activeElement;
     importing = true;
     transferError = '';
     transferNotice = '';
@@ -242,12 +244,7 @@
           const result = await importTimingPreset(path);
           if (!alive) return;
           updateTiming({ ...result.preset.timing });
-          transferNotice = result.warnings.length
-            ? t('importWarning', {
-                name: result.preset.name,
-                warnings: result.warnings.join(' · '),
-              })
-            : t('imported', { name: result.preset.name });
+          transferNotice = timingImportText(result, interfaceText());
         } else {
           const result = await importQualityProfile(path);
           if (!alive) return;
@@ -268,11 +265,26 @@
         if (alive) transferNotice = t('qualityExport');
       }
     } catch (error) {
-      if (alive) transferError = String(error);
+      if (alive)
+        transferError = presetFailureText(
+          error,
+          interfaceText(),
+          importingFile,
+        );
     } finally {
       if (alive) {
         importing = false;
         if (importingFile) changed();
+        // Disabling the fieldset during a native picker can clear keyboard focus.
+        await tick();
+        if (
+          alive &&
+          trigger instanceof HTMLButtonElement &&
+          form.contains(trigger) &&
+          (document.activeElement === document.body ||
+            document.activeElement === dialog)
+        )
+          trigger.focus({ preventScroll: true });
       }
     }
   }
@@ -542,7 +554,11 @@
       </main>
     </div>
     <footer>
-      <div class="feedback" aria-live="polite">
+      <div
+        class="feedback"
+        class:presetPage={shown('timing') || shown('quality')}
+        aria-live="polite"
+      >
         {#if session.validation}<p class="error" role="alert">
             {interfaceText().t('shortcuts:unsaved', {
               error: session.validation,
@@ -757,6 +773,15 @@
     max-height: 72px;
     overflow: auto;
   }
+  /* Keep the scrollable pane and footer actions fixed across picker replies.
+     Longer file names and diagnostics can scroll inside the feedback area. */
+  .feedback.presetPage p:only-child {
+    block-size: 2lh;
+  }
+  .feedback.presetPage {
+    max-height: 120px;
+    overflow-wrap: anywhere;
+  }
   .feedback p {
     margin: 0 0 6px;
   }
@@ -795,6 +820,9 @@
     }
   }
   @media (max-width: 650px) {
+    .feedback.presetPage p:only-child {
+      block-size: 4lh;
+    }
     nav {
       flex-basis: 150px;
     }

@@ -2494,7 +2494,7 @@ export type visualsubforge_document_review_exchange_ImportChoice =
 
 export type visualsubforge_timing_preset_Imported = {
   preset: visualsubforge_timing_preset_Preset;
-  warnings: string[];
+  legacy: visualsubforge_timing_preset_LegacyTiming | null;
 };
 
 export type visualsubforge_plugin_review_Input = {
@@ -2785,6 +2785,11 @@ export type vsf_application_legacy_project_LegacyInputFailure =
   | { kind: 'subtitlesChanged' }
   | { kind: 'cancelled' }
   | { kind: 'deadline' };
+
+export type visualsubforge_timing_preset_LegacyTiming = {
+  mapped: number;
+  ignored: number;
+};
 
 export type vsf_application_quality_profile_LineRule = {
   enabled: boolean;
@@ -3458,6 +3463,23 @@ export type visualsubforge_timing_preset_Preset = {
   name: string;
   timing: visualsubforge_timing_preset_Settings;
 };
+
+export type visualsubforge_timing_preset_PresetFailure =
+  | { kind: 'version' }
+  | { kind: 'name' }
+  | { kind: 'timingRange' }
+  | { kind: 'iniEntry' }
+  | { kind: 'duplicate'; field: string }
+  | { kind: 'milliseconds'; field: string }
+  | { kind: 'boolean' }
+  | { kind: 'noTiming' }
+  | { kind: 'notRegular' }
+  | { kind: 'tooLarge' }
+  | { kind: 'encoding' }
+  | { kind: 'json'; detail: string }
+  | { kind: 'extension' }
+  | { kind: 'quality'; detail: string }
+  | { kind: 'detail'; detail: string };
 
 export type vsf_application_quality_timing_fix_Priority =
   'readingSpeed' | 'spacing';

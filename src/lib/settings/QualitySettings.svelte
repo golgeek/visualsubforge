@@ -465,6 +465,11 @@
       width: 100%;
     }
 
+    /* WebKit can include the full option text in the pane's scroll width
+       even when the native control itself fits. */
+    select[title] {
+      contain: paint;
+    }
     select {
       max-width: 100%;
       width: 100%;

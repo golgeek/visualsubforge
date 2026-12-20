@@ -77,6 +77,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             mpl: 'MPL-2.0',
             sources: 'LibreOffice — ' + 'ab'.repeat(32),
           };
+        case 'quality_profile_open':
+          return Promise.reject({ kind: 'quality', detail: 'line 12 • 東京' });
         case 'quality_profile_save':
           host.dataset.export = JSON.stringify(args);
           return null;
@@ -89,15 +91,33 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'choose_file':
           return '/fixture/timing.vsfpreset';
         case 'timing_preset_open':
+          if (host.dataset.holdPreset) {
+            host.dataset.reading = 'yes';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-preset', () => resolve(), {
+                once: true,
+              }),
+            );
+            delete host.dataset.reading;
+            delete host.dataset.holdPreset;
+          }
+          if (host.dataset.preset === 'duplicate')
+            return Promise.reject({
+              kind: 'duplicate',
+              field: 'SpaceKeyBlankBetweenSubtitles',
+            });
           return {
             preset: {
               version: 1,
               name: 'Guide été',
               timing: { ...saved.timing, cueGapMs: 200 },
             },
-            warnings: [],
+            legacy:
+              host.dataset.preset === 'ini' ? { mapped: 2, ignored: 5 } : null,
           };
         case 'timing_preset_save':
+          if (host.dataset.preset === 'extension')
+            return Promise.reject({ kind: 'extension' });
           host.dataset.export = JSON.stringify(args);
           return null;
         case 'preferences_save':

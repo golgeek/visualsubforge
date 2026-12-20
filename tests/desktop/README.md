@@ -65,6 +65,9 @@ an explicit retry. In both languages it checks the labels, editing, Undo, Redo
 and a failed Save As to a missing folder before saving a Unicode SRT copy.
 A duplicate VisualSubSync setting reports its line number without changing
 the source file. The same dialog then accepts a different project for review.
+Settings also reports the original field name from a timing preset with a
+duplicate key. The test verifies that both the INI file and the saved
+preferences are unchanged after the rejected import.
 A legacy project with missing media cannot be imported. The test checks the
 localized reason, the original settings and the active subtitle after closing
 the review without publishing.
