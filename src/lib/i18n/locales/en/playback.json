@@ -4,6 +4,7 @@
   "resume": "Resume",
   "clearLoop": "Clear loop",
   "loop": "Loop range",
+  "unnamedTrack": "Audio {{id}}",
   "track": "Audio track",
   "range": "Selection start, end and length",
   "in": "In",

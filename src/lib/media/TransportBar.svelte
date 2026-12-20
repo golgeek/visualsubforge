@@ -51,6 +51,12 @@
   const measurePaneControl = getPaneMeasurements().observe;
   const status = $derived(media.status);
   let switchingTrack = $state(false);
+  const tracks = $derived(
+    status.audioTracks.map(({ id, title }) => ({
+      id,
+      label: title ?? t('unnamedTrack', { id }),
+    })),
+  );
   const playLabel = $derived(
     status.runState === 'idle'
       ? t('play')
@@ -162,9 +168,7 @@
     {#if status.audioTracks.length > 1}
       <select
         aria-label={t('track')}
-        title={status.audioTracks.find(
-          (track) => track.id === status.audioTrack,
-        )?.title}
+        title={tracks.find((track) => track.id === status.audioTrack)?.label}
         value={status.audioTrack ?? ''}
         disabled={!status.loaded || (workspace.busy && !switchingTrack)}
         aria-disabled={switchingTrack || undefined}
@@ -197,8 +201,8 @@
           }
         }}
       >
-        {#each status.audioTracks as track (track.id)}<option value={track.id}
-            >{track.title}</option
+        {#each tracks as track (track.id)}<option value={track.id}
+            >{track.label}</option
           >{/each}
       </select>
     {/if}
@@ -353,9 +357,11 @@
   }
 
   .transport select {
-    /* Reserve the same space across tracks, including at a larger text size. */
-    width: max(90px, 7em);
-    max-width: 100%;
+    /* Size to the longest option, independent of the current selection.
+       Bound arbitrary track metadata and keep the full title on hover. */
+    width: max-content;
+    min-width: min(100%, max(90px, 7em));
+    max-width: min(100%, 14em);
     height: 27px;
     padding-block: 0;
   }

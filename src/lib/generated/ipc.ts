@@ -1401,7 +1401,7 @@ export type visualsubforge_project_store_Attachment_Serialize = {
 
 export type visualsubforge_media_AudioTrack = {
   id: number;
-  title: string;
+  title: string | null;
   audioOrdinal: number;
 };
 

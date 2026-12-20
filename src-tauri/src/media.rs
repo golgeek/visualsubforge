@@ -225,7 +225,8 @@ pub struct Status {
 #[serde(rename_all = "camelCase")]
 pub struct AudioTrack {
     id: u32,
-    title: String,
+    // The frontend supplies a localized fallback only for missing metadata.
+    title: Option<String>,
     audio_ordinal: u32,
 }
 #[cfg(all(
@@ -253,8 +254,8 @@ fn inspect_tracks(player: &mut media_player::Player) -> (Vec<AudioTrack>, bool) 
         }
         if let (Some(id), Some(stream)) = (number(player, "id"), number(player, "ff-index")) {
             let label = text(player, "title")
-                .or_else(|| text(player, "lang"))
-                .unwrap_or_else(|| format!("Audio {}", id as u32));
+                .filter(|title| !title.trim().is_empty())
+                .or_else(|| text(player, "lang").filter(|lang| !lang.trim().is_empty()));
             tracks.push((stream as u32, id as u32, label));
         }
     }

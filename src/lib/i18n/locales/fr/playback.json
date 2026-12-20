@@ -4,6 +4,7 @@
   "resume": "Reprendre",
   "clearLoop": "Désactiver la boucle",
   "loop": "Lire la plage en boucle",
+  "unnamedTrack": "Piste {{id}}",
   "track": "Piste audio",
   "range": "Début, fin et durée de la sélection",
   "in": "Début",

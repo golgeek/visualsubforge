@@ -942,8 +942,16 @@ if (preview) {
   } else {
     media.audioTrack = 1;
     media.audioTracks = [
-      { id: 1, audioOrdinal: 0, title: 'Français' },
-      { id: 2, audioOrdinal: 1, title: '日本語' },
+      {
+        id: 1,
+        audioOrdinal: 0,
+        title: params.has('unnamed') ? null : 'Français',
+      },
+      {
+        id: 2,
+        audioOrdinal: 1,
+        title: params.has('unnamed') ? 'Audio 2' : '日本語',
+      },
     ];
   }
   mount(App, { target: host });

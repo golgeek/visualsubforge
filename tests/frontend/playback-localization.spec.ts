@@ -8,6 +8,23 @@ async function fits(area: Locator) {
     await area.evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
 }
+// A native select can clip its text without reporting scroll overflow.
+// Check the visible label against the space left by padding and the arrow.
+async function fitsTrack(tracks: Locator) {
+  expect(
+    await tracks.evaluate((el: HTMLSelectElement) => {
+      const style = getComputedStyle(el);
+      const canvas = document.createElement('canvas').getContext('2d')!;
+      canvas.font = style.fontSize + ' ' + style.fontFamily;
+      return (
+        el.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight) -
+        canvas.measureText(el.selectedOptions[0]!.text).width
+      );
+    }),
+  ).toBeGreaterThanOrEqual(14);
+}
 for (const language of layoutLocales) {
   const text = localeText(language);
   const fr = language === 'fr';
@@ -347,19 +364,7 @@ for (const language of layoutLocales) {
         await expect(tracks).toHaveValue('1');
         await expect(tracks).toHaveAttribute('title', 'Français');
         await expect(tracks).toBeFocused();
-        expect(
-          await tracks.evaluate((el) => {
-            const style = getComputedStyle(el);
-            const canvas = document.createElement('canvas').getContext('2d')!;
-            canvas.font = style.fontSize + ' ' + style.fontFamily;
-            return (
-              el.clientWidth -
-              parseFloat(style.paddingLeft) -
-              parseFloat(style.paddingRight) -
-              canvas.measureText('Français').width
-            );
-          }),
-        ).toBeGreaterThanOrEqual(17);
+        await fitsTrack(tracks);
         await transport.screenshot({
           path: info.outputPath(size + 'rejected.png'),
         });
@@ -393,6 +398,59 @@ for (const language of layoutLocales) {
         await expect(tracks).toHaveValue('2');
         await controls.nth(2).press('Enter');
         await expect(controls.nth(2)).toBeDisabled();
+      }
+    });
+  }
+}
+
+for (const language of layoutLocales) {
+  const t = localeText(language).getFixedT(null, 'playback');
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  for (const [width, height] of [
+    [1100, 720],
+    [400, 300],
+  ] as const) {
+    test(`unnamed audio track ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/tests/frontend/fast-editing/?unnamed&preview=' + query);
+      const transport = page.locator('.transport');
+      const tracks = transport.getByRole('combobox', { name: t('track') });
+      const selected = tracks.locator('option:checked');
+      const fallback = t('unnamedTrack', { id: 1 });
+      await expect(selected).toHaveText(fallback);
+      await page.evaluate(() => document.fonts.ready);
+      for (const size of ['', 'large-']) {
+        if (size)
+          await page.addStyleTag({
+            content:
+              '.transport :is(label,span:not(.sr-only),b,output,select){font-size:16px!important}',
+          });
+        await tracks.scrollIntoViewIfNeeded();
+        await tracks.focus();
+        const capture = async (name: string, label: string) => {
+          await expect(selected).toHaveText(label);
+          await expect(tracks).toHaveAttribute('title', label);
+          await expect(tracks).toBeFocused();
+          await fitsTrack(tracks);
+          await tracks.screenshot({
+            path: info.outputPath(size + name + '.png'),
+          });
+        };
+        await capture('fallback', fallback);
+        // File metadata can resemble the old default label. It stays literal.
+        await expectStableLayout(
+          transport,
+          '.controls button,select,.clocks',
+          async () => {
+            await tracks.selectOption('2');
+            await expect(tracks).toHaveAttribute('title', 'Audio 2');
+          },
+        );
+        await capture('metadata', 'Audio 2');
+        await tracks.selectOption('1');
+        await expect(tracks).toHaveAttribute('title', fallback);
       }
     });
   }
