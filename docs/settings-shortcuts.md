@@ -165,12 +165,15 @@ enregistrés** and restart the app.
 preference such as Canadian French can use the French translation. If no
 language matches, VSF uses English. English also fills in missing messages.
 VSF translates its menu titles. File dialog controls follow the operating system.
-Plugins can supply their own wording.
+Plugins can supply their own wording. Custom quality profile names and
+publisher details stay as saved, including the default “(custom)” suffix
+and “Local customization” publisher. Exported HTML comparison reports
+use English headings regardless of your interface language.
 
 The setting leaves subtitle text, timecodes, spelling dictionaries and
-translation references unchanged. In displayed dates, month names and
-AM/PM labels follow the interface language. Date order and clock format
-follow the system region when available.
+translation references unchanged. Displayed dates use the interface language’s
+conventions for your system region when available. For example, French
+in Canada shows **20 déc. 2026, 14 h 05**.
 
 ### Theme and control spacing
 

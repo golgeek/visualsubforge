@@ -424,7 +424,9 @@
   </div>
 
   <div class="text-area">
+    <!-- Subtitle language is unknown. The empty field's placeholder belongs to the UI. -->
     <textarea
+      lang={subtitles.text ? '' : undefined}
       onkeydown={editorKeydown}
       aria-label={t('text')}
       bind:this={textEditor}

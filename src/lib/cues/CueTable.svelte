@@ -364,6 +364,7 @@
 {#snippet removalMarker(rows: import('../review/presentation').ReviewRow[])}
   {#if rows.length}<b
       class="removed-tag"
+      lang={interfaceText().language}
       title={t(rows.length > 1 ? 'moreRemoved' : 'removedBefore', {
         number: rows[0]!.sourceIndex + 1,
         text:
@@ -807,6 +808,7 @@
                     >
                   {:else}<span
                       class:cue-text={column.id === 'text'}
+                      lang={column.id === 'text' && item.text ? '' : undefined}
                       data-cell={column.id}
                       >{#if column.id === 'text' && !columns.some((c) => c.id === 'original')}{@render removalMarker(
                           removed,
@@ -828,6 +830,7 @@
                           metric,
                         )}{/if}{#if column.id === 'text' && deltas.has(row.cue.id)}<small
                           class="timing-delta"
+                          lang={interfaceText().language}
                           class:updating={deltas.get(row.cue.id)?.updating}
                           data-preview-cue={row.cue.id}
                           >{timingDelta(

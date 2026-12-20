@@ -28,11 +28,12 @@ test('English words follow the system region, with local hours and no seconds', 
   assert.match(formatDateTime(ms), /Apr/);
 });
 
-test('French date wording preserves regional order and clock including with no region', () => {
+test('French uses a regional French pattern or its parent language', () => {
   const ms = new Date(2027, 3, 20, 15, 22, 51).getTime();
   try {
     for (const [region, expected] of [
-      ['US', 'avr. 20, 2027, 3:22 PM'],
+      ['US', '20 avr. 2027, 15:22'],
+      ['CA', '20 avr. 2027, 15 h 22'],
       ['GB', '20 avr. 2027, 15:22'],
       ['FR', '20 avr. 2027, 15:22'],
       [null, '20 avr. 2027, 15:22'],

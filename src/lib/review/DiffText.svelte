@@ -13,7 +13,7 @@
   const parts = $derived(diffParts(words, side, singleLine));
 </script>
 
-<span class="diff" class:single={singleLine}
+<span class="diff" class:single={singleLine} lang=""
   >{#each parts as part, i (i)}{#if part.kind === 'removed'}<del
         >{part.text}</del
       >{:else if part.kind === 'added'}<ins>{part.text}</ins

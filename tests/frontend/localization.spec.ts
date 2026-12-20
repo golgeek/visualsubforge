@@ -6,13 +6,13 @@ test('Automatic uses the OS list for startup and the restart hint even in an Eng
   page,
 }) => {
   await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'languages', { value: ['en-US'] });
+    Object.defineProperty(navigator, 'languages', { value: ['en'] });
   });
   await page.goto(
     '/tests/frontend/appearance/?preview=automatic&systemLanguage=fr-CA&systemLanguage=en-US',
   );
-  const text = localeText('fr');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  const text = localeText(allLocales.includes('fr-CA') ? 'fr-CA' : 'fr');
+  await expect(page.locator('html')).toHaveAttribute('lang', text.language);
   await page
     .getByRole('button', { name: text.t('settings:appearance') })
     .click();

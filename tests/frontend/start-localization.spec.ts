@@ -2,6 +2,17 @@ import { textView } from './ipc-contract-samples';
 import { allLocales, localeText } from './locale-cases';
 import { expect, test } from '@playwright/test';
 
+test('French recent files use Canadian French date and time together', async ({
+  page,
+}, info) => {
+  await page.goto(
+    '/tests/frontend/start-screen/?preview&recent&region=CA&language=fr',
+  );
+  const first = page.locator('.recent li').first();
+  await expect(first).toContainText('20 avr. 2027, 15 h 22');
+  await first.screenshot({ path: info.outputPath('canada.png') });
+});
+
 for (const language of allLocales) {
   for (const [width, height] of [
     [1100, 720],
@@ -31,7 +42,7 @@ for (const language of allLocales) {
       );
       if (language === 'en' || language === 'fr') {
         await expect(entries.first()).toContainText(
-          language === 'fr' ? 'avr. 20, 2027' : 'Apr 20, 2027',
+          language === 'fr' ? '20 avr. 2027' : 'Apr 20, 2027',
         );
       }
       for (const count of [0, 1, 2]) {
@@ -131,16 +142,13 @@ for (const language of allLocales) {
     await expect(time).toHaveText('20 Apr 2027, 15:22');
     await page.locator('#test').dispatchEvent('fixture-preferences');
     await expect(page.locator('.recovery-row button').first()).toBeEnabled();
-    const month = await page.evaluate((language) => {
-      const date = new Date(2027, 3, 20);
-      return new Intl.DateTimeFormat(language, {
-        day: 'numeric',
-        month: 'short',
-      })
-        .formatToParts(date)
-        .find((part) => part.type === 'month')!.value;
+    const expected = await page.evaluate((language) => {
+      if (language === 'en') return '20 Apr 2027, 15:22';
+      return new Intl.DateTimeFormat([language, 'en'], {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(new Date(2027, 3, 20, 15, 22));
     }, text.language);
-    const expected = `20 ${month} 2027, 15:22`;
     // A later recovery poll replaces the row data and masks a stale date.
     expect(await time.textContent()).toBe(expected);
     await expect(page.locator('.recent li').first()).toContainText(expected);

@@ -20,6 +20,10 @@ for (const language of layoutLocales) {
       const filter = table.locator('.list-filter');
       const chip = table.locator('.list-controls button[aria-pressed]');
       const first = table.locator('[data-cue-id="1"]');
+      await expect(first.locator('[data-cell="text"]')).toHaveAttribute(
+        'lang',
+        '',
+      );
       const columns = table.locator('.list-controls > button').first();
       const dialog = page.locator('dialog[open]');
       const capture = async (name: string) => {

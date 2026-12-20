@@ -233,8 +233,14 @@ package import. Language names come from `Intl.DisplayNames`. CI runs
 `npm run locales:check` on every language, including target plural forms and
 named parameters.
 The interface preference is independent of subtitle text and dictionaries.
+Subtitle fields without a known content language use HTML `lang=""` to
+stop inheriting the interface language. A spelling dictionary does not
+identify the spoken language of a cue.
 
-App dates use the UI language for words and the OS formatting region for date order and hour cycle, with a fixed day–month–year, 24-hour fallback.
+App dates request the interface language with the OS formatting region.
+Intl supplies the whole date and time pattern, falling back to the parent
+language. English retains its day–month–year, 24-hour fallback when there
+is no matching English regional format.
 
 Command search and Settings expose translated feedback through polite live
 regions and descriptions on Close. WebKitGTK can omit the text insertion

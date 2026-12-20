@@ -97,6 +97,8 @@ for (const language of layoutLocales) {
       };
       await ready();
       const subtitle = panel.locator('textarea');
+      await expect(subtitle).toHaveAttribute('lang', '');
+      await expect(subtitle).toHaveAccessibleName(text.t('editor:text'));
       const start = panel.locator('input').first();
       const capture = async (name: string) => {
         await panel.screenshot({ path: info.outputPath(name + '.png') });

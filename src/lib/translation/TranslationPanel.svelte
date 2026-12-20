@@ -235,7 +235,9 @@
                   row.endMs,
                 )}</strong
               >
-              <span>{row.truncated ? t('excerpt', { text }) : text}</span>
+              <span lang=""
+                >{row.truncated ? t('excerpt', { text }) : text}</span
+              >
             </button>
             {#if selected && session.page.selected?.index === row.index}
               {@const detail = session.page.selected}
@@ -254,9 +256,12 @@
                   </p>
                 {/if}
                 <h4>{t('readingText')}</h4>
-                <pre>{detail.reading ?? t('unavailable')}</pre>
+                <pre
+                  lang={detail.reading == null
+                    ? undefined
+                    : ''}>{detail.reading ?? t('unavailable')}</pre>
                 <h4>{t('raw')}</h4>
-                <pre>{detail.raw}</pre>
+                <pre lang="">{detail.raw}</pre>
                 {#if detail.truncated}<p>
                     {t('truncated')}
                   </p>{/if}

@@ -85,7 +85,7 @@
   "refreshed": "{{message}} — Sous-titres actualisés. Vérifiez le brouillon conservé avant de l’appliquer à nouveau.",
   "reviewEdit": "Sous-titres actualisés. Vérifiez la modification conservée et réessayez.",
   "retained": "Impossible d’actualiser les sous-titres. La modification est conservée. {{message}}",
-  "discard": "Annuler le brouillon",
+  "discard": "Abandonner le brouillon",
   "discardHelp": "Abandonner les modifications non validées de ce sous-titre. Pour les modifications enregistrées, utilisez Annuler.",
   "none": "Aucun",
   "subtitleStatus": "Sous-titres · {{status}}",
