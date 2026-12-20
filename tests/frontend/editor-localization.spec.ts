@@ -184,7 +184,13 @@ for (const language of layoutLocales) {
         panel.getByRole('button', { name: text.t('issues:allDetails') }),
       ).toBeFocused();
       const invalidTime = async (name: string) => {
+        // After closing the details dialog WebKit can still be scrolling
+        // back to the launcher. Start measuring with the time field in view.
+        await start.evaluate((el) =>
+          el.scrollIntoView({ block: 'center', behavior: 'instant' }),
+        );
         await start.focus();
+        await expect(start).toBeInViewport({ ratio: 1 });
         const fixed =
           '.editorbar, .quality-readout, textarea, .editorfooter, .editorfooter > button';
         const message = panel.locator('#cue-commit-error');

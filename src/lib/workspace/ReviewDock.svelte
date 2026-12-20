@@ -262,7 +262,7 @@
         >{/if}
     </div>
   {/snippet}
-  {#if !view.reviewingFixes}{@render controls()}{/if}
+  {#if !view.reviewingFixes && view.reviewTab === 'statistics'}{@render controls()}{/if}
   <div
     class="body"
     class:document-panel={view.reviewTab === 'changes' ||
@@ -349,9 +349,6 @@
     display: flex;
     gap: 8px;
     padding: 2px 5px;
-  }
-  .review-options:empty {
-    display: none;
   }
   .scope {
     flex: 1 1 150px;

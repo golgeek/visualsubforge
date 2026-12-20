@@ -750,6 +750,9 @@
   .filters select {
     min-width: 0;
     width: 100%;
+    /* WebKit's native field padding can consume most of a result row at
+       larger text sizes. Keep the text size and bound the extra padding. */
+    max-height: max(28px, 1.875em);
   }
   .filters label {
     flex: 1 1 100px;
