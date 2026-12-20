@@ -557,8 +557,12 @@ review for retry. The dialog translates those reasons
 while preserving INI fields, values, paths and external diagnostics as data.
 Recent work, text previews and legacy import identify bundled quality profiles
 by matching both their saved fingerprint and name to Rust-generated metadata.
-The UI translates the matching revision only. Custom and historical names
-remain literal, and the recent history format stays unchanged. CueMenu retains its captured context and focus lifetime over the shared HideVideo lifecycle.
+The UI translates the matching revision only. For a full local copy it
+checks the generated ID format, revision and publisher before translating
+an exact generated name. Settings also checks the original limitations
+against the built-ins. Renamed profiles and historical custom names remain
+literal. Display text never changes profile fingerprints or exports.
+CueMenu retains its captured context and focus lifetime over the shared HideVideo lifecycle.
 
 CueNavigation applies drafts before explicit selection. A list click loads the row. Waveform activation also binds the interval and places the edit cursor. List activation frames that interval using the saved zoom preference. Selection for following can move the clean editor independently of a disjoint batch, with no transport command or DOM focus change. Edit Next/Previous Cue loads the adjacent row and focuses its text. Comparison
 navigation extends the range only on success, and ReviewSession.select then

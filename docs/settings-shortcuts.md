@@ -165,9 +165,10 @@ enregistrés** and restart the app.
 preference such as Canadian French can use the French translation. If no
 language matches, VSF uses English. English also fills in missing messages.
 VSF translates its menu titles. File dialog controls follow the operating system.
-Plugins can supply their own wording. Custom quality profile names and
-publisher details stay as saved, including the default “(custom)” suffix
-and “Local customization” publisher. Exported HTML comparison reports
+Plugins can supply their own wording. Settings translates the suggested
+name and publisher for a local copy of a built-in quality profile. Names
+you enter stay as typed. Changing the interface language leaves saved
+profiles and their exports unchanged. Exported HTML comparison reports
 use English headings regardless of your interface language.
 
 The setting leaves subtitle text, timecodes, spelling dictionaries and

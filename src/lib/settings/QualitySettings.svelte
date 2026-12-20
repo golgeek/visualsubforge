@@ -1,6 +1,11 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
-  import { profileName, profileLimitations } from '../quality/profile-text';
+  import {
+    profileName,
+    profileLimitations,
+    profilePublisher,
+    profileSource,
+  } from '../quality/profile-text';
   import type { QualityProfile } from '../client';
   import {
     copyProfile,
@@ -76,7 +81,7 @@
           }}
         >
           {#if !builtins.some((p) => p.id === value.id)}<option value={value.id}
-              >{value.name}</option
+              >{profileName(value, text, true)}</option
             >{/if}
           {#each builtins as profile (profile.id)}<option value={profile.id}
               >{profileName(profile, text, true)}</option
@@ -99,7 +104,7 @@
       <summary>{t('about')}</summary>
       <strong>{name}</strong>
       {#if value.limitations.length}<ul>
-          {#each profileLimitations(value, text) as limitation, index (index)}<li
+          {#each profileLimitations(value, text, builtins) as limitation, index (index)}<li
             >
               {limitation}
             </li>{/each}
@@ -107,16 +112,12 @@
 
       <p>
         {t('metadata', {
-          publisher: value.publisher,
+          publisher: profilePublisher(value, text),
           language: value.language,
           revision: value.revision,
         })}
       </p>
-      <p>
-        {value.id === 'vsf-default' && value.revision === 1
-          ? t('defaultSource')
-          : value.source}
-      </p>
+      <p>{profileSource(value, text)}</p>
     </details>
   </div>
   <div hidden={page !== 'advanced'}>
@@ -395,6 +396,9 @@
   select {
     /* WebKit measures the selected glyphs again when the script changes. */
     block-size: calc(1.6em + 2 * var(--field-pad-y) + 2px);
+  }
+  select,
+  input:not([type]) {
     max-width: 75%;
     width: 24em;
   }
@@ -462,6 +466,7 @@
       align-items: flex-start;
     }
     input:not([type]) {
+      max-width: 100%;
       width: 100%;
     }
 

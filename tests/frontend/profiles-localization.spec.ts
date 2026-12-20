@@ -90,6 +90,41 @@ for (const language of layoutLocales) {
         await button(t('customize')).click();
         await expect(field(t('customName'))).toBeEnabled();
         await expect(host).toHaveAttribute('data-profile', /^custom-/);
+        const generated = t('customTitle', {
+          name: t('subset', { code: 'SW4 US FR' }),
+        });
+        const compact = t('customShort', { name: 'SW4 US FR' });
+        const name = field(t('customName'));
+        await expect(name).toHaveValue(compact);
+        await expect(select.locator('option:checked')).toHaveText(compact);
+        await capture('suggested', name.locator('..'));
+        if (language !== 'pseudo')
+          expect(
+            await name.evaluate((el) => el.scrollWidth - el.clientWidth),
+          ).toBeLessThanOrEqual(1);
+        await about.click();
+        await expect(
+          dialog.getByText(generated, { exact: true }),
+        ).toBeVisible();
+        await expect(dialog.getByText(t('pixels'))).toBeVisible();
+        const publisher = dialog.getByText(t('localPublisher'), {
+          exact: false,
+        });
+        await expect(publisher).toBeVisible();
+        await capture('custom', about);
+        await capture('publisher', publisher);
+        await about.click();
+        await button(t('export')).click();
+        await expect
+          .poll(
+            async () =>
+              JSON.parse((await host.getAttribute('data-export'))!).profile,
+          )
+          .toMatchObject({
+            name: pack.name + ' (custom)',
+            publisher: 'Local customization',
+            limitations: pack.limitations,
+          });
         await field(t('customName')).fill('');
         await expect(feedback).toContainText(t('required'));
         await field(t('customName')).fill('Été <東京>');

@@ -3,8 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { builtinQualityProfiles } from '../../../tests/frontend/ipc-contract-samples.ts';
 import { createTranslator } from '../i18n/language.ts';
+import { customizeProfile } from './quality-profile.ts';
 import {
   profileName,
+  profilePublisher,
+  profileSource,
   profileLimitations,
   recordedProfileName,
 } from './profile-text.ts';
@@ -40,6 +43,44 @@ test('custom metadata and unknown revisions stay as supplied', () => {
   ]) {
     assert.equal(profileName(profile, fr), profile.name);
     assert.deepEqual(profileLimitations(profile, fr), profile.limitations);
+  }
+});
+
+test('generated copy labels follow the UI without changing the saved profile', () => {
+  for (const base of builtinQualityProfiles) {
+    const copy = customizeProfile(base);
+    const saved = structuredClone(copy);
+    assert.equal(profileName(copy), base.name + ' (custom)');
+    assert.equal(
+      profileName(copy, fr),
+      profileName(base, fr) + ' (personnalisé)',
+    );
+    assert.equal(profilePublisher(copy, fr), 'Personnalisation locale');
+    assert.equal(
+      profileName(copy, fr, true),
+      profileName(base, fr, true) + ' (copie)',
+    );
+    assert.equal(profileSource(copy, fr), profileSource(base, fr));
+    assert.deepEqual(
+      profileLimitations(copy, fr, builtinQualityProfiles),
+      profileLimitations(base, fr),
+    );
+    assert.deepEqual(copy, saved);
+    for (const literal of [
+      { ...copy, id: 'custom-imported' },
+      { ...copy, revision: 2 },
+      { ...copy, publisher: 'Équipe locale' },
+    ]) {
+      assert.equal(profileName(literal, fr), literal.name);
+      assert.equal(profilePublisher(literal, fr), literal.publisher);
+    }
+    copy.name = 'Mon projet (custom)';
+    assert.equal(profileName(copy, fr), copy.name);
+    copy.limitations = ['Imported text'];
+    assert.deepEqual(
+      profileLimitations(copy, fr, builtinQualityProfiles),
+      copy.limitations,
+    );
   }
 });
 
