@@ -42,6 +42,9 @@ struct MacMenus {
               AXIsProcessTrusted(), CGPreflightScreenCaptureAccess() else {
             throw InspectionError("No matching desktop test or existing inspection access")
         }
+        // Establish AppKit's window-server connection before the capture
+        // service runs on a worker thread. Keep focus with the test app.
+        NSApplication.shared.setActivationPolicy(.prohibited)
         let target = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(target, 1)
         guard let value = attribute(target, kAXMenuBarAttribute),
@@ -80,17 +83,15 @@ struct MacMenus {
         }
     }
 
-    private static func popups(_ pid: pid_t) async throws -> [SCWindow] {
+    @MainActor
+    private static func windows(_ pid: pid_t) async throws -> [SCWindow] {
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
-        return content.windows.filter {
-            $0.owningApplication?.processID == pid && $0.windowLayer > 0 &&
-            $0.frame.width >= 90 && $0.frame.height >= 60
-        }
+        return content.windows.filter { $0.owningApplication?.processID == pid }
     }
 
     @MainActor
     private static func capture(_ heading: AXUIElement, pid: pid_t, path: String) async throws {
-        let previous = Set(try await popups(pid).map { $0.windowID })
+        let previous = Set(try await windows(pid).map { $0.windowID })
         defer {
             for menu in children(heading) where attribute(menu, kAXRoleAttribute) as? String == kAXMenuRole {
                 AXUIElementPerformAction(menu, kAXCancelAction as CFString)
@@ -100,12 +101,21 @@ struct MacMenus {
         guard result == .success || result == .cannotComplete else {
             throw InspectionError("Heading action failed (\(result.rawValue))")
         }
-        try await Task.sleep(nanoseconds: 300_000_000)
-        let candidates = try await popups(pid).filter { !previous.contains($0.windowID) }
-        guard candidates.count == 1, let popup = candidates.first else {
-            throw InspectionError("Expected one new VSF menu window, found \(candidates.count)")
+        var observed: [SCWindow] = []
+        for _ in 0..<4 {
+            try await Task.sleep(nanoseconds: 250_000_000)
+            observed = try await windows(pid)
+            let candidates = observed.filter {
+                !previous.contains($0.windowID) && $0.windowLayer > 0 &&
+                $0.frame.width >= 90 && $0.frame.height >= 60
+            }
+            if candidates.count == 1, let popup = candidates.first {
+                try await save(popup, path: path)
+                return
+            }
         }
-        try await save(popup, path: path)
+        let layers = observed.map { "\($0.windowLayer) \($0.frame.size)" }
+        throw InspectionError("No unique VSF popup. AX \(result.rawValue), VSF layers \(layers)")
     }
 
     @MainActor
