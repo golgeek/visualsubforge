@@ -1017,6 +1017,11 @@ export const toggleWindowMaximized = () => getCurrentWindow().toggleMaximize();
 
 export { isTauri };
 
+// Accessibility delivery is best effort. Keep visible status and focus
+// descriptions available even when the native bridge is unavailable.
+export const announceStatus = (message: string) =>
+  commands.announceStatus(message).catch(() => undefined);
+
 export type ExtractionAction = Parameters<typeof commands.extractionAction>[0];
 export type ExtractionReply = Awaited<
   ReturnType<typeof commands.extractionAction>

@@ -24,6 +24,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             desktop::region::system_region,
             desktop::build_identity,
             desktop::update_menu,
+            desktop::announce_status,
             crate::updates::update_check,
             crate::updates::update_consent,
             crate::updates::update_dismiss,

@@ -26,6 +26,34 @@ const WEBKIT_EDIT_ITEMS: [(&str, &str, &str); 4] = [
     ("editSelectAll", "Select All", "SelectAll"),
 ];
 
+/// WebKitGTK exposes the live region to Orca but can omit the text insertion
+/// event. Forward an already localized status through the accessibility bridge.
+#[tauri::command]
+#[specta::specta]
+pub fn announce_status(window: tauri::WebviewWindow, message: String) {
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::glib::subclass::SignalId;
+        use gtk::prelude::{ObjectExt, WidgetExt};
+
+        if message.is_empty() || message.len() > 4096 || message.contains('\0') {
+            return;
+        }
+        let _ = window.with_webview(move |view| {
+            // ATK 2.50 added polite notifications. Older systems retain the
+            // webview's live region and focus descriptions.
+            if let Some(obj) = view.inner().accessible()
+                && let Some(signal) = SignalId::lookup("notification", obj.type_())
+            {
+                const ATK_LIVE_POLITE: i32 = 1;
+                obj.emit::<()>(signal, &[&message, &ATK_LIVE_POLITE]);
+            }
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (window, message);
+}
+
 /// Shared native-menu/quit payload; the wire event name stays workspace-action.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[serde(rename_all = "camelCase")]

@@ -14,6 +14,7 @@ import '../../../src/lib/ui/tokens.css';
 import '../../../src/lib/ui/base.css';
 
 const host = document.querySelector<HTMLElement>('#test')!;
+const announcements: string[] = [];
 const sample = new URLSearchParams(location.search);
 const root = document.documentElement;
 let saved = structuredClone(defaultPreferences);
@@ -47,9 +48,18 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
   value: {
     invoke: async (
       command: string,
-      args: { baseline?: Preferences; draft?: Preferences; epoch?: number },
+      args: {
+        baseline?: Preferences;
+        draft?: Preferences;
+        epoch?: number;
+        message?: string;
+      },
     ) => {
       switch (command) {
+        case 'announce_status':
+          announcements.push(args.message!);
+          host.dataset.announcements = JSON.stringify(announcements);
+          return;
         case 'preferences_get':
           return structuredClone(saved);
         case 'quality_settings':

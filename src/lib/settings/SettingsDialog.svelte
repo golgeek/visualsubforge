@@ -5,6 +5,7 @@
   import { interfaceText } from '../i18n/interface.svelte';
   import { english, resolveLanguage } from '../i18n/language';
   import { windowPlatform } from '../client';
+  import { politeStatus } from '../ui/polite-status';
   import { onMount, tick, untrack } from 'svelte';
   import TimingSettingsPanel from './TimingSettings.svelte';
   import QualitySettings from './QualitySettings.svelte';
@@ -591,6 +592,7 @@
         {#if !session.validation && !session.error && !transferError && !consentError}<p
             aria-live="polite"
             aria-atomic="true"
+            use:politeStatus={session.notice}
           >
             {project
               ? transferNotice

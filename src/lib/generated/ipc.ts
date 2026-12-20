@@ -85,6 +85,12 @@ export const commands = {
   buildIdentity: () => __TAURI_INVOKE<string>('build_identity'),
   updateMenu: (state: visualsubforge_desktop_MenuState) =>
     __TAURI_INVOKE<null>('update_menu', { state }),
+  /**
+   *  WebKitGTK exposes the live region to Orca but can omit the text insertion
+   *  event. Forward an already localized status through the accessibility bridge.
+   */
+  announceStatus: (message: string) =>
+    __TAURI_INVOKE<void>('announce_status', { message }),
   updateCheck: (manual: boolean) =>
     __TAURI_INVOKE<visualsubforge_updates_Outcome>('update_check', { manual }),
   updateConsent: (enabled: boolean) =>

@@ -12,6 +12,7 @@
     matchingCues,
   } from './command-search';
   import Kbd from '../ui/Kbd.svelte';
+  import { politeStatus } from '../ui/polite-status';
   import {
     actionsFor,
     platformKey,
@@ -86,6 +87,9 @@
   const pluginId = (item: PluginAction) =>
     'palette-plugin-' + pluginActions.indexOf(item);
   const matches = $derived(palette ? matchingCues(cues, search) : []);
+  const empty = $derived(
+    !filtered.length && !matches.length && !registered.length,
+  );
   const actionId = (id: ActionId) => 'palette-action-' + id;
   const cueId = (id: number) => 'palette-cue-' + id;
   const current = $derived.by(() => {
@@ -345,8 +349,13 @@
       {/each}
     {/if}
     <!-- Mount the live region before a search can leave the list empty. -->
-    <div id="action-empty" aria-live="polite" aria-atomic="true">
-      {#if !filtered.length && !matches.length && !registered.length}
+    <div
+      id="action-empty"
+      aria-live="polite"
+      aria-atomic="true"
+      use:politeStatus={empty ? t('empty') : ''}
+    >
+      {#if empty}
         <p>{t('empty')}</p>
       {/if}
     </div>

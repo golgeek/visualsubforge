@@ -20,6 +20,7 @@ import {
 // Production workspace, modeled IPC. Visibility follows accepted media status;
 // no requests or document ownership are replaced by UI-only action flags.
 const host = document.querySelector<HTMLElement>('#test')!;
+const announcements: string[] = [];
 const heading = document.querySelector<HTMLElement>('#result')!;
 const output = document.querySelector<HTMLElement>('#checks')!;
 const media = { ...emptyStatus, available: true, surfaceAboveWebview: true };
@@ -89,9 +90,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         baseline?: Preferences;
         draft?: Preferences;
         state?: Parameters<typeof updateMenu>[0];
+        message?: string;
       },
     ) {
       switch (command) {
+        case 'announce_status':
+          announcements.push(args.message!);
+          host.dataset.announcements = JSON.stringify(announcements);
+          return;
         case 'recent_list':
         case 'recent_capture':
         case 'recent_forget':

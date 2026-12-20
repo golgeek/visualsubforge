@@ -231,6 +231,16 @@ The interface preference is independent of subtitle text and dictionaries.
 
 App dates use the UI language for words and the OS formatting region for date order and hour cycle, with a fixed day–month–year, 24-hour fallback.
 
+Command search and Settings expose translated feedback through polite live
+regions and descriptions on Close. WebKitGTK can omit the text insertion
+event that Orca needs. On Linux, `politeStatus` waits for 600 ms of quiet
+before forwarding an empty result or confirmed settings notice. It checks
+focus and the displayed message again and cancels pending work on unmount.
+Only the translated notice crosses the typed `announce_status` boundary.
+The GTK handler uses the webview on its UI thread and checks for ATK 2.50's
+polite notification signal at runtime. Older versions retain the web
+accessibility paths. The operating system and screen reader control speech.
+
 RecentWork keeps a bounded historical projection, not another document/checker
 owner. Rust captures version-checked paths and completed checker metadata from
 existing media/scene/document/project owners, releases those locks, then hashes
