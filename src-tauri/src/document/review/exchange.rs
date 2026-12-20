@@ -301,7 +301,7 @@ impl Documents {
         if target.is_none() && store.loaded_mut()?.review.discussion == discussion {
             let snapshot = store.snapshot();
             let mut reply = store.review_reply(Some(snapshot), 0, 0, None)?;
-            reply.notice = Some("0 new messages · 0 threads resolved".into());
+            reply.notice = Some(ReviewImportCounts::default());
             return Ok(reply);
         }
         let anchors_changed =
@@ -379,11 +379,11 @@ impl Documents {
         }
         let snapshot = store.snapshot();
         let mut r = store.review_reply(Some(snapshot), 0, 0, None)?;
-        r.notice = Some(format!(
-            "{added} new message{} · {resolved} thread{} resolved",
-            if added == 1 { "" } else { "s" },
-            if resolved == 1 { "" } else { "s" }
-        ));
+        // A validated package is bounded to 100,000 messages in 10,000 threads.
+        r.notice = Some(ReviewImportCounts {
+            added: added as u32,
+            resolved: resolved as u32,
+        });
         Ok(r)
     }
     pub(super) fn publish_review(

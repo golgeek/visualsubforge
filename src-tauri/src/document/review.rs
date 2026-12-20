@@ -247,6 +247,12 @@ pub enum ReviewAction {
         filter: Option<engine::Kind>,
     },
 }
+#[derive(Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
+pub struct ReviewImportCounts {
+    added: u32,
+    resolved: u32,
+}
+
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewReply {
@@ -261,7 +267,7 @@ pub struct ReviewReply {
     #[serde(skip_serializing_if = "Option::is_none")]
     inspection: Option<Inspection>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    notice: Option<String>,
+    notice: Option<ReviewImportCounts>,
     matched: u32,
     key: ReviewKey,
     context: Option<ReviewSummary>,

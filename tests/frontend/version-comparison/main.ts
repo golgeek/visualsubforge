@@ -407,7 +407,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return {
               ...reply(),
               document: structuredClone(doc),
-              notice: '1 new message',
+              notice: {
+                added: Number(host.dataset.added ?? 1),
+                resolved: Number(host.dataset.resolved ?? 0),
+              },
             };
           }
           if (a.kind === 'comment') {

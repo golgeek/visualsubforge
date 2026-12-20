@@ -53,5 +53,12 @@
   "kind_merged": "Fusion",
   "kind_style": "Style",
   "kind_unchanged": "Inchangé",
-  "reportIncludes": "Contient les deux versions des sous-titres, les commentaires publiés et les noms de leurs auteurs. Ce rapport peut être ouvert dans VSF."
+  "reportIncludes": "Contient les deux versions des sous-titres, les commentaires publiés et les noms de leurs auteurs. Ce rapport peut être ouvert dans VSF.",
+  "importSummary": "{{added}} · {{resolved}}",
+  "addedMessages_one": "{{count}} nouveau message",
+  "addedMessages_other": "{{count}} nouveaux messages",
+  "addedMessages_many": "{{count}} nouveaux messages",
+  "resolvedThreads_one": "{{count}} discussion résolue",
+  "resolvedThreads_other": "{{count}} discussions résolues",
+  "resolvedThreads_many": "{{count}} discussions résolues"
 }

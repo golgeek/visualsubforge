@@ -787,7 +787,13 @@ fn package_exchange_is_guarded_and_one_edit_restores_previous_cues() {
             .unwrap()
     };
     let author = Documents::default();
-    import(&author, &path, ImportCase::New, ImportChoice::Open);
+    assert_eq!(
+        import(&author, &path, ImportCase::New, ImportChoice::Open).notice,
+        Some(ReviewImportCounts {
+            added: 1,
+            resolved: 0
+        })
+    );
     let imported_key = key(&author);
     attach(&author, &path);
     assert_eq!(key(&author), imported_key);
@@ -810,7 +816,13 @@ fn package_exchange_is_guarded_and_one_edit_restores_previous_cues() {
         s.suggested_save_path.unwrap().file_name().unwrap(),
         "working.srt"
     );
-    import(&author, &path, ImportCase::Same, ImportChoice::Merge);
+    assert_eq!(
+        import(&author, &path, ImportCase::Same, ImportChoice::Merge).notice,
+        Some(ReviewImportCounts {
+            added: 0,
+            resolved: 0
+        })
+    );
     let t = ready(&author)
         .discussion
         .unwrap()
@@ -858,7 +870,13 @@ fn package_exchange_is_guarded_and_one_edit_restores_previous_cues() {
     let content = vsf_application::review_file::read(&out).unwrap();
     assert_eq!((content.round, content.exported_by.as_str()), (2, "Sam"));
     let before = snapshot(&reviewer);
-    import(&reviewer, &out, ImportCase::Different, ImportChoice::Keep);
+    assert_eq!(
+        import(&reviewer, &out, ImportCase::Different, ImportChoice::Keep).notice,
+        Some(ReviewImportCounts {
+            added: 1,
+            resolved: 1
+        })
+    );
     assert_eq!(snapshot(&reviewer).revision, before.revision);
     let r = import(
         &reviewer,

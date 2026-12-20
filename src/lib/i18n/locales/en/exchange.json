@@ -51,5 +51,10 @@
   "kind_merged": "Merged",
   "kind_style": "Style",
   "kind_unchanged": "Unchanged",
-  "reportIncludes": "Contains both subtitle versions, posted comments and the names on them. This report can be opened in VSF."
+  "reportIncludes": "Contains both subtitle versions, posted comments and the names on them. This report can be opened in VSF.",
+  "importSummary": "{{added}} · {{resolved}}",
+  "addedMessages_one": "{{count}} new message",
+  "addedMessages_other": "{{count}} new messages",
+  "resolvedThreads_one": "{{count}} thread resolved",
+  "resolvedThreads_other": "{{count}} threads resolved"
 }

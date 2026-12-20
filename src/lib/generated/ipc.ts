@@ -4067,6 +4067,11 @@ export type visualsubforge_document_review_ReviewFormatMismatch = {
   canConvert: boolean;
 };
 
+export type visualsubforge_document_review_ReviewImportCounts = {
+  added: number;
+  resolved: number;
+};
+
 export type visualsubforge_document_review_presentation_ReviewIndexEntry =
   | visualsubforge_document_review_presentation_ReviewIndexEntry_Serialize
   | visualsubforge_document_review_presentation_ReviewIndexEntry_Deserialize;
@@ -4137,7 +4142,7 @@ export type visualsubforge_document_review_ReviewReply_Deserialize = {
   discussion: visualsubforge_document_review_discussion_DiscussionPage_Deserialize | null;
   threadId: string | null;
   inspection: visualsubforge_document_review_exchange_Inspection_Deserialize | null;
-  notice: string | null;
+  notice: visualsubforge_document_review_ReviewImportCounts | null;
   matched: number;
   key: visualsubforge_document_review_ReviewKey;
   context: visualsubforge_document_review_ReviewSummary_Deserialize | null;
@@ -4159,7 +4164,7 @@ export type visualsubforge_document_review_ReviewReply_Serialize = {
   discussion?: visualsubforge_document_review_discussion_DiscussionPage_Serialize | null;
   threadId?: string | null;
   inspection?: visualsubforge_document_review_exchange_Inspection_Serialize | null;
-  notice?: string | null;
+  notice?: visualsubforge_document_review_ReviewImportCounts | null;
   matched: number;
   key: visualsubforge_document_review_ReviewKey;
   context: visualsubforge_document_review_ReviewSummary_Serialize | null;

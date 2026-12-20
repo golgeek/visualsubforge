@@ -831,8 +831,13 @@ export class ReviewSession {
           discard: choice === 'open',
         },
         this.subtitles.snapshot,
-        (notice) => {
-          if (this.alive) this.workspace.notice = notice;
+        ({ added, resolved }) => {
+          if (!this.alive) return;
+          const t = interfaceText().getFixedT(null, 'exchange');
+          this.workspace.notice = t('importSummary', {
+            added: t('addedMessages', { count: added }),
+            resolved: t('resolvedThreads', { count: resolved }),
+          });
         },
       );
       if (adopted && this.alive) {

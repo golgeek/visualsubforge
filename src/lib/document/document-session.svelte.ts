@@ -15,6 +15,7 @@ import {
   extractionAction,
   reviewAction,
   type ReviewAction,
+  type ReviewReply,
   chooseFile,
   documentAction,
   resyncAccept,
@@ -315,7 +316,7 @@ export class DocumentSession {
   async changeReview(
     action: ReviewAction,
     expected: DocumentSnapshot,
-    onNotice?: (notice: string) => void,
+    onNotice?: (notice: NonNullable<ReviewReply['notice']>) => void,
   ): Promise<boolean> {
     if (this.accepted !== expected)
       throw new Error(interfaceText().t('changes:changed'));

@@ -9,6 +9,77 @@ for (const language of layoutLocales) {
     [1100, 720],
     [400, 300],
   ] as const) {
+    test(`review import counts ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(
+        '/tests/frontend/version-comparison/?draftSafety&reviewDrafts&removalLanguage=' +
+          (language === 'pseudo' ? 'en&pseudo' : language),
+      );
+      const host = page.locator('#test');
+      const status = page.locator('main > footer .message');
+      // Importing opens Changes. Settle that pane before measuring the
+      // effect of new counts on the editor and workspace footers.
+      await page.locator('button.comparison').click();
+      await expect(
+        page.locator('section[data-comment-pane] article').first(),
+      ).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      for (const large of [false, true]) {
+        if (large)
+          await page.addStyleTag({
+            content: 'main > footer .message{font-size:16px!important}',
+          });
+        for (const [added, resolved] of [
+          [1, 0],
+          [0, 1],
+          [100000, 10000],
+        ] as const) {
+          await status.scrollIntoViewIfNeeded();
+          await host.evaluate(
+            (el, [added, resolved]) => {
+              el.dataset.added = String(added);
+              el.dataset.resolved = String(resolved);
+              el.dispatchEvent(
+                new CustomEvent('fixture-command', {
+                  detail: 'openReviewPackage',
+                }),
+              );
+            },
+            [added, resolved] as const,
+          );
+          const keep = page
+            .getByRole('dialog')
+            .getByRole('button', { name: t('mine'), exact: true });
+          await expect(keep).toBeVisible();
+          await expectStableLayout(page.locator('main'), 'footer', async () => {
+            await keep.click();
+            await expect(status).toHaveText(
+              t('importSummary', {
+                added: t('addedMessages', { count: added }),
+                resolved: t('resolvedThreads', { count: resolved }),
+              }),
+            );
+          });
+          await status.scrollIntoViewIfNeeded();
+          await expect(status).toBeInViewport({ ratio: 0.99 });
+          expect(
+            await status.evaluate((el) =>
+              Math.max(
+                el.scrollWidth - el.clientWidth,
+                el.scrollHeight - el.clientHeight,
+              ),
+            ),
+          ).toBeLessThanOrEqual(1);
+          await page.screenshot({
+            path: info.outputPath(
+              'messages-' + added + (large ? '-large' : '') + '.png',
+            ),
+          });
+        }
+      }
+    });
     test(`localized exchange ${language} at ${width}x${height}`, async ({
       page,
     }, info) => {
