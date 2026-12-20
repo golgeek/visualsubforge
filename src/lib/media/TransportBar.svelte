@@ -50,6 +50,7 @@
   import { getPaneMeasurements } from '../layout/measure-pane-control';
   const measurePaneControl = getPaneMeasurements().observe;
   const status = $derived(media.status);
+  let switchingTrack = $state(false);
   const playLabel = $derived(
     status.runState === 'idle'
       ? t('play')
@@ -161,10 +162,40 @@
     {#if status.audioTracks.length > 1}
       <select
         aria-label={t('track')}
+        title={status.audioTracks.find(
+          (track) => track.id === status.audioTrack,
+        )?.title}
         value={status.audioTrack ?? ''}
-        disabled={!status.loaded || workspace.busy}
-        onchange={(e) =>
-          void selectAudioTrack(mediaActions, Number(e.currentTarget.value))}
+        disabled={!status.loaded || (workspace.busy && !switchingTrack)}
+        aria-disabled={switchingTrack || undefined}
+        onmousedown={(e) => {
+          if (switchingTrack) e.preventDefault();
+        }}
+        onkeydown={(e) => {
+          if (
+            switchingTrack &&
+            e.key !== 'Tab' &&
+            e.key !== 'Escape' &&
+            !e.ctrlKey &&
+            !e.metaKey
+          )
+            e.preventDefault();
+        }}
+        onchange={async (e) => {
+          // A rejected change leaves the status object untouched. Restore the
+          // confirmed option now and let the next player reply select the new one.
+          const select = e.currentTarget;
+          const id = Number(select.value);
+          select.value = String(status.audioTrack ?? '');
+          if (switchingTrack || workspace.busy) return;
+          // Native disabled would drop keyboard focus during the round trip.
+          switchingTrack = true;
+          try {
+            await selectAudioTrack(mediaActions, id);
+          } finally {
+            switchingTrack = false;
+          }
+        }}
       >
         {#each status.audioTracks as track (track.id)}<option value={track.id}
             >{track.title}</option
@@ -322,7 +353,9 @@
   }
 
   .transport select {
-    width: 90px;
+    /* Reserve the same space across tracks, including at a larger text size. */
+    width: max(90px, 7em);
+    max-width: 100%;
     height: 27px;
     padding-block: 0;
   }

@@ -1443,9 +1443,16 @@ async function run() {
       calls.length = 0;
       restoreFailure = stage;
       menuAction('openProject');
-      await until(
-        () => !!host.textContent?.includes(`Injected ${stage} failure`),
-      );
+      await until(() => {
+        const detail = `Injected ${stage} failure`;
+        if (stage !== 'seek') return !!host.textContent?.includes(detail);
+        const message = host.querySelector('footer .message');
+        return (
+          message?.textContent?.trim() ===
+            interfaceText().t('workspace:seekUnconfirmed') &&
+          message.getAttribute('title') === detail
+        );
+      });
       await until(() => !!menuState?.enabled.includes('settings'));
       menuAction('quit');
       await until(() => calls.includes('finish_exit'));

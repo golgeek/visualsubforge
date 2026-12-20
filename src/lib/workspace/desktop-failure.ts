@@ -12,7 +12,16 @@ type DesktopFailureKey =
   | 'restoreVideoFailed'
   | 'videoLayoutFailed'
   | 'playbackStatusFailed'
-  | 'pointFailed';
+  | 'pointFailed'
+  | 'playbackChangeUnconfirmed'
+  | 'runUnconfirmed'
+  | 'stopUnconfirmed'
+  | 'seekUnconfirmed'
+  | 'stepUnconfirmed'
+  | 'trackUnconfirmed'
+  | 'loopUnconfirmed'
+  | 'closeMediaUnconfirmed'
+  | 'openMediaUnconfirmed';
 
 // The first status and layout requests can precede language selection.
 export class DesktopFailure extends Error {

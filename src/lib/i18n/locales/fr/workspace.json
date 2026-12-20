@@ -99,5 +99,14 @@
   "hideVideoFailed": "Impossible de masquer la vidéo. Réessayez.",
   "videoLayoutFailed": "Position vidéo incertaine. Redimensionnez la fenêtre.",
   "playbackStatusFailed": "État de la lecture indisponible.",
-  "pointFailed": "Aperçu impossible à cette position."
+  "pointFailed": "Aperçu impossible à cette position.",
+  "playbackChangeUnconfirmed": "Modification non confirmée. Vérifiez la lecture.",
+  "runUnconfirmed": "Démarrage de la lecture non confirmé.",
+  "stopUnconfirmed": "Arrêt de la lecture non confirmé.",
+  "seekUnconfirmed": "Déplacement non confirmé. Vérifiez la position.",
+  "stepUnconfirmed": "Changement d’image non confirmé.",
+  "trackUnconfirmed": "Changement de piste audio non confirmé.",
+  "loopUnconfirmed": "Modification de la boucle non confirmée.",
+  "closeMediaUnconfirmed": "Fermeture du média non confirmée.",
+  "openMediaUnconfirmed": "Impossible de confirmer le fichier ouvert."
 }

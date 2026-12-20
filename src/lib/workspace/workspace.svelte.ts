@@ -30,6 +30,14 @@ export class Workspace {
       cause instanceof DesktopFailure ? cause : new DesktopFailure(key, cause),
     );
   }
+  clearDesktopFailure(key: DesktopFailure['key']) {
+    if (
+      this.alive &&
+      this.failure instanceof DesktopFailure &&
+      this.failure.key === key
+    )
+      this.failure = '';
+  }
   report(error: unknown) {
     if (!this.alive) return;
     this.failure =

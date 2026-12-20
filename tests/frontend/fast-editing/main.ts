@@ -145,13 +145,33 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'recovery_status':
           return { entries: [], error: null };
+        case 'scene_marker_status':
+          return { generation: 1, revision: 1, dirty: false };
+        case 'choose_file':
+          if (params.has('commandFailures') && args.kind === 'media')
+            return '/東京/Été.mkv';
+          throw new Error('Unexpected picker');
         case 'media_action': {
+          if (
+            params.has('commandFailures') &&
+            args.action &&
+            !['layout', 'status', 'occlude'].includes(args.action.kind)
+          ) {
+            host.dataset.commands =
+              (host.dataset.commands ?? '') + args.action.kind + ' ';
+          }
           if (args.action?.kind === 'status' && failInitialStatus) {
             failInitialStatus = false;
             throw new Error('Status · 東京');
           }
           if (args.action && args.action.kind === host.dataset.rejectVideo) {
             delete host.dataset.rejectVideo;
+            if (args.action.kind === 'track')
+              await new Promise<void>((resolve) =>
+                host.addEventListener('release-track', () => resolve(), {
+                  once: true,
+                }),
+              );
             throw { detail: args.action.kind + ' · Été <b>東京</b>' };
           }
           if (args.action?.kind === 'occlude') occluded = args.action.occluded;

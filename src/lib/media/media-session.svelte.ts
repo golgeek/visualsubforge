@@ -9,6 +9,36 @@ import { errorMessage } from '../ui/error-message';
 import { DesktopFailure } from '../workspace/desktop-failure';
 import { LiveLoop } from './live-loop';
 
+// The player may have acted before the reply was lost. Keep the last
+// acknowledged state until a fresh status arrives and never replay the command.
+function commandFailure(action: MediaAction, cause: unknown): DesktopFailure {
+  const keys = {
+    open: 'openMediaUnconfirmed',
+    close: 'closeMediaUnconfirmed',
+    pause: 'playbackChangeUnconfirmed',
+    startRun: 'runUnconfirmed',
+    stopRun: 'stopUnconfirmed',
+    seek: 'seekUnconfirmed',
+    step: 'stepUnconfirmed',
+    track: 'trackUnconfirmed',
+    clearLoop: 'loopUnconfirmed',
+    loop: 'loopUnconfirmed',
+    retargetRun: 'playbackChangeUnconfirmed',
+    playSelection: 'runUnconfirmed',
+    clearPlaySelection: 'stopUnconfirmed',
+    seekToCue: 'seekUnconfirmed',
+    status: 'playbackStatusFailed',
+    layout: 'videoLayoutFailed',
+    occlude:
+      action.kind === 'occlude' && action.occluded
+        ? 'hideVideoFailed'
+        : 'restoreVideoFailed',
+    previewPoint: 'pointFailed',
+    decode: 'playbackChangeUnconfirmed',
+  } satisfies Record<MediaAction['kind'], DesktopFailure['key']>;
+  return new DesktopFailure(keys[action.kind], cause);
+}
+
 function openFailureText(status: MediaStatus, path: string, hadMedia: boolean) {
   const t = interfaceText().getFixedT(null, 'playback');
   let reason: string;
@@ -446,11 +476,16 @@ export class MediaSession {
       }
       if (discard && this.value.session !== discard.session)
         throw new Error(interfaceText().t('playback:discardChanged'));
-      const next = await this.send(
-        action,
-        this.value.session,
-        discard?.revision ?? null,
-      );
+      let next: MediaStatus;
+      try {
+        next = await this.send(
+          action,
+          this.value.session,
+          discard?.revision ?? null,
+        );
+      } catch (error) {
+        throw commandFailure(action, error);
+      }
       if (!this.current(request)) return false;
       if (next.openFailure === 'superseded') return false;
       if (next.openFailure === 'previousSurvived')

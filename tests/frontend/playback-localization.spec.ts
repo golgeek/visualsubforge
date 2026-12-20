@@ -1,3 +1,4 @@
+import { expectStableLayout } from './stable-layout';
 import { layoutLocales, localeText } from './locale-cases';
 import { expect, test, type Locator } from '@playwright/test';
 
@@ -229,6 +230,170 @@ for (const language of layoutLocales) {
           text.t('playback:partialPosition', { seconds: '36.00' }),
         );
       await capture(overview, 'partial');
+    });
+  }
+}
+
+for (const language of layoutLocales) {
+  const text = localeText(language);
+  const t = text.getFixedT(null, 'workspace');
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  for (const [width, height] of [
+    [1100, 720],
+    [400, 300],
+  ] as const) {
+    test(`playback command failures ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const host = page.locator('#test');
+      const transport = page.locator('.transport');
+      const controls = transport.locator('.controls').first().locator('button');
+      const tracks = transport.getByRole('combobox');
+      const slider = page.locator('.video-panel').getByRole('slider');
+      const footer = page.locator('main > footer');
+      const msg = footer.locator('.message');
+      const palette = async (id: 'nextFrame' | 'openMedia' | 'closeMedia') => {
+        await page.keyboard.press('Control+k');
+        const dialog = page.locator('dialog[open]');
+        await dialog
+          .locator('input')
+          .first()
+          .fill(localeText('en').getFixedT(null, 'actions')(id));
+        await dialog.locator('[data-action="' + id + '"]').click();
+        await expect(dialog).toHaveCount(0);
+      };
+      for (const size of ['', 'large-']) {
+        await page.goto(
+          '/tests/frontend/fast-editing/?commandFailures&preview=' + query,
+        );
+        await expect(controls.first()).toHaveAccessibleName(
+          text.t('playback:pause'),
+        );
+        await page.evaluate(() => document.fonts.ready);
+        if (size)
+          await page.addStyleTag({
+            content:
+              'main > footer,main > footer span,.transport :is(label,span:not(.sr-only),b,output,select){font-size:16px!important}',
+          });
+        const fail = async (
+          kind: string,
+          expected: string,
+          action: () => Promise<unknown>,
+        ) => {
+          await host.evaluate((el, k) => {
+            el.dataset.commands = '';
+            el.dataset.rejectVideo = k;
+          }, kind);
+          await action();
+          await expect(msg).toHaveText(expected);
+          await expect(msg).toHaveAttribute(
+            'title',
+            kind + ' · Été <b>東京</b>',
+          );
+          await fits(footer);
+          await footer.screenshot({
+            path: info.outputPath(size + kind + '.png'),
+          });
+          expect
+            .soft(
+              await msg.evaluate((el) =>
+                Math.max(
+                  el.scrollWidth - el.clientWidth,
+                  el.scrollHeight - el.clientHeight,
+                ),
+              ),
+              kind,
+            )
+            .toBeLessThanOrEqual(1);
+          await expect(host).toHaveAttribute('data-commands', kind + ' ');
+        };
+        await fail('pause', t('playbackChangeUnconfirmed'), () =>
+          controls.first().press('Enter'),
+        );
+        await expect(controls.first()).toHaveAccessibleName(
+          text.t('playback:pause'),
+        );
+        await expect(controls.first()).toBeFocused();
+        await fail('startRun', t('runUnconfirmed'), () =>
+          controls.nth(1).press('Enter'),
+        );
+        await fail('stopRun', t('stopUnconfirmed'), () =>
+          controls.nth(2).press('Enter'),
+        );
+        await fail('seek', t('seekUnconfirmed'), () =>
+          slider.press('ArrowRight'),
+        );
+        await fail('step', t('stepUnconfirmed'), () => palette('nextFrame'));
+        await page.mouse.move(1, 1);
+        await tracks.focus();
+        await fail('track', t('trackUnconfirmed'), async () => {
+          await tracks.scrollIntoViewIfNeeded();
+          await expectStableLayout(
+            transport,
+            '.controls button,select,.clocks',
+            async () => {
+              await tracks.selectOption('2');
+              await expect(tracks).toHaveAttribute('aria-disabled', 'true');
+              await expect(tracks).toBeFocused();
+              await page.keyboard.press('ArrowDown');
+              await expect(tracks).toHaveValue('1');
+              await host.dispatchEvent('release-track');
+              await expect(tracks).toBeEnabled();
+              await expect(tracks).toBeFocused();
+            },
+          );
+        });
+        await expect(tracks).toHaveValue('1');
+        await expect(tracks).toHaveAttribute('title', 'Français');
+        await expect(tracks).toBeFocused();
+        expect(
+          await tracks.evaluate((el) => {
+            const style = getComputedStyle(el);
+            const canvas = document.createElement('canvas').getContext('2d')!;
+            canvas.font = style.fontSize + ' ' + style.fontFamily;
+            return (
+              el.clientWidth -
+              parseFloat(style.paddingLeft) -
+              parseFloat(style.paddingRight) -
+              canvas.measureText('Français').width
+            );
+          }),
+        ).toBeGreaterThanOrEqual(17);
+        await transport.screenshot({
+          path: info.outputPath(size + 'rejected.png'),
+        });
+        await tracks.scrollIntoViewIfNeeded();
+        await expectStableLayout(
+          transport,
+          '.controls button,select,.clocks',
+          async () => {
+            await tracks.selectOption('2');
+            await expect(tracks).toHaveValue('2');
+            await expect(tracks).toBeFocused();
+            await expect(tracks).toHaveAttribute('title', '日本語');
+            await expect(msg).not.toHaveText(t('trackUnconfirmed'));
+          },
+        );
+        await transport.screenshot({
+          path: info.outputPath(size + 'accepted.png'),
+        });
+        await controls.nth(3).press('Enter');
+        await expect(controls.nth(3)).toHaveAttribute('aria-pressed', 'true');
+        await fail('clearLoop', t('loopUnconfirmed'), () =>
+          controls.nth(3).press('Enter'),
+        );
+        await expect(controls.nth(3)).toHaveAttribute('aria-pressed', 'true');
+        await fail('close', t('closeMediaUnconfirmed'), () =>
+          palette('closeMedia'),
+        );
+        await fail('open', t('openMediaUnconfirmed'), () =>
+          palette('openMedia'),
+        );
+        await expect(tracks).toHaveValue('2');
+        await controls.nth(2).press('Enter');
+        await expect(controls.nth(2)).toBeDisabled();
+      }
     });
   }
 }

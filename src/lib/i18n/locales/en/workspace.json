@@ -98,5 +98,14 @@
   "hideVideoFailed": "Cannot hide the video. Try again.",
   "videoLayoutFailed": "Cannot position the video. Resize the window.",
   "playbackStatusFailed": "Cannot check playback status.",
-  "pointFailed": "Cannot preview this position."
+  "pointFailed": "Cannot preview this position.",
+  "playbackChangeUnconfirmed": "Playback change unconfirmed. Check the player.",
+  "runUnconfirmed": "Playback start unconfirmed.",
+  "stopUnconfirmed": "Playback stop unconfirmed.",
+  "seekUnconfirmed": "Seek unconfirmed. Check the position.",
+  "stepUnconfirmed": "Frame change unconfirmed.",
+  "trackUnconfirmed": "Audio track change unconfirmed.",
+  "loopUnconfirmed": "Loop change unconfirmed.",
+  "closeMediaUnconfirmed": "Could not confirm that the media closed.",
+  "openMediaUnconfirmed": "Could not confirm which file is open."
 }
