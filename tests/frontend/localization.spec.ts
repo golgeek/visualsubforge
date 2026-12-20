@@ -1,3 +1,4 @@
+import { expectStableLayout } from './stable-layout';
 import { allLocales, localeText } from './locale-cases';
 import { expect, test } from '@playwright/test';
 
@@ -28,11 +29,27 @@ for (const language of allLocales) {
         text.language,
       );
       await expect(select.locator('option:checked')).toHaveText(/\S/);
+      await page.evaluate(() => document.fonts.ready);
+      const alternate = text.language === 'en' ? 'fr' : 'en';
+      const stableChoice = async () => {
+        await select.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await select.focus();
+        const section = page.locator('section:has(.language-choice)');
+        await expectStableLayout(section, 'select, input', async () => {
+          for (const value of ['', alternate, text.language]) {
+            await select.selectOption(value);
+            await expect(select).toHaveValue(value);
+            await expect(select).toBeFocused();
+            await page.evaluate(() => new Promise(requestAnimationFrame));
+          }
+        });
+      };
+      await stableChoice();
       await select.selectOption('');
       await expect(select).toHaveValue('');
       await select.scrollIntoViewIfNeeded();
       await page.screenshot({ path: info.outputPath('automatic.png') });
-      await select.selectOption(text.language === 'en' ? 'fr' : 'en');
+      await select.selectOption(alternate);
       const restart = page
         .getByRole('status')
         .filter({ hasText: text.t('appearance:restart') });
@@ -50,11 +67,13 @@ for (const language of allLocales) {
         await content.evaluate((el) => el.scrollWidth - el.clientWidth),
       ).toBeLessThanOrEqual(1);
       await page.screenshot({ path: info.outputPath('appearance.png') });
-      // The language control and its help use 12px text at normal scale.
+
       await page.addStyleTag({
         content:
-          '.settings-content label, .settings-content p {font-size: 15px !important}',
+          'dialog,dialog :is(button,input,select,span,p,label){font-size:16px!important}',
       });
+      await stableChoice();
+      await select.selectOption(alternate);
       await select.scrollIntoViewIfNeeded();
       await expect(select).toBeInViewport({ ratio: 1 });
       expect(

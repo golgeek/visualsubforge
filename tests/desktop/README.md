@@ -97,14 +97,18 @@ shortcut legends and native role behavior on each OS as well.
 At each window size the test enters an incomplete time, a time outside the valid
 range and the original time. It samples control positions, focus, scroll offsets
 and the hit target at the field center on animation frames. It repeats with 16 px
-editor controls and 20 px cue text. This checks webview text enlargement.
+editor controls and 20 px cue text. Other views repeat at 16 px for toolbar,
+Start, recovery, status and dialog text. Each enlarged capture records the
+computed font size of the active surface. The runner removes the temporary
+stylesheet before the next action. This checks webview text enlargement.
 System display scaling and physical pointer input need separate verification.
 
 The desktop CI jobs retain screenshots of Start, the editor, subtitle and project errors,
 timing validation, recovery and Settings at 1100×720 and 400×300 (requested) in
 `desktop-workflow-results-<os>` for seven days. The receipt records the actual
 viewport. The runner scrolls to the status, recovery or language controls before
-capture. Inspect the screenshots for clipping and misplaced controls. These runs
+capture, including the restart hint. Inspect the screenshots for clipping and
+misplaced controls. These runs
 use unpackaged builds and supply file choices and menu events through the driver.
 
 ## The test boundary

@@ -9,6 +9,8 @@ import { submitCreateProject } from './create-project.mjs';
 import { preferences } from '../frontend/ipc-contract-samples.ts';
 import { createTranslator } from '../../src/lib/i18n/language.ts';
 
+// Match the browser enlargement checks inside each OS webview. Keep system
+// scale independent and restore the app's sheets before the next interaction.
 async function capture(
   browser,
   evidence,
@@ -19,15 +21,57 @@ async function capture(
   height,
 ) {
   await browser.setWindowSize(width, height);
+  const snapshot = (large) =>
+    recordView(browser, evidence, record, language, view, width, height, large);
+  await snapshot(false);
+  // timingRedraw already measures and captures the enlarged editor.
+  if (view === 'editor') return;
+  await browser.execute(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`
+      :is(.toolbar, .start-screen, .recovery, main > footer, dialog[open]),
+      :is(.toolbar, .start-screen, .recovery, main > footer, dialog[open])
+        :is(button,input,select,span,p,label,textarea,summary,fieldset,small,li,time) {
+        font-size: 16px !important;
+      }
+    `);
+    window.__vsfLargeText = sheet;
+    document.adoptedStyleSheets.push(sheet);
+  });
+  try {
+    await snapshot(true);
+  } finally {
+    await browser.execute(() => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
+        (sheet) => sheet !== window.__vsfLargeText,
+      );
+      delete window.__vsfLargeText;
+    });
+  }
+}
+
+async function recordView(
+  browser,
+  evidence,
+  record,
+  language,
+  view,
+  width,
+  height,
+  large,
+) {
   const state = await browser.execute(async (view) => {
     await document.fonts.ready;
     await new Promise((done) =>
       requestAnimationFrame(() => requestAnimationFrame(done)),
     );
+    document
+      .querySelector('dialog[open] nav [aria-current=page]')
+      ?.scrollIntoView({ block: 'nearest' });
     if (view === 'language')
       document
-        .querySelector('.language-choice')
-        .scrollIntoView({ block: 'center' });
+        .querySelector('.language-choice + [role=status]')
+        .scrollIntoView({ block: 'nearest' });
     if (view === 'settings-conflict' || view === 'timing-duplicate')
       document
         .querySelector('dialog[open] .feedback')
@@ -60,7 +104,13 @@ async function capture(
       document
         .querySelector('dialog[open] .error')
         .scrollIntoView({ block: 'end' });
+    const surface =
+      document.querySelector('dialog[open]') ??
+      document.querySelector('.recovery') ??
+      document.querySelector('.start-screen') ??
+      document.querySelector('main > footer');
     return {
+      font: getComputedStyle(surface).fontSize,
       language: document.documentElement.lang,
       region: Intl.DateTimeFormat().resolvedOptions().locale,
       viewport: [innerWidth, innerHeight],
@@ -74,15 +124,17 @@ async function capture(
         .map((el) => el.className),
     };
   }, view);
-  const screenshot = `ui-${language}-${view}-${width}.png`;
+  const screenshot = `ui-${language}-${view}-${width}${large ? '-large' : ''}.png`;
   await browser.saveScreenshot(join(evidence, screenshot));
   await record({
     step: 'localized desktop',
+    enlarged: large,
     view,
     requested: [width, height],
     screenshot,
     ...state,
   });
+  if (large) assert.equal(state.font, '16px');
   assert.equal(state.language, language);
   assert.deepEqual(state.overflow, []);
   assert.equal(state.viewport[0] < 800, width < 800);

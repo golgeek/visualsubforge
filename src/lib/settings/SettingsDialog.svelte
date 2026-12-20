@@ -508,11 +508,18 @@
               {/each}
             </select>
           </label>
-          {#if resolveLanguage(draft.appearance.uiLanguage, navigator.languages) !== interfaceText().language}
-            <p role="status">{appearanceText('restart')}</p>
-          {:else if !draft.appearance.uiLanguage}
-            <p>{appearanceText('system')}</p>
-          {/if}
+          <p
+            class="language-hint"
+            role="status"
+            data-restart={appearanceText('restart')}
+            data-system={appearanceText('system')}
+          >
+            {#if resolveLanguage(draft.appearance.uiLanguage, navigator.languages) !== interfaceText().language}
+              <span>{appearanceText('restart')}</span>
+            {:else if !draft.appearance.uiLanguage}
+              <span>{appearanceText('system')}</span>
+            {/if}
+          </p>
           <label
             >{t('theme')}
             <select
@@ -748,6 +755,29 @@
     gap: 8px;
     margin-bottom: 12px;
     font-size: 12px;
+  }
+  /* WebKit uses the selected script's font metrics for its native picker.
+     Leave room for fallback glyphs as well as native and theme padding. */
+  .language-choice select {
+    min-block-size: calc(1.5em + 2 * var(--field-pad-y) + 12px);
+  }
+  /* Keep Theme under the pointer even when the translation wraps. */
+  .language-hint {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .language-hint span,
+  .language-hint::before,
+  .language-hint::after {
+    grid-area: 1 / 1;
+  }
+  .language-hint::before {
+    content: attr(data-restart);
+    visibility: hidden;
+  }
+  .language-hint::after {
+    content: attr(data-system);
+    visibility: hidden;
   }
   label:has(select),
   label:has(input[type='text']) {
