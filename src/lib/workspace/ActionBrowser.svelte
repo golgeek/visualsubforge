@@ -185,8 +185,10 @@
     <h2 id="action-browser-title">{title}</h2>
     {#if shortcuts && mode === 'shortcuts'}<span>{t(shortcuts.preset)}</span
       >{/if}
-    <button disabled={pending} onclick={() => void run(onclose)}
-      >{t('close')}</button
+    <button
+      disabled={pending}
+      aria-describedby="action-empty"
+      onclick={() => void run(onclose)}>{t('close')}</button
     >
   </header>
   <input
@@ -202,7 +204,7 @@
     }}
     aria-controls="action-results"
     aria-activedescendant={current}
-    aria-describedby={palette ? 'palette-hints' : undefined}
+    aria-describedby={palette ? 'palette-hints action-empty' : 'action-empty'}
     aria-label={mode === 'shortcuts' ? t('search') : t('searchAll')}
     placeholder={mode === 'commands' ? t('hint') : t('searchActions')}
   />
@@ -342,9 +344,12 @@
         >
       {/each}
     {/if}
-    {#if !filtered.length && !matches.length && !registered.length}<p>
-        {t('empty')}
-      </p>{/if}
+    <!-- Mount the live region before a search can leave the list empty. -->
+    <div id="action-empty" aria-live="polite" aria-atomic="true">
+      {#if !filtered.length && !matches.length && !registered.length}
+        <p>{t('empty')}</p>
+      {/if}
+    </div>
   </div>
   {#if mode === 'shortcuts'}<p class="note">
       {t('note')}

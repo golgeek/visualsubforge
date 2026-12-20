@@ -20,6 +20,9 @@ for (const language of layoutLocales) {
       const button = (name: string) =>
         dialog.getByRole('button', { name, exact: true });
       const feedback = dialog.locator('.feedback');
+      const status = feedback.locator(
+        '[aria-live="polite"][aria-atomic="true"]',
+      );
       const search = dialog.getByRole('searchbox', { name: t('search') });
       const gap = dialog.getByRole('spinbutton', { name: snap('between') });
       const distance = dialog.getByRole('spinbutton', {
@@ -56,6 +59,7 @@ for (const language of layoutLocales) {
           ).toEqual([]);
           if (
             [
+              'saved',
               'failure',
               'invalid',
               'retained',
@@ -105,13 +109,17 @@ for (const language of layoutLocales) {
             await gap.fill('234');
             await gap.dispatchEvent('change');
             await expect(host).toHaveAttribute('data-waiting', 'yes');
-            await expect(feedback).toHaveText(t('saving'));
+            await expect(status).toHaveText(t('saving'));
             await expect(gap).toBeFocused();
             await host.dispatchEvent('release-save');
-            await expect(feedback).toHaveText(t('saved'));
+            await expect(status).toHaveText(t('saved'));
             await expect(gap).toBeFocused();
           },
         );
+        await expect(button(t('close'))).toHaveAccessibleDescription(
+          t('saved'),
+        );
+        await capture('saved');
         await expect(host).toHaveAttribute('data-gap', '234');
         await button(t('undo')).click();
         await expect(feedback).toHaveText(t('undone'));
@@ -127,7 +135,10 @@ for (const language of layoutLocales) {
         await host.evaluate((el) => (el.dataset.missingReceipt = 'yes'));
         await distance.fill('29');
         await distance.dispatchEvent('change');
-        await expect(feedback).toContainText(t('identityError'));
+        await expect(feedback.getByRole('alert')).toContainText(
+          t('identityError'),
+        );
+        await expect(status).toHaveCount(0);
         await capture('failure', distance);
         await button(t('check')).click();
         await expect(feedback).toHaveText(t('retained'));

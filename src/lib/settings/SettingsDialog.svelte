@@ -564,10 +564,10 @@
     </div>
     <footer>
       <div
+        id="settings-feedback"
         class="feedback"
         class:showConsent
         class:presetPage={shown('timing') || shown('quality')}
-        aria-live="polite"
       >
         {#if session.validation}<p class="error" role="alert">
             {interfaceText().t('shortcuts:unsaved', {
@@ -589,6 +589,8 @@
           </p>
         {/if}
         {#if !session.validation && !session.error && !transferError && !consentError}<p
+            aria-live="polite"
+            aria-atomic="true"
           >
             {project
               ? transferNotice
@@ -636,6 +638,7 @@
           <button
             type="button"
             disabled={session.saving || importing}
+            aria-describedby="settings-feedback"
             onclick={() => void close()}>{t('close')}</button
           >
         {/if}

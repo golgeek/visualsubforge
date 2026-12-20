@@ -65,6 +65,28 @@ for (const locale of layoutLocales) {
       const search = dialog.locator('input').first();
       await page.keyboard.press('Control+k');
       await expect(search).toBeFocused();
+      const status = dialog.locator('[aria-live="polite"][aria-atomic="true"]');
+      const checkEmpty = async (scale: string) => {
+        await expect(status).toBeAttached();
+        await expect(status).toBeEmpty();
+        await search.fill('#99999999');
+        const empty = text.t('shortcuts:empty');
+        await expect(status).toHaveText(empty);
+        const dismiss = dialog.getByRole('button', {
+          name: text.t('shortcuts:close'),
+          exact: true,
+        });
+        await expect(dismiss).toHaveAccessibleDescription(empty);
+        await expect(search).toBeFocused();
+        await expect(search).not.toHaveAttribute('aria-activedescendant');
+        await checkWidth(dialog.locator('.results'));
+        await status.scrollIntoViewIfNeeded();
+        await expect(status).toBeInViewport({ ratio: 1 });
+        await capture('empty-' + scale);
+        await search.clear();
+        await expect(status).toBeEmpty();
+      };
+      await checkEmpty('base');
       const play = dialog.locator('[data-action="play"]');
       await search.fill('Pause / Resume');
       await expect(play).toBeDisabled();
@@ -81,8 +103,9 @@ for (const locale of layoutLocales) {
       await capture('palette');
       await page.addStyleTag({
         content:
-          'dialog :is(button, input, label, small, .shortcut-row, .note, strong),[role="tooltip"] {font-size:16px !important}',
+          'dialog :is(button, input, label, small, [aria-live], .shortcut-row, .note, strong),[role="tooltip"] {font-size:16px !important}',
       });
+      await checkEmpty('large');
       await search.fill('Timing and Scene Settings');
       await expect(
         dialog.locator('[data-action="timingSettings"]'),
