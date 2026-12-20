@@ -50,8 +50,18 @@ for (const language of layoutLocales) {
         await body.evaluate((el: HTMLElement, detail) => {
           el.dataset.tagWarning = detail;
         }, detail);
-        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        // The fixture removes its heading only after restoring the project.
+        await expect(page.locator('#result')).toHaveCount(0);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          // Let ResizeObserver apply the visible workspace measurements
+          // before sampling the save itself, including its first frame.
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          );
+        });
         await save.focus();
+        await expect(save).toBeInViewport({ ratio: 1 });
         await expectStableLayout(
           body,
           'main > footer, .save-actions button, .editor textarea',
