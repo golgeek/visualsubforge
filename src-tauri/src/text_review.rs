@@ -25,7 +25,7 @@ pub(crate) enum Phase {
 pub(crate) struct Match {
     pub start: u32,
     pub end: u32,
-    pub skipped: Option<String>,
+    pub skipped: Option<vsf_application::text::SkipReason>,
 }
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -34,7 +34,7 @@ pub(crate) struct Row {
     pub cue_index: u32,
     pub before: String,
     pub after: Option<String>,
-    pub skipped: Option<String>,
+    pub skipped: Option<vsf_application::text::SkipReason>,
     pub matches: Vec<Match>,
     pub match_count: u32,
 }

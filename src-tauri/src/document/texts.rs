@@ -395,7 +395,7 @@ fn match_view(found: &text::Match) -> Match {
     Match {
         start: found.start,
         end: found.end,
-        skipped: found.skipped.map(str::to_owned),
+        skipped: found.skipped,
     }
 }
 fn phase(job: &Job, closed: bool) -> Phase {
@@ -467,7 +467,7 @@ fn project(job: &Job, closed: bool, offset: u32, limit: u32) -> Result<TextView>
                     cue.text().into()
                 },
                 after: row.after.clone(),
-                skipped: row.skipped.map(str::to_owned),
+                skipped: row.skipped,
                 match_count: row.matches.len() as u32,
                 matches: row.matches.iter().take(100).map(match_view).collect(),
             });

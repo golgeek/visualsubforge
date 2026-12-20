@@ -48,6 +48,17 @@
   });
   const ui = $derived(interfaceText());
   const t = $derived(ui.getFixedT(null, 'textTools'));
+  function skipText(reason: NonNullable<TextView['rows'][number]['skipped']>) {
+    if (reason.kind === 'markup') {
+      const key = `markup_${reason.value}` as const;
+      return ui.exists(`findings:${key}`)
+        ? ui.getFixedT(null, 'findings')(key)
+        : t('skip_manual');
+    }
+    const key =
+      `skip_${reason.kind === 'payload' ? reason.value : reason.kind}` as const;
+    return ui.exists(`textTools:${key}`) ? t(key) : t('skip_manual');
+  }
   const view = $derived(session.view);
   // A page failure must not push the active result and its controls down.
   const resultError = $derived(view?.phase === 'reviewing' && !!session.error);
@@ -298,7 +309,7 @@
             <section class="row">
               <h3>{ui.t('editor:cue', { number: row.cueIndex + 1 })}</h3>
               {#if row.skipped}<p class="skip">
-                  {t('skipped', { reason: row.skipped })}
+                  {t('skipped', { reason: skipText(row.skipped) })}
                 </p>{/if}
               <div class="comparison">
                 <div>
@@ -339,7 +350,8 @@
                           matchIndex: offset + index,
                         })}>{t('replaceOne')}</button
                     >{/if}
-                  {#if match.skipped}<span class="skip">{match.skipped}</span
+                  {#if match.skipped}<span class="skip"
+                      >{skipText(match.skipped)}</span
                     >{/if}
                 </div>
               {/each}

@@ -375,6 +375,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               error: 'Worker unavailable',
               rows: [],
             };
+          if (tools === 'skips') {
+            const row = view.rows[0]!;
+            row.after = null;
+            row.skipped = { kind: 'payload', value: 'webVtt' };
+            row.matches[0]!.skipped = { kind: 'protectedRange' };
+            row.matches[1]!.skipped = {
+              kind: 'markup',
+              value: 'complexOverrides',
+            };
+            view.changed = 1;
+          }
           return heldStart ?? starts;
         }
         case 'text_view': {

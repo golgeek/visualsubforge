@@ -49,12 +49,60 @@ pub enum Operation {
         replacement: String,
     },
 }
+/// Why a proposed change must be left to the user. Both cue and match
+/// projections carry the same reason without exposing display text as an API.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+pub enum SkipReason {
+    Markup(crate::subtitle_markup::MarkupWarning),
+    Payload(InvalidPayload),
+    CueLimit,
+    EventEffects,
+    ProtectedRange,
+    ReplacementLimit,
+    MarkupChange,
+    RulesDisabled,
+    Positioned,
+    AssEscapes,
+    Dialogue,
+    Spacing,
+    EdgeSpace,
+    WordBoundary,
+    LineLimits,
+    LineCount,
+    FormattingBoundary,
+    SourceLimit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum InvalidPayload {
+    Srt,
+    WebVtt,
+}
+
+impl InvalidPayload {
+    fn error(self) -> Error {
+        Error::Invalid(
+            match self {
+                Self::Srt => "Replacement would leave a blank line in an SRT cue.",
+                Self::WebVtt => {
+                    "Replacement would create an empty line or invalid WebVTT cue payload."
+                }
+            }
+            .into(),
+        )
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Match {
     /// Source UTF-16 offsets for textarea selection, not bytes or visible offsets.
     pub start: u32,
     pub end: u32,
-    pub skipped: Option<&'static str>,
+    pub skipped: Option<SkipReason>,
     source: std::ops::Range<usize>,
 }
 #[derive(Clone, Debug)]
@@ -62,7 +110,7 @@ pub struct Row {
     pub cue_index: usize,
     pub matches: Vec<Match>,
     pub after: Option<String>,
-    pub skipped: Option<&'static str>,
+    pub skipped: Option<SkipReason>,
 }
 pub struct Proposal {
     format: subtitle_formats::Format,
@@ -136,8 +184,7 @@ impl Proposal {
                     "This replacement would change markup or exceed the cue limit.".into(),
                 ));
             }
-            replacement_payload(self.format, &after)
-                .map_err(|reason| Error::Invalid(reason.into()))?;
+            replacement_payload(self.format, &after).map_err(InvalidPayload::error)?;
             changed = after != source;
             texts[cue].text = after;
         } else {
@@ -276,7 +323,7 @@ pub fn propose_for_format<'a>(
                 cue_index,
                 matches: vec![],
                 after: None,
-                skipped: Some("Cue exceeds the 64 KiB text-tool limit; edit manually."),
+                skipped: Some(SkipReason::CueLimit),
             });
             output_bytes += source.len();
             continue;
@@ -332,7 +379,7 @@ pub fn propose_for_format<'a>(
                 .is_some_and(|effect| !effect.trim().is_empty())
         {
             row.after = None;
-            row.skipped = Some("Event effects need manual line-layout review.");
+            row.skipped = Some(SkipReason::EventEffects);
         }
         output_bytes += row.after.as_ref().map_or(source.len(), String::len);
         if output_bytes > quality::MAX_TEXT_BYTES {
@@ -475,8 +522,7 @@ fn correction_row(
             "Correction would alter markup or exceed the cue limit.".into(),
         ));
     }
-    replacement_payload(projection.format, &after)
-        .map_err(|reason| Error::Invalid(reason.into()))?;
+    replacement_payload(projection.format, &after).map_err(InvalidPayload::error)?;
     Ok(Row {
         cue_index,
         matches: vec![Match {
@@ -522,14 +568,9 @@ fn replace_row(
             ));
         }
         let range = projection.source_range(found.range());
-        let skipped = projection
-            .ambiguous
-            .map(|warning| warning.description())
-            .or_else(|| {
-                (!projection.safe_range(source, range.clone())).then_some(
-                    "Match crosses a tag or ASS escape; replace manually to choose its formatting.",
-                )
-            });
+        let skipped = projection.ambiguous.map(SkipReason::Markup).or_else(|| {
+            (!projection.safe_range(source, range.clone())).then_some(SkipReason::ProtectedRange)
+        });
         row.matches.push(Match {
             start: utf16[range.start],
             end: utf16[range.end],
@@ -550,7 +591,7 @@ fn replace_row(
         }
         let removed = patches.iter().map(|(r, _)| r.len()).sum::<usize>();
         if source.len() - removed + extra > MAX_CUE_BYTES {
-            row.skipped = Some("Replacement would exceed the 64 KiB text-tool cue limit.");
+            row.skipped = Some(SkipReason::ReplacementLimit);
             for found in &mut row.matches {
                 found.skipped = row.skipped;
             }
@@ -566,16 +607,15 @@ fn replace_row(
         after.push_str(&source[at..]);
         if after != source {
             if let Err(reason) = replacement_payload(projection.format, &after) {
-                row.skipped = Some(reason);
+                row.skipped = Some(SkipReason::Payload(reason));
                 // Only the complete replacement has been validated. Another occurrence
                 // in the same cue can still be safe when replaced on its own.
                 if let [found] = row.matches.as_mut_slice() {
-                    found.skipped = Some(reason);
+                    found.skipped = row.skipped;
                 }
             } else if !same_markup(source, &after, projection.format) {
                 for found in &mut row.matches {
-                    found.skipped =
-                        Some("Replacement would create or change markup; edit manually.");
+                    found.skipped = Some(SkipReason::MarkupChange);
                 }
             } else {
                 row.after = Some(after);
@@ -588,13 +628,11 @@ fn replace_row(
 fn replacement_payload(
     format: subtitle_formats::Format,
     text: &str,
-) -> std::result::Result<(), &'static str> {
+) -> std::result::Result<(), InvalidPayload> {
     use subtitle_formats::{Format, srt, webvtt};
     match format {
-        Format::Srt => srt::validate_text(text)
-            .map_err(|_| "Replacement would leave a blank line in an SRT cue."),
-        Format::WebVtt => webvtt::validate_payload(text)
-            .map_err(|_| "Replacement would create an empty line or invalid WebVTT cue payload."),
+        Format::Srt => srt::validate_text(text).map_err(|_| InvalidPayload::Srt),
+        Format::WebVtt => webvtt::validate_payload(text).map_err(|_| InvalidPayload::WebVtt),
         // ASS/SSA replacement input already excludes line breaks and control characters.
         Format::Ass | Format::Ssa => Ok(()),
     }

@@ -2631,6 +2631,8 @@ export type visualsubforge_document_review_exchange_Inspection_Serialize = {
   exportedAtMs: number;
 };
 
+export type vsf_application_text_InvalidPayload = 'srt' | 'webVtt';
+
 export type visualsubforge_quality_check_IssueIndex = {
   violations: string[];
   advisories: string[];
@@ -2987,7 +2989,7 @@ export type vsf_application_subtitle_markup_MarkupWarning =
 export type visualsubforge_text_review_Match = {
   start: number;
   end: number;
-  skipped: string | null;
+  skipped: vsf_application_text_SkipReason | null;
 };
 
 export type visualsubforge_project_MediaChoice =
@@ -4245,7 +4247,7 @@ export type visualsubforge_text_review_Row = {
   cueIndex: number;
   before: string;
   after: string | null;
-  skipped: string | null;
+  skipped: vsf_application_text_SkipReason | null;
   matches: visualsubforge_text_review_Match[];
   matchCount: number;
 };
@@ -4609,6 +4611,30 @@ export type visualsubforge_preferences_shortcuts_Shortcuts_Serialize = {
   preset: visualsubforge_preferences_shortcuts_Preset;
   bindings: visualsubforge_preferences_shortcuts_Binding_Serialize[];
 };
+
+/**
+ *  Why a proposed change must be left to the user. Both cue and match
+ *  projections carry the same reason without exposing display text as an API.
+ */
+export type vsf_application_text_SkipReason =
+  | { kind: 'markup'; value: vsf_application_subtitle_markup_MarkupWarning }
+  | { kind: 'payload'; value: vsf_application_text_InvalidPayload }
+  | { kind: 'cueLimit' }
+  | { kind: 'eventEffects' }
+  | { kind: 'protectedRange' }
+  | { kind: 'replacementLimit' }
+  | { kind: 'markupChange' }
+  | { kind: 'rulesDisabled' }
+  | { kind: 'positioned' }
+  | { kind: 'assEscapes' }
+  | { kind: 'dialogue' }
+  | { kind: 'spacing' }
+  | { kind: 'edgeSpace' }
+  | { kind: 'wordBoundary' }
+  | { kind: 'lineLimits' }
+  | { kind: 'lineCount' }
+  | { kind: 'formattingBoundary' }
+  | { kind: 'sourceLimit' };
 
 export type visualsubforge_document_Snapshot =
   | visualsubforge_document_Snapshot_Serialize

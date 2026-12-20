@@ -271,7 +271,10 @@ fn matches_across_tags_escapes_drawings_and_malformed_markup_are_visible_but_ski
     assert_eq!(p.changed(), 0);
     let p = preview(&[r"{X\b1}hello"], replace("X", ""));
     assert_eq!(p.changed(), 0);
-    assert!(p.rows()[0].matches[0].skipped.unwrap().contains("markup"));
+    assert_eq!(
+        p.rows()[0].matches[0].skipped,
+        Some(SkipReason::MarkupChange)
+    );
     let p = preview(&["<b>hello</b> hello"], replace("hello", "hi"));
     assert_eq!(p.rows()[0].after.as_deref(), Some("<b>hi</b> hi"));
 }
@@ -336,7 +339,7 @@ fn reflow_changes_only_whitespace_preserving_tag_bytes_and_profile_limits() {
         Some("<b>First</b> <i>second</i>")
     );
     let p = preview(&["<b>First\n</b> second"], Operation::JoinLines);
-    assert!(p.rows()[0].skipped.unwrap().contains("formatting"));
+    assert_eq!(p.rows()[0].skipped, Some(SkipReason::FormattingBoundary));
 }
 
 #[test]
@@ -445,7 +448,7 @@ fn malformed_markup_remains_searchable_and_long_words_are_explained() {
     assert_eq!(p.matches(), 1);
     assert!(p.rows()[0].matches[0].skipped.is_some());
     let p = preview(&[&"x".repeat(100)], Operation::Reflow);
-    assert!(p.rows()[0].skipped.unwrap().contains("word boundary"));
+    assert_eq!(p.rows()[0].skipped, Some(SkipReason::WordBoundary));
     let p = preview(
         &[&"<".repeat(MAX_CUE_BYTES)],
         Operation::Find {
@@ -481,10 +484,18 @@ fn replace_all_skips_invalid_payloads_and_undo_restores_the_batch() {
         )
         .unwrap();
         assert_eq!(proposal.changed(), 1, "{format:?}");
-        assert!(
-            proposal.rows()[0]
-                .skipped
-                .is_some_and(|reason| reason.contains("line"))
+        let payload = if format == Format::Srt {
+            InvalidPayload::Srt
+        } else {
+            InvalidPayload::WebVtt
+        };
+        assert_eq!(
+            proposal.rows()[0].skipped,
+            Some(SkipReason::Payload(payload))
+        );
+        assert_eq!(
+            proposal.rows()[0].matches[0].skipped,
+            proposal.rows()[0].skipped
         );
         assert!(proposal.edit(&original, Some((0, 0))).is_err());
         let edit = proposal.edit(&original, None).unwrap();

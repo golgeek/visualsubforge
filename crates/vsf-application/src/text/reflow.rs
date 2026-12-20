@@ -1,4 +1,4 @@
-use super::{Projection, Row};
+use super::{Projection, Row, SkipReason};
 use crate::quality::{Profile, metrics};
 
 pub(super) fn row(
@@ -17,28 +17,25 @@ pub(super) fn row(
     if join && !(if p.ass_document { &p.visible } else { source }).contains('\n') {
         return row;
     }
-    let reason = p
-        .ambiguous
-        .map(|warning| warning.description())
-        .or_else(|| {
-            if !profile.rules.lines.enabled {
-                Some("Line rules are disabled in the active quality profile.")
-            } else if p.layout {
-                Some("Positioned or animated text needs manual line-layout review.")
-            } else if p.escapes && !p.ass_document {
-                Some("ASS text escapes need manual reflow; source counting differs from rendering.")
-            } else if p
-                .visible
-                .lines()
-                .any(|l| l.trim_start().starts_with(['-', '–', '—', '>']))
-            {
-                Some("Dialogue or list markers need manual line-layout review.")
-            } else if p.visible.contains("\n\n") || p.visible.contains('\t') {
-                Some("Blank lines or tabs need manual spacing review.")
-            } else {
-                None
-            }
-        });
+    let reason = p.ambiguous.map(SkipReason::Markup).or_else(|| {
+        if !profile.rules.lines.enabled {
+            Some(SkipReason::RulesDisabled)
+        } else if p.layout {
+            Some(SkipReason::Positioned)
+        } else if p.escapes && !p.ass_document {
+            Some(SkipReason::AssEscapes)
+        } else if p
+            .visible
+            .lines()
+            .any(|l| l.trim_start().starts_with(['-', '–', '—', '>']))
+        {
+            Some(SkipReason::Dialogue)
+        } else if p.visible.contains("\n\n") || p.visible.contains('\t') {
+            Some(SkipReason::Spacing)
+        } else {
+            None
+        }
+    });
     if let Some(reason) = reason {
         row.skipped = Some(reason);
         return row;
@@ -62,7 +59,7 @@ pub(super) fn row(
         return row;
     }
     if words[0].start != 0 || words.last().expect("words").end != p.visible.len() {
-        row.skipped = Some("Leading or trailing whitespace needs manual review.");
+        row.skipped = Some(SkipReason::EdgeSpace);
         return row;
     }
     let lengths: Vec<_> = words
@@ -71,7 +68,7 @@ pub(super) fn row(
         .collect();
     if words.len() == 1 {
         if lengths[0] > profile.rules.lines.maximum_characters as usize {
-            row.skipped = Some("There is no safe word boundary within the profile line limit.");
+            row.skipped = Some(SkipReason::WordBoundary);
         }
         return row;
     }
@@ -81,8 +78,7 @@ pub(super) fn row(
     let total = lengths.iter().sum::<usize>() + lengths.len() - 1;
     let mut breaks = vec![false; words.len() - 1];
     if lengths.iter().any(|&n| n > maximum) || (join && total > preferred.min(maximum)) {
-        row.skipped =
-            Some("Joining or splitting these words cannot satisfy the profile line limits.");
+        row.skipped = Some(SkipReason::LineLimits);
         return row;
     }
     if !join && total > preferred.min(maximum) {
@@ -115,8 +111,7 @@ pub(super) fn row(
                 }
             }
             if lines > max_lines {
-                row.skipped =
-                    Some("The text cannot fit the profile line count without splitting words.");
+                row.skipped = Some(SkipReason::LineCount);
                 return row;
             }
         }
@@ -138,8 +133,7 @@ pub(super) fn row(
                         && matches!(&source[token.clone()], "\\N" | "\\n")
                 });
         if !p.safe_range(source, range.clone()) && !plain_whitespace {
-            row.skipped =
-                Some("Whitespace crosses a formatting boundary; adjust the lines manually.");
+            row.skipped = Some(SkipReason::FormattingBoundary);
             return row;
         }
         patches.push((
@@ -179,7 +173,7 @@ pub(super) fn row(
         if valid {
             row.after = Some(after);
         } else {
-            row.skipped = Some("The resulting source would still exceed the profile line limits.");
+            row.skipped = Some(SkipReason::SourceLimit);
         }
     }
     row

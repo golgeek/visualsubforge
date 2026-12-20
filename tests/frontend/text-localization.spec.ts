@@ -220,6 +220,34 @@ for (const language of layoutLocales) {
       await expect(
         page.getByLabel(ui.t('editor:text'), { exact: true }),
       ).toHaveValue(/summer/);
+      await open('skips');
+      await setReplace();
+      await preview.click();
+      const skipped = row.locator('.skip');
+      await expect(skipped).toHaveText([
+        t('skipped', { reason: t('skip_webVtt') }),
+        t('skip_protectedRange'),
+        ui.t('findings:markup_complexOverrides'),
+      ]);
+      await expect(row.locator('pre')).toHaveText('{\\an8}<i>ÉTÉ 😀 été</i>');
+      await expect(accept).toBeEnabled();
+      const replaceButtons = row.getByRole('button', { name: t('replaceOne') });
+      await expect(replaceButtons).toHaveCount(2);
+      for (const blocked of await replaceButtons.all())
+        await expect(blocked).toBeDisabled();
+      await expect(button(t('goMatch', { match: 1, cue: 1 }))).toBeEnabled();
+      for (const size of ['', '-large']) {
+        if (size) await large();
+        for (const [index, reason] of [
+          'payload',
+          'protected',
+          'markup',
+        ].entries()) {
+          const warning = skipped.nth(index);
+          await capture(reason + size, warning);
+          await expect(warning).toBeInViewport({ ratio: 0.99 });
+        }
+      }
       await open('paging&find=paging');
       await dialog.getByLabel(ui.t('find:field')).fill('été');
       await button(t('search')).click();
