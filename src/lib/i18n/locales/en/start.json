@@ -4,6 +4,7 @@
   "drop": "Drop a video, subtitles or a project",
   "choose": "Or click to choose a file",
   "commands": "{{shortcut}} finds any command",
+  "menuShortcut": "Menu unavailable. Press {{shortcut}} for commands.",
   "open": "Open…",
   "new": "New subtitles",
   "import": "Import VisualSubSync project",

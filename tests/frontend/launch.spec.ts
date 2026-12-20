@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { expectStableLayout } from './stable-layout';
 import { layoutLocales, localeText } from './locale-cases';
+import { nativeMenuLabels } from '../../src/lib/workspace/action-registry';
 const fixture = '/tests/frontend/projects/?';
 
 for (const { files, opened } of [
@@ -267,6 +268,90 @@ for (const language of layoutLocales) {
       });
       await expect(open).toBeFocused();
       expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+    });
+    test(`startup failures wait for the language ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      for (const [failure, detail] of [
+        ['status', 'Status'],
+        ['listener', 'Listener'],
+        ['menu', 'Menu'],
+      ]) {
+        await page.goto(
+          fixture +
+            'holdLanguage&startupFailure=' +
+            failure +
+            '&language=' +
+            query,
+        );
+        const body = page.locator('body');
+        const open = page.locator('.start-screen .drop');
+        const message = page.locator('main > footer .message');
+        await expect(body).toHaveAttribute('data-waiting-for-language', 'true');
+        await expect(open).toBeVisible();
+        await expect(open).toBeDisabled();
+        await expect(body).not.toHaveAttribute('data-first-file', /.+/);
+        await expect(message).toHaveText('');
+        await expect(message).not.toHaveAttribute('title', /東京/);
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event('release-language')),
+        );
+        await expect(body).toHaveAttribute(
+          'data-first-file',
+          nativeMenuLabels(text).File!,
+        );
+        await expect(open).toBeEnabled();
+        await expect(message).toHaveText(
+          text.t(
+            failure === 'status'
+              ? 'workspace:statusFailed'
+              : 'workspace:menuFailed',
+          ),
+        );
+        await expect(message).toHaveAttribute('title', detail + ' • 東京');
+        const hint = page.locator('.open-hint .menu-feedback');
+        if (failure !== 'status') {
+          const mac = await page.evaluate(() =>
+            navigator.platform.startsWith('Mac'),
+          );
+          await expect(hint).toHaveText(
+            text.t('start:menuShortcut', { shortcut: mac ? '⌘K' : 'Ctrl+K' }),
+          );
+        }
+        await page.evaluate(() => document.fonts.ready);
+        for (const large of [false, true]) {
+          if (large)
+            await page.addStyleTag({
+              content:
+                '.open-hint,main > footer .message {font-size:16px!important}',
+            });
+          if (failure !== 'status') {
+            await hint.scrollIntoViewIfNeeded();
+            await expect(hint).toBeInViewport({ ratio: 0.99 });
+            expect(
+              await hint.evaluate(
+                (el) =>
+                  el.getBoundingClientRect().height <=
+                  el.parentElement!.clientHeight + 1,
+              ),
+            ).toBe(true);
+          }
+          await message.scrollIntoViewIfNeeded();
+          await expect(message).toBeInViewport({ ratio: 0.99 });
+          expect(
+            await message.evaluate((el) =>
+              Math.max(
+                el.scrollHeight - el.clientHeight,
+                el.scrollWidth - el.clientWidth,
+              ),
+            ),
+          ).toBeLessThanOrEqual(1);
+          await page.screenshot({
+            path: info.outputPath((large ? 'large-' : '') + failure + '.png'),
+          });
+        }
+      }
     });
     test(`launch rejection waits for the language ${language} at ${width}x${height}`, async ({
       page,

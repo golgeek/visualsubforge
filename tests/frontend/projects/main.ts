@@ -77,6 +77,7 @@ let translationId = 0;
 let holdReferenceLoad = false;
 const query = new URLSearchParams(location.search);
 const launch = query.getAll('launch');
+const startupFailure = query.get('startupFailure');
 const launchOpens: string[] = [];
 function recordOpen(path: string) {
   if (launch.length) {
@@ -231,6 +232,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'plugin:event|listen':
           if (args.event === 'tauri://drag-drop') dropHandler = args.handler!;
           if (args.event !== 'workspace-action') return 2;
+          if (startupFailure === 'listener') throw new Error('Listener • 東京');
           document.body.dataset.workspaceListener = 'waiting';
           await registration;
           document.body.dataset.workspaceListener = 'registered';
@@ -240,6 +242,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'update_menu':
           menuState = args.state;
+          if (startupFailure && menuState?.labels) {
+            document.body.dataset.firstFile ??= menuState.labels.File;
+            if (startupFailure === 'menu') throw new Error('Menu • 東京');
+          }
           return;
         case 'review_action':
           if (referenceTrial === 'compareFiles')
@@ -688,6 +694,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         }
         case 'document_action': {
           const action = args.action as DocumentAction;
+          if (action.kind === 'status' && startupFailure === 'status')
+            throw new Error('Status • 東京');
           if (action.kind === 'open') {
             recordOpen(action.path);
             if (restoreFailure === 'subtitles')
@@ -1796,7 +1804,7 @@ async function run() {
       Reflect.deleteProperty(window, key);
   }
 }
-if (launch.length) {
+if (launch.length || startupFailure) {
   // Exercise the real pre-mount IPC handshake rather than passing props by hand.
   document.querySelector('#result')!.remove();
   document.querySelector('#checks')!.remove();

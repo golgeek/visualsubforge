@@ -37,16 +37,25 @@ export class WorkspaceStartup {
     return saved;
   }
   start(initialMedia?: Promise<void>, launchError?: unknown) {
-    void Promise.all([
+    // Even a rejected status request must wait for language and shortcut
+    // preferences before enabling commands or publishing menu labels.
+    void Promise.allSettled([
       this.subtitles.command({ kind: 'status' }),
       this.loadPreferences(launchError),
       initialMedia,
     ])
-      .then(([, saved]) => {
-        if (this.alive) this.preferences.initialize(saved);
+      .then(([document, saved, media]) => {
+        if (!this.alive) return;
+        if (saved.status === 'rejected') throw saved.reason;
+        this.preferences.initialize(saved.value);
+        if (document.status === 'rejected') throw document.reason;
+        if (media.status === 'rejected') throw media.reason;
       })
       .catch((e) => {
-        if (this.alive) this.workspace.error = String(e);
+        if (this.alive && !this.workspace.error) {
+          this.showStartupStatus();
+          this.workspace.desktopFailure('statusFailed', e);
+        }
       })
       .finally(() => {
         if (this.alive) this.workspace.ready = true;

@@ -4,6 +4,7 @@
   "drop": "Déposez une vidéo, des sous-titres ou un projet",
   "choose": "Ou cliquez pour choisir un fichier",
   "commands": "Appuyez sur {{shortcut}} pour rechercher une commande",
+  "menuShortcut": "Menu indisponible. {{shortcut}} ouvre la palette de commandes.",
   "open": "Ouvrir…",
   "new": "Nouveaux sous-titres",
   "import": "Importer un projet VisualSubSync",

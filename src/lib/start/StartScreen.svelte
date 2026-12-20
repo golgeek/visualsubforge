@@ -67,6 +67,10 @@
         <span id="picker-feedback" title={workspace.errorDetail || undefined}
           >{workspace.pickerError}</span
         >
+      {:else if workspace.menuFailed}
+        <span class="menu-feedback" title={workspace.errorDetail || undefined}
+          >{shortcut ? t('menuShortcut', { shortcut }) : workspace.error}</span
+        >
       {:else if shortcut}
         {t('commands', { shortcut })}
       {/if}
@@ -152,7 +156,8 @@
     min-height: 2lh;
     margin-top: 8px;
   }
-  #picker-feedback {
+  #picker-feedback,
+  .menu-feedback {
     color: var(--err);
   }
   .actions {

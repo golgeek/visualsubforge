@@ -1,7 +1,13 @@
 import type { WorkspaceAction } from '../client';
 import { FileDialogError } from '../i18n/file-dialogs';
-import { errorMessage } from '../ui/error-message';
+import { interfaceText } from '../i18n/interface.svelte';
+import { diagnosticDetail, errorMessage } from '../ui/error-message';
 import { WorkspaceActivity } from './workspace-activity.svelte';
+
+type DesktopFailure = {
+  key: 'statusFailed' | 'menuFailed';
+  detail: string;
+};
 
 interface WorkspaceEffects {
   activity: () => boolean;
@@ -14,8 +20,18 @@ export class Workspace {
   readonly activity = new WorkspaceActivity();
   private tasks = $state(0);
   private alive = true;
-  private failure = $state.raw<string | FileDialogError>('');
+  private failure = $state.raw<string | FileDialogError | DesktopFailure>('');
+  desktopFailure(key: DesktopFailure['key'], cause: unknown) {
+    // A listener can fail before preferences arrive. Resolve its wording
+    // when the workspace is ready, without replacing an action's error.
+    if (key === 'menuFailed' && this.failure) return;
+    this.failure = { key, detail: diagnosticDetail(cause) };
+  }
   get error() {
+    if (typeof this.failure === 'object' && 'key' in this.failure)
+      return this.ready
+        ? interfaceText().t(this.failure.key, { ns: 'workspace' })
+        : '';
     return errorMessage(this.failure);
   }
   set error(message: string) {
@@ -24,8 +40,18 @@ export class Workspace {
   get pickerError() {
     return this.failure instanceof FileDialogError ? this.failure.message : '';
   }
+  get menuFailed() {
+    return (
+      this.ready &&
+      typeof this.failure === 'object' &&
+      'key' in this.failure &&
+      this.failure.key === 'menuFailed'
+    );
+  }
   get errorDetail() {
-    return this.failure instanceof FileDialogError ? this.failure.detail : '';
+    return this.ready && typeof this.failure === 'object'
+      ? this.failure.detail
+      : '';
   }
   notice = $state('');
   ready = $state(false);

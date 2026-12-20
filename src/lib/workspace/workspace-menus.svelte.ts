@@ -57,7 +57,7 @@ export class WorkspaceMenus {
           if (state.labels) this.sentLabels = true;
         } catch (error) {
           this.lastMenu = '';
-          if (this.alive) this.workspace.error = String(error);
+          if (this.alive) this.workspace.desktopFailure('menuFailed', error);
         }
       }
     } finally {
@@ -73,7 +73,7 @@ export class WorkspaceMenus {
         else stop();
       })
       .catch((error) => {
-        if (this.alive) this.workspace.error = String(error);
+        if (this.alive) this.workspace.desktopFailure('menuFailed', error);
       });
   }
   dispose() {
