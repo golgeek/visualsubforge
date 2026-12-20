@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { expectTransportToFit } from './stable-layout';
 
 function arrow(target: Locator, key: string, shiftKey = false) {
   return target.evaluate(
@@ -129,6 +130,7 @@ test('invalid timing keeps focus and the editor stays put through correction and
   // The harness heading above the app otherwise scrolls away on a footer click.
   await page.addStyleTag({ content: '#result, #checks { display: none; }' });
   await page.evaluate(() => document.fonts.ready);
+  await expectTransportToFit(page);
   await start.focus();
   const initial = await geometry();
   await start.fill('invalid');

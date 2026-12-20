@@ -1,4 +1,20 @@
-import { expect, type Locator } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+
+// ResizeObserver reports the wrapped playback height one frame before the
+// workspace grid applies it to the transport and the panes below it.
+export async function expectTransportToFit(page: Page) {
+  await expect
+    .poll(() =>
+      page
+        .locator('.transport .strip')
+        .evaluate(
+          (strip) =>
+            strip.parentElement!.clientHeight >=
+            Math.ceil(strip.getBoundingClientRect().height),
+        ),
+    )
+    .toBe(true);
+}
 
 // Follow the same nodes through each paint, including pending and settled states.
 // A replacement can lose the user's focus even if the new box happens to fit.

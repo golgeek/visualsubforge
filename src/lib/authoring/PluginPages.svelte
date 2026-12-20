@@ -114,6 +114,14 @@
       position: static;
     }
   }
+  /* A wrapped sticky pager must leave the centered first result visible
+     even when the browser ignores its scroll margin. */
+  @media (max-height: 450px) and (max-width: 800px) {
+    .pager {
+      padding-block: 1px;
+      row-gap: 2px;
+    }
+  }
   .rows :global(li),
   .rows :global(button),
   .rows :global(article),

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectTransportToFit } from './stable-layout';
 
 test('Shift-drag retargets an ASS end audition by 10 ms and one Undo restores the bound cue', async ({
   page,
@@ -217,6 +218,7 @@ test('narrow transport keeps the resume clock, edit cursor and restart target se
       );
     });
   await expect(strip.getByLabel('Audio track')).toHaveValue('1');
+  await expectTransportToFit(page);
   const initial = await positions();
   await expect(button('First 500 ms')).toBeDisabled();
   await expect(button('Last 500 ms')).toHaveAccessibleDescription(
