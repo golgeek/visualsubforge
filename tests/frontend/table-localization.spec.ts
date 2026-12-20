@@ -6,6 +6,7 @@ for (const language of layoutLocales) {
   const fr = language === 'fr';
   const query = language === 'pseudo' ? 'en&pseudo' : language;
   for (const [width, height] of [
+    [1424, 836],
     [1100, 720],
     [400, 300],
   ] as const) {
@@ -43,7 +44,7 @@ for (const language of layoutLocales) {
               : 0,
           };
         });
-        if (width === 1100)
+        if (width >= 1100)
           expect.soft(sizes.vertical, name).toBeLessThanOrEqual(1);
         expect.soft(sizes.hidden, name).toBeLessThanOrEqual(1);
         expect.soft(sizes.clipped, name).toBeLessThanOrEqual(1);

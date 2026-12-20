@@ -1104,7 +1104,9 @@
   @container cue-table (min-width: 1000px) {
     .table-tools {
       display: grid;
-      grid-template-columns: 62% 38%;
+      /* Give the filters room for the full follow controls above 1180px.
+         Keep selection space independent of its changing counts. */
+      grid-template-columns: minmax(0, 1fr) min(38%, max(450px, 32%));
       min-height: 38px;
     }
     .table-tools:has(.review-controls) {
