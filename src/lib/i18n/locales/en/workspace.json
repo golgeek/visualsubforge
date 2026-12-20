@@ -89,5 +89,10 @@
   "saveDestination": "Check the save folder and filename. {{detail}}",
   "saveReplace": "Close other apps using the file or save a new copy. {{detail}}",
   "saveFailed": "VSF could not save the subtitles. {{detail}}",
-  "saveTargetChanged": "The subtitles changed. Choose the destination again."
+  "saveTargetChanged": "The subtitles changed. Choose the destination again.",
+  "captionFailed": "Check the window controls. Restart if needed.",
+  "moveFailed": "Cannot move the window.",
+  "minimizeFailed": "Cannot minimize the window.",
+  "resizeFailed": "Window size change unconfirmed.",
+  "restoreVideoFailed": "Cannot restore the video display."
 }

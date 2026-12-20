@@ -154,8 +154,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'plugin:event|listen':
           events.set(args.event!, args.handler!);
           return args.handler;
-        case 'plugin:event|unlisten':
         case 'plugin:window|set_decorations':
+          if (query.has('windowFailure')) {
+            host.dataset.attempts = String(
+              Number(host.dataset.attempts ?? 0) + 1,
+            );
+            throw new Error('Decoration · 東京');
+          }
+          return;
+        case 'plugin:window|is_decorated':
+          throw new Error('Window state unavailable');
+        case 'plugin:window|start_dragging':
+        case 'plugin:window|minimize':
+        case 'plugin:window|toggle_maximize':
+          if (host.dataset.restoreFailure) return;
+          if (query.has('windowFailure')) throw { detail: command + ' · 東京' };
+          return;
+        case 'plugin:event|unlisten':
         case 'update_menu':
           return;
         case 'update_consent':
@@ -393,7 +408,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               error: host.dataset.detail ?? null,
             };
           }
-          if (args.action?.kind === 'occlude') occluded = args.action.occluded;
+          if (args.action?.kind === 'occlude') {
+            occluded = args.action.occluded;
+            if (!occluded && host.dataset.restoreFailure)
+              throw new Error('Video · 東京');
+          }
           return {
             ...emptyStatus,
             available: !query.has('noPlayback'),

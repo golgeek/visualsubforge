@@ -90,5 +90,10 @@
   "saveDestination": "Vérifiez le dossier et le nom du fichier. {{detail}}",
   "saveReplace": "Fermez les applications qui utilisent ce fichier ou enregistrez une copie. {{detail}}",
   "saveFailed": "VSF n’a pas pu enregistrer les sous-titres. {{detail}}",
-  "saveTargetChanged": "Les sous-titres ont changé. Choisissez à nouveau la destination."
+  "saveTargetChanged": "Les sous-titres ont changé. Choisissez à nouveau la destination.",
+  "captionFailed": "Vérifiez les boutons de la fenêtre. Redémarrez si besoin.",
+  "moveFailed": "Impossible de déplacer la fenêtre.",
+  "minimizeFailed": "Impossible de réduire la fenêtre.",
+  "resizeFailed": "Redimensionnement non confirmé.",
+  "restoreVideoFailed": "Impossible de réafficher la vidéo."
 }

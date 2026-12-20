@@ -8,8 +8,14 @@ import {
 } from '../ui/error-message';
 import { WorkspaceActivity } from './workspace-activity.svelte';
 
+type WindowFailure =
+  | 'captionFailed'
+  | 'moveFailed'
+  | 'minimizeFailed'
+  | 'resizeFailed'
+  | 'restoreVideoFailed';
 type DesktopFailure = {
-  key: 'statusFailed' | 'menuFailed' | 'dropFailed';
+  key: 'statusFailed' | 'menuFailed' | 'dropFailed' | WindowFailure;
   detail: string;
 };
 
@@ -34,7 +40,7 @@ export class Workspace {
     // A listener can fail before preferences arrive. Resolve its wording
     // when the workspace is ready, without replacing an action's error.
     if (key === 'dropFailed') this.dropUnavailable = true;
-    if (key !== 'statusFailed' && this.failure) return;
+    if ((key === 'menuFailed' || key === 'dropFailed') && this.failure) return;
     this.failure = { key, detail: diagnosticDetail(cause) };
   }
   get error() {
@@ -98,7 +104,7 @@ export class Workspace {
   // is active. A false result lets a caller stop its next step after failure.
   async task(
     fn: () => Promise<unknown>,
-    options: { clearError?: boolean } = {},
+    options: { clearError?: boolean; windowFailure?: WindowFailure } = {},
   ) {
     const end = this.activity.begin();
     ++this.tasks;
@@ -107,9 +113,13 @@ export class Workspace {
       await fn();
       return true;
     } catch (error) {
-      if (this.alive)
-        this.failure =
-          error instanceof DiagnosticError ? error : errorMessage(error);
+      if (this.alive) {
+        if (options.windowFailure)
+          this.desktopFailure(options.windowFailure, error);
+        else
+          this.failure =
+            error instanceof DiagnosticError ? error : errorMessage(error);
+      }
       return false;
     } finally {
       --this.tasks;

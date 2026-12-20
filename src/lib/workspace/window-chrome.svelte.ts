@@ -45,7 +45,7 @@ export class WindowChrome {
     if (this.started || this.video.disposed) return;
     this.started = true;
     if (!this.native || this.platform !== 'linux' || !custom) return;
-    await this.resize(async () => {
+    await this.resize('captionFailed', async () => {
       try {
         await this.api.setWindowDecorations(false);
         if (!this.video.disposed) this.custom = true;
@@ -62,7 +62,10 @@ export class WindowChrome {
       }
     });
   }
-  private async resize(operation: () => Promise<void>) {
+  private async resize(
+    windowFailure: 'captionFailed' | 'resizeFailed',
+    operation: () => Promise<void>,
+  ) {
     if (
       !this.native ||
       this.video.disposed ||
@@ -70,19 +73,22 @@ export class WindowChrome {
       !this.workspace.canAct
     )
       return;
-    await this.workspace.task(async () => {
-      try {
-        if (await this.video.open(() => {})) await operation();
-      } finally {
-        await this.video.close({
-          restoreWhenIdle: true,
-          hide: () => {},
-          failed: (error) => {
-            this.workspace.error = String(error);
-          },
-        });
-      }
-    });
+    await this.workspace.task(
+      async () => {
+        try {
+          if (await this.video.open(() => {})) await operation();
+        } finally {
+          await this.video.close({
+            restoreWhenIdle: true,
+            hide: () => {},
+            failed: (error) => {
+              this.workspace.desktopFailure('restoreVideoFailed', error);
+            },
+          });
+        }
+      },
+      { windowFailure },
+    );
   }
   async drag(event: MouseEvent) {
     if (
@@ -100,17 +106,19 @@ export class WindowChrome {
     )
       return;
     await this.workspace.task(() => this.api.dragWindow(), {
+      windowFailure: 'moveFailed',
       clearError: false,
     });
   }
   minimize() {
     if (!this.native || this.video.disposed) return;
     return this.workspace.task(() => this.api.minimizeWindow(), {
+      windowFailure: 'minimizeFailed',
       clearError: false,
     });
   }
   maximize() {
-    return this.resize(() => this.api.toggleWindowMaximized());
+    return this.resize('resizeFailed', () => this.api.toggleWindowMaximized());
   }
   dispose() {
     this.video.dispose();

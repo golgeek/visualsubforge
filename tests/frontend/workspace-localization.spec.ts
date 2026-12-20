@@ -494,3 +494,102 @@ for (const language of layoutLocales) {
     });
   }
 }
+
+for (const language of layoutLocales) {
+  const t = localeText(language).getFixedT(null, 'workspace');
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  for (const [width, height] of [
+    [1100, 720],
+    [400, 300],
+  ] as const) {
+    test(`window control failures ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }),
+      );
+      const host = page.locator('#test');
+      const toolbar = page.locator('header.toolbar');
+      const controls = toolbar.locator('.captions');
+      const move = toolbar.locator('[data-window-drag]');
+      const footer = page.locator('main > footer');
+      const msg = footer.locator('.message');
+      const close = controls.getByRole('button', { name: t('close') });
+      for (const size of ['', 'large-']) {
+        await page.goto(
+          '/tests/frontend/start-screen/?preview&captions&windowFailure&language=' +
+            query,
+        );
+        await expect(close).toBeEnabled();
+        await expect(msg).toHaveText(t('captionFailed'));
+        await expect(msg).toHaveAttribute('title', 'Decoration · 東京');
+        await page.evaluate(() => document.fonts.ready);
+        if (size) await enlarge(page);
+        await fits(toolbar);
+        await toolbar.screenshot({
+          path: info.outputPath(size + 'controls.png'),
+        });
+        const capture = async (key: string) => {
+          await footer.screenshot({
+            path: info.outputPath(size + key + '.png'),
+          });
+          expect
+            .soft(
+              await msg.evaluate((el) =>
+                Math.max(
+                  el.scrollWidth - el.clientWidth,
+                  el.scrollHeight - el.clientHeight,
+                ),
+              ),
+              key,
+            )
+            .toBeLessThanOrEqual(1);
+        };
+        await capture('caption');
+        for (const [action, key, command] of [
+          ['move', 'moveFailed', 'start_dragging'],
+          ['minimize', 'minimizeFailed', 'minimize'],
+          ['maximize', 'resizeFailed', 'toggle_maximize'],
+        ] as const) {
+          const button =
+            action === 'move'
+              ? move
+              : controls.getByRole('button', { name: t(action) });
+          await button.scrollIntoViewIfNeeded();
+          await button.focus();
+          await expectStableLayout(
+            toolbar,
+            '.captions button,[data-window-drag]',
+            async () => {
+              if (action === 'move')
+                await button.dispatchEvent('mousedown', {
+                  button: 0,
+                  detail: 1,
+                });
+              else await button.press('Enter');
+              await expect(msg).toHaveText(t(key));
+              await expect(msg).toHaveAttribute(
+                'title',
+                'plugin:window|' + command + ' · 東京',
+              );
+              await expect(close).toBeEnabled();
+              await expect(button).toBeFocused();
+            },
+          );
+          await capture(action);
+        }
+        await host.evaluate((el) => (el.dataset.restoreFailure = '1'));
+        const maximize = controls.getByRole('button', { name: t('maximize') });
+        await maximize.scrollIntoViewIfNeeded();
+        await maximize.press('Enter');
+        await expect(msg).toHaveText(t('restoreVideoFailed'));
+        await expect(msg).toHaveAttribute('title', 'Video · 東京');
+        await expect(close).toBeEnabled();
+        await expect(maximize).toBeFocused();
+        await capture('restore');
+        await expect(host).toHaveAttribute('data-attempts', '1');
+      }
+    });
+  }
+}
