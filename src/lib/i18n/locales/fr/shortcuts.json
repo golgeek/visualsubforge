@@ -1,5 +1,5 @@
 {
-  "current": "Raccourcis actuels de VSF",
+  "current": "VSF (actuel)",
   "vsfDefault": "Édition à une touche",
   "visualSubSyncClassic": "VisualSubSync classique",
   "custom": "Personnalisé",
@@ -10,7 +10,7 @@
   "title": "Raccourcis",
   "preset": "Préréglage",
   "presetLabel": "Préréglage de raccourcis",
-  "search": "Rechercher des raccourcis",
+  "search": "Filtrer les raccourcis",
   "unassigned": "Non attribué",
   "binding": "{{action}} — {{mode}}",
   "recordLabel": "Enregistrer un raccourci pour {{action}} — {{mode}}",

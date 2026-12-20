@@ -313,7 +313,7 @@
       </h2>
       <span>{project ? t('projectSaved') : t('automatic')}</span>
     </header>
-    <div class="body" class:shortcut-page={shown('shortcuts')}>
+    <div class="body">
       <nav aria-label={t('pages')}>
         <input
           autocomplete="off"
@@ -885,9 +885,12 @@
   @media (max-width: 480px) {
     nav {
       flex-basis: 137px;
-      padding: 5px;
+      /* Leave room for the focus outline and a non-overlay scrollbar. */
+      padding: 5px 3px;
     }
-    nav button,
+    nav button {
+      padding-inline: 2px;
+    }
     nav input {
       padding-inline: 4px;
     }
@@ -901,13 +904,6 @@
     .footer-actions {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    }
-    .shortcut-page nav {
-      flex-basis: 112px;
-      padding: 4px;
-    }
-    .shortcut-page nav button {
-      padding-inline: 4px;
     }
   }
   @media (max-height: 450px) {

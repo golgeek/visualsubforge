@@ -138,6 +138,10 @@ for (const locale of layoutLocales) {
         .first()
         .dispatchEvent('pointerleave');
       await action('settings');
+      const sidebar = dialog.locator('nav');
+      const sidebarWidth = () =>
+        sidebar.evaluate((el) => el.getBoundingClientRect().width);
+      const initialWidth = await sidebarWidth();
       await dialog
         .getByRole('button', { name: text.t('shortcuts:title') })
         .first()
@@ -147,6 +151,13 @@ for (const locale of layoutLocales) {
       );
       const filter = panel.locator('input[type=search]');
       await expect(filter).toBeEnabled();
+      await checkWidth(sidebar);
+      expect(await sidebarWidth()).toBe(initialWidth);
+      const preset = panel.getByRole('combobox');
+      await expect(preset).toHaveAttribute(
+        'title',
+        await preset.locator('option:checked').innerText(),
+      );
       await filter.fill('shift / align');
       const row = panel.locator('[data-shortcut-action="shiftCues"]');
       const binding = row.locator('input').first();

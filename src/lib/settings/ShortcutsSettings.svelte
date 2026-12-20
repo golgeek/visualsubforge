@@ -92,6 +92,7 @@
       >{t('preset')}
       <select
         aria-label={t('presetLabel')}
+        title={t(value.preset)}
         {disabled}
         value={value.preset}
         onchange={(event) => {
@@ -347,6 +348,9 @@
     }
     select {
       width: 100%;
+      padding-inline: 3px;
+      /* WebKit can count an option's full text in the pane's scroll width. */
+      contain: paint;
     }
     button {
       white-space: normal;
