@@ -205,6 +205,12 @@ fn fit_headings(window: &tauri::WebviewWindow) {
     }
 }
 
+/// Preferences accept both spellings. Tauri silently drops an accelerator
+/// when muda cannot parse it, including a chord ending in "Return".
+pub(super) fn accelerator(key: &str) -> String {
+    key.replace("Return", "Enter")
+}
+
 /// A native accelerator fires before the focused WebView text field sees the key.
 fn menu_binding<'a>(label: &str, key: Option<&'a str>, mac: bool) -> (String, Option<&'a str>) {
     #[derive(serde::Deserialize)]
@@ -311,6 +317,7 @@ fn publish(app: &tauri::AppHandle, shortcuts: &Shortcuts, labels: &MenuText) -> 
     Ok(())
 }
 fn set(item: &MenuItemKind<tauri::Wry>, key: Option<&str>) -> Result<(), String> {
+    let key = key.map(accelerator);
     match item {
         MenuItemKind::MenuItem(item) => item.set_accelerator(key),
         MenuItemKind::Check(item) => item.set_accelerator(key),
@@ -462,6 +469,23 @@ mod tests {
             ),
             ("Shift / Align Cues…".into(), None)
         );
+    }
+
+    #[test]
+    fn return_uses_native_enter_without_rewriting_the_saved_binding() {
+        let shortcuts = Shortcuts::default();
+        for mac in [false, true] {
+            for (id, saved, native) in [
+                ("play", "CmdOrCtrl+Alt+Return", "CmdOrCtrl+Alt+Enter"),
+                ("apply", "CmdOrCtrl+Return", "CmdOrCtrl+Enter"),
+            ] {
+                let key = native_binding(id, "", &shortcuts, mac).1.unwrap();
+                assert_eq!(accelerator(key), native);
+                assert_eq!(shortcuts.key_for(id, Mode::Global, mac), Some(saved));
+            }
+        }
+        assert_eq!(accelerator("Alt+Enter"), "Alt+Enter");
+        assert_eq!(accelerator("CmdOrCtrl+S"), "CmdOrCtrl+S");
     }
 
     #[test]

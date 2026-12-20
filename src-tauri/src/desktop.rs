@@ -182,7 +182,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
             shortcuts::native_binding(id, &action.label, &defaults, cfg!(target_os = "macos"));
         let builder = MenuItemBuilder::with_id(id, label);
         let builder = if let Some(key) = key {
-            builder.accelerator(key)
+            builder.accelerator(shortcuts::accelerator(key))
         } else {
             builder
         };
@@ -269,7 +269,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 );
                 let check = CheckMenuItemBuilder::with_id(id, label);
                 let check = if let Some(key) = key {
-                    check.accelerator(key)
+                    check.accelerator(shortcuts::accelerator(key))
                 } else {
                     check
                 };
