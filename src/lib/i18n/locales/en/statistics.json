@@ -68,5 +68,10 @@
   "pages": "Statistics pages",
   "previous": "Previous findings",
   "next": "Next findings",
-  "back": "Back to page controls"
+  "back": "Back to page controls",
+  "busy": "Wait for the previous calculation to stop, then try again.",
+  "startFailed": "Check the selected cues and try again.",
+  "readFailed": "Could not read the report. Calculate statistics again.",
+  "cancelFailed": "Could not confirm cancellation. Check the report before trying again.",
+  "pageFailed": "Page unavailable. Try again."
 }

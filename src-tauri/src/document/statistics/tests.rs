@@ -161,16 +161,16 @@ fn scoped_statistics_keep_the_known_findings_and_their_quick_capture() {
 fn invalid_scope_empty_document_and_document_profile_scene_changes_are_guarded() {
     let (_dir, docs, scenes) = fixture();
     let before = value(&docs);
-    assert!(
+    assert!(matches!(
         docs.statistics_start(
             99,
             0,
             scenes.capture_quality(7, true).unwrap(),
             Selection::default()
-        )
-        .is_err()
-    );
-    assert!(
+        ),
+        Err(StatisticsStartError::DocumentChanged)
+    ));
+    assert!(matches!(
         docs.statistics_start(
             1,
             0,
@@ -179,9 +179,9 @@ fn invalid_scope_empty_document_and_document_profile_scene_changes_are_guarded()
                 range: None,
                 excluded: vec![4]
             }
-        )
-        .is_err()
-    );
+        ),
+        Err(StatisticsStartError::InvalidScope(_))
+    ));
     assert_eq!(value(&docs), before);
     let id = start(&docs, &scenes, Selection::default());
     ready(&docs, id);
@@ -266,15 +266,15 @@ fn cancellation_rejects_queued_snapshots_and_late_ids_do_not_cancel_retry() {
     };
     rx.recv_timeout(Duration::from_secs(2)).unwrap();
     let before = value(&docs);
-    assert!(
+    assert!(matches!(
         docs.statistics_start(
             1,
             0,
             scenes.capture_quality(7, true).unwrap(),
             Selection::default()
-        )
-        .is_err()
-    );
+        ),
+        Err(StatisticsStartError::Busy)
+    ));
     docs.statistics_cancel(id).unwrap();
     assert_eq!(
         docs.statistics_view(id, 0, 100).unwrap().phase,

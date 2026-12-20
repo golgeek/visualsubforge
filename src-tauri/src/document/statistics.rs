@@ -4,7 +4,7 @@ use super::*;
 use crate::{
     quality_check::Key,
     scenes::{SceneCapture, SceneKey},
-    statistics::{Phase, StatisticsView},
+    statistics::{Phase, StatisticsStartError, StatisticsView},
 };
 use std::{
     sync::atomic::{AtomicBool, Ordering},
@@ -66,7 +66,7 @@ impl State {
             job.cancel();
         }
     }
-    fn ensure_idle(&mut self) -> Result<()> {
+    fn ensure_idle(&mut self) -> std::result::Result<(), StatisticsStartError> {
         if let Some(job) = &mut self.job {
             job.refresh();
         }
@@ -74,7 +74,7 @@ impl State {
             return Err("Statistics is shutting down".into());
         }
         if self.job.as_ref().is_some_and(|j| j.worker.is_some()) {
-            return Err("Wait for the current statistics calculation to finish cancelling".into());
+            return Err(StatisticsStartError::Busy);
         }
         Ok(())
     }
@@ -83,7 +83,7 @@ impl State {
         key: Key,
         scenes: SceneCapture,
         run: impl FnOnce(Arc<AtomicBool>, QualityScenes) -> Result<Report> + Send + 'static,
-    ) -> Result<u64> {
+    ) -> std::result::Result<u64, StatisticsStartError> {
         self.ensure_idle()?;
         let id = self
             .next_id
@@ -118,17 +118,17 @@ impl Documents {
         revision: u64,
         scenes: SceneCapture,
         mut selection: Selection,
-    ) -> Result<u64> {
+    ) -> std::result::Result<u64, StatisticsStartError> {
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
         let key = store.quality_key()?;
         if !key.loaded || key.generation.get() != generation || key.revision.get() != revision {
-            return Err("Subtitles changed before statistics; calculate again".into());
+            return Err(StatisticsStartError::DocumentChanged);
         }
         store.statistics.ensure_idle()?;
         let loaded = store.loaded.as_ref().ok_or("Open subtitles first")?;
         selection
             .validate(loaded.editor.document().cues().len())
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| StatisticsStartError::InvalidScope(e.to_string()))?;
         let document = loaded.editor.document().clone();
         let format = loaded.source().format();
         let lexicon = store.quality.lexicon();

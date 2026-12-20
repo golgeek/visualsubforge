@@ -96,39 +96,49 @@
     <h2 id="statistics-title">{t('title')}</h2>
     <button onclick={onclose}>{text.t('timing:close')}</button>
   </header>
-  <p>{t('intro')}</p>
-  {#if subtitles.dirty}<p class="notice">{t('dirty')}</p>{/if}
   {#if session.error || view?.phase === 'stale' || view?.phase === 'failed'}
-    <button disabled={!session.canStart} onclick={() => void session.start()}
-      >{t('retry')}</button
+    <button
+      class="retry"
+      disabled={!session.canStart && !session.pending}
+      aria-disabled={session.pending || undefined}
+      aria-describedby={session.error ? 'statistics-error' : undefined}
+      onclick={() => void session.start()}>{t('retry')}</button
     >
   {/if}
-  {#if input.error || session.error}<p role="alert">
+  {#if input.error || session.error}<p
+      id="statistics-error"
+      role="alert"
+      title={input.error ? undefined : session.detail || undefined}
+    >
       {input.error || session.error}
     </p>{/if}
-  <p role="status">
-    {#if summary}
-      {t('included', { count: summary.includedCues })} · {t('issues', {
-        count: summary.findingsCount,
-      })}
-    {:else}
-      {t(
-        session.pending || view?.phase === 'preparing'
-          ? 'calculating'
-          : view?.phase === 'cancelling'
-            ? 'cancelling'
-            : view?.phase === 'cancelled'
-              ? 'cancelled'
-              : view?.phase === 'stale'
-                ? 'stale'
-                : view?.phase === 'failed'
-                  ? 'failed'
-                  : view && !session.current
-                    ? 'changed'
-                    : 'empty',
-      )}
-    {/if}
-  </p>
+  <p>{t('intro')}</p>
+  {#if subtitles.dirty}<p class="notice">{t('dirty')}</p>{/if}
+  {#if !session.error || summary}
+    <p role="status">
+      {#if summary}
+        {t('included', { count: summary.includedCues })} · {t('issues', {
+          count: summary.findingsCount,
+        })}
+      {:else}
+        {t(
+          session.pending || view?.phase === 'preparing'
+            ? 'calculating'
+            : view?.phase === 'cancelling'
+              ? 'cancelling'
+              : view?.phase === 'cancelled'
+                ? 'cancelled'
+                : view?.phase === 'stale'
+                  ? 'stale'
+                  : view?.phase === 'failed'
+                    ? 'failed'
+                    : view && !session.current
+                      ? 'changed'
+                      : 'empty',
+        )}
+      {/if}
+    </p>
+  {/if}
   {#if summary}
     <p>
       <strong>{profileName(summary.profile, text)}</strong>
@@ -302,13 +312,24 @@
           aria-label={t('previous')}
           title={t('previous')}><span>{t('previous')}</span></button
         >
-        <span aria-live="polite"
-          >{text.t('findings:page', {
-            first: view.offset + 1,
-            last: view.offset + view.findings.length,
-            total: summary.findingsCount,
-          })}</span
-        >
+        <span class="page-status" aria-live="polite">
+          <span
+            class:hidden={session.pageFailure !== null}
+            aria-hidden={session.pageFailure !== null}
+          >
+            {text.t('findings:page', {
+              first: view.offset + 1,
+              last: view.offset + view.findings.length,
+              total: summary.findingsCount,
+            })}
+          </span>
+          <span
+            class="page-error"
+            class:hidden={session.pageFailure === null}
+            aria-hidden={session.pageFailure === null}
+            title={session.pageFailure || undefined}>{t('pageFailed')}</span
+          >
+        </span>
         <button
           disabled={view.offset + view.findings.length >= summary.findingsCount}
           aria-disabled={session.pending || undefined}
@@ -403,6 +424,26 @@
     background: var(--surface-raised);
     border: 1px solid var(--line-strong);
   }
+  /* Reserve the same row for the page range and any failed read. */
+  .page-status {
+    display: grid;
+    min-width: 0;
+  }
+  .page-status > span {
+    grid-area: 1/1;
+    align-self: center;
+  }
+  .page-status .hidden {
+    visibility: hidden;
+  }
+  .retry {
+    margin-top: 6px;
+  }
+  #statistics-error {
+    line-height: 1.2;
+    margin-block: 4px;
+  }
+  .page-error,
   [role='alert'] {
     color: var(--err);
   }

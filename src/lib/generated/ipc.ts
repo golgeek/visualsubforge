@@ -4742,6 +4742,12 @@ export type vsf_application_comparison_Statistics = {
   total_percent: number | null;
 };
 
+export type visualsubforge_statistics_StatisticsStartError =
+  | { kind: 'documentChanged' }
+  | { kind: 'busy' }
+  | { kind: 'invalidScope'; message: string }
+  | { kind: 'other'; message: string };
+
 export type visualsubforge_statistics_StatisticsView =
   | visualsubforge_statistics_StatisticsView_Serialize
   | visualsubforge_statistics_StatisticsView_Deserialize;

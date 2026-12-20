@@ -1,3 +1,4 @@
+import { interfaceText } from '../../../src/lib/i18n/interface.svelte';
 import { snapshot } from '../provisional-scenes';
 import { fixtureIssueIndex } from '../empty-quality';
 import { chooseCommand } from '../command-discovery';
@@ -41,7 +42,8 @@ let starts = 0,
 let publicationRace = false;
 let failApply = false;
 let rejectedEdits = 0;
-let failScope = false;
+const trial = new URLSearchParams(location.search).get('failure');
+let failScope = trial === 'scope';
 let heldStart: Promise<number> | null = null;
 const cancelled: number[] = [];
 const selections: StatisticsSelection[] = [];
@@ -171,6 +173,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return structuredClone(emptyStatus);
         case 'statistics_start':
           starts++;
+          if (trial === 'scope')
+            host.setAttribute('data-attempts', String(starts));
           selections.push(structuredClone(args.selection!));
           view = {
             ...view,
@@ -184,11 +188,22 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             },
           };
           if (failScope || args.selection?.excluded.includes(99))
-            throw new Error(
-              'Excluded cue numbers must be within the selected scope',
-            );
+            throw {
+              kind: 'invalidScope',
+              message: 'Excluded cue numbers must be within the selected scope',
+            };
           return heldStart ?? starts;
         case 'statistics_view':
+          if (trial === 'worker' && starts === 1)
+            return {
+              ...structuredClone(view),
+              phase: 'failed',
+              error: 'Worker failed • Été <b>東京</b>',
+              summary: null,
+              findings: [],
+            };
+          if (args.offset === 100 && host.hasAttribute('data-refuse'))
+            throw { kind: 'other', message: 'Failed to read page 2' };
           if (
             language &&
             args.offset === 100 &&
@@ -269,6 +284,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
 });
 let app = mount(App, { target: host });
 if (language) {
+  host.addEventListener('resolve', () => {
+    failScope = false;
+  });
   heading.remove();
   output.remove();
   view.findings = Array.from({ length: 205 }, (_, index) => ({
@@ -453,7 +471,10 @@ async function runWorkflow() {
   failScope = true;
   input('Filter cues by text or number', 'Explicitly');
   await until(
-    () => host.textContent?.includes('within the selected scope') ?? false,
+    () =>
+      host.textContent?.includes(
+        interfaceText().t('statistics:scopeChanged'),
+      ) ?? false,
   );
   assert(
     !host.querySelector('[aria-label="Metric summaries"]'),

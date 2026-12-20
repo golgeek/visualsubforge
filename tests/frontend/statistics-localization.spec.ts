@@ -10,6 +10,101 @@ for (const language of layoutLocales) {
     [1100, 720],
     [400, 300],
   ] as const) {
+    test(`statistics recovery ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const t = text.getFixedT(null, 'statistics');
+      const host = page.locator('#test');
+      const dock = host.locator('.review-dock');
+      const panel = dock.locator('.statistics');
+      const report = panel.getByRole('table', { name: t('metrics') });
+      const alert = panel.getByRole('alert');
+      const retry = panel.getByRole('button', { name: t('retry') });
+      const next = panel.getByRole('button', { name: t('next') });
+      const nav = panel.locator('nav');
+      const failure = nav.locator('.page-error');
+      for (const size of ['normal', 'large']) {
+        for (const trial of ['scope', 'worker']) {
+          await page.goto(
+            '/tests/frontend/statistics/?language=' +
+              query +
+              '&failure=' +
+              trial,
+          );
+          if (size === 'large')
+            await page.addStyleTag({
+              content:
+                '.review-dock :is(button,select,span,td,th,p,summary,label,small,li,strong) {font-size:16px!important}',
+            });
+          await expect(alert).toHaveText(
+            t(trial === 'scope' ? 'scopeChanged' : 'failed'),
+          );
+          await expect(alert).toHaveAttribute(
+            'title',
+            trial === 'scope'
+              ? 'Excluded cue numbers must be within the selected scope'
+              : 'Worker failed • Été <b>東京</b>',
+          );
+          await expect(report).toHaveCount(0);
+          await page.evaluate(() => document.fonts.ready);
+          await retry.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+          await dock.scrollIntoViewIfNeeded();
+          await retry.focus();
+          if (trial === 'scope') {
+            await expectStableLayout(panel, '.retry', async () => {
+              await expect(host).toHaveAttribute('data-attempts', '3');
+              await expect(retry).toBeFocused();
+              await expect(retry).toBeEnabled();
+            });
+          }
+          await expect(alert).toBeInViewport({ ratio: 0.99 });
+          await expect(retry).toBeInViewport({ ratio: 0.99 });
+          await dock.screenshot({
+            path: info.outputPath(trial + '-' + size + '.png'),
+          });
+          expect(
+            await panel.evaluate((el) => el.scrollWidth - el.clientWidth),
+          ).toBeLessThanOrEqual(1);
+          await host.dispatchEvent('resolve');
+          await retry.click();
+          await expect(report).toBeVisible();
+          await expect(alert).toHaveCount(0);
+        }
+        await nav.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+        await dock.scrollIntoViewIfNeeded();
+        await next.focus();
+        await expect(next).toBeInViewport({ ratio: 0.99 });
+        await host.evaluate((el) => el.setAttribute('data-refuse', ''));
+        await expectStableLayout(
+          dock,
+          'header button,.scope select,.statistics nav button',
+          async () => {
+            await next.press('Enter');
+            await expect(failure).toBeVisible();
+            await expect(failure).toHaveText(t('pageFailed'));
+            await expect(failure).toHaveAttribute(
+              'title',
+              'Failed to read page 2',
+            );
+            await expect(next).toBeFocused();
+            expect(
+              await nav.evaluate((el) => el.scrollWidth - el.clientWidth),
+            ).toBeLessThanOrEqual(1);
+            await dock.screenshot({
+              path: info.outputPath('page-' + size + '.png'),
+            });
+            await host.evaluate((el) => el.removeAttribute('data-refuse'));
+            await next.press('Enter');
+            await expect(failure).toBeHidden();
+            await expect(nav).toContainText(
+              text.t('findings:page', { first: 101, last: 200, total: 205 }),
+            );
+            await expect(next).toBeFocused();
+          },
+        );
+      }
+    });
     test(`localized statistics ${language} at ${width}x${height}`, async ({
       page,
     }, info) => {

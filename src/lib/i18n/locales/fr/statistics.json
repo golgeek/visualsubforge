@@ -73,5 +73,10 @@
   "pages": "Pages de statistiques",
   "previous": "Problèmes précédents",
   "next": "Problèmes suivants",
-  "back": "Revenir aux commandes de pagination"
+  "back": "Revenir aux commandes de pagination",
+  "busy": "Attendez la fin du calcul précédent, puis réessayez.",
+  "startFailed": "Vérifiez les sous-titres sélectionnés et réessayez.",
+  "readFailed": "Impossible de lire le rapport. Relancez le calcul.",
+  "cancelFailed": "Annulation non confirmée. Vérifiez le rapport avant de réessayer.",
+  "pageFailed": "Page indisponible. Réessayez."
 }
