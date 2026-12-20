@@ -57,7 +57,8 @@ const months = [
 
 export function formatDateTime(ms: number): string {
   const date = new Date(ms);
-  if (Number.isNaN(date.getTime())) return 'Invalid Date';
+  // A stored timestamp can be a safe integer but exceed the Date range.
+  if (Number.isNaN(date.getTime())) return '—';
   if (formatter && !words) return formatter.format(date);
   const parts = words?.formatToParts(date);
   if (formatter) {

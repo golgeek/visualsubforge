@@ -6,6 +6,14 @@ import {
   setDateLanguage,
 } from './date-format.ts';
 
+test('out-of-range dates use the same placeholder in every region', () => {
+  const limit = 8_640_000_000_000_000;
+  for (const ms of [NaN, limit + 1, -limit - 1, Number.MAX_SAFE_INTEGER])
+    assert.equal(formatDateTime(ms), '—');
+  assert.notEqual(formatDateTime(limit), '—');
+  assert.notEqual(formatDateTime(0), '—');
+});
+
 test('English words follow the system region, with local hours and no seconds', () => {
   const ms = new Date(2027, 3, 20, 15, 22, 51).getTime();
   for (const [region, expected] of [
