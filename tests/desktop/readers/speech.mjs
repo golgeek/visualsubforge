@@ -8,14 +8,13 @@ const run = promisify(execFile);
 
 // Use the same transaction and AppleEvent timeout as Guidepup. Give
 // osascript time to return the numeric error before terminating the process.
-// Only retry before typing, since a gap during input could hide a phrase.
-async function lastPhrase(retry = false) {
+async function lastPhrase() {
   try {
     const { stdout } = await run(
       '/usr/bin/osascript',
       [
         '-e',
-        `with timeout of 2 seconds
+        `with timeout of 5 seconds
 tell application "VoiceOver"
 with transaction
 return content of last phrase
@@ -23,15 +22,11 @@ end transaction
 end tell
 end timeout`,
       ],
-      { timeout: 4000 },
+      { timeout: 6500 },
     );
     return stdout.trim();
   } catch (error) {
     const code = error.stderr?.match(/\((-?\d+)\)/)?.[1];
-    if (retry && (error.killed || code === '-1712')) {
-      await delay(500);
-      return lastPhrase();
-    }
     const reason = error.killed ? 'process timeout' : (code ?? error.code);
     throw new Error(`VoiceOver last phrase unavailable (${reason})`, {
       cause: error,
@@ -48,28 +43,41 @@ async function caption() {
   return stdout.trim();
 }
 
-// Guidepup polls VoiceOver after its callback returns. Sample throughout the
-// input and quiet period instead, excluding the previous field's last phrase.
-// Consecutive identical phrases are indistinguishable with this API.
-async function macPhrases(action, read, initial) {
-  let previous = initial;
-  const changes = [];
+// Take both baselines before typing. A timeout can occur midway through
+// an action. Keep the two streams separate and never replay the input.
+export async function macPhrases(action, sources = [lastPhrase, caption]) {
+  const baselines = await Promise.allSettled(sources.map((read) => read()));
   let active = true;
-  const sample = async () => {
+  async function sample(read, index) {
+    const baseline = baselines[index];
+    if (baseline.status === 'rejected') throw baseline.reason;
+    let previous = baseline.value;
+    const changes = [];
+    let samples = 0;
     while (active) {
       await delay(80);
       const current = await read();
+      samples++;
       if (current && current !== previous) changes.push(current);
       previous = current;
     }
-  };
-  await Promise.all([
-    sample(),
+    return { phrase: changes.join(' '), samples };
+  }
+  const [results] = await Promise.all([
+    Promise.allSettled(sources.map(sample)),
     action().finally(() => {
       active = false;
     }),
   ]);
-  return changes.join(' ');
+  // Prefer a complete AppleEvent measurement, regardless of its count.
+  // Never pick a source based on whether its text matches the expectation.
+  const index = results.findIndex((r) => r.status === 'fulfilled');
+  if (index < 0) {
+    const errors = results.map((r) => r.reason.message);
+    return { source: 'VoiceOver unavailable', samples: 0, errors };
+  }
+  const source = index === 0 ? 'VoiceOver' : 'VoiceOver captions (OCR)';
+  return { source, ...results[index].value };
 }
 
 export async function startReader() {
@@ -87,7 +95,6 @@ export async function startReader() {
   }
   const reader = mac ? voiceOver : nvda;
   await reader.start({ capture: true });
-  let read = lastPhrase;
   return {
     stop: () => reader.stop(),
     async capture(action, expected, otherLanguage) {
@@ -97,20 +104,9 @@ export async function startReader() {
         });
         return summarize(name, spokenPhrase, expected, otherLanguage);
       }
-      // Choose a source before the action. Never replay a keystroke or
-      // switch sources in the middle of an observation.
-      let initial;
-      if (read === lastPhrase) {
-        try {
-          initial = await lastPhrase(true);
-        } catch (error) {
-          console.warn(error.message, 'Trying the VoiceOver caption panel.');
-          read = caption;
-        }
-      }
-      const phrase = await macPhrases(action, read, initial ?? (await read()));
-      const source = read === caption ? 'VoiceOver captions (OCR)' : name;
-      return summarize(source, phrase, expected, otherLanguage);
+      const { source, phrase, samples, errors } = await macPhrases(action);
+      if (errors) return { reader: source, samples, errors };
+      return { ...summarize(source, phrase, expected, otherLanguage), samples };
     },
   };
 }
