@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import ts from 'typescript';
+import { checkKeys } from './catalog-keys.mjs';
 import { checkMessages } from '../src/lib/i18n/catalog-check.ts';
 
 const root = new URL('../src/lib/i18n/locales/', import.meta.url);
@@ -11,20 +11,6 @@ function coverage({ completeMessages, messageTotal, validEntries, total }) {
 const problems = [];
 function error(message) {
   problems.push(message);
-}
-
-// JSON.parse keeps only the last value. Read the original keys of the flat
-// catalog too, including escaped spellings that decode to the same name.
-function checkKeys(path, source) {
-  const object = ts.parseJsonText(path, source).statements[0]?.expression;
-  if (!object || !ts.isObjectLiteralExpression(object)) return;
-  const seen = new Set();
-  for (const property of object.properties) {
-    const key = property.name.text;
-    if (seen.has(key))
-      error(`${path}: duplicate key "${key}". Keep one entry.`);
-    seen.add(key);
-  }
 }
 
 async function check() {
@@ -49,7 +35,7 @@ async function check() {
         error(`${path} has no English reference`);
       } else {
         const source = readFileSync(new URL(path, root), 'utf8');
-        checkKeys(path, source);
+        checkKeys(path, source, error);
         if (!isDeepStrictEqual(catalog[feature], JSON.parse(source)))
           error(`${path} does not match the loaded catalog`);
       }

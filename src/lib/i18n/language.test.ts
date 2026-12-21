@@ -1,7 +1,11 @@
 import { catalogs, languageNames } from './catalogs.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTranslator, resolveLanguage } from './language.ts';
+import {
+  createTranslator,
+  resolveLanguage,
+  matchLanguage,
+} from './language.ts';
 import { checkMessages } from './catalog-check.ts';
 
 test('automatic language follows host order, explicit overrides take precedence', () => {
@@ -152,4 +156,29 @@ test('translations reject unknown keys, malformed text and changed parameters', 
       .errors,
     [],
   );
+});
+
+test('keep the exact matched preference for plugin catalogs only', () => {
+  const available = { en: {}, fr: {}, 'zh-Hant': {} };
+  const host = ['it-IT', 'fr-ca-u-nu-latn', 'en-US'];
+  assert.deepEqual(matchLanguage(null, host, available), {
+    language: 'fr',
+    locale: 'fr-CA',
+  });
+  assert.deepEqual(matchLanguage('fr', host, available), {
+    language: 'fr',
+    locale: 'fr',
+  });
+  assert.deepEqual(matchLanguage('en-GB', host, available), {
+    language: 'en',
+    locale: 'en-GB',
+  });
+  assert.deepEqual(matchLanguage('it', host, available), {
+    language: 'en',
+    locale: 'en',
+  });
+  assert.deepEqual(matchLanguage(null, ['zh-TW'], available), {
+    language: 'zh-Hant',
+    locale: 'zh-TW',
+  });
 });

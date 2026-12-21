@@ -9,26 +9,40 @@ declare module 'i18next' {
   }
 }
 
-/** Follow the preferred languages in order. A removed explicit override falls back to English. */
+/** Preserve the preference that actually matched. Plugin catalogs can be
+ * more specific than the bundled desktop language. */
+export function matchLanguage(
+  preference: string | null | undefined,
+  preferred: readonly string[],
+  available: Readonly<Record<string, unknown>> = catalogs,
+) {
+  for (const tag of preference ? [preference] : preferred) {
+    try {
+      const locale = new Intl.Locale(tag);
+      // Some hosts give a region instead of a script (zh-TW for zh-Hant).
+      const script = locale.script ?? locale.maximize().script;
+      const candidates = [
+        locale.baseName,
+        script && locale.language + '-' + script,
+        locale.language,
+      ];
+      for (const language of candidates) {
+        if (language && Object.hasOwn(available, language))
+          return { language, locale: locale.baseName };
+      }
+    } catch {
+      // Skip malformed language tags supplied by the host.
+    }
+  }
+  return { language: 'en', locale: 'en' };
+}
+
 export function resolveLanguage(
   preference: string | null | undefined,
   preferred: readonly string[],
   available: Readonly<Record<string, unknown>> = catalogs,
 ): string {
-  for (const tag of preference ? [preference] : preferred) {
-    try {
-      const locale = new Intl.Locale(tag);
-      if (Object.hasOwn(available, locale.baseName)) return locale.baseName;
-      // Some hosts give a region instead of a script (zh-TW for zh-Hant).
-      const script = locale.script ?? locale.maximize().script;
-      const scripted = `${locale.language}-${script}`;
-      if (script && Object.hasOwn(available, scripted)) return scripted;
-      if (Object.hasOwn(available, locale.language)) return locale.language;
-    } catch {
-      // Skip malformed language tags supplied by the host.
-    }
-  }
-  return 'en';
+  return matchLanguage(preference, preferred, available).language;
 }
 
 /** Expand the surrounding copy, leaving interpolated user data untouched. */

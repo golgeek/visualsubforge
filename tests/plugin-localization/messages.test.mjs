@@ -215,3 +215,29 @@ test('catalog updates stay local to the next package snapshot', () => {
   assert.equal(french('status', 'selected', 'raw', { count: -1 }), 'raw');
   assert.equal(french('status', 'selected', 'raw', { count: Infinity }), 'raw');
 });
+
+test('catalog names accept case and separator aliases and reject ambiguous locales', () => {
+  const translate = (files, language = 'fr-CA') =>
+    messages(files, language)('column', 'duration', 'Original');
+  const label = { 'column.duration': 'Régional' };
+  assert.equal(translate({ 'fr-ca': label }), 'Régional');
+  assert.equal(translate({ pt_BR: label }, 'pt-BR'), 'Régional');
+  assert.equal(translate({ zh_hant: label }, 'zh-TW'), 'Régional');
+  assert.equal(
+    translate({ 'fr--CA': label, fr: { 'column.duration': 'Parent' } }),
+    'Parent',
+  );
+  for (const names of [
+    ['fr_CA', 'fr-CA'],
+    ['fr-CA', 'fr_CA'],
+  ]) {
+    assert.equal(
+      translate({
+        [names[0]]: label,
+        [names[1]]: { 'column.duration': 'Alias' },
+        fr: { 'column.duration': 'Parent' },
+      }),
+      'Parent',
+    );
+  }
+});

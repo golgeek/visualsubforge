@@ -6,16 +6,17 @@ From the repository root with the pinned tools, run
 
 ```sh
 npm ci
+npm run plugin:locales:check -- examples/plugins/localized-general/locales fr
 npm run build:desktop-test
 node --test tests/plugin-localization/*.test.mjs
 npm run test:browser -- plugin-localization
 npm run test:desktop -- --plugin-language
 ```
 
-The Node suite checks package fallback, helper feature detection and raw CLI
-reports and edits. The browser test uses modeled IPC to check focus, layout,
+The Node suite checks catalog diagnostics, fallback, helper detection and raw CLI
+reports and edits. The browser test routes modeled IPC through the real client to check Automatic, focus, layout,
 shortcuts and column preferences. The desktop test uses the real worker and
-helper with separate English and French profiles. It verifies preview,
+helper with separate English, French and Canadian French profiles. It verifies preview,
 acceptance and Undo and saves screenshots under `test-results/desktop-*`.
 The Plugin localization workflow runs on relevant changes or manual dispatch.
 

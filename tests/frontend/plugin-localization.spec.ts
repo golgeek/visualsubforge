@@ -57,3 +57,27 @@ for (const width of [400, 1100]) {
     },
   );
 }
+
+test('Automatic passes the matched regional tag through the real plugin client', async ({
+  page,
+}) => {
+  const url =
+    '/tests/frontend/plugins/?vssFolder&hooks&palette&catalog&language=fr&systemLanguage=fr-CA&systemLanguage=en-US';
+  for (const [suffix, title] of [
+    ['&automatic', 'Durée en millisecondes'],
+    ['', 'Durée (ms)'],
+  ] as const) {
+    await page.goto(url + suffix);
+    await expect(page.locator('#test')).toHaveAttribute(
+      'data-duration',
+      new RegExp(title.replace(/[()]/g, '\\$&')),
+    );
+    await expect(page.locator('#test')).toHaveAttribute(
+      'data-status',
+      '2 sous-titres sélectionnés',
+    );
+    await expect(page.getByRole('dialog')).toContainText(
+      'Supprimer les espaces en fin de ligne',
+    );
+  }
+});

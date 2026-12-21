@@ -5,7 +5,7 @@ import { createFailureText, projectFailureText } from './project/save-failure';
 import { ExtractionError } from './extraction/failure';
 import { documentFailureText } from './document/failure-text';
 import { FileDialogError, fileDialogLabels } from './i18n/file-dialogs';
-import { interfaceText } from './i18n/interface.svelte';
+import { interfaceLocale, interfaceText } from './i18n/interface.svelte';
 import { documentDir } from '@tauri-apps/api/path';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { shortcutPreset } from './workspace/shortcut-settings';
@@ -257,7 +257,7 @@ export const pluginView = (
 ) =>
   commands
     .pluginView(id, findingsOffset, changesOffset, limit)
-    .then((view) => localizePluginReview(view, interfaceText().language))
+    .then((view) => localizePluginReview(view, interfaceLocale()))
     .catch(pluginCommandFailure('viewFailed'));
 export const pluginText = (
   id: number,

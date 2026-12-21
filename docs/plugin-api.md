@@ -253,10 +253,38 @@ To contribute another language, copy the [French example](../examples/plugins/lo
 to a file named for the target interface language, such as `it.json`. Change
 the values and preserve all named placeholders. No registration or test per
 language is needed. A plugin catalog cannot enable a new desktop language.
-VSF tries the active tag, a language and script combination when available,
-then the base language, then the original text. The [partial fr-CA example](../examples/plugins/localized-general/locales/fr-CA.json)
-illustrates a regional override for a host using that tag. Run the plugin
-again to pick up edits. Existing reviews keep their captured text.
+
+Use a language tag such as `fr-CA.json`. Case and separators are flexible.
+For example, `fr-ca.json` and `fr_CA.json` both match Canadian French, and
+`pt_BR.json` matches Brazilian Portuguese. Ship only one spelling per locale.
+If two files resolve to the same tag, VSF skips that locale and tries its
+fallbacks. Keep the `.json` extension lowercase.
+
+Automatic uses the first preferred language that VSF supports and keeps
+its full tag for plugins. For example, when Canadian French matches the
+French interface, the [regional catalog](../examples/plugins/localized-general/locales/fr-CA.json)
+supplies “Durée en millisecondes” and the base French catalog supplies
+the action and status. An explicit language choice takes precedence.
+Selecting French (`fr`) uses “Durée (ms)” even on a Canadian system.
+VSF tries the matched tag, language with script when available, base
+language, then the script's original text. Run the plugin again to pick
+up file edits. Existing reviews keep their captured text.
+
+### Check a plugin translation
+
+From the VSF repository after `npm ci`, pass the directory containing one
+plugin's language files. The optional final argument names a reference
+language for comparing keys and placeholders.
+
+```sh
+npm run plugin:locales:check -- examples/plugins/localized-general/locales fr
+```
+
+The check reports malformed JSON, duplicate keys, conflicting filenames,
+invalid templates and size limits. Use a complete reference to catch unknown
+keys and changed placeholders. Partial translations are welcome. The checker
+runs offline without executing the script, so try the plugin in VSF to verify
+the actual IDs and arguments it emits.
 
 ### Give dynamic text a stable key
 

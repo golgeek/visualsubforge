@@ -1,8 +1,7 @@
 import { shortcutFromEvent } from '../../../src/lib/workspace/shortcut-settings';
 import { LiveColumns } from '../../../src/lib/authoring/live-columns.svelte';
 import { PluginList } from '../../../src/lib/authoring/plugin-batch.svelte';
-import type { PluginReview } from '../../../src/lib/client';
-import { localizePluginReview } from '../../../src/lib/authoring/plugin-messages';
+import { pluginView, type PluginReview } from '../../../src/lib/client';
 import { pluginReview } from '../ipc-contract-samples';
 
 // Model the result of a bounded package capture. Only test fixtures are
@@ -18,35 +17,34 @@ const catalogs = Object.fromEntries(
   ]),
 );
 
-export function localizedActions(language: string, host: HTMLElement) {
+const general: NonNullable<PluginReview['general']> = {
+  actions: { TrimLines: 'Trim selected lines' },
+  suggestions: {},
+  status: 'Selected cues: 2',
+  columns: [['Duration (ms)', '1000']],
+  grid: [],
+  widths: [],
+  cueIndex: 1,
+};
+export const capturedReview: PluginReview = {
+  ...pluginReview,
+  name: 'Selection tools',
+  general,
+  localization: {
+    catalogs: catalogs as Record<string, Record<string, string>>,
+    messages: {
+      status: { key: 'selected', args: { count: 2 } },
+      columns: ['duration'],
+      findings: {},
+    },
+  },
+};
+
+export async function localizedActions(language: string, host: HTMLElement) {
   const list = new PluginList();
   list.choose('/fixtures/selection/manifest.json', false);
   list.current.shortcuts = { TrimLines: 'F8' };
-  const general: NonNullable<PluginReview['general']> = {
-    actions: { TrimLines: 'Trim selected lines' },
-    suggestions: {},
-    status: 'Selected cues: 2',
-    columns: [['Duration (ms)', '1000']],
-    grid: [],
-    widths: [],
-    cueIndex: 1,
-  };
-  const view = localizePluginReview(
-    {
-      ...pluginReview,
-      name: 'Selection tools',
-      general,
-      localization: {
-        catalogs: catalogs as Record<string, Record<string, string>>,
-        messages: {
-          status: { key: 'selected', args: { count: 2 } },
-          columns: ['duration'],
-          findings: {},
-        },
-      },
-    },
-    language,
-  );
+  const view = await pluginView(1);
   list.register(list.current, view);
   const columns = new LiveColumns(pluginReview.fingerprint!, view.general!);
   const duration = columns.items[0]!;

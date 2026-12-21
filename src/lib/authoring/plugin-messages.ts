@@ -14,6 +14,48 @@ const unsafeText = /[\p{Cc}\u202A-\u202E\u2066-\u2069]/u;
 const encoder = new TextEncoder();
 const bytes = (s: string) => encoder.encode(s).length;
 
+// Keep filename aliases local to the package. The desktop's own catalog
+// directories still require canonical tags.
+export function pluginCatalogTag(stem: string) {
+  if (stem.length > 63 || !/^[a-zA-Z0-9]+(?:[-_][a-zA-Z0-9]+)*$/.test(stem))
+    return null;
+  try {
+    return new Intl.Locale(stem.replaceAll('_', '-')).baseName;
+  } catch {
+    return null;
+  }
+}
+
+const placeholder = /{{([a-zA-Z][a-zA-Z0-9_]*)}}/g;
+const keyPattern =
+  /^(action|column|status|finding)\.([A-Za-z_$][\w$]{0,127})(?:\.(zero|one|two|few|many|other))?$/;
+
+// Shared with the offline author checker. Rendered length and actual
+// argument names still have to be checked against each live result.
+export function pluginTemplateError(
+  key: string,
+  value: unknown,
+): string | null {
+  const match = keyPattern.exec(key);
+  if (!match) return 'Invalid message key';
+  const [, kind, id, form] = match;
+  if (kind === 'action' && reserved.has(id!)) return 'Reserved action';
+  if (typeof value !== 'string' || !value.trim() || unsafeText.test(value))
+    return 'Expected nonempty plain text without control characters';
+  if (value.length > 1024) return 'Template exceeds 1024 characters';
+  if (/[{}]/.test(value.replace(placeholder, '')))
+    return 'Use {{name}} for placeholders';
+  if (kind === 'action' || kind === 'column') {
+    if (form || value.includes('{{'))
+      return 'Static labels cannot have arguments or plural forms';
+    if (bytes(value) > limits[kind])
+      return 'Label exceeds ' + limits[kind] + ' UTF-8 bytes';
+  } else if (Boolean(form) !== value.includes('{{count}}')) {
+    return 'Plural forms require {{count}} and a plural suffix';
+  }
+  return null;
+}
+
 type Display = (
   kind: keyof typeof limits,
   id: string,
@@ -26,27 +68,22 @@ export function messages(
   files: Readonly<Record<string, unknown>>,
   language: string | null,
 ): Display {
-  const catalogs = new Map<string, Map<string, string>>();
+  const catalogs = new Map<string, Map<string, string> | null>();
   let size = 0;
-  for (const [locale, raw] of Object.entries(files)) {
+  for (const [stem, raw] of Object.entries(files)) {
+    const locale = pluginCatalogTag(stem);
+    if (!locale) continue;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
     const entries = new Map<string, string>();
     for (const [key, value] of Object.entries(raw)) {
-      if (
-        typeof value !== 'string' ||
-        value.length > 1024 ||
-        !value.trim() ||
-        unsafeText.test(value) ||
-        !/^(?:action|column|status|finding)\.[A-Za-z_$][\w$]{0,127}(?:\.(?:zero|one|two|few|many|other))?$/.test(
-          key,
-        )
-      )
+      if (typeof value !== 'string' || pluginTemplateError(key, value))
         continue;
       size += bytes(key) + bytes(value);
       if (size > 65536) return (_kind, _id, original) => original;
       entries.set(key, value);
     }
-    catalogs.set(locale, entries);
+    // Never let directory enumeration order decide between aliases.
+    catalogs.set(locale, catalogs.has(locale) ? null : entries);
   }
   const chain = new Set<string>();
   if (language) {
@@ -99,8 +136,6 @@ export function messages(
             ) ?? entries.get(key + '.other'));
       if (!template) continue;
       const used = new Set<string>();
-      const placeholder = /{{([a-zA-Z][a-zA-Z0-9_]*)}}/g;
-      if (/[{}]/.test(template.replace(placeholder, ''))) continue;
       const label = template.replace(placeholder, (_, name: string) => {
         used.add(name);
         return Object.hasOwn(args, name) ? String(args[name]) : '';

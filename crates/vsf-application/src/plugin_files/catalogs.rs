@@ -83,7 +83,7 @@ fn read(root: &Path, imported: Option<&str>, budget: &Budget<'_>) -> Option<Cata
         let tag = path.file_stem()?.to_str()?;
         if tag.len() > 63
             || !tag
-                .split('-')
+                .split(['-', '_'])
                 .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric()))
         {
             continue;

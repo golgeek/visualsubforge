@@ -28,6 +28,7 @@
     "ipc:check": "node scripts/generate-ipc.mjs --check",
     "build:desktop-test": "tauri build --debug --no-bundle --features desktop-e2e --config tests/desktop/tauri.test.json -- --locked && cargo build --locked -p vsf-cli",
     "test:desktop": "node tests/desktop/run.mjs",
+    "plugin:locales:check": "node scripts/check-plugin-locales.mjs",
     "locales:check": "node scripts/check-locales.mjs"
   },
   "devDependencies": {

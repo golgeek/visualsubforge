@@ -899,7 +899,10 @@ the executable fingerprint. The helper receives neither catalogs nor locale.
 It can return optional message keys and arguments alongside raw output. The
 worker separates them before proposal validation, then binds valid hints to
 the captured review and pages them with their findings. The typed client
-resolves labels using the window's UI language. Original action IDs and raw
+resolves labels using the full tag of the saved override or the system
+preference matched at startup. The desktop can use a parent catalog while
+a plugin supplies a regional override. The client normalizes catalog tags
+and skips ambiguous aliases within that package. Original action IDs and raw
 column titles still own shortcuts and preferences. Only the original proposal
 can be accepted or undone. The CLI keeps the original output.
 

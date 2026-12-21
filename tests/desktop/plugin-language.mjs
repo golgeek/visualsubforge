@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { cp, mkdir, writeFile } from 'node:fs/promises';
+import { cp, mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { preferences } from '../frontend/ipc-contract-samples.ts';
-import { createTranslator } from '../../src/lib/i18n/language.ts';
+import {
+  createTranslator,
+  resolveLanguage,
+} from '../../src/lib/i18n/language.ts';
 
 // Only the chooser and user input are supplied. The desktop captures these
 // packages, runs the installed helper and owns the actual Undo transaction.
@@ -18,16 +21,23 @@ export async function pluginLanguage({
   quit,
 }) {
   const original = 'Été 東京   ';
-  for (const language of ['en', 'fr']) {
+  for (const locale of ['en', 'fr', 'fr-CA']) {
+    const language = resolveLanguage(locale, []);
     const t = createTranslator(language).t;
     for (const kind of ['general', 'checker']) {
-      const profile = join(root, language + '-' + kind);
+      const profile = join(root, locale + '-' + kind);
       await mkdir(profile);
       const subtitle = join(profile, 'Sous-titres.srt');
       const plugin = join(profile, 'plugin');
       await cp('examples/plugins/localized-' + kind, plugin, {
         recursive: true,
       });
+      // Exercise the alternate filename through Rust capture as well as JS.
+      if (locale === 'fr-CA' && kind === 'checker')
+        await rename(
+          join(plugin, 'locales', 'fr.json'),
+          join(plugin, 'locales', 'fr_CA.json'),
+        );
       await writeFile(
         subtitle,
         `1\n00:00:01,000 --> 00:00:02,000\n${original}\n\n`,
@@ -35,7 +45,7 @@ export async function pluginLanguage({
 
       const initial = structuredClone(preferences);
       initial.automaticUpdates = false;
-      initial.appearance.uiLanguage = language;
+      initial.appearance.uiLanguage = locale;
       await writeFile(
         join(profile, 'settings-v1.json'),
         JSON.stringify(initial),
@@ -90,7 +100,14 @@ export async function pluginLanguage({
           '.general .status-text',
           fr ? '1 sous-titre sélectionné' : 'Selected cues: 1',
         );
-        await expectResult('.general dt', fr ? 'Durée (ms)' : 'Duration (ms)');
+        await expectResult(
+          '.general dt',
+          locale === 'fr-CA'
+            ? 'Durée en millisecondes'
+            : fr
+              ? 'Durée (ms)'
+              : 'Duration (ms)',
+        );
         await expectResult(
           'option[value="TrimLines"]',
           fr ? 'Supprimer les espaces en fin de ligne' : 'Trim selected lines',
@@ -108,7 +125,7 @@ export async function pluginLanguage({
             : 'Trailing whitespace in cue 1',
         );
       }
-      const screenshot = 'plugin-' + language + '-' + kind + '.png';
+      const screenshot = 'plugin-' + locale + '-' + kind + '.png';
       await browser.execute(() =>
         document
           .querySelector('.general .values, dialog[open] ol')
@@ -154,6 +171,7 @@ export async function pluginLanguage({
       await record({
         step: 'plugin translation, preview, acceptance and Undo',
         language,
+        locale,
         kind,
         screenshot,
       });

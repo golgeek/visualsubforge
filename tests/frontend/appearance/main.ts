@@ -234,6 +234,8 @@ function open(plugins?: PluginList) {
   });
 }
 async function run() {
+  setSystemLanguages(['en']);
+  startInterface(null);
   let dialog = open();
   try {
     await until(
