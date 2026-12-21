@@ -43,38 +43,30 @@ test('mixed application messages remain detectable even with the right French st
   assert.equal(count('z').matches, 0);
 });
 
-test('a mid-action timeout uses independent captions without replaying input', async () => {
+test('exclude the old caption and count a persistent update once', async () => {
+  let changed = false;
+  const read = async () => (changed ? 'Saved' : 'old description');
+  const result = await macPhrases(async () => {
+    changed = true;
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  }, read);
+  assert.equal(result.phrase, 'Saved');
+  assert.ok(result.samples >= 2);
+});
+
+test('missing captions fail before typing and stale captions stay excluded', async () => {
   let actions = 0;
   const observe = async () => {
     actions++;
-    await new Promise((resolve) => setTimeout(resolve, 120));
   };
-  const failed = async () => {
-    if (actions) throw new Error('timeout');
-    return 'old description';
-  };
-  const panel = async () => (actions ? 'Saved' : 'old description');
-  const result = await macPhrases(observe, [failed, panel]);
-  assert.equal(result.source, 'VoiceOver captions (OCR)');
-  assert.equal(result.phrase, 'Saved');
+  await assert.rejects(
+    macPhrases(observe, async () => {
+      throw new Error('unavailable');
+    }),
+    /unavailable/,
+  );
+  assert.equal(actions, 0);
+  const stale = await macPhrases(observe, async () => 'unchanged');
+  assert.equal(stale.phrase, '');
   assert.equal(actions, 1);
-});
-
-test('a successful silent query takes priority and missing samples stay unmeasured', async () => {
-  let changed = false;
-  const observe = async () => {
-    changed = true;
-  };
-  const silent = async () => 'unchanged';
-  const panel = async () => (changed ? 'Saved' : 'old description');
-  const result = await macPhrases(observe, [silent, panel]);
-  assert.equal(result.phrase, '');
-  assert.equal(result.source, 'VoiceOver');
-  const fail = async () => {
-    throw new Error('unavailable');
-  };
-  const missing = await macPhrases(observe, [fail, fail]);
-  assert.equal(missing.samples, 0);
-  assert.equal(missing.phrase, undefined);
-  assert.deepEqual(missing.errors, ['unavailable', 'unavailable']);
 });

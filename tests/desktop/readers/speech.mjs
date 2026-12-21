@@ -1,4 +1,5 @@
-import { execFile } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -6,54 +7,32 @@ import { nvda, voiceOver } from '@guidepup/guidepup';
 
 const run = promisify(execFile);
 
-// Use the same transaction and AppleEvent timeout as Guidepup. Give
-// osascript time to return the numeric error before terminating the process.
-async function lastPhrase() {
-  try {
-    const { stdout } = await run(
-      '/usr/bin/osascript',
-      [
-        '-e',
-        `with timeout of 5 seconds
-tell application "VoiceOver"
-with transaction
-return content of last phrase
-end transaction
-end tell
-end timeout`,
-      ],
-      { timeout: 6500 },
-    );
-    return stdout.trim();
-  } catch (error) {
-    const code = error.stderr?.match(/\((-?\d+)\)/)?.[1];
-    const reason = error.killed ? 'process timeout' : (code ?? error.code);
-    throw new Error(`VoiceOver last phrase unavailable (${reason})`, {
-      cause: error,
-    });
-  }
+// Keep the recognizer warm across samples. Polling the reader through
+// AppleEvents on hosted Macs can time out and take focus from the app.
+function captions() {
+  const panel = spawn(join(process.env.RUNNER_TEMP, 'VoiceOverCaptions'), [], {
+    stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  const lines = createInterface({ input: panel.stdout })[
+    Symbol.asyncIterator
+  ]();
+  return {
+    stop: () => panel.stdin.end(),
+    async read() {
+      panel.stdin.write('sample\n');
+      const line = await lines.next();
+      if (line.done) throw new Error('VoiceOver caption panel unavailable');
+      return line.value;
+    },
+  };
 }
 
-async function caption() {
-  const { stdout } = await run(
-    join(process.env.RUNNER_TEMP, 'VoiceOverCaptions'),
-    [],
-    { timeout: 5000 },
-  );
-  return stdout.trim();
-}
-
-// Take both baselines before typing. A timeout can occur midway through
-// an action. Keep the two streams separate and never replay the input.
-export async function macPhrases(action, sources = [lastPhrase, caption]) {
-  const baselines = await Promise.allSettled(sources.map((read) => read()));
+export async function macPhrases(action, read) {
+  let previous = await read();
+  const changes = [];
   let active = true;
-  async function sample(read, index) {
-    const baseline = baselines[index];
-    if (baseline.status === 'rejected') throw baseline.reason;
-    let previous = baseline.value;
-    const changes = [];
-    let samples = 0;
+  let samples = 0;
+  async function sample() {
     while (active) {
       await delay(80);
       const current = await read();
@@ -61,23 +40,14 @@ export async function macPhrases(action, sources = [lastPhrase, caption]) {
       if (current && current !== previous) changes.push(current);
       previous = current;
     }
-    return { phrase: changes.join(' '), samples };
   }
-  const [results] = await Promise.all([
-    Promise.allSettled(sources.map(sample)),
+  await Promise.all([
+    sample(),
     action().finally(() => {
       active = false;
     }),
   ]);
-  // Prefer a complete AppleEvent measurement, regardless of its count.
-  // Never pick a source based on whether its text matches the expectation.
-  const index = results.findIndex((r) => r.status === 'fulfilled');
-  if (index < 0) {
-    const errors = results.map((r) => r.reason.message);
-    return { source: 'VoiceOver unavailable', samples: 0, errors };
-  }
-  const source = index === 0 ? 'VoiceOver' : 'VoiceOver captions (OCR)';
-  return { source, ...results[index].value };
+  return { phrase: changes.join(' '), samples };
 }
 
 export async function startReader() {
@@ -95,6 +65,7 @@ export async function startReader() {
   }
   const reader = mac ? voiceOver : nvda;
   await reader.start({ capture: true });
+  const panel = mac ? captions() : null;
   return {
     async activate(pid) {
       if (mac)
@@ -104,7 +75,10 @@ export async function startReader() {
           { timeout: 5000 },
         );
     },
-    stop: () => reader.stop(),
+    stop() {
+      panel?.stop();
+      return reader.stop();
+    },
     async capture(action, expected, otherLanguage) {
       if (!mac) {
         const { spokenPhrase } = await reader.capture(action, {
@@ -112,9 +86,16 @@ export async function startReader() {
         });
         return summarize(name, spokenPhrase, expected, otherLanguage);
       }
-      const { source, phrase, samples, errors } = await macPhrases(action);
-      if (errors) return { reader: source, samples, errors };
-      return { ...summarize(source, phrase, expected, otherLanguage), samples };
+      const { phrase, samples } = await macPhrases(action, panel.read);
+      return {
+        ...summarize(
+          'VoiceOver captions (OCR)',
+          phrase,
+          expected,
+          otherLanguage,
+        ),
+        samples,
+      };
     },
   };
 }

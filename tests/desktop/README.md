@@ -638,14 +638,16 @@ on personal machines because they configure reader preferences.
 For each language, inspect the stationary and Close observations separately.
 The workflow looks for one localized announcement on each transition and
 none after continuing an already empty search. It counts the other language’s
-status separately, ignoring punctuation and surrounding system roles. NVDA reports speech requests. Its job repeats both languages with fresh
+status separately, ignoring punctuation and surrounding system roles.
+
+NVDA reports speech requests. Its job repeats both languages with fresh
 profiles to check for intermittent duplicates. On Windows the visible
 result updates immediately and the live region waits for 600 ms of quiet.
-The macOS runner samples VoiceOver's last phrase and concurrently runs
-on-device text recognition on VoiceOver's own windows with existing capture
-access. It uses captions only if the phrase query fails during the check. Receipts identify caption observations
-separately. Sampling can miss brief changes or merge consecutive identical
-phrases, and recognition can misread text. An empty capture is inconclusive. Confirm unexpected
-counts with the reader before changing the app. No audio or full transcripts
-are archived. These tests do not establish pronunciation or physical keyboard
-behavior.
+
+The macOS runner reads VoiceOver captions with on-device text recognition
+and existing screen capture access. Only the reader's windows are sampled.
+Sampling can miss brief changes or merge consecutive identical phrases,
+and recognition can misread text. An empty capture is inconclusive. Confirm
+unexpected counts with the reader before changing the app. No images, audio
+or full transcripts are archived. These tests do not establish pronunciation
+or physical keyboard behavior.
