@@ -269,8 +269,6 @@ jobs:
       - run: cargo build --locked -p vsf-cli
       - name: Compare offline VSS controls via the real CLI helper
         run: python scripts/vss-reference.py check target/debug/vsf
-      - name: Check plugin localization fallback and identical reviewed edits
-        run: node --test tests/plugin-localization/messages.test.mjs tests/plugin-localization/cli.test.mjs
       - name: Record independent Windows GDI font metrics
         if: runner.os == 'Windows'
         run: python scripts/vss-gdi.py

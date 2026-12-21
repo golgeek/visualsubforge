@@ -3,13 +3,14 @@ import { Linter } from 'eslint';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { messages } from './messages.ts';
+import { messages } from '../../src/lib/authoring/plugin-messages.ts';
 
-const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const examples = new URL('../../examples/plugins/', import.meta.url);
+const source = (path) => readFileSync(new URL(path, examples), 'utf8');
 function files(pkg) {
-  const dir = pkg + '/locales/';
+  const dir = 'localized-' + pkg + '/locales/';
   return Object.fromEntries(
-    readdirSync(new URL(dir, import.meta.url)).map((file) => [
+    readdirSync(new URL(dir, examples)).map((file) => [
       file.slice(0, -5),
       JSON.parse(source(dir + file)),
     ]),
@@ -19,7 +20,7 @@ const french = messages(files('general'), 'fr-CA');
 
 test('unmodified VSS action, separate packages with the same ID and raw CLI output', () => {
   const labels = [];
-  runInNewContext(source('../../examples/plugins/vss-general/action_trim.js'), {
+  runInNewContext(source('vss-general/action_trim.js'), {
     VSSCore: {
       RegisterJavascriptAction: (id, caption) => labels.push([id, caption]),
     },
@@ -47,10 +48,13 @@ test('unmodified VSS action, separate packages with the same ID and raw CLI outp
 });
 
 test('the legacy fallback uses ES3 syntax including its action', () => {
-  const diagnostics = new Linter().verify(source('general/general_plugin.js'), {
-    languageOptions: { ecmaVersion: 3, sourceType: 'script' },
-    linterOptions: { reportUnusedDisableDirectives: 'off' },
-  });
+  const diagnostics = new Linter().verify(
+    source('localized-general/general_plugin.js'),
+    {
+      languageOptions: { ecmaVersion: 3, sourceType: 'script' },
+      linterOptions: { reportUnusedDisableDirectives: 'off' },
+    },
+  );
   assert.deepEqual(diagnostics, []);
 });
 
@@ -83,7 +87,7 @@ test('general script emits optional metadata without depending on it', () => {
             column = id;
           },
         };
-      runInNewContext(source('general/general_plugin.js'), ctx);
+      runInNewContext(source('localized-general/general_plugin.js'), ctx);
       ctx.VSSPlugin.OnSelectedSubtitle();
       for (let i = 0; i <= 5; i++) {
         assert.equal(ctx.VSSPlugin.GetColumnTitle(i), '');
@@ -120,7 +124,7 @@ test('general script emits optional metadata without depending on it', () => {
 
 test('finding translation cannot decide whether to run a fix', () => {
   const ctx = {};
-  runInNewContext(source('checker/main.js'), ctx);
+  runInNewContext(source('localized-checker/main.js'), ctx);
   const frenchChecker = messages(files('checker'), 'fr');
   for (const text of ['Already clean', 'Trim me  ']) {
     const cue = { text, index: 2, id: '2' };
@@ -181,20 +185,20 @@ test('protect reserved hooks, limits, literal data and named parameters', () => 
     'Text {{other}}',
   );
   assert.equal(t('finding', 'good', '', { cue: 'x' }), '');
-  assert.throws(
-    () =>
-      messages(
-        {
-          fr: Object.fromEntries(
-            Array.from({ length: 65 }, (_, i) => [
-              'finding.k' + i,
-              'a'.repeat(1024),
-            ]),
-          ),
-        },
-        'fr',
-      ),
-    /budget/,
+});
+
+test('one oversized catalog falls back without affecting another package', () => {
+  const files = {
+    fr: { 'action.TrimLines': 'Should not be retained' },
+    it: Object.fromEntries(
+      Array.from({ length: 65 }, (_, i) => ['finding.k' + i, 'é'.repeat(512)]),
+    ),
+  };
+  const display = messages(files, 'fr');
+  assert.equal(display('action', 'TrimLines', 'Original'), 'Original');
+  assert.equal(
+    french('action', 'TrimLines', 'Original'),
+    'Supprimer les espaces en fin de ligne',
   );
 });
 

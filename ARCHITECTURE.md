@@ -892,6 +892,17 @@ on dispatch. A preview keeps the original modal focus and reuses the same
 plugin review owner. The Rust worker checks the discovered package fingerprint
 before starting the helper, in addition to the ordinary acceptance check.
 
+The desktop worker reads optional plugin catalogs under the approved package
+root, scoped to the entry for VSS imports. It compares the bounded catalogs
+again after execution and drops stale translations. Catalog data stays outside
+the executable fingerprint. The helper receives neither catalogs nor locale.
+It can return optional message keys and arguments alongside raw output. The
+worker separates them before proposal validation, then binds valid hints to
+the captured review and pages them with their findings. The typed client
+resolves labels using the window's UI language. Original action IDs and raw
+column titles still own shortcuts and preferences. Only the original proposal
+can be accepted or undone. The CLI keeps the original output.
+
 The plugin host creates a fresh helper process/runtime for each invocation.
 JavaScript values stay on that helper's execution thread. The desktop requests structured
 failures when a script reads a missing cursor, RS target or scene list. The

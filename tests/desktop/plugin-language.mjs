@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { cp, mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { preferences } from '../frontend/ipc-contract-samples.ts';
+import { createTranslator } from '../../src/lib/i18n/language.ts';
+
+// Only the chooser and user input are supplied. The desktop captures these
+// packages, runs the installed helper and owns the actual Undo transaction.
+export async function pluginLanguage({
+  root,
+  launch,
+  evidence,
+  status,
+  documentIs,
+  menu,
+  until,
+  record,
+  quit,
+}) {
+  const original = 'Été 東京   ';
+  for (const language of ['en', 'fr']) {
+    const t = createTranslator(language).t;
+    for (const kind of ['general', 'checker']) {
+      const profile = join(root, language + '-' + kind);
+      await mkdir(profile);
+      const subtitle = join(profile, 'Sous-titres.srt');
+      const plugin = join(profile, 'plugin');
+      await cp('examples/plugins/localized-' + kind, plugin, {
+        recursive: true,
+      });
+      await writeFile(
+        subtitle,
+        `1\n00:00:01,000 --> 00:00:02,000\n${original}\n\n`,
+      );
+
+      const initial = structuredClone(preferences);
+      initial.automaticUpdates = false;
+      initial.appearance.uiLanguage = language;
+      await writeFile(
+        join(profile, 'settings-v1.json'),
+        JSON.stringify(initial),
+      );
+      const browser = await launch(
+        [
+          { kind: 'subtitles', path: subtitle },
+          {
+            kind: 'plugin',
+            path: join(plugin, 'manifest.json'),
+          },
+        ],
+        profile,
+      );
+      const click = async (label) =>
+        until('enabled ' + label, () =>
+          browser.execute((label) => {
+            const button = [
+              ...document.querySelectorAll('dialog[open] button:enabled'),
+            ].find((el) => el.textContent.trim() === label);
+            if (!button) return false;
+            button.click();
+            return true;
+          }, label),
+        );
+      await until('start', () => browser.$('.start-screen').isExisting());
+      assert.equal(
+        await browser.execute(() => document.documentElement.lang),
+        language,
+      );
+      await browser.setWindowSize(1100, 720);
+      await menu('openSubtitles');
+      const before = await documentIs(
+        'loaded',
+        (d) => d.loaded && d.cues[0]?.text === original,
+      );
+      await menu('plugins');
+      await click(t('plugins:choose'));
+      await click(t('plugins:run'));
+      const fr = language === 'fr';
+      const expectResult = async (selector, label) =>
+        until('display ' + label, () =>
+          browser.execute(
+            (selector, label) =>
+              document.querySelector(selector)?.textContent.includes(label),
+            selector,
+            label,
+          ),
+        );
+      if (kind === 'general') {
+        await expectResult(
+          '.general .status-text',
+          fr ? '1 sous-titre sélectionné' : 'Selected cues: 1',
+        );
+        await expectResult('.general dt', fr ? 'Durée (ms)' : 'Duration (ms)');
+        await expectResult(
+          'option[value="TrimLines"]',
+          fr ? 'Supprimer les espaces en fin de ligne' : 'Trim selected lines',
+        );
+        await browser.execute(() => {
+          const picker = document.querySelector('.action-picker select');
+          picker.value = 'TrimLines';
+          picker.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      } else {
+        await expectResult(
+          'dialog[open] ol',
+          fr
+            ? 'Espaces en fin de ligne dans le sous-titre 1'
+            : 'Trailing whitespace in cue 1',
+        );
+      }
+      const screenshot = 'plugin-' + language + '-' + kind + '.png';
+      await browser.execute(() =>
+        document
+          .querySelector('.general .values, dialog[open] ol')
+          ?.scrollIntoView({ block: 'center' }),
+      );
+      await browser.saveScreenshot(join(evidence, screenshot));
+      await click(
+        t(
+          kind === 'general' ? 'plugins:previewAction' : 'plugins:previewFixes',
+        ),
+      );
+      await until('reviewed change', () =>
+        browser.execute(
+          (label) =>
+            [...document.querySelectorAll('dialog[open] button:enabled')].some(
+              (el) => el.textContent.trim() === label,
+            ),
+          t('plugins:accept'),
+        ),
+      );
+      assert.deepEqual((await status()).cues, before.cues);
+      await click(t('plugins:accept'));
+      const after = await documentIs(
+        'accepted',
+        (d) => d.cues[0].text === original.trimEnd(),
+      );
+      assert.deepEqual(after.cues, [
+        { ...before.cues[0], text: original.trimEnd() },
+      ]);
+      await until(
+        'review dismissed',
+        async () => !(await browser.$('dialog[open]').isExisting()),
+      );
+      await browser
+        .$('.editor')
+        .$('button=' + t('actions:undo'))
+        .click();
+      const undone = await documentIs(
+        'undo',
+        (d) => d.cues[0].text === original,
+      );
+      assert.deepEqual(undone.cues, before.cues);
+      await record({
+        step: 'plugin translation, preview, acceptance and Undo',
+        language,
+        kind,
+        screenshot,
+      });
+      await quit();
+    }
+  }
+}

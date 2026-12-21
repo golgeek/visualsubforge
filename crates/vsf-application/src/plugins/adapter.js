@@ -67,6 +67,43 @@ function runPlugin(input, failure) {
   const wrappers = [];
   const identity = new WeakMap();
   const findings = [];
+  // Optional display hints are independent of script results. No catalog
+  // or language enters the helper. Capture primitive arguments by value.
+  const display = { status: null, columns: [], findings: Object.create(null) };
+  let finding;
+  let metadataBudget = 65536;
+  const messageKey = (key) =>
+    typeof key === 'string' &&
+    key.length <= 128 &&
+    nativeExec(/^[A-Za-z_$][\w$]*$/, key)
+      ? key
+      : null;
+  const message = (key, args = {}) => {
+    if (
+      !input.collectMessages ||
+      !messageKey(key) ||
+      !args ||
+      typeof args !== 'object' ||
+      Array.isArray(args)
+    )
+      return null;
+    const values = Object.create(null);
+    const names = Object.keys(args);
+    if (names.length > 16) return null;
+    for (const name of names) {
+      if (name.length > 64 || !nativeExec(/^[a-zA-Z][a-zA-Z0-9_]*$/, name))
+        return null;
+      const value = args[name];
+      if (
+        typeof value === 'string'
+          ? value.length > 1024
+          : !Number.isFinite(value)
+      )
+        return null;
+      values[name] = value;
+    }
+    return { key, args: values };
+  };
   const logs = [];
   let logBytes = 0;
   let poison = null;
@@ -351,6 +388,7 @@ function runPlugin(input, failure) {
     );
   const runGeneral = general
     ? vssGeneral({
+        display,
         core,
         nativeExec,
         expose,
@@ -445,6 +483,15 @@ function runPlugin(input, failure) {
       : Object.freeze({ ...state[index] });
   const vsf = {
     version: 1,
+    findingMessage(key, args) {
+      finding = message(key, args);
+    },
+    statusMessage(key, args) {
+      display.status = message(key, args);
+    },
+    columnId(key) {
+      display.columnId = messageKey(key);
+    },
     sourceFormat: input.format,
     preferences: Object.freeze({ ...prefs }),
     cursorMs: input.context.cursorMs,
@@ -549,12 +596,17 @@ function runPlugin(input, failure) {
       const args = isLegacy
         ? [legacy(index), legacy(index - 1), legacy(index + 1)]
         : [modern(index), vsf];
+      finding = null;
       const message = check.apply(plugin, args);
       if (message !== null && typeof message !== 'string')
         fail('Checker must return a string or null');
       if (message) {
         checkedString(message, 1024, 'Finding');
         findings.push({ cueId: state[index].id, message });
+        if (finding && metadataBudget > 0) {
+          metadataBudget -= 32 + JSON.stringify(finding).length;
+          if (metadataBudget >= 0) display.findings[state[index].id] = finding;
+        }
         if (input.mode === 'fix') {
           writable = true;
           const result = fix.apply(plugin, args);
@@ -593,6 +645,15 @@ function runPlugin(input, failure) {
       ? Object.keys(summary.actions).length > 0
       : typeof fix === 'function',
     general: summary,
+    ...(input.collectMessages
+      ? {
+          display: {
+            status: display.status,
+            columns: display.columns,
+            findings: display.findings,
+          },
+        }
+      : {}),
     settings,
     findings,
     logs,

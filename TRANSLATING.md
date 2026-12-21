@@ -2,6 +2,10 @@
 
 You can correct an existing translation with just one JSON file on GitHub. To start a new language, include a release note in the same pull request. The app discovers translations during the build and bundles them for offline use. You do not need to register a language, write tests or install the desktop app.
 
+Plugin authors can ship [their own translation files](docs/plugin-api.md#translate-plugin-text).
+Contribute those JSON files to the plugin package. They are separate from
+the desktop language totals.
+
 ## Correct a phrase
 
 1. Find the text in the [English reference](src/lib/i18n/locales/en). Each JSON file covers a feature, such as `start.json` for the Start screen.

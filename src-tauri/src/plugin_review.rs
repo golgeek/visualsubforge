@@ -1,10 +1,12 @@
 //! Typed desktop transport. Documents owns admission, proposals and acceptance.
+mod messages;
 use crate::{
     document::{Documents, Snapshot},
     ipc_number::{SafeU64, finite::FiniteF64},
     quality_check::Key,
     scenes::SceneKey,
 };
+pub(crate) use messages::Localization;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use tauri::Manager;
@@ -133,6 +135,7 @@ pub(crate) enum PluginProblem {
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct View {
+    pub localization: Option<Localization>,
     pub general: Option<General>,
     pub id: SafeU64,
     pub key: Key,

@@ -193,6 +193,7 @@ export class PluginList {
       return Object.entries(general.actions).map(([id, label]) => ({
         id,
         label: pluginCaption(id, label, interfaceText()),
+        originalLabel: general.originalActions?.[id] ?? label,
         plugin,
         fingerprint,
         source: index + 1 + '. ' + source,

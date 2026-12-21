@@ -3,6 +3,8 @@
 use crate::review_files as input;
 use input::protect;
 pub use input::{Budget, Error, Result};
+mod catalogs;
+pub use catalogs::Catalogs;
 mod package;
 mod report;
 use crate::{

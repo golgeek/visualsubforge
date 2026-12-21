@@ -531,11 +531,11 @@ async function run() {
           props: {
             mode: 'commands',
             cues: [],
-            ...(params.has('prototype')
+            ...(params.has('catalog')
               ? { shortcuts: preferences.shortcuts }
               : {}),
-            pluginActions: params.has('prototype')
-              ? (await import('./localization-prototype')).prototypeActions(
+            pluginActions: params.has('catalog')
+              ? (await import('./localized-actions')).localizedActions(
                   language,
                   host,
                 )

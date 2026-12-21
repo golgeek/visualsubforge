@@ -1722,6 +1722,7 @@ export const pluginReview = {
     loaded: true,
     revision: 0,
   },
+  localization: null,
   logs: [],
   mode: 'fix',
   name: 'Append marker',

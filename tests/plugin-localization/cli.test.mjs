@@ -8,7 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { messages } from './messages.ts';
+import { messages } from '../../src/lib/authoring/plugin-messages.ts';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -45,7 +45,7 @@ test('QuickJS keeps the original messages, review ID and identical accepted edit
   }
   for (const path of [
     'examples/plugins/vss-general',
-    'tests/plugin-localization/general',
+    'examples/plugins/localized-general',
   ]) {
     const { general } = run('check', path, 'fr_CA');
     assert.equal(general.status, 'Selected cues: 1');
@@ -57,7 +57,7 @@ test('QuickJS keeps the original messages, review ID and identical accepted edit
   const packages = ['left', 'right'].map((name) => join(dir, name));
   const options = ['--setting', 'Action="TrimLines"'];
   const snapshots = packages.map((root, index) => {
-    cpSync('tests/plugin-localization/general', root, { recursive: true });
+    cpSync('examples/plugins/localized-general', root, { recursive: true });
     const file = join(root, 'locales', 'fr.json');
     if (index)
       writeFileSync(
@@ -93,8 +93,8 @@ test('QuickJS keeps the original messages, review ID and identical accepted edit
   );
 
   for (const [pkg, options] of [
-    ['tests/plugin-localization/checker', []],
-    ['tests/plugin-localization/general', ['--setting', 'Action="TrimLines"']],
+    ['examples/plugins/localized-checker', []],
+    ['examples/plugins/localized-general', ['--setting', 'Action="TrimLines"']],
     ['examples/plugins/vss-general', ['--setting', 'Action="TrimLines"']],
   ]) {
     const preview = run('preview', pkg, 'en', options);

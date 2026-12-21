@@ -36,6 +36,7 @@ To bring your checkers too, open **Tools → Subtitle Plugins** and
 [import a trusted `jsplugin` folder](docs/plugin-desktop.md#import-a-vss-folder).
 Review the scripts before enabling them. You can run VSS and native VSF
 checkers together and preview each fix before applying it.
+Plugin authors can [translate actions, findings, statuses and column titles](docs/plugin-api.md#translate-plugin-text) with local JSON files.
 See [which VSS features have been tested](docs/plugin-api.md#vss-general-plugins).
 
 ## Command line

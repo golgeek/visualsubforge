@@ -2,13 +2,13 @@ import { shortcutFromEvent } from '../../../src/lib/workspace/shortcut-settings'
 import { LiveColumns } from '../../../src/lib/authoring/live-columns.svelte';
 import { PluginList } from '../../../src/lib/authoring/plugin-batch.svelte';
 import type { PluginReview } from '../../../src/lib/client';
-import { messages } from '../../plugin-localization/messages.ts';
+import { localizePluginReview } from '../../../src/lib/authoring/plugin-messages';
 import { pluginReview } from '../ipc-contract-samples';
 
 // Model the result of a bounded package capture. Only test fixtures are
-// bundled here. The production plugin loader does not read translations.
+// bundled here. The desktop tests exercise actual package IO.
 const files = import.meta.glob(
-  '../../plugin-localization/general/locales/*.json',
+  '../../../examples/plugins/localized-general/locales/*.json',
   { eager: true, import: 'default' },
 );
 const catalogs = Object.fromEntries(
@@ -18,8 +18,7 @@ const catalogs = Object.fromEntries(
   ]),
 );
 
-export function prototypeActions(language: string, host: HTMLElement) {
-  const display = messages(catalogs, language);
+export function localizedActions(language: string, host: HTMLElement) {
   const list = new PluginList();
   list.choose('/fixtures/selection/manifest.json', false);
   list.current.shortcuts = { TrimLines: 'F8' };
@@ -32,15 +31,26 @@ export function prototypeActions(language: string, host: HTMLElement) {
     widths: [],
     cueIndex: 1,
   };
-  list.register(list.current, {
-    ...pluginReview,
-    name: 'Selection tools',
-    general,
-  });
-  const columns = new LiveColumns(pluginReview.fingerprint!, general);
+  const view = localizePluginReview(
+    {
+      ...pluginReview,
+      name: 'Selection tools',
+      general,
+      localization: {
+        catalogs: catalogs as Record<string, Record<string, string>>,
+        messages: {
+          status: { key: 'selected', args: { count: 2 } },
+          columns: ['duration'],
+          findings: {},
+        },
+      },
+    },
+    language,
+  );
+  list.register(list.current, view);
+  const columns = new LiveColumns(pluginReview.fingerprint!, view.general!);
   const duration = columns.items[0]!;
-  // 'duration' is the example author's explicit ID. Never derive it from position.
-  duration.label = display('column', 'duration', duration.title);
+  host.dataset.status = view.general!.status;
   columns.update(general, [], new Set());
   host.dataset.duration = JSON.stringify([
     duration.label,
@@ -51,13 +61,10 @@ export function prototypeActions(language: string, host: HTMLElement) {
     columns.resize(0, 207);
     columns.toggle(0, true);
   }
-  const localized = list.actions.map((action) => ({
-    ...action,
-    label: display('action', action.id, action.label),
-  }));
   const key = shortcutFromEvent(
     new KeyboardEvent('keydown', { key: 'F8', code: 'F8' }),
   );
-  host.dataset.shortcut = localized.find((item) => item.key === key)?.id ?? '';
-  return localized;
+  host.dataset.shortcut =
+    list.actions.find((item) => item.key === key)?.id ?? '';
+  return list.actions;
 }

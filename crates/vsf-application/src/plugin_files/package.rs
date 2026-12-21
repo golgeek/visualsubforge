@@ -65,6 +65,12 @@ impl LoadedPackage {
     pub fn files(&self) -> &[FileIdentity] {
         &self.files
     }
+    pub(super) fn catalog_root(&self) -> Option<(&Path, Option<&str>)> {
+        match &self.imported_root {
+            Some(root) => Some((root, Some(&self.package.manifest.entry))),
+            None => Some((self.files.first()?.canonical_path.parent()?, None)),
+        }
+    }
     pub fn manifest_path(&self) -> &Path {
         &self.files[0].requested_path
     }

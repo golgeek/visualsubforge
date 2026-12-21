@@ -43,9 +43,13 @@ export class LiveColumns {
       const choice = choices[index];
       const same = Array.isArray(choice) && choice[0] === title;
       const name =
-        title || interfaceText().t('table:vssColumn', { number: index + 1 });
+        summary.columnLabels?.[index] ||
+        title ||
+        interfaceText().t('table:vssColumn', { number: index + 1 });
       const suffix =
-        summary.columns.filter(([t]) => t === title).length > 1
+        (summary.columnLabels ?? summary.columns.map(([t]) => t)).filter(
+          (t) => t === (summary.columnLabels?.[index] ?? title),
+        ).length > 1
           ? ' #' + (index + 1)
           : '';
       const estimate = /pixels?|balance/i.test(title) ? '≈ ' : '';

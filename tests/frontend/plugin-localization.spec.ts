@@ -13,7 +13,7 @@ for (const width of [400, 1100]) {
         ['fr', 'Supprimer les espaces en fin de ligne'],
       ] as const) {
         await page.goto(
-          '/tests/frontend/plugins/?vssFolder&hooks&palette&prototype&language=' +
+          '/tests/frontend/plugins/?vssFolder&hooks&palette&catalog&language=' +
             language,
         );
         const dialog = page.getByRole('dialog');
@@ -34,6 +34,12 @@ for (const width of [400, 1100]) {
         await expect(result).toHaveCount(1);
         await expect(result).toContainText(caption);
         await expect(result).toContainText('F8');
+        await expect(host).toHaveAttribute(
+          'data-status',
+          language === 'fr' ? '2 sous-titres sélectionnés' : 'Selected cues: 2',
+        );
+        await search.fill('Trim selected lines');
+        await expect(result).toContainText(caption);
         await expectStableLayout(dialog, 'header button,input', async () => {
           await search.fill('no-such-plugin');
           await expect(result).toHaveCount(0);

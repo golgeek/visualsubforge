@@ -21,6 +21,13 @@ Choose all cues or the current multi-cue selection. **Run checker** is read-only
 The dialog shows the plugin's name, effective preferences/settings, scene coverage,
 findings and logs. All script text is rendered literally, never as HTML.
 
+Plugins can include [translation files](plugin-api.md#translate-plugin-text)
+for actions, statuses, column titles and findings. VSF uses the interface
+language and falls back to the original wording. You can search the palette
+by either action caption. Package names, subtitle edits, shortcuts and
+saved column widths stay the same. Run the checker again after editing
+a translation file.
+
 ### Import a VSS folder
 
 Choose **Import VSS folder…** and select the existing `jsplugin` directory.

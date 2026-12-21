@@ -1369,3 +1369,151 @@ fn direct_edges_match_previews_and_undo_both_cues_together() {
         );
     }
 }
+
+#[test]
+fn catalog_messages_follow_real_findings_and_never_own_acceptance_or_undo() {
+    let f = Fixture::new("srt", false);
+    let before = value(&f.docs);
+    let locales = Path::new(&f.path).parent().unwrap().join("locales");
+    fs::create_dir(&locales).unwrap();
+    let file = locales.join("fr.json");
+    fs::write(&file, r#"{"finding.append":"Ajouter {{number}}"}"#).unwrap();
+    f.script("VSFPlugin={check(c,h){h.findingMessage('append',{number:c.index});return 'append'},fix(c,h){h.update(c.id,{text:c.text+'!'})}}");
+    let id = f.start(input());
+    let review = ready(&f.docs, id);
+    assert_eq!(review.findings[0].message, "append");
+    let page = f.docs.plugin_view(id, 1, 0, 1).unwrap().page;
+    let summary = serde_json::to_value(page.localization).unwrap();
+    let findings = &summary["messages"]["findings"];
+    assert_eq!(findings.as_object().unwrap().len(), 1);
+    assert_eq!(findings[&page.findings[0].cue_id]["args"]["number"], 2.0);
+    assert_eq!(
+        summary["catalogs"]["fr"]["finding.append"],
+        "Ajouter {{number}}"
+    );
+
+    // A data-only update cannot change an approved edit or mutate a page.
+    fs::write(file, r#"{"finding.append":"Autre {{number}}"}"#).unwrap();
+    let previous = f.docs.plugin_view(id, 1, 0, 1).unwrap().page;
+    assert_eq!(
+        serde_json::to_value(previous.localization).unwrap(),
+        summary
+    );
+    let fixed = accepted(&f, id, &input());
+    assert_eq!(
+        fixed.cues[0].text,
+        format!("{}!", before["cues"][0]["text"].as_str().unwrap())
+    );
+    let undone = f.docs.apply(Action::Undo, 1, 1).unwrap();
+    assert_eq!(
+        serde_json::to_value(undone).unwrap()["cues"],
+        before["cues"]
+    );
+    let next = ready(&f.docs, f.start(input()));
+    assert_eq!(next.fingerprint, review.fingerprint);
+    assert_eq!(
+        serde_json::to_value(next.localization).unwrap()["catalogs"]["fr"]["finding.append"],
+        "Autre {{number}}"
+    );
+}
+
+#[test]
+fn general_catalogs_are_optional_and_duplicate_ids_cannot_rename_columns() {
+    let f = Fixture::new("srt", true);
+    let locales = Path::new(&f.path).parent().unwrap().join("locales");
+    fs::create_dir(&locales).unwrap();
+    fs::write(&f.path,r#"{"version":1,"id":"test.general","name":"General","api":"vss-1","entry":"main.js","requires":["vss-general"]}"#).unwrap();
+    f.script(r#"
+        VSSPlugin={
+          OnSelectedSubtitle(){ SetStatusBarText('Selected: 1'); VSF.statusMessage('selected',{count:1}) },
+          GetExtraColumnsCount(){ return 2 },
+          GetColumnTitle(i){ VSF.columnId('duplicate'); return 'Title '+i },
+          GetColumnText(){ return 'Value' }
+        };
+        var Trim={onExecute(){}};
+        VSSCore.RegisterJavascriptAction('Trim','Trim lines','');
+    "#);
+    let mut request = input();
+    request.mode = Mode::Check;
+    request.selection = vec!["1".into()];
+    let file = locales.join("fr.json");
+    fs::write(
+        &file,
+        r#"{"action.Trim":"Couper","column.duplicate":"Titre"}"#,
+    )
+    .unwrap();
+    let review = ready(&f.docs, f.start(request.clone()));
+    let data = serde_json::to_value(&review.localization).unwrap();
+    assert_eq!(data["messages"]["columns"], serde_json::json!([]));
+    assert_eq!(data["messages"]["status"]["key"], "selected");
+    assert_eq!(review.general.unwrap().actions["Trim"], "Trim lines");
+    for invalid in [
+        r#"{"action.Trim":"a","action.Trim":"b"}"#.to_owned(),
+        "x".repeat(65537),
+        "{".into(),
+    ] {
+        fs::write(&file, invalid).unwrap();
+        let other = ready(&f.docs, f.start(request.clone()));
+        assert!(other.localization.is_none());
+        assert_eq!(other.general.unwrap().status, "Selected: 1");
+        assert_eq!(review.fingerprint, other.fingerprint);
+    }
+}
+
+#[test]
+fn imported_catalogs_belong_to_one_entry_and_do_not_change_trust() {
+    let f = Fixture::new("srt", true);
+    let root = f.root.path().join("jsplugin");
+    fs::create_dir_all(root.join("general")).unwrap();
+    fs::write(root.join("general/general_plugin.js"), "VSSPlugin={};").unwrap();
+    fs::write(root.join("other.js"), "VSSPlugin={HasError(){return ''}}").unwrap();
+    let cancel = AtomicBool::new(false);
+    let budget = Budget::new(&cancel, Duration::from_secs(10));
+    let entries = vsf_application::plugin_files::inspect_vss(&root, &budget)
+        .unwrap()
+        .entries;
+    assert_eq!(entries.len(), 2);
+    let dir = root.join("locales/general/general_plugin");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("fr.json"), r#"{"action.TrimLines":"Rogner"}"#).unwrap();
+    for entry in entries {
+        let captured =
+            LoadedPackage::read_vss(&root, &entry.entry, &entry.fingerprint, &budget).unwrap();
+        let catalogs = captured.display_catalogs(&budget);
+        if entry.entry == "general/general_plugin.js" {
+            assert_eq!(catalogs["fr"]["action.TrimLines"], "Rogner");
+        } else {
+            assert!(catalogs.is_empty());
+        }
+    }
+}
+
+#[test]
+fn replacing_catalogs_during_execution_discards_only_the_labels() {
+    let f = Fixture::new("srt", false);
+    let locales = Path::new(&f.path).parent().unwrap().join("locales");
+    fs::create_dir(&locales).unwrap();
+    let file = locales.join("fr.json");
+    fs::write(&file, r#"{"finding.test":"Avant"}"#).unwrap();
+    f.script("VSFPlugin={check(c,h){h.findingMessage('test');return 'Original'}}");
+    let id = f
+        .docs
+        .plugin_start_with(
+            1,
+            0,
+            f.scenes.capture_quality(7, true).unwrap(),
+            f.path.clone(),
+            Input {
+                mode: Mode::Check,
+                ..input()
+            },
+            move |execution, cancel, timeout| {
+                fs::write(&file, r#"{"finding.test":"Après"}"#).unwrap();
+                local_engine(execution, cancel, timeout)
+            },
+        )
+        .unwrap();
+    let review = ready(&f.docs, id);
+    assert!(review.localization.is_none());
+    assert_eq!(review.findings[0].message, "Original");
+}
