@@ -641,8 +641,8 @@ none after continuing an already empty search. It counts the other language’s
 status separately, ignoring punctuation and surrounding system roles.
 
 NVDA reports speech requests. Its job repeats both languages with fresh
-profiles to check for intermittent duplicates. On Windows the visible
-result updates immediately and the live region waits for 600 ms of quiet.
+profiles to check for intermittent duplicates. On Windows and macOS the
+visible result updates immediately and the live region waits for 600 ms of quiet.
 
 The macOS runner reads VoiceOver captions with on-device text recognition
 and existing screen capture access. Only the reader's windows are sampled.

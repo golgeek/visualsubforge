@@ -56,9 +56,10 @@
   let query = $state('');
   let highlighted = $state('');
   let pending = $state(false);
-  // WebView2 can repeat live updates inside the controlled results while
-  // typing. Keep visible feedback immediate and announce it once at rest.
-  const deferSearch = windowPlatform() === 'windows';
+  const mac = windowPlatform() === 'macos';
+  // During typing, NVDA may repeat a live result and VoiceOver may miss it.
+  // Show it immediately but report it outside the list after a quiet period.
+  const deferSearch = mac || windowPlatform() === 'windows';
   let announcement = $state('');
   function searchStatus(node: HTMLElement, message: string) {
     return deferSearch
@@ -67,7 +68,6 @@
         })
       : politeStatus(node, message);
   }
-  const mac = navigator.platform.startsWith('Mac');
   const menu = $derived(interfaceText().getFixedT(null, 'menus'));
   const palette = $derived(mode === 'commands');
   const search = $derived(query.trim().toLowerCase());
