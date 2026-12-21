@@ -1,3 +1,5 @@
+import { DiagnosticError } from '../ui/error-message';
+import { interfaceText } from '../i18n/interface.svelte';
 import { PluginSelection } from '../authoring/plugin-selection';
 import { keepDraftOnAdoption } from './draft-adoption';
 import {
@@ -14,6 +16,7 @@ import {
   extractionAction,
   reviewAction,
   type ReviewAction,
+  type ReviewReply,
   chooseFile,
   documentAction,
   resyncAccept,
@@ -240,7 +243,7 @@ export class DocumentSession {
   }
   async pasteCues(expected: DocumentSnapshot, placement: ClipboardPlacement) {
     if (this.accepted !== expected || this.dirty)
-      throw new Error('The document changed. Review it before pasting.');
+      throw new Error(interfaceText().t('cueMenu:beforePaste'));
     const selected = this.selected;
     const options: CommandOptions = {};
     let reply: CuePasteReply | undefined;
@@ -263,12 +266,14 @@ export class DocumentSession {
         await this.refreshExclusively(expected, selected, false).catch(
           () => {},
         );
-        if (error.detail.kind === 'outcomeUnknown')
+        if (!this.stateConfirmed || error.detail.kind === 'outcomeUnknown')
           throw new Error(
-            error.message +
-              (this.stateConfirmed
-                ? ' — Current subtitles refreshed. Review them before pasting again.'
-                : ' — Could not refresh subtitles. Refresh before continuing.'),
+            interfaceText().t(
+              this.stateConfirmed
+                ? 'cueMenu:pasteRefreshed'
+                : 'cueMenu:pasteOffline',
+              { message: error.message },
+            ),
             { cause: error },
           );
       }
@@ -282,7 +287,7 @@ export class DocumentSession {
     confirmation: CueEndFitConfirmation | null,
   ) {
     if (this.accepted !== expected || this.dirty)
-      throw new Error('Subtitles changed. Fit the cue end again.');
+      throw new Error(interfaceText().t('waveform:changed'));
     const selected = this.selected;
     let reply: Awaited<ReturnType<typeof fitCueEnd>> | undefined;
     try {
@@ -312,10 +317,10 @@ export class DocumentSession {
   async changeReview(
     action: ReviewAction,
     expected: DocumentSnapshot,
-    onNotice?: (notice: string) => void,
+    onNotice?: (notice: NonNullable<ReviewReply['notice']>) => void,
   ): Promise<boolean> {
     if (this.accepted !== expected)
-      throw new Error('The review changed; refresh first.');
+      throw new Error(interfaceText().t('changes:changed'));
     try {
       return await this.update(
         async (before) => {
@@ -326,7 +331,7 @@ export class DocumentSession {
             reply.key.generation !== before.generation ||
             reply.key.revision !== before.revision
           )
-            throw new Error('Document changed during review operation');
+            throw new Error(interfaceText().t('changes:changed'));
           return { ...before, review: reply.context };
         },
         { preserveDraft: true },
@@ -346,7 +351,10 @@ export class DocumentSession {
   ): Promise<boolean> {
     if (this.accepted !== expected)
       return Promise.reject(
-        new Error('The target or reference changed; try again.'),
+        new DiagnosticError(
+          interfaceText().t('translation:targetChanged'),
+          null,
+        ),
       );
     try {
       return await this.update(
@@ -359,8 +367,9 @@ export class DocumentSession {
             reply.key.generation !== before.generation ||
             reply.key.revision !== before.revision
           )
-            throw new Error(
-              'The target changed during the reference operation; reopen its current state.',
+            throw new DiagnosticError(
+              interfaceText().t('translation:reopenTarget'),
+              null,
             );
           return { ...before, translation: reply.context };
         },
@@ -379,11 +388,12 @@ export class DocumentSession {
     expected: DocumentSnapshot,
   ): Promise<boolean> {
     if (this.accepted !== expected)
-      throw new Error('Subtitles changed during extraction.');
+      throw new Error(interfaceText().t('extraction:changed'));
     try {
       return await this.update(async () => {
         const reply = await extractionAction({ kind: 'accept', id });
-        if (!reply.snapshot) throw new Error('Extraction returned no document');
+        if (!reply.snapshot)
+          throw new Error(interfaceText().t('extraction:missingDocument'));
         return reply.snapshot;
       });
     } catch (error) {
@@ -394,7 +404,7 @@ export class DocumentSession {
   acceptResync(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
       return Promise.reject(
-        new Error('Subtitles or the cue draft changed; analyze again.'),
+        new Error(interfaceText().t('resync:draftChanged')),
       );
     return this.update(() => this.client.resyncAccept(id));
   }
@@ -404,9 +414,7 @@ export class DocumentSession {
     target: TextTarget,
   ): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
-      return Promise.reject(
-        new Error('Subtitles or the cue draft changed; preview again.'),
-      );
+      return Promise.reject(new Error(interfaceText().t('timing:changed')));
     return this.update(() =>
       (this.client.textAccept ?? textAccept)(id, target),
     );
@@ -417,16 +425,12 @@ export class DocumentSession {
   }
   acceptStyle(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
-      return Promise.reject(
-        new Error('Subtitles or the cue draft changed; preview again.'),
-      );
+      return Promise.reject(new Error(interfaceText().t('timing:changed')));
     return this.update(() => (this.client.styleAccept ?? styleAccept)(id));
   }
   acceptFont(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
-      return Promise.reject(
-        new Error('Subtitles or the cue draft changed; preview again.'),
-      );
+      return Promise.reject(new Error(interfaceText().t('timing:changed')));
     return this.update(() => (this.client.fontAccept ?? fontAccept)(id));
   }
   acceptPlugin(
@@ -435,9 +439,7 @@ export class DocumentSession {
     input: PluginInput,
   ): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
-      return Promise.reject(
-        new Error('Subtitles or the cue draft changed; run the plugin again.'),
-      );
+      return Promise.reject(new Error(interfaceText().t('plugins:draftStale')));
     const request = this.update(() =>
       (this.client.pluginAccept ?? pluginAccept)(id, input),
     );
@@ -454,9 +456,7 @@ export class DocumentSession {
   }
   acceptTimingFix(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty || !this.stateConfirmed)
-      return Promise.reject(
-        new Error('Subtitles or the cue draft changed; preview again.'),
-      );
+      return Promise.reject(new Error(interfaceText().t('timing:changed')));
     return this.update(() =>
       (this.client.timingFixAccept ?? timingFixAccept)(id),
     );
@@ -466,7 +466,7 @@ export class DocumentSession {
     expected: DocumentSnapshot,
   ): Promise<boolean> {
     if (this.accepted !== expected || this.dirty || !this.stateConfirmed)
-      throw new Error('Subtitles or the cue edit changed; check fixes again.');
+      throw new Error(interfaceText().t('issues:fixesChanged'));
     const selected = this.selection;
     let dispatched = false;
     try {
@@ -486,17 +486,14 @@ export class DocumentSession {
           () => {},
         );
         if (this.alive && !this.stateConfirmed)
-          this.editError =
-            'Could not confirm cue fixes. Retry edit to refresh before continuing.';
+          this.editError = interfaceText().t('editor:confirmFixes');
       }
       throw failure;
     }
   }
   acceptBatchTiming(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
-      return Promise.reject(
-        new Error('Subtitles or the cue draft changed; preview again.'),
-      );
+      return Promise.reject(new Error(interfaceText().t('timing:changed')));
     return this.update(() =>
       (this.client.batchTimingAccept ?? batchTimingAccept)(id),
     );
@@ -508,11 +505,10 @@ export class DocumentSession {
   ): Promise<boolean> {
     if (!this.alive) return false;
     if (!this.stateConfirmed && !readOnly)
-      throw new Error('Retry edit to refresh subtitles before continuing.');
+      throw new Error(interfaceText().t('editor:refresh'));
     // App disables editing while a command is pending. Enforce the same rule
     // here so a second caller cannot send a mutation with the same revision.
-    if (this.pending)
-      throw new Error('Wait for the current subtitle operation.');
+    if (this.pending) throw new Error(interfaceText().t('editor:wait'));
     this.pending = true;
     const before = this.accepted;
     try {
@@ -531,9 +527,7 @@ export class DocumentSession {
         // or authorize a Save/navigation continuation for that unapplied draft.
         Object.assign(this, currentDraft);
         if (options.retainNewerDraft) return true;
-        throw new Error(
-          'The earlier edit was accepted; newer draft input remains unapplied.',
-        );
+        throw new Error(interfaceText().t('editor:newerDraft'));
       }
       return true;
     } finally {
@@ -612,14 +606,13 @@ export class DocumentSession {
       } catch {
         if (!this.alive) throw failure;
         throw new Error(
-          `${message} — Could not refresh subtitles; draft retained.`,
+          interfaceText().t('editor:refreshFailed', { message }),
           { cause: failure },
         );
       }
-      throw new Error(
-        `${message} — Current subtitles refreshed; draft retained. Review it before applying again.`,
-        { cause: failure },
-      );
+      throw new Error(interfaceText().t('editor:refreshed', { message }), {
+        cause: failure,
+      });
     }
   }
   private async refreshEditBase(
@@ -648,8 +641,7 @@ export class DocumentSession {
     retainCleanDraft = true,
   ): Promise<boolean> {
     if (!this.alive) return false;
-    if (this.pending)
-      throw new Error('Wait for the current subtitle operation.');
+    if (this.pending) throw new Error(interfaceText().t('editor:wait'));
     this.pending = true;
     try {
       return await this.refreshEditBase(base, selected, retainCleanDraft);
@@ -661,11 +653,12 @@ export class DocumentSession {
     try {
       if (!(await this.refreshExclusively(this.accepted, this.selection)))
         return false;
-      this.editError =
-        'Current subtitles refreshed. Review the retained edit, then retry.';
+      this.editError = interfaceText().t('editor:reviewEdit');
     } catch (failure) {
       if (!this.alive) return false;
-      this.editError = `Could not refresh subtitles; edit retained. ${String(failure)}`;
+      this.editError = interfaceText().t('editor:retained', {
+        message: String(failure),
+      });
       return false;
     }
     throw new Error(this.editError);
@@ -706,8 +699,8 @@ export class DocumentSession {
       if (!this.dirty) return true;
       const fields = {
         cueId: cue.id,
-        startMs: parseTime(this.start),
-        endMs: parseTime(this.end),
+        startMs: parseTime(this.start, interfaceText()),
+        endMs: parseTime(this.end, interfaceText()),
         text: this.text,
       };
       const edit: Extract<DocumentAction, { kind: 'edit' | 'editStyled' }> =
@@ -748,7 +741,7 @@ export class DocumentSession {
     if (!this.alive || (choose && !path)) return null;
     const publish = () => {
       if (this.accepted !== document || this.dirty)
-        throw new Error('Subtitles changed. Choose the destination again.');
+        throw new Error(interfaceText().t('workspace:saveTargetChanged'));
       return this.command({ kind: 'save', path }, { version: document });
     };
     return { document, destination: path ?? document.path, publish };

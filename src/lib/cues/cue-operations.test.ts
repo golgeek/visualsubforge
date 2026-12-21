@@ -1,3 +1,5 @@
+import { catalogs } from '../i18n/catalogs.ts';
+import { createTranslator } from '../i18n/language.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -5,7 +7,7 @@ import {
   planGroupOperation,
   operationSelection,
   reconcileCueSelection,
-  cueOperationLabels,
+  cueOperations,
   type OperationContext,
 } from './cue-operations.ts';
 
@@ -83,9 +85,7 @@ test('Structural requests target stable IDs and round at the media boundary', ()
 });
 
 test('Drafts, missing cues, split boundaries and invalid ranges never become requests', () => {
-  for (const operation of Object.keys(
-    cueOperationLabels,
-  ) as (keyof typeof cueOperationLabels)[]) {
+  for (const operation of cueOperations) {
     assert.throws(
       () => planCueOperation(operation, { ...context, draftDirty: true }),
       /Apply or revert/,
@@ -171,4 +171,16 @@ test('group requests use document order and preserve intervening cues', () => {
     action: { kind: 'deleteMany', ids: [8, 12] },
     selection: 3,
   });
+});
+
+test('group edits explain stale and empty selections in the active language', () => {
+  for (const language of Object.keys(catalogs)) {
+    const text = createTranslator(language);
+    assert.throws(() => planGroupOperation('mergeRun', [8, 99], cues, text), {
+      message: text.t('operations:groupChanged'),
+    });
+    assert.throws(() => planGroupOperation('deleteMany', [], cues, text), {
+      message: text.t('operations:selectGroup'),
+    });
+  }
 });

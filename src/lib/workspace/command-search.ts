@@ -1,11 +1,15 @@
 import type { Cue } from '../client';
 import type { ActionDescription, ActionId } from './action-registry';
 
-type Command = ActionDescription & { id: ActionId };
+type Command = ActionDescription & { id: ActionId; searchTerms?: string[] };
+
+function fold(value: string) {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
 
 function rank(action: Command, search: string) {
-  const label = action.label.toLowerCase();
-  const aliases = action.aliases.map((alias) => alias.toLowerCase());
+  const label = fold(action.label);
+  const aliases = action.aliases.map(fold);
   if (label === search || label.replace(/…$/, '') === search) return 0;
   if (aliases.includes(search)) return 1;
   if (label.startsWith(search) || aliases.some((a) => a.startsWith(search)))
@@ -13,6 +17,7 @@ function rank(action: Command, search: string) {
   if (label.includes(search) || aliases.some((a) => a.includes(search)))
     return 3;
   if (action.group.toLowerCase().includes(search)) return 4;
+  if (action.searchTerms?.some((term) => term.includes(search))) return 4;
   return null;
 }
 
@@ -24,7 +29,7 @@ export function matchingActions(
 ) {
   if (!search) return actions;
   const matches = actions.flatMap((action) => {
-    const score = rank(action, search);
+    const score = rank(action, fold(search));
     return score === null ? [] : [{ action, score }];
   });
   if (ranked) matches.sort((a, b) => a.score - b.score);

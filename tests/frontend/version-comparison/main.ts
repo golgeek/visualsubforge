@@ -1,3 +1,4 @@
+import { english } from '../../../src/lib/i18n/language';
 import { modelPlayback } from '../model-playback';
 import { DraftSafetyModel } from './draft-safety-model';
 import { qualitySettingsData } from '../quality-settings-data';
@@ -24,14 +25,14 @@ let doc: DocumentSnapshot = structuredClone(emptyDocument);
 let storedLayout = structuredClone(defaultPreferences.layout);
 let media = { ...emptyStatus, available: true };
 let newer = false;
-let renderingNotice: string | undefined;
+const reviewLayout = new URLSearchParams(location.search).get('reviewLayout');
+let renderingNotice: ReviewReply['renderingNotice'];
 let exported = false;
 let importCase: 'same' | 'new' | 'different' = 'same';
 const imports: string[] = [];
 const revertReason =
   'Revert needs the same format (working: SRT, original: WebVTT).';
-const importReason =
-  'Use Their Version needs the same format (working: SRT, revised: ASS). Use File → Export Subtitles…';
+const formatMismatch = { working: 'SRT', other: 'ASS', canConvert: true };
 let mixedOriginal = false;
 let mixedPackage = false;
 let previousCues: typeof doc.cues | null = null;
@@ -152,13 +153,13 @@ function reply(): ReviewReply {
       original_cues: 201,
       changes: rows.length,
       added_cues: 0,
-      text_cues: 200,
+      text_cues: reviewLayout ? Math.max(0, rows.length - 1) : 200,
       timing_cues: 1,
       style_cues: 0,
       changed_cues: 201,
-      text_percent: 99.5,
-      timing_percent: 0.5,
-      total_percent: 100,
+      text_percent: reviewLayout ? (rows.length ? 80.5 : 0) : 99.5,
+      timing_percent: reviewLayout ? (rows.length ? 19.5 : 0) : 0.5,
+      total_percent: rows.length ? 100 : 0,
     },
     rows: structuredClone(rows),
     total: rows.length,
@@ -182,19 +183,34 @@ function presentation(): NonNullable<ReviewReply['presentation']> {
     hasThreads: !!discussion && c.key === commentedKey,
     open: c.key === commentedKey && discussionPage().open > 0,
     block: blockMode && index < 3 ? 0 : null,
+    ...(reviewLayout &&
+      c.kind === 'split' && {
+        bandChange: {
+          original: ['perfect' as const],
+          revised: ['too_fast' as const, null],
+        },
+      }),
     shiftMs: blockMode && index < 3 ? 400 : null,
   }));
   return {
     rows: entries.filter((row) => row.kind !== 'unchanged' || row.hasThreads),
     overview: {
       width_ms: 10000,
-      buckets: [
-        {
-          total: entries.length,
-          kinds: [0, 0, 0, entries.length - 1, 0, 1],
-          first: 0,
-        },
-      ],
+      buckets: !entries.length
+        ? []
+        : reviewLayout
+          ? [
+              { total: 2, kinds: [0, 0, 0, 0, 0, 2], first: 0 },
+              { total: 1, kinds: [0, 0, 0, 0, 0, 1], first: 2 },
+              { total: 3, kinds: [0, 0, 3, 0, 0, 0], first: 3 },
+            ]
+          : [
+              {
+                total: entries.length,
+                kinds: [0, 0, 0, entries.length - 1, 0, 1],
+                first: 0,
+              },
+            ],
     },
   };
 }
@@ -212,6 +228,9 @@ function loaded(path: string) {
     })),
   };
 }
+const removalLanguage = new URLSearchParams(location.search).get(
+  'removalLanguage',
+);
 const safety = new URLSearchParams(location.search).has('draftSafety')
   ? new DraftSafetyModel(
       host,
@@ -258,10 +277,19 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           storedLayout = structuredClone(args.layout as typeof storedLayout);
           return;
         case 'preferences_save':
+          if (host.dataset.rejectPreference)
+            throw { kind: 'detail', detail: 'EIO • Élodie 東京' };
           return { epoch: 2, preferences: args.draft, previous: args.baseline };
         case 'preferences_get':
           return structuredClone({
             ...defaultPreferences,
+            ...(removalLanguage && {
+              automaticUpdates: false,
+              appearance: {
+                ...defaultPreferences.appearance,
+                uiLanguage: removalLanguage,
+              },
+            }),
             layout: storedLayout,
           });
         case 'quality_read':
@@ -348,13 +376,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         }
         case 'review_action': {
           const a = args.action as ReviewAction;
+          if (a.kind === host.dataset.rejectReview)
+            throw JSON.parse(host.dataset.reviewFailure!);
           if (a.kind === 'inspectPackage')
             return {
               ...reply(),
               inspection: {
                 case: safety?.inspectionCase ?? importCase,
                 digest: safety?.digest ?? 'fixture',
-                ...(mixedPackage && { useTheirsDisabledReason: importReason }),
+                ...(mixedPackage && { formatMismatch }),
                 exportedBy: safety?.digest === 'updated' ? 'Morgan' : 'Sam',
                 exportedAtMs: 21,
               },
@@ -379,12 +409,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return {
               ...reply(),
               document: structuredClone(doc),
-              notice: '1 new message',
+              notice: {
+                added: Number(host.dataset.added ?? 1),
+                resolved: Number(host.dataset.resolved ?? 0),
+              },
             };
           }
           if (a.kind === 'comment') {
             const edit = a.edit;
             host.dataset.edit = JSON.stringify(edit);
+            if (host.dataset.commentFailure)
+              throw JSON.parse(host.dataset.commentFailure);
             if (edit.kind === 'post') {
               if (edit.text.includes('REJECT'))
                 throw new Error('Refused comment');
@@ -441,7 +476,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               dirty: true,
               path: a.path,
               options,
-              ...(mixedOriginal && { revertDisabledReason: revertReason }),
+              ...(mixedOriginal && {
+                revertMismatch: {
+                  working: 'SRT',
+                  other: 'WebVTT',
+                  canConvert: false,
+                },
+              }),
             };
             return { ...reply(), document: structuredClone(doc) };
           }
@@ -462,6 +503,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return { ...reply(), document: structuredClone(doc) };
           }
           if (a.kind === 'options') {
+            if (host.dataset.staleReview) {
+              const stale = reply();
+              return {
+                ...stale,
+                key: { ...stale.key, revision: doc.revision + 1 },
+              };
+            }
             doc.review = { ...doc.review!, options: a.options, epoch: ++epoch };
             return { ...reply(), document: structuredClone(doc) };
           }
@@ -925,7 +973,7 @@ async function run() {
       'Opening media mid-review adds original timing ghosts without recomputing',
     );
     rows = [];
-    renderingNotice = 'Rendering changed: cue layout';
+    renderingNotice = { kind: 'changed', categories: ['cue_layout'] };
     const refreshOptions = () =>
       host
         .querySelector<HTMLInputElement>(
@@ -1105,7 +1153,7 @@ async function run() {
       () =>
         !!changes
           .querySelector('[role="alert"]')
-          ?.textContent?.includes('Refused comment'),
+          ?.textContent?.includes(english.t('comments:unconfirmed')),
     );
     assert(
       changes.querySelector<HTMLTextAreaElement>('form textarea')?.value ===
@@ -1457,7 +1505,9 @@ async function run() {
     await until(() => !!button('Use Their Version'));
     assert(
       button('Use Their Version')!.disabled &&
-        button('Use Their Version')!.title === importReason,
+        ['SRT', 'ASS', 'Export Subtitles'].every((part) =>
+          button('Use Their Version')!.title.includes(part),
+        ),
       'Mixed-format Use Their Version explains the restriction',
     );
     assert(
@@ -1513,6 +1563,39 @@ if (safety) {
       original: [cue(7, 'Part A'), cue(8, 'Part B')],
     },
   ];
+  if (reviewLayout) {
+    for (const c of rows.slice(0, 3)) {
+      c.kind = 'timing';
+      c.text_changed = false;
+      c.timing_changed = true;
+      c.original = [cue(c.original[0]!.cue_id, 'Bonjour, Camille !', 1000)];
+      c.revised = [cue(c.original[0]!.cue_id, 'Bonjour, Camille !', 1400)];
+      c.words = [{ kind: 'equal', text: 'Bonjour, Camille !' }];
+    }
+    rows[3]!.words = [
+      { kind: 'removed', text: 'Original' },
+      { kind: 'added', text: 'Part A\nPart B' },
+    ];
+    rows[4]!.words = [
+      { kind: 'removed', text: 'Part A\nPart B' },
+      { kind: 'added', text: 'Revised' },
+    ];
+  }
+  if (reviewLayout === 'mixed' || reviewLayout === 'vtt') {
+    doc.review.revertMismatch = {
+      working: 'SRT',
+      other: reviewLayout === 'mixed' ? 'ASS' : 'WebVTT',
+      canConvert: reviewLayout === 'mixed',
+    };
+    renderingNotice = { kind: 'across_formats' };
+  } else if (reviewLayout === 'style') {
+    renderingNotice = {
+      kind: 'changed',
+      categories: ['style_definitions', 'cue_layout', 'region_blocks'],
+    };
+    rows = [];
+    blockMode = false;
+  }
   if (reviewDrafts) {
     blockMode = false;
     rows = [change(1), change(2), { ...change(3), key: 'change2' }];
@@ -1569,6 +1652,27 @@ if (safety) {
       payload: (e as CustomEvent<string>).detail,
     }),
   );
+  mount(App, { target: host });
+} else if (removalLanguage) {
+  document.querySelector<HTMLElement>('#result')!.hidden = true;
+  document.querySelector<HTMLElement>('#checks')!.hidden = true;
+  loaded('/working.srt');
+  doc.review = { path: '/original.srt', dirty: false, epoch: ++epoch, options };
+  rows = [
+    ...Array.from({ length: 3 }, (_, i) => ({
+      ...change(i + 1),
+      kind: 'removed' as const,
+      revised: [],
+      words: [{ kind: 'removed' as const, text: 'Original' }],
+    })),
+    {
+      ...change(4),
+      kind: 'unchanged',
+      text_changed: false,
+      original: [cue(4, 'Revised')],
+      words: [{ kind: 'equal', text: 'Revised' }],
+    },
+  ];
   mount(App, { target: host });
 } else if (new URLSearchParams(location.search).has('bulkRevert')) {
   mount(App, { target: host });

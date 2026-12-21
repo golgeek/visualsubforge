@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import type { TextSession } from './text-session.svelte';
 import type { TextView } from '../client';
 
@@ -24,7 +25,11 @@ export class FindResults {
       view?.phase !== 'reviewing' ||
       this.session.error
     )
-      throw new Error(this.session.error || 'Search changed. Try again.');
+      throw new Error(
+        this.session.detail ||
+          this.session.error ||
+          interfaceText().t('find:changed'),
+      );
     return view;
   }
 
@@ -38,7 +43,7 @@ export class FindResults {
     await this.session.page(offset);
     const page = this.page;
     if (page.offset === before.offset)
-      throw new Error('Search page unavailable.');
+      throw new Error(interfaceText().t('find:pageUnavailable'));
     if (offset === 0) this.first = 0;
     else if (offset + page.rows.length === page.total)
       this.first = page.matches - this.count();
@@ -50,7 +55,8 @@ export class FindResults {
     const found = offset
       ? await this.session.matches(row.cueIndex, offset)
       : row.matches;
-    if (!found.length) throw new Error('Search page unavailable.');
+    if (!found.length)
+      throw new Error(interfaceText().t('find:pageUnavailable'));
     return found;
   }
 
@@ -109,6 +115,6 @@ export class FindResults {
       }
       offset -= row.matchCount;
     }
-    throw new Error('Match unavailable.');
+    throw new Error(interfaceText().t('find:unavailable'));
   }
 }

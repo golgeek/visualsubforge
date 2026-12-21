@@ -3,11 +3,17 @@ pub(crate) mod region;
 mod shortcuts;
 mod subtitle_matches;
 use serde::{Deserialize, Serialize};
+#[cfg(target_os = "macos")]
+pub(crate) use shortcuts::launch_dialog;
+#[cfg(feature = "desktop-e2e")]
+pub(crate) use shortcuts::menu_ready_for_snapshot;
 pub(crate) use shortcuts::with_shortcuts;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     Manager,
-    menu::{CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, SubmenuBuilder},
+    menu::{
+        CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder,
+    },
 };
 #[cfg(all(not(target_os = "linux"), not(feature = "desktop-e2e")))]
 use tauri_plugin_dialog::DialogExt;
@@ -21,6 +27,34 @@ const WEBKIT_EDIT_ITEMS: [(&str, &str, &str); 4] = [
     ("editPaste", "Paste", "Paste"),
     ("editSelectAll", "Select All", "SelectAll"),
 ];
+
+/// WebKitGTK exposes the live region to Orca but can omit the text insertion
+/// event. Forward an already localized status through the accessibility bridge.
+#[tauri::command]
+#[specta::specta]
+pub fn announce_status(window: tauri::WebviewWindow, message: String) {
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::glib::subclass::SignalId;
+        use gtk::prelude::{ObjectExt, WidgetExt};
+
+        if message.is_empty() || message.len() > 4096 || message.contains('\0') {
+            return;
+        }
+        let _ = window.with_webview(move |view| {
+            // ATK 2.50 added polite notifications. Older systems retain the
+            // webview's live region and focus descriptions.
+            if let Some(obj) = view.inner().accessible()
+                && let Some(signal) = SignalId::lookup("notification", obj.type_())
+            {
+                const ATK_LIVE_POLITE: i32 = 1;
+                obj.emit::<()>(signal, &[&message, &ATK_LIVE_POLITE]);
+            }
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (window, message);
+}
 
 /// Shared native-menu/quit payload; the wire event name stays workspace-action.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
@@ -162,7 +196,6 @@ pub fn build_identity() -> &'static str {
 }
 
 pub fn install(app: &tauri::App) -> tauri::Result<()> {
-    app.manage(shortcuts::Runtime::default());
     let descriptions = action_descriptions()?;
     let description = |id: &str| {
         descriptions.get(id).ok_or_else(|| {
@@ -179,7 +212,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
             shortcuts::native_binding(id, &action.label, &defaults, cfg!(target_os = "macos"));
         let builder = MenuItemBuilder::with_id(id, label);
         let builder = if let Some(key) = key {
-            builder.accelerator(key)
+            builder.accelerator(shortcuts::accelerator(key))
         } else {
             builder
         };
@@ -192,17 +225,33 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
         short_version: cfg!(target_os = "macos").then(String::new),
         ..Default::default()
     };
+    // Keep handles to the native roles. Their generated IDs are not catalog keys.
+    let mut roles = Vec::new();
+    let mut role = |key, item: PredefinedMenuItem<tauri::Wry>| {
+        roles.push((key, item.clone()));
+        item
+    };
+    let about = role(
+        "appAbout",
+        PredefinedMenuItem::about(app, None, Some(about))?,
+    );
     #[cfg(target_os = "macos")]
     let application = SubmenuBuilder::new(app, "VisualSubForge")
-        .about(Some(about))
+        .item(&about)
         .separator()
         .item(&item("settings")?)
         .separator()
-        .hide()
-        .hide_others()
-        .show_all()
+        .item(&role("appHide", PredefinedMenuItem::hide(app, None)?))
+        .item(&role(
+            "appHideOthers",
+            PredefinedMenuItem::hide_others(app, None)?,
+        ))
+        .item(&role(
+            "appShowAll",
+            PredefinedMenuItem::show_all(app, None)?,
+        ))
         .separator()
-        .quit()
+        .item(&role("appQuit", PredefinedMenuItem::quit(app, None)?))
         .build()?;
     let checked_ids = [
         "translationReference",
@@ -222,7 +271,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
     ordered.sort_by_key(|(_, action)| action.order);
     let mut groups = Vec::new();
     for name in ["File", "Edit", "Cue", "Playback", "Review", "View", "Help"] {
-        let mut group = SubmenuBuilder::new(app, name);
+        let mut group = SubmenuBuilder::with_id(app, name, name);
         if name == "Edit" {
             group = group.item(&item("undo")?).item(&item("redo")?).separator();
             #[cfg(target_os = "linux")]
@@ -231,7 +280,14 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
             }
             #[cfg(not(target_os = "linux"))]
             {
-                group = group.cut().copy().paste().select_all();
+                group = group
+                    .item(&role("editCut", PredefinedMenuItem::cut(app, None)?))
+                    .item(&role("editCopy", PredefinedMenuItem::copy(app, None)?))
+                    .item(&role("editPaste", PredefinedMenuItem::paste(app, None)?))
+                    .item(&role(
+                        "editSelectAll",
+                        PredefinedMenuItem::select_all(app, None)?,
+                    ));
             }
             group = group.separator();
         }
@@ -266,7 +322,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 );
                 let check = CheckMenuItemBuilder::with_id(id, label);
                 let check = if let Some(key) = key {
-                    check.accelerator(key)
+                    check.accelerator(shortcuts::accelerator(key))
                 } else {
                     check
                 };
@@ -276,7 +332,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
             }
         }
         if name == "View" {
-            let mut layout = SubmenuBuilder::new(app, "Layout");
+            let mut layout = SubmenuBuilder::with_id(app, "Layout", "Layout");
             for id in [
                 "layoutTiming",
                 "layoutEditorAbove",
@@ -297,7 +353,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 ("Theme", vec!["themeSystem", "themeDark", "themeLight"]),
                 ("Density", vec!["densityCompact", "densityComfortable"]),
             ] {
-                let mut submenu = SubmenuBuilder::new(app, name);
+                let mut submenu = SubmenuBuilder::with_id(app, name, name);
                 for id in ids {
                     submenu = submenu.item(
                         &CheckMenuItemBuilder::with_id(id, &description(id)?.label).build(app)?,
@@ -308,7 +364,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
         }
         #[cfg(not(target_os = "macos"))]
         if name == "Help" {
-            group = group.separator().about(Some(about.clone()));
+            group = group.separator().item(&about);
         }
         let group = group.build()?;
         groups.push(group);
@@ -321,7 +377,12 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
     for group in &groups {
         menu = menu.item(group);
     }
-    app.set_menu(menu.build()?)?;
+    let menu = menu.build()?;
+    // GTK builds headings from the model when first attached. Wait until the
+    // webview supplies its resolved language. Shortcuts can load in the meantime.
+    #[cfg(not(target_os = "linux"))]
+    app.set_menu(menu.clone())?;
+    app.manage(shortcuts::Runtime::new(descriptions, menu, roles));
     #[cfg(target_os = "macos")]
     if let Some(help) = groups.last() {
         help.set_as_help_menu_for_nsapp()?;
@@ -353,18 +414,27 @@ pub struct MenuState {
     enabled: Vec<String>,
     checked: Vec<String>,
     split_in_half_reason: Option<String>,
+    labels: Option<std::collections::BTreeMap<String, String>>,
 }
 fn sync_menu(
     items: Vec<tauri::menu::MenuItemKind<tauri::Wry>>,
     state: &MenuState,
+    label: &impl Fn(&str) -> Option<String>,
 ) -> Result<(), String> {
     for item in items {
+        let title = label(item.id().as_ref());
         let enabled = state.enabled.iter().any(|id| id == item.id().as_ref());
         match item {
             tauri::menu::MenuItemKind::Submenu(menu) => {
-                sync_menu(menu.items().map_err(|e| e.to_string())?, state)?
+                if let Some(text) = title {
+                    menu.set_text(text).map_err(|e| e.to_string())?;
+                }
+                sync_menu(menu.items().map_err(|e| e.to_string())?, state, label)?
             }
             tauri::menu::MenuItemKind::MenuItem(item) => {
+                if let Some(text) = title {
+                    item.set_text(text).map_err(|e| e.to_string())?;
+                }
                 #[cfg(target_os = "linux")]
                 if WEBKIT_EDIT_ITEMS
                     .iter()
@@ -372,23 +442,12 @@ fn sync_menu(
                 {
                     continue;
                 }
-                if item.id().as_ref() == "splitInHalf" {
-                    // Keep any key hint published by the shortcut owner.
-                    let current = item.text().map_err(|e| e.to_string())?;
-                    let label = current
-                        .split_once(" — ")
-                        .map_or(current.as_str(), |(base, _)| base);
-                    let text = match state.split_in_half_reason.as_deref() {
-                        Some(reason) => format!("{label} — {reason}"),
-                        None => label.to_owned(),
-                    };
-                    if text != current {
-                        item.set_text(&text).map_err(|e| e.to_string())?;
-                    }
-                }
                 item.set_enabled(enabled).map_err(|e| e.to_string())?
             }
             tauri::menu::MenuItemKind::Check(item) => {
+                if let Some(text) = title {
+                    item.set_text(text).map_err(|e| e.to_string())?;
+                }
                 item.set_enabled(enabled).map_err(|e| e.to_string())?;
                 item.set_checked(state.checked.iter().any(|id| id == item.id().as_ref()))
                     .map_err(|e| e.to_string())?;
@@ -400,11 +459,12 @@ fn sync_menu(
 }
 #[tauri::command]
 #[specta::specta]
-pub fn update_menu(app: tauri::AppHandle, state: MenuState) -> Result<(), String> {
-    if let Some(menu) = app.menu() {
-        sync_menu(menu.items().map_err(|e| e.to_string())?, &state)?;
-    }
-    Ok(())
+pub async fn update_menu(app: tauri::AppHandle, state: MenuState) -> Result<(), String> {
+    // Shortcut publication holds the same lock while it calls the UI thread.
+    // Never wait for that lock from the UI thread itself.
+    tauri::async_runtime::spawn_blocking(move || shortcuts::sync(&app, state))
+        .await
+        .map_err(|e| e.to_string())?
 }
 #[derive(Debug, PartialEq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -435,6 +495,76 @@ pub enum FileChoice {
     QualityPreset,
     SaveQualityPreset,
 }
+/// Only display text crosses from the UI. File types and paths stay native.
+#[derive(Deserialize, specta::Type)]
+pub struct FileDialogLabels {
+    pub title: String,
+    /// Empty for unfiltered requests.
+    pub filter: String,
+}
+
+impl FileDialogLabels {
+    fn validate(&self, kind: &FileChoice) -> Result<(), String> {
+        let unfiltered = matches!(
+            kind,
+            FileChoice::Workspace
+                | FileChoice::ExtractSubtitles
+                | FileChoice::VideoFonts
+                | FileChoice::Media
+                | FileChoice::ProjectFolder
+                | FileChoice::PluginFolder
+        );
+        let valid = |s: &str| !s.trim().is_empty() && !s.chars().any(char::is_control);
+        let valid_filter = if unfiltered {
+            self.filter.is_empty()
+        } else {
+            valid(&self.filter)
+        };
+        if !valid(&self.title) || !valid_filter {
+            return Err("Invalid file picker labels".into());
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn file_picker_labels_cannot_hide_a_filter_or_pass_control_characters() {
+    let labels = |title: &str, filter: &str| FileDialogLabels {
+        title: title.into(),
+        filter: filter.into(),
+    };
+    assert!(
+        labels("Fichier · 東京", "Sous-titres")
+            .validate(&FileChoice::Subtitles)
+            .is_ok()
+    );
+    assert!(
+        labels("Ouvrir", "")
+            .validate(&FileChoice::Workspace)
+            .is_ok()
+    );
+    assert!(
+        labels("Ouvrir", "")
+            .validate(&FileChoice::Subtitles)
+            .is_err()
+    );
+    assert!(
+        labels("Ouvrir", " ")
+            .validate(&FileChoice::Subtitles)
+            .is_err()
+    );
+    assert!(
+        labels("Nul\0", "")
+            .validate(&FileChoice::Workspace)
+            .is_err()
+    );
+    assert!(
+        labels("Ouvrir", "Multi\nligne")
+            .validate(&FileChoice::SaveProject)
+            .is_err()
+    );
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn matching_subtitles(
@@ -453,13 +583,35 @@ pub async fn matching_subtitles(
     .map_err(|e| e.to_string())?
 }
 
+/// Keep the same IPC schema on every platform, including the test driver.
+#[derive(Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", content = "detail", rename_all = "camelCase")]
+#[cfg_attr(
+    any(not(target_os = "linux"), feature = "desktop-e2e"),
+    allow(dead_code)
+)]
+pub enum FileDialogFailure {
+    Unavailable(String),
+    Portal(String),
+    Incomplete(String),
+    InvalidSelection(String),
+}
+
+impl From<String> for FileDialogFailure {
+    fn from(detail: String) -> Self {
+        Self::Unavailable(detail)
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn choose_file(
     app: tauri::AppHandle,
     kind: FileChoice,
     current: Option<String>,
-) -> Result<Option<String>, String> {
+    labels: FileDialogLabels,
+) -> Result<Option<String>, FileDialogFailure> {
+    labels.validate(&kind)?;
     let subtitle_extension = if matches!(kind, FileChoice::SaveSubtitles) {
         let documents = app.state::<crate::document::Documents>().inner().clone();
         tauri::async_runtime::spawn_blocking(move || documents.subtitle_extension())
@@ -475,11 +627,13 @@ pub async fn choose_file(
     #[cfg(feature = "desktop-e2e")]
     {
         let _ = (current, subtitle_extension);
-        app.state::<crate::desktop_test::Driver>().choose(kind)
+        app.state::<crate::desktop_test::Driver>()
+            .choose(kind)
+            .map_err(Into::into)
     }
 
     #[cfg(all(target_os = "linux", not(feature = "desktop-e2e")))]
-    return crate::linux_dialog::choose_file(app, kind, current, subtitle_extension).await;
+    return crate::linux_dialog::choose_file(app, kind, current, subtitle_extension, labels).await;
 
     #[cfg(all(not(target_os = "linux"), not(feature = "desktop-e2e")))]
     tauri::async_runtime::spawn_blocking(move || {
@@ -507,97 +661,62 @@ pub async fn choose_file(
         ) {
             dialog = dialog.set_file_name(format!("Converted.{subtitle_extension}"));
         }
+        let dialog = dialog.set_title(labels.title);
+        let filter = labels.filter.as_str();
         let picked = match kind {
             FileChoice::QualityPreset => dialog
-                .set_title("Import Quality Profile")
-                .add_filter("VSF quality profile", &["vsfpreset", "json"])
+                .add_filter(filter, &["vsfpreset", "json"])
                 .blocking_pick_file(),
-            FileChoice::SaveQualityPreset => dialog
-                .set_title("Export Quality Profile")
-                .add_filter("VSF quality profile", &["vsfpreset"])
-                .blocking_save_file(),
             FileChoice::TimingPreset => dialog
-                .set_title("Import Timing Preset")
-                .add_filter("Timing presets", &["vsfpreset", "json", "ini"])
+                .add_filter(filter, &["vsfpreset", "json", "ini"])
                 .blocking_pick_file(),
-            FileChoice::SaveTimingPreset => dialog
-                .set_title("Export Timing Preset")
-                .add_filter("VSF timing preset", &["vsfpreset"])
+            FileChoice::SaveQualityPreset | FileChoice::SaveTimingPreset => dialog
+                .add_filter(filter, &["vsfpreset"])
                 .blocking_save_file(),
             FileChoice::Project => dialog
-                .set_title("Open VSF Project")
-                .add_filter("VSF project", &["vsfproject"])
+                .add_filter(filter, &["vsfproject"])
                 .blocking_pick_file(),
-            FileChoice::LegacyProject => dialog
-                .set_title("Import VisualSubSync Project")
-                .add_filter("VisualSubSync project", &["vssprj"])
-                .blocking_pick_file(),
-            FileChoice::PluginFolder => {
-                dialog.set_title("Import VSS Folder").blocking_pick_folder()
+            FileChoice::LegacyProject => {
+                dialog.add_filter(filter, &["vssprj"]).blocking_pick_file()
             }
-            FileChoice::ProjectFolder => dialog
-                .set_title("Choose Project Folder")
-                .blocking_pick_folder(),
+            FileChoice::PluginFolder | FileChoice::ProjectFolder => dialog.blocking_pick_folder(),
             FileChoice::SaveProject => dialog
-                .set_title("Save VSF Project As")
-                .add_filter("VSF project", &["vsfproject"])
+                .add_filter(filter, &["vsfproject"])
                 .blocking_save_file(),
-            FileChoice::Workspace => dialog
-                .set_title("Open video, subtitles or project")
-                .blocking_pick_file(),
-            FileChoice::ExtractSubtitles => dialog
-                .set_title("Open Subtitles from Video")
-                .blocking_pick_file(),
-            FileChoice::VideoFonts => dialog
-                .set_title("Embed Fonts from Video")
-                .blocking_pick_file(),
-            FileChoice::Media => dialog.set_title("Open Media").blocking_pick_file(),
+            FileChoice::Workspace
+            | FileChoice::ExtractSubtitles
+            | FileChoice::VideoFonts
+            | FileChoice::Media => dialog.blocking_pick_file(),
             FileChoice::Font => dialog
-                .set_title("Choose Font Attachment")
-                .add_filter("Single fonts", &["ttf", "otf"])
+                .add_filter(filter, &["ttf", "otf"])
                 .blocking_pick_file(),
-            FileChoice::Plugin => dialog
-                .set_title("Choose Subtitle Plugin Manifest")
-                .add_filter("Plugin manifest", &["json"])
-                .blocking_pick_file(),
+            FileChoice::Plugin => dialog.add_filter(filter, &["json"]).blocking_pick_file(),
             FileChoice::ReviewPackage => dialog
-                .set_title("Open Review Package")
-                .add_filter("Review package or report", &["vsfreview", "html"])
+                .add_filter(filter, &["vsfreview", "html"])
                 .blocking_pick_file(),
             FileChoice::SaveReviewPackage => dialog
-                .set_title("Export Review Package")
-                .add_filter("Review package", &["vsfreview"])
+                .add_filter(filter, &["vsfreview"])
                 .blocking_save_file(),
-            FileChoice::ComparisonReport => dialog
-                .set_title("Export Comparison Report")
-                .add_filter("HTML report", &["html"])
-                .blocking_save_file(),
-            FileChoice::ReviewOriginal => dialog
-                .set_title("Compare: choose original")
-                .add_filter("Subtitles", &["srt", "ass", "ssa", "vtt"])
-                .blocking_pick_file(),
-            FileChoice::ReviewRevised => dialog
-                .set_title("Compare: choose revised")
-                .add_filter("Subtitles", &["srt", "ass", "ssa", "vtt"])
-                .blocking_pick_file(),
-            FileChoice::Subtitles => dialog
-                .set_title("Open Subtitles")
-                .add_filter("Subtitles", &["srt", "ass", "ssa", "vtt"])
-                .blocking_pick_file(),
-            FileChoice::SaveSubtitles => dialog
-                .set_title("Save Subtitles As")
-                .add_filter("Subtitles (same format)", &[subtitle_extension])
-                .blocking_save_file(),
-            FileChoice::ExportSrt | FileChoice::ExportAss | FileChoice::ExportSsa => dialog
-                .set_title("Export Converted Subtitles to a New File")
-                .add_filter("Converted subtitles", &[subtitle_extension])
+            FileChoice::ComparisonReport => {
+                dialog.add_filter(filter, &["html"]).blocking_save_file()
+            }
+            FileChoice::ReviewOriginal | FileChoice::ReviewRevised | FileChoice::Subtitles => {
+                dialog
+                    .add_filter(filter, &["srt", "ass", "ssa", "vtt"])
+                    .blocking_pick_file()
+            }
+            FileChoice::SaveSubtitles
+            | FileChoice::ExportSrt
+            | FileChoice::ExportAss
+            | FileChoice::ExportSsa => dialog
+                .add_filter(filter, &[subtitle_extension])
                 .blocking_save_file(),
         };
         picked
             .map(|p| {
                 p.into_path()
                     .map(|p| p.to_string_lossy().into_owned())
-                    .map_err(|e| e.to_string())
+                    .map_err(|e| FileDialogFailure::InvalidSelection(e.to_string()))
             })
             .transpose()
     })

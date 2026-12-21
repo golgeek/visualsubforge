@@ -44,6 +44,7 @@ export function drawTimelineMarks(
     cuts: readonly number[];
     cues: readonly Cue[];
     timing: TimingSettings;
+    edgeLabel: (ms: number, count: number) => string;
   },
 ) {
   const { width, height, start, span, cuts, cues, timing } = options;
@@ -95,13 +96,16 @@ export function drawTimelineMarks(
   for (const tag of cutDistanceTags(warnings)) {
     const cut = x(tag.cutMs);
     if (cut < 0 || cut > width) continue;
-    const label = `${tag.nearestMs} ms${tag.edges > 1 ? ` · ${tag.edges} edges` : ''}`;
+    const label =
+      tag.edges > 1
+        ? options.edgeLabel(tag.nearestMs, tag.edges)
+        : `${tag.nearestMs} ms`;
     const labelWidth = context.measureText(label).width + 6;
     const left = Math.max(0, Math.min(width - labelWidth, cut + 4));
     context.fillStyle = colors.background;
     context.fillRect(left, 22, labelWidth, 12);
     context.fillStyle = colors.warning;
-    context.fillText(label, left + 3, 31);
+    context.fillText(label, left + 3, 31, Math.max(1, width - 6));
   }
   context.restore();
 }
@@ -180,7 +184,7 @@ export function drawGuides(
     const top = Math.min(36, Math.max(21, bottom - 14));
     context.fillRect(left, top, labelWidth, 13);
     context.fillStyle = colors.accent;
-    context.fillText(guide.label, left + 4, top + 10);
+    context.fillText(guide.label, left + 4, top + 10, Math.max(1, width - 8));
   }
   context.restore();
 }

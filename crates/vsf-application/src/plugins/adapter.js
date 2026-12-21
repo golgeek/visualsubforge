@@ -1,6 +1,19 @@
 /* global vssGeneral, vssAdvances */
 // Evaluated inside the bounded helper. Rust appends the single invocation.
 function pluginAdapter(input) {
+  // A package can throw arbitrary text, including our own diagnostics. Only
+  // a failed adapter lookup can record a missing input. Never return edits
+  // after a failed lookup, even if the script catches the exception.
+  const failure = { missing: null };
+  try {
+    return runPlugin(input, failure);
+  } catch (error) {
+    if (input.reportMissingInputs && failure.missing)
+      return { missing: failure.missing };
+    throw error;
+  }
+}
+function runPlugin(input, failure) {
   const evaluate = (0, eval);
   const manifest = input.package.manifest;
   const isLegacy = manifest.api === 'vss-1';
@@ -58,7 +71,8 @@ function pluginAdapter(input) {
   let logBytes = 0;
   let poison = null;
   let writable = false;
-  const fail = (message) => {
+  const fail = (message, missing = null) => {
+    if (poison === null) failure.missing = missing;
     poison ??= message;
     throw new Error(message);
   };
@@ -206,7 +220,8 @@ function pluginAdapter(input) {
       set: () => fail(`${name} is read-only`),
     });
   const sceneData = () =>
-    input.context.scenes ?? fail('Completed scene metadata is unavailable');
+    input.context.scenes ??
+    fail('Completed scene metadata is unavailable', 'scenes');
   const insertionIndex = (sorted, value, afterEqual) => {
     let low = 0,
       high = sorted.length;
@@ -267,13 +282,16 @@ function pluginAdapter(input) {
       return legacy(selectedPositions[next] ?? -1);
     },
     GetAudioCursorPosition: () =>
-      input.context.cursorMs ?? fail('Audio cursor is unavailable'),
+      input.context.cursorMs ?? fail('Audio cursor is unavailable', 'cursor'),
     MinimumBlank: prefs.minimumBlankMs,
     MinimumDuration: prefs.minimumDurationMs,
     MaximumDuration: prefs.maximumDurationMs,
     CpsTarget: prefs.cpsTarget,
     get RsTargetIndex() {
-      return prefs.rsTargetIndex ?? fail('RS target index is unavailable');
+      return (
+        prefs.rsTargetIndex ??
+        fail('RS target index is unavailable', 'rsTarget')
+      );
     },
   };
   if (manifest.requires.includes('approximate-text-width')) {

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PluginPages from './PluginPages.svelte';
+  import { interfaceText } from '../i18n/interface.svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import { type PluginBatch, checkerLabel } from './plugin-batch.svelte';
 
@@ -12,6 +14,7 @@
     oncue: ((id: number) => void) | undefined;
   } = $props();
 
+  const t = $derived(interfaceText().getFixedT(null, 'plugins'));
   let checker = $state(-1);
   let selected = $state(false);
   let offset = $state(0);
@@ -27,6 +30,7 @@
             (!selected || subtitles.selectedIds.has(Number(f.cueId))),
         ),
   );
+  const page = $derived(matches.slice(offset, offset + 50));
   const failures = $derived(batch.reports.filter((r) => r.error));
   const names = $derived(
     batch.reports.map((r) => `${r.number}. ${r.name || checkerLabel(r.path)}`),
@@ -34,41 +38,45 @@
 </script>
 
 {#if batch.running}
-  <p role="status">{batch.cancelled ? 'Cancelling checks…' : batch.progress}</p>
+  <p role="status">
+    {batch.cancelled ? t('cancellingChecks') : batch.progress}
+  </p>
 {:else if !batch.current()}
-  <p role="alert">Checker inputs changed. Run again.</p>
+  <p role="alert">{t('inputsChanged')}</p>
 {:else if batch.error}
-  <p role="alert">Checks incomplete. {batch.error}</p>
+  <p role="alert" title={batch.errorDetail || undefined}>
+    {t('incompleteChecks', { error: batch.error })}
+  </p>
 {:else if batch.cancelled}
-  <p role="status">Checks cancelled. No subtitles changed.</p>
+  <p role="status">{t('cancelledChecks')}</p>
 {:else}
-  <section aria-label="Combined findings">
+  <section aria-label={t('combined')}>
     {#if failures.length || batch.truncated}
       <div role="alert">
-        <strong>Incomplete results</strong>
+        <strong>{t('incomplete')}</strong>
         {#each failures as report (report.path)}
           <div>{report.path} · {report.error}</div>
         {/each}
         {#if batch.truncated}
           <div>
-            Only the first {batch.findings.length} findings fit. Check fewer cues
-            or plugins to see the rest.
+            {t('truncated', { count: batch.findings.length })}
           </div>
         {/if}
       </div>
     {/if}
     <div class="toolbar">
-      <h3>Findings ({matches.length})</h3>
+      <h3>{t('findings', { total: matches.length })}</h3>
       <select
-        aria-label="Filter by checker"
+        aria-label={t('filter')}
+        title={batch.reports[checker]?.path}
         bind:value={checker}
         onchange={() => (offset = 0)}
       >
-        <option value={-1}>All checkers</option>
+        <option value={-1}>{t('allCheckers')}</option>
         {#each batch.reports as report, i (report.path)}
           <option value={i} title={report.path}
             >{names[i]} · {report.error
-              ? 'Failed'
+              ? t('phase_failed')
               : report.findingsTotal}</option
           >
         {/each}
@@ -78,50 +86,45 @@
           type="checkbox"
           bind:checked={selected}
           onchange={() => (offset = 0)}
-        /> Selected cues only</label
+        />
+        {t('selectedOnly')}</label
       >
     </div>
     <p class="note">
-      Scene coverage · {batch.reports[0]?.sceneCoverage}. Choose a cue to return
-      to the editor.
+      {#if batch.reports[0]}{t(`coverage_${batch.reports[0].sceneCoverage}`)}.
+      {/if}
+      {t('returnToEditor')}
       {#if checker < 0 ? batch.reports.some((report) => report.approximateTextWidth) : batch.reports[checker]?.approximateTextWidth}
-        Pixel widths are estimates.
+        {t('approximate')}
       {/if}
     </p>
     {#if matches.length}
-      {#if matches.length > 50}
-        <div class="toolbar pager">
-          <button disabled={offset === 0} onclick={() => (offset -= 50)}
-            >Previous findings</button
-          >
-          <span
-            >{offset + 1}–{Math.min(offset + 50, matches.length)} of {matches.length}</span
-          >
-          <button
-            disabled={offset + 50 >= matches.length}
-            onclick={() => (offset += 50)}>Next findings</button
-          >
-        </div>
-      {/if}
-      <ul>
-        {#each matches.slice(offset, offset + 50) as row, index (index)}
-          {@const id = Number(row.cueId)}
-          <li>
-            <button
-              disabled={!oncue}
-              onclick={() => {
-                if (batch.current()) oncue?.(id);
-              }}>Cue {numbers.get(id)}</button
-            >
-            <span title={batch.reports[row.checker]?.path}
-              >{names[row.checker]}</span
-            >
-            <span>{row.message}</span>
-          </li>
-        {/each}
-      </ul>
+      <PluginPages
+        {offset}
+        shown={page.length}
+        total={matches.length}
+        onpage={(start) => (offset = start)}
+      >
+        <ul>
+          {#each page as row, index (index)}
+            {@const id = Number(row.cueId)}
+            <li>
+              <button
+                disabled={!oncue}
+                onclick={() => {
+                  if (batch.current()) oncue?.(id);
+                }}>{t('cue', { number: numbers.get(id) })}</button
+              >
+              <span title={batch.reports[row.checker]?.path}
+                >{names[row.checker]}</span
+              >
+              <span>{row.message}</span>
+            </li>
+          {/each}
+        </ul>
+      </PluginPages>
     {:else}
-      <p>No findings to show for this filter.</p>
+      <p>{t('emptyFilter')}</p>
     {/if}
   </section>
 {/if}
@@ -136,24 +139,33 @@
     background: var(--warn-soft);
   }
   .toolbar {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr);
     align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
     margin: 10px 0;
-  }
-  .pager {
-    position: sticky;
-    top: -18px;
-    padding: 8px 0;
-    background: var(--surface-panel);
   }
   h3 {
     margin: 0;
     font-size: 16px;
   }
   select {
-    max-width: min(100%, 22rem);
+    min-width: 0;
+    width: 100%;
+  }
+  button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  input {
+    flex-shrink: 0;
   }
   ul {
     margin: 0;
@@ -162,10 +174,22 @@
   li {
     display: grid;
     align-items: baseline;
-    grid-template-columns: auto minmax(0, 25%) minmax(0, 1fr);
+    grid-template-columns: 11em minmax(0, 25%) minmax(0, 1fr);
     gap: 10px;
     padding: 6px 0;
     border-top: 1px solid var(--line-strong);
+  }
+  @media (max-width: 800px) {
+    .toolbar {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    li {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 6px;
+    }
+    li span:last-child {
+      grid-column: 1 / -1;
+    }
   }
   li span,
   p,

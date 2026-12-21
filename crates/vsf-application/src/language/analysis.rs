@@ -1,6 +1,6 @@
-use super::{Language, Lexicon, Settings, dictionary};
+use super::{Language, LanguageAdvice, Lexicon, Settings, dictionary};
 use crate::{
-    quality::{Error, Finding, MAX_FINDINGS, Result, Rule, Severity},
+    quality::{Error, Expectation, Finding, MAX_FINDINGS, Result, Severity},
     subtitle_markup::{MAX_CUE_BYTES, Projection},
 };
 use serde::{Deserialize, Serialize};
@@ -71,13 +71,13 @@ impl<'a> Analysis<'a> {
         let projection =
             (source.len() <= MAX_CUE_BYTES).then(|| Projection::for_format(source, format));
         let reason = match &projection {
-            None => Some("Cue exceeds the 64 KiB language-tool limit; review manually."),
-            Some(p) => p.ambiguous,
+            None => Some(LanguageAdvice::OversizedCue),
+            Some(p) => p.ambiguous.map(LanguageAdvice::Markup),
         };
         if let Some(reason) = reason {
             self.coverage.skipped_cues += 1;
             self.sentence_start = false;
-            push(out, cue, index, Rule::LanguageCoverage, reason, None)?;
+            push(out, cue, index, reason, None)?;
             return Ok(());
         }
         let p = projection.expect("bounded projection");
@@ -115,7 +115,7 @@ impl<'a> Analysis<'a> {
                     }
                 };
                 if !correct {
-                    emitter.emit(Rule::Spelling, range, None, "Word is absent from the selected dictionary and current personal/ignored words.")?;
+                    emitter.emit(LanguageAdvice::Spelling, range, None)?;
                 }
             }
             self.coverage.skipped_words += skipped;
@@ -124,10 +124,7 @@ impl<'a> Analysis<'a> {
                     emitter.out,
                     cue,
                     index,
-                    Rule::LanguageCoverage,
-                    &format!(
-                        "Spelling skipped {skipped} URL/email or unsupported/oversized word tokens; review manually."
-                    ),
+                    LanguageAdvice::SkippedWords(skipped),
                     None,
                 )?;
             }
@@ -155,7 +152,11 @@ impl<'a> Analysis<'a> {
                     self.sentence_start = true;
                 } else if c.is_alphabetic() {
                     if self.sentence_start && c.is_lowercase() {
-                        emitter.emit(Rule::Capitalization, at..at + c.len_utf8(), Some(c.to_uppercase().collect()), "Consider a capital at the document start or after an explicit question/exclamation sentence ending.")?;
+                        emitter.emit(
+                            LanguageAdvice::Capitalization,
+                            at..at + c.len_utf8(),
+                            Some(c.to_uppercase().collect()),
+                        )?;
                     }
                     self.sentence_start = false;
                 } else if c.is_numeric() {
@@ -177,10 +178,9 @@ struct Emitter<'a> {
 impl Emitter<'_> {
     fn emit(
         &mut self,
-        rule: Rule,
+        advice: LanguageAdvice,
         visible: Range<usize>,
         replacement: Option<String>,
-        explanation: &str,
     ) -> Result<()> {
         let source = self.projection.source_range(visible.clone());
         let safe = self.projection.safe_range(self.cue.text(), source.clone());
@@ -188,8 +188,7 @@ impl Emitter<'_> {
             self.out,
             self.cue,
             self.index,
-            rule,
-            explanation,
+            advice,
             Some(Detail {
                 start: self.offsets[source.start],
                 end: self.offsets[source.end],
@@ -205,8 +204,7 @@ pub(super) fn push(
     out: &mut Vec<Finding>,
     cue: &Cue,
     index: usize,
-    rule: Rule,
-    explanation: &str,
+    advice: LanguageAdvice,
     language: Option<Detail>,
 ) -> Result<()> {
     if out.len() >= MAX_FINDINGS {
@@ -215,14 +213,15 @@ pub(super) fn push(
         ));
     }
     out.push(Finding {
-        rule,
+        rule: advice.rule(),
         cue_id: cue.id().0.to_string(),
         cue_index: index as u32,
         related_cue_id: None,
         severity: Severity::Advisory,
         measured: None,
-        expected: "Review the selected language policy".into(),
-        explanation: explanation.into(),
+        expectation: Some(Expectation::Language(advice)),
+        expected: Expectation::Language(advice).description(),
+        explanation: advice.description(),
         language,
     });
     Ok(())
@@ -285,39 +284,27 @@ fn typography(
             && previous.is_some_and(char::is_alphabetic)
             && next.is_some_and(char::is_alphabetic)
         {
-            emitter.emit(
-                Rule::Typography,
-                at..at + 1,
-                Some("’".into()),
-                "Consider a typographic apostrophe inside this word.",
-            )?;
+            emitter.emit(LanguageAdvice::Apostrophe, at..at + 1, Some("’".into()))?;
         }
         if text[at..].starts_with("...")
             && previous != Some('.')
             && !text[at + 3..].starts_with('.')
         {
-            emitter.emit(
-                Rule::Typography,
-                at..at + 3,
-                Some("…".into()),
-                "Consider one ellipsis character for exactly three dots.",
-            )?;
+            emitter.emit(LanguageAdvice::Ellipsis, at..at + 3, Some("…".into()))?;
         }
         if matches!(c, ':' | ';' | '?' | '!') && language == Language::French {
             if previous == Some(' ') && (i < 2 || !chars[i - 2].1.is_whitespace()) {
                 emitter.emit(
-                    Rule::Typography,
+                    LanguageAdvice::ReplaceSpace,
                     at - 1..at,
                     Some("\u{a0}".into()),
-                    "French punctuation convention: use a nonbreaking space before : ; ? !.",
                 )?;
             } else if previous.is_some_and(|p| p.is_alphabetic()) {
                 // Replace the punctuation with space+punctuation; no empty range.
                 emitter.emit(
-                    Rule::Typography,
+                    LanguageAdvice::InsertSpace,
                     at..at + c.len_utf8(),
                     Some(format!("\u{a0}{c}")),
-                    "French punctuation convention: insert a nonbreaking space before : ; ? !.",
                 )?;
             }
         }
@@ -331,10 +318,9 @@ fn typography(
             }
             if start > 0 && !text[..start].ends_with('\n') {
                 emitter.emit(
-                    Rule::Typography,
+                    LanguageAdvice::RemoveSpaces,
                     start..at + c.len_utf8(),
                     Some(c.to_string()),
-                    "English punctuation convention: remove spaces before punctuation.",
                 )?;
             }
         }
@@ -367,7 +353,7 @@ fn dialogue(
                     "- "
                 };
                 if &text[at..end] != wanted {
-                    emitter.emit(Rule::DialogueMarker, at..end, Some(wanted.into()), "Normalize an existing dialogue marker and its following space; no speaker is inferred.")?;
+                    emitter.emit(LanguageAdvice::DialogueMarker, at..end, Some(wanted.into()))?;
                 }
             }
         }

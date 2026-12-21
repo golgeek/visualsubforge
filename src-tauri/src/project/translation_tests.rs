@@ -158,14 +158,18 @@ fn missing_changed_and_relocated_references_require_explicit_choices_before_atta
     fs::write(&reference, SRT.replace("Été", "Hiver")).unwrap();
     let changed = projects.open(&path).unwrap();
     assert_eq!(changed.token, 0);
-    assert!(serde_json::to_value(changed).unwrap()["referenceIssue"]["canReload"] == true);
+    let issue = &serde_json::to_value(changed).unwrap()["referenceIssue"];
+    assert_eq!(issue["reason"], "referenceChanged");
+    assert_eq!(issue["canReload"], true);
     assert!(projects.attach(0).is_err());
     let replacement = root.join("relocated.srt");
     fs::write(&replacement, SRT).unwrap();
     fs::remove_file(&reference).unwrap();
     let missing = projects.open(&path).unwrap();
     assert_eq!(missing.token, 0);
-    assert!(serde_json::to_value(missing).unwrap()["referenceIssue"]["canReload"] == false);
+    let issue = &serde_json::to_value(missing).unwrap()["referenceIssue"];
+    assert_eq!(issue["reason"], "referenceUnavailable");
+    assert_eq!(issue["canReload"], false);
     // A failed preflight does not invalidate the active save identity.
     projects
         .save(&path, Some(original.token), &project)
@@ -282,7 +286,7 @@ fn failed_project_publication_keeps_context_dirty_and_success_cleans_only_contex
     let docs = Documents::default();
     let before = open_target(&docs, &target);
     attach(&projects, &docs, opened.token).unwrap();
-    let failed: Result<()> =
+    let failed: SaveResult<()> =
         docs.with_project_subtitle(Some(&target), |_, _, _, _| Err("write failed".into()));
     assert!(failed.is_err());
     assert!(snapshot(&docs).translation.unwrap().dirty);
@@ -404,10 +408,16 @@ fn review_project_roundtrip_options_independent_translation_and_missing_original
     write(&path, &project).unwrap();
     fs::write(&original, SRT.replace("Été", "Changed")).unwrap();
     let changed = projects.open(&path).unwrap();
-    assert!(!serde_json::to_value(changed).unwrap()["reviewIssue"].is_null());
+    assert_eq!(
+        serde_json::to_value(changed).unwrap()["reviewIssue"]["reason"],
+        "originalChanged"
+    );
     fs::remove_file(&original).unwrap();
     let missing = projects.open(&path).unwrap();
-    assert!(!serde_json::to_value(missing).unwrap()["reviewIssue"].is_null());
+    assert_eq!(
+        serde_json::to_value(missing).unwrap()["reviewIssue"]["reason"],
+        "originalUnavailable"
+    );
 }
 
 #[test]
@@ -450,6 +460,11 @@ fn v4_review_saves_as_v4_until_discussion_and_missing_package_preserves_v5() {
     let token = attach(&projects, &docs, opened.token).unwrap().token;
     let previous = fs::read(&path).unwrap();
     fs::rename(&source, root.join("moved.vsfreview")).unwrap();
+    let missing = projects.open(&path).unwrap();
+    assert_eq!(
+        serde_json::to_value(missing).unwrap()["reviewIssue"]["reason"],
+        "packageUnavailable"
+    );
     loaded.options.follow_playback = !loaded.options.follow_playback;
     assert!(
         projects
@@ -530,4 +545,33 @@ fn changed_subtitle_save_requires_consent_and_preserves_project_bytes() {
         read(&path).unwrap().subtitle_path.as_deref(),
         replacement.to_str()
     );
+}
+
+#[test]
+fn failed_open_classifies_the_project_and_its_subtitles_before_attachment() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let (project, target, _) = fixture(&root, "srt", SRT);
+    let path = root.join("example.vsfproject");
+    let projects = Projects::default();
+    assert!(matches!(
+        projects.open(&path),
+        Err(ProjectOpenFailure::Read { .. })
+    ));
+    fs::write(&path, "{").unwrap();
+    assert!(matches!(
+        projects.open(&path),
+        Err(ProjectOpenFailure::Invalid { .. })
+    ));
+    write(&path, &project).unwrap();
+    fs::write(&target, b"\xff\x00").unwrap();
+    assert!(matches!(
+        projects.open(&path),
+        Err(ProjectOpenFailure::InvalidSubtitles { .. })
+    ));
+    fs::remove_file(&target).unwrap();
+    assert!(matches!(
+        projects.open(&path),
+        Err(ProjectOpenFailure::ReadSubtitles { .. })
+    ));
 }

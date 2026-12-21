@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createTranslator } from '../i18n/language.ts';
 import { cursorSplitItem } from './cue-menu-split.ts';
 import type { OperationContext } from './cue-operations.ts';
 
@@ -58,5 +59,16 @@ test('keyboard split uses the captured edit cursor even when the playhead moved'
   assert.match(
     cursorSplitItem({ ...menu, cursorMs: null }, moving)?.reason ?? '',
     /edit cursor/,
+  );
+});
+
+test('the French cursor command and its explanation keep the same operation', () => {
+  const fr = createTranslator('fr');
+  const item = cursorSplitItem(menu, context, fr);
+  assert.equal(item?.label, fr.t('cueMenu:cursor'));
+  assert.deepEqual(item?.plan, cursorSplitItem(menu, context)?.plan);
+  assert.equal(
+    cursorSplitItem({ ...menu, cursorMs: null }, context, fr)?.reason,
+    fr.t('availability:cursor'),
   );
 });

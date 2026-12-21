@@ -144,6 +144,40 @@ restart persistence and both menu and keyboard invocation on your platform.
 
 ## Appearance
 
+### Interface language
+
+**Coming soon.** The development build includes English and French for offline
+use. VSF 0.3.1 predates this setting.
+
+If you plan to return to VSF 0.3.1, select **Automatic** and wait for
+**Settings saved** before switching back. Version 0.3.1 cannot read a saved
+interface language override.
+
+1. Open **Settings → Appearance → Interface language**.
+2. Choose **English**, **Français** or **Automatic**.
+3. Wait for **Settings saved**, then quit and reopen VisualSubForge.
+
+To switch back from French, open **Paramètres → Apparence → Langue de
+l’interface**. Choose **English** or **Automatique**, wait for **Paramètres
+enregistrés** and restart the app.
+
+**Automatic** follows your system’s preferred languages in order. A regional
+preference such as Canadian French can use the French translation. If no
+language matches, VSF uses English. English also fills in missing messages.
+VSF translates its menu titles. File dialog controls follow the operating system.
+Plugins can supply their own wording. Settings translates the suggested
+name and publisher for a local copy of a built-in quality profile. Names
+you enter stay as typed. Changing the interface language leaves saved
+profiles and their exports unchanged. Exported HTML comparison reports
+use English headings regardless of your interface language.
+
+The setting leaves subtitle text, timecodes, spelling dictionaries and
+translation references unchanged. Displayed dates use the interface language’s
+conventions for your system region when available. For example, French
+in Canada shows **20 déc. 2026, 14 h 05**.
+
+### Theme and control spacing
+
 Settings → Appearance selects System, Dark or Light and comfortable or compact
 control spacing. Changes use the same confirmed-save and Undo flow as other
 settings. System follows the operating system without rewriting the preference
@@ -151,7 +185,6 @@ on each color-scheme change. Dark and compact remain the migration defaults.
 Control density does not change the row density saved for each layout preset;
 choose that separately in Columns. The page body remains transparent for native
 video in both themes.
-
 
 On Linux, **Custom title bar (after restart)** opts into in-app minimize,
 maximize/restore and Close buttons. Native decorations remain the default; restart

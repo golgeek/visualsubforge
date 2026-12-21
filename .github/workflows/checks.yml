@@ -151,11 +151,12 @@ jobs:
             tests/fixtures/generated/resync/evaluation.json
           retention-days: 7
   browser-workflows:
-    name: Browser workflows (modeled IPC, ${{ matrix.browser }})
+    name: Browser workflows (modeled IPC, ${{ matrix.browser }}, ${{ matrix.shard }}/4)
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
+        shard: [1, 2, 3, 4]
     timeout-minutes: 35
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright:v1.64.0-noble@sha256:06a9939e57531807f8d5fd76ce44b53165ffb7d7501d87ab10e285c20b1e971f
@@ -166,12 +167,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # Allow the full WebKit suite to finish on slower runners. Per-test limits stay unchanged.
-      - run: npm run test:browser -- --global-timeout=1800000 --project=${{ matrix.browser }}
+      # Use separate runners to retain the single-worker timing environment.
+      - run: npm run test:browser -- --global-timeout=1800000 --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
-          name: browser-workflow-results-${{ matrix.browser }}
+          name: browser-workflow-results-${{ matrix.browser }}-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
@@ -221,7 +222,7 @@ jobs:
         if: runner.os == 'Linux'
         uses: ./.github/actions/install-apt
         with:
-          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg
+          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg fonts-noto-cjk
       - name: Install pinned Rust
         run: rustup show
       - name: Cache compiled desktop dependencies
@@ -236,6 +237,7 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm run lint
+      - run: npm run locales:check
       - run: npm test
       - run: npm run tauri -- build --debug --no-bundle -- --locked
       - run: npm run ipc:check
@@ -270,7 +272,8 @@ jobs:
       - name: Record independent Windows GDI font metrics
         if: runner.os == 'Windows'
         run: python scripts/vss-gdi.py
-      - run: npm run tauri -- build --debug --no-bundle --features desktop-e2e --config tests/desktop/tauri.test.json --config .github/tauri.prebuilt.json -- --locked
+      - id: desktop-build
+        run: npm run tauri -- build --debug --no-bundle --features desktop-e2e --config tests/desktop/tauri.test.json --config .github/tauri.prebuilt.json -- --locked
       - name: Real webview, IPC, persistence and recovery (Linux virtual display)
         if: runner.os == 'Linux'
         timeout-minutes: 5
@@ -286,6 +289,71 @@ jobs:
         env:
           VSF_E2E_COLD_WEBVIEW2: ${{ runner.os == 'Windows' && '1' || '' }}
         run: npm run test:desktop
+      - name: Verify the interface language across a desktop restart
+        if: ${{ !cancelled() && steps.desktop-build.outcome == 'success' }}
+        timeout-minutes: 5
+        shell: bash
+        env:
+          VSF_E2E_COLD_WEBVIEW2: ${{ runner.os == 'Windows' && '1' || '' }}
+          VSF_MENU_IMAGES: ${{ runner.os != 'Linux' && runner.environment == 'github-hosted' && '1' || '' }}
+        run: |
+          if [[ "$RUNNER_OS" == macOS && "$VSF_MENU_IMAGES" == 1 ]]; then
+            MACOSX_DEPLOYMENT_TARGET=15.0 swiftc -parse-as-library tests/desktop/MacMenus.swift -o "$RUNNER_TEMP/vsf-menus" || echo "::warning::macOS menu image helper unavailable"
+          fi
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            GDK_BACKEND=x11 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --localization
+          else
+            npm run test:desktop -- --localization
+          fi
+      # Only disposable hosted accounts. Restore the original list even on failure.
+      - name: Verify Automatic with Canadian French first on macOS
+        if: runner.os == 'macOS' && runner.environment == 'github-hosted'
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          previous=$(defaults read -g AppleLanguages 2>/dev/null || true)
+          restore_languages() {
+            if [[ -n "$previous" ]]; then
+              defaults write -g AppleLanguages "$previous"
+            else
+              defaults delete -g AppleLanguages
+            fi
+          }
+          trap restore_languages EXIT
+          defaults write -g AppleLanguages -array fr-CA en-US
+          npm run test:desktop -- --automatic-language fr-CA
+      - name: Verify Automatic with Canadian French first on Windows
+        if: runner.os == 'Windows' && runner.environment == 'github-hosted'
+        timeout-minutes: 3
+        shell: powershell
+        env:
+          VSF_E2E_COLD_WEBVIEW2: '1'
+        run: |
+          $previous = Get-WinUserLanguageList
+          try {
+            $languages = New-WinUserLanguageList -Language 'fr-CA'
+            $languages.Add('en-US')
+            Set-WinUserLanguageList -LanguageList $languages -Force
+            $preferred = (Get-WinUserLanguageList).LanguageTag
+            Write-Host "Windows preferred languages: $preferred"
+            if ($preferred[0] -ne 'fr-CA') { throw 'Windows did not apply the requested language order' }
+            npm run test:desktop -- --automatic-language fr-CA
+            if ($LASTEXITCODE -ne 0) { throw 'Automatic startup failed' }
+          } finally {
+            Set-WinUserLanguageList -LanguageList $previous -Force
+          }
+      - name: Record macOS menu inspection permissions without prompting
+        if: ${{ !cancelled() && runner.os == 'macOS' && runner.environment == 'github-hosted' && steps.desktop-build.outcome == 'success' }}
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          mkdir -p test-results/desktop-menu
+          swift -e '
+            import ApplicationServices
+            import CoreGraphics
+            print("Accessibility", AXIsProcessTrusted())
+            print("Screen capture", CGPreflightScreenCaptureAccess())
+          ' | tee test-results/desktop-menu/permissions.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:

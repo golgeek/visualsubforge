@@ -49,28 +49,22 @@ pub fn classify_path(value: &str) -> PathKind {
 
 /// Produce a candidate only; no basename search, environment expansion, drive
 /// guessing or IO. Canonicalization happens during reference inspection.
-pub fn local_path(base: &Path, value: &str) -> Result<PathBuf> {
+pub fn local_path(base: &Path, value: &str) -> std::result::Result<PathBuf, ReferenceIssue> {
     if value.is_empty() || value.chars().any(char::is_control) {
-        return Err("Choose a nonempty local file path without control characters".into());
+        return Err(ReferenceIssue::InvalidPath);
     }
     if !base.is_absolute() {
-        return Err("Legacy project directory must be absolute".into());
+        return Err(ReferenceIssue::AbsolutePath);
     }
     let path = value.replace('\\', "/");
     match classify_path(value) {
         PathKind::Relative => Ok(base.join(path)),
         PathKind::PosixAbsolute if !cfg!(windows) => Ok(path.into()),
         PathKind::WindowsAbsolute | PathKind::Unc if cfg!(windows) => Ok(path.into()),
-        PathKind::DriveRelative | PathKind::WindowsRootRelative => Err(
-            "This Windows path depends on a drive/current directory; choose the file explicitly"
-                .into(),
-        ),
-        PathKind::Device | PathKind::Url => {
-            Err("Device paths and URLs are not imported; choose a local file".into())
+        PathKind::DriveRelative | PathKind::WindowsRootRelative => {
+            Err(ReferenceIssue::DriveRelative)
         }
-        _ => Err(
-            "This absolute path belongs to another platform; choose the file's current location"
-                .into(),
-        ),
+        PathKind::Device | PathKind::Url => Err(ReferenceIssue::DeviceOrUrl),
+        _ => Err(ReferenceIssue::OtherPlatform),
     }
 }

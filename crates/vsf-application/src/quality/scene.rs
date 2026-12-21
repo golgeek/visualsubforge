@@ -1,6 +1,6 @@
 //! Scene inputs and endpoint policy, independent of media, filesystem and UI.
 //! A completed visual analysis is heuristic, including a completed empty result.
-use super::{CueMetrics, Error, Finding, Profile, Result, Rule, Severity};
+use super::{CueMetrics, Error, Expectation, Finding, Profile, Result, Rule, Severity};
 use serde::{Deserialize, Serialize};
 use subtitle_core::Milliseconds;
 
@@ -36,6 +36,20 @@ impl SceneCoverage {
     pub fn available(self) -> bool {
         matches!(self, Self::NotRequired | Self::Checked | Self::Reduced)
     }
+}
+
+/// The interval includes format rounding, while the timecodes identify
+/// actual cuts. Preserve signed decimal bounds and the full cut count even
+/// when only the first and last timecodes are shown for a dense chain.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct SceneWindow {
+    pub left_ms: String,
+    pub right_ms: String,
+    pub cut_count: u32,
+    pub timecodes: Vec<String>,
+    pub provisional: bool,
 }
 
 /// Open intervals use signed bounds so a cut near zero still excludes time zero.
@@ -175,6 +189,13 @@ impl Windows {
                         times[1]
                     )
                 };
+                let expectation = Expectation::Scene(Box::new(SceneWindow {
+                    left_ms: left.to_string(),
+                    right_ms: right.to_string(),
+                    cut_count: cuts.len() as u32,
+                    timecodes: times,
+                    provisional: self.coverage == SceneCoverage::Partial,
+                }));
                 out.push(Finding {
                     rule,
                     cue_id: row.cue_id.clone(),
@@ -183,7 +204,8 @@ impl Windows {
                     severity: Severity::Violation,
                     language: None,
                     measured: Some(time),
-                    expected: format!("Endpoint outside ({left}, {right}) ms; outer edges allowed"),
+                    expected: expectation.description(),
+                    expectation: Some(expectation),
                     explanation: format!(
                         "{endpoint} is strictly inside {evidence}. {coverage_note}"
                     ),

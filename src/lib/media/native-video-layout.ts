@@ -28,7 +28,7 @@ export class NativeVideoLayout {
   private timer: ReturnType<typeof setInterval> | null = null;
   private update: () => Promise<void> = async () => {};
   constructor(
-    private workspace: Pick<Workspace, 'error'>,
+    private workspace: Pick<Workspace, 'report'>,
     private media: Pick<MediaSession, 'status' | 'layout'>,
   ) {}
   mount(video: HTMLDivElement) {
@@ -66,7 +66,7 @@ export class NativeVideoLayout {
           if (this.alive) this.last = key;
         })
         .catch((error: unknown) => {
-          if (this.alive) this.workspace.error = String(error);
+          if (this.alive) this.workspace.report(error);
           throw error;
         });
       this.pending = pending;

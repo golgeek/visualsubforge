@@ -17,7 +17,7 @@ const automatic: (boolean | undefined)[] = [];
 let phase = 'candidates';
 let progress = 0;
 let cancelled = 0;
-let note: string | null = null;
+let note: { kind: 'rescanStopped' } | null = null;
 let fail = false;
 let delay = false;
 let release: (() => void) | null = null;
@@ -51,7 +51,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       if (command === 'scenes_cancel') {
         cancelled++;
         cuts = [1, 2];
-        note = 'Rescan stopped; showing the previous scan';
+        note = { kind: 'rescanStopped' };
         running = false;
         scanning = null;
         return ++generation;
@@ -258,7 +258,16 @@ async function run() {
     assert(starts.length === 2, 'Cancel does not restart automatic analysis');
     fail = true;
     button('Rescan scenes').click();
-    await until(() => !!host.textContent?.includes('Detector unavailable'));
+    await until(
+      () => !!host.textContent?.includes('Cannot start the scene scan.'),
+    );
+    assert(
+      host
+        .querySelector('[role=status]')
+        ?.getAttribute('title')
+        ?.includes('Detector unavailable') === true,
+      'Keep the detector diagnostic on hover',
+    );
     assert(
       !button('Rescan scenes').disabled &&
         host.querySelector('#cuts')?.textContent === '[1,2]',

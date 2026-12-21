@@ -95,16 +95,18 @@ fn language_review_is_atomic_undoable_and_invalidated_by_word_policy_changes() {
     ready(&docs, id);
     let epoch = docs.quality_context().unwrap().epoch;
     let state = value(&docs);
-    assert!(
+    assert_eq!(
         docs.language_words_change(
             epoch,
             Change::Remember {
                 language: Language::EnglishUs,
                 word: "helo".into()
             },
-            |_| Err("injected persistence failure".into())
-        )
-        .is_err()
+            |_| Err("injected persistence failure".to_owned().into())
+        ),
+        Err(crate::language_tools::WordFailure::Storage {
+            detail: "injected persistence failure".into()
+        })
     );
     assert_eq!(docs.quality_context().unwrap().epoch, epoch);
     assert!(
@@ -127,7 +129,7 @@ fn language_review_is_atomic_undoable_and_invalidated_by_word_policy_changes() {
     assert_eq!(value(&docs), state);
     assert_eq!(docs.text_view(id, 0, 100).unwrap().phase, Phase::Stale);
     assert!(docs.text_accept(id, None).is_err());
-    assert!(
+    assert_eq!(
         docs.language_words_change(
             epoch,
             Change::Remember {
@@ -135,8 +137,8 @@ fn language_review_is_atomic_undoable_and_invalidated_by_word_policy_changes() {
                 word: "name".into()
             },
             |_| panic!("stale changes must not persist")
-        )
-        .is_err()
+        ),
+        Err(crate::language_tools::WordFailure::Stale)
     );
     let id = docs
         .text_start(undone.generation, undone.revision, correction())

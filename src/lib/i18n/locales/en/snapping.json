@@ -1,0 +1,14 @@
+{
+  "title": "Magnetic timing",
+  "enabled": "Enable snapping",
+  "gaps": "Cue gaps",
+  "between": "Between cues (ms)",
+  "buffers": "Scene buffers",
+  "before": "Before scene change (ms)",
+  "after": "After scene change (ms)",
+  "distance": "Snap distance (px)",
+  "import": "Import timing preset",
+  "export": "Export timing preset",
+  "range": "Enter a whole number from {{min}} to {{max}}.",
+  "help": "Drag a cue edge or a new range near a guide to snap. Hold Alt/Option to bypass snapping. Arrow-key nudges stay exact. Scene buffers use the displayed candidates. These settings guide edits without retiming existing cues."
+}

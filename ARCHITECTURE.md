@@ -43,7 +43,10 @@ close/reopen or occlusion. The mpv control worker remains independent of paintin
 
 The notes generator reads immutable Git blobs from the previous published
 tag through the candidate. PR review checks one prospective squash. The full
-audit also covers first-parent commits made outside PRs. The generator checks
+audit also covers first-parent commits made outside PRs. Both checks compare
+catalog paths against the committed parent. A new interface language requires
+a public `Languages:` entry. Changes limited to adding or editing catalog JSON in
+existing non-English languages need no entry. The generator checks
 the staged files and platform job results, renders the GitHub body, and runs
 the website's release parser on the candidate and the uploaded draft.
 The site can reuse an earlier guide ZIP verified by its own GitHub digest.
@@ -82,7 +85,10 @@ public GitHub releases API. Startup reads preferences locally. A non-modal
 footer asks for consent, and the display owner schedules a delayed check only
 after automatic checks have been enabled. Help can request a check explicitly.
 The webview uses the typed client and its existing CSP. The notice occupies a
-layout row outside the native video surface.
+layout row outside the native video surface. Failed consent writes leave the
+saved value in force. Release page and dismissal errors belong to the result
+that issued the command. The UI translates the action failure and preserves
+external details in the tooltip. An obsolete reply cannot replace a newer result.
 
 The desktop service reads and atomically writes consent through the preferences
 writer. Settings and the startup notice use the same consent command. General
@@ -198,16 +204,55 @@ waits for the scan.
 Each desktop process owns one workspace. Before Tauri setup, LaunchFiles
 holds one group of absolute argument paths or a startup error. A cold Finder
 event can fill an empty group. The frontend takes the group once through typed
-IPC before mount. On macOS, later Finder opens ask Launch Services for a fresh
+IPC before mount. Rust sends a stable reason and any OS detail. WorkspaceStartup
+renders the error after the interface language is resolved. On macOS, later Finder opens ask Launch Services for a fresh
 instance of the same bundle, with paths passed as arguments. This keeps edits,
-undo history and the native player independent in each window.
+undo history and the native player independent in each window. If that request
+fails, a worker reads the dialog labels published with the native menu snapshot.
+Before publication it uses the bundled English Start catalog.
 
 When files are pending, WorkspaceStartup waits for the initial media poll as
-well as document status and preferences. App then hands the group to
+well as document status and preferences. It applies the interface language
+as soon as preferences arrive so a slow media poll shows translated progress.
+App then hands the group to
 WorkspaceOpen once the workspace can act. Start stays hidden until the request
 settles, including the first loaded status after a media open acknowledgement.
 
-App dates use the UI language for words and the OS formatting region for date order and hour cycle, with a fixed English day–month–year, 24-hour fallback.
+The Appearance section of version-6 preferences stores an optional interface
+language tag. Rust validates the stored value and the existing section merge
+handles saves, conflicts and undo. At startup, the webview resolves the saved
+override or the first supported preferred language, sets the document language
+and direction, and publishes one i18next instance before workspace readiness.
+Rust reads the ordered native language list from NSLocale on macOS and
+GlobalizationPreferences on Windows. The latter uses the user's language
+preferences even when a Windows display language pack is absent. Startup
+and Settings use the webview list on Linux or when the native list is unavailable.
+Changes take effect on restart. Svelte interpolates translated messages as text.
+The offline catalogs in `src/lib/i18n/locales` use English keys for type checking
+and English fallback for partial translations. Vite bundles each language folder
+automatically. Node discovers the same JSON files for tests via the `#locale-files`
+package import. Language names come from `Intl.DisplayNames`. CI runs
+`npm run locales:check` on every language, including target plural forms and
+named parameters.
+The interface preference is independent of subtitle text and dictionaries.
+Subtitle fields without a known content language use HTML `lang=""` to
+stop inheriting the interface language. A spelling dictionary does not
+identify the spoken language of a cue.
+
+App dates request the interface language with the OS formatting region.
+Intl supplies the whole date and time pattern, falling back to the parent
+language. English retains its day–month–year, 24-hour fallback when there
+is no matching English regional format.
+
+Command search and Settings expose translated feedback through polite live
+regions and descriptions on Close. WebKitGTK can omit the text insertion
+event that Orca needs. On Linux, `politeStatus` waits for 600 ms of quiet
+before forwarding an empty result or confirmed settings notice. It checks
+focus and the displayed message again and cancels pending work on unmount.
+Only the translated notice crosses the typed `announce_status` boundary.
+The GTK handler uses the webview on its UI thread and checks for ATK 2.50's
+polite notification signal at runtime. Older versions retain the web
+accessibility paths. The operating system and screen reader control speech.
 
 RecentWork keeps a bounded historical projection, not another document/checker
 owner. Rust captures version-checked paths and completed checker metadata from
@@ -223,11 +268,37 @@ Recorded source/profile hashes, completion coverage and check time describe the
 saved content at capture, not a fresh check of today's disk bytes. Reading the
 list never opens old documents or starts checking. Frontend capture is debounced
 and serialized, suppresses obsolete replies and does not retry failed mutations.
+Rust returns structured list validation failures. RecentWork retains the cause
+and operation until presentation so an early read uses the final UI language.
 Removal waits for pending capture and changes only metadata. Recent opens enter
 the same protected workspace operations as picker/drop actions.
-Action labels, aliases and shortcut descriptions live in
+English action labels, aliases and shortcut descriptions live in
 `workspace/action-descriptions.json`, imported by the frontend and embedded by
-Rust's native menu builder. Version-6 preferences hold validated bindings by
+Rust's native menu builder. The English actions and aliases catalogs are derived
+from that registry. Translations use the same command IDs. Search indexes both
+languages, while menu grouping and dispatch use stable identifiers.
+
+After startup resolves the language, WorkspaceMenus sends the localized native
+labels once with the current enabled and checked states. It coalesces updates
+while a request is in flight. Subsequent updates carry only state and the
+current split explanation. The Rust shortcut runtime retains the labels and
+explanation under its publication lock so changing or rolling back a binding
+rebuilds the title in the same language. Only a blocking worker waits for that
+lock, since native menu changes dispatch back to the UI thread.
+
+GTK renders submenu headings when it builds the menu bar. Linux attaches the
+bar after the labels arrive. Headings can shrink with the window and have
+full-text tooltips. The four WebKit editing commands use catalog labels.
+Rust keeps handles to predefined Edit, About and macOS application items.
+It updates their titles from the same catalogs without replacing the native
+roles or changing keyboard accelerators.
+
+Each file chooser request carries a translated title and filter caption from
+the active interface catalog. Rust validates the captions before opening a
+dialog. The request kind still controls open, save or folder mode, extensions
+and default filenames. OS controls follow the desktop language.
+
+Version-6 preferences hold validated bindings by
 focus mode; bundled presets share one JSON source across Rust and TypeScript.
 The pure workspace router resolves those bindings while retaining composition,
 repeat, text-history and Windows fallback rules. `WorkspaceCommands` derives discovery eligibility and delegates commands
@@ -480,9 +551,20 @@ A read-only refresh at the same generation and revision preserves Find results.
 Replacement and repair acceptance still require the captured snapshot.
 
 Settings persistence epochs and picker guards remain in the dialog.
-Legacy import and project decisions
-share WorkspaceDecision presentation; publication and save/exit continuations
-remain separate. CueMenu retains its captured context and focus lifetime over the shared HideVideo lifecycle.
+Legacy import and project decisions share WorkspaceDecision presentation.
+Import publication stays separate from save and exit. Rust reports typed
+compatibility warnings, source diagnostics and publication failures. A stale
+review requires fresh inspection. A destination error preserves the current
+review for retry. The dialog translates those reasons
+while preserving INI fields, values, paths and external diagnostics as data.
+Recent work, text previews and legacy import identify bundled quality profiles
+by matching both their saved fingerprint and name to Rust-generated metadata.
+The UI translates the matching revision only. For a full local copy it
+checks the generated ID format, revision and publisher before translating
+an exact generated name. Settings also checks the original limitations
+against the built-ins. Renamed profiles and historical custom names remain
+literal. Display text never changes profile fingerprints or exports.
+CueMenu retains its captured context and focus lifetime over the shared HideVideo lifecycle.
 
 CueNavigation applies drafts before explicit selection. A list click loads the row. Waveform activation also binds the interval and places the edit cursor. List activation frames that interval using the saved zoom preference. Selection for following can move the clean editor independently of a disjoint batch, with no transport command or DOM focus change. Edit Next/Previous Cue loads the adjacent row and focuses its text. Comparison
 navigation extends the range only on success, and ReviewSession.select then
@@ -681,6 +763,11 @@ desktop callers are responsible for dispatching them correctly.
 
 Checks, statistics, timing repairs, text tools, translation, review, plugins and resync each manage their own worker slot, cancellation and phase. A shared single-slot worker type is a possible refactor once those patterns stabilize.
 
+The desktop resync view maps analysis stages and unresolved cue reasons to
+typed IPC values. The webview uses the interface language and the proposal
+format to explain them, including the specific WebVTT timing warning. The CLI
+keeps its own progress reporting and the shared matcher has no UI dependency.
+
 Document jobs capture immutable inputs under the owner lock, then evaluate
 outside it. Revision/context checks protect result publication and acceptance.
 Explicit review services use bounded admission rather than unbounded queues;
@@ -783,6 +870,10 @@ After a helper timeout the Rust job keeps the package fingerprint and original
 input. An explicit retry must name that failed preview and match both captures.
 The retry uses a fresh helper with a three-second cap and cannot be extended
 again. Checker batches and default previews retain their one-second deadline.
+The worker identifies package changes and timeouts in the review response.
+The UI translates these reasons using the operation, plugin name and time
+limit. Only a confirmed package change invalidates cached actions on failure.
+Unrecognized failures retain the original diagnostic.
 
 The same private choice file stores one optional binding per timing gesture.
 Each belongs to a trusted folder, entry and fingerprint. A new window reads
@@ -802,7 +893,12 @@ plugin review owner. The Rust worker checks the discovered package fingerprint
 before starting the helper, in addition to the ordinary acceptance check.
 
 The plugin host creates a fresh helper process/runtime for each invocation.
-JavaScript values stay on that helper's execution thread. The adapter indexes the
+JavaScript values stay on that helper's execution thread. The desktop requests structured
+failures when a script reads a missing cursor, RS target or scene list. The
+adapter records the first failed lookup even when a script catches it.
+Rust checks that this input was absent from the capture. A failure cannot
+carry a proposal. Script exceptions remain diagnostic text and the CLI
+retains its normal exception path. The adapter indexes the
 captured selection by file position once per invocation. The adapter copies a cue on its first write and compares final fields in file order. Modern accessors copy
 current cue fields into frozen snapshots. VSS accessors resolve the same positions
 to stable wrappers that read current fields. General VSS checks produce a bounded
@@ -889,7 +985,9 @@ dirty subtitle uses its existing conflict-checked Save.
 
 The typed result records what reached disk. `Created` carries the attachment.
 `NothingWritten` keeps the dialog editable. `SubtitleSavedProjectFailed` carries
-the actual saved subtitle path and the project error. The frontend refreshes
+the actual saved subtitle path and the project error. Both failures retain typed
+reasons for target validation, document state, subtitle saves and project writes.
+The client renders those reasons in the interface language. The frontend refreshes
 the editor's saved state and offers a project-only retry in the same dialog.
 For attached projects, ProjectWorkflow reuses established destinations and confirms new paths and changed references. It selects the project path before
 DocumentSession prepares any required subtitle save. The prepared write is
@@ -899,6 +997,10 @@ pickers and confirmations. Rust checks the active token during reference
 comparison, the document version at subtitle save and the token and saved path
 at project publication. The two files remain separate atomic writes. Retry
 resubmits only the project request. Layout saves skip subtitle publication.
+Attached project writes return typed reasons for a changed baseline, lease
+contention and invalid references. The client translates these at the IPC
+boundary and keeps external details literal. A failed write cannot advance
+the document or scene checkpoints.
 The toolbar compares the displayed working path with the last attached or
 published path. Rust remains authoritative for canonical reference changes.
 
@@ -915,6 +1017,10 @@ Relative project references use forward slashes.
 A recovery worker captures accepted state, prepares temporary output off-lock,
 and validates the complete record once before writing. Under the document lock it can publish an older accepted revision while edits continue if the document is still dirty and the generation, path, saved-state identity, resync flag and context epochs still match. It retries after 250 ms to capture the newer revision. Clearing a checkpoint requires an exact match. Recovery restores
 accepted content and relevant context, not frontend drafts or undo history.
+Snapshot listing, autosave, recovery and discard share typed failure reasons.
+The UI translates those reasons and preserves parser and filesystem diagnostics
+as plain text. An unreadable entry cannot be restored and still requires explicit
+confirmation and a free session lease before deletion.
 Projects separately persist references, effective settings, completed scene data and the edit cursor in the existing position field. Project preflight/restoration precedes attachment; failed
 restoration cannot adopt the old project's save identity for the new workspace.
 See the [recovery owner](src-tauri/src/document/autosave.rs) and
@@ -1033,7 +1139,10 @@ reserves preview, transport, cue rows and two text lines before applying ratios.
 CSS slot placement keeps the waveform, native placeholder, table and editor
 mounted. Preset changes and splitter updates use `HideVideo`: acknowledge hiding,
 change placement, render, drain native layout and acknowledge current bounds,
-then restore remaining occlusion. Its activity joins the workspace admission gate;
+then restore remaining occlusion. Custom placements measure mounted controls after
+the first render and apply updated row minima before submitting native bounds.
+Ordinary resize observations still update the grid on the next frame.
+Layout activity joins the workspace admission gate;
 disposal retires queued changes, the save timer and late continuations.
 
 Pane saves debounce for 250 ms and serialize one write plus the newest pending
@@ -1132,6 +1241,11 @@ one per severity. Later reads send the known report ID and fetch only the reques
 Problems page, selected cue and metric window. Draft jobs retain the accepted
 report ID. QualitySession caches up to 32 windows of 200 metrics.
 
+The checker captures each supported comparison with the finding that triggered it.
+Desktop Issues, selected-cue and Statistics pages serialize that evidence alongside
+the original report text. The UI can translate limits without parsing English or
+consulting a newer profile. The CLI report schema excludes this live evidence.
+
 The document store hands its language cache to the next accepted quality worker by
 value. A worker inserts a cue entry only after its full language analysis succeeds.
 Refresh can recover these entries from cancelled or superseded runs when generation
@@ -1219,7 +1333,15 @@ failure. The reply contains the new epoch, the merged values and the actual
 previous values when the write changed the file. Undo submits this inverse
 through the same merge. An already-applied edit produces no Undo of its own.
 
+Preset transfers return typed failures and, for VisualSubSync timing imports,
+counts of mapped and ignored fields. Settings formats the counts and preserves
+the file’s name, field identifiers and technical diagnostics. The exported
+preset format and its default name stay independent of the UI language.
+
 Settings adopts the reply and carries forward edits typed during the save.
+Rust distinguishes a stale workspace epoch from conflicting sections on disk.
+The UI translates the section identifiers and formats the list in the active
+interface language. Startup errors use the fallback language after selection.
 Invalid controls retain their draft. A failure blocks further writes until
 **Check saved settings** reads disk and reconciles outstanding edits. Only
 **Retry save** resubmits them. Rust keeps one in-process receipt identified by
@@ -1331,6 +1453,9 @@ surface; the existing bounds observer tracks that smaller surface rectangle.
 
 Waveform following stores the explicit preference separately from transient pan
 suspension. Play/restart and Jump resume paging if the project enables it. Leaving the viewport places the play position one eighth into the next page. A held waveform gesture freezes paging. Wheel zoom uses the pointer anchor and plain wheel or middle-drag pans.
+A waveform drag can leave keyboard focus in the cue editor. During an active
+pointer gesture, the waveform handles Escape in the capture phase so cancellation
+precedes field-level draft handling. IME composition retains its Escape key.
 WorkspaceView remembers the Review dock displaced by Translation and restores it
 on close; accepted subtitle state remains entirely in Rust.
 
@@ -1395,7 +1520,7 @@ It reuses immutable Reference and path/provenance validation through a distinct
 translation-context value, with its own options and epoch. One comparison worker
 owns captures only; Store validates generation/revision/epoch before exposing
 results. Discussion-only epochs retain the comparison. A change in the ordered thread IDs invalidates the anchor index for the worker to rebuild. Replies, status events and export bookkeeping reuse both results. Pages are bounded and frontend requests debounce and discard stale
-replies. Shutdown cancels and joins outside Store. Start Review invalidates document workers when it installs the reviewed copy and advances the generation. Rust checks format equality before reverting cues or adopting a package revision into the existing editor. Its review summary and package inspection supply the disabled reasons to the UI. Start Review preserves the
+replies. Shutdown cancels and joins outside Store. Start Review invalidates document workers when it installs the reviewed copy and advances the generation. Rust checks format equality before reverting cues or adopting a package revision into the existing editor. The review summary and package inspection return the two format labels and whether conversion is available when the formats differ. The webview localizes the restriction, rendering categories and comparisons of the original and revised reading speed ratings. Rust supplies ratings in cue order, including null for unrated cues. Rust checks the formats again on import. Start Review preserves the
 translation slot and any existing comparison base while publishing a new copy.
 
 Project v4 captures the review struct and validates expected original identity

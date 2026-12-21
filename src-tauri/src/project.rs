@@ -17,6 +17,8 @@ pub(crate) mod import;
 mod markers;
 use markers::ManualMarkers;
 pub(crate) use markers::marker_media_digest;
+mod save_failure;
+pub(crate) use save_failure::{ProjectSaveFailure, SaveResult};
 mod store;
 #[cfg(test)]
 mod translation_tests;
@@ -250,18 +252,60 @@ pub(crate) fn portable(base: &Path, path: &Path) -> String {
         Err(_) => path.to_string_lossy().into_owned(),
     }
 }
-fn read_bytes(path: &Path) -> Result<Vec<u8>> {
+type OpenResult<T> = std::result::Result<T, ProjectOpenFailure>;
+
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ProjectOpenFailure {
+    Read { detail: String },
+    TooLarge,
+    Invalid { detail: String },
+    ReadSubtitles { detail: String },
+    InvalidSubtitles { detail: String },
+    ProtectedSource { detail: String },
+    Replaced,
+    Detail { detail: String },
+}
+impl From<String> for ProjectOpenFailure {
+    fn from(detail: String) -> Self {
+        Self::Detail { detail }
+    }
+}
+impl From<&str> for ProjectOpenFailure {
+    fn from(detail: &str) -> Self {
+        Self::from(detail.to_owned())
+    }
+}
+impl std::fmt::Display for ProjectOpenFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::TooLarge => "Project exceeds 128 MiB limit",
+            Self::Replaced => "Project open was replaced; open the project again",
+            Self::Read { detail }
+            | Self::Invalid { detail }
+            | Self::ReadSubtitles { detail }
+            | Self::InvalidSubtitles { detail }
+            | Self::ProtectedSource { detail }
+            | Self::Detail { detail } => detail,
+        })
+    }
+}
+fn read_bytes(path: &Path) -> OpenResult<Vec<u8>> {
     let mut bytes = Vec::new();
-    let (file, _) = open_regular_file(path).map_err(|error| match error {
-        OpenError::NotRegular => "Project must be a regular file".to_string(),
-        OpenError::Open(error) => format!("Cannot open project: {error}"),
-        OpenError::Metadata(error) => error.to_string(),
+    let (file, _) = open_regular_file(path).map_err(|error| ProjectOpenFailure::Read {
+        detail: match error {
+            OpenError::NotRegular => "Project must be a regular file".to_string(),
+            OpenError::Open(error) => format!("Cannot open project: {error}"),
+            OpenError::Metadata(error) => error.to_string(),
+        },
     })?;
     file.take(128 * 1024 * 1024 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| ProjectOpenFailure::Read {
+            detail: e.to_string(),
+        })?;
     if bytes.len() > 128 * 1024 * 1024 {
-        return Err("Project exceeds 128 MiB limit".into());
+        return Err(ProjectOpenFailure::TooLarge);
     }
     Ok(bytes)
 }
@@ -277,9 +321,27 @@ pub enum MediaChoice {
     },
     Skip,
 }
+/// Project-open diagnostics stay out of the saved project. A changed
+/// review original can only be relocated or detached, never reloaded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum FileIssueReason {
+    ReferenceChanged,
+    ReferenceUnavailable,
+    OriginalChanged,
+    OriginalUnavailable,
+    PackageUnavailable,
+    MediaUnavailable,
+    VerificationFailed,
+    MarkerMismatch,
+    SampleMatch,
+    DifferentMedia,
+}
+
 #[derive(Serialize, specta::Type)]
 pub struct MediaIssue {
     path: String,
+    reason: FileIssueReason,
     message: String,
     identity: Option<MediaIdentity>,
 }
@@ -331,13 +393,21 @@ fn resolve(
     review_override: &crate::document::review::ProjectOverride,
     media_choice: Option<&MediaChoice>,
     verify: impl FnOnce(&ManualMarkers, &Path, &MediaIdentity) -> Result<bool>,
-) -> Result<Resolved> {
+) -> OpenResult<Resolved> {
     let mut project: Project =
-        serde_json::from_slice(bytes).map_err(|e| format!("Invalid project: {e}"))?;
+        serde_json::from_slice(bytes).map_err(|e| ProjectOpenFailure::Invalid {
+            detail: format!("Invalid project: {e}"),
+        })?;
     if let Some(profile) = &mut project.options.quality {
-        profile.upgrade_archived_sw3().map_err(|e| e.to_string())?;
+        profile
+            .upgrade_archived_sw3()
+            .map_err(|e| ProjectOpenFailure::Invalid {
+                detail: e.to_string(),
+            })?;
     }
-    project.validate()?;
+    project
+        .validate()
+        .map_err(|detail| ProjectOpenFailure::Invalid { detail })?;
     if project.options.quality.is_none() {
         project.options.quality = Some(
             crate::quality_profile::Policy::legacy(project.options.timing.clone(), "project")?
@@ -361,11 +431,14 @@ fn resolve(
         }
     }
     if let Some(subtitle) = &project.subtitle_path {
-        let subtitle = absolute(base, subtitle)
-            .canonicalize()
-            .map_err(|e| format!("Project subtitles are unavailable: {e}"))?;
+        let subtitle = absolute(base, subtitle).canonicalize().map_err(|e| {
+            ProjectOpenFailure::ReadSubtitles {
+                detail: format!("Project subtitles are unavailable: {e}"),
+            }
+        })?;
         // Opening the project must not touch the active workspace until references validate.
-        let bytes = crate::document::read_file(&subtitle)?;
+        let bytes = crate::document::read_file(&subtitle)
+            .map_err(|detail| ProjectOpenFailure::ReadSubtitles { detail })?;
         let parsed = vsf_application::subtitle_file::parse_document(
             &bytes,
             project
@@ -373,7 +446,9 @@ fn resolve(
                 .as_deref()
                 .or_else(|| subtitle.extension().and_then(|s| s.to_str())),
         )
-        .map_err(|e| format!("Project subtitles: {e}"))?;
+        .map_err(|e| ProjectOpenFailure::InvalidSubtitles {
+            detail: format!("Project subtitles: {e}"),
+        })?;
         project.subtitle_format = Some(parsed.source.format().extension().into());
         project.subtitle_path = Some(subtitle.to_string_lossy().into_owned());
     }
@@ -401,6 +476,13 @@ fn resolve(
                         if issue.can_reload {
                             issue.message="The review original changed. Choose the expected original file or end the review.".into();
                         }
+                        issue.reason = if issue.can_reload {
+                            FileIssueReason::OriginalChanged
+                        } else if description.is_package() {
+                            FileIssueReason::PackageUnavailable
+                        } else {
+                            FileIssueReason::OriginalUnavailable
+                        };
                         issue.can_reload = true;
                         (crate::document::review::Context::default(), Some(issue))
                     }
@@ -410,12 +492,17 @@ fn resolve(
         }
     };
     if let Some(target) = &project.subtitle_path {
-        review.reference.protect(Path::new(target))?;
+        review
+            .reference
+            .protect(Path::new(target))
+            .map_err(|detail| ProjectOpenFailure::ProtectedSource { detail })?;
     }
     if reference_issue.is_none()
         && let Some(target) = &project.subtitle_path
     {
-        translation.protect(Path::new(target))?;
+        translation
+            .protect(Path::new(target))
+            .map_err(|detail| ProjectOpenFailure::ProtectedSource { detail })?;
     }
     Ok(Resolved {
         saved_media,
@@ -472,6 +559,7 @@ fn resolve_media_with_verifier(
                         return Some(MediaIssue {
                             path: path.to_string_lossy().into_owned(),
                             identity: None,
+                            reason: FileIssueReason::VerificationFailed,
                             message,
                         });
                     }
@@ -492,21 +580,32 @@ fn resolve_media_with_verifier(
             let sampled = project.media_identity.as_ref().is_some_and(|saved| {
                 saved.size == identity.size && saved.sample_hash == identity.sample_hash
             });
+            let (reason, message) = if marker_content == Some(false) {
+                (
+                    FileIssueReason::MarkerMismatch,
+                    "This file differs from the video with the saved scene changes. Confirm to use it without the saved corrections, or choose the original video.",
+                )
+            } else if sampled {
+                (
+                    FileIssueReason::SampleMatch,
+                    "Size and sampled bytes match. Confirm this file to relink the video.",
+                )
+            } else {
+                (
+                    FileIssueReason::DifferentMedia,
+                    "Project media has changed. Confirm this replacement or continue without media.",
+                )
+            };
             Some(MediaIssue {
                 path: path.to_string_lossy().into_owned(),
                 identity: Some(identity),
-                message: if marker_content == Some(false) {
-                    "This file differs from the video with the saved scene changes. Confirm to use it without the saved corrections, or choose the original video."
-                } else if sampled {
-                    "Size and sampled bytes match. Confirm this file to relink the video."
-                } else {
-                    "Project media has changed. Confirm this replacement or continue without media."
-                }
-                .into(),
+                reason,
+                message: message.into(),
             })
         }
         Err(error) => Some(MediaIssue {
             path: path.to_string_lossy().into_owned(),
+            reason: FileIssueReason::MediaUnavailable,
             message: format!("Project media unavailable: {error}"),
             identity: None,
         }),
@@ -516,12 +615,13 @@ fn resolve_media_with_verifier(
 fn read(path: &Path) -> Result<Project> {
     let resolved = resolve(
         path,
-        &read_bytes(path)?,
+        &read_bytes(path).map_err(|e| e.to_string())?,
         &ReferenceOverride::default(),
         &crate::document::review::ProjectOverride::default(),
         None,
         ManualMarkers::matches,
-    )?;
+    )
+    .map_err(|e| e.to_string())?;
     if let Some(issue) = resolved.media_issue {
         return Err(issue.message);
     }
@@ -538,7 +638,7 @@ pub async fn project_open(
     reference: Option<ReferenceOverride>,
     review: Option<crate::document::review::ProjectOverride>,
     media: Option<MediaChoice>,
-) -> Result<Opened> {
+) -> OpenResult<Opened> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<Projects>().open_review_with(
             Path::new(&path),
@@ -730,7 +830,7 @@ pub async fn project_subtitle_reference(
     token: crate::ipc_number::SafeU64,
     subtitle: Option<String>,
     media: Option<String>,
-) -> Result<SubtitleReference> {
+) -> SaveResult<SubtitleReference> {
     tauri::async_runtime::spawn_blocking(move || {
         // Start Review can name an output which does not exist yet.
         let subtitle = subtitle
@@ -797,17 +897,18 @@ pub struct WorkspaceInput {
 }
 #[tauri::command]
 #[specta::specta]
-pub async fn project_save(app: tauri::AppHandle, request: SaveRequest) -> Result<SaveOutcome> {
+pub async fn project_save(app: tauri::AppHandle, request: SaveRequest) -> SaveResult<SaveOutcome> {
     tauri::async_runtime::spawn_blocking(move || save(&app, request))
         .await
         .map_err(|e| e.to_string())?
 }
-fn save(app: &tauri::AppHandle, request: SaveRequest) -> Result<SaveOutcome> {
+fn save(app: &tauri::AppHandle, request: SaveRequest) -> SaveResult<SaveOutcome> {
     let path = Path::new(&request.path);
     if !vsf_application::create_project::has_project_extension(path) {
-        return Err("Project filename must end in .vsfproject".into());
+        return Err(ProjectSaveFailure::Extension);
     }
-    let destination = destination(path)?;
+    let destination =
+        destination(path).map_err(|detail| ProjectSaveFailure::Destination { detail })?;
     let subtitle = request
         .workspace
         .subtitle_path
@@ -815,25 +916,29 @@ fn save(app: &tauri::AppHandle, request: SaveRequest) -> Result<SaveOutcome> {
         .map(Path::new)
         .map(Path::canonicalize)
         .transpose()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| ProjectSaveFailure::Subtitle {
+            detail: e.to_string(),
+        })?;
+    // Keep the typed save result inside the shared media guard. Only an
+    // actual write can advance the scene checkpoint, including on retry.
     with_workspace(
         app,
         request.workspace,
         &destination,
         subtitle.as_deref(),
-        |identity| Ok(SaveOutcome::MarkerMediaChanged { identity }),
-        |outcome| matches!(outcome, SaveOutcome::Saved { .. }),
+        |identity| Ok(Ok(SaveOutcome::MarkerMediaChanged { identity })),
+        |outcome| matches!(outcome, Ok(SaveOutcome::Saved { .. })),
         |project| {
-            app.state::<Projects>().save_document(
+            Ok(app.state::<Projects>().save_document(
                 &app.state::<crate::document::Documents>(),
                 subtitle.as_deref(),
                 &destination,
                 request.token,
                 project,
                 request.update_subtitle_reference,
-            )
+            ))
         },
-    )
+    )?
 }
 fn with_workspace<T>(
     app: &tauri::AppHandle,
@@ -924,7 +1029,7 @@ impl Projects {
         token: Option<u64>,
         project: Project,
         update_reference: bool,
-    ) -> Result<SaveOutcome> {
+    ) -> SaveResult<SaveOutcome> {
         // Only successful publication may clear dirty translation/review state.
         // publish rechecks this attachment token under the project lock.
         if let Some(token) = token {
@@ -954,7 +1059,7 @@ impl Project {
         format: Option<subtitle_formats::Format>,
         translation: &TranslationContext,
         review: &crate::document::review::Context,
-    ) -> Result<Self> {
+    ) -> SaveResult<Self> {
         let base = destination.parent().ok_or("Project path has no parent")?;
         // Only Rust's accepted effective rules may be persisted.
         // Ignore optional frontend profile and stale timing fields.
@@ -962,10 +1067,14 @@ impl Project {
         self.options.timing = context.timing.clone();
         self.subtitle_format = format.map(|format| format.extension().into());
         translation.protect(destination)?;
-        translation.verify_project_reference()?;
+        translation
+            .verify_project_reference()
+            .map_err(|detail| ProjectSaveFailure::Reference { detail })?;
         self.translation = translation.project_description(base)?;
         review.reference.protect(destination)?;
-        review.verify_source()?;
+        review
+            .verify_source()
+            .map_err(|detail| ProjectSaveFailure::Review { detail })?;
         self.review = review.project_description(base)?;
         self.version = self.version_for_save();
         Ok(self)
@@ -983,9 +1092,9 @@ fn destination(path: &Path) -> Result<PathBuf> {
     }
 }
 fn serialize(path: &Path, project: &Project) -> Result<Vec<u8>> {
-    serialize_for_save(path, project, false)
+    serialize_for_save(path, project, false).map_err(|error| error.to_string())
 }
-fn serialize_for_save(path: &Path, project: &Project, media_offline: bool) -> Result<Vec<u8>> {
+fn serialize_for_save(path: &Path, project: &Project, media_offline: bool) -> SaveResult<Vec<u8>> {
     project.validate()?;
     let base = path.parent().ok_or("Project has no parent")?;
     for (reference, offline) in [
@@ -996,13 +1105,13 @@ fn serialize_for_save(path: &Path, project: &Project, media_offline: bool) -> Re
         let source = absolute(base, reference);
         if offline {
             vsf_application::new_output::protect_source(path, &source)
-                .map_err(|_| "Project destination must differ from its saved media")?;
+                .map_err(|_| ProjectSaveFailure::ProtectedSource)?;
         }
         match source.canonicalize() {
             Ok(source) if source == path => {
-                return Err("Project destination must differ from media and subtitle files".into());
+                return Err(ProjectSaveFailure::ProtectedSource);
             }
-            Err(error) if !offline => return Err(error.to_string()),
+            Err(error) if !offline => return Err(error.to_string().into()),
             _ => {}
         }
     }
@@ -1014,7 +1123,7 @@ fn serialize_for_save(path: &Path, project: &Project, media_offline: bool) -> Re
     }
     let bytes = serde_json::to_vec_pretty(project).map_err(|e| e.to_string())?;
     if bytes.len() > 128 * 1024 * 1024 {
-        return Err("Project exceeds 128 MiB limit".into());
+        return Err(ProjectSaveFailure::TooLarge);
     }
     Ok(bytes)
 }
@@ -1039,7 +1148,7 @@ pub(crate) mod tests {
     #[test]
     fn project_json_refuses_fifo_without_a_writer() {
         let error = crate::fifo_test::read_without_writer(read_bytes).unwrap_err();
-        assert_eq!(error, "Project must be a regular file");
+        assert_eq!(error.to_string(), "Project must be a regular file");
     }
 
     pub(crate) fn fixture(root: &Path) -> Project {
@@ -1290,14 +1399,14 @@ pub(crate) mod tests {
             }),
         )
         .unwrap();
-        assert!(issue.message.contains("sampled bytes match"));
+        assert_eq!(issue.reason, FileIssueReason::SampleMatch);
         let choice = MediaChoice::Confirm {
             path: selected,
             identity: issue.identity.unwrap(),
         };
         fs::write(&path, b"different").unwrap();
         let changed = resolve_media(&mut project, dir.path(), Some(&choice)).unwrap();
-        assert!(changed.message.contains("media has changed"));
+        assert_eq!(changed.reason, FileIssueReason::DifferentMedia);
         let confirmed = MediaChoice::Confirm {
             path: changed.path,
             identity: changed.identity.unwrap(),
@@ -1409,6 +1518,7 @@ pub(crate) fn translation_ipc_samples() -> Vec<(&'static str, &'static str, serd
                 project,
                 Some(ReferenceIssue {
                     path: "reference.srt".into(),
+                    reason: FileIssueReason::ReferenceChanged,
                     message: "Reference content changed".into(),
                     can_reload: true,
                 }),

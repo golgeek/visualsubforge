@@ -1,3 +1,5 @@
+import { errorMessage } from '../ui/error-message';
+import { interfaceText } from '../i18n/interface.svelte';
 import type { CueNavigation } from '../cues/cue-navigation.svelte';
 import type { CueMenu } from '../cues/cue-menu.svelte';
 import type { Workspace } from '../workspace/workspace.svelte';
@@ -142,8 +144,8 @@ export class TimingGesture {
     this.pressedAt = performance.now();
     this.held = beginHeldTiming(this.subtitles.snapshot, this.media.status);
     this.workspace.notice = this.held
-      ? 'Tap Space to pause; hold at least 400 ms to create a cue. Escape cancels.'
-      : 'Start playback, then hold Space to mark a cue.';
+      ? interfaceText().t('waveform:hold')
+      : interfaceText().t('waveform:startPlayback');
   }
   cancelHeld() {
     this.held = null;
@@ -166,8 +168,7 @@ export class TimingGesture {
       performance.now() - this.pressedAt,
     );
     if (!result) {
-      this.workspace.notice =
-        'Timing cancelled: playback changed or the interval was empty.';
+      this.workspace.notice = interfaceText().t('waveform:cancelledPlayback');
       return;
     }
     if (result.kind === 'pause') {
@@ -179,11 +180,15 @@ export class TimingGesture {
     this.workspace.error = '';
     try {
       if (!(await this.subtitles.apply()) || !this.alive) return;
-      const plan = planCueOperation('createCue', {
-        ...this.effects.operationContext(),
-        range: marked,
-        draftDirty: false,
-      });
+      const plan = planCueOperation(
+        'createCue',
+        {
+          ...this.effects.operationContext(),
+          range: marked,
+          draftDirty: false,
+        },
+        interfaceText(),
+      );
       this.navigation.suspendFollowing();
       const accepted = await this.effects.command(plan.action, plan);
       if (!accepted || !this.alive) return;
@@ -191,10 +196,9 @@ export class TimingGesture {
       await this.navigation.revealSelection();
       if (!this.alive) return;
       this.navigation.focusWaveform();
-      this.workspace.notice =
-        'Cue created · hold Space for the next cue; Enter edits text.';
+      this.workspace.notice = interfaceText().t('waveform:created');
     } catch (e) {
-      if (this.alive) this.workspace.error = String(e);
+      if (this.alive) this.workspace.error = errorMessage(e);
     } finally {
       if (this.alive) this.active = false;
     }
@@ -215,6 +219,7 @@ export class TimingGesture {
         this.subtitles.selected,
         this.media.status.session,
         this.subtitles.dirty,
+        interfaceText(),
       );
       this.rangeBefore = this.timeline.range;
       this.boundCueBefore = this.timeline.boundCueId;
@@ -242,11 +247,10 @@ export class TimingGesture {
       this.active = true;
       this.navigation.suspendFollowing();
       this.workspace.error = '';
-      this.workspace.notice =
-        'Timing preview · release to apply, Escape to cancel';
+      this.workspace.notice = interfaceText().t('waveform:preview');
       return true;
     } catch (e) {
-      if (this.alive) this.workspace.error = String(e);
+      if (this.alive) this.workspace.error = errorMessage(e);
       return false;
     }
   }
@@ -270,7 +274,7 @@ export class TimingGesture {
         this.media.status.session !== session ||
         this.media.pending
       )
-        throw new Error('Subtitles or media changed. Fit the cue end again.');
+        throw new Error(interfaceText().t('waveform:changed'));
       await this.fitSettledEnd(cueId);
     });
   }
@@ -334,8 +338,7 @@ export class TimingGesture {
 
   private retireFitPreview() {
     this.fitPreview = null;
-    this.workspace.notice =
-      'Scene evidence or quality profile changed. Fit the cue end again.';
+    this.workspace.notice = interfaceText().t('waveform:evidenceChanged');
   }
 
   async confirmFitEnd() {
@@ -352,7 +355,7 @@ export class TimingGesture {
 
   cancelFitEnd() {
     this.fitPreview = null;
-    this.workspace.notice = 'Cue end fitting cancelled';
+    this.workspace.notice = interfaceText().t('waveform:fitCancelled');
     this.navigation.focusWaveform();
   }
   preview(
@@ -372,9 +375,16 @@ export class TimingGesture {
         Math.floor(this.timeline.duration * 1000),
         !pointer || pointer.bypass,
       );
-      this.snap = snapGuide(result, this.magnets.cueNumbers);
-      this.snapHint = this.snap ? `Snapped to ${this.snap.label}` : '';
-      const next = previewBoundary(this.edit, boundary, result.milliseconds);
+      this.snap = snapGuide(result, this.magnets.cueNumbers, interfaceText());
+      this.snapHint = this.snap
+        ? interfaceText().t('waveform:snapped', { target: this.snap.label })
+        : '';
+      const next = previewBoundary(
+        this.edit,
+        boundary,
+        result.milliseconds,
+        interfaceText(),
+      );
       const changed = this.edit !== next || this.metricBoundary !== boundary;
       this.edit = next;
       this.metricBoundary = boundary;
@@ -464,6 +474,7 @@ export class TimingGesture {
             this.subtitles.snapshot,
             this.media.status.session,
             this.subtitles.selected,
+            interfaceText(),
           )
         : null;
       if (action) {
@@ -478,9 +489,11 @@ export class TimingGesture {
       }
       if (!this.alive) return;
       accepted = commit;
-      this.workspace.notice = commit ? 'Timing applied' : 'Timing cancelled';
+      this.workspace.notice = interfaceText().t(
+        commit ? 'waveform:applied' : 'waveform:cancelled',
+      );
     } catch (e) {
-      if (this.alive) this.workspace.error = String(e);
+      if (this.alive) this.workspace.error = errorMessage(e);
     } finally {
       if (this.alive) {
         const finalCue = accepted ? edit.preview : edit.original;

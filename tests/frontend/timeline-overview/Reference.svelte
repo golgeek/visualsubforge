@@ -5,7 +5,12 @@
   import '../../../src/lib/ui/base.css';
   import Waveform from '../../../src/lib/timeline/Waveform.svelte';
   import TimelineStrip from '../../../src/lib/timeline/TimelineStrip.svelte';
-  import { defaultTiming } from '../../../src/lib/timing/magnetic-timing';
+  import { interfaceText } from '../../../src/lib/i18n/interface.svelte';
+  import {
+    defaultTiming,
+    snapGuide,
+  } from '../../../src/lib/timing/magnetic-timing';
+  let { incomplete = false }: { incomplete?: boolean } = $props();
   const cues = [
     { id: 120, startMs: 36000, endMs: 37920, text: 'A line before the cut.' },
     {
@@ -35,6 +40,7 @@
   <p>Modeled cue and cut data. No native media or detection-accuracy claim.</p>
   <TimelineStrip
     overview
+    {incomplete}
     {cues}
     {cuts}
     {issues}
@@ -66,7 +72,15 @@
           range={null}
           editingCueId={index === 1 ? 140 : null}
           externalGuide={index === 1
-            ? { milliseconds: 38110, label: '130 ms after scene change' }
+            ? snapGuide(
+                {
+                  milliseconds: 38110,
+                  target: 'scene buffer',
+                  reference: { milliseconds: 37980, cueId: null },
+                },
+                numbers,
+                interfaceText(),
+              )
             : null}
           onpoint={noop}
           onrange={noop}

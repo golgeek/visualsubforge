@@ -1,3 +1,6 @@
+import { DiagnosticError, errorMessage } from '../ui/error-message';
+import { pluginFailure } from './plugin-failure';
+import { interfaceText } from '../i18n/interface.svelte';
 import type { PluginAction } from './plugin-actions';
 import {
   chooseFile,
@@ -72,7 +75,25 @@ export class PluginSession {
   choosing = $state(false);
   applyingDraft = $state(false);
   uncertain = $state(false);
-  error = $state('');
+  private failure = $state.raw<string | DiagnosticError>('');
+  get error() {
+    return errorMessage(this.failure);
+  }
+  set error(message: string) {
+    this.failure = message;
+  }
+  get errorDetail() {
+    return this.failure instanceof DiagnosticError ? this.failure.detail : '';
+  }
+  report(error: unknown) {
+    // The persistent preferences warning already provides the reload action.
+    this.failure =
+      error === this.list.storageError
+        ? ''
+        : error instanceof DiagnosticError
+          ? error
+          : errorMessage(error);
+  }
   private alive = true;
   private epoch = 0;
   private polling = false;
@@ -89,51 +110,45 @@ export class PluginSession {
     plugin = this.list.current,
     selection = [...this.subtitles.selectedIds].map(String),
   ): PluginInput {
-    const uint = (value: string, name: string) => {
+    const t = interfaceText().getFixedT(null, 'plugins');
+    const uint = (value: string, error: 'invalidRs' | 'invalidFilter') => {
       const n = Number(value);
       if (!/^\d+$/.test(value) || !Number.isSafeInteger(n) || n > 0xffff_ffff)
-        throw new Error(
-          `${name} must be a whole number between 0 and 4294967295.`,
-        );
+        throw new Error(t(error));
       return n;
     };
     const cps = plugin.cps.trim() === '' ? null : Number(plugin.cps);
     if (cps !== null && (!Number.isFinite(cps) || cps <= 0))
-      throw new Error(
-        'CPS target must be a positive number, or blank to use the profile.',
-      );
+      throw new Error(t('invalidCps'));
     const settings: PluginInput['settings'] = {};
-    if (plugin.settings.length > 64)
-      throw new Error('A plugin supports at most 64 settings.');
+    if (plugin.settings.length > 64) throw new Error(t('tooManySettings'));
     for (const item of plugin.settings) {
       if (
         !/^[A-Za-z0-9_]{1,128}$/.test(item.key) ||
         ['constructor', 'prototype', '__proto__'].includes(item.key)
       )
-        throw new Error(
-          'Setting names need 1–128 letters, numbers or underscores; prototype names are reserved.',
-        );
+        throw new Error(t('invalidName'));
       if (Object.hasOwn(settings, item.key))
-        throw new Error(`Duplicate setting: ${item.key}`);
+        throw new Error(t('duplicateSetting', { name: item.key }));
       if (item.type === 'number') {
         if (
           item.value.trim() === '' ||
           !Number.isFinite(Number(item.value)) ||
           Math.abs(Number(item.value)) > Number.MAX_SAFE_INTEGER
         )
-          throw new Error(`Setting ${item.key} needs a finite number.`);
+          throw new Error(t('invalidNumber', { name: item.key }));
         settings[item.key] = Number(item.value);
       } else if (item.type === 'boolean')
         settings[item.key] = item.value === 'true';
       else {
         if (new TextEncoder().encode(item.value).length > 4096)
-          throw new Error(`Setting ${item.key} exceeds 4096 UTF-8 bytes.`);
+          throw new Error(t('tooLong', { name: item.key }));
         settings[item.key] = item.value;
       }
     }
 
     if (this.scope === 'selected' && !selection.length)
-      throw new Error('Select at least one cue.');
+      throw new Error(t('selectCues'));
     return {
       mode: this.mode,
       previousCheck: null,
@@ -149,13 +164,19 @@ export class PluginSession {
       settings,
       cpsTarget: cps,
       rsTargetIndex:
-        plugin.rs.trim() === '' ? null : uint(plugin.rs, 'RS target index'),
-      sceneFilterOffsetMs: uint(plugin.filter, 'Scene filter offset'),
+        plugin.rs.trim() === '' ? null : uint(plugin.rs, 'invalidRs'),
+      sceneFilterOffsetMs: uint(plugin.filter, 'invalidFilter'),
     };
+  }
+  private selectedRange() {
+    const selection = this.subtitles.pluginSelection.read(this.subtitles);
+    if (typeof selection !== 'string') return selection;
+    const t = interfaceText().getFixedT(null, 'plugins');
+    return t(selection, { title: t('title') });
   }
   private invocation(): PluginInput {
     const input = this.input();
-    const range = this.subtitles.pluginSelection.read(this.subtitles);
+    const range = this.selectedRange();
     if (typeof range === 'string') {
       if (this.action || Object.hasOwn(input.settings, 'Action'))
         throw new Error(range);
@@ -173,7 +194,7 @@ export class PluginSession {
       this.invocation();
       return '';
     } catch (e) {
-      return String(e);
+      return e instanceof Error ? e.message : String(e);
     }
   }
   get current() {
@@ -256,7 +277,7 @@ export class PluginSession {
   }
   private fail(error: unknown) {
     this.retire();
-    this.error = String(error);
+    this.report(error);
   }
   async pick(append = false) {
     if (!this.canStart) return;
@@ -269,7 +290,7 @@ export class PluginSession {
       this.retire();
       this.list.choose(path, append);
     } catch (e) {
-      if (this.active(epoch)) this.error = String(e);
+      if (this.active(epoch)) this.report(e);
     } finally {
       if (this.active(epoch)) this.pending = this.choosing = false;
     }
@@ -281,10 +302,10 @@ export class PluginSession {
     try {
       const applied = await this.subtitles.apply();
       if (this.alive && !applied)
-        this.error = 'Cue changed. Check the draft and try again.';
+        this.error = interfaceText().t('plugins:draftChanged');
       return this.alive && applied && !this.subtitles.dirty;
     } catch (e) {
-      if (this.alive) this.error = String(e);
+      if (this.alive) this.report(e);
     } finally {
       if (this.alive) this.pending = this.applyingDraft = false;
     }
@@ -330,7 +351,7 @@ export class PluginSession {
           input,
         });
       } catch (e) {
-        this.error = checkerLabel(plugin.path) + ' · ' + String(e);
+        this.error = checkerLabel(plugin.path) + ' · ' + errorMessage(e);
         return;
       }
     }
@@ -358,7 +379,7 @@ export class PluginSession {
       try {
         await this.list.saved();
       } catch (e) {
-        this.error = String(e);
+        this.report(e);
         return;
       } finally {
         this.pending = false;
@@ -374,15 +395,14 @@ export class PluginSession {
   }
   async preview(command: PluginAction) {
     if (!this.list.available(command)) {
-      this.error = 'Action unavailable. Run the general checker again.';
+      this.error = interfaceText().t('plugins:actionUnavailable');
       return;
     }
     if (
       this.list.handler(command.id) === command &&
       this.subtitles.soleSelectedId === null
     ) {
-      this.error =
-        'Select only the cue in the editor before using this gesture.';
+      this.error = interfaceText().t('plugins:onlyEdited');
       return;
     }
     if (command.id === 'OnSplitSubtitle') {
@@ -395,14 +415,13 @@ export class PluginSession {
         cursor <= cue.startMs ||
         cursor >= cue.endMs
       ) {
-        this.error =
-          'Select one cue and pause playback inside it before splitting.';
+        this.error = interfaceText().t('plugins:pauseInCue');
         return;
       }
     }
     this.list.active = this.list.items.indexOf(command.plugin);
     if (!this.canRun) {
-      this.error = this.validation || 'Apply the cue draft first.';
+      this.error = this.validation || interfaceText().t('plugins:applyFirst');
       return;
     }
     await this.start('fix', command.id, command);
@@ -419,7 +438,7 @@ export class PluginSession {
     )
       return;
     if (action) {
-      const range = this.subtitles.pluginSelection.read(this.subtitles);
+      const range = this.selectedRange();
       if (typeof range === 'string') {
         this.error = range;
         return;
@@ -428,7 +447,7 @@ export class PluginSession {
       // Its palette registration can be absent, but its reviewed code must match.
       const fingerprint = command?.fingerprint ?? this.view?.fingerprint;
       if (!fingerprint) {
-        this.error = 'Action unavailable. Run the general checker again.';
+        this.error = interfaceText().t('plugins:actionUnavailable');
         return;
       }
       this.registration = {
@@ -476,7 +495,7 @@ export class PluginSession {
       this.id = null;
       this.capture = capture;
       if (!this.current)
-        throw new Error('Subtitles or plugin context changed; run again.');
+        throw new Error(interfaceText().t('plugins:reviewChanged'));
       const id = await this.api.pluginStart(
         capture.session,
         capture.document,
@@ -504,7 +523,7 @@ export class PluginSession {
     const view = await this.api.pluginView(this.id, findings, changes, 50);
     if (!this.active(epoch)) return;
     if (!this.current) {
-      this.fail('Subtitles, selection or plugin context changed; run again.');
+      this.fail(interfaceText().t('plugins:reviewChanged'));
       return;
     }
     if (
@@ -515,11 +534,9 @@ export class PluginSession {
       this.list.register(this.list.current, view);
     this.view = view;
     if (view.error) {
-      if (view.error.includes('Plugin changed'))
+      if (view.problem?.kind === 'packageChanged')
         this.list.forgetActions(this.list.current);
-      this.error = view.error.includes('Audio cursor is unavailable')
-        ? 'Open media and pause playback at the desired time, then preview again.'
-        : view.error;
+      this.error = pluginFailure(view) ?? view.error;
     }
   }
   async poll() {
@@ -529,7 +546,7 @@ export class PluginSession {
         return;
       }
       this.retireBatch();
-      this.error = 'Checker inputs changed. Run again.';
+      this.error = interfaceText().t('plugins:inputsChanged');
     }
     if (
       !this.alive ||
@@ -541,7 +558,7 @@ export class PluginSession {
       return;
     const epoch = this.epoch;
     if (!this.current) {
-      this.fail('Subtitles, selection or plugin context changed; run again.');
+      this.fail(interfaceText().t('plugins:reviewChanged'));
       return;
     }
     if (
@@ -584,7 +601,8 @@ export class PluginSession {
         16384,
       );
       if (!this.active(epoch)) return;
-      if (!this.current) throw new Error('Plugin review changed; run again.');
+      if (!this.current)
+        throw new Error(interfaceText().t('plugins:reviewChanged'));
       this.detail = { row, after, chunk };
     } catch (e) {
       if (this.active(epoch)) this.fail(e);
@@ -615,7 +633,9 @@ export class PluginSession {
       if (this.alive) this.uncertain = false;
     } catch (e) {
       if (this.alive)
-        this.error = `Could not refresh accepted subtitles: ${String(e)}`;
+        this.report(
+          new DiagnosticError(interfaceText().t('plugins:refreshFailed'), e),
+        );
     } finally {
       if (this.alive) this.pending = false;
     }

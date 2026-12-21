@@ -1,3 +1,13 @@
+import { hookSample } from '../plugins/hook-sample';
+import {
+  qualityView,
+  styledDocument,
+  styleReview,
+  styleForm,
+  pluginReview,
+  fontReview,
+  fontInventory,
+} from '../ipc-contract-samples';
 import { inspectorProjection } from './inspector';
 import { chooseCommand } from '../command-discovery';
 import { modelPlayback } from '../model-playback';
@@ -72,6 +82,7 @@ function escape() {
     new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
   );
 }
+const authoringTrial = new URLSearchParams(location.search).has('authoring');
 const original: DocumentSnapshot = {
   ...emptyDocument,
   loaded: true,
@@ -83,6 +94,8 @@ const original: DocumentSnapshot = {
     { id: 3, startMs: 9000, endMs: 12000, text: 'Five issues' },
   ],
 };
+if (authoringTrial)
+  Object.assign(original, structuredClone(styledDocument), { dirty: false });
 if (new URLSearchParams(location.search).has('midpoint')) {
   original.cues[0]!.endMs = 4001;
   original.cues[1]!.endMs = 5001;
@@ -97,9 +110,17 @@ const snapPreviewTrial = new URLSearchParams(location.search).has(
 if (snapPreviewTrial) original.cues[0]!.endMs = 2100;
 const systemMpvTrial = new URLSearchParams(location.search).has('systemMpv');
 let stepPolls = 0;
+const editorTrial = new URLSearchParams(location.search).has('editorMetrics');
+const language = new URLSearchParams(location.search).get('language');
+if (language) {
+  heading.hidden = true;
+  output.hidden = true;
+}
 const auditionTrial = new URLSearchParams(location.search).has('assAudition');
 if (auditionTrial)
   original.format = { name: 'ass', timeStepMs: 10, styles: [], scriptInfo: [] };
+if (new URLSearchParams(location.search).has('editorVtt'))
+  original.format = { name: 'vtt', timeStepMs: 1, styles: [], scriptInfo: [] };
 const metricLayoutTrial = new URLSearchParams(location.search).get(
   'metricLayout',
 );
@@ -113,6 +134,7 @@ if (metricLayoutTrial === 'minimum') {
   original.cues[1]!.endMs = 12000;
   original.cues[1]!.text = 'Dialogue for timing. '.repeat(10);
 }
+const missingIndex = new URLSearchParams(location.search).has('missingIndex');
 const groupTrial = new URLSearchParams(location.search).has('groupMenu');
 const fitTrial = new URLSearchParams(location.search).get('fitEnd');
 let fitCalls = 0;
@@ -141,7 +163,7 @@ if (inspectorTrial) {
     id: i + 1,
     startMs: i * 15000,
     endMs: i * 15000 + 1600,
-    text: 'Cue ' + (i + 1),
+    text: i === 9 ? 'Wrd .<i>.</i>.' : 'Cue ' + (i + 1),
   }));
   Object.assign(original.cues[8]!, { startMs: 138000, endMs: 142200 });
 }
@@ -226,6 +248,26 @@ function fitSceneSnapshot(revision: number) {
 function issueProjection(
   cueId: number,
 ): NonNullable<QualityView['selectedIssues']> {
+  if (editorTrial && language && cueId === 3) {
+    // Exercise the generated comparison payloads in a five-group layout.
+    const groups = qualityView.selectedIssues.issues;
+    const extras = qualityView.findings.filter(
+      (row) => row.rule === 'duration_short' || row.rule === 'overlap',
+    );
+    const issues = [
+      ...groups,
+      ...extras.map((row) => ({ rule: row.rule, findings: [row] })),
+    ].map((issue) => ({
+      rule: issue.rule,
+      findings: issue.findings.map((row) => ({
+        ...row,
+        cueId: String(cueId),
+        cueIndex: cueId - 1,
+        relatedCueId: row.relatedCueId ? '2' : null,
+      })),
+    }));
+    return { cueId: String(cueId), count: issues.length, offset: 0, issues };
+  }
   if (inspectorTrial)
     return inspectorProjection(cueId, snapshot.cues[8]!.startMs === 138255);
   if (coupledTrial && cueId === 35) {
@@ -278,6 +320,7 @@ function issueProjection(
           {
             ...base,
             rule: 'spelling',
+            expectation: { kind: 'language', value: { kind: 'spelling' } },
             measured: null,
             expected: 'Review spelling',
             explanation: 'Unknown word.',
@@ -298,6 +341,35 @@ function issueProjection(
       ? (['scene_start', 'scene_end', 'gap', 'line_length'] as const)
       : (['rs_high', 'line_length', 'cps_high', 'gap', 'scene_end'] as const);
   const count = cueId === 35 ? 4 : cueId === 1 ? 1 : cueId === 2 ? 3 : 5;
+  const provisional: Partial<
+    Record<
+      (typeof rules)[number],
+      QualityView['findings'][number]['expectation']
+    >
+  > = {
+    scene_start: {
+      kind: 'scene',
+      value: {
+        leftMs: '8870',
+        rightMs: '9320',
+        cutCount: 20,
+        timecodes: ['00:00:09,000', '00:00:09,190'],
+        provisional: true,
+      },
+    },
+    scene_end: {
+      kind: 'scene',
+      value: {
+        leftMs: '11820',
+        rightMs: '12180',
+        cutCount: 2,
+        timecodes: ['00:00:11,950', '00:00:12,050'],
+        provisional: true,
+      },
+    },
+    gap: { kind: 'minimumMs', value: 80 },
+    line_length: { kind: 'maximumCharacters', value: 42 },
+  };
   return {
     cueId: String(cueId),
     count,
@@ -312,6 +384,17 @@ function issueProjection(
           relatedCueId: null,
           severity: 'violation',
           measured: 50,
+          ...(provisionalTrial && cueId === 35
+            ? {
+                measured:
+                  rule === 'scene_start'
+                    ? 9000
+                    : rule === 'scene_end'
+                      ? 12000
+                      : 50,
+                expectation: provisional[rule]!,
+              }
+            : {}),
           expected: 'Review the active profile',
           explanation: `${rule} detail for cue ${cueId}`,
           language: null,
@@ -338,6 +421,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       command: string,
       args: {
         action?: DocumentAction | MediaAction;
+        operation?: { kind: string };
+        kind?: string;
         request?: QualityRequest;
         state?: Parameters<typeof updateMenu>[0];
         handler?: number;
@@ -366,8 +451,102 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return [];
         case 'build_identity':
           return 'Development · 1a15ed9 · modified';
+        case 'style_form':
+          return structuredClone(styleForm);
+        case 'style_start':
+          return styleReview.id;
+        case 'style_view':
+          return structuredClone(styleReview);
+        case 'font_start':
+          return args.operation!.kind === 'inspect' ? 1 : 2;
+        case 'font_view':
+          return {
+            ...structuredClone(args.id === 1 ? fontInventory : fontReview),
+            id: args.id,
+          };
+        case 'style_cancel':
+        case 'font_cancel':
+          return null;
+        case 'plugin_accept':
+        case 'style_accept':
+        case 'font_accept': {
+          history.push(structuredClone(snapshot));
+          snapshot = {
+            ...snapshot,
+            dirty: true,
+            canUndo: true,
+            revision: snapshot.revision + 1,
+          };
+          if (command === 'plugin_accept')
+            snapshot.cues = snapshot.cues.map((cue) => ({
+              ...cue,
+              text: cue.text + '!',
+            }));
+          if (command === 'style_accept') {
+            const title = snapshot.format!.styles.find(
+              (style) => style.name === 'Title',
+            )!;
+            title.fields.find(([name]) => name === 'Fontsize')![1] = '42';
+          }
+          host.dataset.accepted = command;
+          return structuredClone(snapshot);
+        }
+        case 'plugin_choices':
+          if (!new URLSearchParams(location.search).has('directEdge'))
+            return [];
+          return [
+            {
+              trust: {
+                root: '/fixture',
+                entry: 'general/general_plugin.js',
+                fingerprint: hookSample.fingerprint,
+              },
+              path: '/fixture/general/general_plugin.js',
+              name: hookSample.name,
+              parameters: [],
+              description: '',
+              enabled: true,
+              settings: [],
+              cps: '',
+              rs: '',
+              filter: '0',
+              shortcuts: {},
+              gestures: { OnRangeStartDblClick: 'direct' },
+            },
+          ];
+        case 'plugin_choices_save':
+        case 'plugin_cancel':
+          return null;
+        case 'plugin_start':
+          if (authoringTrial) return pluginReview.id;
+          host.dataset.gestureStarts = String(
+            Number(host.dataset.gestureStarts ?? 0) + 1,
+          );
+          if (host.dataset.gesture === 'rejected')
+            throw new Error('Été & Tools — <b>東京</b>');
+          return hookSample.id;
+        case 'plugin_view':
+          if (authoringTrial) return structuredClone(pluginReview);
+          return {
+            ...hookSample,
+            mode: 'fix',
+            phase: host.dataset.gesture === 'hold' ? 'preparing' : 'reviewing',
+            general:
+              host.dataset.gesture === 'unavailable'
+                ? null
+                : hookSample.general,
+            error:
+              host.dataset.gesture === 'error'
+                ? 'Été & Tools — <b>東京</b>'
+                : null,
+            changesTotal: 0,
+          };
         case 'preferences_get': {
           const preferences = structuredClone(defaultPreferences);
+          if (language) {
+            preferences.appearance.uiLanguage = language;
+            preferences.automaticUpdates = false;
+          }
           if (metricLayoutTrial === 'narrow')
             preferences.layout.timing.wavePct = 38;
           if (metricLayoutTrial === 'minimum')
@@ -375,7 +554,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return {
             ...preferences,
             showQualityMetrics:
-              readDelay !== null || defaultPreferences.showQualityMetrics,
+              editorTrial ||
+              readDelay !== null ||
+              defaultPreferences.showQualityMetrics,
           };
         }
         case 'recovery_status':
@@ -403,6 +584,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           return null;
         case 'quality_cancel':
+          if (host.dataset.pauseFault === 'late') {
+            host.dataset.pausing = 'yes';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-pause', () => resolve(), {
+                once: true,
+              }),
+            );
+            delete host.dataset.pausing;
+            throw new Error('Late cancellation failure');
+          }
+          if (host.dataset.pauseFault) throw new Error('Worker still running');
           return null;
         case 'timing_metric': {
           const request = args.request as unknown as Parameters<
@@ -444,6 +636,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           } satisfies TimingMetric;
         }
         case 'quality_read': {
+          if (missingIndex && !host.dataset.indexPending) {
+            host.dataset.indexPending = 'true';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-index', () => resolve(), {
+                once: true,
+              }),
+            );
+          }
           if (
             (inspectorTrial || coupledTrial) &&
             args.request?.revision &&
@@ -466,6 +666,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               setTimeout(resolve, Number(readDelay ?? 90)),
             );
           const view = emptyQuality(args);
+          const fault =
+            host.dataset.checkFault ??
+            new URLSearchParams(location.search).get('checkFault');
+          if (fault === 'read') throw { detail: 'Diagnostic: read timed out' };
+          if (fault === 'worker')
+            return { ...view, phase: 'failed', error: 'Worker failed' };
+          if (fault === 'future') throw { kind: 'unknown' };
           if (fitTrial === 'provisional') {
             view.key.epoch = Number(host.dataset.fitProfileEpoch ?? 0);
             view.sceneSnapshot = fitSceneSnapshot(
@@ -474,6 +681,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             host.dataset.fitObserved = `${view.key.epoch}/${view.sceneSnapshot.revision}`;
           }
           const request = args.request!;
+          if (
+            host.dataset.textRefusal &&
+            (request.draft?.kind === 'update' || request.draft === null)
+          ) {
+            view.draftError = 'Original draft diagnostic';
+            view.draftProblem = host.dataset.textRefusal as NonNullable<
+              QualityView['draftProblem']
+            >;
+          }
           if (request.draft?.kind === 'update')
             host.dataset.checkedText = request.draft.value.text;
           if (request.selected !== null) selectedForChecks = request.selected;
@@ -481,6 +697,22 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             request.selected === null
               ? null
               : issueProjection(request.selected);
+          if (editorTrial && request.selected !== null) {
+            const cue = snapshot.cues.find((c) => c.id === request.selected)!;
+            const metric = structuredClone(qualityView.selected);
+            const size = cue.text.length;
+            const duration = cue.endMs - cue.startMs;
+            Object.assign(metric.data, {
+              cueId: String(cue.id),
+              characters: size,
+              lineCharacters: [size],
+              durationMs: duration,
+              rs: { status: 'finite', value: (size * 1000) / (duration - 500) },
+              cps: { status: 'finite', value: (size * 1000) / duration },
+            });
+            metric.longestLine = size;
+            view.selected = metric;
+          }
           const findings = snapshot.cues
             .map((c) => c.id)
             .flatMap((id) =>
@@ -495,7 +727,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   scenePendingCues: snapshot.cues.length,
                 }
               : {}),
-            issueIndex: fixtureIssueIndex(args, findings),
+            issueIndex: missingIndex ? null : fixtureIssueIndex(args, findings),
             selectedIssues: projection,
             findingsCount: findings.length,
             timingFindingsCount: findings.filter(
@@ -509,6 +741,25 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         }
         case 'cue_fixes_start': {
           previewStarts.push(args.cueId!);
+          const failure = host.dataset.cueFailure;
+          if (failure === 'workerBusy') {
+            host.dataset.retryPending = 'yes';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-retry', () => resolve(), {
+                once: true,
+              }),
+            );
+            delete host.dataset.retryPending;
+          }
+          if (failure === 'reviewOpen' && args.cueId === 35)
+            throw { kind: failure, message: reviewInUse, waitId: ++nextWait };
+          if (
+            failure &&
+            failure !== 'preview' &&
+            failure !== 'accept' &&
+            failure !== 'race'
+          )
+            throw { kind: failure, message: reviewInUse, waitId: null };
           if (cueRefusal && args.origin !== 'user')
             throw {
               kind: cueRefusal,
@@ -520,6 +771,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return id;
         }
         case 'timing_slot_wait':
+          if (host.dataset.cueFailure === 'reviewOpen') {
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-review', () => resolve(), {
+                once: true,
+              }),
+            );
+            return null;
+          }
           if (cueRefusal === 'reviewOpen')
             await new Promise<void>((resolve) =>
               releaseWaits.set(args.id!, resolve),
@@ -549,8 +808,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               loaded: true,
             },
             cueId: String(plan.cue),
-            phase: 'reviewing',
-            error: null,
+            phase:
+              host.dataset.cueFailure === 'preview' ? 'failed' : 'reviewing',
+            error:
+              host.dataset.cueFailure === 'preview' ? 'Worker / 東京' : null,
             fixed,
             reflowed: coupled
               ? issues.issues.some((issue) => issue.rule === 'line_length')
@@ -568,6 +829,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'cue_fixes_cancel':
           return null;
         case 'cue_fixes_accept': {
+          if (
+            host.dataset.cueFailure === 'accept' ||
+            host.dataset.cueFailure === 'race'
+          )
+            throw {
+              kind:
+                host.dataset.cueFailure === 'race'
+                  ? 'publicationRace'
+                  : 'other',
+              message: 'Unconfirmed edit / 東京',
+            };
           const plan = plans.get(args.id!)!;
           assert(plan.version === snapshot.revision, 'Stale fix accepted');
           history.push(structuredClone(snapshot));
@@ -598,6 +870,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           host.dataset.markerLookups = String(++markerLookups);
           host.dataset.markerAnchor = String(args.anchorMs);
           host.dataset.markerSource = args.source;
+          if (host.dataset.holdMarker)
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-marker', () => resolve(), {
+                once: true,
+              }),
+            );
+          if (host.dataset.markerFailure) throw new Error('Frame • 東京');
           const atUs = Math.round(args.anchorMs! * 1000);
           return {
             session: media.session,
@@ -659,6 +938,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             total: manualAt === null ? 0 : 1,
           };
         case 'choose_file':
+          if (authoringTrial)
+            return args.kind === 'font'
+              ? '/fixture/Fixture.ttf'
+              : pluginReview.path;
           return '/temp/markers.vsfproject';
         case 'project_detach':
           return false;
@@ -832,7 +1115,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           );
           const cue = snapshot.cues.find((cue) => cue.id === args.cueId)!;
           if (cue.endMs - cue.startMs < 2)
-            throw 'Cue is too short to split in half: each half needs at least 1 ms.';
+            throw {
+              problem: { kind: 'short', step: 1 },
+              detail: 'Midpoint • 東京',
+            };
           return Math.round((cue.startMs + cue.endMs) / 2);
         }
         case 'cue_group_actions': {
@@ -849,7 +1135,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             throw new Error('Cannot read accepted cue selection');
           const reason =
             scenario === 'webvtt'
-              ? 'WebVTT merge would change markup scope; close optional voice tags before merging these cues'
+              ? { problem: { kind: 'webVttMarkup' }, detail: 'WebVTT • 東京' }
               : null;
           const empty = snapshot.cues.some(
             (cue) => args.ids?.includes(cue.id) && !cue.text,
@@ -858,7 +1144,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             mergeRun: reason,
             mergeAsDialog:
               reason ??
-              (empty ? 'Merge as dialog needs text in both cues' : null),
+              (empty
+                ? { problem: { kind: 'emptySpeaker' }, detail: 'Empty cue' }
+                : null),
             deleteMany: null,
           };
         }
@@ -871,9 +1159,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             revision: args.revision,
           });
           host.dataset.clipboardCalls = String(++clipboardCalls);
-          const failure = new URLSearchParams(location.search).get(
-            'clipboardError',
-          );
+          const failure =
+            host.dataset.clipboardError ??
+            new URLSearchParams(location.search).get('clipboardError');
+          if (failure?.startsWith('clipboard'))
+            throw {
+              kind: 'rejected',
+              message: 'Raw refusal',
+              reason: { kind: failure, value: host.dataset.clipboardDetail },
+            };
           if (command === 'copy_cues' && failure === 'outcomeUnknown')
             throw { kind: failure, message: 'Lost clipboard reply' };
           if (command === 'copy_cues')
@@ -883,7 +1177,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               startMs: 1000,
               endMs: 12000,
             };
-          if (failure === 'staleRevision')
+          if (failure === 'staleRevision' || failure === 'documentReplaced')
             throw { kind: failure, message: 'Stale subtitle revision' };
           const start =
             args.placement?.kind === 'atCursor'
@@ -990,6 +1284,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (action.kind === 'status') {
             if (clipboardTrial)
               host.dataset.statusReads = String(++statusReads);
+            if (host.dataset.offline) throw new Error('Offline');
             return structuredClone(snapshot);
           }
           commands.push(action.kind);
@@ -1001,6 +1296,30 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               await new Promise((resolve) => setTimeout(resolve, 120));
             editCount++;
             if (auditionTrial) host.dataset.acceptedEdits = String(editCount);
+            if (host.dataset.editFailure) {
+              host.dataset.editRequests = String(editCount);
+              if (host.dataset.editFailure === 'staleRevision') {
+                snapshot = { ...snapshot, revision: snapshot.revision + 1 };
+                throw {
+                  kind: 'staleRevision',
+                  message: 'Refused a stale edit',
+                };
+              }
+            }
+            if (host.dataset.textRefusal) {
+              host.dataset.editRequests = String(editCount);
+              if (editCount > 1)
+                await new Promise<void>((resolve) =>
+                  host.addEventListener('release-edit', () => resolve(), {
+                    once: true,
+                  }),
+                );
+              throw {
+                kind: 'rejected',
+                message: 'Original edit diagnostic',
+                reason: { kind: 'cueText', value: host.dataset.textRefusal },
+              };
+            }
             if (rejectEdit)
               throw { kind: 'rejected', message: 'Modeled invalid timing' };
             assert(
@@ -1024,6 +1343,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   : c,
               ),
             };
+            if (host.dataset.editFailure === 'outcomeUnknown')
+              throw { kind: 'outcomeUnknown', message: 'Lost edit reply' };
           } else if (snapPreviewTrial && action.kind === 'create') {
             host.dataset.createdStart = String(action.startMs);
             snapshot = {
@@ -1290,7 +1611,10 @@ async function run() {
     await select(3);
     await until(
       () =>
-        host.querySelector('.fix-reason')?.textContent?.trim() === reviewInUse,
+        host.querySelector('.fix-reason')?.getAttribute('title') ===
+          reviewInUse &&
+        host.querySelector('.fix-reason')?.textContent?.trim() ===
+          'Finish the timing review first.',
     );
     const strip = host.querySelector('.issue-strip')!;
     assert(

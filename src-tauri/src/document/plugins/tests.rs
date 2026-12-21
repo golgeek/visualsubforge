@@ -190,6 +190,7 @@ fn action_registration_pins_code_before_execution() {
     f.script("throw new Error('must never run')");
     let view = finished(&f.docs, f.start(request));
     assert_eq!(view.phase, Phase::Failed);
+    assert_eq!(view.problem, Some(view::PluginProblem::PackageChanged));
     assert!(view.error.unwrap().starts_with("Plugin changed"));
 }
 
@@ -322,6 +323,43 @@ fn modern_vss_four_format_fixes_use_one_history_entry_and_existing_save_recovery
                 .unwrap();
             assert_eq!(value(&reopened)["cues"], value(&f.docs)["cues"]);
         }
+    }
+}
+
+#[test]
+fn adapter_identifies_missing_context_without_matching_script_diagnostics() {
+    for (script, expected) in [
+        (
+            "VSSCore.GetAudioCursorPosition()",
+            Some(view::PluginProblem::CursorUnavailable),
+        ),
+        (
+            "try { VSSCore.GetAudioCursorPosition() } catch (_) {}",
+            Some(view::PluginProblem::CursorUnavailable),
+        ),
+        (
+            "VSSCore.RsTargetIndex",
+            Some(view::PluginProblem::RsTargetUnavailable),
+        ),
+        (
+            "SceneChange.GetCount()",
+            Some(view::PluginProblem::ScenesUnavailable),
+        ),
+        ("throw Error('Audio cursor is unavailable')", None),
+    ] {
+        let mut f = Fixture::new("srt", true);
+        f.scenes = SceneOwner::default();
+        f.script(&format!("VSSPlugin={{Name:'Probe',HasError(){{{script};return 'fix'}},FixError(c){{c.Text='changed'}}}}"));
+        let before = value(&f.docs);
+        let mut request = input();
+        request.cursor_ms = None;
+        let id = f.start(request);
+        let reply = finished(&f.docs, id);
+        assert_eq!(reply.phase, Phase::Failed, "{script}");
+        assert_eq!(reply.problem, expected, "{script}: {:?}", reply.error);
+        assert!(reply.error.unwrap().contains("unavailable"));
+        assert!(!reply.can_retry_preview);
+        assert_eq!(value(&f.docs), before);
     }
 }
 
@@ -901,6 +939,47 @@ fn installed_cli_helper_runs_from_desktop_directory_and_relocated_packages() {
 }
 
 #[test]
+fn missing_runner_is_distinct_from_an_identical_plugin_message() {
+    for legacy in [true, false] {
+        let f = Fixture::new("srt", legacy);
+        let before = value(&f.docs);
+        let desktop = f.root.path().join("App 世界").join("visualsubforge");
+        let run = |fail: Option<vsf_plugin_host::Failure>| {
+            let path = desktop.clone();
+            let id = f
+                .docs
+                .plugin_start_with(
+                    1,
+                    0,
+                    f.scenes.capture_quality(7, true).unwrap(),
+                    f.path.clone(),
+                    input(),
+                    move |execution, cancel, timeout| match fail {
+                        None => execute_from(&path, execution, cancel, timeout),
+                        Some(failure) => Err(failure),
+                    },
+                )
+                .unwrap();
+            let page = finished(&f.docs, id);
+            assert_eq!(page.phase, Phase::Failed);
+            assert!(!page.can_retry_preview);
+            assert_eq!(value(&f.docs), before);
+            page
+        };
+        let missing = run(None);
+        assert_eq!(missing.problem, Some(view::PluginProblem::RunnerFailed));
+        let diagnostic = missing.error.unwrap();
+        assert!(diagnostic.contains("App 世界"));
+        let invalid = run(Some(vsf_plugin_host::Failure::Protocol(diagnostic.clone())));
+        assert_eq!(invalid.problem, Some(view::PluginProblem::InvalidReply));
+        assert_eq!(invalid.error.as_deref(), Some(diagnostic.as_str()));
+        let external = run(Some(vsf_plugin_host::Failure::Script(diagnostic.clone())));
+        assert_eq!(external.problem, None);
+        assert_eq!(external.error, Some(diagnostic));
+    }
+}
+
+#[test]
 fn plugin_runner_uses_only_the_installation_sibling_and_rejects_missing_or_aliases() {
     let root = tempfile::tempdir().unwrap();
     let desktop = root.path().join("visualsubforge");
@@ -1140,7 +1219,10 @@ fn imported_dependency_changes_prevent_acceptance_and_repeat_execution() {
     assert!(preview.approximate_text_width);
     fs::write(&shared, "// replaced").unwrap();
     let pending = f.docs.plugin_begin_accept(id, &request).unwrap();
-    assert!(pending.verify().is_err());
+    let refusal = view::PluginAcceptanceFailure::from(pending.verify().err().unwrap());
+    let wire = serde_json::to_value(refusal).unwrap();
+    assert_eq!(wire["kind"], "packageChanged");
+    assert!(wire["detail"].as_str().is_some_and(|s| !s.is_empty()));
     let again = f.start(request);
     assert_eq!(finished(&f.docs, again).phase, Phase::Failed);
     assert_eq!(before, value(&f.docs));
@@ -1170,9 +1252,16 @@ fn only_the_same_timed_out_preview_can_request_one_longer_run() {
         };
         let expired = finished(&f.docs, start(check, 1).unwrap());
         assert!(!expired.can_retry_preview);
+        assert!(
+            matches!(expired.problem, Some(view::PluginProblem::Timeout { name, seconds: 1 }) if !name.is_empty())
+        );
         let id = start(input(), 1).unwrap();
         let expired = finished(&f.docs, id);
         assert!(expired.can_retry_preview);
+        assert!(matches!(
+            expired.problem,
+            Some(view::PluginProblem::Timeout { seconds: 1, .. })
+        ));
         assert!(expired.error.unwrap().contains("preview execution"));
         assert!(f.docs.plugin_begin_accept(id, &input()).is_err());
         let retry = Input {
@@ -1196,6 +1285,11 @@ fn only_the_same_timed_out_preview_can_request_one_longer_run() {
         let failed = finished(&f.docs, next);
         assert_eq!(failed.phase, Phase::Failed);
         assert!(!failed.can_retry_preview);
+        assert!(matches!(
+            (changed, failed.problem),
+            (true, Some(view::PluginProblem::RetryChanged))
+                | (false, Some(view::PluginProblem::Timeout { seconds: 3, .. }))
+        ));
         assert!(failed.error.unwrap().contains(if changed {
             "files changed"
         } else {

@@ -1,3 +1,7 @@
+import {
+  interfaceText,
+  startInterface,
+} from '../../../src/lib/i18n/interface.svelte';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, unmount, tick } from 'svelte';
 import ConversionDialog from '../../../src/lib/authoring/ConversionDialog.svelte';
@@ -16,7 +20,8 @@ import {
   styledDocument,
 } from '../ipc-contract-samples';
 
-const host = document.querySelector('#test')!;
+const language = new URLSearchParams(location.search).get('language');
+const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
 const output = document.querySelector('#checks')!;
 function assert(value: unknown, message: string) {
@@ -127,11 +132,28 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             !doc.format && args.options!.precision === 'exact',
           );
           view.id = requested;
-          if (holdPreparation) {
+          if (language) {
+            await new Promise((resolve) => setTimeout(resolve, 120));
+            if (args.options?.precision === 'nearest') {
+              view.report!.issues.push({
+                code: 'rounded',
+                severity: 'loss',
+                message: 'Timing',
+                count: 1,
+                examples: [
+                  { cueId: '1', detail: '1001–2001 ms → 1000–2000 ms' },
+                ],
+              });
+            }
+          }
+          if (holdPreparation || (language && requested === 1)) {
             view.phase = 'preparing';
             view.report = null;
-          } else if (view.report) {
-            view.report.issues.push({
+          } else if (
+            view.report &&
+            (!language || args.options?.precision === 'nearest')
+          ) {
+            view.report.issues.unshift({
               code: 'fixture_text',
               severity: 'loss',
               message: 'Style <b>opaque</b> is not portable',
@@ -147,6 +169,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return requested;
         }
         case 'conversion_view':
+          if (language && host.dataset.lost)
+            throw new Error('IO /données/été.ass');
           return structuredClone(view);
         case 'conversion_cancel':
           cancelled++;
@@ -154,16 +178,33 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             view = { ...view, phase: 'cancelled' };
           return;
         case 'choose_file':
+          if (language) {
+            host.dataset.picker = 'open';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('pick', () => resolve(), { once: true }),
+            );
+            delete host.dataset.picker;
+            return host.dataset.path || null;
+          }
           chosenKind = args.kind!;
           suggested = args.current!;
           return pickerCancel ? null : `/fixture/export.${view.options.target}`;
         case 'conversion_publish':
           published++;
-          if (failPublish) {
+          if (language) {
+            host.dataset.publishing = args.path;
+            await new Promise<void>((resolve) =>
+              host.addEventListener('finish', () => resolve(), { once: true }),
+            );
+            delete host.dataset.publishing;
+          }
+          if (failPublish || host.dataset.failure) {
             view = {
               ...view,
               phase: 'failed',
-              error: 'Output already exists; choose a new filename',
+              exportFailure: (host.dataset.failure ??
+                'destination') as ConversionReview['exportFailure'],
+              error: 'IO /données/été.ass',
             };
             return;
           }
@@ -171,8 +212,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             ...view,
             phase: 'published',
             error: null,
+            exportFailure: null,
             outputPath: args.path!,
           };
+          if (language && host.dataset.loseReceipt) {
+            host.dataset.lost = 'yes';
+            throw new Error('Reply lost after publication');
+          }
           return;
         default:
           throw new Error(`Unexpected IPC ${command}`);
@@ -214,6 +260,7 @@ async function show() {
       onclose: (path) => {
         closed = true;
         closePath = path;
+        if (language) host.dataset.receipt = path ?? '';
       },
     },
   });
@@ -383,7 +430,7 @@ async function lifecycle() {
     );
     if (change !== 'dispose')
       assert(
-        h.session.error.includes('changed while choosing'),
+        h.session.error === interfaceText().t('conversion:pickerChanged'),
         'Missing stale picker diagnostic',
       );
     h.dispose();
@@ -398,10 +445,12 @@ async function lifecycle() {
       throw new Error('Dispatch rejected');
     };
     await h.session.publish();
+    await h.session.poll();
     assert(
       h.session.canClose &&
         h.session.canPublish &&
-        h.session.error.includes('Dispatch rejected'),
+        h.session.error === interfaceText().t('conversion:dispatchFailed') &&
+        h.session.detail === 'Dispatch rejected',
       'Confirmed dispatch rejection was not retryable',
     );
     h.dispose();
@@ -539,17 +588,21 @@ async function lifecycle() {
 
 async function run() {
   try {
+    if (language) startInterface(language);
     await subtitles.command({ kind: 'status' });
     subtitles.select(1);
     subtitles.text = 'unapplied';
     await show();
+    if (language) return;
     assert(
       button('Review conversion').disabled,
       'Cue draft did not block review',
     );
     failApply = true;
     button('Apply cue draft').click();
-    await until(() => host.textContent!.includes('Draft validation failed'));
+    await until(() =>
+      host.textContent!.includes(interfaceText().t('conversion:draftFailed')),
+    );
     assert(
       subtitles.dirty && button('Review conversion').disabled,
       'Failed Apply discarded the draft',
@@ -612,7 +665,9 @@ async function run() {
     pickerCancel = false;
     failPublish = true;
     button('Choose new output file…').click();
-    await until(() => host.textContent!.includes('Output already exists'));
+    await until(() =>
+      host.textContent!.includes(interfaceText().t('conversion:destination')),
+    );
     assert(
       !button('Choose new output file…').disabled &&
         subtitles.snapshot === original,
@@ -707,8 +762,10 @@ async function run() {
     heading.textContent = `FAIL: ${String(error)}`;
     console.error(error);
   } finally {
-    if (app) await unmount(app);
-    subtitles.dispose();
+    if (!language) {
+      if (app) await unmount(app);
+      subtitles.dispose();
+    }
   }
 }
 void run();

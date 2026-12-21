@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import {
     defaultTiming,
     buildSnapIndex,
@@ -45,8 +46,10 @@
   } from './waveform-navigation';
   import { windowPlatform, type Cue, type WaveformView } from '../client';
   import { clamp, orderedRange, timeToX, pointerTime } from './timeline';
+  const waveText = $derived(interfaceText().getFixedT(null, 'waveform'));
   let {
     view,
+    diagnostic,
     start,
     span,
     position,
@@ -92,6 +95,7 @@
     timeStepMs?: number;
     editingCueId?: number | null;
     view: WaveformView | null;
+    diagnostic?: string;
     start: number;
     span: number;
     position: number | null;
@@ -375,7 +379,7 @@
       context.fillStyle = colors.cueText;
       context.font = `11px ${colors.fontFamily}`;
       context.fillText(
-        cue.text.replaceAll('\n', ' ↵ ') || 'Untitled cue',
+        cue.text.replaceAll('\n', ' ↵ ') || waveText('untitled'),
         left + 5,
         plotHeight - 7,
       );
@@ -512,6 +516,7 @@
   function drawDecorations(context: CanvasRenderingContext2D) {
     paintBands(context);
     drawTimelineMarks(context, palette, {
+      edgeLabel: (ms, count) => waveText('edges', { ms, count }),
       width,
       height,
       start,
@@ -844,6 +849,7 @@
     void start;
     void span;
     void palette;
+    void waveText;
     void width;
     void height;
     void scale;
@@ -901,6 +907,20 @@
       onwidth(width);
     });
     observer.observe(canvas);
+    // Pointer drags leave focus in the cue editor, which consumes Escape.
+    // Cancel the active drag before the field can discard its draft.
+    function cancelDrag(event: KeyboardEvent) {
+      if (
+        event.key !== 'Escape' ||
+        event.isComposing ||
+        !(gesture || edge || pan || pinch)
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    }
+    window.addEventListener('keydown', cancelDrag, true);
     canvas.addEventListener('wheel', navigate, { passive: false });
     // WKWebView sends cumulative magnification, Chromium sends Ctrl+wheel.
     for (const name of ['gesturestart', 'gesturechange', 'gestureend'])
@@ -912,6 +932,7 @@
       if (animation !== null) cancelAnimationFrame(animation);
       paintRows = null;
       unwatch();
+      window.removeEventListener('keydown', cancelDrag, true);
       canvas.removeEventListener('wheel', navigate);
       for (const name of ['gesturestart', 'gesturechange', 'gestureend'])
         canvas.removeEventListener(name, magnify);
@@ -1187,8 +1208,8 @@
       e.altKey || (mapping.adjust && raw[1] === mapping.anchor),
     );
     mapping.guides = [
-      snapGuide(first, cueNumbers),
-      snapGuide(last, cueNumbers),
+      snapGuide(first, cueNumbers, interfaceText()),
+      snapGuide(last, cueNumbers, interfaceText()),
     ].filter((guide): guide is SnapGuide => guide !== null);
     return [first.milliseconds / 1000, last.milliseconds / 1000];
   }
@@ -1355,18 +1376,13 @@
     } else if (edgeClick) placeClick(edgeClick.seconds);
     previousEdgeClick = edgeClick;
   }
-  const doubleClickHint = $derived(
+  const pluginHelp = $derived(
     edgeActions?.start || edgeActions?.end
-      ? 'Double-click a cue body to edit. Double-click start · ' +
-          (edgeActions.start || 'VSF') +
-          '. Double-click end · ' +
-          (edgeActions.end || 'VSF fit reading speed') +
-          '.'
-      : 'Double-click a cue body to edit or its end to fit reading speed.',
-  );
-  const instructions = $derived(
-    doubleClickHint +
-      ' Drag to mark a range, Shift to adjust its nearer edge. Scroll or middle-drag to pan, Ctrl/Cmd+wheel to zoom, Shift+wheel to scale amplitude.',
+      ? waveText('pluginHelp', {
+          start: edgeActions.start || 'VSF',
+          end: edgeActions.end || waveText('builtinEnd'),
+        })
+      : '',
   );
   function activate(e: MouseEvent) {
     if (!enabled || e.button !== 0 || e.shiftKey || duration <= 0) return;
@@ -1442,12 +1458,6 @@
     secondaryTarget = null;
     cancel();
   }}
-  onkeydown={(e) => {
-    if (e.key === 'Escape' && (gesture || edge || pan || pinch)) {
-      e.preventDefault();
-      cancel();
-    }
-  }}
 />
 <canvas
   bind:this={canvas}
@@ -1480,9 +1490,18 @@
       onclearrange();
     }
   }}
-  aria-label={'Audio waveform: click to place the edit cursor. ' + instructions}
+  aria-label={pluginHelp
+    ? waveText('pluginCanvas', { help: pluginHelp })
+    : waveText('canvas')}
   aria-describedby={guides.length ? snapId : undefined}
-  title={'Click to place the edit cursor. ' + instructions}
+  title={[
+    diagnostic,
+    pluginHelp
+      ? waveText('pluginHint', { help: pluginHelp })
+      : waveText('hint'),
+  ]
+    .filter(Boolean)
+    .join('\n')}
   tabindex="0"
   onclick={pointerClick}
   ondblclick={activate}
@@ -1498,7 +1517,9 @@
 ></canvas>
 
 <span id={snapId} class="snap-description" role="status"
-  >{guides.map((guide) => `Snapped to ${guide.label}`).join('; ')}</span
+  >{guides
+    .map((guide) => waveText('snapped', { target: guide.label }))
+    .join('; ')}</span
 >
 
 <style>

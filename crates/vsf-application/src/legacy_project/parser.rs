@@ -1,3 +1,4 @@
+use super::LegacyInputFailure as Failure;
 use super::*;
 use std::collections::HashSet;
 
@@ -10,12 +11,10 @@ struct Setting {
 
 fn decode(bytes: &[u8]) -> Result<(String, Encoding)> {
     if bytes.len() > MAX_BYTES {
-        return Err("Legacy project exceeds the 256 KiB limit".into());
+        return Err(Failure::TooLarge);
     }
     if bytes.starts_with(&[0xff, 0xfe, 0, 0]) || bytes.starts_with(&[0, 0, 0xfe, 0xff]) {
-        return Err(
-            "UTF-32 projects are unsupported; convert a copy to UTF-8 or UTF-16 with a BOM".into(),
-        );
+        return Err(Failure::Utf32);
     }
     let encoding = if bytes.starts_with(&[0xff, 0xfe]) {
         Encoding::Utf16Le
@@ -28,14 +27,12 @@ fn decode(bytes: &[u8]) -> Result<(String, Encoding)> {
         Encoding::Utf8 => {
             let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
             std::str::from_utf8(bytes)
-                .map_err(|_| {
-                    "Legacy project encoding is not UTF-8. Convert a copy from its original code page to UTF-8 or BOM-marked UTF-16"
-                })?
+                .map_err(|_| Failure::InvalidUtf8)?
                 .to_owned()
         }
         Encoding::Utf16Le | Encoding::Utf16Be => {
             if !bytes.len().is_multiple_of(2) {
-                return Err("Truncated UTF-16 legacy project".into());
+                return Err(Failure::TruncatedUtf16);
             }
             let words: Vec<_> = bytes[2..]
                 .as_chunks::<2>()
@@ -49,19 +46,14 @@ fn decode(bytes: &[u8]) -> Result<(String, Encoding)> {
                     }
                 })
                 .collect();
-            String::from_utf16(&words).map_err(
-                |_| "Invalid UTF-16 legacy project; repair its encoding before importing",
-            )?
+            String::from_utf16(&words).map_err(|_| Failure::InvalidUtf16)?
         }
     };
     if text
         .chars()
         .any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
     {
-        return Err(
-            "Legacy project contains NUL or unsupported control characters; verify its encoding"
-                .into(),
-        );
+        return Err(Failure::ControlCharacter);
     }
     Ok((text, encoding))
 }
@@ -74,7 +66,7 @@ fn settings(text: &str) -> Result<Vec<Setting>> {
     // Treat CRLF as one line; standalone CR is also supported without rewriting paths.
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
     for (index, raw) in normalized.lines().enumerate() {
-        let line = index + 1;
+        let line = u32::try_from(index + 1).map_err(|_| Failure::TooLarge)?;
         let raw = raw.trim();
         if raw.is_empty() || raw.starts_with([';', '#']) {
             continue;
@@ -83,34 +75,30 @@ fn settings(text: &str) -> Result<Vec<Setting>> {
             let name = raw
                 .strip_prefix('[')
                 .and_then(|s| s.strip_suffix(']'))
-                .ok_or_else(|| format!("Invalid INI section on line {line}"))?
+                .ok_or(Failure::InvalidSection { line })?
                 .trim();
             if name.is_empty()
                 || name.chars().count() > 128
                 || name.contains(['[', ']'])
                 || name.chars().any(char::is_control)
             {
-                return Err(format!("Invalid INI section on line {line}"));
+                return Err(Failure::InvalidSection { line });
             }
             section = name.to_lowercase();
             saw_project |= section == "visualsubsync";
             continue;
         }
         if section.is_empty() {
-            return Err(format!("Setting before an INI section on line {line}"));
+            return Err(Failure::MissingSection { line });
         }
-        let (key, value) = raw
-            .split_once('=')
-            .ok_or_else(|| format!("Expected key=value on line {line}"))?;
+        let (key, value) = raw.split_once('=').ok_or(Failure::MissingEquals { line })?;
         let key = key.trim();
         if key.is_empty() || key.chars().count() > 128 || key.chars().any(char::is_control) {
-            return Err(format!("Invalid setting name on line {line}"));
+            return Err(Failure::InvalidKey { line });
         }
         let key = key.to_lowercase();
         if !seen.insert((section.clone(), key.clone())) {
-            return Err(format!(
-                "Duplicate setting [{section}] {key} on line {line}; remove the ambiguity in a copy"
-            ));
+            return Err(Failure::DuplicateKey { line, section, key });
         }
         let value = value.trim();
         // Windows INI strings can be enclosed in matching single/double quotes.
@@ -124,32 +112,30 @@ fn settings(text: &str) -> Result<Vec<Setting>> {
             value
         };
         if value.chars().count() > MAX_VALUE_CHARS || value.chars().any(char::is_control) {
-            return Err(format!(
-                "Setting on line {line} exceeds 4096 characters or contains control characters"
-            ));
+            return Err(Failure::InvalidValue { line });
         }
         if settings.len() == MAX_SETTINGS {
-            return Err("Legacy project exceeds 512 settings".into());
+            return Err(Failure::TooManySettings);
         }
         settings.push(Setting {
             section: section.clone(),
             key,
             value: value.into(),
-            line,
+            line: line as usize,
         });
     }
     if !saw_project {
-        return Err("Missing [VisualSubsync] section; choose a VisualSubSync project".into());
+        return Err(Failure::MissingProject);
     }
     Ok(settings)
 }
 
-fn warn(warnings: &mut Vec<Warning>, setting: &Setting, message: &str) {
+fn warn(warnings: &mut Vec<Warning>, setting: &Setting, kind: WarningKind) {
     warnings.push(Warning {
         field: format!("[{}] {}", setting.section, setting.key),
         line: Some(setting.line),
         value: Some(setting.value.clone()),
-        message: message.into(),
+        kind,
     });
 }
 
@@ -161,11 +147,7 @@ fn time(setting: Option<&Setting>, warnings: &mut Vec<Warning>) -> Option<u32> {
     match setting.value.parse::<i32>() {
         Ok(value) if value >= 0 => Some(value as u32),
         _ => {
-            warn(
-                warnings,
-                setting,
-                "Invalid legacy millisecond position; use the default instead",
-            );
+            warn(warnings, setting, WarningKind::InvalidPosition);
             None
         }
     }
@@ -187,7 +169,7 @@ pub fn parse(bytes: &[u8]) -> Result<LegacyProject> {
             warn(
                 &mut project.warnings,
                 setting,
-                "This section/setting is not imported",
+                WarningKind::UnsupportedSection,
             );
             continue;
         }
@@ -217,25 +199,15 @@ pub fn parse(bytes: &[u8]) -> Result<LegacyProject> {
             | "wavdisplayerpositionstartms"
             | "wavdisplayerpositionstopms" => None,
             "wavmode" => Some(if matches!(setting.value.as_str(), "0" | "1" | "2") {
-                "Legacy waveform mode is not imported; VSF generates waveform data from the selected media"
+                WarningKind::WaveformMode
             } else {
-                "Invalid legacy waveform mode; VSF generates waveform data from the selected media"
+                WarningKind::InvalidWaveform
             }),
-            "peakfile" => Some(
-                "Legacy peak caches are not imported; waveform data is generated from the selected media",
-            ),
-            "subtitlesvo" => Some(
-                "Reference subtitles are not attached by this import; the reference path remains available in this review",
-            ),
-            "textpipesource" | "textpipeposition" => {
-                Some("Text-pipe/script contents and cursor positions are not imported or executed")
-            }
-            "dictionary" => Some(
-                "Legacy dictionary names are not mapped; select English or French in VSF settings",
-            ),
-            "presets" => Some(
-                "Legacy presets/plugins are not loaded; import a supported timing or quality profile separately",
-            ),
+            "peakfile" => Some(WarningKind::PeakCache),
+            "subtitlesvo" => Some(WarningKind::ReferenceSubtitles),
+            "textpipesource" | "textpipeposition" => Some(WarningKind::TextPipe),
+            "dictionary" => Some(WarningKind::Dictionary),
+            "presets" => Some(WarningKind::Presets),
             "showvideo"
             | "showvo"
             | "detachedvideo"
@@ -244,10 +216,8 @@ pub fn parse(bytes: &[u8]) -> Result<LegacyProject> {
             | "videowindownormalleft"
             | "videowindownormaltop"
             | "videowindownormalwidth"
-            | "videowindownormalheight" => {
-                Some("Legacy window geometry and display flags are not imported")
-            }
-            _ => Some("This setting is not imported"),
+            | "videowindownormalheight" => Some(WarningKind::Window),
+            _ => Some(WarningKind::UnsupportedSetting),
         };
         if let Some(message) = message
             && (!setting.value.is_empty() || kind.is_none())
@@ -269,32 +239,23 @@ pub fn parse(bytes: &[u8]) -> Result<LegacyProject> {
         }
         (None, None) => {}
         _ => project.warnings.push(Warning {
-            field: "Waveform interval".into(),
+            field: String::new(),
             line: None,
             value: None,
-            message: "Incomplete or reversed waveform interval; use the default 0–15 seconds"
-                .into(),
+            kind: WarningKind::Interval,
         }),
     }
     project.view.focused_ms = time(get("focusedtimems"), &mut project.warnings);
     if project.view.focused_ms.is_some()
         && let Some(setting) = get("focusedtimems")
     {
-        warn(
-            &mut project.warnings,
-            setting,
-            "Use the legacy focused cue time as the paused resume position; exact cue selection is not imported",
-        );
+        warn(&mut project.warnings, setting, WarningKind::Resume);
     }
     if project.reference(ReferenceKind::Video).is_some()
         && project.reference(ReferenceKind::Audio).is_some()
         && let Some(setting) = get("wavfile")
     {
-        warn(
-            &mut project.warnings,
-            setting,
-            "Separate external audio is not attached; playback and waveform use the selected media's audio",
-        );
+        warn(&mut project.warnings, setting, WarningKind::SeparateAudio);
     }
     Ok(project)
 }

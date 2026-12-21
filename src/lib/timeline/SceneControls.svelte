@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { countLabel } from '../ui/count-label';
-  import { sceneEvidence, sceneSnapshotKey } from '../quality/quality-display';
+  import { diagnosticDetail } from '../ui/error-message';
+  import { interfaceText } from '../i18n/interface.svelte';
+  import { sceneSnapshotKey } from '../quality/quality-display';
   import { SceneOverview } from './scene-overview.svelte';
   import { onMount, untrack } from 'svelte';
   import {
@@ -87,7 +88,10 @@
   let generation = $state<number | null>(null);
   let view = $state<SceneView | null>(null);
   let pending = $state(false);
-  let error = $state('');
+  let error = $state.raw<{
+    key: 'startFailed' | 'cancelFailed' | 'readFailed';
+    detail: string;
+  } | null>(null);
   let epoch = 0;
   let alive = true;
   let mediaKey = '';
@@ -96,34 +100,54 @@
   let finishGeneration: number | null = null;
   let autoStarted = false;
   let publishedCuts: number[] | null = null;
+  const t = $derived(interfaceText().getFixedT(null, 'scenes'));
   const phaseLabel = $derived(
     view?.phase === 'full'
-      ? 'Full scan'
+      ? t('full')
       : view?.phase === 'verifying'
-        ? 'Checking candidates'
-        : 'Finding candidates',
+        ? t('checking')
+        : t('finding'),
   );
   const percent = $derived(
     Math.floor(Math.max(0, Math.min(1, view?.progress ?? 0)) * 100),
   );
-  const message = $derived(
-    error ||
-      (view
-        ? [
-            view.snapshot && sceneEvidence(view.snapshot),
-            view.running
-              ? `${phaseLabel}${view.phase === 'candidates' ? '…' : ` ${percent}%`}`
-              : '',
-            view.mode === 'visual'
-              ? countLabel(view.total, 'scene change')
-              : '',
-            view.error,
-            view.note,
-            view.truncated ? 'Zoom for all' : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        : ''),
+  const warning = $derived.by(() => {
+    if (error) return t(error.key);
+    const note = view?.note;
+    switch (note?.kind) {
+      case 'sourceInvalid':
+      case 'rescanFailed':
+      case 'rescanStopped':
+      case 'stoppedForResync':
+      case 'trackMismatch':
+      case 'trackUnchecked':
+        return t(note.kind);
+    }
+    if (view?.error) return t('scanFailed');
+    if (!note) return '';
+    return note.kind === 'unverified'
+      ? t('unverified', { count: note.count })
+      : t('unknownNote');
+  });
+  const summary = $derived(
+    view
+      ? [
+          view.snapshot && t(view.snapshot.coverage),
+          view.running
+            ? view.phase === 'candidates'
+              ? t('starting', { phase: phaseLabel })
+              : t('progress', { phase: phaseLabel, percent })
+            : '',
+          view.mode === 'visual' ? t('changes', { count: view.total }) : '',
+          view.truncated ? t('zoom') : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : '',
+  );
+  const message = $derived([warning, summary].filter(Boolean).join(' · '));
+  const statusTitle = $derived(
+    [message, error?.detail ?? view?.error].filter(Boolean).join('\n'),
   );
   $effect(() => {
     const key = `${session}:${loaded}:${path}`;
@@ -136,7 +160,7 @@
     generation = null;
     view = null;
     pending = false;
-    error = '';
+    error = null;
     // Rust cancels/reaps the preceding job when media is opened/closed.
   });
   $effect(() => {
@@ -158,6 +182,7 @@
       const key = `${restored.session}:${restored.generation}`;
       if (restoredKey === key) return;
       restoredKey = key;
+      error = null;
       finishGeneration = null;
       autoStarted = true;
       ++epoch;
@@ -214,9 +239,9 @@
     if (!loaded || !path || pending || disabled) return;
     const request = ++epoch;
     pending = true;
-    error = '';
+    error = null;
+    const cancelling = !!view?.running;
     try {
-      const cancelling = !!view?.running;
       const next = cancelling
         ? await scenesCancel(session)
         : await scenesStart(path, session, 'visual', detail, automatic);
@@ -227,7 +252,11 @@
         if (!cancelling && !automatic) shown = true;
       }
     } catch (e) {
-      if (alive && request === epoch) error = String(e);
+      if (alive && request === epoch)
+        error = {
+          key: cancelling ? 'cancelFailed' : 'startFailed',
+          detail: diagnosticDetail(e),
+        };
     } finally {
       if (alive && request === epoch) {
         pending = false;
@@ -253,12 +282,12 @@
         } else if (finishGeneration === next.generation) {
           finishGeneration = null;
           if (next.mode === 'visual')
-            onfinish(next.olderScan ? `${message} · Older scan` : message);
+            onfinish(next.olderScan ? `${message} · ${t('older')}` : message);
         }
       }
     } catch (e) {
       if (alive && request === epoch) {
-        error = String(e);
+        error = { key: 'readFailed', detail: diagnosticDetail(e) };
         generation = null;
         view = null;
       }
@@ -278,7 +307,7 @@
 </script>
 
 {#if view?.running || error || view?.error || view?.truncated || view?.partial || view?.note || view?.olderScan || (view?.mode === 'visual' && view.total === 0)}
-  <div class="scenes" aria-label="Scene detection">
+  <div class="scenes" aria-label={t('detection')}>
     {#if view?.running}
       <progress
         aria-label={phaseLabel}
@@ -286,21 +315,24 @@
         value={view.phase === 'candidates' ? undefined : view.progress}
       ></progress>
     {/if}
-    <span
-      class="status"
-      role="status"
-      title={view?.running && view.note ? `${message} · ${view.note}` : message}
-      >{message}</span
+    <span class="status" role="status" title={statusTitle}
+      >{warning || summary}</span
     >
     {#if view?.olderScan}
-      <span>Older scan</span>
-      <button disabled={disabled || pending} onclick={rescan}>Rescan</button>
+      <span>{t('older')}</span>
+      <button disabled={disabled || pending} onclick={rescan}
+        >{t('rescan')}</button
+      >
     {/if}
   </div>
 {/if}
 
 <style>
   .scenes {
+    /* The progress indicator shares the status width so the zoom controls
+       stay on the same row when a scan starts or stops. */
+    width: 22rem;
+    max-width: 100%;
     display: flex;
     align-items: center;
     gap: 5px;
@@ -308,15 +340,22 @@
     font-size: 11px;
   }
   progress {
-    width: 75px;
+    width: 3rem;
     height: 8px;
     flex-shrink: 0;
     accent-color: var(--cut);
   }
   .status {
-    max-width: clamp(72px, 100cqi - 475px, 230px);
+    flex: 1;
+    min-width: 0;
+    line-height: 1.15;
+    height: 2.3em;
+    align-content: center;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
 </style>

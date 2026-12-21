@@ -1,4 +1,5 @@
 import type { ShortcutPreferences } from '../client';
+import { english } from '../i18n/language.ts';
 import { actions, platformKey } from '../workspace/action-registry.ts';
 import type { Checker } from './plugin-batch.svelte';
 
@@ -12,6 +13,30 @@ export type PluginAction = {
   suggestion: string;
   key: string;
 };
+
+// The VSS adapter in vsf-application/src/plugins/general.js reserves these IDs.
+// Everything else is supplied by the script, even if the wording matches.
+export function pluginCaption(id: string, caption: string, text = english) {
+  switch (id) {
+    case 'OnSplitSubtitle':
+      return text.t('plugins:hookSplit');
+    case 'OnRangeStartDblClick':
+      return text.t('plugins:hookStart');
+    case 'OnRangeStopDblClick':
+      return text.t('plugins:hookEnd');
+    case 'OnSubtitleModification':
+      return text.t('plugins:hookModified');
+    default:
+      return caption;
+  }
+}
+
+export function matchesPluginAction(item: PluginAction, query: string) {
+  const search = query.trim().toLowerCase();
+  return [item.label, item.source, pluginCaption(item.id, item.label)].some(
+    (text) => text.toLowerCase().includes(search),
+  );
+}
 
 export function suggestedKey(text: string) {
   const parts = text.toUpperCase().split('+');
@@ -35,16 +60,18 @@ export function pluginConflict(
   action: PluginAction,
   commands: PluginAction[],
   settings: ShortcutPreferences,
+  text = english,
 ) {
   if (!key) return '';
   const native = settings.bindings.find((b) =>
     [platformKey(b, false), platformKey(b, true)].includes(key),
   );
-  if (native)
-    return (
-      'Assigned to ' +
-      (actions.find((a) => a.id === native.action)?.label ?? native.action)
-    );
+  if (native) {
+    const id = actions.find((a) => a.id === native.action)?.id;
+    return text.t('shortcuts:pluginNative', {
+      action: id ? text.t(`actions:${id}`) : native.action,
+    });
+  }
   if (
     !/^(?:CmdOrCtrl\+Shift\+[A-Z]|(?:Shift\+)?F[2-9])$/.test(key) ||
     [
@@ -57,7 +84,12 @@ export function pluginConflict(
       'CmdOrCtrl+Shift+C',
     ].includes(key)
   )
-    return 'Reserved or unsupported shortcut';
+    return text.t('shortcuts:pluginReserved');
   const other = commands.find((c) => c !== action && c.key === key);
-  return other ? 'Assigned to ' + other.label + ' · ' + other.source : '';
+  return other
+    ? text.t('shortcuts:pluginDuplicate', {
+        action: other.label,
+        source: other.source,
+      })
+    : '';
 }

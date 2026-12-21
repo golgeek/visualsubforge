@@ -1,23 +1,25 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { getContext } from 'svelte';
   import { PluginList } from '../authoring/plugin-batch.svelte';
   import {
+    matchesPluginAction,
     pluginConflict,
     suggestedKey,
     type PluginAction,
   } from '../authoring/plugin-actions';
   const plugins = getContext<PluginList | undefined>(PluginList);
   import {
-    actions,
+    actionsFor,
+    matchingActions,
     platformKey,
     type ActionId,
   } from '../workspace/action-registry';
   import {
     shortcutModes,
-    presetNames,
+    presetIds,
     shortcutPreset,
     shortcutFromEvent,
-    shortcutError,
   } from '../workspace/shortcut-settings';
   import type { ShortcutPreferences, ShortcutMode } from '../client';
   let {
@@ -29,31 +31,30 @@
     disabled: boolean;
     onchange: (value: ShortcutPreferences) => void;
   } = $props();
+  const t = $derived(interfaceText().getFixedT(null, 'shortcuts'));
   let query = $state('');
   let recording = $state('');
   let recordError = $state('');
-  const filtered = $derived(
-    actions.filter((action) =>
-      [action.label, action.group, ...action.aliases]
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(query.trim().toLocaleLowerCase()),
-    ),
-  );
+  const commands = $derived(actionsFor(interfaceText()));
+  const filtered = $derived(matchingActions(commands, query));
   const registered = $derived(
-    (plugins?.actions ?? []).filter((item) =>
-      [item.label, item.source].some((text) =>
-        text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-      ),
-    ),
+    (plugins?.actions ?? []).filter((item) => matchesPluginAction(item, query)),
   );
-  function bindPlugin(item: PluginAction, key: string) {
-    recordError = pluginConflict(key, item, plugins!.actions, value);
-    if (recordError) return;
-    if (key) item.plugin.shortcuts[item.id] = key;
-    else delete item.plugin.shortcuts[item.id];
+  // Keep rejected edits beside the source row without moving other shortcuts.
+  let rejected = $state.raw<{ item: PluginAction; reason: string }>();
+  function conflict(key: string, item: PluginAction) {
+    return pluginConflict(key, item, plugins!.actions, value, interfaceText());
   }
-  const conflict = $derived(shortcutError(value));
+  function bindPlugin(item: PluginAction, key: string) {
+    const reason = conflict(key, item);
+    rejected = reason ? { item, reason } : undefined;
+    if (reason) return;
+
+    // Publish a new map so a previously absent key also refreshes registered actions.
+    const shortcuts = { ...item.plugin.shortcuts, [item.id]: key };
+    if (!key) delete shortcuts[item.id];
+    item.plugin.shortcuts = shortcuts;
+  }
   const binding = (action: ActionId, mode: ShortcutMode) => {
     const item = value.bindings.find(
       (item) => item.action === action && item.mode === mode,
@@ -72,8 +73,7 @@
     event.preventDefault();
     event.stopPropagation();
     if (event.isComposing || event.getModifierState('AltGraph')) {
-      recordError =
-        'Finish composing text before recording a shortcut. AltGr stays available for typing.';
+      recordError = t('composing');
       recording = '';
       return;
     }
@@ -86,11 +86,13 @@
 </script>
 
 <section aria-labelledby="shortcuts-settings-title">
-  <h3 id="shortcuts-settings-title">Shortcuts</h3>
+  <h3 id="shortcuts-settings-title">{t('title')}</h3>
   <div class="toolbar">
     <label
-      >Preset <select
-        aria-label="Shortcut preset"
+      >{t('preset')}
+      <select
+        aria-label={t('presetLabel')}
+        title={t(value.preset)}
         {disabled}
         value={value.preset}
         onchange={(event) => {
@@ -103,9 +105,9 @@
             );
         }}
       >
-        {#each Object.entries(presetNames) as [id, name] (id)}
+        {#each presetIds as id (id)}
           {#if id !== 'custom' || value.preset === 'custom'}<option value={id}
-              >{name}</option
+              >{t(id)}</option
             >{/if}
         {/each}
       </select></label
@@ -115,93 +117,85 @@
       autocorrect="off"
       autocapitalize="off"
       spellcheck="false"
-      aria-label="Search shortcuts"
+      aria-label={t('search')}
       type="search"
-      placeholder="Search shortcuts"
+      placeholder={t('search')}
       bind:value={query}
     />
   </div>
   <p>
-    Single-key editing is opt-in. Single keys act only in the list or waveform.
-    Tab plays in cue text and Shift+Tab replays. Other fields keep normal Tab
-    navigation. Escape commits the cue and returns to the waveform.
+    {t('single')}
   </p>
   {#if value.preset === 'visualSubSyncClassic'}<p>
-      Classic maps available VSS actions: F1 play from start, F2 loop, Ctrl/⌘+O
-      open project, Ctrl/⌘+D shift, Ctrl/⌘+Y redo. VSF cue editing and protected
-      navigation remain unchanged; this is a supported mapping, not a complete
-      legacy mode.
+      {t('classic')}
     </p>{/if}
   <p>
-    Type a chord such as CmdOrCtrl+Shift+J, or choose Record and press it. Empty
-    removes a binding. Everywhere overlaps both focus modes. Native menus show
-    the primary Everywhere binding; text history, Escape, formatting and OS keys
-    retain their owners.
+    {t('instructions')}
   </p>
-  {#if conflict}<p role="alert" class="error">
-      {conflict}. The conflicting change has not been saved.
-    </p>{/if}
   {#if recordError}<p role="alert" class="error">{recordError}</p>{/if}
   <div class="bindings">
     {#if registered.length}
-      <h3>VSS actions</h3>
+      <h3>{t('plugins')}</h3>
       <p>
-        Type CmdOrCtrl+Shift and a letter, or F2–F9 with optional Shift. These
-        shortcuts apply in cue text, the list and the waveform. Leave blank to
-        remove a binding. Native shortcuts take priority.
+        {t('pluginInstructions', { chord: 'CmdOrCtrl+Shift', keys: 'F2–F9' })}
       </p>
-      {#each registered as item (item)}
+      {#each registered as item (JSON.stringify([item.source, item.id]))}
         {@const suggestion = suggestedKey(item.suggestion)}
-        {@const issue = pluginConflict(item.key, item, plugins!.actions, value)}
-        {@const suggestedConflict = pluginConflict(
-          suggestion,
-          item,
-          plugins!.actions,
-          value,
-        )}
-        <div class="binding-row">
+        {@const issue = conflict(item.key, item)}
+        {@const suggestedConflict = conflict(suggestion, item)}
+        <div class="binding-row plugin-row">
           <strong
             >{item.label}<small title={item.plugin.path}>{item.source}</small
             ></strong
           >
           <label
-            >VSS shortcut<span>
+            >{t('pluginShortcut')}<span>
               <input
-                aria-label={item.label + ' — ' + item.source}
+                aria-label={t('binding', {
+                  action: item.label,
+                  mode: item.source,
+                })}
                 value={item.key}
-                placeholder="Unassigned"
+                placeholder={t('unassigned')}
+                oninput={() => (rejected = undefined)}
                 maxlength="48"
                 {disabled}
                 onchange={(event) => {
                   bindPlugin(item, event.currentTarget.value.trim());
-                  if (recordError) event.currentTarget.value = item.key;
+                  if (rejected) event.currentTarget.value = item.key;
                 }}
               />
             </span></label
           >
           {#if item.suggestion}
             <p>
-              Suggested · {item.suggestion}
+              {t('pluginSuggested', { key: item.suggestion })}
               {#if suggestedConflict}
                 · {suggestedConflict}
-              {:else if suggestion && item.key !== suggestion}
+              {:else if suggestion}
                 <button
                   type="button"
-                  {disabled}
+                  disabled={disabled || item.key === suggestion}
                   onclick={() => bindPlugin(item, suggestion)}
-                  >Use {suggestion}</button
+                  >{t('pluginUse', { key: suggestion })}</button
                 >
               {/if}
             </p>
           {/if}
-          {#if issue}<p class="error">{issue}. Binding inactive.</p>{/if}
+          <div class="plugin-feedback">
+            {#if rejected?.item === item}
+              <p role="alert" class="error">{rejected.reason}</p>
+            {:else if issue}
+              <p class="error">{t('pluginInactive', { reason: issue })}</p>
+            {/if}
+          </div>
         </div>
       {/each}
     {/if}
     {#each filtered as action (action.id)}
       <div class="binding-row" data-shortcut-action={action.id}>
-        <strong>{action.label}<small>{action.group}</small></strong>
-        {#each shortcutModes as mode (mode.id)}
+        <strong>{action.label}<small>{action.groupLabel}</small></strong>
+        {#each shortcutModes as mode (mode)}
           {@const locked = [
             'quit',
             'focusWaveform',
@@ -209,50 +203,58 @@
             'pasteCues',
           ].includes(action.id)}
           <label
-            >{mode.label}<span>
+            >{t(mode)}<span>
               <input
-                aria-label={`${action.label} — ${mode.label}`}
+                aria-label={t('binding', {
+                  action: action.label,
+                  mode: t(mode),
+                })}
                 disabled={disabled || locked}
-                value={mode.id === 'workspace' && action.id === 'copyCues'
+                value={mode === 'workspace' && action.id === 'copyCues'
                   ? 'CmdOrCtrl+C'
-                  : mode.id === 'workspace' && action.id === 'pasteCues'
+                  : mode === 'workspace' && action.id === 'pasteCues'
                     ? 'CmdOrCtrl+V'
-                    : binding(action.id, mode.id)}
-                placeholder="Unassigned"
+                    : binding(action.id, mode)}
+                placeholder={t('unassigned')}
                 maxlength="48"
                 onblur={() => (recording = '')}
-                onkeydown={(event) => record(event, action.id, mode.id)}
+                onkeydown={(event) => record(event, action.id, mode)}
                 onchange={(event) =>
-                  change(action.id, mode.id, event.currentTarget.value)}
+                  change(action.id, mode, event.currentTarget.value)}
               />
               <button
                 type="button"
                 disabled={disabled || locked}
-                aria-label={`Record ${action.label} — ${mode.label}`}
+                aria-label={t('recordLabel', {
+                  action: action.label,
+                  mode: t(mode),
+                })}
                 onclick={(event) => {
-                  recording = `${action.id}/${mode.id}`;
+                  recording = `${action.id}/${mode}`;
                   recordError = '';
                   (
                     event.currentTarget
                       .previousElementSibling as HTMLInputElement
                   )?.focus();
                 }}
-                >{recording === `${action.id}/${mode.id}`
-                  ? 'Press…'
-                  : 'Record'}</button
+                >{recording === `${action.id}/${mode}`
+                  ? t('press')
+                  : t('record')}</button
               >
             </span></label
           >
         {/each}
       </div>
     {/each}
-    {#if !filtered.length && !registered.length}<p>
-        No matching shortcuts.
-      </p>{/if}
+    {#if !filtered.length && !registered.length}<p>{t('noResults')}</p>{/if}
   </div>
 </section>
 
 <style>
+  section {
+    container-type: inline-size;
+    overflow-wrap: anywhere;
+  }
   h3 {
     margin: 0 0 12px;
   }
@@ -277,10 +279,25 @@
   }
   .binding-row {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     padding: 12px 0;
     border-bottom: 1px solid var(--line);
+  }
+  .plugin-row p {
+    margin: 0;
+  }
+  .plugin-row button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .plugin-feedback {
+    grid-column: 1 / -1;
+    font-size: 12px;
+    line-height: 1.5;
+    height: 2lh;
+    overflow: auto;
   }
   strong {
     grid-column: 1 / -1;
@@ -305,7 +322,45 @@
     width: 100%;
   }
   .toolbar input {
-    width: 200px;
+    width: min(100%, 280px);
+  }
+  .toolbar label,
+  select,
+  .binding-row label {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .toolbar label {
+    flex-wrap: wrap;
+  }
+  @container (max-width: 480px) {
+    .plugin-feedback {
+      /* An inactive binding includes both the conflict and its consequence. */
+      height: 4lh;
+      line-height: 1.25;
+    }
+    .plugin-feedback p {
+      line-height: inherit;
+    }
+    .binding-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    label span {
+      flex-wrap: wrap;
+    }
+    input {
+      flex: 1 1 10em;
+    }
+    select {
+      width: 100%;
+      padding-inline: 3px;
+      /* WebKit can count an option's full text in the pane's scroll width. */
+      contain: paint;
+    }
+    button {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
   }
   button {
     font-size: 11px;

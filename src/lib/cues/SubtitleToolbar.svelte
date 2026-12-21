@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import type { Workspace } from '../workspace/workspace.svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { WorkspacePreferences } from '../settings/workspace-preferences.svelte';
   import type { CueNavigation } from './cue-navigation.svelte';
+  const t = $derived(interfaceText().getFixedT(null, 'table'));
   let {
     workspace,
     subtitles,
@@ -14,42 +16,60 @@
     preferences: WorkspacePreferences;
     navigation: CueNavigation;
   } = $props();
+  const statusId = $props.id();
+  const suspended = $derived(navigation.following === 'suspended');
   const draftDirty = $derived(subtitles.dirty);
 </script>
 
 <div class="cue-followbar">
   <label
     ><input
-      aria-label="Cue metrics"
+      aria-label={t('metrics')}
       type="checkbox"
       bind:checked={preferences.showQualityMetrics}
-    /> <span class="compact-extra">Cue </span>metrics</label
+    /> <span class="full">{t('metrics')}</span><span class="compact"
+      >{t('shortMetrics')}</span
+    ></label
   >
   <label
     ><input
       type="checkbox"
-      aria-label="Follow playhead"
+      aria-label={interfaceText().t('waveform:follow')}
       checked={navigation.following !== 'off'}
       onchange={(e) => {
         navigation.setFollowing(e.currentTarget.checked);
       }}
     />
-    Follow<span class="compact-extra"> playhead</span></label
+    <span class="full">{interfaceText().t('waveform:follow')}</span><span
+      class="compact">{t('shortFollow')}</span
+    ></label
   >
-  {#if navigation.following === 'suspended'}
-    <span
-      >{draftDirty
-        ? 'Finish editing to follow the playhead.'
-        : 'Following paused.'}</span
+  <!-- Keep the same footprint while following is paused or a draft is pending. -->
+  <span
+    id={statusId}
+    class="status"
+    class:reserve={!suspended}
+    data-draft={t('draft')}
+  >
+    <span>{draftDirty ? t('draft') : t('paused')}</span>
+  </span>
+  <button
+    class:reserve={!suspended}
+    aria-describedby={suspended ? statusId : undefined}
+    title={suspended ? (draftDirty ? t('draft') : t('jump')) : undefined}
+    aria-label={suspended ? t('jump') : undefined}
+    disabled={!suspended ||
+      draftDirty ||
+      workspace.busy ||
+      workspace.confirming}
+    onclick={() => navigation.resumeFollowing()}
+  >
+    <span class="full" data-label={t('jump')}>{suspended ? t('jump') : ''}</span
     >
-    <button
-      aria-label="Jump to playhead"
-      disabled={draftDirty || workspace.busy || workspace.confirming}
-      onclick={() => {
-        navigation.resumeFollowing();
-      }}>Jump<span class="compact-extra">&nbsp;to playhead</span></button
+    <span class="compact" data-label={t('shortJump')}
+      >{suspended ? t('shortJump') : ''}</span
     >
-  {/if}
+  </button>
 </div>
 
 <style>
@@ -60,7 +80,7 @@
     padding: 0;
     font-size: 11px;
     background: transparent;
-    flex-shrink: 0;
+    flex-wrap: wrap;
   }
 
   .cue-followbar label {
@@ -71,19 +91,39 @@
 
   .cue-followbar button {
     padding: 2px 6px;
+    white-space: normal;
   }
-  .cue-followbar > span {
-    max-width: 90px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .status {
+    display: grid;
+    max-width: 18em;
   }
-  .cue-followbar label {
-    white-space: nowrap;
+  .status > span,
+  .status::before {
+    grid-area: 1/1;
   }
-  @container cue-table (max-width: 900px) {
-    .compact-extra,
-    .cue-followbar > span {
+  .status::before {
+    content: attr(data-draft);
+  }
+  .reserve,
+  .status::before {
+    visibility: hidden;
+  }
+  .reserve [data-label]::before {
+    content: attr(data-label);
+  }
+
+  .compact {
+    display: none;
+  }
+  @container cue-table (max-width: 1180px) {
+    .compact {
+      display: inline;
+    }
+
+    .full {
+      display: none;
+    }
+    .status {
       position: absolute;
       width: 1px;
       height: 1px;

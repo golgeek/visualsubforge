@@ -1,5 +1,34 @@
 use super::*;
 use std::collections::HashMap;
+use vsf_application::quality::metrics::Rating;
+
+#[derive(Serialize, specta::Type)]
+struct ReviewBandChange {
+    original: Vec<Option<Rating>>,
+    revised: Vec<Option<Rating>>,
+}
+
+impl ReviewBandChange {
+    fn between(change: &engine::Change) -> Option<Self> {
+        if change.original.is_empty() || change.revised.is_empty() {
+            return None;
+        }
+        // Compare the complete sequences, including unrated cues in splits
+        // and merges. Only allocate a payload for a visible transition.
+        let original = change
+            .original
+            .iter()
+            .map(engine::CueSnapshot::duration_rating);
+        let revised = change
+            .revised
+            .iter()
+            .map(engine::CueSnapshot::duration_rating);
+        original.clone().ne(revised.clone()).then(|| Self {
+            original: original.collect(),
+            revised: revised.collect(),
+        })
+    }
+}
 
 /// Lightweight identities for filtering the virtual list. Diff tokens, cue text
 /// and discussion bodies stay in the separately bounded page and projection.
@@ -22,7 +51,7 @@ struct ReviewIndexEntry {
     has_threads: bool,
     open: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    band_change: Option<String>,
+    band_change: Option<ReviewBandChange>,
     block: Option<u32>,
     #[specta(type=Option<f64>)]
     shift_ms: Option<i64>,
@@ -74,7 +103,7 @@ pub(super) fn build(
             next_cue: None,
             has_threads: !threads.is_empty(),
             open: threads.iter().any(|t| !discussion.threads[*t].resolved()),
-            band_change: change.band_change(),
+            band_change: ReviewBandChange::between(change),
             block: block.map(|b| b.first),
             shift_ms: block.map(|b| b.delta_ms),
         });

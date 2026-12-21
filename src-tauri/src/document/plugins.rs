@@ -35,9 +35,15 @@ struct Prepared {
     request: engine::Request,
 }
 enum WorkerError {
+    Missing(engine::MissingInput),
+    PackageChanged,
+    RetryChanged,
+    RunnerFailed(String),
+    InvalidReply(String),
     Timeout {
         fingerprint: String,
-        message: String,
+        name: String,
+        seconds: u8,
     },
     Other(String),
 }
@@ -177,12 +183,11 @@ pub(crate) struct VerifiedAcceptance {
     deadline: std::time::Instant,
 }
 impl Acceptance {
-    pub(crate) fn verify(self) -> Result<VerifiedAcceptance> {
+    pub(crate) fn verify(self) -> vsf_application::plugin_files::Result<VerifiedAcceptance> {
         let deadline = std::time::Instant::now() + OPERATION_TIMEOUT;
         self.prepared
             .package
-            .verify(&Budget::new(&self.cancel, OPERATION_TIMEOUT))
-            .map_err(|e| e.to_string())?;
+            .verify(&Budget::new(&self.cancel, OPERATION_TIMEOUT))?;
         Ok(VerifiedAcceptance {
             pending: self,
             deadline,
@@ -466,12 +471,10 @@ impl Documents {
                     .as_deref()
                     .is_some_and(|id| id != package.fingerprint())
                 {
-                    return Err(WorkerError::Other(
-                        "Plugin changed. Review the package and run the checker again.".into(),
-                    ));
+                    return Err(WorkerError::PackageChanged);
                 }
                 if retry.as_deref().is_some_and(|expected| expected != package.fingerprint()) {
-                    return Err(WorkerError::Other("Plugin files changed. Check the package again.".into()));
+                    return Err(WorkerError::RetryChanged);
                 }
                 // Direct edges are a narrower grant than a reviewed action.
                 // Compare positions in the original document, before any edits.
@@ -502,19 +505,22 @@ impl Documents {
                 };
                 let limit = if retry.is_some() { 3 } else { 1 };
                 let remaining = budget.remaining().map_err(|e| e.to_string())?;
-                let value = execute(execution, &token, remaining.min(Duration::from_secs(limit)))
+                let value = execute(execution.report_missing_inputs(), &token, remaining.min(Duration::from_secs(limit.into())))
                     .map_err(|e| match e {
                         vsf_plugin_host::Failure::Timeout => WorkerError::Timeout {
-                            message: format!(
-                                "{} timed out during {} execution (up to {limit} s). No changes were applied.",
-                                package.package().manifest.name,
-                                if captured_request.mode == engine::Mode::Fix { "preview" } else { "checker" },
-                            ),
+                            name: package.package().manifest.name.clone(),
+                            seconds: limit,
                             fingerprint: package.fingerprint().into(),
                         },
+                        vsf_plugin_host::Failure::Worker(detail)
+                        | vsf_plugin_host::Failure::Io(detail) => WorkerError::RunnerFailed(detail),
+                        vsf_plugin_host::Failure::Protocol(detail) => WorkerError::InvalidReply(detail),
                         other => WorkerError::Other(other.to_string()),
                     })?;
                 check()?;
+                if let Some(missing) = capture.missing_input(&value) {
+                    return Err(WorkerError::Missing(missing));
+                }
                 let proposal = capture.validate(value, check)?;
                 if let Some(index) = edge_index
                     && (proposal.general().is_none()
@@ -813,6 +819,60 @@ fn project(
         })
         .transpose()?
         .unwrap_or_default();
+    // Preserve the diagnostic for older clients and external failures. Only
+    // the worker can identify VSF errors independently of plugin output.
+    let (problem, error) = match &job.error {
+        Some(WorkerError::Missing(missing)) => {
+            let (problem, detail) = match missing {
+                engine::MissingInput::Cursor => (
+                    view::PluginProblem::CursorUnavailable,
+                    "Audio cursor is unavailable",
+                ),
+                engine::MissingInput::Scenes => (
+                    view::PluginProblem::ScenesUnavailable,
+                    "Completed scene metadata is unavailable",
+                ),
+                engine::MissingInput::RsTarget => (
+                    view::PluginProblem::RsTargetUnavailable,
+                    "RS target index is unavailable",
+                ),
+            };
+            (Some(problem), Some(detail.into()))
+        }
+        Some(WorkerError::PackageChanged) => (
+            Some(view::PluginProblem::PackageChanged),
+            Some("Plugin changed. Review the package and run the checker again.".into()),
+        ),
+        Some(WorkerError::RetryChanged) => (
+            Some(view::PluginProblem::RetryChanged),
+            Some("Plugin files changed. Check the package again.".into()),
+        ),
+        Some(WorkerError::Timeout { name, seconds, .. }) => {
+            let operation = match job.input.mode {
+                view::Mode::Fix => "preview",
+                view::Mode::Check => "checker",
+            };
+            (
+                Some(view::PluginProblem::Timeout {
+                    name: name.clone(),
+                    seconds: *seconds,
+                }),
+                Some(format!(
+                    "{name} timed out during {operation} execution (up to {seconds} s). No changes were applied."
+                )),
+            )
+        }
+        Some(WorkerError::InvalidReply(detail)) => (
+            Some(view::PluginProblem::InvalidReply),
+            Some(detail.clone()),
+        ),
+        Some(WorkerError::RunnerFailed(detail)) => (
+            Some(view::PluginProblem::RunnerFailed),
+            Some(detail.clone()),
+        ),
+        Some(WorkerError::Other(message)) => (None, Some(message.clone())),
+        None => (None, None),
+    };
     Ok(view::View {
         general: proposal.and_then(|p| p.general()).map(|g| view::General {
             actions: g.actions.clone(),
@@ -843,9 +903,8 @@ fn project(
         }),
         can_retry_preview: job.phase(closed) == view::Phase::Failed
             && job.retry_fingerprint().is_some(),
-        error: job.error.as_ref().map(|e| match e {
-            WorkerError::Timeout { message, .. } | WorkerError::Other(message) => message.clone(),
-        }),
+        problem,
+        error,
         scope_count: job.request.scope.len() as u32,
         selection_count: job.request.context.selection.len() as u32,
         cursor_ms: job.input.cursor_ms,
@@ -890,7 +949,7 @@ fn project(
                             before: content(&r.before)?,
                             after: content(&r.after)?,
                             outside_scope: r.outside_scope,
-                            warning: r.warning.clone(),
+                            warning: r.warning,
                         })
                     })
                     .collect::<Result<Vec<_>>>()

@@ -1,3 +1,4 @@
+import { english } from '../../../src/lib/i18n/language';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, tick, unmount } from 'svelte';
 import { WindowChrome } from '../../../src/lib/workspace/window-chrome.svelte';
@@ -42,6 +43,7 @@ function fixture(platform: WindowPlatform) {
   let remaining = false;
   let failure = false;
   let readFailure = false;
+  let restoreFailure = false;
   let decorated = true;
   let hold: Promise<void> | null = null;
   const actions: string[] = [];
@@ -62,6 +64,7 @@ function fixture(platform: WindowPlatform) {
     remainingOcclusion: () => remaining,
     afterRender: async () => {
       order.push('bounds');
+      if (restoreFailure) throw new Error('Video bounds unavailable');
       await tick();
     },
   };
@@ -101,6 +104,9 @@ function fixture(platform: WindowPlatform) {
     },
     set failure(value: boolean) {
       failure = value;
+    },
+    set restoreFailure(value: boolean) {
+      restoreFailure = value;
     },
     set readFailure(value: boolean) {
       readFailure = value;
@@ -229,12 +235,22 @@ async function run() {
   await fail.chrome.start(true);
   assert(
     fail.chrome.custom &&
-      fail.workspace.error.includes('Unknown native outcome') &&
+      fail.workspace.error === english.t('workspace:captionFailed') &&
+      fail.workspace.errorDetail === 'Unknown native outcome' &&
       !fail.hidden &&
       !fail.workspace.busy &&
       fail.order.filter((value) => value.startsWith('decorations')).length ===
         1,
     'Unknown decoration result retains controls without mutation replay',
+  );
+  fail.restoreFailure = true;
+  await fail.chrome.maximize();
+  assert(
+    fail.workspace.error === english.t('workspace:restoreVideoFailed') &&
+      fail.workspace.errorDetail === 'Video bounds unavailable' &&
+      !fail.hidden &&
+      !fail.workspace.busy,
+    'Restore failure preserves the native detail and releases the gate',
   );
   fail.chrome.dispose();
   passed(

@@ -6,7 +6,7 @@ use crate::{
 use std::{process::Command, time::Instant};
 use vsf_application::language::Language;
 
-fn save(path: &Path, base: &Preferences, draft: &Preferences) -> Result<Preferences> {
+fn save(path: &Path, base: &Preferences, draft: &Preferences) -> SettingsResult<Preferences> {
     save_general_preferences(path, base, draft, |_, write| write()).map(|(value, _)| value)
 }
 
@@ -43,11 +43,10 @@ fn validates_merged_shortcuts_policy_and_word_limit_before_publication() {
     assert!(merge::merge(&base, &base, &draft).is_err());
     draft = base.clone();
     draft.timing.cue_gap_ms += 1;
-    assert!(
-        merge::merge(&base, &base, &draft)
-            .unwrap_err()
-            .contains("thresholds")
-    );
+    assert!(matches!(
+        merge::merge(&base, &base, &draft),
+        Err(SettingsFailure::Invalid {detail}) if detail.contains("thresholds")
+    ));
     let mut latest = base.clone();
     latest.personal_words.english_us = (0..2048)
         .map(|i| {
@@ -60,11 +59,10 @@ fn validates_merged_shortcuts_policy_and_word_limit_before_publication() {
     draft = base.clone();
     draft.personal_words.french.push("encore".into());
     assert!(latest.validate().is_ok() && draft.validate().is_ok());
-    assert!(
-        merge::merge(&latest, &base, &draft)
-            .unwrap_err()
-            .contains("2048")
-    );
+    assert!(matches!(
+        merge::merge(&latest, &base, &draft),
+        Err(SettingsFailure::Invalid {detail}) if detail.contains("2048")
+    ));
 }
 
 #[test]
@@ -94,9 +92,10 @@ fn conflicting_sections_preserve_bytes_epoch_and_native_bindings() {
         .err()
         .unwrap();
     assert!(
-        error.contains("shortcuts") && error.contains("appearance"),
-        "{error}"
+        matches!(error, SettingsFailure::Conflict { sections } if sections == [SettingsSection::Appearance, SettingsSection::Shortcuts])
     );
+    let stale = docs.sync_preferences(Some((1, None)), || panic!("stale epoch reached disk"));
+    assert!(matches!(stale, Err(SettingsFailure::WorkspaceChanged)));
     assert_eq!(fs::read(&path).unwrap(), bytes);
     assert_eq!(docs.quality_settings().unwrap().current.epoch, 0);
 }
@@ -123,7 +122,7 @@ fn stale_appearance_save_publishes_merged_shortcuts_words_and_defaults() {
             })
         })
         .unwrap();
-    other.appearance = draft.appearance;
+    other.appearance = draft.appearance.clone();
     assert_eq!(result.preferences, other);
     assert_eq!(a.language_words().unwrap().personal, other.personal_words);
     assert_eq!(a.quality_settings().unwrap().current.profile, other.quality);
@@ -158,9 +157,7 @@ fn undo_preserves_already_applied_words_and_conflicts_with_a_later_edit() {
     save(&path, &merged, &later).unwrap();
     let bytes = fs::read(&path).unwrap();
     assert!(
-        save(&path, &merged, &undo)
-            .unwrap_err()
-            .contains("review name")
+        matches!(save(&path, &merged, &undo), Err(SettingsFailure::Conflict { sections }) if sections == [SettingsSection::ReviewName])
     );
     assert_eq!(fs::read(&path).unwrap(), bytes);
     // Restore the section to its acknowledged value. Undo can now run from the
@@ -209,7 +206,10 @@ fn settings_writer_child() {
     draft.personal_words.english_us.push("Childword".into());
     if std::env::var("VSF_SETTINGS_WRITER_MODE").unwrap() == "timeout" {
         let start = Instant::now();
-        let error = save(&path, &base, &draft).unwrap_err();
+        let SettingsFailure::Detail { detail: error } = save(&path, &base, &draft).unwrap_err()
+        else {
+            panic!("expected lease failure")
+        };
         assert!(
             error.contains("2000 ms") && error.contains("settings-v1.json"),
             "{error}"
@@ -247,7 +247,7 @@ fn overlapping_process_writers_keep_both_sections_and_words_and_timeout_cleanly(
         ["Parentword", "Childword"]
     );
     let bytes = fs::read(&path).unwrap();
-    with_writer(&path, |_, _| {
+    with_writer(&path, |_, _| -> Result<()> {
         assert!(child(&path, "timeout").status().unwrap().success());
         Ok(())
     })
@@ -285,6 +285,10 @@ fn dedicated_writers_wait_for_replacement_and_preserve_the_other_writer() {
                         },
                         |edit| edit.persist(&path),
                     )
+                    .map_err(|error| match error {
+                        crate::language_tools::WordFailure::Storage { detail } => detail,
+                        other => panic!("unexpected word failure: {other:?}"),
+                    })
                 }),
             ];
             for job in jobs {

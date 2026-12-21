@@ -1,5 +1,8 @@
 //! Language policies and bounded dictionary operations, independent of UI/IO.
+mod advice;
 mod analysis;
+pub use crate::subtitle_markup::MarkupWarning;
+pub use advice::LanguageAdvice;
 mod cache;
 mod dictionary;
 pub(crate) use analysis::Analysis;

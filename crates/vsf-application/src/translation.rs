@@ -1,12 +1,14 @@
 //! Immutable reference subtitles and time relationships for manual translation.
 //! No paths, filesystem, UI, native media or accepted target/history owner here.
 use crate::Result;
-use crate::subtitle_markup::{MAX_CUE_BYTES, Projection};
+pub use crate::subtitle_markup::MarkupWarning;
+use crate::subtitle_markup::Projection;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use subtitle_core::{Cue, Milliseconds};
 use subtitle_formats::{Format, Parsed};
 
+pub const MAX_READING_BYTES: usize = crate::subtitle_markup::MAX_CUE_BYTES;
 pub const MAX_PAGE_ROWS: usize = 200;
 
 /// A reference-only mapping: target time = original reference time + offset.
@@ -60,7 +62,7 @@ pub struct Page<'a> {
 }
 pub struct Reading {
     pub text: String,
-    pub warning: Option<&'static str>,
+    pub warning: Option<MarkupWarning>,
     pub timed: bool,
     pub layout: bool,
 }
@@ -237,7 +239,7 @@ impl Reference {
             .cues()
             .get(source_index)
             .ok_or("Reference cue no longer exists")?;
-        if cue.text().len() > MAX_CUE_BYTES {
+        if cue.text().len() > MAX_READING_BYTES {
             return Err(
                 "Reference cue exceeds the 64 KiB reading-preview limit; original text is retained"
                     .into(),

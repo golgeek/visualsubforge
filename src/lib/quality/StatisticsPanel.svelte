@@ -1,13 +1,24 @@
 <script lang="ts">
+  import { expectedText, explanationText, manualText } from './finding-text';
+  import { profileName, profileLimitations } from './profile-text';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
-  import { countLabel } from '../ui/count-label';
-  import { qualityText } from './quality-display';
+  import { interfaceText } from '../i18n/interface.svelte';
+  import { sceneCoverage, rating } from './quality-display';
   import { onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
-  import type { StatisticsSummary } from '../client';
   import { StatisticsSession } from './statistics-session.svelte';
   import { statisticsSelection } from './statistics-scope';
-  import { qualityRules, sceneCoverage, rating } from './quality-display';
+  const text = $derived(interfaceText());
+  const t = $derived(text.getFixedT(null, 'statistics'));
+  const format = $derived(
+    new Intl.NumberFormat(text.language, { maximumFractionDigits: 3 }),
+  );
+  const percentage = $derived(
+    new Intl.NumberFormat(text.language, {
+      style: 'percent',
+      maximumFractionDigits: 3,
+    }),
+  );
   let {
     subtitles,
     mediaSession,
@@ -26,7 +37,7 @@
     onnavigate: (id: string, origin: HTMLButtonElement) => void;
   } = $props();
   const input = $derived({
-    ...statisticsSelection(subtitles.snapshot.cues, scopeIds()),
+    ...statisticsSelection(subtitles.snapshot.cues, scopeIds(), text),
     key: JSON.stringify(scopeIds()),
   });
   const session = untrack(
@@ -47,25 +58,33 @@
   const metrics = $derived(
     summary
       ? ([
-          ['Duration (ms)', summary.durationMs],
-          ['CPS', summary.cps],
-          ['RS', summary.rs],
-          ['Lines per cue', summary.lineCount],
-          ['Longest line per cue (characters)', summary.longestLine],
-          ['Gap to next cue (ms)', summary.gapsMs],
-        ] as [string, StatisticsSummary['durationMs']][])
+          ['duration', summary.durationMs],
+          ['cps', summary.cps],
+          ['rs', summary.rs],
+          ['lines', summary.lineCount],
+          ['longest', summary.longestLine],
+          ['gap', summary.gapsMs],
+        ] as const)
       : [],
   );
   const unavailable = $derived(
     summary
       ? ([
-          ['CPS', summary.unavailableCps],
-          ['RS', summary.unavailableRs],
-        ] as [string, StatisticsSummary['unavailableCps']][])
+          ['cps', summary.unavailableCps],
+          ['rs', summary.unavailableRs],
+        ] as const)
       : [],
   );
   const number = (n: number | null | undefined) =>
-    n == null ? 'unavailable' : Number(n.toFixed(3)).toLocaleString();
+    n == null ? text.t('measurements:unavailable') : format.format(n);
+  let pages = $state<HTMLElement>();
+  function focusPages() {
+    if (!pages) return;
+    pages.scrollIntoView({ block: 'start' });
+    pages
+      .querySelector<HTMLButtonElement>('button:enabled')
+      ?.focus({ preventScroll: true });
+  }
   function navigate(id: string, origin: HTMLButtonElement) {
     if (summary && !session.pending) onnavigate(id, origin);
   }
@@ -74,239 +93,311 @@
 
 <section class="statistics" aria-labelledby="statistics-title">
   <header>
-    <h2 id="statistics-title">Document statistics</h2>
-    <button onclick={onclose}>Close</button>
+    <h2 id="statistics-title">{t('title')}</h2>
+    <button onclick={onclose}>{text.t('timing:close')}</button>
   </header>
-  <p>
-    Statistics describe accepted subtitles. Following a cue link commits pending
-    editor changes before selecting the cue.
-  </p>
-  {#if subtitles.dirty}<p class="notice">
-      The current cue has an unapplied draft. It is not included in these
-      statistics.
-    </p>{/if}
-  {#if session.error || view?.phase === 'stale' || view?.phase === 'failed'}<button
-      disabled={!session.canStart}
-      onclick={() => void session.start()}>Retry statistics</button
-    >{/if}
-  {#if input.error || session.error}<p role="alert">
+  {#if session.error || view?.phase === 'stale' || view?.phase === 'failed'}
+    <button
+      class="retry"
+      disabled={!session.canStart && !session.pending}
+      aria-disabled={session.pending || undefined}
+      aria-describedby={session.error ? 'statistics-error' : undefined}
+      onclick={() => void session.start()}>{t('retry')}</button
+    >
+  {/if}
+  {#if input.error || session.error}<p
+      id="statistics-error"
+      role="alert"
+      title={input.error ? undefined : session.detail || undefined}
+    >
       {input.error || session.error}
     </p>{/if}
-  <p role="status">
-    {session.pending || view?.phase === 'preparing'
-      ? 'Calculating…'
-      : view?.phase === 'cancelling'
-        ? 'Cancelling…'
-        : view?.phase === 'cancelled'
-          ? 'Statistics cancelled.'
-          : view?.phase === 'stale'
-            ? 'Document or profile changed; calculate again.'
-            : view?.phase === 'failed'
-              ? 'Statistics could not be calculated.'
-              : view && !session.current
-                ? 'Scope or workspace changed; calculate again.'
-                : summary
-                  ? `${countLabel(summary.includedCues, 'included cue')} · ${countLabel(summary.findingsCount, 'issue')}`
-                  : 'No current report.'}
-  </p>
+  <p>{t('intro')}</p>
+  {#if subtitles.dirty}<p class="notice">{t('dirty')}</p>{/if}
+  {#if !session.error || summary}
+    <p role="status">
+      {#if summary}
+        {t('included', { count: summary.includedCues })} · {t('issues', {
+          count: summary.findingsCount,
+        })}
+      {:else}
+        {t(
+          session.pending || view?.phase === 'preparing'
+            ? 'calculating'
+            : view?.phase === 'cancelling'
+              ? 'cancelling'
+              : view?.phase === 'cancelled'
+                ? 'cancelled'
+                : view?.phase === 'stale'
+                  ? 'stale'
+                  : view?.phase === 'failed'
+                    ? 'failed'
+                    : view && !session.current
+                      ? 'changed'
+                      : 'empty',
+        )}
+      {/if}
+    </p>
+  {/if}
   {#if summary}
     <p>
-      <strong>{summary.profile.name}</strong> · revision {summary.profile
-        .revision}
+      <strong>{profileName(summary.profile, text)}</strong>
+      <span class="revision"
+        >· {t('revision', { value: summary.profile.revision })}</span
+      >
     </p>
     <p class="notice">
-      {sceneCoverage(summary.sceneCoverage, view?.sceneSnapshot)}
+      {sceneCoverage(summary.sceneCoverage, view?.sceneSnapshot, text)}
       <OlderSceneScan />
     </p>
-    {#if summary.languageCoverage.enabled}<p class="notice">
-        Whole-document language coverage: {countLabel(
-          summary.languageCoverage.checkedWords,
-          'checked word',
-        )}; {countLabel(summary.languageCoverage.skippedWords, 'skipped word')} and
-        {countLabel(
-          summary.languageCoverage.skippedCues,
-          'skipped cue',
-        )}{summary.languageCoverage.personalized
-          ? '; personal/session words included'
-          : ''}.
-      </p>{/if}
-    {#if !summary.complete}<p class="notice">
-        Quality coverage is partial. Unchecked rules are not passing results.
-      </p>{/if}
-    <div class="counts" aria-label="Statistics population">
-      <span>Total: {summary.totalCues}</span><span
-        >In scope: {summary.scopeCues}</span
-      ><span>Outside scope: {summary.outsideScopeCues}</span><span
-        >Excluded: {summary.excludedCues}</span
-      ><strong>Included: {summary.includedCues}</strong><span
-        >Empty text: {summary.emptyTextCues}</span
+    {#if summary.languageCoverage.enabled}
+      {@const coverage = summary.languageCoverage}
+      <p class="notice">
+        {t('language')} · {text.t('findings:checked', {
+          count: coverage.checkedWords,
+        })} ·
+        {text.t('findings:skipped', {
+          words: text.t('findings:word', { count: coverage.skippedWords }),
+          cues: text.t('start:cues', { count: coverage.skippedCues }),
+        })}
+        {#if coverage.personalized}
+          · {text.t('findings:personal')}{/if}
+      </p>
+    {/if}
+    {#if !summary.complete}<p class="notice">{t('partial')}</p>{/if}
+    <div class="counts" role="group" aria-label={t('population')}>
+      <span>{t('total', { value: number(summary.totalCues) })}</span>
+      <span>{t('scope', { value: number(summary.scopeCues) })}</span>
+      <span>{t('outside', { value: number(summary.outsideScopeCues) })}</span>
+      <span>{t('excluded', { value: number(summary.excludedCues) })}</span>
+      <strong>{t('used', { value: number(summary.includedCues) })}</strong>
+      <span>{t('emptyText', { value: number(summary.emptyTextCues) })}</span>
+    </div>
+    <table aria-label={t('metrics')}>
+      <thead
+        ><tr
+          ><th>{t('metric')}</th><th>{t('minimum')}</th><th>{t('maximum')}</th
+          ></tr
+        ></thead
       >
-    </div>
-    <div class="table-scroll">
-      <table aria-label="Metric summaries">
-        <thead
-          ><tr
-            ><th>Metric</th><th>Samples</th><th>Minimum</th><th>Maximum</th><th
-              >Mean</th
-            ></tr
-          ></thead
-        ><tbody>
-          {#each metrics as [label, value] (label)}<tr
-              ><th>{label}</th><td>{value.count}</td><td
-                >{#if value.minimum}<button
+      <tbody>
+        {#each metrics as [key, value] (key)}
+          <tr>
+            <th scope="row"
+              >{t(key)}
+              <span>{t('samples', { value: number(value.count) })}</span>
+              <span>{t('mean', { value: number(value.mean) })}</span>
+            </th>
+            {#each ['minimum', 'maximum'] as edge (edge)}
+              {@const cue = edge === 'minimum' ? value.minimum : value.maximum}
+              <td>
+                {#if cue}
+                  <button
                     disabled={session.pending}
-                    data-nav-key={label + '-minimum-' + value.minimum.cueId}
+                    data-nav-key={key + '-' + edge + '-' + cue.cueId}
                     onclick={(event) =>
-                      navigate(value.minimum!.cueId, event.currentTarget)}
-                    title={`Go to cue ${value.minimum.cueIndex + 1}`}
-                    >{number(value.minimum.value)} · cue {value.minimum
-                      .cueIndex + 1}</button
-                  >{:else}unavailable{/if}</td
-              ><td
-                >{#if value.maximum}<button
-                    disabled={session.pending}
-                    data-nav-key={label + '-maximum-' + value.maximum.cueId}
-                    onclick={(event) =>
-                      navigate(value.maximum!.cueId, event.currentTarget)}
-                    title={`Go to cue ${value.maximum.cueIndex + 1}`}
-                    >{number(value.maximum.value)} · cue {value.maximum
-                      .cueIndex + 1}</button
-                  >{:else}unavailable{/if}</td
-              ><td>{number(value.mean)}</td></tr
-            >{/each}
-        </tbody>
-      </table>
-    </div>
-    <p>
-      Each mean weights its finite samples equally. Line summaries describe each
-      cue's line count and longest line. Tied extrema link to the first cue in
-      document order.
-    </p>
-    {#each unavailable as [label, counts] (label)}
+                      navigate(cue.cueId, event.currentTarget)}
+                    title={t('go', { number: cue.cueIndex + 1 })}
+                    >{t('link', {
+                      value: number(cue.value),
+                      number: cue.cueIndex + 1,
+                    })}</button
+                  >
+                {:else}{number(null)}{/if}
+              </td>
+            {/each}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    <p>{t('means')}</p>
+    {#each unavailable as [key, counts] (key)}
       <p>
-        {label} unavailable: {counts.total} — {counts.emptyText} empty text, {counts.invalidDuration}
-        invalid reading duration, {counts.readingAllowance} reading allowance.
+        {t('unavailable', {
+          metric: t(key),
+          total: number(counts.total),
+          empty: number(counts.emptyText),
+          invalid: number(counts.invalidDuration),
+          allowance: number(counts.readingAllowance),
+        })}
       </p>
     {/each}
-    <h3>Reading-speed distribution</h3>
+    <h3>{t('distribution')}</h3>
     <p>
-      Denominator: {countLabel(summary.rs.count, 'cue')} with finite RS. Unavailable
-      rates are excluded from percentages.
+      {t('denominator', {
+        cues: text.t('start:cues', { count: summary.rs.count }),
+      })}
     </p>
-    <div class="table-scroll">
-      <table aria-label="Reading-speed distribution">
-        <thead><tr><th>Category</th><th>Cues</th><th>Percentage</th></tr></thead
-        ><tbody
-          >{#each summary.ratings as bucket (bucket.rating)}<tr
-              ><th>{rating(bucket.rating)}</th><td>{bucket.count}</td><td
-                >{bucket.percentage === null
-                  ? 'unavailable'
-                  : `${number(bucket.percentage)}%`}</td
-              ></tr
-            >{/each}</tbody
-        >
-      </table>
-    </div>
-    <h3>Gaps and overlaps</h3>
+    <table aria-label={t('distribution')}>
+      <thead
+        ><tr
+          ><th>{t('category')}</th><th>{t('cues')}</th><th>{t('percent')}</th
+          ></tr
+        ></thead
+      >
+      <tbody>
+        {#each summary.ratings as bucket (bucket.rating)}
+          <tr
+            ><th scope="row">{rating(bucket.rating, text)}</th><td
+              >{number(bucket.count)}</td
+            >
+            <td
+              >{bucket.percentage === null
+                ? number(null)
+                : percentage.format(bucket.percentage / 100)}</td
+            >
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    <h3>{t('gaps')}</h3>
     <p>
-      Original consecutive pairs: {summary.gapsMs.count} included, {summary.excludedNeighborPairs}
-      excluded. {summary.negativeGaps} negative gaps · {summary.touchingGaps} touching
-      · {countLabel(summary.positiveGaps, 'positive gap')}. Both cues must be
-      included; exclusions never create new neighbors.
+      {t('neighbors', {
+        included: number(summary.gapsMs.count),
+        excluded: number(summary.excludedNeighborPairs),
+      })}
     </p>
     <p>
-      All included intervals: <strong
-        >{summary.overlappingPairs} overlapping pairs · {summary.overlappingCues}
-        overlapping cues</strong
-      >. Includes nested and equal-start intervals; touching endpoints do not
-      overlap.
+      {t('intervals', {
+        negative: number(summary.negativeGaps),
+        touching: number(summary.touchingGaps),
+        positive: number(summary.positiveGaps),
+      })}
+    </p>
+    <p>
+      <strong
+        >{t('overlap', {
+          pairs: number(summary.overlappingPairs),
+          cues: number(summary.overlappingCues),
+        })}</strong
+      >. {t('overlapHelp')}
     </p>
     <details>
-      <summary>Counting and coverage</summary>
-      <p>
-        Reading time includes neighboring cues, even when filtered out. See
-        Settings → Subtitle quality → About this profile for counting details.
-        Empty text contributes to duration and line summaries.
-      </p>
+      <summary>{t('coverage')}</summary>
+      <p>{t('help')}</p>
       <ul>
-        {#each summary.profile.limitations as limitation, index (index)}<li>
+        {#each profileLimitations(summary.profile, text) as limitation, index (index)}<li
+          >
             {limitation}
           </li>{/each}
       </ul>
     </details>
-    <h3>Quality outliers</h3>
+    <h3>{t('outliers')}</h3>
     <p>
-      {countLabel(summary.findingsCount, 'issue')} · {countLabel(
-        summary.violations,
-        'violation',
-      )} · {countLabel(summary.advisories, 'advisory', 'advisories')} · {countLabel(
-        summary.affectedCues,
-        'included cue with issues',
-        'included cues with issues',
-      )}. Issues are selected by their primary cue; related cues may be outside
-      scope.
+      {t('issues', { count: summary.findingsCount })} · {t('violations', {
+        count: summary.violations,
+      })} ·
+      {t('advisories', { count: summary.advisories })} · {t('affected', {
+        count: summary.affectedCues,
+      })}. {t('selection')}
     </p>
     <div class="rule-counts">
-      {#each summary.rules as rule (rule.rule)}<span
-          >{qualityRules.find((r) => r.id === rule.rule)?.label}: {rule.count}</span
-        >{/each}
-    </div>
-    {#if !summary.findingsCount}<p>
-        No findings in this scope under the checked rules.
-      </p>{/if}
-    <div class="findings" aria-label="Statistics outliers">
-      {#each view?.findings ?? [] as finding, index (`${view?.id}/${view?.offset}/${index}`)}<div
-          class="finding"
+      {#each summary.rules as rule (rule.rule)}
+        <span
+          >{t('rule', {
+            name: text.t(`issues:${rule.rule}`),
+            value: number(rule.count),
+          })}</span
         >
+      {/each}
+    </div>
+    {#if !summary.findingsCount}<p>{t('noFindings')}</p>{/if}
+    {#if view && summary.findingsCount > 100}
+      <nav bind:this={pages} aria-label={t('pages')}>
+        <button
+          disabled={!view.offset}
+          aria-disabled={session.pending || undefined}
+          onclick={() =>
+            !session.pending && session.page(Math.max(0, view.offset - 100))}
+          aria-label={t('previous')}
+          title={t('previous')}><span>{t('previous')}</span></button
+        >
+        <span class="page-status" aria-live="polite">
+          <span
+            class:hidden={session.pageFailure !== null}
+            aria-hidden={session.pageFailure !== null}
+          >
+            {text.t('findings:page', {
+              first: view.offset + 1,
+              last: view.offset + view.findings.length,
+              total: summary.findingsCount,
+            })}
+          </span>
+          <span
+            class="page-error"
+            class:hidden={session.pageFailure === null}
+            aria-hidden={session.pageFailure === null}
+            title={session.pageFailure || undefined}>{t('pageFailed')}</span
+          >
+        </span>
+        <button
+          disabled={view.offset + view.findings.length >= summary.findingsCount}
+          aria-disabled={session.pending || undefined}
+          onclick={() => !session.pending && session.page(view.offset + 100)}
+          aria-label={t('next')}
+          title={t('next')}><span>{t('next')}</span></button
+        >
+      </nav>
+    {/if}
+    <div
+      class="findings"
+      role="group"
+      aria-busy={session.pending}
+      aria-label={t('list')}
+    >
+      {#each view?.findings ?? [] as finding, index (`${view?.id}/${view?.offset}/${index}`)}
+        {@const key = finding.cueId + '-' + finding.rule + '-' + index}
+        <div class="finding">
           <button
             disabled={session.pending}
-            data-nav-key={'stats-cueId-' +
-              finding.cueId +
-              '-' +
-              finding.rule +
-              '-' +
-              index}
+            data-nav-key={'stats-cueId-' + key}
             onclick={(event) => navigate(finding.cueId, event.currentTarget)}
-            >Cue {finding.cueIndex + 1} · {qualityRules.find(
-              (r) => r.id === finding.rule,
-            )?.label}</button
-          ><span
-            >{finding.severity} · {number(finding.measured)} · {qualityText(
-              finding.expected,
-            )}</span
-          >{#if finding.relatedCueId}<button
+            >{text.t('findings:cue', {
+              number: finding.cueIndex + 1,
+              rule: text.t(`issues:${finding.rule}`),
+            })}</button
+          >
+          <span
+            >{text.t(`findings:level_${finding.severity}`)} · {number(
+              finding.measured,
+            )} · {expectedText(finding, text)}</span
+          >
+          {#if finding.relatedCueId}
+            <button
               disabled={session.pending}
-              data-nav-key={'stats-relatedCueId-' +
-                finding.cueId +
-                '-' +
-                finding.rule +
-                '-' +
-                index}
+              data-nav-key={'stats-relatedCueId-' + key}
               onclick={(event) =>
                 navigate(finding.relatedCueId!, event.currentTarget)}
-              >Related cue (context)</button
-            >{/if}<small>{qualityText(finding.explanation)}</small>
-        </div>{/each}
+              >{t('related')}</button
+            >
+          {/if}
+          <small>{explanationText(finding, text)}</small>
+          {#if finding.language?.manualReason}<small
+              >{manualText(finding, text)}</small
+            >{/if}
+        </div>
+      {/each}
     </div>
-    {#if view && summary.findingsCount > 100}<nav aria-label="Statistics pages">
-        <button
-          disabled={session.pending || !view.offset}
-          onclick={() => void session.page(Math.max(0, view.offset - 100))}
-          >Previous findings</button
-        ><span
-          >{view.offset + 1}–{view.offset + view.findings.length} of {summary.findingsCount}</span
-        ><button
-          disabled={session.pending ||
-            view.offset + view.findings.length >= summary.findingsCount}
-          onclick={() => void session.page(view.offset + 100)}
-          >Next findings</button
-        >
-      </nav>{/if}
+    {#if summary.findingsCount > 100}
+      <button onclick={focusPages}>{t('back')}</button>
+    {/if}
   {/if}
 </section>
 
 <style>
+  details ul {
+    padding-inline-start: 1.4em;
+  }
+  details li + li {
+    margin-block-start: 0.4em;
+  }
+  .revision {
+    display: inline-block;
+    max-width: 100%;
+  }
   .statistics {
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
     color: var(--text);
     background: var(--surface-panel);
     padding: 10px;
@@ -333,23 +424,41 @@
     background: var(--surface-raised);
     border: 1px solid var(--line-strong);
   }
+  /* Reserve the same row for the page range and any failed read. */
+  .page-status {
+    display: grid;
+    min-width: 0;
+  }
+  .page-status > span {
+    grid-area: 1/1;
+    align-self: center;
+  }
+  .page-status .hidden {
+    visibility: hidden;
+  }
+  .retry {
+    margin-top: 6px;
+  }
+  #statistics-error {
+    line-height: 1.2;
+    margin-block: 4px;
+  }
+  .page-error,
   [role='alert'] {
     color: var(--err);
   }
   .counts {
     padding-block: 8px;
   }
-  .table-scroll {
-    overflow: auto;
-  }
   table {
+    table-layout: fixed;
     width: 100%;
     border-collapse: collapse;
   }
   th,
   td {
-    text-align: left;
-    padding: 7px;
+    text-align: start;
+    padding: 5px 3px;
     border-bottom: 1px solid var(--line);
   }
   th {
@@ -370,7 +479,57 @@
   .findings {
     margin-block: 10px;
   }
+  /* Keep the scroll range while the keyed rows are replaced. Otherwise
+     WebKit scrolls the focused pager down when the old page disappears. */
+  nav + .findings {
+    min-height: calc(100% - 4em);
+  }
   nav {
     margin-block: 10px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  button {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  th span {
+    display: block;
+    font-weight: 400;
+  }
+  th:first-child {
+    width: 34%;
+  }
+  td button {
+    width: 100%;
+    padding-inline: 2px;
+    text-wrap: balance;
+  }
+  table:last-of-type th:nth-child(2) {
+    width: 24%;
+  }
+  @container (max-width: 500px) {
+    nav {
+      grid-template-columns: 36px minmax(0, 1fr) 36px;
+      min-height: 2lh;
+    }
+    nav button span {
+      display: none;
+    }
+    nav button:first-child::before {
+      content: '‹';
+    }
+    nav button:last-child::before {
+      content: '›';
+    }
+    nav button {
+      padding: 2px;
+      font-size: 18px;
+    }
   }
 </style>

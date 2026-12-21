@@ -3,6 +3,12 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#locale-files": {
+      "node": "./scripts/locale-files.ts",
+      "default": "./src/lib/i18n/locale-files.ts"
+    }
+  },
   "engines": {
     "node": "24.21.0",
     "npm": "11.19.0"
@@ -21,7 +27,8 @@
     "ipc:generate": "node scripts/generate-ipc.mjs",
     "ipc:check": "node scripts/generate-ipc.mjs --check",
     "build:desktop-test": "tauri build --debug --no-bundle --features desktop-e2e --config tests/desktop/tauri.test.json -- --locked && cargo build --locked -p vsf-cli",
-    "test:desktop": "node tests/desktop/run.mjs"
+    "test:desktop": "node tests/desktop/run.mjs",
+    "locales:check": "node scripts/check-locales.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -35,6 +42,7 @@
     "eslint": "10.11.0",
     "eslint-plugin-svelte": "3.23.0",
     "globals": "17.12.0",
+    "i18next": "27.2.15",
     "prettier": "3.9.9",
     "prettier-plugin-svelte": "4.1.1",
     "svelte": "5.57.1",

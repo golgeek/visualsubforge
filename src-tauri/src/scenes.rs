@@ -73,7 +73,22 @@ struct Job {
     partial: bool,
     phase: Option<Phase>,
     progress: f64,
-    note: Option<String>,
+    note: Option<SceneNote>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum SceneNote {
+    TrackMismatch,
+    TrackUnchecked,
+    StoppedForResync,
+    RescanStopped,
+    RescanFailed,
+    SourceInvalid,
+    Unverified {
+        #[serde(serialize_with = "crate::ipc_number::serialize_usize")]
+        #[specta(type = crate::ipc_number::SafeU64)]
+        count: usize,
+    },
 }
 enum ScanFailure {
     Analysis(String),
@@ -167,10 +182,10 @@ impl Job {
         self.partial = false;
         self.phase = None;
         self.progress = 0.;
-        self.note = None;
+        self.note = Some(SceneNote::SourceInvalid);
         self.error = Some(error);
     }
-    fn restore_completed(&mut self, note: &str) {
+    fn restore_completed(&mut self, note: SceneNote) {
         if self.mode == Some(Mode::Visual)
             && let Some(cuts) = self.completed.take()
         {
@@ -178,7 +193,7 @@ impl Job {
             self.partial = false;
             self.progress = 1.;
             self.phase = None;
-            self.note = Some(note.into());
+            self.note = Some(note);
         }
     }
     fn update(&mut self, generation: u64, session: u64, current: u64, update: Update) {
@@ -192,7 +207,9 @@ impl Job {
         }
         self.phase = Some(update.phase);
         self.progress = update.progress;
-        self.note = update.note;
+        self.note = (update.unverified_candidates > 0).then_some(SceneNote::Unverified {
+            count: update.unverified_candidates,
+        });
         // Only the explicit end-of-Quick publication may become working evidence.
         // Full progress is not a presentation-order or coverage guarantee.
         if self.completed.is_none()
@@ -245,7 +262,7 @@ impl Job {
             }
             Err(ScanFailure::Analysis(error)) => {
                 self.stop_progress();
-                self.restore_completed("Rescan failed; showing the previous scan");
+                self.restore_completed(SceneNote::RescanFailed);
                 self.error = Some(error);
             }
         }
@@ -280,7 +297,7 @@ pub struct SceneView {
     progress: f64,
     pub(crate) partial: bool,
     older_scan: bool,
-    note: Option<String>,
+    note: Option<SceneNote>,
 }
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -384,15 +401,15 @@ impl Scenes {
     ) -> Result<u64> {
         let note = match matches {
             Ok(true) => return self.restore(session, saved),
-            Ok(false) => "Saved scene data is for another video track; rescan the selected track",
-            Err(_) => "The saved video track could not be checked; rescan the selected track",
+            Ok(false) => SceneNote::TrackMismatch,
+            Err(_) => SceneNote::TrackUnchecked,
         };
         self.replace_job(
             session,
             Job {
                 identity: Some(saved.identity),
                 video_stream: Some(selected_stream),
-                note: Some(note.into()),
+                note: Some(note),
                 ..Job::default()
             },
         )
@@ -462,9 +479,8 @@ impl Scenes {
                 job.stop_progress();
                 job.scanning = None;
                 job.error = None;
-                job.restore_completed("Previous scan retained");
-                job.note =
-                    Some("Scene scanning stopped for resynchronization; rescan to restart".into());
+                job.restore_completed(SceneNote::StoppedForResync);
+                job.note = Some(SceneNote::StoppedForResync);
             }
             // Keep the generation: existing frontend polls must observe this
             // stop without a separate scene-command acknowledgment. Cancelled
@@ -502,7 +518,7 @@ impl Scenes {
         }
         match current {
             Ok(identity) if Some(&identity) == cached_identity.as_ref() => {
-                job.restore_completed("Rescan stopped; showing the previous scan");
+                job.restore_completed(SceneNote::RescanStopped);
             }
             Ok(_) => job.clear_changed_media("Media changed during scene analysis".into()),
             Err(error) => job.clear_changed_media(error),
@@ -683,7 +699,7 @@ impl Scenes {
                 && (!job.partial || job.completed.is_some())
                 && Detail::from_analysis_version(job.analysis_version)
                     .is_some_and(|detail| detail.analysis_version() != job.analysis_version),
-            note: job.note.clone(),
+            note: job.note,
         })
     }
 }
@@ -876,8 +892,7 @@ mod tests {
         assert_eq!(view.snapshot.identity.as_ref(), Some(&identity));
         assert_eq!(view.snapshot.video_stream, Some(0));
         assert_eq!(view.snapshot.coverage, SnapshotCoverage::Unavailable);
-        let note = view.note.as_deref().unwrap();
-        assert!(note.contains("could not be checked") && note.contains("rescan"));
+        assert_eq!(view.note, Some(SceneNote::TrackUnchecked));
         assert!(scenes.saved(7, &identity).unwrap().is_none());
     }
 
@@ -1003,7 +1018,7 @@ mod tests {
                     quick_supported: None,
                     progress: 0.5,
                     cuts: Some(vec![1.]),
-                    note: None,
+                    unverified_candidates: 0,
                 },
             );
             assert!(!job.finish(0, 1, 2, Ok(vec![1.])));
@@ -1314,7 +1329,7 @@ mod tests {
             quick_supported: None,
             progress: 0.4,
             cuts: Some(vec![2.]),
-            note: None,
+            unverified_candidates: 0,
         };
         {
             let mut job = scenes.job.lock().unwrap();
@@ -1347,7 +1362,7 @@ mod tests {
         let view = scenes.view(stopped, 0., 4., 0.).unwrap();
         assert!(!view.partial && !view.running);
         assert_eq!(view.cuts, saved.cuts);
-        assert!(view.note.as_deref().unwrap().contains("previous scan"));
+        assert_eq!(view.note, Some(SceneNote::RescanStopped));
         assert!(
             matches!(scenes.capture_quality(7, true).unwrap().data, vsf_application::quality::scene::Scenes::Complete(cuts) if cuts.len() == 1 && cuts[0].get() == 1000)
         );
@@ -1397,7 +1412,7 @@ mod tests {
         let view = scenes.view(generation, 0., 4., 0.).unwrap();
         assert!(!view.partial && !view.running);
         assert_eq!(view.error.as_deref(), Some("decoder failed"));
-        assert!(view.note.as_deref().unwrap().contains("previous scan"));
+        assert_eq!(view.note, Some(SceneNote::RescanFailed));
         assert!(
             matches!(scenes.capture_quality(7, true).unwrap().data, vsf_application::quality::scene::Scenes::Reduced(cuts) if cuts.len() == 1 && cuts[0].get() == 1000)
         );
@@ -1450,7 +1465,8 @@ mod tests {
             } else {
                 "Media changed during scene analysis"
             }));
-            assert!(view.cuts.is_empty() && view.note.is_none());
+            assert!(view.cuts.is_empty());
+            assert_eq!(view.note, Some(SceneNote::SourceInvalid));
             assert!(scenes.saved(7, &replacement).is_err());
             assert_eq!(scenes.saved(7, &original).unwrap().unwrap().cuts, [1.]);
         }
@@ -1485,6 +1501,16 @@ pub(crate) fn ipc_sample() -> serde_json::Value {
     scenes.test_progress(7, 0.5);
     let generation = scenes.job.lock().unwrap().generation;
     serde_json::to_value(scenes.view(generation, 0., 10., 2.).unwrap()).unwrap()
+}
+
+#[test]
+fn ipc_scene_note_carries_the_unverified_count() {
+    assert_eq!(
+        serde_json::to_value(SceneNote::Unverified { count: 2 }).unwrap(),
+        serde_json::json!({"kind": "unverified", "count": 2})
+    );
+    #[cfg(target_pointer_width = "64")]
+    assert!(serde_json::to_value(SceneNote::Unverified { count: usize::MAX }).is_err());
 }
 
 #[test]

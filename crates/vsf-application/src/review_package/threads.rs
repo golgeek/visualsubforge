@@ -3,6 +3,7 @@ use super::*;
 use crate::comparison::{Change, CueSnapshot, Kind};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub const MAX_COMMENT_CHARS: usize = 10_000;
 pub const MAX_THREADS: usize = 10_000;
 pub const MAX_MESSAGES: usize = 100_000;
 pub const MAX_TEXT_BYTES: usize = 16 * 1024 * 1024;
@@ -153,7 +154,9 @@ impl Message {
         validate_name(&author)?;
         validate_time(at_ms)?;
         match (&text, event) {
-            (Some(s), Event::Comment) if !s.trim().is_empty() && s.chars().count() <= 10_000 => {
+            (Some(s), Event::Comment)
+                if !s.trim().is_empty() && s.chars().count() <= MAX_COMMENT_CHARS =>
+            {
                 text_controls(s)?
             }
             (None, Event::Resolve | Event::Reopen) => (),

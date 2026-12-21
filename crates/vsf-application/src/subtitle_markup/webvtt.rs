@@ -1,6 +1,7 @@
 //! WebVTT text interpretation shared by source mapping and streaming metrics.
 //! This is not a CSS renderer or a conformance checker. Unknown syntax stays
 //! visible and makes automated changes require manual review.
+use super::MarkupWarning;
 use std::ops::Range;
 
 pub(crate) enum Event {
@@ -9,13 +10,11 @@ pub(crate) enum Event {
 }
 #[derive(Default)]
 pub(crate) struct Summary {
-    pub ambiguous: Option<&'static str>,
+    pub ambiguous: Option<MarkupWarning>,
     pub timed: bool,
     pub implicit_voice_end: bool,
     pub layout: bool,
 }
-const UNKNOWN: &str = "Unsupported or malformed WebVTT markup needs manual review.";
-const UNBALANCED: &str = "Unbalanced WebVTT markup needs manual review.";
 
 fn literal<E>(
     source: &str,
@@ -104,7 +103,7 @@ pub(crate) fn walk<E>(
         let rest = &source[at..];
         if rest.starts_with('<') {
             let Some(end) = rest.find('>') else {
-                summary.ambiguous = Some(UNKNOWN);
+                summary.ambiguous = Some(MarkupWarning::UnsupportedWebVtt);
                 visit(Event::Protected(at..source.len()))?;
                 literal(rest, at, &mut visit)?;
                 break;
@@ -116,7 +115,7 @@ pub(crate) fn walk<E>(
                 summary.timed = true;
                 summary.layout = true;
                 if subtitle_formats::webvtt::parse_time(body).is_err() {
-                    summary.ambiguous = Some(UNKNOWN);
+                    summary.ambiguous = Some(MarkupWarning::UnsupportedWebVtt);
                 }
             } else if let Some((name, closing)) = (token.len() <= 4096).then(|| tag(body)).flatten()
             {
@@ -126,13 +125,11 @@ pub(crate) fn walk<E>(
                         stack.pop();
                     }
                     if stack.pop().is_none_or(|(tag, _)| tag != name) {
-                        summary.ambiguous = Some(UNBALANCED);
+                        summary.ambiguous = Some(MarkupWarning::UnbalancedWebVtt);
                     }
                 } else {
                     if stack.len() == 64 {
-                        summary.ambiguous = Some(
-                            "WebVTT nesting exceeds the 64-level text-tool limit; review manually.",
-                        );
+                        summary.ambiguous = Some(MarkupWarning::NestedWebVtt);
                         // This token is already protected; keep the rest bounded.
                         literal(token, at, &mut visit)?;
                         at += token.len();
@@ -141,13 +138,13 @@ pub(crate) fn walk<E>(
                         break;
                     }
                     if name == "rt" && stack.last().is_none_or(|&(tag, _)| tag != "ruby") {
-                        summary.ambiguous = Some(UNBALANCED);
+                        summary.ambiguous = Some(MarkupWarning::UnbalancedWebVtt);
                     }
                     summary.layout |= matches!(name, "ruby" | "rt");
                     stack.push((name, at));
                 }
             } else {
-                summary.ambiguous = Some(UNKNOWN);
+                summary.ambiguous = Some(MarkupWarning::UnsupportedWebVtt);
                 literal(token, at, &mut visit)?;
             }
             at += token.len();
@@ -165,7 +162,7 @@ pub(crate) fn walk<E>(
                 at += length;
                 continue;
             }
-            summary.ambiguous = Some(UNKNOWN);
+            summary.ambiguous = Some(MarkupWarning::UnsupportedWebVtt);
         }
         let c = rest.chars().next().expect("in bounds");
         let range = at..at + c.len_utf8();
@@ -179,7 +176,7 @@ pub(crate) fn walk<E>(
     // A voice span covering the whole cue can omit its final closing tag.
     summary.implicit_voice_end = stack == [("v", 0)];
     if !stack.is_empty() && !summary.implicit_voice_end {
-        summary.ambiguous = Some(UNBALANCED);
+        summary.ambiguous = Some(MarkupWarning::UnbalancedWebVtt);
     }
     Ok(summary)
 }

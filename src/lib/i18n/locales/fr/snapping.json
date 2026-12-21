@@ -1,0 +1,14 @@
+{
+  "title": "Calage magnétique",
+  "enabled": "Activer l’aimantation",
+  "gaps": "Intervalles entre sous-titres",
+  "between": "Entre les sous-titres (ms)",
+  "buffers": "Marges de changement de plan",
+  "before": "Avant le changement de plan (ms)",
+  "after": "Après le changement de plan (ms)",
+  "distance": "Distance d’aimantation (px)",
+  "import": "Importer un préréglage de calage",
+  "export": "Exporter le préréglage de calage",
+  "range": "Saisissez un entier de {{min}} à {{max}}.",
+  "help": "Faites glisser le bord d’un sous-titre ou une nouvelle plage près d’un repère pour l’y aligner. Maintenez Alt ou Option pour ignorer l’aimantation. Les déplacements avec les flèches restent précis. Les marges se fondent sur les changements de plan affichés. Ces réglages guident les modifications sans recaler les sous-titres existants."
+}

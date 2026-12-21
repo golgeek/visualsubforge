@@ -1,3 +1,7 @@
+import '@fontsource-variable/inter/wght.css';
+import '../../../src/lib/ui/tokens.css';
+import '../../../src/lib/ui/base.css';
+import { startInterface } from '../../../src/lib/i18n/interface.svelte';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { mount, unmount, tick } from 'svelte';
 import LegacyImportDialog from '../../../src/lib/project/LegacyImportDialog.svelte';
@@ -7,8 +11,15 @@ import type {
   LegacyImportRequest,
   LegacyImportReview,
 } from '../../../src/lib/client';
-import { legacyImportReview } from '../ipc-contract-samples';
+import {
+  legacyImportReview,
+  legacyImportFailed,
+  legacyImportStale,
+  textView,
+} from '../ipc-contract-samples';
 
+const params = new URLSearchParams(location.search);
+const preview = params.has('preview');
 const host = document.querySelector('#test')!;
 const output = document.querySelector('#checks')!;
 function assert(ok: unknown, message: string) {
@@ -260,7 +271,7 @@ async function lifecycle() {
     assert(session.canStart, 'Cancelled worker could not restart');
     state.view = review();
     await session.start();
-    state.view = { ...state.view, phase: 'stale', error: 'Subtitles changed' };
+    state.view = structuredClone(legacyImportStale);
     await session.poll();
     assert(
       !session.canPublish &&
@@ -281,6 +292,7 @@ let picked: string | null = '/fixture/old.vssprj';
 let pickerKind: FileChoice | undefined;
 let publications = 0;
 let failOutput = false;
+let malformed = params.has('failures');
 let closed: { path: string | undefined; open: boolean | undefined } | null =
   null;
 function lastClose() {
@@ -296,25 +308,57 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       switch (command) {
         case 'choose_file':
           pickerKind = args.kind;
+          if (preview) {
+            if (args.kind === 'saveProject') return '/new/Été.vsfproject';
+            if (args.kind === 'subtitles') return '/new/字幕.ass';
+            if (args.kind === 'media')
+              return '/archives/' + 'Été'.repeat(90) + '/movie.mkv';
+          }
           return picked;
         case 'project_import_start':
           request = args.request!;
+          if (malformed) {
+            malformed = false;
+            view = structuredClone(legacyImportFailed);
+            return 1;
+          }
           view = review();
+          if (preview) {
+            view.report!.sourcePath = request.path;
+            view.report!.qualityProfileName = textView.profileName;
+            view.report!.qualityProfileHash = textView.profileHash;
+            view.report!.cueCount = request.subtitlePath ? 12345 : 1;
+            view.report!.media.resolved =
+              '/archives/' + 'Été'.repeat(30) + '/movie.mkv';
+          }
           if (!request.subtitlePath) {
             view.report!.canPublish = false;
             view.report!.subtitles.resolved = null;
-            view.report!.subtitles.issue =
-              'Subtitles are missing; choose the relocated file.';
+            view.report!.subtitles.issue = {
+              kind: 'unavailable',
+              detail: 'ENOENT • 字幕.ass',
+            };
           } else {
             view.report!.subtitles.overridden = true;
             view.report!.subtitles.resolved = request.subtitlePath;
           }
-          view.report!.warnings.push({
-            field: 'Unknown',
-            line: null,
-            value: '<img src=x onerror=alert(1)>',
-            message: 'This setting is not imported.',
-          });
+          if (preview)
+            view.report!.warnings.push(
+              { field: '', line: null, value: null, kind: 'interval' },
+              {
+                field: 'TextPipeSource',
+                line: 9,
+                value: '<img src=x onerror=alert(1)>',
+                kind: 'textPipe',
+              },
+            );
+          else
+            view.report!.warnings.push({
+              field: 'Unknown',
+              line: null,
+              value: '<img src=x onerror=alert(1)>',
+              kind: 'unsupportedSetting',
+            });
           return 1;
         case 'project_import_view':
           return structuredClone(view);
@@ -329,17 +373,25 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'project_import_publish':
           publications++;
-          view = failOutput
-            ? {
-                ...view,
-                error: 'Output already exists; choose a new filename.',
-              }
-            : {
-                ...view,
-                phase: 'published',
-                error: null,
-                outputPath: args.path!,
-              };
+          if (params.has('failures') && publications === 2) {
+            view = { ...view, phase: 'stale', error: legacyImportStale.error };
+            return;
+          }
+          view =
+            failOutput || (params.has('failures') && publications === 1)
+              ? {
+                  ...view,
+                  error: {
+                    kind: 'target',
+                    reason: { kind: 'exists', path: args.path! },
+                  },
+                }
+              : {
+                  ...view,
+                  phase: 'published',
+                  error: null,
+                  outputPath: args.path!,
+                };
           return;
         default:
           throw new Error(`Unexpected IPC ${command}`);
@@ -364,7 +416,7 @@ async function run() {
     await until(() => !button('Review import').disabled);
     assert(pickerKind === 'legacyProject', 'Wrong project picker');
     button('Review import').click();
-    await until(() => host.textContent!.includes('Subtitles are missing'));
+    await until(() => host.textContent!.includes('ENOENT • 字幕.ass'));
     assert(
       button('Create new VSF project…').disabled && publications === 0,
       'Missing reference allowed publication',
@@ -403,7 +455,7 @@ async function run() {
     picked = '/new/copy.vsfproject';
     failOutput = true;
     button('Create new VSF project…').click();
-    await until(() => host.textContent!.includes('Output already exists'));
+    await until(() => host.textContent!.includes('A file already exists'));
     assert(
       !button('Create new VSF project…').disabled,
       'Failed destination lost review',
@@ -471,4 +523,18 @@ async function run() {
     if (app) await unmount(app);
   }
 }
-void run();
+if (preview) {
+  startInterface(params.get('language'));
+  mount(LegacyImportDialog, {
+    target: host,
+    props: {
+      canOpen: !params.has('noPlayback'),
+      onclose: (path, open) => {
+        host.setAttribute(
+          'data-saved',
+          JSON.stringify({ path, open, publications }),
+        );
+      },
+    },
+  });
+} else void run();

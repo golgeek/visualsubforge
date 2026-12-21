@@ -61,8 +61,73 @@ function checkout(t) {
     assert.match(result.stderr, reason);
     assert.equal(result.stdout, '');
   };
-  return { cwd, git, write, commit, render, reject };
+  const translate = (file, value = 'Example') => {
+    const path = 'src/lib/i18n/locales/' + file;
+    mkdirSync(join(cwd, path, '..'), { recursive: true });
+    write(path, JSON.stringify({ title: value }));
+    git('add', path);
+  };
+  return { cwd, git, write, commit, render, reject, translate };
 }
+
+test('a new language needs a public Languages entry in the same PR', (t) => {
+  const { translate, commit, reject, render } = checkout(t);
+  translate('pt-BR/start.json');
+  commit('Start a partial translation');
+  reject(/pt-BR.*Languages: .*same PR/, '--review');
+  commit('Other notes', { other: 'Internal: Documentation.' });
+  reject(/pt-BR.*Languages/, '--review');
+  commit('Describe the language', {
+    portuguese: 'Languages: Choose Brazilian Portuguese in Settings.',
+  });
+  assert.equal(
+    render('--review'),
+    '## Interface languages\n\n- Choose Brazilian Portuguese in Settings.\n',
+  );
+});
+
+test('the PR and release audit allow existing translation corrections and additions only', (t) => {
+  const { git, translate, commit, reject, render, write } = checkout(t);
+  translate('fr/start.json');
+  const base = commit('Add French', { french: 'Languages: Choose French.' });
+  translate('fr/start.json', 'Bonjour');
+  commit('Correct a label');
+  translate('fr/menus.json');
+  commit('Translate more menus');
+  assert.equal(render('--review', '--base', base), 'No user-facing changes.\n');
+  assert.equal(render(), '## Interface languages\n\n- Choose French.\n');
+  translate('fr/start.json', 'Salut');
+  write('app.ts', 'code');
+  git('add', 'app.ts');
+  commit('Code and translation');
+  reject(/Missing changes/, '--review', '--base', base);
+  reject(/Missing changes/);
+});
+
+test('new language coverage in a release audit still requires a public language entry', (t) => {
+  const { translate, commit, reject, render } = checkout(t);
+  translate('zh-Hant/start.json');
+  const sha = commit('Direct addition');
+  reject(/zh-Hant.*Languages/);
+  commit('Catch up', {
+    note: 'Covers: ' + sha + '\nLanguages: Choose Traditional Chinese.',
+  });
+  assert.match(render(), /Choose Traditional Chinese/);
+  reject(/zh-Hant.*Languages/, '--review');
+});
+
+test('removing a translation or editing the English source still needs a note', (t) => {
+  const { git, translate, commit, reject } = checkout(t);
+  translate('fr/start.json');
+  translate('en/start.json');
+  const base = commit('Initial catalogs', { add: 'Languages: Choose French.' });
+  translate('en/start.json', 'Start');
+  const changed = commit('Change the reference');
+  reject(/Missing changes/, '--review', '--base', base);
+  git('rm', 'src/lib/i18n/locales/fr/start.json');
+  commit('Remove a language');
+  reject(/Missing changes/, '--review', '--base', changed);
+});
 
 test('PR review sees one change, squash and merge land once, retries read the committed range only', (t) => {
   const { git, commit, write, render } = checkout(t);

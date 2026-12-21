@@ -1,3 +1,4 @@
+import { layoutLocales, localeText } from './locale-cases';
 import { expect, test, type Page } from '@playwright/test';
 import { expectStableUnderPointer } from './stable-under-pointer';
 
@@ -163,4 +164,60 @@ for (const delay of [70, 1000]) {
       );
     },
   );
+}
+
+for (const language of layoutLocales) {
+  for (const delay of [70, 1000]) {
+    test(`localized edit keeps the row under the pointer in ${language} at ${delay} ms`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1100, height: 720 });
+      const query = language === 'pseudo' ? 'en&pseudo' : language;
+      await page.goto(
+        '/tests/frontend/quality-checking/?editor=' +
+          delay +
+          '&language=' +
+          query,
+      );
+      await page.locator('[data-index="34"] [data-nav-key^="issue-"]').click();
+      const row = page.locator('[data-cue-id="35"]');
+      const host = page.locator('#test');
+      await expect(row).toHaveAttribute('aria-pressed', 'true');
+      await expect(host).toHaveAttribute('data-read-revision', /^\d+$/);
+      const revision = Number(await host.getAttribute('data-read-revision'));
+      const editor = page.locator('.editor textarea');
+      const metrics = page.locator('.editor .cue-metrics');
+      await expect(metrics).toBeVisible();
+      const text = localeText(language);
+      await expect(metrics).toHaveAttribute(
+        'aria-label',
+        text.t('editor:metrics', { label: text.t('editor:accepted') }),
+      );
+      for (const [index, value] of [
+        'Un sous-titre beaucoup plus long que la version initiale.',
+        'Resolved',
+      ].entries()) {
+        await expectStableUnderPointer(
+          page,
+          row,
+          async () => {
+            await editor.fill(value);
+            await editor.press('Tab');
+          },
+          async () => {
+            await expect(host).toHaveAttribute(
+              'data-read-revision',
+              String(revision + index + 1),
+            );
+            await expect(row).toHaveAttribute('aria-pressed', 'true');
+            await expect(row).toContainText(value);
+            await expect(metrics).toBeVisible();
+          },
+        );
+      }
+      await expect(
+        page.locator('.list-controls button[aria-pressed]'),
+      ).toContainText('69');
+    });
+  }
 }

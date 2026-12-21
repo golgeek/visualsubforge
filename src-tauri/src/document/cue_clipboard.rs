@@ -1,6 +1,6 @@
 //! Versioned transfers of accepted subtitle cues. The lock protects selection
 //! capture or one editor commit. Clipboard IO and transfer parsing run outside it.
-use super::{CommandError, Documents, Loaded, Snapshot, Store};
+use super::{CommandError, Documents, Loaded, Rejection, Snapshot, Store};
 use crate::{
     clipboard::{self, ClipboardOwner, TextClipboard},
     ipc_number::SafeU64,
@@ -19,9 +19,7 @@ use vsf_application::{
 
 type Result<T> = std::result::Result<T, CommandError>;
 fn rejected(reason: impl ToString) -> CommandError {
-    CommandError::Rejected {
-        message: reason.to_string(),
-    }
+    CommandError::rejected(reason.to_string())
 }
 fn unknown(reason: impl ToString) -> CommandError {
     CommandError::OutcomeUnknown {
@@ -29,10 +27,15 @@ fn unknown(reason: impl ToString) -> CommandError {
     }
 }
 fn clipboard_error(error: clipboard::Error) -> CommandError {
-    match error {
-        clipboard::Error::ReplyLost => unknown(error),
-        _ => rejected(error),
-    }
+    let reason = match &error {
+        clipboard::Error::ReplyLost => return unknown(error),
+        clipboard::Error::Busy => Rejection::ClipboardBusy,
+        clipboard::Error::NoText => Rejection::ClipboardEmpty,
+        clipboard::Error::TooLarge => Rejection::ClipboardLimit,
+        clipboard::Error::Unavailable(detail) => Rejection::ClipboardUnavailable(detail.clone()),
+        clipboard::Error::Other(detail) => Rejection::ClipboardFailed(detail.clone()),
+    };
+    CommandError::refusal(reason, error)
 }
 
 #[derive(Deserialize, specta::Type)]
@@ -56,9 +59,9 @@ pub(crate) struct CueTransferSummary {
 }
 impl CueTransferSummary {
     fn of(cues: &[Cue]) -> Result<Self> {
-        let first = cues
-            .first()
-            .ok_or_else(|| rejected("Select at least one cue"))?;
+        let first = cues.first().ok_or_else(|| {
+            CommandError::refusal(Rejection::NoSelection, "Select at least one cue")
+        })?;
         let (start, end) = cues
             .iter()
             .fold((first.start(), first.end()), |(start, end), c| {
@@ -86,19 +89,17 @@ impl Store {
         let loaded = self.loaded_mut().map_err(rejected)?;
         let format = loaded.source().format();
         if format != Format::Srt {
-            return Err(rejected(format!(
-                "Pasting cues requires an SRT destination. This document is {}.",
-                format.extension().to_uppercase()
-            )));
+            let name = format.extension().to_uppercase();
+            let message =
+                format!("Pasting cues requires an SRT destination. This document is {name}.");
+            return Err(CommandError::refusal(Rejection::PasteFormat(name), message));
         }
         Ok(loaded)
     }
 }
 impl Documents {
     fn transfer_lock(&self) -> Result<MutexGuard<'_, Store>> {
-        self.0
-            .lock()
-            .map_err(|_| rejected("Document worker state is unavailable"))
+        self.0.lock().map_err(|_| CommandError::unavailable())
     }
     fn copy_to(
         &self,
@@ -117,7 +118,8 @@ impl Documents {
                 subtitle_formats::Source::Ass(source) => Some(source.clone()),
                 subtitle_formats::Source::Srt(_) => None,
                 subtitle_formats::Source::WebVtt(_) => {
-                    return Err(rejected(
+                    return Err(CommandError::refusal(
+                        Rejection::CopyFormat,
                         "Copy Cues supports SRT, ASS and SSA. This document is WebVTT (VTT).",
                     ));
                 }
@@ -132,7 +134,10 @@ impl Documents {
                 .map(|(index, cue)| {
                     let row = index + 1;
                     if ass.is_some() && cue.text().len() > vsf_application::text::MAX_CUE_BYTES {
-                        return Err(rejected(format!("Cue {row}: cue text exceeds 64 KiB")));
+                        return Err(CommandError::refusal(
+                            Rejection::CueTooLarge(row.try_into().map_err(rejected)?),
+                            format!("Cue {row}: cue text exceeds 64 KiB"),
+                        ));
                     }
                     Ok((row, cue.clone()))
                 })
@@ -140,10 +145,16 @@ impl Documents {
             (cues, ass)
         };
         if !selected.is_empty() {
-            return Err(rejected("A selected cue no longer exists"));
+            return Err(CommandError::refusal(
+                Rejection::MissingCue,
+                "A selected cue no longer exists",
+            ));
         }
         if cues.is_empty() {
-            return Err(rejected("Select at least one cue"));
+            return Err(CommandError::refusal(
+                Rejection::NoSelection,
+                "Select at least one cue",
+            ));
         }
         let (text, summary) = if let Some(source) = ass_source {
             let transfer = ass_transfer::copy_as_srt(
@@ -176,7 +187,8 @@ impl Documents {
         self.transfer_lock()?
             .transfer_document(generation, revision)?;
         let text = clipboard.read().map_err(clipboard_error)?;
-        let input = vsf_application::ass_transfer_input::read_clipboard(&text).map_err(rejected)?;
+        let input = vsf_application::ass_transfer_input::read_clipboard(&text)
+            .map_err(|error| CommandError::refusal(Rejection::ClipboardInput, error))?;
         let shifted;
         let cues = match placement {
             Placement::Original => input.document.cues(),
@@ -185,7 +197,7 @@ impl Documents {
                     input.document.cues(),
                     Milliseconds::new(cursor_ms.get()).map_err(rejected)?,
                 )
-                .map_err(rejected)?;
+                .map_err(|error| CommandError::refusal(Rejection::ClipboardShift, error))?;
                 &shifted
             }
         };

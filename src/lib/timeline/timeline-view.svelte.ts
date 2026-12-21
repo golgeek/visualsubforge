@@ -1,3 +1,4 @@
+import { diagnosticDetail } from '../ui/error-message';
 import {
   waveformStart,
   waveformView,
@@ -33,7 +34,18 @@ export class TimelineView {
   boundCueId = $state<number | null>(null);
   wave = $state<WaveformView | null>(null);
   generation = $state<number | null>(null);
-  error = $state('');
+  private requestFailure = $state.raw<{
+    key: 'startFailed' | 'readFailed';
+    detail: string;
+  } | null>(null);
+  get failure() {
+    return (
+      this.requestFailure ??
+      (this.wave?.error
+        ? { key: 'analysisFailed' as const, detail: this.wave.error }
+        : null)
+    );
+  }
   width = $state(600);
   private preview = $state.raw<TimelineEffects['preview']>();
   private alive = true;
@@ -67,7 +79,7 @@ export class TimelineView {
       this.waveKey = key;
       const request = ++this.waveRequest;
       this.wave = null;
-      this.error = '';
+      this.requestFailure = null;
       this.generation = null;
       if (!key || !track) return;
       void this.startWave(
@@ -81,7 +93,10 @@ export class TimelineView {
         })
         .catch((e) => {
           if (this.alive && request === this.waveRequest)
-            this.error = String(e);
+            this.requestFailure = {
+              key: 'startFailed',
+              detail: diagnosticDetail(e),
+            };
         });
     });
     $effect(() => {
@@ -154,6 +169,7 @@ export class TimelineView {
     this.suspended = false;
     ++this.waveRequest;
     this.wave = null;
+    this.requestFailure = null;
     this.generation = null;
     this.clearRange();
     if (rewind) this.start = 0;
@@ -226,7 +242,24 @@ export class TimelineView {
       this.width,
     );
     const key = JSON.stringify([generation, bounds]);
-    if (key === this.lastWave && !this.wave?.running) return;
+    if (key === this.lastWave && !this.wave?.running) {
+      // Returning to a cached window retires a failed read of a different one.
+      if (this.requestFailure?.key === 'readFailed') this.requestFailure = null;
+      return;
+    }
+    const current = () =>
+      this.alive &&
+      generation === this.generation &&
+      key ===
+        JSON.stringify([
+          this.generation,
+          waveformRequestWindow(
+            this.start,
+            this.span,
+            this.duration,
+            this.width,
+          ),
+        ]);
     this.polling = true;
     try {
       const next = await this.readWave(
@@ -235,25 +268,17 @@ export class TimelineView {
         bounds.end,
         bounds.pixels,
       );
-      if (
-        this.alive &&
-        generation === this.generation &&
-        key ===
-          JSON.stringify([
-            this.generation,
-            waveformRequestWindow(
-              this.start,
-              this.span,
-              this.duration,
-              this.width,
-            ),
-          ])
-      ) {
+      if (current()) {
+        this.requestFailure = null;
         this.wave = next;
         this.lastWave = key;
       }
     } catch (e) {
-      if (this.alive && generation === this.generation) this.error = String(e);
+      if (current())
+        this.requestFailure = {
+          key: 'readFailed',
+          detail: diagnosticDetail(e),
+        };
     } finally {
       this.polling = false;
     }

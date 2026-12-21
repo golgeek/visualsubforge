@@ -1,3 +1,4 @@
+import { english } from '../i18n/language.ts';
 import {
   isNativeAction,
   matchesBinding,
@@ -168,6 +169,7 @@ export function routeWorkspaceKey(
 }
 
 interface KeyOwners {
+  interfaceText?: () => typeof english;
   pluginShortcut?: (event: KeyboardEvent) => boolean;
   workspace: Workspace;
   gestures: TimingGesture;
@@ -194,7 +196,7 @@ interface KeyOwners {
 function cueClipboardFocus(target: EventTarget | null) {
   return (
     target instanceof Element &&
-    !!target.closest('.cue-row,canvas[aria-label^="Audio waveform"]') &&
+    !!target.closest('.cue-row, .wavecanvas canvas') &&
     !(target instanceof HTMLElement && target.isContentEditable)
   );
 }
@@ -327,7 +329,9 @@ export async function editingKey(action: EditingShortcut, owners: KeyOwners) {
     const status = media.status;
     if (!subtitles.cue || !status.loaded) return;
     if (seconds === null) {
-      workspace.notice = 'Wait for the playhead to settle';
+      workspace.notice = (owners.interfaceText?.() ?? english).t(
+        'availability:settle',
+      );
       return;
     }
     const step = subtitles.snapshot.format?.timeStepMs ?? 1;
@@ -350,7 +354,7 @@ export async function editingKey(action: EditingShortcut, owners: KeyOwners) {
           : position <= cue.startMs)
       )
         throw new Error(
-          'The start must be before the end. Move the playhead and try again.',
+          (owners.interfaceText?.() ?? english).t('operations:timingOrder'),
         );
       if (action === 'setStart') subtitles.start = formatTime(position);
       else subtitles.end = formatTime(position);

@@ -44,6 +44,7 @@ export const about = {
   contribute: 'Contribute',
   contributeBody:
     'Code, documentation and test reports are welcome. Start with',
+  translate: 'Add a language or correct a translation',
   privacy: 'Privacy',
   privacyBody:
     'This site sets no cookies, has no analytics and loads nothing from other sites. Your theme preference is saved in this browser.',

@@ -1,11 +1,13 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import type { QualityRule } from '../client';
   import type { CueFixes } from './cue-fixes.svelte';
   import { settled } from '../ui/settled.svelte';
-  import { countLabel } from '../ui/count-label';
+
   import Chip from '../ui/Chip.svelte';
   import type { QualitySession } from './quality-session.svelte';
-  import { qualityRules, sceneCoverage } from './quality-display';
+  import { cueIssueLabel, sceneCoverage } from './quality-display';
+  const t = $derived(interfaceText().getFixedT(null, 'issues'));
   import {
     fixSummary,
     issueDetail,
@@ -76,32 +78,29 @@
   $effect(() => {
     if (!projection?.offset) selected = current?.key ?? '';
   });
-  const detail = $derived(current ? issueDetail(current) : '');
+  const detail = $derived(current ? issueDetail(current, interfaceText()) : '');
   const plan = $derived(fixes.plan);
-  const summary = $derived(plan?.fixed ? fixSummary(plan) : '');
-  const fixLabel = $derived(
-    plan ? `Fix ${countLabel(plan.fixed, 'issue')}` : '',
+  const summary = $derived(
+    plan?.fixed ? fixSummary(plan, interfaceText()) : '',
   );
+  const fixLabel = $derived(plan ? t('issueFix', { count: plan.fixed }) : '');
+  const fixReason = $derived(fixes.retrying ? t('checkingFixes') : fixes.error);
   const canApply = $derived(fresh && fixes.canApply);
   const checking = settled(() => fixes.preparing);
   function explain(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
     event.currentTarget.focus({ preventScroll: true });
     onexplanations();
   }
-  function label(rule: string) {
-    return rule === 'rs_high'
-      ? 'Too fast'
-      : rule === 'rs_low'
-        ? 'Too slow'
-        : rule === 'line_length'
-          ? 'Line too long'
-          : (qualityRules.find((item) => item.id === rule)?.label ?? rule);
+  function label(rule: QualityRule) {
+    return rule === 'line_length'
+      ? t('longLine')
+      : cueIssueLabel(rule, interfaceText());
   }
 </script>
 
 <div
   class="issue-strip"
-  aria-label="Selected cue issues"
+  aria-label={t('selected')}
   aria-busy={updating.showUpdating}
 >
   <div class="chips">
@@ -124,34 +123,40 @@
       <button
         {disabled}
         onclick={explain}
-        aria-label={`Show all ${projection.count} cue issue groups`}
+        aria-label={t('showAll', { total: projection.count })}
         >+{projection.count - 3}</button
       >
     {:else if !issues.length}
       <span
         >{cueId === null
-          ? 'Select a cue'
+          ? t('select')
           : quality.error
-            ? 'Issues unavailable'
+            ? t('unavailable')
             : projection
               ? pendingScenes
-                ? 'No known issues'
-                : 'No issues'
+                ? t('noneKnown')
+                : t('none')
               : quality.paused
-                ? 'Issues paused'
-                : 'Checking issues…'}</span
+                ? t('paused')
+                : t('checking')}</span
       >
     {/if}
-    {#if projection && pendingScenes}<span
-        title={sceneCoverage(
-          quality.displayedList?.sceneCoverage,
-          quality.displayedList?.sceneSnapshot,
-        )}>Scene check pending</span
-      >{/if}
-    <span class="spacer"></span>
-    {#if projection?.count}<button {disabled} onclick={explain}
-        >All explanations…</button
-      >{/if}
+    <div class="coverage">
+      {#if projection && pendingScenes}<span
+          class="pending"
+          title={sceneCoverage(
+            quality.displayedList?.sceneCoverage,
+            quality.displayedList?.sceneSnapshot,
+            interfaceText(),
+          )}>{t('scenePending')}</span
+        >{/if}
+      <span class="spacer"></span>
+      {#if projection?.count}<button
+          class="explain"
+          {disabled}
+          onclick={explain}>{t('allDetails')}</button
+        >{/if}
+    </div>
   </div>
   <div class="detail">
     <span title={detail}>{detail}</span>
@@ -160,7 +165,7 @@
     {#if current}<button
         disabled={disabled || updating.showUpdating}
         onclick={() => fresh && current && onreview(current.rule)}
-        >{reviewLabel(current.rule)}</button
+        >{reviewLabel(current.rule, interfaceText())}</button
       >{/if}
     <div class="plan">
       {#if summary && plan}
@@ -171,18 +176,23 @@
           aria-describedby="cue-fix-summary"
           onclick={() => canApply && onfix()}
           title={canApply
-            ? `${summary}. Only this cue changes, in one Undo step.`
-            : 'Waiting for the current cue to be checked'}>{fixLabel}</button
+            ? `${summary}. ${interfaceText().t('findings:apply')}`
+            : t('wait')}>{fixLabel}</button
         >
-      {:else if fixes.error}<span class="fix-reason" title={fixes.error}
-          >{fixes.error}</span
+      {:else if fixReason}<span
+          id="cue-fix-error"
+          class="fix-reason"
+          title={fixes.detail || fixReason}>{fixReason}</span
         >{#if !fixes.waitingForReview}<button
             disabled={disabled || updating.showUpdating}
             onclick={() => fresh && fixes.retry()}
-            title={fixes.error}>Retry fixes</button
+            aria-disabled={fixes.retrying}
+            aria-busy={fixes.retrying}
+            aria-describedby="cue-fix-error"
+            title={fixReason}>{t('retry')}</button
           >{/if}
-      {:else if checking.showUpdating}<span>Checking fixes…</span>
-      {:else if plan && projection?.count}<span>Review manually</span>
+      {:else if checking.showUpdating}<span>{t('checkingFixes')}</span>
+      {:else if plan && projection?.count}<span>{t('manual')}</span>
       {/if}
     </div>
   </div>
@@ -192,14 +202,17 @@
   .issue-strip[aria-busy='true'] {
     opacity: 0.65;
   }
+  .coverage {
+    display: contents;
+  }
   .spacer {
     flex: 1;
   }
   .issue-strip {
-    height: 64px;
+    flex: none;
+    min-width: 0;
     min-height: 64px;
     font-size: 11px;
-    overflow: hidden;
   }
   .chips,
   .actions,
@@ -208,11 +221,11 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    height: 20px;
+    min-height: 20px;
     white-space: nowrap;
   }
   .chips {
-    height: 24px;
+    height: 28px;
   }
   .detail {
     color: var(--text-muted);
@@ -241,12 +254,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .plan span {
+    line-height: 1.15;
+  }
   .error :global(button) {
     border-color: var(--err);
   }
   button {
-    height: 18px;
-    min-height: 0;
+    min-height: 18px;
+    line-height: 1.15;
     padding: 0 6px;
     font-size: 10px;
     flex-shrink: 0;
@@ -259,7 +275,6 @@
       display: grid;
       grid-template-columns: var(--quality-columns);
       column-gap: 12px;
-      height: 48px;
       min-height: 48px;
     }
     .chips {
@@ -275,20 +290,23 @@
   /* Reserve two lines even while a narrow editor waits for its plan. */
   @container (max-width: 33rem) {
     .issue-strip {
-      height: 68px;
       min-height: 68px;
     }
     .detail,
     .actions,
     .plan {
-      height: 22px;
+      min-height: 22px;
     }
     .detail span,
     .plan span {
       white-space: normal;
       font-size: 10px;
-      line-height: 11px;
-      max-height: 22px;
+      line-height: 1.15;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      height: 2lh;
       text-wrap: balance;
     }
     .chips {
@@ -301,6 +319,71 @@
     }
     .actions {
       gap: 5px;
+    }
+  }
+  @container (max-width: 26rem) {
+    .chips {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+      /* The status and explanation action share a reserved second row,
+         including when a fourth issue fills the last column above. */
+      grid-template-rows: 28px 42px;
+      height: 73px;
+    }
+    /* Use spare columns for a long final label without shifting earlier buttons. */
+    .issue:first-child:has(+ .coverage) {
+      grid-column: 1 / -2;
+    }
+    .issue:nth-child(2):has(+ .coverage) {
+      grid-column: 2 / -2;
+    }
+    .coverage {
+      grid-area: 2 / 1 / 3 / -1;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .coverage .pending,
+    .coverage .explain {
+      min-width: 0;
+      line-height: 1.1;
+      white-space: normal;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+    }
+    .coverage .explain {
+      flex-shrink: 1;
+    }
+    .actions {
+      display: grid;
+      /* Keep the timing delta visible even with two long action labels. */
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: 42px 40px;
+      gap: 0 5px;
+    }
+    .actions > button {
+      grid-area: 1 / 1;
+      justify-self: start;
+    }
+    .plan {
+      display: contents;
+    }
+    .plan button {
+      grid-area: 1 / 2;
+      justify-self: end;
+    }
+    .plan span {
+      grid-area: 2 / 1 / 3 / -1;
+    }
+    .actions button {
+      white-space: normal;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+    }
+    button {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
   }
   button[aria-disabled='true']:not(:disabled) {

@@ -1,3 +1,5 @@
+import { DiagnosticError, diagnosticDetail } from '../ui/error-message';
+import { interfaceText } from '../i18n/interface.svelte';
 import { untrack } from 'svelte';
 import {
   cueFixesStart,
@@ -42,6 +44,11 @@ const api = {
 export class CueFixes {
   view = $state.raw<CueFixesView | null>(null);
   error = $state('');
+  detail = $state('');
+  private report(message = '', cause?: unknown) {
+    this.error = message;
+    this.detail = diagnosticDetail(cause);
+  }
   waitingForReview = $state(false);
   preparing = $state(false);
   accepting = $state(false);
@@ -79,7 +86,7 @@ export class CueFixes {
     if (this.id !== null) void this.client.cancel(this.id).catch(() => {});
     this.id = null;
     this.view = null;
-    this.error = '';
+    this.report();
     this.waitingForReview = false;
     // The automatic debounce is idle time, not worker progress.
     this.preparing = false;
@@ -97,7 +104,7 @@ export class CueFixes {
     } catch (error) {
       if (this.alive && sequence === this.sequence) {
         this.waitingForReview = false;
-        this.error = String(error);
+        this.report(interfaceText().t('issues:fixesFailed'), error);
       }
       return;
     } finally {
@@ -135,14 +142,16 @@ export class CueFixes {
           return;
         }
         this.waitingForReview = false;
-        this.error = '';
+        this.report();
         this.id = id;
       }
       const view = await this.client.view(this.id);
       if (!this.alive || sequence !== this.sequence) return;
       this.view = view;
       this.preparing = view.phase === 'preparing';
-      this.error = view.error ?? '';
+      if (view.error || view.phase === 'failed')
+        this.report(interfaceText().t('issues:fixesFailed'), view.error);
+      else this.report();
       if (this.preparing) this.schedule(200);
       else if (
         !this.error &&
@@ -153,7 +162,7 @@ export class CueFixes {
           view.key.revision !== input.document.revision ||
           view.key.epoch !== input.epoch)
       )
-        this.error = 'Cue fixes expired. Check again.';
+        this.report(interfaceText().t('issues:fixesExpired'));
     } catch (error) {
       const refusal = timingStartError(error);
       const waitId = refusal?.waitId;
@@ -163,7 +172,19 @@ export class CueFixes {
           waitId != null &&
           (refusal?.kind === 'reviewOpen' ||
             (this.waitingForReview && refusal?.kind === 'workerBusy'));
-        this.error = refusal?.message ?? String(error);
+        const message = {
+          reviewOpen: 'fixesWaiting',
+          workerBusy: 'fixesBusy',
+          policyChanged: 'fixesPolicy',
+          selectionEvidenceChanged: 'fixesScene',
+          rejected: 'fixesFailed',
+        } as const;
+        this.report(
+          interfaceText().t(message[refusal?.kind ?? 'rejected'], {
+            ns: 'issues',
+          }),
+          refusal?.message ?? error,
+        );
         this.preparing = false;
       }
       if (waitId != null) {
@@ -177,11 +198,15 @@ export class CueFixes {
         this.schedule(350);
     }
   }
+  get retrying() {
+    return this.preparing && this.origin === 'user';
+  }
   retry() {
     if (
       !this.alive ||
       this.accepting ||
       this.waitingForReview ||
+      this.preparing ||
       !this.read()?.canApply
     )
       return;
@@ -189,7 +214,7 @@ export class CueFixes {
     if (this.id !== null) void this.client.cancel(this.id).catch(() => {});
     this.id = null;
     this.view = null;
-    this.error = '';
+    this.report();
     this.preparing = true;
     this.origin = 'user';
     this.schedule(350);
@@ -223,15 +248,18 @@ export class CueFixes {
       );
       return this.alive && accepted;
     } catch (error) {
-      if (
-        this.alive &&
-        !(
-          error instanceof SceneReviewFailure &&
-          error.kind === 'publicationRace'
-        )
-      )
-        this.error = error instanceof Error ? error.message : String(error);
-      throw error;
+      const t = interfaceText().getFixedT(null, 'issues');
+      const scene =
+        error instanceof SceneReviewFailure && error.kind !== 'other';
+      // A transient publication race keeps the proposal available for rechecking.
+      const recheck = scene && error.kind === 'publicationRace';
+      const reason = recheck
+        ? t('fixesRecheck')
+        : scene
+          ? t('fixesScene')
+          : t('fixesAccept');
+      if (this.alive && !recheck) this.report(reason, error);
+      throw new DiagnosticError(reason, error);
     } finally {
       if (this.alive) this.accepting = false;
     }

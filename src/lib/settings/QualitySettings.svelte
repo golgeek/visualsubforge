@@ -1,4 +1,11 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
+  import {
+    profileName,
+    profileLimitations,
+    profilePublisher,
+    profileSource,
+  } from '../quality/profile-text';
   import type { QualityProfile } from '../client';
   import {
     copyProfile,
@@ -26,18 +33,21 @@
   const builtin = $derived(builtins.some((profile) => profile.id === value.id));
   const readOnly = $derived(disabled || builtin);
   const language = $derived(value.languageTools ?? defaultLanguageTools);
+  const text = $derived(interfaceText());
+  const t = $derived(text.getFixedT(null, 'profiles'));
   const languageRules = [
-    ['spelling', 'Check spelling'],
-    ['typography', 'Check typography'],
-    ['capitalization', 'Check conservative sentence capitalization'],
-    ['dialogueMarkers', 'Check existing dialogue markers'],
+    'spelling',
+    'typography',
+    'capitalization',
+    'dialogueMarkers',
   ] as const;
   const speeds = [
-    ['minimumRs', 'Minimum RS (inclusive)'],
-    ['maximumRsExclusive', 'Maximum RS (exclusive)'],
-    ['minimumCps', 'Minimum CPS'],
-    ['maximumCps', 'Maximum CPS'],
+    'minimumRs',
+    'maximumRsExclusive',
+    'minimumCps',
+    'maximumCps',
   ] as const;
+  const name = $derived(profileName(value, text));
   function edit(change: (profile: QualityProfile) => void) {
     if (readOnly) return;
     const draft = copyProfile(value);
@@ -51,18 +61,15 @@
 
 <section aria-labelledby="quality-settings-title">
   <h3 id="quality-settings-title">
-    {page === 'language'
-      ? 'Spelling and language'
-      : page === 'advanced'
-        ? 'Counting and coverage'
-        : 'Quality profile'}
+    {page === 'advanced' ? t('counting') : text.t(`settings:${page}`)}
   </h3>
   <div hidden={page === 'advanced'}>
     <fieldset {disabled}>
       <label
-        >Profile
+        >{t('profile')}
         <select
-          aria-label="Quality profile"
+          aria-label={text.t('settings:quality')}
+          title={name}
           value={value.id}
           onchange={(e) => {
             const profile = builtins.find(
@@ -74,65 +81,69 @@
           }}
         >
           {#if !builtins.some((p) => p.id === value.id)}<option value={value.id}
-              >{value.name}</option
+              >{profileName(value, text, true)}</option
             >{/if}
           {#each builtins as profile (profile.id)}<option value={profile.id}
-              >{profile.name}</option
+              >{profileName(profile, text, true)}</option
             >{/each}
         </select>
       </label>
       <div class="actions">
-        <button type="button" onclick={onimport}>Import quality profile</button>
-        <button type="button" onclick={onexport}>Export quality profile</button>
+        <button type="button" onclick={onimport}>{t('import')}</button>
+        <button type="button" onclick={onexport}>{t('export')}</button>
       </div>
     </fieldset>
-    <p class="coverage" role="status">
-      {value.limitations.length
-        ? 'Partial coverage — unsupported rules are not checked.'
-        : 'Checks all enabled rules in this profile.'}
+    <p
+      class="coverage"
+      role="status"
+      data-alternate={t(value.limitations.length ? 'complete' : 'partial')}
+    >
+      <span>{t(value.limitations.length ? 'partial' : 'complete')}</span>
     </p>
     <details>
-      <summary>About this profile</summary>
+      <summary>{t('about')}</summary>
+      <strong>{name}</strong>
       {#if value.limitations.length}<ul>
-          {#each value.limitations as limitation, index (index)}<li>
+          {#each profileLimitations(value, text, builtins) as limitation, index (index)}<li
+            >
               {limitation}
             </li>{/each}
         </ul>{/if}
 
-      <p>{value.publisher} · {value.language} · revision {value.revision}</p>
-      <p>{value.source}</p>
+      <p>
+        {t('metadata', {
+          publisher: profilePublisher(value, text),
+          language: value.language,
+          revision: value.revision,
+        })}
+      </p>
+      <p>{profileSource(value, text)}</p>
     </details>
   </div>
   <div hidden={page !== 'advanced'}>
     <p>
-      Counting: {value.textAlgorithm} · reading speed: {value.speedBasis}.
-      Complete HTML and ASS/SSA blocks are excluded. UTF-16 units count
-      characters; retained physical breaks count as two units. ASS text escapes
-      and drawing text are counted literally. These are source line lengths, not
-      rendered wrapping or pixel widths. WebVTT instead uses decoded caption
-      text (webvtt_utf16_v1), excluding voice labels and ruby annotations while
-      preserving literal ASS-looking text.
+      {t('algorithm', {
+        algorithm: value.textAlgorithm,
+        basis: value.speedBasis,
+      })}
+      {t('countHelp')}
     </p>
-    <p>
-      RS uses a 500 ms reading allowance. Empty text and short durations can
-      make speed unavailable. Display rounding never changes a rule decision.
-    </p>
+    <p>{t('rsHelp')}</p>
   </div>
   {#if builtin}
     <p>
-      Built-in profiles are read-only. <button
-        type="button"
-        {disabled}
-        onclick={customize}>Customize a copy</button
+      {t('locked')}
+      <button type="button" {disabled} onclick={customize}
+        >{t('customize')}</button
       >
     </p>
   {/if}
-  <fieldset disabled={readOnly} class="rules">
+  <fieldset data-profile-rules disabled={readOnly} class="rules">
     <div class="rules wide" hidden={page !== 'language'}>
       <label class="wide"
-        >Language dictionary
+        >{t('dictionary')}
         <select
-          aria-label="Language dictionary"
+          aria-label={t('dictionary')}
           value={language.dictionary}
           onchange={(e) =>
             edit((p) => {
@@ -142,11 +153,11 @@
               };
             })}
         >
-          <option value="en-US">English (US) · SCOWL 2020.12.07</option>
-          <option value="fr">French Classique · Grammalecte 7.7</option>
+          <option value="en-US">{t('english')}</option>
+          <option value="fr">{t('french')}</option>
         </select>
       </label>
-      {#each languageRules as [key, label] (key)}
+      {#each languageRules as key (key)}
         <label class="wide"
           ><input
             type="checkbox"
@@ -159,16 +170,18 @@
                 };
               })}
           />
-          {label}</label
+          {t(key)}</label
         >
       {/each}
     </div>
     <div class="rules wide" hidden={page !== 'quality'}>
       <label class="wide"
-        >Custom profile name <input
+        >{t('customName')}
+        <input
           required
           maxlength="120"
-          value={value.name}
+          title={name}
+          value={profileName(value, text, true)}
           oninput={(e) => edit((p) => (p.name = e.currentTarget.value))}
         /></label
       >
@@ -178,10 +191,11 @@
           checked={value.rules.duration.enabled}
           onchange={(e) =>
             edit((p) => (p.rules.duration.enabled = e.currentTarget.checked))}
-        /> Check duration</label
+        />
+        {t('duration')}</label
       >
       <label
-        >Minimum duration (ms)<input
+        >{t('minimumMs')}<input
           type="number"
           required
           min="1"
@@ -196,7 +210,7 @@
         /></label
       >
       <label
-        >Maximum duration (ms)<input
+        >{t('maximumMs')}<input
           type="number"
           required
           min="1"
@@ -216,17 +230,18 @@
           checked={value.rules.speed.enabled}
           onchange={(e) =>
             edit((p) => (p.rules.speed.enabled = e.currentTarget.checked))}
-        /> Check speed</label
+        />
+        {t('speed')}</label
       >
-      {#each speeds as [key, label] (key)}
+      {#each speeds as key (key)}
         <label
-          >{label}<input
+          >{t(key)}<input
             type="number"
             min="1"
             max="1000"
             step="1"
             value={value.rules.speed[key] ?? ''}
-            placeholder="Off"
+            placeholder={t('off')}
             onchange={(e) =>
               edit(
                 (p) =>
@@ -239,7 +254,7 @@
         >
       {/each}
       <p class="wide">
-        A blank speed threshold disables that bound. CPS bounds are inclusive.
+        {t('bounds')}
       </p>
       <label class="wide"
         ><input
@@ -247,10 +262,11 @@
           checked={value.rules.lines.enabled}
           onchange={(e) =>
             edit((p) => (p.rules.lines.enabled = e.currentTarget.checked))}
-        /> Check line count and length</label
+        />
+        {t('lines')}</label
       >
       <label
-        >Maximum lines<input
+        >{t('maximumLines')}<input
           type="number"
           required
           min="1"
@@ -265,7 +281,7 @@
         /></label
       >
       <label
-        >Preferred single-line characters<input
+        >{t('singleLine')}<input
           type="number"
           required
           min="1"
@@ -282,7 +298,7 @@
         /></label
       >
       <label
-        >Maximum characters per line<input
+        >{t('characters')}<input
           type="number"
           required
           min="1"
@@ -304,7 +320,8 @@
           checked={value.rules.gaps}
           onchange={(e) =>
             edit((p) => (p.rules.gaps = e.currentTarget.checked))}
-        /> Check overlaps and minimum gaps</label
+        />
+        {t('gaps')}</label
       >
       <label class="wide"
         ><input
@@ -312,13 +329,15 @@
           checked={value.rules.empty}
           onchange={(e) =>
             edit((p) => (p.rules.empty = e.currentTarget.checked))}
-        /> Check empty cues</label
+        />
+        {t('empty')}</label
       >
     </div>
     <div class="rules wide" hidden={page !== 'advanced'}>
       <label class="wide"
-        >Speed calculation
+        >{t('basis')}
         <select
+          aria-label={t('basis')}
           value={value.speedBasis}
           onchange={(e) =>
             edit(
@@ -327,23 +346,19 @@
                   .value as QualityProfile['speedBasis']),
             )}
         >
-          <option value="ordinary_v1">Cue duration</option>
-          <option value="vss_overlap_v1">VSS overlap-adjusted duration</option>
+          <option value="ordinary_v1">{t('ordinary')}</option>
+          <option value="vss_overlap_v1">{t('adjusted')}</option>
         </select>
       </label>
+      <p class="wide">{t('adjustment')}</p>
     </div>
   </fieldset>
   <p hidden={page !== 'quality'}>
-    Gap and scene thresholds below are shared with this profile. Changing them
-    creates a custom copy and preserves the other rules. Changing settings never
-    retimes cues.
+    {t('thresholds')}
   </p>
   <div hidden={page !== 'language'}>
     <p>
-      Typography covers apostrophes, ellipses and language-specific punctuation
-      spaces. Capitalization checks the document start and text after ! or ?,
-      including across cues; periods remain ambiguous. Dialogue checks normalize
-      existing markers only.
+      {t('languageHelp')}
     </p>
     <LanguageNotices />
   </div>
@@ -379,7 +394,13 @@
     min-width: 0;
   }
   select {
+    /* WebKit measures the selected glyphs again when the script changes. */
+    block-size: calc(1.6em + 2 * var(--field-pad-y) + 2px);
+  }
+  select,
+  input:not([type]) {
     max-width: 75%;
+    width: 24em;
   }
   .actions {
     display: flex;
@@ -389,20 +410,34 @@
   }
   .rules {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px 18px;
   }
   [hidden] {
     display: none !important;
   }
   .wide {
+    min-width: 0;
+    overflow-wrap: anywhere;
     grid-column: 1 / -1;
   }
   input[type='number'] {
-    width: 80px;
+    flex: none;
+    width: 7em;
+    max-width: 100%;
   }
+  /* Keep the adjacent controls still as coverage changes. */
   .coverage {
+    display: grid;
     font-weight: 600;
+  }
+  .coverage span,
+  .coverage::after {
+    grid-area: 1 / 1;
+  }
+  .coverage::after {
+    content: attr(data-alternate);
+    visibility: hidden;
   }
   p,
   li {
@@ -414,9 +449,40 @@
     cursor: pointer;
     margin: 12px 0;
   }
-  @media (max-width: 600px) {
+  @media (max-width: 850px) {
     .rules {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
+  }
+  @media (max-width: 650px) {
+    section {
+      padding: 8px;
+    }
+    ul {
+      padding-inline-start: 1.25em;
+    }
+    label:not(:has(input[type='checkbox'])) {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    input:not([type]) {
+      max-width: 100%;
+      width: 100%;
+    }
+
+    /* WebKit can include the full option text in the pane's scroll width
+       even when the native control itself fits. */
+    select[title] {
+      contain: paint;
+    }
+    select {
+      max-width: 100%;
+      width: 100%;
+    }
+  }
+  button {
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 </style>

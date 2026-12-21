@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { onMount } from 'svelte';
   import type { Cue } from '../client';
   import type { IssueSeverity } from '../quality/cue-issues';
   import { readCanvasPalette, watchCanvasPalette } from '../ui/canvas-palette';
   import { cueDensity } from './timeline-marks';
   import { clamp } from './timeline';
+  const t = $derived(interfaceText().getFixedT(null, 'playback'));
   let {
     overview = false,
     cues,
@@ -66,7 +68,7 @@
       : cuts,
   );
   const density = $derived(cueDensity(cues, duration));
-  const label = $derived(overview ? 'Timeline minimap' : 'Video scrubber');
+  const label = $derived(t(overview ? 'map' : 'scrub'));
   const maximum = $derived(
     overview ? Math.max(0, duration - span) : Math.min(duration, start + span),
   );
@@ -161,7 +163,7 @@
     if (incomplete && overview) {
       ctx.font = `9px ${c.fontFamily}`;
       ctx.fillStyle = c.warning;
-      ctx.fillText('Partial cuts', 4, 12);
+      ctx.fillText(t('partial'), 4, 12, Math.max(1, width - 8));
     }
   }
   $effect(() => {
@@ -313,7 +315,9 @@
   aria-valuemin={minimum}
   aria-valuemax={maximum}
   aria-valuenow={value}
-  aria-valuetext={`${value.toFixed(2)} seconds${incomplete && overview ? '; incomplete shot-change coverage' : ''}`}
+  aria-valuetext={t(incomplete && overview ? 'partialPosition' : 'position', {
+    seconds: value.toFixed(2),
+  })}
   aria-disabled={!enabled}
   onpointerdown={begin}
   onpointermove={move}

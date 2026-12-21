@@ -1,3 +1,5 @@
+import { DiagnosticError, diagnosticDetail } from '../ui/error-message';
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   chooseFile,
   conversionStart,
@@ -18,6 +20,25 @@ const client = {
   conversionPublish,
 };
 
+function failureMessage(view: ConversionReview) {
+  const t = interfaceText().getFixedT(null, 'conversion');
+  const code = view.exportFailure;
+  const messages = {
+    destination: 'destination',
+    directory: 'directory',
+    extension: 'extension',
+    protected: 'protected',
+    busy: 'busy',
+    write: 'write',
+  } as const satisfies Record<
+    NonNullable<ConversionReview['exportFailure']>,
+    string
+  >;
+  if (code && Object.hasOwn(messages, code))
+    return t(messages[code], { extension: view.options.target });
+  return t(view.report ? 'write' : 'reviewFailed');
+}
+
 // Only options, bounded report projection and request lifetime live here. Export
 // does not replace DocumentSession's snapshot or change accepted/saved history.
 export class ConversionSession {
@@ -31,6 +52,12 @@ export class ConversionSession {
   publishing = $state(false);
   applyingDraft = $state(false);
   error = $state('');
+  detail = $state('');
+  private report(message = '', cause?: unknown) {
+    this.error = cause instanceof DiagnosticError ? cause.message : message;
+    this.detail =
+      cause instanceof DiagnosticError ? cause.detail : diagnosticDetail(cause);
+  }
   private alive = true;
   private epoch = 0;
   private polling = false;
@@ -102,15 +129,17 @@ export class ConversionSession {
     this.id = null;
     this.capture = null;
     this.view = null;
-    this.error = '';
+    this.report();
   }
   async applyDraft() {
     if (!this.canConfigure) return;
     this.pending = this.applyingDraft = true;
     try {
+      this.report();
       await this.subtitles.apply();
     } catch (e) {
-      if (this.alive) this.error = String(e);
+      if (this.alive)
+        this.report(interfaceText().t('conversion:draftFailed'), e);
     } finally {
       if (this.alive) this.pending = this.applyingDraft = false;
     }
@@ -124,7 +153,7 @@ export class ConversionSession {
     const options = { ...this.options };
     const epoch = ++this.epoch;
     this.pending = true;
-    this.error = '';
+    this.report();
     this.view = null;
     try {
       if (this.id !== null) await this.api.conversionCancel(this.id);
@@ -139,20 +168,21 @@ export class ConversionSession {
       this.id = id;
       await this.read(epoch);
     } catch (e) {
-      if (this.active(epoch)) this.fail(e);
+      if (this.active(epoch))
+        this.fail(interfaceText().t('conversion:reviewFailed'), e);
     } finally {
       if (this.active(epoch)) this.pending = false;
     }
   }
-  private fail(error: unknown) {
+  private fail(message: string, cause?: unknown) {
     if (this.id !== null)
       void this.api.conversionCancel(this.id).catch(() => {});
     this.id = null;
     this.capture = null;
     this.view = null;
-    this.error = String(error);
+    this.report(message, cause);
   }
-  private async read(epoch: number) {
+  private async read(epoch: number, refresh = false) {
     if (this.id === null) return;
     const view = await this.api.conversionView(this.id);
     if (!this.active(epoch)) return;
@@ -160,39 +190,49 @@ export class ConversionSession {
       // Publication can win a late cancel/edit race. Always retain its receipt.
       this.view = view;
       this.publishing = false;
-      this.error = '';
+      this.report();
       return;
     }
     if (this.publishing && ['publishing', 'cancelling'].includes(view.phase)) {
       this.view = view;
       if (!this.current) {
-        this.error =
-          'Subtitles changed during export; waiting for its final status.';
+        this.report(interfaceText().t('conversion:changed'));
         await this.api.conversionCancel(this.id);
-      }
+      } else this.report();
       return;
     }
+    const awaitingReceipt = this.publishing;
     this.publishing = false;
     if (!this.current) {
-      this.fail(
-        'Subtitles, the cue draft or conversion options changed; review again.',
-      );
+      this.fail(interfaceText().t('conversion:invalid'));
       return;
     }
+    const previous = this.view?.phase;
     this.view = view;
-    this.error = view.error ?? '';
+    // Routine reads of an unchanged review must not erase a picker or dispatch failure.
+    if (
+      refresh &&
+      !awaitingReceipt &&
+      previous === view.phase &&
+      (view.phase === 'reviewing' || view.phase === 'failed') &&
+      this.error
+    )
+      return;
+    if (view.error || view.phase === 'failed')
+      this.report(failureMessage(view), view.error);
+    else this.report();
   }
   async poll() {
     if (!this.alive || this.pending || this.polling || this.id === null) return;
     this.polling = true;
     const epoch = this.epoch;
     try {
-      await this.read(epoch);
+      await this.read(epoch, true);
     } catch (e) {
       if (this.active(epoch)) {
         if (this.publishing)
-          this.error = `Export status is unavailable; checking again. ${String(e)}`;
-        else this.fail(e);
+          this.report(interfaceText().t('conversion:retry'), e);
+        else this.fail(interfaceText().t('conversion:reviewFailed'), e);
       }
     } finally {
       this.polling = false;
@@ -202,7 +242,7 @@ export class ConversionSession {
     if (!this.canPublish || this.id === null || !this.capture) return;
     const epoch = ++this.epoch;
     this.pending = this.picking = true;
-    this.error = '';
+    this.report();
     try {
       const kind: Record<ConversionOptions['target'], FileChoice> = {
         srt: 'exportSrt',
@@ -221,31 +261,35 @@ export class ConversionSession {
         `${stem}.converted.${this.options.target}`,
       );
       if (!this.active(epoch)) return;
-      if (!this.current)
-        throw new Error(
-          'Subtitles changed while choosing an output file; review again.',
-        );
+      if (!this.current) {
+        this.report(interfaceText().t('conversion:pickerChanged'));
+        return;
+      }
       if (!path) return;
       this.picking = false;
       this.publishing = true;
-      let requestError = '';
+      let requestError: unknown;
+      let rejected = false;
       try {
         await this.api.conversionPublish(this.id, path);
       } catch (e) {
-        requestError = String(e);
+        requestError = e;
+        rejected = true;
       }
       await this.read(epoch);
-      if (
-        this.active(epoch) &&
-        requestError &&
-        this.view?.phase !== 'published'
-      )
-        this.error = requestError;
+      if (this.active(epoch) && rejected && this.view?.phase === 'reviewing')
+        this.report(
+          interfaceText().t('conversion:dispatchFailed'),
+          requestError,
+        );
     } catch (e) {
       if (this.active(epoch))
-        this.error = this.publishing
-          ? `Export status is unavailable; checking again. ${String(e)}`
-          : String(e);
+        this.report(
+          interfaceText().t(
+            this.publishing ? 'conversion:retry' : 'conversion:pickerFailed',
+          ),
+          e,
+        );
     } finally {
       if (this.active(epoch)) this.pending = this.picking = false;
     }
@@ -258,7 +302,8 @@ export class ConversionSession {
       await this.api.conversionCancel(this.id);
       await this.read(epoch);
     } catch (e) {
-      if (this.active(epoch)) this.error = String(e);
+      if (this.active(epoch))
+        this.report(interfaceText().t('conversion:cancelFailed'), e);
     } finally {
       if (this.active(epoch)) this.pending = false;
     }

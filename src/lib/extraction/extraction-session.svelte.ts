@@ -1,3 +1,6 @@
+import { interfaceText } from '../i18n/interface.svelte';
+import { errorMessage } from '../ui/error-message';
+import { ExtractionError } from './failure';
 import { languageName } from './language';
 import { chooseFile, extractionAction, type ExtractionReply } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -14,6 +17,11 @@ export class ExtractionSession {
   extracting = $state<number | null>(null);
   result = $state.raw<{ generation: number; message: string } | null>(null);
   error = $state('');
+  errorDetail = $state('');
+  private showError(cause: unknown) {
+    this.error = errorMessage(cause);
+    this.errorDetail = cause instanceof ExtractionError ? cause.detail : '';
+  }
   elapsed = $state(0);
   notice = $state.raw<{ path: string; count: number } | null>(null);
   // Session bookkeeping must not retrigger the media observer when marked seen.
@@ -61,21 +69,22 @@ export class ExtractionSession {
       reply = await extractionAction({ kind: 'view', id: reply.id });
     }
     if (!this.current(epoch)) return null;
-    if (reply.error) throw new Error(reply.error);
+    if (reply.error) throw new ExtractionError(reply.error, interfaceText());
     return reply.status === 'cancelled' ? null : reply;
   }
-  private async load(path: string, message = '') {
+  private async load(path: string, previous: unknown = '') {
     const epoch = ++this.epoch;
     this.busy = true;
-    this.error = '';
+    this.showError('');
     this.view = null;
+    this.selected = null;
     this.elapsed = 0;
     this.extracting = null;
     try {
       const reply = await this.job({ kind: 'list', path }, epoch);
       if (!reply) return;
       this.view = reply;
-      this.error = message;
+      this.showError(previous);
       const usable = reply.listing?.tracks.filter((t) => !t.unavailable) ?? [];
       // Keep the offer available after Cancel, using the chooser's fresh listing.
       if (this.notice?.path === path)
@@ -86,7 +95,7 @@ export class ExtractionSession {
         (usable.find((t) => t.default) ?? usable[0])?.index ?? null;
     } catch (error) {
       if (this.current(epoch)) {
-        this.error = String(error);
+        this.showError(error);
         if (this.modal.identity !== 'extraction')
           this.workspace.error = this.error;
       }
@@ -121,7 +130,7 @@ export class ExtractionSession {
       await this.modal.open('extraction');
       chooserOpen = true;
       if (!ownsView()) return;
-      this.error = '';
+      this.showError('');
       this.elapsed = 0;
       this.extracting = index;
       this.id = null;
@@ -160,25 +169,29 @@ export class ExtractionSession {
         if (!ownsView() || generation !== this.subtitles.snapshot.generation)
           return;
       }
+      const text = interfaceText();
+      const t = text.getFixedT(null, 'extraction');
+      const messages = [
+        t('result', {
+          count: reply.cueCount,
+          index,
+          language: languageName(reply.provenance?.language, text),
+        }),
+      ];
+      if (reply.provenance?.codec === 'mov_text') messages.push(t('converted'));
+      if (reply.fontCount)
+        messages.push(t('fonts', { count: reply.fontCount }));
+      if (reply.repairedCues.length)
+        messages.push(t('repaired', { ids: reply.repairedCues.join(', ') }));
       this.result = {
         generation,
-        message:
-          `Extracted ${reply.cueCount} cue${reply.cueCount === 1 ? '' : 's'} from track ${index} (${languageName(reply.provenance?.language)}).` +
-          (reply.provenance?.codec === 'mov_text'
-            ? ' Converted from MP4 text; styling may differ.'
-            : '') +
-          (reply.fontCount
-            ? ` This video has ${reply.fontCount} font attachment${reply.fontCount === 1 ? '' : 's'}.`
-            : '') +
-          (reply.repairedCues.length
-            ? ` Repaired missing durations for cues ${reply.repairedCues.join(', ')}.`
-            : ''),
+        message: messages.join(' '),
       };
       await this.openMedia(path);
     } catch (error) {
       if (!ownsView()) return;
       if (accepted || this.extracting === null) {
-        this.workspace.error = String(error);
+        this.workspace.error = errorMessage(error);
         return;
       }
       this.accepting = false;
@@ -187,7 +200,7 @@ export class ExtractionSession {
         chooserOpen = true;
         if (!ownsView()) return;
       }
-      await this.load(path, String(error));
+      await this.load(path, error);
     } finally {
       if (this.current(epoch)) {
         this.busy = false;

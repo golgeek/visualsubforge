@@ -1,3 +1,7 @@
+import { textView } from '../ipc-contract-samples';
+import { catalogs } from '../../../src/lib/i18n/catalogs';
+import { setDateRegion } from '../../../src/lib/ui/date-format';
+import { snapshot as sceneSnapshot } from '../provisional-scenes';
 import { qualitySettingsData } from '../quality-settings-data';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { openingCases } from './owners';
@@ -7,11 +11,15 @@ import {
   defaultPreferences,
   emptyDocument,
   emptyStatus,
-  type CreateProjectOutcome,
+  type CreateProjectResponse,
   type createProject,
   type DocumentAction,
   type DocumentSnapshot,
   type MediaAction,
+  type Preferences,
+  type TimingSettings,
+  type RecentEntry,
+  type RecentFailure,
   type RecoveryStatus,
 } from '../../../src/lib/client';
 import { emptyQuality } from '../empty-quality';
@@ -23,7 +31,34 @@ let recovered = 0;
 let occluded = false;
 const callbacks = new Map<number, (value: unknown) => void>();
 const events = new Map<string, number>();
-const createTrial = new URLSearchParams(location.search).get('createProject');
+const query = new URLSearchParams(location.search);
+const createTrial = query.get('createProject');
+const uiLanguage = query.get('language');
+if (query.has('partial')) Reflect.deleteProperty(catalogs.fr!.start!, 'new');
+if (query.has('region')) setDateRegion(query.get('region'));
+const usedAtMs = new Date(2027, 3, 20, 15, 22).getTime();
+const samples: RecentEntry[] = [0, 1, 2].map((count) => {
+  const path = count
+    ? '/work/' + 'Épisode_字幕_'.repeat(6) + count + '.srt'
+    : '/work/Été.srt';
+  return {
+    kind: 'subtitles',
+    path,
+    subtitlePath: path,
+    mediaPath: null,
+    usedAtMs,
+    summary: {
+      cues: count,
+      issues: count,
+      complete: count === 0,
+      sceneSnapshot: count === 1 ? sceneSnapshot('quickEmpty') : null,
+      profileName: textView.profileName,
+      profileHash: count === 0 ? textView.profileHash : 'a'.repeat(64),
+      sourceSha256: 'b'.repeat(64),
+      checkedAtMs: usedAtMs,
+    },
+  };
+});
 if (createTrial)
   host.addEventListener('fixture-save-project', (event) =>
     callbacks.get(events.get('workspace-action')!)?.({
@@ -37,13 +72,25 @@ const recovery: RecoveryStatus = {
       suggestedName: null,
       videoFilename: null,
       sourcePath: '/original.srt',
-      capturedMs: null,
+      capturedMs: query.has('holdPreferences') ? usedAtMs : null,
       revision: 1,
       error: null,
     },
   ],
   error: null,
 };
+if (query.has('damaged')) {
+  if (!query.has('mixed')) recovery.entries = [];
+  recovery.entries.push({
+    id: 'session-damaged',
+    suggestedName: null,
+    videoFilename: null,
+    sourcePath: null,
+    capturedMs: null,
+    revision: null,
+    error: { kind: 'unreadable', detail: 'Été <b>東京</b> • JSON 1' },
+  });
+}
 function accepted(source: string | null, dirty = false): DocumentSnapshot {
   return {
     ...emptyDocument,
@@ -63,6 +110,7 @@ Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', {
 Object.defineProperty(window, '__TAURI_INTERNALS__', {
   configurable: true,
   value: {
+    metadata: { currentWindow: { label: 'main' } },
     transformCallback(callback: (value: unknown) => void) {
       const id = callbacks.size + 1;
       callbacks.set(id, callback);
@@ -76,6 +124,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         handler?: number;
         event?: string;
         enabled?: boolean;
+        draft?: Preferences;
+        epoch?: number;
+        timing?: TimingSettings;
         version?: string;
         manual?: boolean;
         kind?: string;
@@ -85,16 +136,54 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     ) {
       switch (command) {
         case 'recent_list':
+          if (query.has('brokenHistory') && !host.dataset.retried) {
+            host.dataset.retried = '1';
+            throw { kind: 'unsupportedVersion' } satisfies RecentFailure;
+          }
+          if (query.has('recentError')) throw new Error('EIO');
+          return query.has('recent') ? samples : [];
         case 'recent_capture':
+          return [];
         case 'recent_forget':
+          if (query.has('brokenHistory'))
+            throw {
+              kind: 'detail',
+              detail: 'Été <b>東京</b> • EACCES',
+            } satisfies RecentFailure;
           return [];
         case 'plugin:event|listen':
           events.set(args.event!, args.handler!);
           return args.handler;
+        case 'plugin:window|set_decorations':
+          if (query.has('windowFailure')) {
+            host.dataset.attempts = String(
+              Number(host.dataset.attempts ?? 0) + 1,
+            );
+            throw new Error('Decoration · 東京');
+          }
+          return;
+        case 'plugin:window|is_decorated':
+          throw new Error('Window state unavailable');
+        case 'plugin:window|start_dragging':
+        case 'plugin:window|minimize':
+        case 'plugin:window|toggle_maximize':
+          if (host.dataset.restoreFailure) return;
+          if (query.has('windowFailure')) throw { detail: command + ' · 東京' };
+          return;
         case 'plugin:event|unlisten':
         case 'update_menu':
           return;
         case 'update_consent':
+          if (host.dataset.updateFailure === 'consent') {
+            host.dataset.savingConsent = 'yes';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-consent', () => resolve(), {
+                once: true,
+              }),
+            );
+            delete host.dataset.savingConsent;
+            return Promise.reject({ kind: 'detail', detail: 'EACCES • 東京' });
+          }
           sessionStorage.setItem(
             'update-consent',
             JSON.stringify(args.enabled),
@@ -102,6 +191,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'update_dismiss':
         case 'update_open':
+          if (host.dataset.updateFailure)
+            return Promise.reject({ kind: host.dataset.updateFailure });
           host.dataset[
             command === 'update_open' ? 'openedVersion' : 'dismissedVersion'
           ] = args.version;
@@ -121,20 +212,42 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             default:
               return { kind: 'current' };
           }
-        case 'preferences_get':
+        case 'preferences_get': {
+          if (query.has('holdPreferences'))
+            await new Promise<void>((resolve) =>
+              host.addEventListener('fixture-preferences', () => resolve(), {
+                once: true,
+              }),
+            );
+          if (query.has('readFailure'))
+            return Promise.reject({ kind: 'detail', detail: 'EACCES • 東京' });
+          const saved = structuredClone(defaultPreferences);
+          const key = new URLSearchParams(location.search).get('paletteKey');
+          if (key !== null) {
+            const binding = saved.shortcuts.bindings.find(
+              (b) => b.action === 'commandPalette',
+            )!;
+            binding.key = key;
+          }
           return {
-            ...structuredClone(defaultPreferences),
-            automaticUpdates: JSON.parse(
-              sessionStorage.getItem('update-consent') ?? 'null',
-            ),
+            ...saved,
+            automaticUpdates:
+              uiLanguage && !query.has('consent')
+                ? false
+                : JSON.parse(
+                    sessionStorage.getItem('update-consent') ?? 'null',
+                  ),
             appearance: {
               ...defaultPreferences.appearance,
+              uiLanguage,
+              customTitleBar: query.has('captions'),
               theme:
                 new URLSearchParams(location.search).get('theme') === 'light'
                   ? 'light'
                   : 'dark',
             },
           };
+        }
         case 'quality_read':
           return emptyQuality(args);
         case 'quality_cancel':
@@ -147,7 +260,31 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               timing: defaultPreferences.timing,
             },
             [defaultPreferences.quality],
+            query.has('projectRules')
+              ? {
+                  profile: defaultPreferences.quality,
+                  timing: defaultPreferences.timing,
+                }
+              : undefined,
           );
+        case 'preferences_save':
+          if (!query.has('projectRules'))
+            throw new Error('Unexpected settings save');
+          host.dataset.reviewer = args.draft!.reviewName ?? '';
+          return {
+            epoch: args.epoch! + 1,
+            preferences: args.draft,
+            previous: defaultPreferences,
+          };
+        case 'project_quality_apply':
+          if (!query.has('projectRules')) throw new Error('No project rules');
+          host.dataset.ruleGap = String(args.timing!.cueGapMs);
+          snapshot = {
+            ...snapshot,
+            projectRulesDirty:
+              args.timing!.cueGapMs !== defaultPreferences.timing.cueGapMs,
+          };
+          return structuredClone(snapshot);
         case 'language_words':
           return {
             epoch: 1,
@@ -160,8 +297,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'plugin:path|resolve_directory':
           return '/home/author/Documents';
         case 'recovery_status':
-          return structuredClone(recovery);
+          return uiLanguage && !query.has('recovery')
+            ? { entries: [], error: null }
+            : structuredClone(recovery);
         case 'recovery_discard':
+          if (query.has('damaged'))
+            throw { kind: 'inUse' } satisfies NonNullable<
+              RecoveryStatus['error']
+            >;
           recovery.entries = recovery.entries.filter(
             (entry) => entry.id !== args.id,
           );
@@ -185,11 +328,29 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           );
           host.dataset.createRequest = JSON.stringify(req);
           await new Promise((resolve) => setTimeout(resolve, 90));
-          let result: CreateProjectOutcome;
-          if (req.projectName === 'Taken.vsfproject') {
+          let result: CreateProjectResponse;
+          if (req.projectName === 'ChangedSubtitles.vsfproject') {
             result = {
               kind: 'nothingWritten',
-              error: 'Output already exists: Taken.vsfproject',
+              error: {
+                kind: 'document',
+                reason: {
+                  kind: 'rejected',
+                  message: 'Edited elsewhere',
+                  reason: { kind: 'saveChangedOnDisk' },
+                },
+              },
+            };
+          } else if (req.projectName === 'Taken.vsfproject') {
+            result = {
+              kind: 'nothingWritten',
+              error: {
+                kind: 'target',
+                reason: {
+                  kind: 'exists',
+                  path: req.folder + '/Taken.vsfproject',
+                },
+              },
             };
           } else if (
             req.companionName &&
@@ -201,7 +362,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             result = {
               kind: 'subtitleSavedProjectFailed',
               subtitlePath: snapshot.path,
-              error: 'Project write failed',
+              error: {
+                kind: 'project',
+                reason: { kind: 'write', detail: 'EACCES • Été <b>東京</b>' },
+              },
             };
           } else {
             if (req.companionName)
@@ -218,14 +382,48 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return result;
         }
         case 'choose_file':
+          if (query.has('pickerFailure')) {
+            delete host.dataset.picker;
+            await new Promise((resolve) => setTimeout(resolve, 180));
+            const kind = host.dataset.pickerFailure;
+            if (kind) throw { kind, detail: 'EIO · Été <b>東京</b>' };
+            host.dataset.picker = args.kind ?? '';
+            return null;
+          }
+          if (query.has('readFailure')) {
+            host.dataset.picker = args.kind ?? '';
+            return null;
+          }
           if (createTrial && args.kind === 'subtitles') return path;
           if (args.kind === 'projectFolder') return '/destination';
           if (args.kind !== 'workspace')
             throw new Error('Expected unified Open picker');
           return path;
+        case 'scene_marker_status':
+          return { generation: 1, revision: 1, dirty: false };
+        case 'project_detach':
+          return false;
         case 'media_action':
-          if (args.action?.kind === 'occlude') occluded = args.action.occluded;
-          return { ...emptyStatus, available: true, surfaceAboveWebview: true };
+          if (args.action?.kind === 'open' && host.dataset.mediaFailure) {
+            return {
+              ...emptyStatus,
+              available: true,
+              surfaceAboveWebview: true,
+              openFailure: host.dataset.mediaFailure,
+              openReason: host.dataset.reason,
+              error: host.dataset.detail ?? null,
+            };
+          }
+          if (args.action?.kind === 'occlude') {
+            occluded = args.action.occluded;
+            if (!occluded && host.dataset.restoreFailure)
+              throw new Error('Video · 東京');
+          }
+          return {
+            ...emptyStatus,
+            available: !query.has('noPlayback'),
+            surfaceAboveWebview: true,
+          };
         case 'document_action': {
           const action = args.action as DocumentAction;
           if (action.kind === 'create') {
@@ -256,6 +454,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             snapshot.requiresSaveAs = false;
           }
           if (action.kind === 'open') {
+            if (host.dataset.openFailure)
+              throw {
+                kind: 'rejected',
+                message: host.dataset.openDetail ?? 'Raw refusal',
+                reason: {
+                  kind: host.dataset.openFailure,
+                  value: host.dataset.openDetail,
+                },
+              };
             ++opened;
             snapshot = accepted(action.path);
           }
@@ -383,7 +590,7 @@ async function run() {
       'Native subtitle drop enters workspace',
     );
     drop(['/one.srt', '/two.srt']);
-    await until(() => !!host.textContent?.includes('pair one video/audio'));
+    await until(() => !!host.textContent?.includes(catalogs.en.start.filePair));
     assert(opened === 2, 'Ambiguous drop does not mutate accepted state');
     passed(
       'Native file drop classifies subtitles and rejects ambiguous groups before opening',
@@ -459,6 +666,9 @@ async function run() {
 if (new URLSearchParams(location.search).has('preview')) {
   document.querySelector<HTMLElement>('#result')!.hidden = true;
   document.querySelector<HTMLElement>('#checks')!.hidden = true;
+  host.addEventListener('fixture-drop', (event) =>
+    drop((event as CustomEvent<string[]>).detail),
+  );
   mount(App, { target: host });
 } else
   run().catch((error) => {

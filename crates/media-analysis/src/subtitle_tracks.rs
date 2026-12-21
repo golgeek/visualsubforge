@@ -10,6 +10,36 @@ use std::{
 };
 
 pub const MAX_SUBTITLE_BYTES: u64 = 16 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum TrackRestriction {
+    Picture,
+    Teletext,
+    UnsupportedCodec,
+}
+
+impl TrackRestriction {
+    pub fn for_codec(codec: &str) -> Option<Self> {
+        match codec {
+            "subrip" | "ass" | "ssa" | "webvtt" | "mov_text" => None,
+            "hdmv_pgs_subtitle" | "dvd_subtitle" | "dvb_subtitle" | "xsub" => Some(Self::Picture),
+            "dvb_teletext" => Some(Self::Teletext),
+            _ => Some(Self::UnsupportedCodec),
+        }
+    }
+
+    // Keep the existing listing and command-line diagnostics stable.
+    fn description(self, codec: &str) -> String {
+        match self {
+            Self::Picture => "Picture-based: needs OCR".into(),
+            Self::Teletext => "Teletext isn't supported".into(),
+            Self::UnsupportedCodec => format!("Unsupported subtitle codec: {codec}"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Track {
@@ -114,14 +144,8 @@ fn parse_listing(bytes: &[u8]) -> Result<Listing> {
             continue;
         }
         let codec = stream.codec_name.unwrap_or_else(|| "unknown".into());
-        let unavailable = match codec.as_str() {
-            "subrip" | "ass" | "ssa" | "webvtt" | "mov_text" => None,
-            "hdmv_pgs_subtitle" | "dvd_subtitle" | "dvb_subtitle" | "xsub" => {
-                Some("Picture-based: needs OCR".into())
-            }
-            "dvb_teletext" => Some("Teletext isn't supported".into()),
-            _ => Some(format!("Unsupported subtitle codec: {codec}")),
-        };
+        let unavailable =
+            TrackRestriction::for_codec(&codec).map(|reason| reason.description(&codec));
         listing.tracks.push(Track {
             index: stream.index,
             codec,
@@ -326,6 +350,22 @@ mod tests {
             listing.tracks[2].unavailable.as_deref(),
             Some("Teletext isn't supported")
         );
-        assert!(listing.tracks[3].unavailable.is_some());
+        assert_eq!(
+            listing.tracks[3].unavailable.as_deref(),
+            Some("Unsupported subtitle codec: unknown")
+        );
+        assert_eq!(
+            listing
+                .tracks
+                .iter()
+                .map(|t| TrackRestriction::for_codec(&t.codec))
+                .collect::<Vec<_>>(),
+            [
+                None,
+                Some(TrackRestriction::Picture),
+                Some(TrackRestriction::Teletext),
+                Some(TrackRestriction::UnsupportedCodec)
+            ]
+        );
     }
 }

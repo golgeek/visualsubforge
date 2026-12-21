@@ -1,3 +1,6 @@
+import type { catalogs } from '../i18n/catalogs';
+import { DiagnosticError, diagnosticDetail } from '../ui/error-message';
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   chooseFile,
   resyncStart,
@@ -9,6 +12,17 @@ import {
 } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
 
+const failures = {
+  cancelled: 'cancelled',
+  timeout: 'timeout',
+  invalidInput: 'invalidInput',
+  analysis: 'analysisFailed',
+  read: 'readFailed',
+  inputChanged: 'inputChanged',
+  tools: 'toolsFailed',
+  changed: 'changed',
+} as const satisfies Record<NonNullable<ResyncView['error']>['code'], string>;
+
 const client = { chooseFile, resyncStart, resyncView, resyncCancel };
 type Capture = { document: DocumentSnapshot; session: number };
 
@@ -18,6 +32,18 @@ export class ResyncSession {
   source = $state('');
   view = $state.raw<ResyncView | null>(null);
   error = $state('');
+  detail = $state('');
+  private cancelFailed = false;
+  private report(key?: keyof typeof catalogs.en.resync, cause?: unknown) {
+    this.cancelFailed = key === 'cancelFailed';
+    if (cause instanceof DiagnosticError) {
+      this.error = cause.message;
+      this.detail = cause.detail;
+      return;
+    }
+    this.error = key ? interfaceText().getFixedT(null, 'resync')(key) : '';
+    this.detail = diagnosticDetail(cause);
+  }
   pending = $state(false);
   accepting = $state(false);
   applyingDraft = $state(false);
@@ -100,9 +126,9 @@ export class ResyncSession {
       this.capture = null;
       this.view = null;
       this.source = path;
-      this.error = '';
+      this.report();
     } catch (error) {
-      if (this.active(epoch)) this.error = String(error);
+      if (this.active(epoch)) this.report('chooseFailed', error);
     } finally {
       if (this.active(epoch)) this.pending = false;
     }
@@ -111,11 +137,11 @@ export class ResyncSession {
     if (!this.canStart) return;
     this.pending = true;
     this.applyingDraft = true;
-    this.error = '';
+    this.report();
     try {
       await this.subtitles.apply();
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive) this.report('draftFailed', error);
     } finally {
       if (this.alive) {
         this.pending = false;
@@ -133,12 +159,11 @@ export class ResyncSession {
       !media.loaded ||
       this.subtitles.dirty
     ) {
-      this.error =
-        'Choose a source video and resolve the cue draft before analysis.';
+      this.report('resolve');
       return;
     }
     this.pending = true;
-    this.error = '';
+    this.report();
     this.view = null;
     this.id = null;
     this.cueOffset = this.sectionOffset = 0;
@@ -153,14 +178,14 @@ export class ResyncSession {
       if (!this.active(epoch) || !this.current()) {
         // Closing during start cannot leave an orphaned backend job.
         await this.api.resyncCancel(id);
-        if (this.active(epoch))
-          this.error = 'Subtitles or target video changed; analyze again.';
+        if (this.active(epoch)) this.report('changed');
         return;
       }
       this.id = id;
       await this.read(epoch);
     } catch (error) {
-      if (this.active(epoch)) this.error = String(error);
+      if (this.active(epoch))
+        this.report(this.id === null ? 'startFailed' : 'statusFailed', error);
     } finally {
       if (this.active(epoch)) this.pending = false;
     }
@@ -171,7 +196,7 @@ export class ResyncSession {
       await this.api.resyncCancel(this.id);
       if (this.active(epoch)) {
         this.view = null;
-        this.error = 'Subtitles or target video changed; analyze again.';
+        this.report('changed');
         this.id = null;
       }
       return;
@@ -186,13 +211,24 @@ export class ResyncSession {
       await this.api.resyncCancel(view.id);
       if (this.active(epoch)) {
         this.view = null;
-        this.error = 'Subtitles or target video changed; analyze again.';
+        this.report('changed');
         this.id = null;
       }
       return;
     }
     this.view = view;
-    this.error = view.error ?? '';
+    if (view.error || view.phase === 'failed') {
+      const code = view.error?.code;
+      this.report(
+        code && Object.hasOwn(failures, code)
+          ? failures[code]
+          : 'analysisFailed',
+        view.error,
+      );
+    } else if (!this.cancelFailed || view.phase !== 'analyzing') {
+      // A successful progress read does not acknowledge a failed cancellation.
+      this.report();
+    }
     if (
       view.phase !== 'analyzing' &&
       view.phase !== 'cancelling' &&
@@ -215,7 +251,7 @@ export class ResyncSession {
     try {
       await this.read(epoch);
     } catch (error) {
-      if (this.active(epoch)) this.error = String(error);
+      if (this.active(epoch)) this.report('statusFailed', error);
     } finally {
       this.polling = false;
     }
@@ -229,7 +265,7 @@ export class ResyncSession {
     try {
       await this.read(epoch);
     } catch (error) {
-      if (this.active(epoch)) this.error = String(error);
+      if (this.active(epoch)) this.report('pageFailed', error);
     } finally {
       if (this.active(epoch)) this.pending = false;
     }
@@ -239,14 +275,14 @@ export class ResyncSession {
       return;
     const epoch = ++this.epoch;
     this.cancelling = true;
-    this.error = '';
+    this.report();
     try {
       await this.api.resyncCancel(this.id);
       if (!this.accepting) await this.read(epoch);
     } catch (error) {
       if (this.active(epoch)) {
         this.cancelling = false;
-        this.error = String(error);
+        this.report('cancelFailed', error);
       }
     }
   }
@@ -254,7 +290,7 @@ export class ResyncSession {
     if (!this.canAccept || this.id === null || !this.capture) return false;
     ++this.epoch; // Ignore any review response already in flight.
     this.accepting = true;
-    this.error = '';
+    this.report();
     try {
       const accepted = await this.subtitles.acceptResync(
         this.id,
@@ -264,7 +300,7 @@ export class ResyncSession {
       // The document owner still adopts that acknowledgment while the app lives.
       return this.alive && accepted;
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive) this.report('acceptFailed', error);
       return false;
     } finally {
       if (this.alive) {

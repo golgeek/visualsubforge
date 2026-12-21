@@ -211,7 +211,7 @@ export async function installPluginBench(browser) {
         const alert = b.dialog()?.querySelector('[role="alert"]');
         if (alert) throw new Error(alert.textContent);
         return (
-          b.dialog()?.textContent.includes('Plugin: reviewing') &&
+          b.dialog()?.querySelector('[data-plugin-phase="reviewing"]') &&
           (fix
             ? b.button('Accept plugin changes')
             : b
@@ -276,7 +276,7 @@ export async function installPluginBench(browser) {
           ...section().querySelectorAll(kind === 'findings' ? 'li' : 'article'),
         ];
         const text = section()
-          .querySelector('.actions span')
+          .querySelector('.pager span, .actions span')
           ?.textContent.replace(/\s/g, '');
         return (
           rows.length === end - offset &&

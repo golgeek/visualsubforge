@@ -1,10 +1,66 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   emptyStatus,
   mediaAction,
   type MediaAction,
   type MediaStatus,
 } from '../client';
+import { errorMessage } from '../ui/error-message';
+import { DesktopFailure } from '../workspace/desktop-failure';
 import { LiveLoop } from './live-loop';
+
+// The player may have acted before the reply was lost. Keep the last
+// acknowledged state until a fresh status arrives and never replay the command.
+function commandFailure(action: MediaAction, cause: unknown): DesktopFailure {
+  const keys = {
+    open: 'openMediaUnconfirmed',
+    close: 'closeMediaUnconfirmed',
+    pause: 'playbackChangeUnconfirmed',
+    startRun: 'runUnconfirmed',
+    stopRun: 'stopUnconfirmed',
+    seek: 'seekUnconfirmed',
+    step: 'stepUnconfirmed',
+    track: 'trackUnconfirmed',
+    clearLoop: 'loopUnconfirmed',
+    loop: 'loopUnconfirmed',
+    retargetRun: 'playbackChangeUnconfirmed',
+    playSelection: 'runUnconfirmed',
+    clearPlaySelection: 'stopUnconfirmed',
+    seekToCue: 'seekUnconfirmed',
+    status: 'playbackStatusFailed',
+    layout: 'videoLayoutFailed',
+    occlude:
+      action.kind === 'occlude' && action.occluded
+        ? 'hideVideoFailed'
+        : 'restoreVideoFailed',
+    previewPoint: 'pointFailed',
+    decode: 'playbackChangeUnconfirmed',
+  } satisfies Record<MediaAction['kind'], DesktopFailure['key']>;
+  return new DesktopFailure(keys[action.kind], cause);
+}
+
+function openFailureText(status: MediaStatus, path: string, hadMedia: boolean) {
+  const t = interfaceText().getFixedT(null, 'playback');
+  let reason: string;
+  switch (status.openReason) {
+    case 'missing':
+      reason = t('openMissing', { path });
+      break;
+    case 'denied':
+      reason = t('openDenied', { path });
+      break;
+    case 'changed':
+      reason = t('changed');
+      break;
+    case 'timedOut':
+      reason = t('timedOut');
+      break;
+    default:
+      reason = t('openFailed', { detail: status.error || path }).trimEnd();
+  }
+  if (status.openFailure === 'cleared') return t('cleared', { reason });
+  return hadMedia ? t('stillOpen', { reason }) : reason;
+}
 
 function sameStatus(current: MediaStatus, next: MediaStatus) {
   return (Object.keys(next) as (keyof MediaStatus)[]).every((key) => {
@@ -107,12 +163,43 @@ export class MediaSession {
         }
       },
       (error) => {
-        if (this.alive) failed(`Playback range: ${String(error)}`);
+        if (this.alive)
+          failed(
+            interfaceText().t('playback:rangeFailed', {
+              detail: errorMessage(error),
+            }),
+          );
       },
     );
   }
   get status() {
     return this.value;
+  }
+  get playbackError() {
+    const { error, openFailure } = this.value;
+    if (!error) return '';
+    // A failed replacement already has localized recovery guidance. Later
+    // player events carry a native diagnostic, preserved on the status itself.
+    return openFailure === 'cleared'
+      ? error
+      : interfaceText().t('playback:playerFailed');
+  }
+  get colorWarning() {
+    const { loaded, videoColorWarning } = this.value;
+    if (!loaded || !videoColorWarning) return '';
+    const t = interfaceText().getFixedT(null, 'playback');
+    switch (videoColorWarning) {
+      case 'updateDriver':
+      case 'useSdr':
+        return t(videoColorWarning);
+      case 'useSoftware':
+        return t('useSoftware', {
+          decoder: t('software'),
+          diagnostics: t('diagnostics'),
+        });
+      default:
+        return t('colorUnknown');
+    }
   }
   get pending() {
     return this.waiting;
@@ -218,7 +305,7 @@ export class MediaSession {
             this.waveformRevision = null;
             this.clearSeek();
             this.awaitingFramePoll = false;
-            this.failed(error);
+            this.failed(new DesktopFailure('pointFailed', error));
           }
         }
       }
@@ -388,29 +475,46 @@ export class MediaSession {
         };
       }
       if (discard && this.value.session !== discard.session)
-        throw new Error('Media changed after confirming discard.');
-      const next = await this.send(
-        action,
-        this.value.session,
-        discard?.revision ?? null,
-      );
+        throw new Error(interfaceText().t('playback:discardChanged'));
+      let next: MediaStatus;
+      try {
+        next = await this.send(
+          action,
+          this.value.session,
+          discard?.revision ?? null,
+        );
+      } catch (error) {
+        throw commandFailure(action, error);
+      }
       if (!this.current(request)) return false;
       if (next.openFailure === 'superseded') return false;
       if (next.openFailure === 'previousSurvived')
-        throw new Error(next.error ?? 'Cannot open media');
+        throw new Error(
+          openFailureText(
+            next,
+            action.kind === 'open' ? action.path : '',
+            this.value.loaded,
+          ),
+        );
       if (action.kind === 'open') {
         await this.loop.stop();
         if (!this.current(request)) return false;
+      }
+      if (next.openFailure === 'cleared') {
+        const error = openFailureText(
+          next,
+          action.kind === 'open' ? action.path : '',
+          this.value.loaded,
+        );
+        this.publish({ ...next, error });
+        this.path = '';
+        throw new ClearedMediaError(error);
       }
       this.publish(
         action.kind === 'step' || action.kind === 'seek'
           ? { ...next, displayedFrameSeconds: null }
           : next,
       );
-      if (next.openFailure === 'cleared') {
-        this.path = '';
-        throw new ClearedMediaError(next.error ?? 'Cannot load media');
-      }
       if (
         next.runState !== 'idle' &&
         (action.kind === 'loop' ||
@@ -448,7 +552,8 @@ export class MediaSession {
         this.publish(next);
       }
     } catch (error) {
-      if (this.current(request)) this.failed(error);
+      if (this.current(request))
+        this.failed(new DesktopFailure('playbackStatusFailed', error));
     } finally {
       this.polling = false;
     }
@@ -469,19 +574,39 @@ export class MediaSession {
       !this.value.error
     ) {
       if (performance.now() >= deadline)
-        throw new Error('Timed out waiting for media to load');
+        throw new Error(interfaceText().t('playback:timedOut'));
       await new Promise<void>((resolve) => setTimeout(resolve, 50));
     }
     if (!this.alive || this.value.session !== session)
-      throw new Error('Media changed while loading');
-    if (this.value.error) throw new Error(this.value.error);
+      throw new Error(interfaceText().t('playback:changed'));
+    if (this.value.error) {
+      const detail = this.value.error;
+      throw new Error(
+        this.value.openFailure === 'cleared'
+          ? detail
+          : interfaceText().t('playback:openFailed', { detail }),
+      );
+    }
   }
   async occlude(occluded: boolean) {
-    if (this.alive && this.value.available && this.value.surfaceAboveWebview)
+    if (!this.alive || !this.value.available || !this.value.surfaceAboveWebview)
+      return;
+    try {
       await this.send({ kind: 'occlude', occluded }, this.value.session);
+    } catch (error) {
+      throw new DesktopFailure(
+        occluded ? 'hideVideoFailed' : 'restoreVideoFailed',
+        error,
+      );
+    }
   }
   async layout(action: Extract<MediaAction, { kind: 'layout' }>) {
-    if (this.alive) await this.send(action, this.value.session);
+    if (!this.alive) return;
+    try {
+      await this.send(action, this.value.session);
+    } catch (error) {
+      throw new DesktopFailure('videoLayoutFailed', error);
+    }
   }
   dispose() {
     this.alive = false;

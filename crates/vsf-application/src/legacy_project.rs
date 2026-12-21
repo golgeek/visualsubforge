@@ -16,7 +16,65 @@ use std::{
 pub const MAX_BYTES: usize = 256 * 1024;
 pub const MAX_SETTINGS: usize = 512;
 pub const MAX_VALUE_CHARS: usize = 4096;
-type Result<T> = std::result::Result<T, String>;
+type Result<T> = std::result::Result<T, LegacyInputFailure>;
+
+/// File diagnostics carry identifiers and source lines separately from the
+/// explanation. The caller also owns the deadline and cancellation signal.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum LegacyInputFailure {
+    TooLarge,
+    Utf32,
+    InvalidUtf8,
+    TruncatedUtf16,
+    InvalidUtf16,
+    ControlCharacter,
+    InvalidSection {
+        line: u32,
+    },
+    MissingSection {
+        line: u32,
+    },
+    MissingEquals {
+        line: u32,
+    },
+    InvalidKey {
+        line: u32,
+    },
+    DuplicateKey {
+        line: u32,
+        section: String,
+        key: String,
+    },
+    InvalidValue {
+        line: u32,
+    },
+    TooManySettings,
+    MissingProject,
+    WrongExtension,
+    NotFile,
+    ProjectUnavailable {
+        detail: String,
+    },
+    NoDirectory,
+    SourceChanged,
+    ChooseSubtitles,
+    SubtitlesUnavailable {
+        detail: String,
+    },
+    SubtitlesChanged,
+    Cancelled,
+    Deadline,
+}
+
+impl From<std::io::Error> for LegacyInputFailure {
+    fn from(error: std::io::Error) -> Self {
+        Self::ProjectUnavailable {
+            detail: error.to_string(),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Encoding {
@@ -52,12 +110,48 @@ pub struct Reference {
     pub value: String,
     pub line: usize,
 }
+/// Keep the INI key, line and untrusted value separate from the explanation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum WarningKind {
+    InvalidPosition,
+    UnsupportedSection,
+    WaveformMode,
+    InvalidWaveform,
+    PeakCache,
+    ReferenceSubtitles,
+    TextPipe,
+    Dictionary,
+    Presets,
+    Window,
+    UnsupportedSetting,
+    Interval,
+    Resume,
+    SeparateAudio,
+}
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ReferenceIssue {
+    InvalidPath,
+    AbsolutePath,
+    Missing,
+    DriveRelative,
+    DeviceOrUrl,
+    OtherPlatform,
+    NotFile,
+    Unavailable { detail: String },
+    InvalidSubtitles { detail: String },
+    MediaIdentity { detail: String },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Warning {
     pub field: String,
     pub line: Option<usize>,
     pub value: Option<String>,
-    pub message: String,
+    pub kind: WarningKind,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct View {
@@ -99,7 +193,7 @@ pub struct ReferenceStatus {
     pub candidate: Option<PathBuf>,
     pub resolved: Option<PathBuf>,
     pub overridden: bool,
-    pub issue: Option<String>,
+    pub issue: Option<ReferenceIssue>,
 }
 /// Owned immutable review inputs. The project service must check these bytes and
 /// its selected media identity again before publishing any output.
@@ -126,20 +220,15 @@ impl Inspection {
 }
 
 pub fn read(path: &Path) -> Result<Vec<u8>> {
-    if !fs::metadata(path)
-        .map_err(|e| format!("Cannot read legacy project: {e}"))?
-        .is_file()
-    {
-        return Err("Legacy project must be a regular file".into());
+    if !fs::metadata(path)?.is_file() {
+        return Err(LegacyInputFailure::NotFile);
     }
     let mut bytes = Vec::new();
-    fs::File::open(path)
-        .map_err(|e| format!("Cannot read legacy project: {e}"))?
+    fs::File::open(path)?
         .take(MAX_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
+        .read_to_end(&mut bytes)?;
     if bytes.len() > MAX_BYTES {
-        return Err("Legacy project exceeds the 256 KiB limit".into());
+        return Err(LegacyInputFailure::TooLarge);
     }
     Ok(bytes)
 }
@@ -158,29 +247,28 @@ fn inspect_reference(
         overridden: override_path.is_some(),
         issue: None,
     };
-    let inspected = (|| -> Result<PathBuf> {
+    let inspected = (|| -> std::result::Result<PathBuf, ReferenceIssue> {
         let candidate = if let Some(path) = override_path {
             if !path.is_absolute() {
-                return Err("Choose an absolute local file path".into());
+                return Err(ReferenceIssue::AbsolutePath);
             }
             path.to_path_buf()
         } else {
-            local_path(
-                base,
-                &reference
-                    .ok_or("No file is specified; choose a local file")?
-                    .value,
-            )?
+            local_path(base, &reference.ok_or(ReferenceIssue::Missing)?.value)?
         };
         status.candidate = Some(candidate.clone());
         let resolved = candidate
             .canonicalize()
-            .map_err(|e| format!("File is unavailable: {e}. Choose its current location"))?;
+            .map_err(|e| ReferenceIssue::Unavailable {
+                detail: e.to_string(),
+            })?;
         if !fs::metadata(&resolved)
-            .map_err(|e| e.to_string())?
+            .map_err(|e| ReferenceIssue::Unavailable {
+                detail: e.to_string(),
+            })?
             .is_file()
         {
-            return Err("Reference must be a regular file; choose another file".into());
+            return Err(ReferenceIssue::NotFile);
         }
         Ok(resolved)
     })();
@@ -205,18 +293,16 @@ pub fn inspect(
         .and_then(|s| s.to_str())
         .is_some_and(|s| s.eq_ignore_ascii_case("vssprj"))
     {
-        return Err("Choose a VisualSubSync .vssprj project".into());
+        return Err(LegacyInputFailure::WrongExtension);
     }
-    let source_selection = std::path::absolute(path).map_err(|e| e.to_string())?;
-    let source_path = source_selection
-        .canonicalize()
-        .map_err(|e| format!("Cannot open legacy project: {e}"))?;
+    let source_selection = std::path::absolute(path)?;
+    let source_path = source_selection.canonicalize()?;
     let source_bytes = read(&source_path)?;
     checkpoint()?;
     let project = parse(&source_bytes)?;
     let base = source_path
         .parent()
-        .ok_or("Project has no parent directory")?;
+        .ok_or(LegacyInputFailure::NoDirectory)?;
     let media_kind = if project.reference(ReferenceKind::Video).is_some() {
         ReferenceKind::Video
     } else {
@@ -256,9 +342,7 @@ pub fn inspect(
                 subtitle_cues = Some(cues);
             }
             Err(error) => {
-                subtitles.issue = Some(format!(
-                    "Invalid subtitles: {error}. Choose a supported UTF-8 subtitle file"
-                ))
+                subtitles.issue = Some(ReferenceIssue::InvalidSubtitles { detail: error })
             }
         }
     }
@@ -284,37 +368,37 @@ pub fn verify_text_inputs(
     mut checkpoint: impl FnMut() -> Result<()>,
 ) -> Result<()> {
     checkpoint()?;
-    if inspection
-        .source_selection
-        .canonicalize()
-        .map_err(|e| format!("Legacy project is unavailable: {e}"))?
-        != inspection.source_path
+    if inspection.source_selection.canonicalize()? != inspection.source_path
         || read(&inspection.source_path)? != inspection.source_bytes
     {
-        return Err("Legacy project changed after review; inspect it again".into());
+        return Err(LegacyInputFailure::SourceChanged);
     }
     checkpoint()?;
     let candidate = inspection
         .subtitles
         .candidate
         .as_ref()
-        .ok_or("Choose valid subtitles before importing")?;
+        .ok_or(LegacyInputFailure::ChooseSubtitles)?;
     let path = inspection
         .subtitles
         .resolved
         .as_ref()
-        .ok_or("Choose valid subtitles before importing")?;
+        .ok_or(LegacyInputFailure::ChooseSubtitles)?;
     let bytes = inspection
         .subtitle_bytes
         .as_ref()
-        .ok_or("Choose valid subtitles before importing")?;
+        .ok_or(LegacyInputFailure::ChooseSubtitles)?;
     if candidate
         .canonicalize()
-        .map_err(|e| format!("Reviewed subtitles are unavailable: {e}"))?
+        .map_err(|e| LegacyInputFailure::SubtitlesUnavailable {
+            detail: e.to_string(),
+        })?
         != *path
-        || crate::subtitle_file::read(path)? != *bytes
+        || crate::subtitle_file::read(path)
+            .map_err(|detail| LegacyInputFailure::SubtitlesUnavailable { detail })?
+            != *bytes
     {
-        return Err("Subtitles changed after review; inspect the project again".into());
+        return Err(LegacyInputFailure::SubtitlesChanged);
     }
     checkpoint()
 }

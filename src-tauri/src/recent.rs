@@ -10,7 +10,28 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::Manager;
-type Result<T> = std::result::Result<T, String>;
+
+type Result<T> = std::result::Result<T, RecentFailure>;
+
+/// The historical list is independent of the current document. Preserve
+/// parser, OS and capture details without asking the UI to parse diagnostics.
+#[derive(Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RecentFailure {
+    TooLarge,
+    InvalidPath,
+    Duplicate,
+    InvalidSummary,
+    InvalidFile { detail: String },
+    UnsupportedVersion,
+    Detail { detail: String },
+}
+
+impl From<String> for RecentFailure {
+    fn from(detail: String) -> Self {
+        Self::Detail { detail }
+    }
+}
 const MAX_ENTRIES: usize = 12;
 const MAX_BYTES: u64 = 128 * 1024;
 const WRITER_WAIT: Duration = Duration::from_secs(2);
@@ -74,7 +95,7 @@ pub struct Request {
 fn path(app: &tauri::AppHandle) -> Result<PathBuf> {
     Ok(crate::preferences::settings_path(app)?.with_file_name("recent-work-v1.json"))
 }
-pub(crate) fn now() -> Result<SafeU64> {
+pub(crate) fn now() -> std::result::Result<SafeU64, String> {
     let value = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
@@ -83,7 +104,7 @@ pub(crate) fn now() -> Result<SafeU64> {
 }
 fn validate(entries: &[RecentEntry]) -> Result<()> {
     if entries.len() > MAX_ENTRIES {
-        return Err("Recent-work list exceeds its limit".into());
+        return Err(RecentFailure::TooLarge);
     }
     let mut seen = std::collections::HashSet::new();
     for entry in entries {
@@ -96,11 +117,11 @@ fn validate(entries: &[RecentEntry]) -> Result<()> {
                 || path.contains('\0')
                 || !Path::new(path).is_absolute()
             {
-                return Err("Invalid recent-work path".into());
+                return Err(RecentFailure::InvalidPath);
             }
         }
         if !seen.insert((&entry.kind, &entry.path)) {
-            return Err("Duplicate recent-work entry".into());
+            return Err(RecentFailure::Duplicate);
         }
         if let Some(summary) = &entry.summary
             && (summary.profile_name.len() > 4096
@@ -108,7 +129,7 @@ fn validate(entries: &[RecentEntry]) -> Result<()> {
                     .iter()
                     .any(|hash| hash.len() != 64 || !hash.bytes().all(|c| c.is_ascii_hexdigit())))
         {
-            return Err("Invalid recent-work check metadata".into());
+            return Err(RecentFailure::InvalidSummary);
         }
     }
     Ok(())
@@ -117,26 +138,30 @@ fn read(path: &Path) -> Result<Vec<RecentEntry>> {
     let file = match fs::File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-        Err(error) => return Err(format!("Cannot read recent work: {error}")),
+        Err(error) => return Err(error.to_string().into()),
     };
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
     if bytes.len() as u64 > MAX_BYTES {
-        return Err("Recent-work file exceeds its limit".into());
+        return Err(RecentFailure::TooLarge);
     }
-    let file: File =
-        serde_json::from_slice(&bytes).map_err(|e| format!("Invalid recent work: {e}"))?;
+    let file: File = serde_json::from_slice(&bytes).map_err(|e| RecentFailure::InvalidFile {
+        detail: e.to_string(),
+    })?;
     if file.version != 1 {
-        return Err("Unsupported recent-work version".into());
+        return Err(RecentFailure::UnsupportedVersion);
     }
     validate(&file.entries)?;
     Ok(file.entries)
 }
 fn update(path: &Path, change: impl FnOnce(&mut Vec<RecentEntry>)) -> Result<Vec<RecentEntry>> {
-    fs::create_dir_all(path.parent().ok_or("Recent-work path has no parent")?)
-        .map_err(|e| e.to_string())?;
+    fs::create_dir_all(
+        path.parent()
+            .ok_or_else(|| "Recent-work path has no parent".to_owned())?,
+    )
+    .map_err(|e| e.to_string())?;
     let path = vsf_application::document_save::resolve_path(path)?;
     let _writer = vsf_application::save_lease::acquire_with_wait(&path, WRITER_WAIT)?;
     let mut entries = read(&path)?;
@@ -148,7 +173,7 @@ fn update(path: &Path, change: impl FnOnce(&mut Vec<RecentEntry>)) -> Result<Vec
     })
     .map_err(|e| e.to_string())?;
     if bytes.len() as u64 > MAX_BYTES {
-        return Err("Recent-work file exceeds its limit".into());
+        return Err(RecentFailure::TooLarge);
     }
     crate::atomic_file::write_private(&path, &bytes)?;
     Ok(entries)
@@ -491,14 +516,25 @@ mod tests {
         let before = fs::read(&path).unwrap();
         let mut invalid = entry(dir.path(), 2);
         invalid.path = "relative.srt".into();
-        assert!(remember(&path, invalid).is_err());
+        assert_eq!(remember(&path, invalid), Err(RecentFailure::InvalidPath));
         assert_eq!(fs::read(&path).unwrap(), before);
         let bytes = br#"{"version":2,"entries":[]}"#;
         fs::write(&path, bytes).unwrap();
-        assert!(remember(&path, entry(dir.path(), 3)).is_err());
+        assert_eq!(
+            remember(&path, entry(dir.path(), 3)),
+            Err(RecentFailure::UnsupportedVersion)
+        );
         assert_eq!(fs::read(&path).unwrap(), bytes);
         fs::write(&path, vec![b' '; MAX_BYTES as usize + 1]).unwrap();
-        assert!(read(&path).is_err());
+        assert_eq!(read(&path), Err(RecentFailure::TooLarge));
+        fs::write(&path, b"{").unwrap();
+        let error = remember(&path, entry(dir.path(), 4)).unwrap_err();
+        let wire = serde_json::to_value(error).unwrap();
+        assert_eq!(wire["kind"], "invalidFile");
+        assert!(wire["detail"].as_str().unwrap().contains("line 1"));
+        assert_eq!(fs::read(&path).unwrap(), b"{");
+        let row = entry(dir.path(), 1);
+        assert_eq!(validate(&[row.clone(), row]), Err(RecentFailure::Duplicate));
     }
     #[test]
     fn concurrent_updates_do_not_lose_entries() {

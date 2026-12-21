@@ -1,6 +1,7 @@
 import type { CueFixesView, QualityRule, QualityView } from '../client';
-import { countLabel } from '../ui/count-label.ts';
-import { qualityText, timingFamily } from './quality-display.ts';
+import { english } from '../i18n/language.ts';
+import { expectedText, explanationText, manualText } from './finding-text.ts';
+import { timingFamily } from './quality-display.ts';
 
 type Finding = QualityView['findings'][number];
 type Issue = NonNullable<QualityView['selectedIssues']>['issues'][number];
@@ -18,113 +19,130 @@ export function issueKey(issue: Issue) {
   ]);
 }
 
-export function measurement(finding: Finding) {
-  if (finding.language) return `“${finding.language.word}”`;
-  if (finding.measured === null) return 'Unavailable';
+export function measurement(finding: Finding, text = english) {
+  const t = text.getFixedT(null, 'issues');
+  if (finding.language)
+    return text.t('findings:quoted', { word: finding.language.word });
+  if (finding.measured === null) return t('noMeasure');
   const value = Number(finding.measured.toFixed(3));
   switch (finding.rule) {
     case 'cps_high':
     case 'cps_low':
-      return `${value} characters/s`;
+      return t('cpsRate', { value });
     case 'rs_high':
     case 'rs_low':
-      return `Reading speed ${value}`;
+      return t('rsRate', { value });
     case 'line_length':
     case 'empty':
-      return countLabel(value, 'character');
+      return t('character', { count: value });
     case 'line_count':
-      return countLabel(value, 'line');
+      return t('line', { count: value });
     case 'scene_start':
-      return `Start ${value} ms`;
+      return t('startMs', { value });
     case 'scene_end':
-      return `End ${value} ms`;
+      return t('endMs', { value });
     case 'overlap':
-      return `${Math.abs(value)} ms overlap`;
+      return t('overlapMs', { value: Math.abs(value) });
     default:
-      return `${value} ms`;
+      return t('ms', { value });
   }
 }
 
-function nextStep({ rule, findings }: Issue) {
-  const manual = findings[0]?.language?.manualReason;
+function nextStep({ rule, findings }: Issue, text = english) {
+  const t = text.getFixedT(null, 'issues');
+  const manual = findings[0] && manualText(findings[0], text);
   if (manual) return manual;
   switch (rule) {
     case 'cps_high':
     case 'rs_high':
-      return 'Shorten text or add time.';
+      return t('shortenText');
     case 'cps_low':
     case 'rs_low':
     case 'duration_long':
-      return 'Shorten the cue.';
+      return t('shortenCue');
     case 'duration_short':
     case 'speed_unavailable':
-      return 'Extend the cue.';
+      return t('extend');
     case 'empty':
-      return 'Enter subtitle text or delete the cue.';
+      return t('enterText');
     case 'line_count':
-      return 'Join lines or shorten the text.';
+      return t('joinLines');
     case 'line_length':
-      return 'Reflow or shorten the text.';
+      return t('reflowText');
     case 'gap':
     case 'overlap':
-      return 'Move the facing edges apart.';
+      return t('separate');
     case 'scene_start':
     case 'scene_end':
-      return 'Move to a buffer edge.';
+      return t('buffer');
     case 'spelling':
-      return 'Choose a suggestion or edit the word.';
+      return t('suggest');
     default:
-      return 'Review the text in Issues.';
+      return t('reviewText');
   }
 }
 
-export function issueDetail(issue: Issue) {
+export function issueDetail(issue: Issue, text = english) {
+  const t = text.getFixedT(null, 'issues');
   if (issue.rule === 'language_coverage')
-    return issue.findings[0]?.explanation ?? 'Review manually.';
+    return issue.findings[0]
+      ? explanationText(issue.findings[0], text)
+      : t('manual') + '.';
   return [
     ...issue.findings.map((finding) => {
-      const expected = qualityText(finding.expected);
-      const measured = measurement(finding);
+      const measured = measurement(finding, text);
       if (finding.rule.startsWith('cps_') || finding.rule.startsWith('rs_')) {
-        // Keep Rust's inclusive/exclusive wording, omit the repeated unit.
-        const limit = expected.replace(/ (CPS|RS)$/, '').toLowerCase();
+        const limit = expectedText(finding, text, true);
         return `${measured} (${limit})`;
       }
-      return `${measured} · ${expected}`;
+      return `${measured} · ${expectedText(finding, text)}`;
     }),
-    nextStep(issue),
+    nextStep(issue, text),
   ].join(' · ');
 }
 
-export function reviewLabel(rule: QualityRule) {
-  if (timingFamily(rule) === 'scene') return 'Snap to shot change…';
-  if (timingFamily(rule)) return 'Review timing…';
-  if (rule === 'line_length' || rule === 'line_count') return 'Review reflow…';
-  return 'Show in Issues…';
+export function reviewLabel(rule: QualityRule, text = english) {
+  const t = text.getFixedT(null, 'issues');
+  if (timingFamily(rule) === 'scene') return t('snap');
+  if (timingFamily(rule)) return t('reviewTiming');
+  if (rule === 'line_length' || rule === 'line_count') return t('reviewReflow');
+  return t('showIssues');
 }
 
-export function fixSummary(plan: CueFixesView) {
+export function fixSummary(plan: CueFixesView, text = english) {
+  const t = text.getFixedT(null, 'issues');
   const changes: string[] = [];
-  if (plan.reflowed) changes.push('Reflow');
+  if (plan.reflowed) changes.push(t('reflow'));
   // Show both deltas together before longer language and remainder counts.
   if (plan.startDeltaMs && plan.endDeltaMs) {
     const shift = (ms: number) => `${ms > 0 ? '+' : '−'}${Math.abs(ms)} ms`;
     changes.push(
-      `Start ${shift(plan.startDeltaMs)}, End ${shift(plan.endDeltaMs)}`,
+      t('shift', {
+        start: shift(plan.startDeltaMs),
+        end: shift(plan.endDeltaMs),
+      }),
     );
   } else if (plan.startDeltaMs || plan.endDeltaMs) {
-    const edge = plan.startDeltaMs ? 'Start' : 'End';
     const delta = plan.startDeltaMs || plan.endDeltaMs;
     changes.push(
-      `${edge} ${Math.abs(delta)} ms ${delta > 0 ? 'later' : 'earlier'}`,
+      t(
+        plan.startDeltaMs
+          ? delta > 0
+            ? 'startLater'
+            : 'startEarlier'
+          : delta > 0
+            ? 'endLater'
+            : 'endEarlier',
+        { value: Math.abs(delta) },
+      ),
     );
   }
   if (plan.languageCorrections)
-    changes.push(countLabel(plan.languageCorrections, 'language correction'));
+    changes.push(t('correction', { count: plan.languageCorrections }));
   return [
-    plan.provisional ? 'Provisional timing' : '',
+    plan.provisional ? t('provisionalTiming') : '',
     changes.join(' + '),
-    plan.remaining ? `${plan.remaining} left to review` : '',
+    plan.remaining ? t('remaining', { value: plan.remaining }) : '',
   ]
     .filter(Boolean)
     .join(' · ');

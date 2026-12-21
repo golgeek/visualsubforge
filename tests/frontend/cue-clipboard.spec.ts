@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { allLocales, localeText } from './locale-cases';
 
 const fixture = '/tests/frontend/cue-editor/?groupMenu&clipboard';
 const row = (page: Page, id: number) =>
@@ -64,6 +65,54 @@ test('row and window keydown dispatch once, Edit roles respect focus, selection 
   }
   await expect(host).toHaveAttribute('data-clipboard-calls', '4');
 });
+// The waveform's accessible name can change with the locale or plugin help.
+// Both keyboard shortcuts and platform Edit events must still target cues.
+for (const language of allLocales) {
+  test(`waveform clipboard routing in ${language}`, async ({ page }) => {
+    const query = language === 'pseudo' ? 'en&pseudo' : language;
+    await setup(page, '&language=' + query);
+    const host = page.locator('#test');
+    const canvas = page.locator('.wavecanvas canvas');
+    await expect(canvas).toHaveAccessibleName(
+      localeText(language).t('waveform:canvas'),
+    );
+    let count = 0;
+    for (const keyboard of [true, false]) {
+      for (const kind of ['copy', 'paste'] as const) {
+        await canvas.focus();
+        const consumed = await canvas.evaluate(
+          (el, { keyboard, kind }) => {
+            const mac = navigator.platform.startsWith('Mac');
+            const props = { bubbles: true, cancelable: true };
+            const event = keyboard
+              ? new KeyboardEvent('keydown', {
+                  ...props,
+                  key: kind === 'copy' ? 'c' : 'v',
+                  ctrlKey: !mac,
+                  metaKey: mac,
+                })
+              : new Event(kind, props);
+            return !el.dispatchEvent(event);
+          },
+          { keyboard, kind },
+        );
+        expect(consumed).toBe(true);
+        await expect(host).toHaveAttribute(
+          'data-clipboard-calls',
+          String(++count),
+        );
+        expect(
+          JSON.parse((await host.getAttribute('data-transfer'))!).command,
+        ).toBe(kind + '_cues');
+        await expect(page.locator('main')).toHaveAttribute(
+          'aria-busy',
+          'false',
+        );
+      }
+    }
+    await expect(row(page, 7)).toHaveAttribute('aria-pressed', 'true');
+  });
+}
 test('list and discovery run copy and paste and list cursor paste captures the edit cursor', async ({
   page,
 }) => {
@@ -172,7 +221,7 @@ test('empty waveform offers paste at the captured point', async ({ page }) => {
     /^00:00:1[67]/,
   );
 });
-for (const failure of ['staleRevision', 'outcomeUnknown']) {
+for (const failure of ['staleRevision', 'outcomeUnknown'] as const) {
   test(
     failure + ' refreshes status without replaying paste',
     async ({ page }) => {
@@ -181,10 +230,14 @@ for (const failure of ['staleRevision', 'outcomeUnknown']) {
       const before = Number(await host.getAttribute('data-status-reads'));
       await row(page, 1).focus();
       await shortcut(page, 'v');
-      await expect(page.locator('footer')).toContainText(
-        failure === 'outcomeUnknown'
-          ? 'Current subtitles refreshed'
-          : 'Review the current document',
+      const text = localeText('en');
+      await expect(page.locator('footer .message')).toHaveText(
+        text.t(
+          failure === 'outcomeUnknown'
+            ? 'cueMenu:pasteRefreshed'
+            : 'cueMenu:verify',
+          { message: text.t(`editor:${failure}`) },
+        ),
       );
       await expect(host).toHaveAttribute('data-clipboard-calls', '1');
       expect(

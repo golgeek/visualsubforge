@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { pluginTrigger, type PluginTrigger } from '../authoring/plugin-trigger';
 import type { PluginAction } from '../authoring/plugin-actions';
 import { tick } from 'svelte';
@@ -99,14 +100,15 @@ export class WorkspaceDialogsState {
       throw error;
     }
     this.preferences.restoreTiming(timing);
+    const text = interfaceText();
     this.workspace.notice = this.subtitles.snapshot.projectRulesDirty
-      ? 'Rules applied · Choose Save to keep these changes'
-      : 'Project rules match the saved project';
+      ? text.t('settings:rulesApplied', { save: text.t('workspace:save') })
+      : text.t('settings:rulesMatch');
   }
   acceptSettings(value: Preferences, projectOwned: boolean) {
     if (!this.alive || this.modal.identity !== 'settings') return;
     this.preferences.accept(value, projectOwned);
-    this.workspace.notice = 'Settings saved';
+    this.workspace.notice = interfaceText().t('settings:saved');
   }
   async closeSettings(policyUncertain: boolean) {
     if (!this.alive || this.modal.identity !== 'settings') return;
@@ -116,9 +118,7 @@ export class WorkspaceDialogsState {
 
   async closeResync(accepted = false) {
     if (!this.alive || this.modal.identity !== 'resync') return;
-    if (accepted)
-      this.workspace.notice =
-        'Timings accepted. Save will ask for a new subtitle file.';
+    if (accepted) this.workspace.notice = interfaceText().t('resync:accepted');
     await this.modal.close();
   }
 
@@ -190,16 +190,19 @@ export class WorkspaceDialogsState {
   }
   async closeAuthoring(accepted = false, outputPath?: string) {
     if (!this.alive) return;
-    const kind =
-      this.modal.identity === 'plugins'
-        ? 'Plugin'
-        : this.modal.identity === 'fonts'
-          ? 'Font'
-          : 'Style';
     if (outputPath)
-      this.workspace.notice = `Converted subtitles exported to ${outputPath}`;
+      this.workspace.notice = interfaceText().t('conversion:receipt', {
+        path: outputPath,
+      });
     if (accepted) {
-      this.workspace.notice = `${kind} changes accepted. Undo restores the whole change.`;
+      const text = interfaceText();
+      const undo = text.t('actions:undo');
+      this.workspace.notice =
+        this.modal.identity === 'plugins'
+          ? text.t('plugins:appliedNotice', { undo })
+          : this.modal.identity === 'fonts'
+            ? text.t('fonts:appliedNotice', { undo })
+            : text.t('styles:appliedNotice', { undo });
       this.quality.restart();
     }
     await this.modal.close();
@@ -217,7 +220,12 @@ export class WorkspaceDialogsState {
     this.workspace.error = '';
     this.effects.suspendFollowing();
     const ids =
-      contextIds ?? orderedGroupIds([...this.subtitles.selectedIds], doc.cues);
+      contextIds ??
+      orderedGroupIds(
+        [...this.subtitles.selectedIds],
+        doc.cues,
+        interfaceText(),
+      );
     const target: ShiftTarget = {
       ...this.effects.shiftMedia(),
       generation: doc.generation,
@@ -239,8 +247,7 @@ export class WorkspaceDialogsState {
   async closeShift(accepted = false) {
     if (!this.alive || this.modal.identity !== 'shift') return;
     if (accepted) {
-      this.workspace.notice =
-        'Timings accepted. Undo restores the whole change.';
+      this.workspace.notice = interfaceText().t('timing:accepted');
       this.quality.restart();
     }
     this.shiftTarget = null;
@@ -307,8 +314,7 @@ export class WorkspaceDialogsState {
       this.findInputs.caseSensitive = operation.caseSensitive;
     }
     if (accepted) {
-      this.workspace.notice =
-        'Text changes accepted. Undo restores the whole change.';
+      this.workspace.notice = interfaceText().t('textTools:accepted');
       this.quality.restart();
     }
     await this.modal.close();

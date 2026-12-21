@@ -1,3 +1,6 @@
+import { importFailureText } from './legacy-import-text';
+import { diagnosticDetail } from '../ui/error-message';
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   chooseFile,
   projectImportStart,
@@ -16,6 +19,21 @@ const client = {
   projectImportPublish,
 };
 type Input = 'path' | 'mediaPath' | 'subtitlePath';
+
+function problem(
+  key:
+    | 'pickerFailed'
+    | 'inspectionFailed'
+    | 'publicationFailed'
+    | 'retryStatus'
+    | 'cancelFailed'
+    | 'importFailed',
+  error: unknown,
+) {
+  return interfaceText()
+    .getFixedT(null, 'legacyImport')(key, { detail: diagnosticDetail(error) })
+    .trim();
+}
 
 // This owner has no document/media references. Inputs, report projection and
 // response lifetime are transient; Rust owns the immutable review and export.
@@ -102,7 +120,7 @@ export class LegacyImportSession {
           ? { path, mediaPath: null, subtitlePath: null }
           : { ...this.request, [field]: path };
     } catch (e) {
-      if (this.active(epoch)) this.error = String(e);
+      if (this.active(epoch)) this.error = problem('pickerFailed', e);
     } finally {
       if (this.active(epoch)) this.pending = this.picking = false;
     }
@@ -128,7 +146,7 @@ export class LegacyImportSession {
     } catch (e) {
       if (this.active(epoch)) {
         this.retire();
-        this.error = String(e);
+        this.error = problem('inspectionFailed', e);
       }
     } finally {
       if (this.active(epoch)) this.pending = false;
@@ -142,7 +160,9 @@ export class LegacyImportSession {
     this.publishing =
       view.phase === 'publishing' ||
       (this.publishing && view.phase === 'cancelling');
-    this.error = view.error ?? '';
+    this.error = view.error
+      ? importFailureText(view.error, interfaceText())
+      : '';
   }
   async poll() {
     if (!this.alive || this.pending || this.polling || this.id === null) return;
@@ -152,11 +172,10 @@ export class LegacyImportSession {
       await this.read(epoch);
     } catch (e) {
       if (this.active(epoch)) {
-        if (this.publishing)
-          this.error = `Project creation status is unavailable; checking again. ${String(e)}`;
+        if (this.publishing) this.error = problem('retryStatus', e);
         else {
           this.retire();
-          this.error = String(e);
+          this.error = problem('importFailed', e);
         }
       }
     } finally {
@@ -187,7 +206,7 @@ export class LegacyImportSession {
       try {
         await this.api.projectImportPublish(this.id, path);
       } catch (e) {
-        requestError = String(e);
+        requestError = problem('publicationFailed', e);
       }
       // An ACK or transport error is not a write receipt. Keep the dialog and
       // duplicate-export gate until an authoritative terminal status is known.
@@ -195,14 +214,15 @@ export class LegacyImportSession {
       if (
         this.active(epoch) &&
         requestError &&
+        !this.view?.error &&
         this.view?.phase !== 'published'
       )
         this.error = requestError;
     } catch (e) {
       if (this.active(epoch))
         this.error = this.publishing
-          ? `Project creation status is unavailable; checking again. ${String(e)}`
-          : String(e);
+          ? problem('retryStatus', e)
+          : problem('pickerFailed', e);
     } finally {
       if (this.active(epoch)) this.pending = this.picking = false;
     }
@@ -215,7 +235,7 @@ export class LegacyImportSession {
       await this.api.projectImportCancel(this.id);
       await this.read(epoch);
     } catch (e) {
-      if (this.active(epoch)) this.error = String(e);
+      if (this.active(epoch)) this.error = problem('cancelFailed', e);
     } finally {
       if (this.active(epoch)) this.pending = false;
     }

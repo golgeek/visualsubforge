@@ -1,3 +1,4 @@
+use super::LegacyInputFailure as Failure;
 use super::*;
 
 // Independently authored data; no legacy sample or source code is redistributed.
@@ -51,13 +52,13 @@ fn utf8_and_both_utf16_orders_preserve_unicode_paths_and_millisecond_positions()
             parsed
                 .warnings
                 .iter()
-                .any(|w| w.message.contains("Separate external audio"))
+                .any(|w| w.kind == WarningKind::SeparateAudio)
         );
         assert!(
             parsed
                 .warnings
                 .iter()
-                .any(|w| w.message.contains("paused resume"))
+                .any(|w| w.kind == WarningKind::Resume)
         );
     }
     assert_eq!(
@@ -123,7 +124,22 @@ fn invalid_or_partial_positions_reset_with_diagnostics_and_never_wrap() {
 #[test]
 fn every_unsupported_setting_is_diagnosed_and_reference_paths_remain_available() {
     let p = parse(b"[VisualSubsync]\nPeakFile=old.peak\nSubtitlesVO=reference.srt\nTextPipeSource=script.vssscript\nTextPipePosition=4\nDictionary=fr-custom\nPresets=old.ini\nShowVO=1\nWAVMode=2\nUnknown=kept\n[Plugin]\nScript=never.js").unwrap();
-    assert_eq!(p.warnings.len(), 10);
+    use WarningKind::*;
+    assert_eq!(
+        p.warnings.iter().map(|w| w.kind).collect::<Vec<_>>(),
+        [
+            PeakCache,
+            ReferenceSubtitles,
+            TextPipe,
+            TextPipe,
+            Dictionary,
+            Presets,
+            Window,
+            WaveformMode,
+            UnsupportedSetting,
+            UnsupportedSection
+        ]
+    );
     assert_eq!(p.references.len(), 3);
     assert_eq!(
         p.reference(ReferenceKind::ReferenceSubtitles)
@@ -144,23 +160,28 @@ fn every_unsupported_setting_is_diagnosed_and_reference_paths_remain_available()
 
 #[test]
 fn parser_limits_bound_input_values_and_diagnostic_count() {
-    assert!(
-        parse(&vec![b' '; MAX_BYTES + 1])
-            .unwrap_err()
-            .contains("256 KiB")
+    assert_eq!(
+        parse(&vec![b' '; MAX_BYTES + 1]).unwrap_err(),
+        Failure::TooLarge
     );
     let long = format!(
         "[VisualSubsync]\nVideoSource={}",
         "界".repeat(MAX_VALUE_CHARS + 1)
     );
-    assert!(parse(long.as_bytes()).unwrap_err().contains("4096"));
+    assert_eq!(
+        parse(long.as_bytes()).unwrap_err(),
+        Failure::InvalidValue { line: 2 }
+    );
     let mut text = String::from("[VisualSubsync]\n");
     for i in 0..MAX_SETTINGS {
         text.push_str(&format!("unknown{i}=1\n"));
     }
     assert_eq!(parse(text.as_bytes()).unwrap().warnings.len(), MAX_SETTINGS);
     text.push_str("extra=1");
-    assert!(parse(text.as_bytes()).unwrap_err().contains("512"));
+    assert_eq!(
+        parse(text.as_bytes()).unwrap_err(),
+        Failure::TooManySettings
+    );
 }
 
 #[test]
@@ -247,7 +268,10 @@ fn missing_and_foreign_references_need_explicit_relocation_without_basename_fall
     );
     let broken = inspect(&source, &Overrides::default(), || Ok(())).unwrap();
     assert!(!broken.ready());
-    assert!(broken.media.issue.unwrap().contains("current location"));
+    assert!(matches!(
+        broken.media.issue,
+        Some(ReferenceIssue::Unavailable { .. })
+    ));
     assert!(broken.subtitles.issue.is_some());
     let repaired = inspect(
         &source,
@@ -289,7 +313,10 @@ fn audio_only_uses_explicit_wav_reference_and_invalid_subtitles_remain_blocking(
     fs::write(dir.path().join("captions.srt"), "broken").unwrap();
     let bad = inspect(&source, &Overrides::default(), || Ok(())).unwrap();
     assert!(!bad.ready());
-    assert!(bad.subtitles.issue.unwrap().contains("Invalid subtitles"));
+    assert!(matches!(
+        bad.subtitles.issue,
+        Some(ReferenceIssue::InvalidSubtitles { .. })
+    ));
     let relative = inspect(
         &source,
         &Overrides {
@@ -299,7 +326,10 @@ fn audio_only_uses_explicit_wav_reference_and_invalid_subtitles_remain_blocking(
         || Ok(()),
     )
     .unwrap();
-    assert!(relative.media.issue.unwrap().contains("absolute"));
+    assert!(matches!(
+        relative.media.issue,
+        Some(ReferenceIssue::AbsolutePath)
+    ));
     let folder = inspect(
         &source,
         &Overrides {
@@ -309,7 +339,7 @@ fn audio_only_uses_explicit_wav_reference_and_invalid_subtitles_remain_blocking(
         || Ok(()),
     )
     .unwrap();
-    assert!(folder.media.issue.unwrap().contains("regular file"));
+    assert!(matches!(folder.media.issue, Some(ReferenceIssue::NotFile)));
 }
 
 #[test]
@@ -331,12 +361,12 @@ fn cancellation_at_every_inspection_boundary_never_mutates_inputs() {
         let result = inspect(&source, &Overrides::default(), || {
             step += 1;
             if step == cancelled {
-                Err("cancelled by test".into())
+                Err(Failure::Cancelled)
             } else {
                 Ok(())
             }
         });
-        assert!(matches!(result, Err(e) if e == "cancelled by test"));
+        assert!(matches!(result, Err(Failure::Cancelled)));
         assert_eq!(step, cancelled);
         assert_eq!(fs::read(&source).unwrap(), before);
     }
@@ -353,18 +383,16 @@ fn revalidation_detects_both_input_changes_and_propagates_cancellation() {
         encode("[VisualSubsync]\nVideoSource=other.mkv", Encoding::Utf16Le),
     )
     .unwrap();
-    assert!(
-        verify_text_inputs(&inspected, || Ok(()))
-            .unwrap_err()
-            .contains("Legacy project changed")
+    assert_eq!(
+        verify_text_inputs(&inspected, || Ok(())).unwrap_err(),
+        Failure::SourceChanged
     );
     fs::write(&source, &inspected.source_bytes).unwrap();
     let target = dir.path().join("captions.srt");
     fs::write(&target, SRT.replace("café", "new edit")).unwrap();
-    assert!(
-        verify_text_inputs(&inspected, || Ok(()))
-            .unwrap_err()
-            .contains("Subtitles changed")
+    assert_eq!(
+        verify_text_inputs(&inspected, || Ok(())).unwrap_err(),
+        Failure::SubtitlesChanged
     );
     fs::write(&target, SRT).unwrap();
     for cancel_at in 1..=3 {
@@ -373,13 +401,13 @@ fn revalidation_detects_both_input_changes_and_propagates_cancellation() {
             verify_text_inputs(&inspected, || {
                 step += 1;
                 if step == cancel_at {
-                    Err("cancelled".into())
+                    Err(Failure::Cancelled)
                 } else {
                     Ok(())
                 }
             })
             .unwrap_err(),
-            "cancelled"
+            Failure::Cancelled
         );
         assert_eq!(step, cancel_at);
     }
@@ -405,10 +433,9 @@ fn revalidation_rejects_retargeted_symlinks_even_when_bytes_match() {
     fs::write(&other_project, &inspected.source_bytes).unwrap();
     fs::remove_file(&project_link).unwrap();
     symlink(other_project, &project_link).unwrap();
-    assert!(
-        verify_text_inputs(&inspected, || Ok(()))
-            .unwrap_err()
-            .contains("Legacy project changed")
+    assert_eq!(
+        verify_text_inputs(&inspected, || Ok(())).unwrap_err(),
+        Failure::SourceChanged
     );
     fs::remove_file(&project_link).unwrap();
     symlink(&source, &project_link).unwrap();
@@ -416,10 +443,9 @@ fn revalidation_rejects_retargeted_symlinks_even_when_bytes_match() {
     fs::write(&other_subtitle, SRT).unwrap();
     fs::remove_file(&selected).unwrap();
     symlink(other_subtitle, &selected).unwrap();
-    assert!(
-        verify_text_inputs(&inspected, || Ok(()))
-            .unwrap_err()
-            .contains("Subtitles changed")
+    assert_eq!(
+        verify_text_inputs(&inspected, || Ok(())).unwrap_err(),
+        Failure::SubtitlesChanged
     );
     assert_eq!(fs::read(source).unwrap(), inspected.source_bytes);
     assert_eq!(fs::read(subtitle).unwrap(), SRT.as_bytes());
@@ -430,23 +456,49 @@ fn source_size_regular_file_and_explicit_project_type_are_enforced() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("large.vssprj");
     fs::write(&source, vec![b' '; MAX_BYTES + 1]).unwrap();
-    assert!(
-        matches!(inspect(&source, &Overrides::default(), || Ok(())), Err(e) if e.contains("256 KiB"))
-    );
+    assert!(matches!(
+        inspect(&source, &Overrides::default(), || Ok(())),
+        Err(Failure::TooLarge)
+    ));
     let folder = dir.path().join("folder.vssprj");
     fs::create_dir(&folder).unwrap();
-    assert!(
-        matches!(inspect(&folder, &Overrides::default(), || Ok(())), Err(e) if e.contains("regular file"))
-    );
+    assert!(matches!(
+        inspect(&folder, &Overrides::default(), || Ok(())),
+        Err(Failure::NotFile)
+    ));
     let other = dir.path().join("not-a-project.ini");
     fs::write(&other, "[VisualSubsync]").unwrap();
-    assert!(
-        matches!(inspect(&other, &Overrides::default(), || Ok(())), Err(e) if e.contains(".vssprj"))
-    );
+    assert!(matches!(
+        inspect(&other, &Overrides::default(), || Ok(())),
+        Err(Failure::WrongExtension)
+    ));
     let upper = dir.path().join("empty.VSSPRJ");
     fs::write(&upper, "[VisualSubsync]").unwrap();
     let empty = inspect(&upper, &Overrides::default(), || Ok(())).unwrap();
     assert!(!empty.ready());
-    assert!(empty.media.issue.unwrap().contains("No file"));
-    assert!(empty.subtitles.issue.unwrap().contains("No file"));
+    assert!(matches!(empty.media.issue, Some(ReferenceIssue::Missing)));
+    assert!(matches!(
+        empty.subtitles.issue,
+        Some(ReferenceIssue::Missing)
+    ));
+}
+
+#[test]
+fn parse_failures_retain_the_relevant_line_and_normalized_key() {
+    assert_eq!(
+        parse(b"[VisualSubsync]\r\nFoo=1\rFOO=2").unwrap_err(),
+        Failure::DuplicateKey {
+            line: 3,
+            section: "visualsubsync".into(),
+            key: "foo".into()
+        }
+    );
+    assert_eq!(
+        parse(b"[VisualSubsync]\nVideoSource").unwrap_err(),
+        Failure::MissingEquals { line: 2 }
+    );
+    assert_eq!(
+        parse(&[0xff, 0xfe, 1]).unwrap_err(),
+        Failure::TruncatedUtf16
+    );
 }

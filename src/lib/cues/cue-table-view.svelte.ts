@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 /* eslint-disable svelte/prefer-svelte-reactivity -- Derived collections are rebuilt from immutable inputs, never mutated in place. */
 import type { Cue } from '../client';
 import { cueNumberRanges } from './cue-selection';
@@ -75,7 +76,10 @@ export class CueTableView {
     for (const id of ids) if (this.indexOf(id) < 0) hidden.add(id);
     if (!hidden.size) return null;
     return {
-      summary: `${ids.size} selected · ${hidden.size} hidden`,
+      summary: interfaceText().t('table:scope', {
+        selected: ids.size,
+        hidden: hidden.size,
+      }),
       numbers: cueNumberRanges(cues, hidden),
     };
   }

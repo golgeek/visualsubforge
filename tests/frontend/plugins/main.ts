@@ -1,4 +1,10 @@
-import { testGestures } from './gestures';
+import { hookList, hookSample } from './hook-sample';
+import ActionBrowser from '../../../src/lib/workspace/ActionBrowser.svelte';
+import {
+  interfaceText,
+  startInterface,
+} from '../../../src/lib/i18n/interface.svelte';
+import { gesturePacks, testGestures } from './gestures';
 import { pluginTrigger } from '../../../src/lib/authoring/plugin-trigger';
 import { testLive } from './live.svelte';
 import { visualCheckpoint } from '../visual-checkpoint';
@@ -8,6 +14,7 @@ import PluginDialog from '../../../src/lib/authoring/PluginDialog.svelte';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
 import {
   emptyStatus,
+  pluginAccept,
   type DocumentSnapshot,
   type PluginInput,
   type PluginChoice,
@@ -15,9 +22,9 @@ import {
 } from '../../../src/lib/client';
 import { styledDocument, pluginReview } from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
-const host = document.querySelector('#test')!;
-const heading = document.querySelector('#result')!;
-const output = document.querySelector('#checks')!;
+const host = document.querySelector<HTMLElement>('#test')!;
+const heading = document.querySelector<HTMLElement>('#result')!;
+const output = document.querySelector<HTMLElement>('#checks')!;
 function assert(v: unknown, m: string) {
   if (!v) throw new Error(m);
 }
@@ -43,12 +50,18 @@ async function until(check: () => boolean) {
   await tick();
   await visualCheckpoint();
 }
-const folderPreview = new URLSearchParams(location.search).has('vssFolder');
+const params = new URLSearchParams(location.search);
+const folderPreview = params.has('vssFolder');
+const language = folderPreview && params.get('language');
 let saved: PluginChoice[] = [];
 let pendingSave: Promise<void> | null = null;
 const imported = {
   trust: {
-    root: folderPreview ? '/Subtitles/jsplugin' : '/fixtures/Règles VSS',
+    root: language
+      ? '/Subtitles/Équipe/Contrôle de qualité/jsplugin'
+      : folderPreview
+        ? '/Subtitles/jsplugin'
+        : '/fixtures/Règles VSS',
     entry: 'duration.js',
     fingerprint: 'a'.repeat(64),
   },
@@ -66,7 +79,12 @@ const imported = {
 } satisfies PluginChoice;
 let inspected: PluginChoice[] = [imported];
 let pickerPath = '/fixtures/plugin/manifest.json';
-let batchMode = false;
+const changesPreview = language && params.has('changes');
+let failedRefreshes = 0;
+const singlePreview = language && params.has('single');
+let delayPage = !!singlePreview;
+const batchPreview = language && params.has('batch');
+let batchMode = !!batchPreview;
 let generalMode = false;
 const requests: { id: number; input: PluginInput; path: string }[] = [];
 let doc: DocumentSnapshot = structuredClone(styledDocument);
@@ -95,11 +113,59 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         offset?: number;
       },
     ) => {
+      if (language && command === host.dataset.fault)
+        throw new Error('VSF • 東京 / <b>réglages</b>');
+      if (command === 'plugin_accept' && changesPreview) {
+        if (host.dataset.refusal)
+          throw {
+            kind: host.dataset.refusal,
+            detail: 'Été • 東京 / <b>manifest.json</b>',
+          };
+        await new Promise<void>((resolve) =>
+          host.addEventListener('finish-accept', () => resolve(), {
+            once: true,
+          }),
+        );
+        failedRefreshes = 2;
+        throw new Error('Lost reply');
+      }
       if (command === 'plugin_choices') return structuredClone(saved);
       if (command === 'plugin_choices_save') {
         if (pendingSave) await pendingSave;
         saved = structuredClone(args.items!);
+        if (language)
+          host.dataset.saved = saved.map((item) => item.trust.entry).join(',');
         return null;
+      }
+      if (command === 'plugin_inspect' && language) {
+        const scenario = host.dataset.scenario;
+        const oversized = scenario === 'large';
+        const entries =
+          scenario === 'limit'
+            ? Array.from({ length: 33 }, (_, i) => 'checker' + i + '.js')
+            : [
+                'duration.js',
+                'general/general_plugin.js',
+                'vérification_des_sous_titres_et_des_intervalles.js',
+                ...(oversized ? [] : ['legacy.js']),
+              ];
+        return {
+          entries: entries.map((entry) => ({
+            ...structuredClone(imported),
+            path: imported.trust.root + '/' + entry,
+            trust: { ...imported.trust, entry },
+            name: entry === 'duration.js' ? 'Duration' : entry,
+          })),
+          dependencies: ['common/common.js', 'action_étendue.js'],
+          windows1252: scenario ? [] : ['legacy.js'],
+          unavailable: [oversized ? 'large.js' : 'broken.js'],
+          oversized,
+          utf8Only: Object.fromEntries(
+            entries
+              .filter((entry) => entry !== 'legacy.js')
+              .map((entry) => [entry, 'b'.repeat(64)]),
+          ),
+        };
       }
       if (command === 'plugin_inspect')
         return {
@@ -137,10 +203,26 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       }
       if (command === 'plugin_start') {
         starts++;
+        if (language) host.dataset.starts = String(starts);
         input = structuredClone(args.input!);
+        if (language) {
+          host.dataset.action = String(input.settings.Action ?? '');
+          if (params.has('delayed') && input.settings.Action)
+            await new Promise<void>((resolve) =>
+              host.addEventListener('finish-preview', () => resolve(), {
+                once: true,
+              }),
+            );
+        }
         cancelled = false;
         if (batchMode) {
           const path = args.path!;
+          if (batchPreview && starts === 1)
+            await new Promise<void>((resolve) =>
+              host.addEventListener('finish-check', () => resolve(), {
+                once: true,
+              }),
+            );
           requests.push({ id: starts, input, path });
           const failed = path.includes('broken');
           view = {
@@ -152,7 +234,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             approximateTextWidth: path.includes('vss-'),
             name: path.split('/')[2]!,
             error: failed ? 'Missing script' : null,
-            findingsTotal: failed ? 0 : 10000,
+            findingsTotal: failed ? 0 : batchPreview ? doc.cues.length : 10000,
             findings: [],
             changesTotal: 0,
             rows: [],
@@ -178,8 +260,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 cueIndex: 1,
                 actions: {
                   Trim: 'Trim lines',
-                  OnSplitSubtitle: 'Split cue',
-                  OnRangeStopDblClick: 'Adjust end',
+                  OnSplitSubtitle: hookSample.general.actions.OnSplitSubtitle,
+                  OnRangeStopDblClick:
+                    hookSample.general.actions.OnRangeStopDblClick,
                 },
                 suggestions: { Trim: 'Shift+Ctrl+U' },
               }
@@ -194,6 +277,78 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           changesTotal: input.mode === 'fix' ? 2 : 0,
           rows: input.mode === 'fix' ? structuredClone(pluginReview.rows) : [],
         };
+        if (changesPreview && input.mode === 'fix') {
+          view.approximateTextWidth = true;
+          view.changesTotal = starts === 1 ? 51 : 0;
+          view.rows = Array.from({ length: view.changesTotal }, (_, i) => ({
+            ...structuredClone(pluginReview.rows[i % 2]!),
+            cueIndex: i,
+            cueId: String(i + 1),
+          }));
+          view.findings = [];
+          view.findingsTotal = 0;
+        }
+        if (singlePreview) {
+          view.approximateTextWidth = true;
+          view.settings['extra_setting_'.repeat(5)] = 'Été';
+          if (params.has('failures')) {
+            const issue = (
+              [
+                'cursorUnavailable',
+                'rsTargetUnavailable',
+                'scenesUnavailable',
+                'runnerFailed',
+                'invalidReply',
+              ] as const
+            )[starts - 5];
+            const timeout =
+              !issue &&
+              (starts === 1 || (input.mode === 'fix' && !input.retryPreview));
+            view = {
+              ...view,
+              phase: 'failed',
+              name: null,
+              canFix: false,
+              problem: issue
+                ? { kind: issue }
+                : timeout
+                  ? {
+                      kind: 'timeout',
+                      name: 'Contrôle <b>東京</b>',
+                      seconds: 1,
+                    }
+                  : {
+                      kind: input.retryPreview
+                        ? 'retryChanged'
+                        : 'packageChanged',
+                    },
+              error:
+                issue === 'runnerFailed'
+                  ? 'VSF • 東京 / vsf.exe'
+                  : 'Worker diagnostic',
+              canRetryPreview: timeout && input.mode === 'fix',
+              rows: [],
+              changesTotal: 0,
+              findings: [],
+              findingsTotal: 0,
+            };
+            if (starts === 10) {
+              view.problem = null;
+              view.error = 'VSF • 東京 / vsf.exe';
+            }
+            return starts;
+          }
+          if (input.mode === 'fix' && !input.retryPreview)
+            failNextPreview = true;
+          if (input.mode === 'check' && starts > 1) {
+            view.findings = [];
+            view.findingsTotal = 0;
+            view.scopeCount = view.selectionCount = 1;
+            view.sceneCoverage = 'noMedia';
+          }
+        }
+        if (language && params.has('hooks'))
+          view.general = structuredClone(hookSample.general);
         if (failNextPreview) {
           failNextPreview = false;
           view = {
@@ -213,8 +368,18 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             totalBytes: bytes.length,
             truncated: true,
           };
+          if (changesPreview) {
+            view.rows[1]!.after.text = structuredClone(
+              view.rows[0]!.before.text,
+            );
+          }
           view.rows[1]!.outsideScope = true;
-          view.rows[1]!.warning = 'Markup is preserved in the raw text.';
+          view.rows[1]!.warning = { part: null, markup: 'changed' };
+          if (changesPreview) {
+            view.rows[2]!.warning = { part: 'first', markup: null };
+            view.rows[3]!.warning = { part: 'second', markup: 'placement' };
+            view.rows[4]!.warning = { part: null, markup: 'tooLarge' };
+          }
         }
         return starts;
       }
@@ -231,11 +396,24 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           findingsOffset: offset,
           findings: view.error
             ? []
-            : Array.from({ length: 200 }, (_, i) => ({
-                cueId: String(offset + i + 1),
-                message: '<b>literal</b> ' + (offset + i + 1),
-              })),
+            : Array.from(
+                { length: Math.min(200, view.findingsTotal - offset) },
+                (_, i) => ({
+                  cueId: String(offset + i + 1),
+                  message: '<b>literal</b> ' + (offset + i + 1),
+                }),
+              ),
         };
+      }
+      if (
+        command === 'plugin_view' &&
+        delayPage &&
+        args.findingsOffset === 50
+      ) {
+        delayPage = false;
+        await new Promise<void>((resolve) =>
+          host.addEventListener('finish-page', () => resolve(), { once: true }),
+        );
       }
       if (command === 'plugin_view')
         return {
@@ -243,6 +421,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           phase: cancelled ? 'cancelled' : view.phase,
           findingsOffset: args.findingsOffset ?? 0,
           changesOffset: args.changesOffset ?? 0,
+          rows: view.rows.slice(
+            args.changesOffset ?? 0,
+            (args.changesOffset ?? 0) + 50,
+          ),
           findings: view.findings.slice(
             args.findingsOffset ?? 0,
             (args.findingsOffset ?? 0) + 50,
@@ -271,6 +453,10 @@ const subtitles = new DocumentSession({
   resyncAccept: async () => doc,
   timingFixAccept: async () => doc,
   documentAction: async (action) => {
+    if (action.kind === 'status' && failedRefreshes > 0) {
+      failedRefreshes--;
+      throw new Error('Offline');
+    }
     if (action.kind === 'edit' || action.kind === 'editStyled') {
       doc = {
         ...doc,
@@ -287,6 +473,7 @@ const subtitles = new DocumentSession({
       JSON.stringify(current) === JSON.stringify(input),
       'Acceptance changed invocation',
     );
+    if (changesPreview) return pluginAccept(_id, current);
     doc = { ...doc, revision: doc.revision + 1, dirty: true, canUndo: true };
     return structuredClone(doc);
   },
@@ -294,15 +481,120 @@ const subtitles = new DocumentSession({
 let app: ReturnType<typeof mount> | null = null;
 async function run() {
   try {
+    if (batchPreview || changesPreview)
+      doc.cues = Array.from({ length: 101 }, (_, i) => ({
+        ...doc.cues[0]!,
+        id: i + 1,
+      }));
     await subtitles.command({ kind: 'status' });
-    const list = new PluginList();
-    if (folderPreview) await list.reload();
+    let list = new PluginList();
+    if (language) {
+      await Promise.all([
+        import('@fontsource-variable/inter/wght.css'),
+        import('../../../src/lib/ui/tokens.css'),
+        import('../../../src/lib/ui/base.css'),
+      ]);
+      if (params.has('loadFailure')) {
+        host.dataset.fault = 'plugin_choices';
+        await list.reload();
+      }
+      startInterface(language);
+      heading.hidden = output.hidden = true;
+      host.dataset.starts = '0';
+      host.dataset.saved = '';
+    }
+    let preview = null;
+    if (batchPreview) {
+      for (const name of ['vss-speed', 'broken', 'duration'])
+        list.choose('/fixtures/' + name + '/manifest.json', true);
+      list.active = 0;
+    } else if (singlePreview || changesPreview) {
+      list.choose(pickerPath, false);
+    } else if (language && params.has('hooks')) {
+      list = hookList();
+      const stale = params.get('staleSelection');
+      if (stale) {
+        const editor = document.createElement('textarea');
+        editor.value = subtitles.text + (stale === 'text' ? ' previous' : '');
+        editor.setSelectionRange(0, 2);
+        subtitles.pluginSelection.enter(editor, editor);
+        subtitles.pluginSelection.capture(subtitles, editor);
+        if (stale === 'group') subtitles.selectAll();
+      }
+      if (params.has('palette')) {
+        app = mount(ActionBrowser, {
+          target: host,
+          props: {
+            mode: 'commands',
+            cues: [],
+            pluginActions: list.actions,
+            onaction: async () => {},
+            onclose: async () => {},
+            oncue: async () => {},
+            onplugin: async (item) => {
+              host.dataset.action = item.id;
+            },
+            context: {
+              ready: true,
+              busy: false,
+              document: true,
+              media: false,
+              available: true,
+              cue: true,
+              cues: true,
+              draft: false,
+              styled: false,
+              webvtt: false,
+              undo: false,
+              redo: false,
+              range: false,
+              scenesRunning: false,
+              scenesPending: false,
+              previousScene: false,
+              nextScene: false,
+              problems: false,
+              previousProblem: false,
+              nextProblem: false,
+              operations: {},
+            },
+          },
+        });
+        return;
+      }
+      if (params.has('compact')) {
+        const id = 'OnRangeStartDblClick';
+        list.useHandler(
+          id,
+          list.actions.find((item) => item.id === id),
+        );
+        subtitles.text += ' draft';
+        preview = pluginTrigger(list.handler(id)!, subtitles, () => ({
+          session: emptyStatus.session,
+          playhead: null,
+          quality: 'profile/scene',
+        }));
+      }
+    } else if (language && params.has('assign')) {
+      const packs = await gesturePacks(imported);
+      list = packs.list;
+      subtitles.text += ' draft';
+      // Observe the labels after Svelte handles the change at the mount point.
+      window.addEventListener('change', async () => {
+        await tick();
+        host.dataset.start = list.handlerLabel(packs.start) ?? '';
+        host.dataset.end = list.handlerLabel(packs.end) ?? '';
+      });
+    } else if (folderPreview && !params.has('loadFailure')) await list.reload();
     app = mount(PluginDialog, {
       target: host,
       props: {
         list,
+        preview,
         subtitles,
-        media: { status: emptyStatus, pausedCursorMs: null },
+        media: {
+          status: emptyStatus,
+          pausedCursorMs: params.has('paused') ? 61000 : null,
+        },
         context: () => 'profile/scene',
         onclose: () => {},
         oncue: (id) => subtitles.inspectCue(id),
@@ -480,7 +772,7 @@ async function run() {
     split.dispatchEvent(new Event('change', { bubbles: true }));
     await tick();
     assert(
-      list.handler('OnSplitSubtitle')?.label === 'Split cue' &&
+      list.handler('OnSplitSubtitle')?.plugin === list.current &&
         !list.handler('OnRangeStopDblClick'),
       'Wrong gesture changed',
     );
@@ -515,13 +807,13 @@ async function run() {
     );
     subtitles.selectAll();
     assert(
-      typeof subtitles.pluginSelection.read(subtitles) === 'string',
+      subtitles.pluginSelection.read(subtitles) === 'selectionSingle',
       'Highlighted action widened to a group',
     );
     subtitles.select(subtitles.selected);
     subtitles.text += ' stale';
     assert(
-      typeof subtitles.pluginSelection.read(subtitles) === 'string',
+      subtitles.pluginSelection.read(subtitles) === 'selectionChanged',
       'Stale text selection reused',
     );
     subtitles.revert();
@@ -961,10 +1253,13 @@ async function run() {
     );
     rejectSave(new Error('Previous permissions still apply'));
     await until(() =>
-      host.textContent!.includes('Previous permissions still apply'),
+      host.textContent!.includes(interfaceText().t('plugins:notSaved')),
     );
     assert(
-      !button('Close plugins').disabled && saved.length === 1,
+      !button('Close plugins').disabled &&
+        saved.length === 1 &&
+        host.querySelector('[role="alert"]')?.getAttribute('title') ===
+          'Previous permissions still apply',
       'Failed removal hid the previous grant or trapped the dialog',
     );
     pendingSave = null;

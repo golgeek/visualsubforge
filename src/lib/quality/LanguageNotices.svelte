@@ -1,8 +1,12 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
+  import { diagnosticDetail } from '../ui/error-message';
   import { onDestroy } from 'svelte';
   import { getLanguageNotices, type LanguageNotices } from '../client';
+  const t = $derived(interfaceText().getFixedT(null, 'profiles'));
   let notices = $state.raw<LanguageNotices | null>(null);
-  let error = $state('');
+  let failed = $state(false);
+  let detail = $state('');
   let pending = $state(false);
   let alive = true;
   onDestroy(() => {
@@ -11,11 +15,16 @@
   async function load() {
     if (pending || notices) return;
     pending = true;
+    failed = false;
+    detail = '';
     try {
       const value = await getLanguageNotices();
       if (alive) notices = value;
     } catch (e) {
-      if (alive) error = String(e);
+      if (alive) {
+        failed = true;
+        detail = diagnosticDetail(e);
+      }
     } finally {
       if (alive) pending = false;
     }
@@ -23,25 +32,27 @@
 </script>
 
 <details>
-  <summary>Dictionary sources, licenses and limitations</summary>
-  <p>
-    English (US): SCOWL 2020.12.07, size 60. French: Grammalecte Classique 7.7
-    (MPL-2.0). Bundled immutable data from LibreOffice dictionaries. Spellbook
-    0.4.2 (MPL-2.0) is an alpha Hunspell-compatible engine; some compound and
-    phonetic behavior differs. Suggestions are limited to eight and exclude
-    dictionary-wide ngram guesses.
-  </p>
-  <p>
-    Words are normalized only for lookup. Names and dialect variants may need
-    personal words. Unknown tags, drawings and karaoke require manual review.
-    These are editorial aids, not a grammar or broadcaster compliance check.
-  </p>
-  <button type="button" disabled={pending} onclick={() => void load()}
-    >Read bundled license notices</button
+  <summary>{t('sources')}</summary>
+  <p>{t('versions')}</p>
+  <p>{t('limitations')}</p>
+  <button
+    type="button"
+    aria-disabled={pending || !!notices}
+    aria-busy={pending}
+    aria-describedby={failed ? 'notices-error' : undefined}
+    onclick={() => void load()}>{t('read')}</button
   >
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if !notices}
+    <div class="notice-result">
+      {#if failed}
+        <p id="notices-error" role="alert" title={detail || undefined}>
+          {t('readFailed')}
+        </p>
+      {/if}
+    </div>
+  {/if}
   {#if notices}
-    {#each [['English dictionary', notices.english], ['French dictionary', notices.french], ['Mozilla Public License 2.0', notices.mpl], ['Pinned sources and hashes', notices.sources]] as [title, text] (title)}
+    {#each [[t('englishNotice'), notices.english], [t('frenchNotice'), notices.french], ['Mozilla Public License 2.0', notices.mpl], [t('hashes'), notices.sources]] as [title, text] (title)}
       <details>
         <summary>{title}</summary>
         <pre>{text}</pre>
@@ -51,6 +62,26 @@
 </details>
 
 <style>
+  .notice-result {
+    min-block-size: 2lh;
+    margin-top: 4px;
+  }
+  .notice-result p {
+    margin: 0;
+    color: var(--err);
+    overflow-wrap: anywhere;
+  }
+  button {
+    /* Keep room for feedback when keyboard navigation scrolls to the button. */
+    scroll-margin-block-end: calc(2lh + 4px);
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  summary {
+    cursor: pointer;
+    margin-block: 8px;
+  }
   pre {
     white-space: pre-wrap;
     overflow-wrap: anywhere;

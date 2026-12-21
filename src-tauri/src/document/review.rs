@@ -7,13 +7,44 @@ use exchange::{ImportChoice, Inspection, OutputKind, PackageLink};
 mod operations;
 mod presentation;
 use crate::ipc_number::SafeU64;
-use discussion::{CommentEdit, Discussion, DiscussionPage, ThreadIndex};
+use discussion::{CommentEdit, CommentFailure, Discussion, DiscussionPage, ThreadIndex};
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     thread::JoinHandle,
 };
 use vsf_application::comparison as engine;
 use vsf_application::review_package;
+
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ReviewFileFailure {
+    SameFile,
+    OriginalChanged,
+    PackageChanged,
+    SaveFirst,
+    ReviewChanged,
+    WrongExtension { detail: String },
+}
+
+/// Keep technical diagnostics as strings on the wire. Expected failures
+/// identify the recovery action without parsing their prose.
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(untagged)]
+pub enum ReviewFailure {
+    Comment(CommentFailure),
+    File(ReviewFileFailure),
+    Detail(String),
+}
+impl From<&str> for ReviewFailure {
+    fn from(detail: &str) -> Self {
+        Self::Detail(detail.into())
+    }
+}
+impl From<String> for ReviewFailure {
+    fn from(detail: String) -> Self {
+        Self::Detail(detail)
+    }
+}
 
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Context {
@@ -112,7 +143,7 @@ pub struct NavigationStop {
 #[serde(rename_all = "camelCase")]
 pub struct ReviewSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub revert_disabled_reason: Option<String>,
+    pub revert_mismatch: Option<ReviewFormatMismatch>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_discussion: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -233,6 +264,12 @@ pub enum ReviewAction {
         filter: Option<engine::Kind>,
     },
 }
+#[derive(Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
+pub struct ReviewImportCounts {
+    added: u32,
+    resolved: u32,
+}
+
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewReply {
@@ -247,7 +284,7 @@ pub struct ReviewReply {
     #[serde(skip_serializing_if = "Option::is_none")]
     inspection: Option<Inspection>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    notice: Option<String>,
+    notice: Option<ReviewImportCounts>,
     matched: u32,
     key: ReviewKey,
     context: Option<ReviewSummary>,
@@ -255,7 +292,7 @@ pub struct ReviewReply {
     working: bool,
     statistics: Option<engine::Statistics>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    rendering_notice: Option<String>,
+    rendering_notice: Option<engine::RenderingNotice>,
     rows: Vec<engine::Change>,
     total: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -321,12 +358,15 @@ enum ReviewSource {
     Original,
     Package,
 }
-impl ReviewSource {
-    fn disabled_reason(
-        &self,
-        working: subtitle_formats::Format,
-        other: subtitle_formats::Format,
-    ) -> Option<String> {
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewFormatMismatch {
+    working: String,
+    other: String,
+    can_convert: bool,
+}
+impl ReviewFormatMismatch {
+    fn between(working: subtitle_formats::Format, other: subtitle_formats::Format) -> Option<Self> {
         use subtitle_formats::Format;
         if working == other {
             return None;
@@ -335,6 +375,15 @@ impl ReviewSource {
             Format::WebVtt => "WebVTT".to_owned(),
             _ => format.extension().to_ascii_uppercase(),
         };
+        Some(Self {
+            working: label(working),
+            other: label(other),
+            can_convert: working != Format::WebVtt && other != Format::WebVtt,
+        })
+    }
+}
+impl ReviewSource {
+    fn reason(&self, mismatch: &ReviewFormatMismatch) -> String {
         let (action, source, retry) = match self {
             Self::Original => ("Revert", "original", "choose Compare with Original again"),
             Self::Package => (
@@ -345,22 +394,21 @@ impl ReviewSource {
         };
         let mut reason = format!(
             "{action} needs the working file and the {source} in the same format (working: {}, {source}: {}).",
-            label(working),
-            label(other)
+            mismatch.working, mismatch.other
         );
-        if working != Format::WebVtt && other != Format::WebVtt {
+        if mismatch.can_convert {
             reason.push_str(&format!(
                 " Use File → Export Subtitles… to make a copy in {}, open it, then {retry}.",
-                label(other)
+                mismatch.other
             ));
         }
-        Some(reason)
+        reason
     }
 }
 impl Loaded {
-    fn revert_disabled_reason(&self) -> Option<String> {
+    fn revert_mismatch(&self) -> Option<ReviewFormatMismatch> {
         let original = &self.review.reference.reference.as_ref()?.reference;
-        ReviewSource::Original.disabled_reason(self.source().format(), original.format())
+        ReviewFormatMismatch::between(self.source().format(), original.format())
     }
 }
 impl Store {
@@ -389,7 +437,7 @@ impl Store {
             return None;
         }
         Some(ReviewSummary {
-            revert_disabled_reason: loaded.revert_disabled_reason(),
+            revert_mismatch: loaded.revert_mismatch(),
             has_discussion: context.has_discussion(),
             round: (context.discussion.round > 0).then_some(context.discussion.round),
             epoch: self.review.epoch.try_into().ok()?,
@@ -480,8 +528,7 @@ impl Store {
             if job.key == key {
                 reply.error = job.error.clone();
                 if let (Some(result), Some(index)) = (&job.result, &job.threads) {
-                    reply.rendering_notice =
-                        result.rendering_notice.as_ref().map(ToString::to_string);
+                    reply.rendering_notice = result.rendering_notice.clone();
                     reply.statistics = Some(result.statistics.clone());
                     let discussion = &self
                         .loaded
@@ -563,7 +610,10 @@ fn now_ms() -> Result<u64> {
 impl Documents {
     // A package-backed original lives inside its container. Only the already
     // attached package can be reselected here; opening packages uses exchange.
-    fn load_review_original(&self, path: &Path) -> Result<ReferenceFile> {
+    fn load_review_original(
+        &self,
+        path: &Path,
+    ) -> std::result::Result<ReferenceFile, ReviewFailure> {
         let canonical = path
             .canonicalize()
             .map_err(|e| format!("Cannot open reference: {e}"))?;
@@ -579,15 +629,20 @@ impl Documents {
         if let Some(expected) = active_package {
             let package = vsf_application::review_file::read(&canonical)?;
             if package.original.sha256 != expected {
-                return Err("Review package original changed; open the package again".into());
+                return Err(ReviewFailure::File(ReviewFileFailure::PackageChanged));
             }
-            return exchange::reference(path, &package.original);
+            return exchange::reference(path, &package.original).map_err(ReviewFailure::Detail);
         }
-        ReferenceFile::load(path, || Ok(()))
+        ReferenceFile::load(path, || Ok(())).map_err(ReviewFailure::Detail)
     }
-    pub(crate) fn review_action(&self, action: ReviewAction) -> Result<ReviewReply> {
+    pub(crate) fn review_action(
+        &self,
+        action: ReviewAction,
+    ) -> std::result::Result<ReviewReply, ReviewFailure> {
         if let ReviewAction::InspectPackage { key, path } = &action {
-            return self.import_review(*key, Path::new(path), None);
+            return self
+                .import_review(*key, Path::new(path), None)
+                .map_err(ReviewFailure::Detail);
         }
         if let ReviewAction::ImportPackage {
             key,
@@ -597,7 +652,9 @@ impl Documents {
             discard,
         } = &action
         {
-            return self.import_review(*key, Path::new(path), Some((digest, *choice, *discard)));
+            return self
+                .import_review(*key, Path::new(path), Some((digest, *choice, *discard)))
+                .map_err(ReviewFailure::Detail);
         }
         if let ReviewAction::Export {
             output,
@@ -608,21 +665,23 @@ impl Documents {
             utc_offset_minutes,
         } = &action
         {
-            return self.publish_review(
-                *key,
-                Path::new(path),
-                output.unwrap_or(OutputKind::Readable),
-                author,
-                *utc_offset_minutes,
-                *include_unchanged,
-            );
+            return self
+                .publish_review(
+                    *key,
+                    Path::new(path),
+                    output.unwrap_or(OutputKind::Readable),
+                    author,
+                    *utc_offset_minutes,
+                    *include_unchanged,
+                )
+                .map_err(ReviewFailure::Detail);
         }
         if let ReviewAction::Inspect { original, revised } = &action {
             if let Some(revised) = revised
                 && same_file::is_same_file(original, revised)
                     .map_err(|e| format!("Cannot inspect comparison files: {e}"))?
             {
-                return Err("Choose a different original file".into());
+                return Err(ReviewFailure::File(ReviewFileFailure::SameFile));
             }
             let original = self.load_review_original(Path::new(original))?;
             let revised = revised
@@ -651,12 +710,12 @@ impl Documents {
                 store.check_review_key(key)?;
                 let loaded = store.loaded.as_ref().ok_or("Open subtitles first")?;
                 if loaded.subtitle_dirty() && !discard {
-                    return Err("Save or discard subtitle changes before starting a review".into());
+                    return Err(ReviewFailure::File(ReviewFileFailure::SaveFirst));
                 }
                 let source = loaded
                     .path
                     .clone()
-                    .ok_or("Save the subtitles before starting a review")?;
+                    .ok_or(ReviewFailure::File(ReviewFileFailure::SaveFirst))?;
                 let protected: Vec<_> = loaded
                     .translation
                     .protected_paths()
@@ -673,14 +732,19 @@ impl Documents {
             };
             let original = ReferenceFile::load(&source, || Ok(()))?;
             if original.reference.original_bytes() != saved {
-                return Err("Original changed on disk; reopen it first".into());
+                return Err(ReviewFailure::File(ReviewFileFailure::OriginalChanged));
             }
             let output = vsf_application::new_output::resolve(Path::new(&path))
                 .map_err(|e| e.to_string())?;
             let parsed = original.reference.copy_target();
             parsed
                 .source
-                .validate_save_extension(output.extension().and_then(|s| s.to_str()))?;
+                .validate_save_extension(output.extension().and_then(|s| s.to_str()))
+                .map_err(|detail| {
+                    ReviewFailure::File(ReviewFileFailure::WrongExtension {
+                        detail: detail.to_string(),
+                    })
+                })?;
             for p in protected {
                 vsf_application::new_output::protect_source(&output, &p)
                     .map_err(|e| e.to_string())?;
@@ -690,7 +754,7 @@ impl Documents {
             let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
             store.check_review_key(key)?;
             if store.checkpoint_key() != checkpoint || store.loaded_mut()?.saved_bytes != saved {
-                return Err("Document changed while preparing reviewed copy".into());
+                return Err(ReviewFailure::File(ReviewFileFailure::ReviewChanged));
             }
             prepared.commit_new()?;
             let loaded = store.loaded_mut()?;
@@ -710,7 +774,9 @@ impl Documents {
             store.invalidate_checks();
             store.next_review_epoch()?;
             let document = Some(store.snapshot());
-            return store.review_reply(document, 0, 100, None);
+            return store
+                .review_reply(document, 0, 100, None)
+                .map_err(ReviewFailure::Detail);
         }
         // File preparation runs outside Store. Adoption rechecks all identities.
         if let ReviewAction::Attach { key, path, discard } = action {
@@ -725,10 +791,12 @@ impl Documents {
             store.check_review_key(key)?;
             let loaded = store.loaded_mut()?;
             if loaded.path.as_ref() == Some(&original.origin.path) {
-                return Err("Choose a different original file".into());
+                return Err(ReviewFailure::File(ReviewFileFailure::SameFile));
             }
             if loaded.review.same_original(&original) {
-                return store.review_reply(None, 0, 100, None);
+                return store
+                    .review_reply(None, 0, 100, None)
+                    .map_err(ReviewFailure::Detail);
             }
             original.verify(|| Ok(()))?;
             loaded.review.check_discard(discard)?;
@@ -745,7 +813,9 @@ impl Documents {
             };
             store.next_review_epoch()?;
             let document = Some(store.snapshot());
-            return store.review_reply(document, 0, 100, None);
+            return store
+                .review_reply(document, 0, 100, None)
+                .map_err(ReviewFailure::Detail);
         }
         let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
         let mut document = None;
@@ -763,9 +833,15 @@ impl Documents {
                 open,
                 offset,
                 limit,
-            } => return store.thread_page(key, open, offset, limit, None),
+            } => {
+                return store
+                    .thread_page(key, open, offset, limit, None)
+                    .map_err(ReviewFailure::Detail);
+            }
             ReviewAction::NavigateThread { key, from, forward } => {
-                return store.thread_page(key, true, 0, 1, Some((from, forward)));
+                return store
+                    .thread_page(key, true, 0, 1, Some((from, forward)))
+                    .map_err(ReviewFailure::Detail);
             }
             ReviewAction::Start { .. } => unreachable!(),
             ReviewAction::Export { .. }
@@ -807,7 +883,11 @@ impl Documents {
                 ids,
                 start_ms,
                 end_ms,
-            } => return store.review_projection(key, &ids, start_ms.get(), end_ms.get()),
+            } => {
+                return store
+                    .review_projection(key, &ids, start_ms.get(), end_ms.get())
+                    .map_err(ReviewFailure::Detail);
+            }
             ReviewAction::Navigate {
                 expanded,
                 key,
@@ -816,14 +896,16 @@ impl Documents {
                 forward,
                 filter,
             } => {
-                return store.navigate_review(
-                    key,
-                    from.as_ref(),
-                    cue_id.map(|id| id.get()),
-                    forward,
-                    filter,
-                    &expanded,
-                );
+                return store
+                    .navigate_review(
+                        key,
+                        from.as_ref(),
+                        cue_id.map(|id| id.get()),
+                        forward,
+                        filter,
+                        &expanded,
+                    )
+                    .map_err(ReviewFailure::Detail);
             }
             ReviewAction::Detach { key, discard } => {
                 store.check_review_key(key)?;
@@ -972,11 +1054,11 @@ impl Documents {
 pub async fn review_action(
     documents: tauri::State<'_, Documents>,
     action: ReviewAction,
-) -> Result<ReviewReply> {
+) -> std::result::Result<ReviewReply, ReviewFailure> {
     let documents = documents.inner().clone();
     tauri::async_runtime::spawn_blocking(move || documents.review_action(action))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| ReviewFailure::Detail(e.to_string()))?
 }
 
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
@@ -1006,6 +1088,9 @@ impl Context {
     }
 }
 impl ReviewProjectContext {
+    pub(crate) fn is_package(&self) -> bool {
+        self.package.is_some()
+    }
     pub(crate) fn has_discussion(&self) -> bool {
         !self.discussion.empty() || self.package.is_some()
     }

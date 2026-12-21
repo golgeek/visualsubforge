@@ -20,8 +20,9 @@ import {
 // Production workspace, modeled IPC. Visibility follows accepted media status;
 // no requests or document ownership are replaced by UI-only action flags.
 const host = document.querySelector<HTMLElement>('#test')!;
-const heading = document.querySelector('#result')!;
-const output = document.querySelector('#checks')!;
+const announcements: string[] = [];
+const heading = document.querySelector<HTMLElement>('#result')!;
+const output = document.querySelector<HTMLElement>('#checks')!;
 const media = { ...emptyStatus, available: true, surfaceAboveWebview: true };
 const snapshot = {
   ...emptyDocument,
@@ -42,6 +43,7 @@ let menuState: Parameters<typeof updateMenu>[0] = {
   enabled: [],
   checked: [],
   splitInHalfReason: null,
+  labels: null,
 };
 function assert(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
@@ -88,9 +90,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         baseline?: Preferences;
         draft?: Preferences;
         state?: Parameters<typeof updateMenu>[0];
+        message?: string;
       },
     ) {
       switch (command) {
+        case 'announce_status':
+          announcements.push(args.message!);
+          host.dataset.announcements = JSON.stringify(announcements);
+          return;
         case 'recent_list':
         case 'recent_capture':
         case 'recent_forget':
@@ -107,6 +114,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'update_menu':
           menuState = args.state!;
+          if (menuState.labels) {
+            host.dataset.labelUpdates = String(
+              Number(host.dataset.labelUpdates ?? 0) + 1,
+            );
+            host.dataset.splitTitle = menuState.labels.splitCue;
+            host.dataset.viewTitle = menuState.labels.View;
+          }
           return;
         case 'preferences_get':
           return structuredClone(preferences);
@@ -453,4 +467,14 @@ async function run() {
       Reflect.deleteProperty(window, name);
   }
 }
-void run();
+const preview = new URLSearchParams(location.search).get('preview');
+if (preview) {
+  preferences.appearance.uiLanguage = preview;
+  preferences.automaticUpdates = false;
+  host.addEventListener('fixture-action', (event) =>
+    callbacks.get(listener)?.({ payload: (event as CustomEvent).detail }),
+  );
+  heading.hidden = true;
+  output.hidden = true;
+  mount(App, { target: host });
+} else void run();

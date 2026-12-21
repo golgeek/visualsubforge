@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countLabel } from '../ui/count-label';
+  import { interfaceText } from '../i18n/interface.svelte';
   import { onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { MediaStatus } from '../client';
@@ -19,6 +19,31 @@
     onclose: () => void;
     onaccepted: () => void;
   } = $props();
+  const text = $derived(interfaceText());
+  const t = $derived(text.getFixedT(null, 'resync'));
+  const number = $derived(new Intl.NumberFormat(text.language));
+  const scale = $derived(
+    new Intl.NumberFormat(text.language, {
+      minimumFractionDigits: 6,
+      maximumFractionDigits: 6,
+    }),
+  );
+  const residual = $derived(
+    new Intl.NumberFormat(text.language, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }),
+  );
+  function quantity(count: number) {
+    return { count, total: number.format(count) };
+  }
+  function range(offset: number, length: number, total: number) {
+    return t('range', {
+      first: number.format(offset + 1),
+      last: number.format(offset + length),
+      total: number.format(total),
+    });
+  }
   const session = untrack(() => new ResyncSession(subtitles, media));
   let dialog: HTMLDialogElement;
   let choose: HTMLButtonElement;
@@ -46,275 +71,286 @@
     if (session.canClose) onclose();
   }}
 >
-  <h2 id="resync-title">Resynchronize subtitles</h2>
-  <p>
-    Transfer the current subtitles from their original video to the loaded
-    target video.
-  </p>
-  <dl>
-    <dt>Source video</dt>
-    <dd>
-      {session.source || 'Choose the video these subtitles were timed for.'}
+  <h2 id="resync-title">{t('title')}</h2>
+  <div class="content">
+    <p>{t('intro')}</p>
+    <dl>
+      <dt>{t('source')}</dt>
+      <dd class="source">
+        <span>{session.source || t('chooseHelp')}</span>
+        <button
+          bind:this={choose}
+          disabled={!session.canStart}
+          onclick={() => void session.chooseSource()}>{t('choose')}</button
+        >
+      </dd>
+      <dt>{t('subtitles')}</dt>
+      <dd>
+        {subtitles.snapshot.path ?? t('untitled')} · {t(
+          'cues',
+          quantity(subtitles.snapshot.cues.length),
+        )}{#if subtitles.snapshot.dirty}
+          · {t('unsaved')}{/if}
+      </dd>
+      <dt>{t('target')}</dt>
+      <dd>{target}</dd>
+    </dl>
+    {#if subtitles.dirty}
+      <section class="draft" aria-label={t('draft')}>
+        <p>{t('draftHelp')}</p>
+        <div class="actions">
+          <button
+            disabled={!session.canStart}
+            onclick={() => void session.applyDraft()}>{t('applyDraft')}</button
+          >
+          <button
+            disabled={!session.canStart}
+            onclick={() => subtitles.revert()}>{t('discardDraft')}</button
+          >
+          <button disabled={!session.canClose} onclick={onclose}
+            >{t('cancelResync')}</button
+          >
+        </div>
+      </section>
+    {/if}
+    <div class="actions start">
       <button
-        bind:this={choose}
-        disabled={!session.canStart}
-        onclick={() => void session.chooseSource()}>Choose source video…</button
+        disabled={!session.canStart ||
+          !session.source ||
+          subtitles.dirty ||
+          !media().loaded ||
+          !subtitles.snapshot.cues.length}
+        class="alternate"
+        data-reserve={t(view ? 'analyze' : 'again')}
+        onclick={() => void session.start()}
+        ><span>{t(view ? 'again' : 'analyze')}</span></button
       >
-    </dd>
-    <dt>Source-timed subtitles</dt>
-    <dd>
-      {subtitles.snapshot.path ?? 'Untitled subtitles'} · {countLabel(
-        subtitles.snapshot.cues.length,
-        'cue',
-      )}{#if subtitles.snapshot.dirty}
-        · unsaved changes{/if}
-    </dd>
-    <dt>Target video</dt>
-    <dd>{target}</dd>
-  </dl>
-  {#if subtitles.dirty}
-    <section class="draft" aria-label="Unapplied cue draft">
-      <p>
-        The current cue has an unapplied draft. Apply or discard it before
-        analysis.
-      </p>
       <button
-        disabled={!session.canStart}
-        onclick={() => void session.applyDraft()}>Apply cue draft</button
-      >
-      <button disabled={!session.canStart} onclick={() => subtitles.revert()}
-        >Discard cue draft</button
-      >
-      <button disabled={!session.canClose} onclick={onclose}
-        >Cancel resync</button
-      >
-    </section>
-  {/if}
-  <div class="actions start">
-    <button
-      disabled={!session.canStart ||
-        !session.source ||
-        subtitles.dirty ||
-        !media().loaded ||
-        !subtitles.snapshot.cues.length}
-      onclick={() => void session.start()}
-    >
-      {view ? 'Analyze again' : 'Analyze videos'}
-    </button>
-    {#if session.running || session.accepting || session.cancelling}
-      <button
+        class:reserved={!session.running &&
+          !session.accepting &&
+          !session.cancelling}
         disabled={!session.canCancel}
-        onclick={() => void session.cancel()}>Cancel operation</button
+        onclick={() => void session.cancel()}>{t('cancel')}</button
       >
-    {/if}
-  </div>
-  <p role="status">
-    {#if session.accepting}Checking inputs and applying timings…
-    {:else if session.cancelling || view?.phase === 'cancelling'}Cancelling and
-      cleaning up analysis…
-    {:else if session.pending}Working…
-    {:else if view?.phase === 'analyzing'}{view.stage}…
-    {:else if view?.phase === 'cancelled'}Analysis cancelled. Your subtitles are
-      unchanged.
-    {:else if view?.phase === 'reviewing'}{view.totalCues - view.unresolvedCues} of
-      {countLabel(view.totalCues, 'cue')} mapped · {view.totalSections} matched section{view.totalSections ===
-      1
-        ? ''
-        : 's'}
-    {/if}
-  </p>
-  {#if session.error}<p class="error" role="alert">{session.error}</p>{/if}
-  {#if view?.phase === 'reviewing'}
-    <p>
-      {view.format.toUpperCase()} endpoints round directly to the nearest
-      {view.timeStepMs} ms tick; ties round later. Tags, styles and attachments stay
-      unchanged. {#if view.format === 'vtt'}WebVTT timestamp markers use
-        absolute media time. Any timing change to a timed or ambiguous cue needs
-        manual review.{:else}Timed or ambiguous cues whose duration would change
-        need manual review, including ASS tags in SRT.{/if}
-    </p>
-    {#if !view.complete}
-      <p class="error">
-        {countLabel(view.unresolvedCues, 'cue')} could not be mapped safely. This
-        proposal cannot be accepted; no timings have changed.
-      </p>
-    {/if}
-    <section aria-label="Matched sections">
-      <h3>Matched sections</h3>
+    </div>
+    {#if view?.phase === 'reviewing'}
       <p>
-        Timing scale shows how long one source second becomes in the target.
-        Separate sections keep ad and edit gaps separate.
+        {t('grid', {
+          format: view.format.toUpperCase(),
+          step: number.format(view.timeStepMs),
+        })}
+        {t(view.format === 'vtt' ? 'vtt' : 'timed')}
       </p>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable tables need keyboard focus for arrow/Page navigation.) -->
-      <div
-        class="table-scroll"
-        tabindex="0"
-        role="region"
-        aria-label="Matched section details"
-      >
-        <table>
-          <thead
-            ><tr
-              ><th>Source interval</th><th>Target interval</th><th
-                >Timing scale</th
-              ><th>Evidence</th></tr
-            ></thead
-          >
-          <tbody
-            >{#each view.sections as section, index (view.sectionOffset + index)}
-              <tr
-                ><td
-                  >{timeUs(section.sourceStartUs)} → {timeUs(
-                    section.sourceEndUs,
-                  )}</td
-                >
-                <td
-                  >{timeUs(section.targetStartUs)} → {timeUs(
-                    section.targetEndUs,
-                  )}</td
-                >
-                <td
-                  >{(
-                    (section.targetEndUs - section.targetStartUs) /
-                    (section.sourceEndUs - section.sourceStartUs)
-                  ).toFixed(6)}×</td
-                >
-                <td
-                  >{section.anchors} anchors · {(
-                    section.maxResidualUs / 1000
-                  ).toFixed(2)} ms maximum fit error</td
-                ></tr
-              >
-            {/each}</tbody
-          >
-        </table>
-      </div>
-      {#if view.totalSections > 100}
-        <nav aria-label="Matched section pages">
-          <button
-            disabled={!session.canStart || view.sectionOffset === 0}
-            onclick={() =>
-              void session.page(
-                view!.cueOffset,
-                Math.max(0, view!.sectionOffset - 100),
-              )}>Previous sections</button
-          >
-          <span
-            >{view.sectionOffset + 1}–{view.sectionOffset +
-              view.sections.length} of {view.totalSections}</span
-          >
-          <button
-            disabled={!session.canStart ||
-              view.sectionOffset + view.sections.length >= view.totalSections}
-            onclick={() =>
-              void session.page(view!.cueOffset, view!.sectionOffset + 100)}
-            >Next sections</button
-          >
-        </nav>
+      {#if !view.complete}
+        <p class="error">{t('unresolved', quantity(view.unresolvedCues))}</p>
       {/if}
-    </section>
-    <section aria-label="Proposed subtitle timings">
-      <h3>Proposed timings</h3>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable tables need keyboard focus for arrow/Page navigation.) -->
-      <div
-        class="table-scroll"
-        tabindex="0"
-        role="region"
-        aria-label="Cue timing details"
-      >
-        <table>
-          <thead
-            ><tr
-              ><th>Cue</th><th>Text</th><th>Original timing</th><th
-                >Proposed timing</th
-              ></tr
-            ></thead
-          >
-          <tbody
-            >{#each view.cues as cue, index (cue.id)}
-              <tr class:unresolved={cue.issue !== null}
-                ><td>{view.cueOffset + index + 1}</td><td class="cue-text"
-                  >{cue.text}</td
+      <section aria-label={t('sections')}>
+        <h3>{t('sections')}</h3>
+        <p>{t('scaleHelp')}</p>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable tables need keyboard focus for arrow/Page navigation.) -->
+        <div
+          class="table-scroll"
+          tabindex="0"
+          role="region"
+          aria-label={t('sectionDetails')}
+        >
+          <table>
+            <thead
+              ><tr
+                ><th>{t('sourceRange')}</th><th>{t('targetRange')}</th><th
+                  >{t('scale')}</th
+                ><th>{t('evidence')}</th></tr
+              ></thead
+            >
+            <tbody
+              >{#each view.sections as section, index (view.sectionOffset + index)}
+                <tr
+                  ><td
+                    >{timeUs(section.sourceStartUs)} → {timeUs(
+                      section.sourceEndUs,
+                    )}</td
+                  >
+                  <td
+                    >{timeUs(section.targetStartUs)} → {timeUs(
+                      section.targetEndUs,
+                    )}</td
+                  >
+                  <td
+                    >{scale.format(
+                      (section.targetEndUs - section.targetStartUs) /
+                        (section.sourceEndUs - section.sourceStartUs),
+                    )}×</td
+                  >
+                  <td
+                    >{t('anchors', {
+                      ...quantity(section.anchors),
+                      error: residual.format(section.maxResidualUs / 1000),
+                    })}</td
+                  ></tr
                 >
-                <td
-                  >{formatTime(cue.sourceStartMs)} → {formatTime(
-                    cue.sourceEndMs,
-                  )}</td
+              {/each}</tbody
+            >
+          </table>
+        </div>
+        {#if view.totalSections > 100}
+          <nav aria-busy={session.pending} aria-label={t('sectionPages')}>
+            <button
+              disabled={!session.canStart || view.sectionOffset === 0}
+              onclick={() =>
+                void session.page(
+                  view!.cueOffset,
+                  Math.max(0, view!.sectionOffset - 100),
+                )}>{t('previousSections')}</button
+            >
+            <span
+              >{range(
+                view.sectionOffset,
+                view.sections.length,
+                view.totalSections,
+              )}</span
+            >
+            <button
+              disabled={!session.canStart ||
+                view.sectionOffset + view.sections.length >= view.totalSections}
+              onclick={() =>
+                void session.page(view!.cueOffset, view!.sectionOffset + 100)}
+              >{t('nextSections')}</button
+            >
+          </nav>
+        {/if}
+      </section>
+      <section aria-label={t('proposal')}>
+        <h3>{t('proposed')}</h3>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable tables need keyboard focus for arrow/Page navigation.) -->
+        <div
+          class="table-scroll"
+          tabindex="0"
+          role="region"
+          aria-label={t('cueDetails')}
+        >
+          <table>
+            <thead
+              ><tr
+                ><th>{t('cue')}</th><th>{t('text')}</th><th>{t('original')}</th
+                ><th>{t('newTiming')}</th></tr
+              ></thead
+            >
+            <tbody
+              >{#each view.cues as cue, index (cue.id)}
+                <tr class:unresolved={cue.issue !== null}
+                  ><td>{number.format(view.cueOffset + index + 1)}</td><td
+                    class="cue-text">{cue.text}</td
+                  >
+                  <td
+                    >{formatTime(cue.sourceStartMs)} → {formatTime(
+                      cue.sourceEndMs,
+                    )}</td
+                  >
+                  <td
+                    >{#if cue.startMs !== null && cue.endMs !== null}{formatTime(
+                        cue.startMs,
+                      )} → {formatTime(
+                        cue.endMs,
+                      )}{:else if cue.issue === 'timedEffectsNeedReview' && view.format === 'vtt'}{t(
+                        'vttReview',
+                      )}{:else}{t([
+                        cue.issue ?? 'unknownIssue',
+                        'unknownIssue',
+                      ])}{/if}</td
+                  ></tr
                 >
-                <td
-                  >{#if cue.startMs !== null && cue.endMs !== null}{formatTime(
-                      cue.startMs,
-                    )} → {formatTime(cue.endMs)}{:else}{cue.issue}{/if}</td
-                ></tr
-              >
-            {/each}</tbody
-          >
-        </table>
-      </div>
-      {#if view.totalCues > 100}
-        <nav aria-label="Cue pages">
-          <button
-            disabled={!session.canStart || view.cueOffset === 0}
-            onclick={() =>
-              void session.page(
-                Math.max(0, view!.cueOffset - 100),
-                view!.sectionOffset,
-              )}>Previous cues</button
-          >
-          <span
-            >{view.cueOffset + 1}–{view.cueOffset + view.cues.length} of {view.totalCues}</span
-          >
-          <button
-            disabled={!session.canStart ||
-              view.cueOffset + view.cues.length >= view.totalCues}
-            onclick={() =>
-              void session.page(view!.cueOffset + 100, view!.sectionOffset)}
-            >Next cues</button
-          >
-        </nav>
+              {/each}</tbody
+            >
+          </table>
+        </div>
+        {#if view.totalCues > 100}
+          <nav aria-busy={session.pending} aria-label={t('cuePages')}>
+            <button
+              disabled={!session.canStart || view.cueOffset === 0}
+              onclick={() =>
+                void session.page(
+                  Math.max(0, view!.cueOffset - 100),
+                  view!.sectionOffset,
+                )}>{t('previousCues')}</button
+            >
+            <span
+              >{range(view.cueOffset, view.cues.length, view.totalCues)}</span
+            >
+            <button
+              disabled={!session.canStart ||
+                view.cueOffset + view.cues.length >= view.totalCues}
+              onclick={() =>
+                void session.page(view!.cueOffset + 100, view!.sectionOffset)}
+              >{t('nextCues')}</button
+            >
+          </nav>
+        {/if}
+      </section>
+    {/if}
+    <p>{t('protection')}</p>
+  </div>
+  <div class="feedback">
+    <p role="status" hidden={!!session.error}>
+      {#if session.accepting}{t('accepting')}
+      {:else if session.cancelling || view?.phase === 'cancelling'}{t(
+          'cancelling',
+        )}
+      {:else if session.pending && view?.phase !== 'reviewing'}{t('working')}
+      {:else if view?.phase === 'analyzing'}{t([view.stage, 'working'])}
+      {:else if view?.phase === 'cancelled'}{t('cancelled')}
+      {:else if view?.phase === 'reviewing'}{t('mapped', {
+          ...quantity(view.totalCues),
+          mapped: number.format(view.totalCues - view.unresolvedCues),
+        })} · {t('matched', quantity(view.totalSections))}
       {/if}
-    </section>
-  {/if}
-  <p>
-    You can undo timing changes in one step. Save will require a new subtitle
-    file, even after Undo. Video previews keep the accepted subtitles until you
-    accept.
-  </p>
-  <div class="actions">
-    <button disabled={!session.canClose} onclick={onclose}
-      >{session.running ? 'Cancel and close' : 'Close'}</button
+    </p>
+    <p class="error" role="alert" title={session.detail || undefined}>
+      {session.error}
+    </p>
+  </div>
+  <div class="footer">
+    <button
+      class="alternate"
+      data-reserve={t(session.running ? 'close' : 'cancelClose')}
+      disabled={!session.canClose}
+      onclick={onclose}
+      ><span>{t(session.running ? 'cancelClose' : 'close')}</span></button
     >
     <button disabled={!session.canAccept} onclick={() => void accept()}
-      >Accept timings</button
+      >{t('accept')}</button
     >
   </div>
 </dialog>
 
 <style>
   dialog {
-    color: var(--text);
-    background: var(--surface-panel);
-    border: 1px solid var(--line-strong);
+    border-color: var(--line-strong);
     border-radius: 8px;
-    padding: 20px;
+    padding: clamp(8px, 2dvh, 18px);
     width: min(1080px, calc(100vw - 24px));
-    max-height: calc(100dvh - 24px);
-    overflow: auto;
+    height: min(850px, calc(100dvh - 24px));
+    overflow-wrap: anywhere;
   }
-  dialog::backdrop {
-    background: var(--scrim);
+  dialog[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+  .content {
+    overflow: auto;
+    scrollbar-gutter: stable;
+    scroll-padding-block: 4px;
+    padding: 4px;
   }
   h2 {
-    margin-top: 0;
-  }
-  p,
-  dd {
-    overflow-wrap: anywhere;
+    margin: 0 0 8px;
+    font-size: 1.3em;
   }
   dl {
     display: grid;
-    grid-template-columns: max-content 1fr;
+    grid-template-columns: minmax(0, 23%) minmax(0, 1fr);
     gap: 8px 16px;
+    align-items: baseline;
   }
   dt {
     font-weight: bold;
@@ -322,32 +358,93 @@
   dd {
     margin: 0;
   }
-  dd button {
-    margin-left: 8px;
+  .source {
+    /* A path and the translated prompt can have different baselines. */
+    align-self: start;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+    gap: 8px;
+    align-items: center;
+  }
+  .source span {
+    line-height: 1.4;
+    height: 2lh;
+    overflow: auto;
   }
   button {
-    color: inherit;
-    background: var(--surface-raised);
-    border: 1px solid var(--line-strong);
-    border-radius: 4px;
-    padding: 6px 10px;
-    cursor: pointer;
+    white-space: normal;
+    max-width: 100%;
+    min-width: 0;
   }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .actions,
+  .footer,
+  .start,
   nav {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    justify-content: flex-end;
-    margin-top: 16px;
+    width: min(100%, 32em);
   }
-  .start {
-    justify-content: flex-start;
+  .footer {
+    margin-top: 8px;
+    justify-self: end;
+  }
+  /* Use the larger translated label for sizing through asynchronous changes. */
+  .alternate {
+    display: grid;
+    place-items: center;
+  }
+  .alternate::before,
+  .alternate span {
+    grid-area: 1/1;
+  }
+  .alternate::before {
+    content: attr(data-reserve);
+    visibility: hidden;
+  }
+  .reserved {
+    visibility: hidden;
+  }
+  .draft .actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  nav {
+    margin: 12px auto;
+    width: min(100%, 44em);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  nav span {
+    align-self: center;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  /* A failed request must not push the retry control out of the scrollport. */
+  .feedback {
+    box-sizing: content-box;
+    line-height: 1.35;
+    height: 2lh;
+    border-top: 1px solid var(--line);
+    padding-top: 4px;
+    margin-top: 4px;
+  }
+  .feedback p {
+    margin: 0;
+    max-height: 100%;
+    overflow: auto;
+  }
+  @media (max-height: 400px) {
+    h2 {
+      font-size: 1.1em;
+      margin-bottom: 4px;
+    }
+    .footer {
+      margin-top: 4px;
+    }
+    .content {
+      padding-block: 0;
+    }
   }
   .error,
   .unresolved {
@@ -356,22 +453,30 @@
   .draft {
     border: 1px solid var(--warn);
     padding: 12px;
+    margin-bottom: 12px;
   }
   .table-scroll {
-    max-height: 28vh;
+    max-height: clamp(10em, 28vh, 18em);
     overflow: auto;
     border: 1px solid var(--line-strong);
   }
+  /* Keep pagination still when the last page has fewer rows. */
+  .table-scroll:has(+ nav) {
+    height: clamp(10em, 28vh, 18em);
+  }
   table {
     border-collapse: collapse;
+    table-layout: fixed;
     width: 100%;
-    font-size: 0.9rem;
+    min-width: 68em;
+    font-size: 1em;
+    font-variant-numeric: tabular-nums;
   }
   th,
   td {
     padding: 8px;
     border-bottom: 1px solid var(--line);
-    text-align: left;
+    text-align: start;
     vertical-align: top;
   }
   th {
@@ -380,25 +485,33 @@
     background: var(--surface-raised);
   }
   td {
-    white-space: nowrap;
+    white-space: normal;
   }
   .cue-text {
     white-space: pre-wrap;
-    min-width: 12em;
-    max-width: 28em;
-    overflow-wrap: anywhere;
   }
-  .unresolved td:last-child {
-    white-space: normal;
-    min-width: 14em;
-    max-width: 28em;
+  section:last-of-type th:first-child {
+    width: 7em;
   }
-  @media (max-width: 600px) {
+  @media (max-width: 660px) {
     dl {
       display: block;
     }
     dd {
       margin: 4px 0 12px;
+    }
+    .source {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .source span {
+      height: 3lh;
+    }
+    nav {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    nav span {
+      grid-column: 1/-1;
+      grid-row: 1;
     }
   }
 </style>

@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { tick } from 'svelte';
 import { copyCues, DocumentFailure } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -39,6 +40,7 @@ export class CueClipboard {
       this.media.status,
       this.media.editCursorSeconds,
       clickedMs,
+      interfaceText(),
     );
   }
   async run(action: CueClipboardAction, clickedMs: number | null = null) {
@@ -54,13 +56,15 @@ export class CueClipboard {
       this.workspace.notice = reason;
       return;
     }
+    const text = interfaceText();
+    const t = text.getFixedT(null, 'cueMenu');
     this.pending = true;
     const generation = this.subtitles.snapshot.generation;
     const ids = [...this.subtitles.selectedIds];
     const initialSession = this.media.status.session;
     const anchor =
       action === 'pasteCuesAtCursor'
-        ? cursorAnchor(clickedMs, this.media.editCursorSeconds)
+        ? cursorAnchor(clickedMs, this.media.editCursorSeconds, text)
         : null;
     try {
       await this.workspace.task(async () => {
@@ -90,9 +94,7 @@ export class CueClipboard {
           expected.revision !== this.subtitles.snapshot.revision ||
           session !== this.media.status.session
         )
-          throw new Error(
-            'The document or media changed. Review the current selection and invoke the command again.',
-          );
+          throw new Error(t('retry'));
         const unavailable = this.reason(action, clickedMs);
         if (unavailable) throw new Error(unavailable);
         const placement =
@@ -109,7 +111,12 @@ export class CueClipboard {
             this.navigation.suspendFollowing();
             await this.navigation.revealSelection();
           }
-          this.workspace.notice = `${action === 'copyCues' ? 'Copied' : 'Pasted'} ${reply.count} ${reply.count === 1 ? 'cue' : 'cues'} · ${formatTime(reply.startMs)} – ${formatTime(reply.endMs)}${transferLossNotice(reply.loss)}`;
+          this.workspace.notice =
+            t(action === 'copyCues' ? 'copy' : 'paste', {
+              count: reply.count,
+              start: formatTime(reply.startMs),
+              end: formatTime(reply.endMs),
+            }) + transferLossNotice(reply.loss, text);
         } catch (error) {
           if (
             action === 'copyCues' &&
@@ -120,10 +127,7 @@ export class CueClipboard {
               .command({ kind: 'status' })
               .catch(() => false);
             throw new Error(
-              error.message +
-                (refreshed
-                  ? ' — Document refreshed. Check the clipboard before copying again.'
-                  : ' — Could not refresh subtitles. Check the document and clipboard before continuing.'),
+              t(refreshed ? 'check' : 'checkBoth', { message: error.message }),
               { cause: error },
             );
           }
@@ -131,11 +135,9 @@ export class CueClipboard {
             error instanceof DocumentFailure &&
             ['staleRevision', 'documentReplaced'].includes(error.detail.kind)
           )
-            throw new Error(
-              error.message +
-                ' Review the current document and invoke the command again.',
-              { cause: error },
-            );
+            throw new Error(t('verify', { message: error.message }), {
+              cause: error,
+            });
           throw error;
         }
       });

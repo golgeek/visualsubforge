@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import Tooltip from '../ui/Tooltip.svelte';
   import type { Workspace } from '../workspace/workspace.svelte';
   import type { CueEditing } from './cue-editing.svelte';
+  const t = $derived(interfaceText().getFixedT(null, 'operations'));
   let {
     workspace,
     cueEditing,
@@ -15,7 +17,7 @@
   };
 </script>
 
-<div class="cue-operationbar" aria-label="Cue operations">
+<div class="cue-operationbar" role="group" aria-label={t('title')}>
   {#each cueEditing.operations as op (op.operation)}
     <Tooltip action={op.operation}
       ><button

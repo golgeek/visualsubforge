@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { createTranslator, resolveLanguage } from '../i18n/language.ts';
 import { strict as assert } from 'node:assert';
 import {
   defaultTiming,
@@ -185,6 +186,53 @@ test('snap labels use original cue numbers and describe the actual legal buffer 
       new Map(),
     ),
     null,
+  );
+});
+
+test('French snap descriptions retain cue numbers, time and direction', () => {
+  const fr = createTranslator('fr');
+  const numbers = new Map([[1, 12]]);
+  const gap = snapBoundary(
+    2090,
+    'start',
+    4000,
+    2,
+    cues,
+    [],
+    settings,
+    30,
+    10000,
+  );
+  const cut = snapBoundary(
+    1880,
+    'end',
+    1000,
+    null,
+    [],
+    [2],
+    settings,
+    30,
+    10000,
+  );
+  assert.deepEqual(snapGuide(gap, numbers, fr), {
+    milliseconds: 2080,
+    label: fr.t('waveform:afterTarget', { ms: 80, target: '#12' }),
+  });
+  assert.deepEqual(snapGuide(cut, numbers, fr), {
+    milliseconds: 1870,
+    label: fr.t('waveform:beforeTarget', {
+      ms: 130,
+      target: fr.t('waveform:scene'),
+    }),
+  });
+  assert.equal(
+    snapGuide({ ...cut, milliseconds: 2000 }, numbers, fr)?.label,
+    fr.t('waveform:shot'),
+  );
+  assert.equal(
+    snapGuide(gap, numbers, createTranslator(resolveLanguage('bad_tag', [])))
+      ?.label,
+    '80 ms after #12',
   );
 });
 

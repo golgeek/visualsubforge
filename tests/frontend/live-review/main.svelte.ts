@@ -220,7 +220,9 @@ async function run() {
     await until(() => starts === before + 3);
     await new Promise((resolve) => setTimeout(resolve, 700));
     assert(
-      starts === before + 3 && session.error.includes('Injected'),
+      starts === before + 3 &&
+        session.error === 'Preview failed.' &&
+        session.detail === 'Injected admission failure',
       'Read-only retry was unbounded',
     );
     failures = 0;

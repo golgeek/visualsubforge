@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createTranslator, english } from '../i18n/language.ts';
 import { classifyFiles } from './file-kinds.ts';
 test('opening classifies supported files and orders subtitle protection before media', () => {
   assert.deepEqual(
@@ -29,4 +30,25 @@ test('opening refuses ambiguous groups before opening any file', () => {
     ['a\0.srt'],
   ])
     assert.throws(() => classifyFiles(files));
+});
+
+test('file selection errors follow the UI language without changing paths or opening order', () => {
+  const fr = createTranslator('fr');
+  for (const [key, paths] of [
+    ['fileCount', []],
+    ['filePair', ['p.vssprj', 'é.srt']],
+    ['unsupportedFile', ['東京.xyz']],
+    ['invalidPath', ['a\0.srt']],
+  ] as const) {
+    assert.throws(() => classifyFiles([...paths]), {
+      message: english.t(`start:${key}`),
+    });
+    assert.throws(() => classifyFiles([...paths], fr), {
+      message: fr.t(`start:${key}`),
+    });
+  }
+  assert.deepEqual(classifyFiles(['東京.MKV', 'Épisode.SRT'], fr), [
+    { path: 'Épisode.SRT', kind: 'subtitles' },
+    { path: '東京.MKV', kind: 'media' },
+  ]);
 });

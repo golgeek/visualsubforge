@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import type { TimingSettings } from '../timing/magnetic-timing';
   let {
     value,
@@ -13,6 +14,7 @@
     onimport: () => void;
     onexport: () => void;
   } = $props();
+  const t = $derived(interfaceText().getFixedT(null, 'snapping'));
   let error = $state('');
   $effect(() => {
     if (value) error = '';
@@ -26,15 +28,15 @@
     if (input.validity.valid && Number.isInteger(input.valueAsNumber))
       onchange({ ...value, [key]: input.valueAsNumber });
     else {
-      error =
-        'Enter a whole number within the displayed limits. This value has not been saved.';
+      error = t('range', { min: input.min, max: input.max });
     }
   }
 </script>
 
-<section class="settings" aria-label="Magnetic timing">
-  <h3>Magnetic timing</h3>
+<section class="settings" aria-label={t('title')}>
+  <h3>{t('title')}</h3>
   <fieldset
+    data-snapping
     {disabled}
     oninput={() => {
       error = '';
@@ -46,7 +48,8 @@
         checked={value.enabled}
         onchange={(e) =>
           onchange({ ...value, enabled: e.currentTarget.checked })}
-      /> Enable snapping</label
+      />
+      {t('enabled')}</label
     >
     <label
       ><input
@@ -54,10 +57,12 @@
         checked={value.snapCues}
         onchange={(e) =>
           onchange({ ...value, snapCues: e.currentTarget.checked })}
-      /> Cue gaps</label
+      />
+      {t('gaps')}</label
     >
     <label
-      >Between cues (ms) <input
+      >{t('between')}
+      <input
         type="number"
         min="0"
         max="10000"
@@ -72,10 +77,12 @@
         checked={value.snapScenes}
         onchange={(e) =>
           onchange({ ...value, snapScenes: e.currentTarget.checked })}
-      /> Scene buffers</label
+      />
+      {t('buffers')}</label
     >
     <label
-      >Before scene change (ms) <input
+      >{t('before')}
+      <input
         type="number"
         min="0"
         max="10000"
@@ -85,7 +92,8 @@
       /></label
     >
     <label
-      >After scene change (ms) <input
+      >{t('after')}
+      <input
         type="number"
         min="0"
         max="10000"
@@ -95,7 +103,8 @@
       /></label
     >
     <label
-      >Snap distance (px) <input
+      >{t('distance')}
+      <input
         type="number"
         min="1"
         max="32"
@@ -104,15 +113,11 @@
         onchange={(e) => number('snapDistancePx', e)}
       /></label
     >
-    <button type="button" onclick={onimport}>Import timing preset</button>
-    <button type="button" onclick={onexport}>Export timing preset</button>
+    <button type="button" onclick={onimport}>{t('import')}</button>
+    <button type="button" onclick={onexport}>{t('export')}</button>
   </fieldset>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <p>
-    Drag a cue edge or a new range near a guide to snap. Hold Alt/Option to
-    bypass; arrow-key nudges stay exact. Scene buffers use the displayed
-    candidates. Settings guide edits; they do not retime existing cues.
-  </p>
+  <p>{t('help')}</p>
 </section>
 
 <style>
@@ -121,7 +126,7 @@
   }
   .settings {
     font-size: 12px;
-    padding: 16px;
+    padding: clamp(8px, 2vw, 16px);
     background: var(--surface-raised);
   }
   h3 {
@@ -133,7 +138,8 @@
     margin: 6px 0 0;
     padding: 0;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    min-width: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px 12px;
     align-items: center;
   }
@@ -142,9 +148,19 @@
   label:nth-child(7) {
     grid-column: 1 / -1;
   }
-  @media (max-width: 600px) {
+  button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 800px) {
     fieldset {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 560px) {
+    label:has(input[type='number']) {
+      flex-direction: column;
+      align-items: flex-start;
     }
   }
   label {
@@ -153,7 +169,9 @@
     align-items: center;
   }
   input[type='number'] {
-    width: 80px;
+    flex: none;
+    width: 7em;
+    max-width: 100%;
   }
   p {
     margin: 6px 0;

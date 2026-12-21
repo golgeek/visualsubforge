@@ -2,6 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatDateTime, setDateRegion } from './date-format.ts';
 
+test('out-of-range dates use the same placeholder in every region', () => {
+  const limit = 8_640_000_000_000_000;
+  for (const ms of [NaN, limit + 1, -limit - 1, Number.MAX_SAFE_INTEGER])
+    assert.equal(formatDateTime(ms), '—');
+  assert.notEqual(formatDateTime(limit), '—');
+  assert.notEqual(formatDateTime(0), '—');
+});
+
 test('English words follow the system region, with local hours and no seconds', () => {
   const ms = new Date(2027, 3, 20, 15, 22, 51).getTime();
   for (const [region, expected] of [
@@ -18,4 +26,25 @@ test('English words follow the system region, with local hours and no seconds', 
   }
   setDateRegion('MV');
   assert.match(formatDateTime(ms), /Apr/);
+});
+
+test('French uses a regional French pattern or its parent language', () => {
+  const ms = new Date(2027, 3, 20, 15, 22, 51).getTime();
+  try {
+    for (const [region, expected] of [
+      ['US', '20 avr. 2027, 15:22'],
+      ['CA', '20 avr. 2027, 15 h 22'],
+      ['GB', '20 avr. 2027, 15:22'],
+      ['FR', '20 avr. 2027, 15:22'],
+      [null, '20 avr. 2027, 15:22'],
+    ] as const) {
+      setDateRegion(region);
+      assert.equal(
+        formatDateTime(ms, 'fr').replace(/[\u202f\u00a0]/gu, ' '),
+        expected,
+      );
+    }
+  } finally {
+    setDateRegion(null);
+  }
 });

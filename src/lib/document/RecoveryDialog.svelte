@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { onMount } from 'svelte';
   import RecoveryCard from './RecoveryCard.svelte';
   import type { Recovery } from './recovery.svelte';
   import type { Workspace } from '../workspace/workspace.svelte';
+  const t = $derived(interfaceText().getFixedT(null, 'recovery'));
   let {
     recovery,
     workspace,
@@ -20,7 +22,7 @@
 
 <dialog
   bind:this={dialog}
-  aria-label="Subtitle recovery"
+  aria-label={t('label')}
   oncancel={(event) => {
     event.preventDefault();
     void onclose();
@@ -32,7 +34,7 @@
     {onchoose}
     disabled={recovery.active || !workspace.ready}
   />
-  <button onclick={() => void onclose()}>Close recovery</button>
+  <button onclick={() => void onclose()}>{t('close')}</button>
 </dialog>
 
 <style>
@@ -40,7 +42,20 @@
     width: min(720px, calc(100vw - 32px));
     padding: 16px;
   }
+  dialog[open] {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    max-height: calc(100dvh - 24px);
+  }
+  @media (max-height: 450px) {
+    dialog {
+      padding: 8px;
+    }
+  }
   button {
+    justify-self: start;
     margin-top: 12px;
+    max-width: 100%;
+    white-space: normal;
   }
 </style>

@@ -1,8 +1,11 @@
 <script lang="ts">
-  import { countLabel } from '../ui/count-label';
+  import { interfaceText } from '../i18n/interface.svelte';
+
   import type { QualityMetric, QualityProfile } from '../client';
   import Meter from '../ui/Meter.svelte';
   import { rate, rateReason, rating } from './quality-display';
+
+  const t = $derived(interfaceText().getFixedT(null, 'editor'));
   let {
     value,
     label,
@@ -20,44 +23,46 @@
   );
 </script>
 
-<div class="cue-metrics" aria-label={`${label} cue metrics`}>
+<div class="cue-metrics" aria-label={t('metrics', { label })}>
   <strong>{label}</strong>
   <div
     class="reading"
-    title={rateReason(value.data.rs) || rating(value.data.rating)}
+    title={rateReason(value.data.rs, interfaceText()) ||
+      rating(value.data.rating, interfaceText())}
   >
     <span>RS {rate(value.data.rs)}</span>
     <Meter
       value={rs}
       maximum={profile.rules.speed.maximumRsExclusive ?? Math.max(1, rs ?? 1)}
-      label={`${label} reading speed`}
+      label={t('reading', { label })}
     />
   </div>
-  <div class="reading" title={rateReason(value.data.cps)}>
+  <div class="reading" title={rateReason(value.data.cps, interfaceText())}>
     <span>CPS {rate(value.data.cps)}</span>
     <Meter
       value={cps}
       maximum={profile.rules.speed.maximumCps ?? Math.max(1, cps ?? 1)}
-      label={`${label} characters per second`}
+      label={t('cps', { label })}
     />
   </div>
   <div class="reading">
     <span
       >{value.data.durationMs === null
-        ? 'Duration unavailable'
+        ? t('noDuration')
         : `${(value.data.durationMs / 1000).toFixed(3)} s`}</span
     >
     <Meter
       value={value.data.durationMs}
       maximum={profile.rules.duration.maximumMs}
-      label={`${label} duration in milliseconds`}
+      label={t('duration', { label })}
     />
   </div>
   <span
-    >{countLabel(value.data.characters, 'character')} · {countLabel(
-      value.lineCount,
-      'line',
-    )} · longest {value.longestLine}</span
+    >{t('summary', {
+      characters: t('characters', { count: value.data.characters }),
+      lines: t('lines', { count: value.lineCount }),
+      longest: value.longestLine,
+    })}</span
   >
 </div>
 
@@ -65,17 +70,17 @@
   .cue-metrics {
     display: flex;
     align-items: center;
-    gap: 12px;
-    height: 28px;
+    gap: 4px 12px;
+    flex-wrap: wrap;
+    min-height: 28px;
     font-size: 11px;
     color: var(--text-muted);
-    white-space: nowrap;
   }
   strong {
     color: var(--text);
   }
   .reading {
-    width: 90px;
+    min-width: 90px;
     flex-shrink: 0;
   }
   .reading span {

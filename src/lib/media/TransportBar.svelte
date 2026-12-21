@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
+  const t = $derived(interfaceText().getFixedT(null, 'playback'));
   import CueOperationsBar from '../cues/CueOperationsBar.svelte';
   import type { CueEditing } from '../cues/cue-editing.svelte';
   import type { TimingGesture } from '../timing/timing-gesture.svelte';
@@ -45,28 +47,36 @@
   } = $props();
   import { selectAudioTrack } from './media-actions';
   import { formatTime } from '../timeline/timeline';
-  import { measurePaneControl } from '../layout/measure-pane-control';
+  import { getPaneMeasurements } from '../layout/measure-pane-control';
+  const measurePaneControl = getPaneMeasurements().observe;
   const status = $derived(media.status);
+  let switchingTrack = $state(false);
+  const tracks = $derived(
+    status.audioTracks.map(({ id, title }) => ({
+      id,
+      label: title ?? t('unnamedTrack', { id }),
+    })),
+  );
   const playLabel = $derived(
     status.runState === 'idle'
-      ? 'Play'
+      ? t('play')
       : status.runState === 'paused'
-        ? 'Resume'
-        : 'Pause',
+        ? t('resume')
+        : t('pause'),
   );
   const restartLabel = $derived(
     !timeline.hasRange
-      ? 'Play from cursor'
+      ? t('playCursor')
       : timeline.boundCueId === null
-        ? 'Play range'
-        : 'Play cue',
+        ? t('playRange')
+        : t('playCue'),
   );
   const loopLabel = $derived(
     status.loopActive
-      ? 'Clear loop'
+      ? t('clearLoop')
       : timeline.hasRange
-        ? 'Loop range'
-        : 'Loop to end',
+        ? t('loop')
+        : t('loopEnd'),
   );
 </script>
 
@@ -75,11 +85,12 @@
   label: string,
   width: number,
   pressed?: boolean,
+  reserved: string[] = [],
 )}
-  {@const reason = unavailable(action, context)}
+  {@const reason = unavailable(action, context, interfaceText())}
   <Tooltip {action}>
     <button
-      style:width={`${width}px`}
+      style:min-width={`${width}px`}
       aria-label={label}
       aria-pressed={pressed}
       aria-describedby={reason ? `transport-${action}` : 'workspace-tooltip'}
@@ -87,7 +98,13 @@
         (action === 'stopPlayback' && status.runState === 'idle')}
       aria-disabled={!!reason}
       onmousedown={(event) => event.preventDefault()}
-      onclick={() => !reason && workspace.run(action)}>{label}</button
+      onclick={() => !reason && workspace.run(action)}
+      ><span>{label}</span>
+      {#each reserved as value, i (i)}<span
+          class="reserve"
+          aria-hidden="true"
+          data-size={value}
+        ></span>{/each}</button
     >
     {#if reason}<span id={`transport-${action}`} hidden>{reason}</span>{/if}
   </Tooltip>
@@ -98,62 +115,111 @@
     class="strip"
     use:measurePaneControl={(height) => (layout.transportHeight = height)}
   >
-    <div class="controls" role="group" aria-label="Playback">
-      {@render control('play', playLabel, 56)}
-      {@render control('restartPlayback', restartLabel, 98)}
-      {@render control('stopPlayback', 'Stop', 37)}
+    <div class="controls" role="group" aria-label={t('playback')}>
+      {@render control('play', playLabel, 56, undefined, [
+        t('play'),
+        t('resume'),
+        t('pause'),
+      ])}
+      {@render control('restartPlayback', restartLabel, 98, undefined, [
+        t('playCursor'),
+        t('playRange'),
+        t('playCue'),
+      ])}
+      {@render control('stopPlayback', t('stop'), 37)}
       {@render control(
         status.loopActive ? 'clearLoop' : 'playRange',
         loopLabel,
         72,
         status.loopActive,
+        [t('loop'), t('loopEnd'), t('clearLoop')],
       )}
     </div>
-    <div class="controls" role="group" aria-label="Auditions">
-      {@render control('playSelectionStart', 'First 500 ms', 73)}
-      {@render control('playSelectionEnd', 'Last 500 ms', 73)}
-      {@render control('replay', 'Replay 2 s', 65)}
+    <div class="controls" role="group" aria-label={t('auditions')}>
+      {@render control('playSelectionStart', t('first'), 73)}
+      {@render control('playSelectionEnd', t('last'), 73)}
+      {@render control('replay', t('repeat'), 65)}
     </div>
     <div class="clocks">
-      <span
-        >{status.runState === 'paused'
-          ? 'Paused'
-          : status.runState === 'running'
-            ? 'Playing'
-            : 'Stopped'}</span
+      <span class="play-state">
+        {#each ['pausedLabel', 'playing', 'stopped'] as key (key)}
+          <span
+            class="reserve"
+            aria-hidden="true"
+            data-size={t(key as 'pausedLabel' | 'playing' | 'stopped')}
+          ></span>
+        {/each}
+        <span
+          >{status.runState === 'paused'
+            ? t('pausedLabel')
+            : status.runState === 'running'
+              ? t('playing')
+              : t('stopped')}</span
+        ></span
       >
       <output aria-live="off"
         >{status.positionSeconds === null
           ? '—'
           : formatTime(status.positionSeconds * 1000)}</output
       >
-      <span>Cursor</span>
+      <span>{t('cursorLabel')}</span>
       <b>{status.loaded ? formatTime(media.editCursorSeconds * 1000) : '—'}</b>
     </div>
     {#if status.audioTracks.length > 1}
       <select
-        aria-label="Audio track"
+        aria-label={t('track')}
+        title={tracks.find((track) => track.id === status.audioTrack)?.label}
         value={status.audioTrack ?? ''}
-        disabled={!status.loaded || workspace.busy}
-        onchange={(e) =>
-          void selectAudioTrack(mediaActions, Number(e.currentTarget.value))}
+        disabled={!status.loaded || (workspace.busy && !switchingTrack)}
+        aria-disabled={switchingTrack || undefined}
+        onmousedown={(e) => {
+          if (switchingTrack) e.preventDefault();
+        }}
+        onkeydown={(e) => {
+          if (
+            switchingTrack &&
+            e.key !== 'Tab' &&
+            e.key !== 'Escape' &&
+            !e.ctrlKey &&
+            !e.metaKey
+          )
+            e.preventDefault();
+        }}
+        onchange={async (e) => {
+          // A rejected change leaves the status object untouched. Restore the
+          // confirmed option now and let the next player reply select the new one.
+          const select = e.currentTarget;
+          const id = Number(select.value);
+          select.value = String(status.audioTrack ?? '');
+          if (switchingTrack || workspace.busy) return;
+          // Native disabled would drop keyboard focus during the round trip.
+          switchingTrack = true;
+          try {
+            await selectAudioTrack(mediaActions, id);
+          } finally {
+            switchingTrack = false;
+          }
+        }}
       >
-        {#each status.audioTracks as track (track.id)}<option value={track.id}
-            >{track.title}</option
+        {#each tracks as track (track.id)}<option value={track.id}
+            >{track.label}</option
           >{/each}
       </select>
     {/if}
-    <span class="range" aria-label="Selection start, end and length">
+    <span class="range" aria-label={t('range')}>
       <span
-        >In <b>{timeline.range ? formatTime(timeline.range[0] * 1000) : '—'}</b
+        >{t('in')}
+        <b>{timeline.range ? formatTime(timeline.range[0] * 1000) : '—'}</b
         ></span
       >
       <span
-        >Out <b>{timeline.range ? formatTime(timeline.range[1] * 1000) : '—'}</b
+        >{t('out')}
+        <b>{timeline.range ? formatTime(timeline.range[1] * 1000) : '—'}</b
         ></span
       >
       <span
-        >Length <b
+        >{t('length')}
+        <b
           >{timeline.range
             ? formatTime((timeline.range[1] - timeline.range[0]) * 1000)
             : '—'}</b
@@ -162,17 +228,20 @@
     </span>
     <label title={timingHint}
       ><input
-        aria-label="Tap-to-time · hold Space"
+        aria-label={t('hold')}
         aria-describedby="timing-hint"
         type="checkbox"
         checked={gestures.mode}
         disabled={workspace.busy || workspace.confirming}
         onchange={(e) =>
           setTimingMode(gestures, navigation, e.currentTarget.checked)}
-      />Timing<span id="timing-hint" class="sr-only">{timingHint}</span></label
+      />{t('timing')}<span id="timing-hint" class="sr-only">{timingHint}</span
+      ></label
     >
     <label
-      ><input type="checkbox" bind:checked={scenes.showScenes} />Scene changes</label
+      ><input type="checkbox" bind:checked={scenes.showScenes} />{t(
+        'changes',
+      )}</label
     >
     <label
       ><input
@@ -180,7 +249,7 @@
         checked={preferences.timingSettings.enabled}
         disabled={!workspace.canAct}
         onchange={(e) => preferences.setSnapping(e.currentTarget.checked)}
-      />Snap</label
+      />{t('snap')}</label
     >
     <span class="spacer"></span>
     <CueOperationsBar {workspace} {cueEditing} />
@@ -204,12 +273,36 @@
     flex-wrap: wrap;
   }
 
+  /* Leave room for two rows at 720 px including native window chrome.
+     Keep button heights and the horizontal gaps unchanged. */
+  @media (min-height: 610px) and (max-height: 720px) {
+    .strip {
+      padding-block: 3px;
+      row-gap: 3px;
+    }
+  }
+
+  .controls button span {
+    grid-area: 1/1;
+  }
+  .reserve {
+    visibility: hidden;
+  }
+  .reserve::before {
+    content: attr(data-size);
+  }
   .controls {
     display: flex;
+    max-width: 100%;
+    flex-wrap: wrap;
     gap: 3px;
   }
   .controls button {
-    height: 27px;
+    display: grid;
+    place-items: center;
+    min-height: 27px;
+    white-space: normal;
+    overflow-wrap: anywhere;
     padding: 0;
     font-size: 11px;
   }
@@ -222,17 +315,25 @@
     color: var(--accent);
     border-color: currentColor;
   }
+  .play-state {
+    display: grid;
+  }
+  .play-state span {
+    grid-area: 1/1;
+  }
+
   .clocks {
     display: grid;
-    grid-template-columns: 48px 88px;
+    grid-template-columns: minmax(48px, max-content) minmax(88px, max-content);
+    column-gap: 4px;
     align-items: center;
     font-size: 11px;
-    line-height: 13px;
+    line-height: 1.2;
     color: var(--text-muted);
   }
   .clocks output,
   .clocks b {
-    font: 500 11px/13px var(--font-mono);
+    font: 500 11px/1.2 var(--font-mono);
     color: var(--text);
   }
 
@@ -256,7 +357,11 @@
   }
 
   .transport select {
-    width: 90px;
+    /* Size to the longest option, independent of the current selection.
+       Bound arbitrary track metadata and keep the full title on hover. */
+    width: max-content;
+    min-width: min(100%, max(90px, 7em));
+    max-width: min(100%, 14em);
     height: 27px;
     padding-block: 0;
   }
@@ -267,6 +372,8 @@
   }
   .range {
     display: flex;
+    max-width: 100%;
+    flex-wrap: wrap;
     gap: 5px;
     font-size: 9px;
     color: var(--text-muted);
@@ -278,7 +385,8 @@
   .range b {
     font: 500 10px var(--font-mono);
     color: var(--text);
-    width: 74px;
+    /* Reserve HH:MM:SS,mmm even while the range is empty. */
+    min-width: max(74px, 12ch + 1px);
   }
   .sr-only {
     position: absolute;

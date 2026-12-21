@@ -1,6 +1,7 @@
 //! The document owner captures accepted state and commits an immutable proposal.
 //! Media/job identity is checked by the resync owner before taking this lock.
 use super::*;
+use crate::project::{ProjectSaveFailure, SaveResult};
 use vsf_application::resync::{Proposal, SubtitleSnapshot};
 
 #[derive(Clone)]
@@ -61,8 +62,8 @@ impl Documents {
             Option<subtitle_formats::Format>,
             &translation::Context,
             &super::review::Context,
-        ) -> Result<T>,
-    ) -> Result<T> {
+        ) -> SaveResult<T>,
+    ) -> SaveResult<T> {
         let mut store = self.0.lock().map_err(|_| "Document worker unavailable")?;
         store.with_project_subtitle(path, publish)
     }
@@ -77,19 +78,17 @@ impl Store {
             Option<subtitle_formats::Format>,
             &translation::Context,
             &super::review::Context,
-        ) -> Result<T>,
-    ) -> Result<T> {
+        ) -> SaveResult<T>,
+    ) -> SaveResult<T> {
         if self
             .loaded
             .as_ref()
             .is_some_and(|loaded| !loaded.translation.is_empty() && loaded.path.is_none())
         {
-            return Err("Save the translation target before saving its project".into());
+            return Err(ProjectSaveFailure::TranslationTarget);
         }
         if self.loaded.as_ref().is_some_and(|loaded| loaded.resynced) {
-            return Err(
-                "Save resynchronized subtitles to a new file before saving the project".into(),
-            );
+            return Err(ProjectSaveFailure::Resynced);
         }
         if self
             .loaded
@@ -97,9 +96,7 @@ impl Store {
             .and_then(|loaded| loaded.path.as_deref())
             != path
         {
-            return Err(
-                "Subtitle path changed before project save; retry with the current document".into(),
-            );
+            return Err(ProjectSaveFailure::SubtitleChanged);
         }
         let empty = translation::Context::default();
         let empty_review = super::review::Context::default();

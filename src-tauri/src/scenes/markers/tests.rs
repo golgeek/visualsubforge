@@ -350,7 +350,7 @@ fn provisional_manual_cuts_use_the_same_snapshot_before_quick_and_during_rescan(
                 quick_supported: Some(supported),
                 progress: 0.,
                 cuts: Some(cuts),
-                note: None,
+                unverified_candidates: 0,
             },
         )
     };

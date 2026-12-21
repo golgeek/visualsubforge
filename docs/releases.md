@@ -8,6 +8,12 @@ macOS signing/notarization. See [the Make build guide](build.md#shared-release-c
 
 ## Cutting a release
 
+Before tagging, check for **Coming soon** labels in the README, user guide
+and website. For the first release with interface languages, replace the
+development build notices in `docs/settings-shortcuts.md` and the website’s
+Getting Started guide with the first supported version. Update the README
+and the website’s Interface language feature card in the same change.
+
 Once [automatic publication is enabled](#owner-setup), pushing a new protected
 version tag authorizes a public release. Reserve main until publication. Choose
 a version newer than every published release. Wait for Checks, Native build

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { CueMenuItem } from './cue-menu.svelte';
+  import { interfaceText } from '../i18n/interface.svelte';
   import { onMount } from 'svelte';
   let {
     x,
@@ -11,11 +13,34 @@
     x: number;
     y: number;
     scope: { summary: string; numbers: string } | null;
-    items: { id: string; label: string; reason?: string | null }[];
+    items: CueMenuItem[];
     onchoose: (id: string) => void;
     onclose: () => void;
   } = $props();
   const menuId = $props.id();
+  // Measure the possible labels in the current font and locale, in the same
+  // grid cell as the live item. A late scene lookup must not move the target.
+  const markerSizes = $derived.by(() => {
+    const t = interfaceText().getFixedT(null, 'cueMenu');
+    const at = { time: '00:00:00.000' };
+    return {
+      addMarker: [
+        { label: t('add'), reason: t('locating') },
+        { label: t('add'), reason: t('markerFailed') },
+        { label: t('addAt', at) },
+        { label: t('addEstimate', at) },
+      ],
+      removeMarker: [
+        { label: t('remove'), reason: t('locating') },
+        { label: t('remove'), reason: t('markerFailed') },
+        { label: t('remove'), reason: t('noMarker') },
+        { label: t('manual', at) },
+        { label: t('detected', at) },
+        { label: t('manualEstimate', at) },
+        { label: t('detectedEstimate', at) },
+      ],
+    };
+  });
   let menu: HTMLDivElement;
   let left = $state(0),
     top = $state(0);
@@ -64,7 +89,7 @@
   class="cue-menu"
   role="menu"
   tabindex="-1"
-  aria-label="Subtitle actions"
+  aria-label={interfaceText().t('cueMenu:title')}
   style:left={`${left}px`}
   style:top={`${top}px`}
   onkeydown={key}
@@ -80,6 +105,7 @@
     <button
       role="menuitem"
       aria-label={item.label}
+      title={item.detail || undefined}
       disabled={!!item.reason}
       aria-describedby={[
         scope && ['mergeRun', 'mergeAsDialog', 'deleteMany'].includes(item.id)
@@ -91,9 +117,18 @@
         .join(' ') || undefined}
       onclick={() => onchoose(item.id)}
     >
-      {item.label}
-      {#if item.reason}<small id={menuId + '-' + item.id}>{item.reason}</small
-        >{/if}
+      <span
+        >{item.label}
+        {#if item.reason}<small id={menuId + '-' + item.id}>{item.reason}</small
+          >{/if}</span
+      >
+      {#if item.id === 'addMarker' || item.id === 'removeMarker'}
+        {#each markerSizes[item.id] as sample (sample)}
+          <span class="measure" aria-hidden="true" data-label={sample.label}>
+            {#if sample.reason}<small data-label={sample.reason}></small>{/if}
+          </span>
+        {/each}
+      {/if}
     </button>
   {/each}
 </div>
@@ -103,7 +138,7 @@
     position: fixed;
     z-index: 100;
     min-width: 210px;
-    max-width: calc(100vw - 16px);
+    max-width: min(32em, 100vw - 16px);
     max-height: calc(100vh - 16px);
     overflow: auto;
     padding: 5px;
@@ -124,15 +159,33 @@
     color: var(--warn);
   }
   button {
-    display: block;
+    display: grid;
     width: 100%;
-    text-align: left;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
     background: transparent;
     border: 0;
     padding: 9px 12px;
     color: var(--text);
     cursor: pointer;
     border-radius: 3px;
+  }
+  /* A disabled action still needs a readable explanation. */
+  button:disabled {
+    opacity: 1;
+    color: var(--text-muted);
+  }
+  button > span {
+    grid-area: 1/1;
+    min-width: 0;
+  }
+  .measure {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  [data-label]::before {
+    content: attr(data-label);
   }
   small {
     display: block;

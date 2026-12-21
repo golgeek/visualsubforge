@@ -18,6 +18,7 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 
 ## What it does
 
+- **Coming soon** · [Use the desktop interface in English or French](docs/settings-shortcuts.md#interface-language), even offline. [Contribute a translation](TRANSLATING.md) by editing JSON on GitHub.
 - Drag cue edges on the waveform, loop a line to hear it again, and snap its end to a shot change.
 - [Edit cues together](docs/cue-editor.md). Copy, paste or merge a selection, or shift its timing as a group.
 - Check reading speed, line length and gaps against your team’s profile. [Review timing fixes](docs/timing-repair-all.md) and choose which to apply.
@@ -56,6 +57,7 @@ Found a problem? [Send a test report](https://github.com/golgeek/visualsubforge/
 
 - [Build the desktop app](docs/build.md) with `make build`.
 - [Set up a development environment](CONTRIBUTING.md#install-and-launch).
+- [Translate the desktop interface](TRANSLATING.md) or suggest a wording correction on GitHub.
 - [Explore the architecture](ARCHITECTURE.md).
 - [Check feature and platform coverage](docs/status.md#feature-and-platform-matrix).
 - [Run the desktop tests](tests/desktop/README.md).

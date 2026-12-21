@@ -1,4 +1,6 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- Checked sets are replaced atomically. Navigation sets and the export timestamp are local snapshots. */
+import { interfaceText } from '../i18n/interface.svelte';
+import { diagnosticDetail } from '../ui/error-message';
 import { SvelteMap } from 'svelte/reactivity';
 import {
   reviewRows,
@@ -22,6 +24,16 @@ import { confirmReviewChange } from '../document/review-change';
 import type { UnsavedChanges } from '../document/unsaved-changes';
 import type { Workspace } from '../workspace/workspace.svelte';
 import type { WorkspaceView } from '../workspace/workspace-view.svelte';
+type PackageInspection = NonNullable<ReviewReply['inspection']>;
+function sameRestriction(a: PackageInspection, b: PackageInspection) {
+  const left = a.formatMismatch,
+    right = b.formatMismatch;
+  return (
+    left?.working === right?.working &&
+    left?.other === right?.other &&
+    left?.canConvert === right?.canConvert
+  );
+}
 export type ExchangePrompt =
   | {
       kind: 'package' | 'report';
@@ -33,7 +45,7 @@ export type ExchangePrompt =
       kind: 'different';
       author: string;
       time: number;
-      disabledReason: string | undefined;
+      mismatch: PackageInspection['formatMismatch'];
     };
 export type ExchangeAnswer =
   | 'open'
@@ -206,7 +218,8 @@ export class ReviewSession {
         await this.select(reply.rows[0], undefined, reply.key);
       }
     } catch (e) {
-      if (this.alive && sequence === this.moveSequence) this.error = String(e);
+      if (this.alive && sequence === this.moveSequence)
+        this.failureDetail = diagnosticDetail(e);
     }
   }
   setTableFilter(value: TableFilter) {
@@ -222,7 +235,8 @@ export class ReviewSession {
   offset = $state(0);
   filter = $state<ReviewReply['rows'][number]['kind'] | null>(null);
   private selectedCue = $state<number | null>(null);
-  error = $state('');
+  // A failure without a readable diagnostic still needs a visible alert.
+  failureDetail = $state<string | null>(null);
   projection = $state.raw<ReviewChange[]>([]);
   showOriginal = $state(true);
   includeUnchanged = $state(false);
@@ -285,21 +299,19 @@ export class ReviewSession {
             this.subtitles.snapshot.revision !== revision) ||
           this.subtitles.snapshot.review?.epoch !== epoch
         )
-          throw new Error(
-            'The review changed. Try again with the current comparison.',
-          );
+          throw new Error(interfaceText().t('changes:changed'));
       }
       await run();
     });
   }
   private projectionKey: ReviewReply['key'] | undefined;
   async comment(edit: CommentEdit, inlineName: string, projection: boolean) {
-    if (!this.canCompose) return 'The workspace is busy. Try posting again.';
+    if (!this.canCompose) return interfaceText().t('comments:busy');
     const key = this.key();
     // A previous page can remain visible while comparison is in progress.
     const rendered = projection ? this.projectionKey : this.page?.key;
     if (JSON.stringify(rendered) !== JSON.stringify(key))
-      return 'The review changed. Try posting again after comparison.';
+      return interfaceText().t('comments:wait');
     let posted = false;
     await this.task(async () => {
       if (!this.name() && edit.kind !== 'delete')
@@ -313,7 +325,7 @@ export class ReviewSession {
     }, key.revision);
     return posted
       ? null
-      : this.workspace.error || 'The review changed. Try posting again.';
+      : this.workspace.error || interfaceText().t('comments:changed');
   }
   async navigateThread(forward: boolean) {
     if (!this.workspace.canAct || !this.page?.statistics) return;
@@ -339,7 +351,7 @@ export class ReviewSession {
       else if (r.discussion?.detached[0])
         this.frameThread(r.discussion.detached[0]);
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive) this.failureDetail = diagnosticDetail(error);
     }
   }
   frameThread(t: ReviewThread) {
@@ -360,14 +372,20 @@ export class ReviewSession {
     return this.subtitles.snapshot.review?.options;
   }
   get revertDisabledReason() {
-    return this.subtitles.snapshot.review?.revertDisabledReason;
+    const mismatch = this.subtitles.snapshot.review?.revertMismatch;
+    if (!mismatch) return undefined;
+    const t = interfaceText().getFixedT(null, 'changes');
+    return (
+      t('mismatch', { working: mismatch.working, other: mismatch.other }) +
+      (mismatch.canConvert ? ' ' + t('convert', { other: mismatch.other }) : '')
+    );
   }
   get canRevert() {
     return (
       this.workspace.canAct &&
       !this.subtitles.dirty &&
       !!this.page?.statistics &&
-      !this.revertDisabledReason
+      !this.subtitles.snapshot.review?.revertMismatch
     );
   }
   get selectedChange() {
@@ -525,7 +543,7 @@ export class ReviewSession {
         serial === this.projectionSequence &&
         JSON.stringify(key) === JSON.stringify(this.key())
       )
-        this.error = String(error);
+        this.failureDetail = diagnosticDetail(error);
     }
   }
   async select(change: ReviewChange, block?: BlockRow, key = this.page?.key) {
@@ -599,7 +617,7 @@ export class ReviewSession {
         );
       }
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive) this.failureDetail = diagnosticDetail(error);
     }
   }
   async revert(change: ReviewChange | null) {
@@ -660,12 +678,12 @@ export class ReviewSession {
     let reviewFirst = false;
     await this.task(async () => {
       if (this.subtitles.dirty)
-        throw new Error('Finish the current cue edit before exporting it.');
+        throw new Error(interfaceText().t('exchange:finish'));
       if (
         this.summaryCapture !==
         `${expected.generation}/${expected.revision}/${expected.review?.epoch}`
       )
-        throw new Error('Wait for the current comparison before exporting.');
+        throw new Error(interfaceText().t('exchange:wait'));
       const key = this.key();
       const answer = await this.decideExchange({
         kind,
@@ -703,8 +721,8 @@ export class ReviewSession {
       if (this.alive)
         this.workspace.notice =
           kind === 'report'
-            ? 'Comparison report exported'
-            : 'Review package exported';
+            ? interfaceText().t('exchange:reportDone')
+            : interfaceText().t('exchange:packageDone');
     }, expected.revision);
     if (
       this.alive &&
@@ -746,12 +764,12 @@ export class ReviewSession {
           kind: 'different',
           author: info.exportedBy,
           time: info.exportedAtMs,
-          disabledReason: info.useTheirsDisabledReason ?? undefined,
+          mismatch: info.formatMismatch,
         });
         if (!this.alive || JSON.stringify(key) !== JSON.stringify(this.key()))
           return;
-        if (answer === 'open' && info.useTheirsDisabledReason) choice = 'open';
-        else if (answer === 'theirs' && !info.useTheirsDisabledReason)
+        if (answer === 'open' && info.formatMismatch) choice = 'open';
+        else if (answer === 'theirs' && !info.formatMismatch)
           choice = 'useTheirs';
         else if (answer === 'mine') choice = 'keep';
         else return;
@@ -762,7 +780,7 @@ export class ReviewSession {
           key.generation !== settled.generation ||
           key.epoch !== settled.epoch
         )
-          throw new Error('The review changed. Open the package again.');
+          throw new Error(interfaceText().t('exchange:changed'));
         if (key.revision === settled.revision) break;
         key = settled;
         const { inspection } = await reviewAction({
@@ -773,10 +791,10 @@ export class ReviewSession {
         if (!this.alive || JSON.stringify(key) !== JSON.stringify(this.key()))
           return;
         if (inspection?.case !== 'different')
-          throw new Error('The review changed. Open the package again.');
+          throw new Error(interfaceText().t('exchange:changed'));
         const renew =
           inspection.digest !== info.digest ||
-          inspection.useTheirsDisabledReason !== info.useTheirsDisabledReason;
+          !sameRestriction(inspection, info);
         info = inspection;
         if (!renew) break;
       }
@@ -794,10 +812,9 @@ export class ReviewSession {
           if (
             checked.inspection?.case !== info.case ||
             checked.inspection.digest !== info.digest ||
-            checked.inspection.useTheirsDisabledReason !==
-              info.useTheirsDisabledReason
+            !sameRestriction(checked.inspection, info)
           )
-            throw new Error('The review changed. Open the package again.');
+            throw new Error(interfaceText().t('exchange:changed'));
           key = protectedKey;
         }
       }
@@ -817,8 +834,13 @@ export class ReviewSession {
           discard: choice === 'open',
         },
         this.subtitles.snapshot,
-        (notice) => {
-          if (this.alive) this.workspace.notice = notice;
+        ({ added, resolved }) => {
+          if (!this.alive) return;
+          const t = interfaceText().getFixedT(null, 'exchange');
+          this.workspace.notice = t('importSummary', {
+            added: t('addedMessages', { count: added }),
+            resolved: t('resolvedThreads', { count: resolved }),
+          });
         },
       );
       if (adopted && this.alive) {
@@ -895,7 +917,7 @@ export class ReviewSession {
             ? { key: reply.key, filter, matched: reply.matched }
             : null;
       }
-      this.error = reply.error ?? '';
+      this.failureDetail = reply.error ?? null;
       if (reply.working) {
         pollScheduled = true;
         setTimeout(() => {
@@ -913,7 +935,7 @@ export class ReviewSession {
     } catch (error) {
       if (this.alive && sequence === this.sequence) {
         this.bulkPage = null;
-        this.error = String(error);
+        this.failureDetail = diagnosticDetail(error);
       }
     } finally {
       if (sequence === this.sequence && !pollScheduled)
@@ -935,6 +957,7 @@ export class ReviewSession {
         ? () => this.unsaved.decide(this.saveProject, losesReview)
         : null,
       () => this.subtitles.apply(),
+      interfaceText(),
     );
   }
   run = async (
@@ -959,8 +982,7 @@ export class ReviewSession {
         )
           return;
         const original = this.subtitles.snapshot.path;
-        if (!original)
-          throw new Error('Save the subtitles before starting a review');
+        if (!original) throw new Error(interfaceText().t('changes:saveFirst'));
         // Discard reloads accepted saved content; the Rust copy command preserves attached contexts.
         const proposal = original.replace(/(\.[^./\\]+)$/u, '.reviewed$1');
         const path = await chooseFile('saveSubtitles', proposal);
@@ -1048,8 +1070,7 @@ export class ReviewSession {
       if (this.alive) {
         this.view.openReview('changes');
         if (!this.subtitles.snapshot.path)
-          this.workspace.notice =
-            'Save the subtitles before saving a review project.';
+          this.workspace.notice = interfaceText().t('changes:saveProject');
       }
     });
   };

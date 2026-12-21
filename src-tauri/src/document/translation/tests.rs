@@ -422,7 +422,10 @@ fn mixed_formats_bounded_previews_invalid_pages_and_deadlines_are_explicit() {
         .page
         .unwrap();
     assert!(page.rows[0].truncated && page.rows[0].raw.len() <= 1024);
-    assert!(page.rows[0].warning.as_ref().unwrap().contains("64 KiB"));
+    assert!(matches!(
+        page.rows[0].warning,
+        Some(ReadingWarning::TooLong(64))
+    ));
     let selected = page.selected.unwrap();
     assert!(selected.truncated && selected.raw.len() <= 65_536);
     assert_eq!(fs::read_to_string(&reference).unwrap(), original);
@@ -669,7 +672,7 @@ fn context_only_change_invalidates_prepared_recovery_and_failed_save_preserves_i
     assert!(
         docs.with_project_subtitle(
             snap.path.as_deref().map(Path::new),
-            |_, _, context, _| -> Result<()> {
+            |_, _, context, _| -> crate::project::SaveResult<()> {
                 assert!(context.project_description(root.path())?.is_some());
                 Err("injected project write failure".into())
             }

@@ -1,6 +1,9 @@
+import { DiagnosticError, errorMessage } from '../ui/error-message';
+import { pluginFailure } from './plugin-failure';
+import { interfaceText } from '../i18n/interface.svelte';
 import { pluginChoices, pluginChoicesSave, type PluginChoice } from '../client';
 import { SvelteMap } from 'svelte/reactivity';
-import type { PluginAction } from './plugin-actions';
+import { pluginCaption, type PluginAction } from './plugin-actions';
 import type {
   DocumentSnapshot,
   PluginInput,
@@ -95,7 +98,7 @@ export class PluginList {
           continue;
         choices.push({
           id,
-          label: id,
+          label: pluginCaption(id, id, interfaceText()),
           plugin,
           fingerprint: plugin.trust.fingerprint,
           source: index + 1 + '. ' + (plugin.name || checkerLabel(plugin.path)),
@@ -125,7 +128,12 @@ export class PluginList {
     const action = this.handler(id);
     return (
       action &&
-      action.source + (action.gesture === 'direct' ? ' · Direct' : ' · Preview')
+      interfaceText().t(
+        action.gesture === 'direct'
+          ? 'plugins:directHandler'
+          : 'plugins:previewHandler',
+        { source: action.source },
+      )
     );
   }
   available(action: PluginAction) {
@@ -184,7 +192,7 @@ export class PluginList {
       const { general, fingerprint, source } = registration;
       return Object.entries(general.actions).map(([id, label]) => ({
         id,
-        label,
+        label: pluginCaption(id, label, interfaceText()),
         plugin,
         fingerprint,
         source: index + 1 + '. ' + source,
@@ -205,7 +213,19 @@ export class PluginList {
   }
 
   loading = $state(false);
-  storageError = $state('');
+  // Startup can load choices before the interface language is known.
+  private storageFailure = $state.raw<{
+    key: 'makeRoom' | 'loadFailed' | 'notSaved';
+    cause?: unknown;
+  } | null>(null);
+  storageError = $derived(
+    this.storageFailure
+      ? new DiagnosticError(
+          interfaceText().t(this.storageFailure.key, { ns: 'plugins' }),
+          this.storageFailure.cause,
+        )
+      : null,
+  );
   private baseline: PluginChoice[] | null = null;
   private writing = $state.raw<Promise<void> | null>(null);
   get saving() {
@@ -219,17 +239,17 @@ export class PluginList {
       await this.writing;
       const saved = await pluginChoices();
       const local = this.items.filter((item) => item.path && !item.trust);
-      if (saved.length + local.length > maxPackages)
-        throw new Error(
-          'Remove a local manifest to make room for saved VSS plugins.',
-        );
+      if (saved.length + local.length > maxPackages) {
+        this.storageFailure = { key: 'makeRoom' };
+        return;
+      }
       this.baseline = structuredClone(saved);
       this.items =
         saved.length || local.length ? [...saved, ...local] : [checker('')];
       this.active = 0;
-      this.storageError = '';
+      this.storageFailure = null;
     } catch (e) {
-      this.storageError = String(e);
+      this.storageFailure = { key: 'loadFailed', cause: e };
     } finally {
       this.loading = false;
     }
@@ -284,7 +304,7 @@ export class PluginList {
         this.baseline = next;
       })
       .catch((e) => {
-        this.storageError = String(e);
+        this.storageFailure = { key: 'notSaved', cause: e };
       })
       .finally(() => {
         this.writing = null;
@@ -294,10 +314,8 @@ export class PluginList {
   async saved() {
     this.persist();
     while (this.writing) await this.writing;
-    if (this.loading || this.storageError)
-      throw new Error(
-        this.storageError || 'Wait for saved VSS plugins to load.',
-      );
+    if (this.storageError) throw this.storageError;
+    if (this.loading) throw new Error(interfaceText().t('plugins:waitForLoad'));
   }
 
   forget(root: string) {
@@ -315,12 +333,10 @@ export class PluginList {
     const other = this.retainedPackages(previous);
     if (entries.length + other.length > maxPackages)
       throw new Error(
-        `Choose at most ${maxPackages} plugins, including existing packages.`,
+        interfaceText().t('plugins:maximum', { limit: maxPackages }),
       );
     if (entries.some((entry) => other.some((item) => item.path === entry.path)))
-      throw new Error(
-        'Already imported. Select a plugin in that folder and choose Refresh.',
-      );
+      throw new Error(interfaceText().t('plugins:duplicate'));
     // Refresh in place. Leave other packs and native manifests in their
     // original slots, even if a folder scan reports a different order.
     const incoming = [...entries];
@@ -413,6 +429,13 @@ export class PluginBatch {
   findings = $state.raw<Finding[]>([]);
   truncated = $state(false);
   error = $state('');
+  errorDetail = $state('');
+  private fail(error: unknown) {
+    this.error = [this.progress, errorMessage(error)]
+      .filter(Boolean)
+      .join(' · ');
+    this.errorDetail = error instanceof DiagnosticError ? error.detail : '';
+  }
   private id: number | null = null;
   private cancellation: Promise<void> | null = null;
   constructor(
@@ -424,7 +447,7 @@ export class PluginBatch {
     this.cancelled = true;
     if (this.id !== null && !this.cancellation)
       this.cancellation = this.stop(this.id).catch((e) => {
-        this.error = String(e);
+        this.fail(e);
       });
   }
   private async stop(id: number) {
@@ -439,16 +462,22 @@ export class PluginBatch {
     }
   }
   private checking() {
-    if (!this.current()) throw new Error('Checker inputs changed. Run again.');
+    if (!this.current())
+      throw new Error(interfaceText().t('plugins:inputsChanged'));
     return !this.cancelled;
   }
   async run(session: number, document: DocumentSnapshot, requests: Request[]) {
+    const t = interfaceText().getFixedT(null, 'plugins');
     this.running = true;
     const findings: Finding[] = [];
     let remaining = 4 * 1024 * 1024;
     try {
       for (const [index, { number, path, input }] of requests.entries()) {
-        this.progress = `Checking ${index + 1} of ${requests.length} · ${checkerLabel(path)}`;
+        this.progress = t('checking', {
+          current: index + 1,
+          total: requests.length,
+          checker: checkerLabel(path),
+        });
         await pause(0);
         if (!this.checking()) return;
         const previousCheck = this.id;
@@ -471,7 +500,8 @@ export class PluginBatch {
           }
           if (view.phase !== 'reviewing' && view.phase !== 'failed')
             throw new Error(
-              view.error || `Checker is ${view.phase}. Run again.`,
+              pluginFailure(view) ||
+                t('checkerStopped', { phase: t(`phase_${view.phase}`) }),
             );
           for (const finding of view.findings) {
             remaining -= finding.message.length;
@@ -485,7 +515,9 @@ export class PluginBatch {
           if (this.truncated || offset >= view.findingsTotal) {
             const { name, findingsTotal, settings, sceneCoverage } = view;
             const error =
-              view.phase === 'failed' ? view.error || 'Checker failed' : null;
+              view.phase === 'failed'
+                ? pluginFailure(view) || t('checkerFailed')
+                : null;
             this.reports = [
               ...this.reports,
               {
@@ -501,13 +533,13 @@ export class PluginBatch {
             ];
             break;
           }
-          if (!view.findings.length) throw new Error('Missing findings page.');
+          if (!view.findings.length) throw new Error(t('missingPage'));
           if (offset % 1000 === 0) await pause(0);
         }
       }
       if (this.checking()) this.findings = findings;
     } catch (e) {
-      this.error = `${this.progress} · ${String(e)}`;
+      this.fail(e);
       this.cancel();
     } finally {
       if (this.cancellation) await this.cancellation;

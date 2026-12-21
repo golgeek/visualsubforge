@@ -5,18 +5,86 @@ use std::borrow::Cow;
 use subtitle_core::{Cue, Milliseconds};
 use subtitle_formats::Format;
 
+/// Keep the reason alongside the existing diagnostic. Desktop clients translate
+/// the reason while edit commands and the CLI retain the original wording.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CueProblem {
+    Short { step: u32 },
+    NamedWebVtt,
+    EventEffects,
+    LargeCue,
+    WebVttMarkup,
+    TimedMarkup,
+    Positioning,
+    EmptySpeaker,
+    TwoSpeakers,
+    NonAdjacent { first: u32, second: u32 },
+    Metadata,
+    CrossTag,
+    LargeMerge,
+    MissingCue,
+    Other,
+}
+
+#[derive(Debug, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct CueRefusal {
+    pub problem: CueProblem,
+    pub detail: String,
+}
+
+type Check<T> = std::result::Result<T, CueRefusal>;
+
+impl CueRefusal {
+    fn new(problem: CueProblem, detail: impl Into<String>) -> Self {
+        Self {
+            problem,
+            detail: detail.into(),
+        }
+    }
+}
+impl From<String> for CueRefusal {
+    fn from(detail: String) -> Self {
+        Self::new(CueProblem::Other, detail)
+    }
+}
+impl From<&str> for CueRefusal {
+    fn from(detail: &str) -> Self {
+        Self::new(CueProblem::Other, detail)
+    }
+}
+impl From<subtitle_core::Error> for CueRefusal {
+    fn from(error: subtitle_core::Error) -> Self {
+        let problem = match error {
+            subtitle_core::Error::MergeMetadataMismatch => CueProblem::Metadata,
+            subtitle_core::Error::MissingCue { .. } => CueProblem::MissingCue,
+            _ => CueProblem::Other,
+        };
+        Self::new(problem, error)
+    }
+}
+
 pub fn validate_split(cue: &Cue, format: Format) -> Result<()> {
-    inspect_cue(cue, format, false).map(|_| ())
+    inspect_cue(cue, format, false)
+        .map(|_| ())
+        .map_err(|e| e.detail)
 }
 
 /// The two endpoints of an accepted cue lie on the source time grid.
 pub fn split_midpoint(cue: &Cue, format: Format) -> Result<Milliseconds> {
-    validate_split(cue, format)?;
+    split_midpoint_detailed(cue, format).map_err(|e| e.detail)
+}
+
+pub fn split_midpoint_detailed(cue: &Cue, format: Format) -> Check<Milliseconds> {
+    inspect_cue(cue, format, false)?;
     let step = format.time_step_ms();
     let ticks = (cue.end().get() - cue.start().get()) / step;
     if ticks < 2 {
-        return Err(format!(
-            "Cue is too short to split in half: each half needs at least {step} ms."
+        return Err(CueRefusal::new(
+            CueProblem::Short { step: step as u32 },
+            format!("Cue is too short to split in half: each half needs at least {step} ms."),
         ));
     }
     // Give the first half the extra tick when the duration is odd.
@@ -33,57 +101,71 @@ fn needs_projection(text: &str, format: Format) -> bool {
     }
 }
 
-fn inspect_cue(cue: &Cue, format: Format, require_projection: bool) -> Result<Option<Projection>> {
+fn inspect_cue(cue: &Cue, format: Format, require_projection: bool) -> Check<Option<Projection>> {
     let text = cue.text();
     if format == Format::WebVtt
         && !subtitle_formats::webvtt::metadata(cue)?
             .identifier
             .is_empty()
     {
-        return Err("Named WebVTT cues cannot be split or merged automatically: identifiers must stay unique and may be referenced by CSS. Edit the cue manually".into());
+        return Err(CueRefusal::new(
+            CueProblem::NamedWebVtt,
+            "Named WebVTT cues cannot be split or merged automatically: identifiers must stay unique and may be referenced by CSS. Edit the cue manually",
+        ));
     }
     if cue
         .metadata()
         .and_then(|m| m.get("Effect"))
         .is_some_and(|value| !value.trim().is_empty())
     {
-        return Err(
-            "Split cannot preserve cue-relative event effects; edit these cues manually".into(),
-        );
+        return Err(CueRefusal::new(
+            CueProblem::EventEffects,
+            "Split cannot preserve cue-relative event effects; edit these cues manually",
+        ));
     }
     if !require_projection && !needs_projection(text, format) {
         return Ok(None);
     }
     if text.len() > MAX_CUE_BYTES {
-        return Err("Split requires manual review for text larger than 64 KiB".into());
+        return Err(CueRefusal::new(
+            CueProblem::LargeCue,
+            "Split requires manual review for text larger than 64 KiB",
+        ));
     }
     let projection = Projection::for_format(text, format);
     if projection.timed || projection.ambiguous.is_some() {
         return Err(if format == Format::WebVtt {
-            "Split cannot preserve absolute WebVTT timestamp markers or ambiguous markup; edit these cues manually"
+            CueRefusal::new(
+                CueProblem::WebVttMarkup,
+                "Split cannot preserve absolute WebVTT timestamp markers or ambiguous markup; edit these cues manually",
+            )
         } else {
-            "Split cannot preserve cue-relative effects or ambiguous markup; edit these cues manually"
-        }.into());
+            CueRefusal::new(
+                CueProblem::TimedMarkup,
+                "Split cannot preserve cue-relative effects or ambiguous markup; edit these cues manually",
+            )
+        });
     }
     Ok(Some(projection))
 }
 
-fn inspect_merge(
-    cue: &Cue,
-    format: Format,
-    require_projection: bool,
-) -> Result<Option<Projection>> {
+fn inspect_merge(cue: &Cue, format: Format, require_projection: bool) -> Check<Option<Projection>> {
     let projection = inspect_cue(cue, format, require_projection)?;
     if projection.as_ref().is_some_and(|p| {
         p.layout || (format == Format::Srt && crate::subtitle_text::has_markup(cue.text()))
     }) {
-        return Err("Merge cannot preserve independent positioning or mixed SRT/ASS style and escape contexts; edit these cues manually".into());
+        return Err(CueRefusal::new(
+            CueProblem::Positioning,
+            "Merge cannot preserve independent positioning or mixed SRT/ASS style and escape contexts; edit these cues manually",
+        ));
     }
     Ok(projection)
 }
 
 pub fn validate_merge(first: &Cue, second: &Cue, format: Format) -> Result<()> {
-    merge_text([first, second].into_iter(), format, false).map(|_| ())
+    merge_text([first, second].into_iter(), format, false)
+        .map(|_| ())
+        .map_err(|e| e.detail)
 }
 
 pub fn merge_separator(format: Format) -> &'static str {
@@ -93,9 +175,12 @@ pub fn merge_separator(format: Format) -> &'static str {
     }
 }
 
-fn dialogue_side(text: &str, projection: &Projection) -> Result<String> {
+fn dialogue_side(text: &str, projection: &Projection) -> Check<String> {
     if projection.visible.trim().is_empty() {
-        return Err("Merge as dialog needs text in both cues".into());
+        return Err(CueRefusal::new(
+            CueProblem::EmptySpeaker,
+            "Merge as dialog needs text in both cues",
+        ));
     }
     let mut result = String::with_capacity(text.len() + 2);
     let prefix_end = if projection.ass_document {
@@ -133,17 +218,36 @@ pub fn merge_run(
     format: Format,
     dialogue: bool,
 ) -> Result<subtitle_core::Edit> {
+    checked_merge(document, ids, format, dialogue).map_err(|e| e.detail)
+}
+
+fn checked_merge(
+    document: &subtitle_core::Document,
+    ids: Vec<subtitle_core::CueId>,
+    format: Format,
+    dialogue: bool,
+) -> Check<subtitle_core::Edit> {
     if dialogue && ids.len() != 2 {
-        return Err("Merge as dialog needs exactly two cues".into());
+        return Err(CueRefusal::new(
+            CueProblem::TwoSpeakers,
+            "Merge as dialog needs exactly two cues",
+        ));
     }
     let range = document.merge_range(&ids).map_err(|error| {
         if let subtitle_core::Error::NonAdjacentMerge { first, second } = error {
             let position = |id| document.cues().iter().position(|c| c.id() == id);
             if let (Some(a), Some(b)) = (position(first), position(second)) {
-                return format!("Cues {} and {} are not adjacent", a + 1, b + 1);
+                let problem = match (u32::try_from(a + 1), u32::try_from(b + 1)) {
+                    (Ok(first), Ok(second)) => CueProblem::NonAdjacent { first, second },
+                    _ => CueProblem::Other,
+                };
+                return CueRefusal::new(
+                    problem,
+                    format!("Cues {} and {} are not adjacent", a + 1, b + 1),
+                );
             }
         }
-        error.to_string()
+        CueRefusal::from(error)
     })?;
     let text = merge_text(document.cues()[range].iter(), format, dialogue)?;
     Ok(subtitle_core::Edit::MergeRun { ids, text })
@@ -153,7 +257,7 @@ fn merge_text<'a>(
     cues: impl ExactSizeIterator<Item = &'a Cue> + Clone,
     format: Format,
     dialogue: bool,
-) -> Result<String> {
+) -> Check<String> {
     let separator = merge_separator(format);
     // Plain WebVTT can contain literal ampersands. In a run containing tags,
     // the existing formatted-text policy also checks character references.
@@ -169,10 +273,10 @@ fn merge_text<'a>(
         // An unmatched literal '<' can become a tag when a later SRT cue supplies '>'.
         if format == Format::Srt {
             if unclosed_angle && text.contains('>') {
-                return Err(
-                    "Merge would form an HTML tag across a cue boundary; edit these cues manually"
-                        .into(),
-                );
+                return Err(CueRefusal::new(
+                    CueProblem::CrossTag,
+                    "Merge would form an HTML tag across a cue boundary; edit these cues manually",
+                ));
             }
             unclosed_angle |= text.rfind('<') > text.rfind('>');
         }
@@ -189,9 +293,10 @@ fn merge_text<'a>(
         }
         bytes += side.len();
         if markup && bytes > MAX_CUE_BYTES {
-            return Err(
-                "Merge requires manual review for formatted text larger than 64 KiB".into(),
-            );
+            return Err(CueRefusal::new(
+                CueProblem::LargeMerge,
+                "Merge requires manual review for formatted text larger than 64 KiB",
+            ));
         }
         parts.push(side);
     }
@@ -212,9 +317,17 @@ impl GroupOperation {
         source: &subtitle_formats::Source,
         ids: Vec<subtitle_core::CueId>,
     ) -> Result<subtitle_core::Edit> {
+        self.checked_edit(doc, source, ids).map_err(|e| e.detail)
+    }
+    fn checked_edit(
+        self,
+        doc: &subtitle_core::Document,
+        source: &subtitle_formats::Source,
+        ids: Vec<subtitle_core::CueId>,
+    ) -> Check<subtitle_core::Edit> {
         match self {
             Self::Merge | Self::Dialogue => {
-                merge_run(doc, ids, source.format(), matches!(self, Self::Dialogue))
+                checked_merge(doc, ids, source.format(), matches!(self, Self::Dialogue))
             }
             Self::Delete => Ok(subtitle_core::Edit::DeleteMany { ids }),
         }
@@ -225,9 +338,9 @@ impl GroupOperation {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct GroupActions {
-    pub merge_run: Option<String>,
-    pub merge_as_dialog: Option<String>,
-    pub delete_many: Option<String>,
+    pub merge_run: Option<CueRefusal>,
+    pub merge_as_dialog: Option<CueRefusal>,
+    pub delete_many: Option<CueRefusal>,
 }
 
 /// The caller supplies one history-free trial. Undo each successful merge
@@ -236,8 +349,8 @@ pub fn group_actions(
     mut trial: subtitle_core::Editor<subtitle_formats::Source>,
     ids: &[subtitle_core::CueId],
 ) -> GroupActions {
-    let mut reason = |operation: GroupOperation| -> Result<()> {
-        let edit = operation.edit(trial.document(), trial.properties(), ids.to_vec())?;
+    let mut reason = |operation: GroupOperation| -> Check<()> {
+        let edit = operation.checked_edit(trial.document(), trial.properties(), ids.to_vec())?;
         let outcome = trial.apply_edit_with_properties(
             trial.revision(),
             edit,

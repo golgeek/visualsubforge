@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { formatTime } from '../timeline/timeline';
   import type { ReviewSession } from './review-session.svelte';
   import CommentThreads from './CommentThreads.svelte';
-  import { checkKey, kindLabel } from './presentation';
+  import { interfaceText } from '../i18n/interface.svelte';
+  import { signedDelta, checkKey } from './presentation';
   import KindChip from './KindChip.svelte';
   import ChangeDetail from './ChangeDetail.svelte';
   let {
@@ -14,17 +16,45 @@
     review.drafts.delete(target);
     if (!review.drafts.size) showDrafts = false;
   }
-  const label = kindLabel;
-  import { formatTime } from '../timeline/timeline';
+  const text = $derived(interfaceText());
+  const t = $derived(text.getFixedT(null, 'changes'));
+  const kind = $derived(text.getFixedT(null, 'exchange'));
+  const percent = $derived(
+    new Intl.NumberFormat(text.language, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }),
+  );
   const filters = [
-    ['', 'All'],
-    ['text', 'Text'],
-    ['timing', 'Timing'],
-    ['added', 'Added'],
-    ['removed', 'Removed'],
-    ['split', 'Split or merged'],
-    ['style', 'Style'],
+    '',
+    'text',
+    'timing',
+    'added',
+    'removed',
+    'split',
+    'style',
   ] as const;
+  const flags = [
+    'ignore_tags',
+    'ignore_line_breaks',
+    'ignore_whitespace',
+  ] as const;
+  function filterName(value: NonNullable<ReviewSession['filter']> | '') {
+    return !value
+      ? t('all')
+      : value === 'split'
+        ? t('split')
+        : kind(`kind_${value}`);
+  }
+  const rendering = $derived.by(() => {
+    const notice = review.page?.renderingNotice;
+    if (!notice) return null;
+    if (notice.kind === 'across_formats') return t('across');
+    const list = new Intl.ListFormat(text.language, { type: 'unit' });
+    return t('rendering', {
+      categories: list.format(notice.categories.map((category) => t(category))),
+    });
+  });
   const buckets = $derived(review.summary?.overview.buckets ?? []);
   const maximum = $derived(Math.max(1, ...buckets.map((b) => b.total)));
   const colours = ['added', 'removed', 'group', 'text', 'style', 'timing'];
@@ -32,7 +62,7 @@
     const rows =
       review.summary?.rows.filter((r) => r.kind !== 'unchanged') ?? [];
     return Object.fromEntries(
-      filters.map(([k]) => [
+      filters.map((k) => [
         k,
         rows.filter(
           (r) =>
@@ -47,22 +77,34 @@
   });
 </script>
 
-<section aria-label="Changes" aria-busy={review.loadingPage}>
+<section
+  data-comment-pane
+  aria-label={t('title')}
+  aria-busy={review.loadingPage}
+>
   {#if review.revertDisabledReason}<p>{review.revertDisabledReason}</p>{/if}
-  {#if review.error}<p role="alert">{review.error}</p>{/if}
   {#if review.page?.statistics}{@const s = review.page.statistics}
     <div class="overview">
-      <p>
-        {s.changes}
-        {s.changes === 1 ? 'change' : 'changes'} · {review.page.discussion
-          ?.open ?? 0} open {review.page.discussion?.open === 1
-          ? 'thread'
-          : 'threads'}
+      <p class="summary" data-failure={t('unavailable')}>
+        <span class:concealed={review.failureDetail !== null}>
+          {t('count', { count: s.changes })} · {t('open', {
+            count: review.page.discussion?.open ?? 0,
+          })}
+        </span>
+        {#if review.failureDetail !== null}
+          <span role="alert" title={review.failureDetail || undefined}
+            >{t('unavailable')}</span
+          >
+        {/if}
       </p>
-      {#if buckets.length}<div class="spark" aria-label="Changes over time">
+      {#if buckets.length}<div class="spark" aria-label={t('timeline')}>
           {#each buckets as bucket, i (i)}
             <button
-              title={`${bucket.kinds.reduce((a, b) => a + b, 0)} of ${bucket.total} cues changed · ${formatTime(i * (review.summary?.overview.width_ms ?? 0))}`}
+              title={t('bucket', {
+                changed: bucket.kinds.reduce((a, b) => a + b, 0),
+                count: bucket.total,
+                time: formatTime(i * (review.summary?.overview.width_ms ?? 0)),
+              })}
               disabled={bucket.first == null}
               style:height={`${(100 * bucket.total) / maximum}%`}
               onclick={() => {
@@ -83,19 +125,22 @@
           {/each}
         </div>{/if}
       <button onclick={() => void review.navigate(false)}
-        >Previous Change</button
-      ><button onclick={() => void review.navigate(true)}>Next Change</button>
+        >{t('previous')}</button
+      ><button onclick={() => void review.navigate(true)}>{t('next')}</button>
       {#if review.options}{@const options = review.options}
         <details>
-          <summary>Comparison options</summary>
+          <summary>{t('options')}</summary>
           <p>
-            Text {(s.text_percent ?? 0).toFixed(1)} % · timing {(
-              s.timing_percent ?? 0
-            ).toFixed(1)} % · total {(s.total_percent ?? 0).toFixed(1)} % · {s.added_cues}
-            added
+            {t('statistics', {
+              text: percent.format(s.text_percent ?? 0),
+              timing: percent.format(s.timing_percent ?? 0),
+              total: percent.format(s.total_percent ?? 0),
+              added: s.added_cues,
+            })}
           </p>
           <label
-            >Timing tolerance (ms) <input
+            >{t('tolerance')}
+            <input
               type="number"
               min="0"
               step="1"
@@ -109,52 +154,50 @@
           >
           <button
             disabled={!frameRate}
-            title={!frameRate
-              ? 'Open media with a frame rate first'
-              : undefined}
+            title={!frameRate ? t('media') : undefined}
             onclick={() => {
               if (frameRate)
                 void review.setOptions({
                   ...options,
                   tolerance_ms: Math.floor(1000 / frameRate),
                 });
-            }}>Ignore timing changes under one frame</button
+            }}>{t('frame')}</button
           >
-          {#each [['ignore_tags', 'Ignore tags'], ['ignore_line_breaks', 'Ignore line-break changes'], ['ignore_whitespace', 'Ignore whitespace-only changes']] as [key, label] (key)}<label
+          {#each flags as key (key)}<label
               ><input
                 type="checkbox"
-                checked={options[
-                  key as
-                    'ignore_tags' | 'ignore_line_breaks' | 'ignore_whitespace'
-                ]}
+                checked={options[key]}
                 onchange={(e) =>
                   void review.setOptions({
                     ...options,
-                    [key!]: e.currentTarget.checked,
+                    [key]: e.currentTarget.checked,
                   })}
-              />{label}</label
+              />{t(key)}</label
             >{/each}
         </details>{/if}
     </div>
-    {#if !s.changes}<p>No cue changes</p>{/if}
-    {#if review.page.renderingNotice}<p>{review.page.renderingNotice}</p>{/if}
+    {#if !s.changes}<p>{t('empty')}</p>{/if}
+    {#if rendering}<p>{rendering}</p>{/if}
+  {:else if review.failureDetail !== null}
+    <p role="alert" title={review.failureDetail || undefined}>
+      {t('unavailable')}
+    </p>
   {:else}<p>
-      {review.attached || review.page?.working
-        ? 'Comparing…'
-        : 'Attach an original to review changes'}
+      {review.attached || review.page?.working ? t('comparing') : t('attach')}
     </p>{/if}
   <div class="filters">
     {#if review.attached}
       <button
         class="drafts"
+        data-size={t('unsent', { count: 999 })}
         disabled={!showDrafts && !review.drafts.size}
         aria-expanded={showDrafts}
         onclick={() => (showDrafts = !showDrafts)}
-        >Unsent ({review.drafts.size})</button
+        >{t('unsent', { count: review.drafts.size })}</button
       >
     {/if}
-    <nav aria-label="Change filters">
-      {#each filters as [value, label] (value)}<button
+    <nav aria-label={t('filters')}>
+      {#each filters as value (value)}{@const label = filterName(value)}<button
           aria-label={label}
           data-count={counts[value]}
           style:--swatch={value
@@ -174,26 +217,23 @@
             review.threadFilter = f;
             review.offset = 0;
             review.filter = null;
-          }}>{f === 'open' ? 'Open threads' : 'Commented'}</button
+          }}>{t(f === 'open' ? 'threads' : 'commented')}</button
         >{/each}
     </nav>
   </div>
   {#if review.attached && showDrafts}
-    <section class="unsent" aria-label="Unsent comments">
+    <section class="unsent" aria-label={t('drafts')}>
       <p>
-        {#if review.drafts.size}
-          Reopen Comment or Reply to finish. If the cue or thread is gone, copy
-          the text here.
-        {:else}
-          No unsent comments. Choose Unsent to close this list.
-        {/if}
+        {t(review.drafts.size ? 'draftHelp' : 'noDrafts')}
       </p>
       {#each review.drafts as [target, draft] (target)}
         <label
           >{draft.label}
           <textarea readonly value={draft.text}></textarea>
         </label>
-        <button onclick={() => discardDraft(target)}>Discard</button>
+        <button onclick={() => discardDraft(target)}
+          >{text.t('comments:discard')}</button
+        >
       {/each}
     </section>
   {/if}
@@ -201,43 +241,46 @@
       review.page?.blocks?.find((b) => b.row === index)}
     {@const summary = review.rowSummary(change)}
     <article class:selected={review.activeRowId === review.rowId(change)}>
-      {#if block}<div class="block-card">
-          {#if review.page?.discussion?.blockCounts[block.block.first]}<span
-              >{review.page.discussion.blockCounts[block.block.first]}
-              {review.page.discussion.blockCounts[block.block.first] === 1
-                ? 'thread'
-                : 'threads'}</span
+      {#if block}{@const threadCount =
+          review.page?.discussion?.blockCounts[block.block.first]}
+        <div class="block-card">
+          {#if threadCount}<span
+              >{text.t('comments:count', {
+                count: threadCount,
+              })}</span
             >{/if}
-          {#if summary && !review.expanded.includes(block.block.first)}<label
+          {#if summary}<label
+              class:reserved={review.expanded.includes(block.block.first)}
               ><input
                 type="checkbox"
-                aria-label="Checked shift block"
+                aria-label={t('checkedBlock')}
                 checked={review.index.blocks
                   .get(block.block.first)
                   ?.every((r) => review.checked.has(checkKey(r)))}
                 onchange={() => review.toggleCheck(summary, true)}
-              /> Checked</label
+              />
+              {t('checked')}</label
             >{/if}
           <button onclick={() => void review.select(change, block)}
-            >Shifted {block.block.end - block.block.first} cues by {block.block
-              .delta_ms >= 0
-              ? '+'
-              : ''}{(block.block.delta_ms / 1000).toFixed(3)} s ({formatTime(
-              block.block.revised_start_ms,
-            )} – {formatTime(block.block.revised_end_ms)})</button
+            >{t('shift', {
+              count: block.block.end - block.block.first,
+              delta: signedDelta(block.block.delta_ms),
+              start: formatTime(block.block.revised_start_ms),
+              end: formatTime(block.block.revised_end_ms),
+            })}</button
           >
           <button
             aria-expanded={review.expanded.includes(block.block.first)}
             onclick={() => review.toggleBlock(block.block.first)}
             >{review.expanded.includes(block.block.first)
-              ? 'Collapse'
-              : 'Expand'}</button
+              ? t('collapse')
+              : t('expand')}</button
           >
           <button
             title={review.revertDisabledReason}
             disabled={!review.canRevert}
             onclick={() => void review.revertBlock(block.block.first)}
-            >Revert Block</button
+            >{t('revertBlock')}</button
           >
         </div>{/if}
       {#if !block || review.expanded.includes(block.block.first)}
@@ -245,7 +288,7 @@
           <button
             class="select"
             aria-pressed={review.rowId(change) === review.activeRowId}
-            aria-label={`Select ${label(change.kind)} change`}
+            aria-label={t('select', { kind: kind(`kind_${change.kind}`) })}
             onclick={() => void review.select(change)}
           >
             <span
@@ -257,30 +300,39 @@
           {#if summary && change.kind !== 'unchanged'}<label
               ><input
                 type="checkbox"
-                aria-label="Checked change"
+                aria-label={t('checkedChange')}
                 checked={review.checked.has(checkKey(summary))}
                 onchange={() => review.toggleCheck(summary)}
-              /> Checked</label
+              />
+              {t('checked')}</label
             >{/if}
           {#if change.kind !== 'unchanged'}<button
               class="revert"
               title={review.revertDisabledReason}
               disabled={!review.canRevert}
-              onclick={() => void review.revert(change)}>Revert</button
+              onclick={() => void review.revert(change)}>{t('revert')}</button
             >{/if}
         </div>
         <ChangeDetail {change} {review} />
         <CommentThreads {review} {change} />
       {/if}
     </article>{/each}
-  {#if review.page?.discussion?.detached.length}<section aria-label="Detached">
-      <h3>Detached</h3>
-      {#each review.page.discussion.detached as t (t.id)}
+  {#if review.page?.discussion?.detached.length}<section
+      class="detached"
+      aria-label={t('detached')}
+    >
+      <h3>{t('detached')}</h3>
+      {#each review.page.discussion.detached as thread (thread.id)}
         <article>
-          {#if t.anchor.kind === 'change'}{#each t.anchor.original as q, i (i)}<pre>Original: {q.text}</pre>{/each}{/if}
-          {#each t.anchor.revised as q, i (i)}<pre>Revised: {q.text}</pre>{/each}
-          <button onclick={() => review.frameThread(t)}>Go to Time</button
-          ><CommentThreads {review} detached={t} />
+          {#if thread.anchor.kind === 'change'}{#each thread.anchor.original as q, i (i)}<pre>{t(
+                  'originalCue',
+                  { text: q.text },
+                )}</pre>{/each}{/if}
+          {#each thread.anchor.revised as q, i (i)}<pre>{t('revisedCue', {
+                text: q.text,
+              })}</pre>{/each}
+          <button onclick={() => review.frameThread(thread)}>{t('go')}</button
+          ><CommentThreads {review} detached={thread} />
         </article>
       {/each}
     </section>{/if}
@@ -288,11 +340,12 @@
       title={review.revertDisabledReason}
       disabled={!review.canRevertPage}
       onclick={() => void review.revert(null)}
-      >Revert {review.bulkPage?.matched ?? 0}
-      {review.bulkPage?.filter
-        ? (filters.find(([v]) => v === review.bulkPage?.filter)?.[1] ??
-            label(review.bulkPage.filter)) + ' '
-        : ''}{review.bulkPage?.matched === 1 ? 'Change' : 'Changes'}</button
+      >{review.bulkPage?.filter
+        ? t('revertFiltered', {
+            count: review.bulkPage.matched,
+            filter: filterName(review.bulkPage.filter),
+          })
+        : t('revertAll', { count: review.bulkPage?.matched ?? 0 })}</button
     >{/if}
   {#if review.page}
     {#if review.page.total}
@@ -300,45 +353,68 @@
         (c) => review.rowId(c) === review.activeRowId,
       )}
       <p>
-        {#if index >= 0}Stop {review.offset + index + 1} of {review.page
-            .total}{:else}Showing {review.offset + 1}–{Math.min(
-            review.offset +
-              review.page.rows.length +
-              (review.page.discussion?.detached.length ?? 0),
-            review.page.total,
-          )} of {review.page.total}{/if}
+        {#if index >= 0}{t('stop', {
+            number: review.offset + index + 1,
+            total: review.page.total,
+          })}{:else}{t('showing', {
+            first: review.offset + 1,
+            last: Math.min(
+              review.offset +
+                review.page.rows.length +
+                (review.page.discussion?.detached.length ?? 0),
+              review.page.total,
+            ),
+            total: review.page.total,
+          })}{/if}
       </p>
     {/if}
   {/if}
-  <button
-    disabled={review.offset === 0}
-    onclick={() => (review.offset = Math.max(0, review.offset - 100))}
-    >Previous page</button
-  ><button
-    disabled={!review.page || review.offset + 100 >= review.page.total}
-    onclick={() => (review.offset += 100)}>Next page</button
-  >
+  <div class="pages">
+    <button
+      disabled={review.offset === 0}
+      onclick={() => (review.offset = Math.max(0, review.offset - 100))}
+      >{t('previousPage')}</button
+    ><button
+      disabled={!review.page || review.offset + 100 >= review.page.total}
+      onclick={() => (review.offset += 100)}>{t('nextPage')}</button
+    >
+  </div>
   <label
-    ><input type="checkbox" bind:checked={review.includeUnchanged} />Include
-    unchanged cues in report</label
+    ><input type="checkbox" bind:checked={review.includeUnchanged} />{t(
+      'unchanged',
+    )}</label
   >
   <button
     disabled={!review.page?.statistics}
-    onclick={() => void review.exportReport()}>Export Comparison Report…</button
+    onclick={() => void review.exportReport()}>{t('export')}</button
   >
 </section>
 
 <style>
-  section[aria-label='Changes'] {
+  section[data-comment-pane] {
     container: changes / size;
+    overflow-wrap: anywhere;
+    scrollbar-gutter: stable;
+    font-variant-numeric: tabular-nums;
   }
   section > .filters {
     flex-wrap: nowrap;
     align-items: center;
     padding-left: 8px;
   }
+  button {
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
   .drafts {
+    display: grid;
+    grid-template-rows: auto 0;
     font-variant-numeric: tabular-nums;
+  }
+  .drafts::after {
+    content: attr(data-size);
+    visibility: hidden;
   }
   .drafts:not(:disabled) {
     border-color: var(--accent);
@@ -375,33 +451,43 @@
     font-size: 11px;
     margin: 0;
   }
+  /* Keep the block actions fixed when the individual checkboxes appear. */
+  .block-card .reserved {
+    visibility: hidden;
+  }
+  .block-card button:not(:first-of-type) {
+    flex: 1 1 0;
+    min-width: 0;
+    align-self: stretch;
+  }
   .block-card button:first-of-type {
+    flex: 1 0 100%;
     border: 0;
     background: transparent;
     font-weight: 600;
     text-align: left;
   }
 
-  .overview details[open] {
-    flex-basis: 100%;
-  }
   .overview summary {
     cursor: pointer;
   }
-  .overview details {
-    margin-left: auto;
+  .overview details,
+  .overview > p {
+    grid-column: 1 / -1;
   }
   .overview > button {
     font-size: 11px;
     padding: 1px 7px;
   }
-  section[aria-label='Detached'] pre {
+  .detached pre {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
-  .overview {
-    display: flex;
+  section > .overview {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    font-size: 11px;
     align-items: center;
     padding: 2px 8px;
     gap: 6px;
@@ -411,8 +497,28 @@
     font-size: 11px;
     line-height: 1.3;
   }
+  /* A delayed rejection must not move filters under the pointer. */
+  .summary {
+    display: grid;
+  }
+  .summary span,
+  .summary::after {
+    grid-area: 1 / 1;
+  }
+  .summary::after {
+    content: attr(data-failure);
+  }
+  .summary::after,
+  .concealed {
+    visibility: hidden;
+  }
+  [role='alert'] {
+    color: var(--err);
+  }
   .spark {
-    flex: 1 0 48px;
+    grid-column: 1 / -1;
+    min-width: 0;
+    overflow: hidden;
     height: 18px;
     display: flex;
     align-items: flex-end;
@@ -431,6 +537,7 @@
     background: var(--surface-pressed);
   }
   .filters button {
+    max-width: none;
     flex: none;
     white-space: nowrap;
     padding: 1px 5px;
@@ -443,6 +550,8 @@
   }
   nav button[data-count]::after {
     content: attr(data-count);
+    display: inline-block;
+    min-width: 2ch;
     padding-left: 4px;
     color: var(--text-muted);
     font-size: 10px;
@@ -456,11 +565,13 @@
   }
   .card-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     font-size: 11px;
   }
   .card-head label {
+    flex-shrink: 0;
     margin-left: auto;
   }
   .card-head button {
@@ -487,6 +598,19 @@
     opacity: 1;
   }
 
+  section[data-comment-pane] > button {
+    display: block;
+    width: calc(100% - 16px);
+    margin: 5px 8px;
+  }
+  section > .pages {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0 8px;
+  }
+  section > label {
+    margin-inline: 8px;
+  }
   section > p {
     padding-inline: 0.6rem;
   }
@@ -501,21 +625,13 @@
     flex-wrap: wrap;
   }
   nav[aria-label] {
+    min-width: 0;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: thin;
     gap: 3px;
   }
-  section > .overview {
-    flex-wrap: wrap;
-    font-size: 11px;
-  }
-  .overview p {
-    white-space: nowrap;
-  }
-  .overview details[open] p {
-    white-space: normal;
-  }
+
   label {
     display: block;
     margin: 0.3rem 0;

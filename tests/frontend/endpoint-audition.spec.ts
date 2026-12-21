@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectTransportToFit } from './stable-layout';
 
 test('Shift-drag retargets an ASS end audition by 10 ms and one Undo restores the bound cue', async ({
   page,
@@ -131,6 +132,8 @@ test('late retarget after one-shot completion preserves cue preview and editor f
     const rowHeight = el
       .querySelector('.cue-row')!
       .getBoundingClientRect().height;
+    // Override the layout minimum so only the final row fits in this fixture.
+    el.style.minHeight = '0';
     el.style.maxHeight = rowHeight + 'px';
     el.scrollTop = el.scrollHeight;
   });
@@ -215,6 +218,7 @@ test('narrow transport keeps the resume clock, edit cursor and restart target se
       );
     });
   await expect(strip.getByLabel('Audio track')).toHaveValue('1');
+  await expectTransportToFit(page);
   const initial = await positions();
   await expect(button('First 500 ms')).toBeDisabled();
   await expect(button('Last 500 ms')).toHaveAccessibleDescription(

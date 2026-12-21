@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import type { DocumentSession } from '../document/document-session.svelte';
 import type { MediaSession } from '../media/media-session.svelte';
 import type { Workspace } from '../workspace/workspace.svelte';
@@ -14,14 +15,17 @@ export class WorkspaceQuality {
       return {
         value: {
           cueId: cue.id,
-          startMs: parseTime(this.subtitles.start),
-          endMs: parseTime(this.subtitles.end),
+          startMs: parseTime(this.subtitles.start, interfaceText()),
+          endMs: parseTime(this.subtitles.end, interfaceText()),
           text: this.subtitles.text,
         },
         error: '',
       };
     } catch (failure) {
-      return { value: null, error: String(failure) };
+      return {
+        value: null,
+        error: failure instanceof Error ? failure.message : String(failure),
+      };
     }
   });
   constructor(

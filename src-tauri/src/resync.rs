@@ -18,6 +18,51 @@ mod view;
 pub use view::View;
 #[cfg(test)]
 pub(crate) use view::ipc_sample;
+type WorkerResult = std::result::Result<Analysis, Failure>;
+
+#[derive(Clone, serde::Serialize, specta::Type)]
+struct Failure {
+    code: FailureCode,
+    detail: String,
+}
+
+#[derive(Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+enum FailureCode {
+    Cancelled,
+    Timeout,
+    InvalidInput,
+    Analysis,
+    Read,
+    InputChanged,
+    Tools,
+    Changed,
+}
+
+impl Failure {
+    fn new(code: FailureCode, detail: impl ToString) -> Self {
+        Self {
+            code,
+            detail: detail.to_string(),
+        }
+    }
+}
+
+impl From<application::Error> for Failure {
+    fn from(error: application::Error) -> Self {
+        use application::Error;
+        let code = match error {
+            Error::Cancelled => FailureCode::Cancelled,
+            Error::Timeout => FailureCode::Timeout,
+            Error::InvalidInput(_) => FailureCode::InvalidInput,
+            Error::Analysis(_) => FailureCode::Analysis,
+            Error::Io(_) => FailureCode::Read,
+            Error::InputChanged(_) => FailureCode::InputChanged,
+        };
+        Self::new(code, error)
+    }
+}
+
 type Result<T> = std::result::Result<T, String>;
 const TIMEOUT: Duration = Duration::from_secs(1800);
 
@@ -39,17 +84,20 @@ struct Job {
     capture: Capture,
     cancel: Cancellation,
     stage: Arc<Mutex<Stage>>,
-    worker: Option<JoinHandle<Result<Analysis>>>,
+    worker: Option<JoinHandle<WorkerResult>>,
     result: Option<Arc<Analysis>>,
-    error: Option<String>,
+    error: Option<Failure>,
     accepted: bool,
 }
 impl Job {
     fn refresh(&mut self) {
         if let Some(worker) = self.worker.take_if(|worker| worker.is_finished()) {
-            let result = worker
-                .join()
-                .unwrap_or_else(|_| Err("Resync worker stopped unexpectedly".into()));
+            let result = worker.join().unwrap_or_else(|_| {
+                Err(Failure::new(
+                    FailureCode::Analysis,
+                    "Resync worker stopped unexpectedly",
+                ))
+            });
             if !self.cancel.is_cancelled() {
                 match result {
                     Ok(result) => self.result = Some(Arc::new(result)),
@@ -98,10 +146,13 @@ impl Resync {
                 // Waveform keeps its one supervised child; native playback
                 // remains independent. Resync itself decodes sequentially.
                 let budget = Budget::new(&token, TIMEOUT);
-                scenes.pause_for_resync()?;
-                let remaining = budget.remaining().map_err(|error| error.to_string())?;
+                scenes
+                    .pause_for_resync()
+                    .map_err(|detail| Failure::new(FailureCode::Analysis, detail))?;
+                let remaining = budget.remaining()?;
                 application::analyze(
-                    &media_analysis::Tools::discover().map_err(|error| error.to_string())?,
+                    &media_analysis::Tools::discover()
+                        .map_err(|error| Failure::new(FailureCode::Tools, error))?,
                     request,
                     &token,
                     remaining,
@@ -111,7 +162,7 @@ impl Resync {
                         }
                     },
                 )
-                .map_err(|error| error.to_string())
+                .map_err(Failure::from)
             })
         })
     }
@@ -122,7 +173,7 @@ impl Resync {
         &self,
         session: u64,
         capture: Capture,
-        run: impl FnOnce(Cancellation, Arc<Mutex<Stage>>) -> Result<Analysis> + Send + 'static,
+        run: impl FnOnce(Cancellation, Arc<Mutex<Stage>>) -> WorkerResult + Send + 'static,
     ) -> Result<u64> {
         let mut owner = self.owner.lock().map_err(|_| "Resync state unavailable")?;
         if let Some(job) = &mut owner.job {

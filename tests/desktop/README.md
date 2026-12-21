@@ -54,6 +54,130 @@ The lane generates six unsorted ASS rows, checks format precision, disjoint
 selection, filtered and following-file-row scopes, and compares every cue
 before and after Undo. File choices and pointer events are supplied by the driver.
 
+## Interface language
+
+Run `npm run test:desktop -- --localization` with the same instrumented build.
+On headless Linux, append `-- --localization` to the virtual display command above.
+The test starts in English, selects French in Settings and reopens the same
+isolated profile. It simulates a concurrent change to Automatic and checks
+that reading the saved settings preserves both the file and the draft until
+an explicit retry. In both languages it checks the labels, editing, Undo, Redo
+and a failed Save As to a missing folder before saving a Unicode SRT copy.
+A duplicate VisualSubSync setting reports its line number without changing
+the source file. The same dialog then accepts a different project for review.
+Settings also reports the original field name from a timing preset with a
+duplicate key. The test verifies that both the INI file and the saved
+preferences are unchanged after the rejected import.
+A legacy project with missing media cannot be imported. The test checks the
+localized reason, the original settings and the active subtitle after closing
+the review without publishing.
+After a second edit reaches the recovery checkpoint, the runner stops its own
+test process and changes the copy on disk. It restarts VSF, recovers the edit,
+checks that saving over the external edit is refused and saves to a new file.
+It compares the original, external edit and recovered file byte for byte.
+It checks the localized refusal for an existing project name and verifies the
+other file stayed intact. It then creates a project in each language and compares the stored settings
+and references after accounting for the different subtitle filenames.
+An external edit to the project forces a partial save. Retrying after the
+conflict is resolved must preserve a newer edit to the subtitle file.
+Contributors can add translations without writing a new desktop workflow.
+
+The same test opens two fresh profiles for Automatic and an unavailable language
+(the private-use tag `qaa-ZZ`). Each receives a synthetic history file with
+an unsupported version and a damaged recovery snapshot. The test checks both
+warnings, verifies that VSF kept the files intact and disabled recovery for
+the damaged snapshot, then replaces the history fixture and reloads the list. A read-only probe
+in the instrumented build reads the attached native menu. The receipt includes
+the native and webview language preferences,
+formatting region, native titles and checkmarks. The test compares VSF labels
+with the catalogs, checks the theme, density and Undo/Redo states, and verifies
+the titles of predefined Edit roles and macOS application items. Check the visible menus,
+shortcut legends and native role behavior on each OS as well.
+
+On macOS or Windows with Canadian French first in the user's preferred
+languages, run `npm run test:desktop -- --automatic-language fr-CA`.
+This checks the first native preference, an absent override, the selected
+language, Start and the attached menu labels. The test command never changes
+system preferences. CI temporarily sets French first only on disposable
+GitHub-hosted accounts and restores the original list after the check.
+
+On GitHub-hosted Windows runners, the localization test also asks the test
+process to paint its seven top-level dropdowns at each window size. The helper
+targets the application's menu bar by process ID and sends arrow keys to
+that window only. It checks the popup's thread, owner and menu handle before
+using PrintWindow. It does not move the system pointer or invoke a command.
+Inspect the `menu-*.png` files and the capture warnings in the receipt. An
+absent, blank or incomplete image leaves that visual check open, even when
+the item assertions passed. Webview text enlargement does not change
+Windows menu fonts.
+
+On the hosted Mac, the helper checks existing Accessibility and screen
+capture permissions. It never prompts for access. It opens only VSF menu
+headings matching the selected language. ScreenCaptureKit targets a new
+popup belonging to that test process. Check `menu-*.png` against the
+receipt, including the shortcuts and checkmarks. The separate preflight
+in `desktop-menu/permissions.txt` records the runner's permissions even if
+the image helper fails. Missing images still require a visual check.
+
+### Offline startup of preview packages
+
+Run **Optional desktop workflows** manually on the same branch as a
+successful, manually started preview package build. Select Linux (amd64
+Debian package), macOS (arm64 unsigned app) or Windows (x64 portable
+archive) and enter the package run ID in `localization_run`. The build
+commit must be an ancestor of the selected branch tip. Leaving the ID
+empty runs the usual desktop tests. Use only disposable hosted runners.
+
+The check starts the packaged executable with English, French, Automatic
+and an unsupported saved language. Compare each `startup` screenshot
+with its receipt, including the native File heading and Start text. Linux
+uses fr-CA in a network namespace with only loopback. Windows applies
+the package test's temporary outbound blocks to VSF and installed WebView2
+executables. macOS denies outbound IP connections for the app process.
+The latter two checks leave the runner online. They do not prove isolation
+of independently launched system services. A passing job alone cannot
+confirm the displayed language or rule out a blank webview screenshot.
+
+On hosted Mac and Windows runners, the English and French trials also
+invoke Open Subtitles through the packaged app's File menu. Check the
+`*-picker.png` pair against the expected titles in the receipt. Windows
+checks the dialog owner and title before closing it. The Mac helper looks
+for one new modal panel or sheet and uses its Cancel button or accessibility
+Cancel action. An attached sheet may appear in the main window capture.
+AppKit can hide the title or render the panel in another process. A missing
+capture leaves that check open. Neither helper selects a file or changes
+the OS text size.
+
+Two more launches on those runners open the same Unicode SRT and the
+two-second SDR color bars from `tests/fixtures/video-color`. Compare
+`video-en.png` and `video-fr.png` with their `-playing.png` captures.
+Check the subtitle text, the transport clock and the change from Play
+to Pause. The helper invokes the localized Playback command and checks
+that the SRT bytes survive both runs. The clip has no audio. On macOS,
+compare the additional `-playing-later.png` and `-playing-end.png` samples.
+The first capture can show Playing while the clock is still at zero.
+A missing video layer or a clock that never advances needs separate
+investigation.
+
+### Redraw checks
+
+At each window size the test enters an incomplete time, a time outside the valid
+range and the original time. It samples control positions, focus, scroll offsets
+and the hit target at the field center on animation frames. It repeats with 16 px
+editor controls and 20 px cue text. Other views repeat at 16 px for toolbar,
+Start, recovery, status and dialog text. Each enlarged capture records the
+computed font size of the active surface. The runner removes the temporary
+stylesheet before the next action. This checks webview text enlargement.
+System display scaling and physical pointer input need separate verification.
+
+The desktop CI jobs retain screenshots of Start, the editor, subtitle and project errors,
+timing validation, recovery and Settings at 1100×720 and 400×300 (requested) in
+`desktop-workflow-results-<os>` for seven days. The receipt records the actual
+viewport. The runner scrolls to the status, recovery or language controls before
+capture, including the restart hint. Inspect the screenshots for clipping and
+misplaced controls. These runs
+use unpackaged builds and supply file choices and menu events through the driver.
+
 ## The test boundary
 
 The pinned embedded WebDriver serves a loopback port for the owned application;
@@ -149,6 +273,7 @@ Undo.
 | `--fonts` | ASS/SSA attachment inventory/add/replace/remove, invalid import, picker cancellation, exact saves/history/project/recovery and preview revisions. Generate resync fixtures first. |
 | `--conversion` | Six SRT/ASS/SSA export directions, loss review, cancelled/failed destinations, unchanged source/history/project, reopen/recovery and timed rounding. Generate resync fixtures first. |
 | `--webvtt` | Millisecond edits, formatting drafts, protected timestamps, CSS/region preservation, exact saves, CLI metrics, project/recovery and external conflicts. See [preview limits](../../docs/webvtt.md). |
+| `--localized-playback` | Standalone English and French playback with a generated H.264 clip, two named PCM tracks, one unnamed PCM track and Unicode subtitles. Changes the track through a DOM event and verifies the active stream against the player. Checks that only the unnamed track gets a translated label. Requires the native-feature build, FFmpeg with libx264 and a working audio backend. Samples control positions, focus, pointer target and scrolling through cue gaps at both window sizes with default and enlarged transport text. Capture the native window separately for video review. |
 | `--legacy-import` | Reviewed SRT/ASS/SSA/WebVTT and WAV-only legacy project publication/restoration, relocation, stale inputs, protected opening, exact save/recovery and unchanged active state. See [supported subset](../../docs/legacy-project-import.md). |
 | `--translation` | Manual reference/target copies across formats, offsets, missing/changed references, source protection, exact history, project/recovery and target preview. See [manual translation](../../docs/manual-translation.md). |
 | `--plugins` | Modern/VSS checker/fix cases across formats, cancellation/reaping, package changes, exceptions, exact state/history/save/recovery and native preview. Needs the sibling CLI and FFmpeg. |
@@ -444,7 +569,11 @@ a clamped run does not establish acceptance at the requested larger size. Timing
 requires four rows in the smaller tested client area and eight when the host
 supplies the requested 900-pixel window. Exact-size browser cases cover the smaller
 and larger client budgets independently. Every preset checks two editor text
-lines and video-placeholder separation. Playback-free runs verify DOM bounds;
+lines and video-placeholder separation. When a client shorter than 693 pixels
+cannot fit a custom swap, the test verifies the exact height warning and unchanged
+panel order, captures it, hides Transport and repeats the swap. The receipt
+records the budget and any hidden panel. Closing Arrange must preserve the exact
+video bounds in both cases. Playback-free runs verify DOM bounds;
 the browser layout harness checks modeled hide/bounds acknowledgments. Neither
 establishes physical native-video composition acceptance.
 

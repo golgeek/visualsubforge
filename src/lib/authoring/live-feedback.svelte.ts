@@ -1,3 +1,5 @@
+import { pluginFailure } from './plugin-failure';
+import { interfaceText } from '../i18n/interface.svelte';
 import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { LiveColumns } from './live-columns.svelte';
@@ -167,7 +169,8 @@ export class LiveFeedback {
             if (abort.signal.aborted) return;
             this.result = null;
             columns.cells.clear();
-            this.failure = String(error);
+            this.failure =
+              error instanceof Error ? error.message : String(error);
           })
           .finally(() => {
             this.busy = list.feedbackRunning = false;
@@ -221,7 +224,7 @@ export class LiveFeedback {
           view.mode !== 'check'
         )
           throw new Error(
-            view.error || 'Live feedback unavailable. Check this plugin again.',
+            pluginFailure(view) || interfaceText().t('plugins:unavailable'),
           );
         if (rows.length) current.columns.update(view.general, rows, visible);
         if (cue !== null) {

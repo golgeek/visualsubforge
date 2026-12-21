@@ -1,4 +1,11 @@
 import { visualCheckpoint } from '../visual-checkpoint';
+import '@fontsource-variable/inter/wght.css';
+import '../../../src/lib/ui/tokens.css';
+import '../../../src/lib/ui/base.css';
+import { startInterface } from '../../../src/lib/i18n/interface.svelte';
+import FontDiagnostics from '../../../src/lib/authoring/FontDiagnostics.svelte';
+import { MediaSession } from '../../../src/lib/media/media-session.svelte';
+import { emptyStatus } from '../../../src/lib/client';
 import { mount, unmount, tick } from 'svelte';
 import FontDialog from '../../../src/lib/authoring/FontDialog.svelte';
 import { FontSession } from '../../../src/lib/authoring/font-session.svelte';
@@ -13,9 +20,10 @@ import {
   fontReview,
   fontInventory,
 } from '../ipc-contract-samples';
-const host = document.querySelector('#test')!;
+const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
 const output = document.querySelector('#checks')!;
+const language = new URLSearchParams(location.search).get('language');
 function assert(value: unknown, message: string) {
   if (!value) throw new Error(message);
 }
@@ -64,6 +72,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       args: { operation?: FontOperation; kind?: string },
     ) => {
       if (command === 'choose_file') {
+        if (host.dataset.problem === 'picker')
+          throw new Error('Font chooser unavailable');
         assert(
           args.kind === 'font' || args.kind === 'videoFonts',
           'Wrong chooser',
@@ -85,6 +95,37 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             revision: doc.revision,
           },
         };
+        const problem = host.dataset.problem;
+        if (
+          language &&
+          problem &&
+          problem !== 'accept' &&
+          operation.kind !== 'inspect'
+        ) {
+          view.phase = 'failed';
+          view.summary = null;
+          view.changed = false;
+          view.error = 'Font / 日本語 / fixture.otf';
+          view.problem = (
+            [
+              'invalidFont',
+              'tooManyCues',
+              'tooManyRecords',
+              'readOnly',
+              'totalSize',
+            ].includes(problem)
+              ? {
+                  kind: 'attachment',
+                  reason: {
+                    kind: problem,
+                    limit: problem === 'tooManyRecords' ? 200 : 100000,
+                    mib: 8,
+                  },
+                }
+              : { kind: problem, bytes: 128, mib: 4 }
+          ) as FontReview['problem'];
+          return requested;
+        }
         if (operation.kind === 'videoFonts') {
           view.summary = null;
           view.videoFonts = [
@@ -111,6 +152,38 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           view.summary!.after = null;
         }
         if (operation.kind === 'replace') view.summary!.action = 'replace';
+        if (language) {
+          if (operation.kind === 'inspect' && requested === 2) {
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-inventory', () => resolve(), {
+                once: true,
+              }),
+            );
+          }
+          const graphic = view.inventory?.entries[1];
+          if (graphic && problem !== 'unsupported') {
+            graphic.kind = 'graphic';
+            graphic.name = '<b>' + 'Affiche'.repeat(12) + '.bmp</b>';
+            graphic.problem = 'Read-only graphic';
+            graphic.decodedBytes = null;
+            graphic.sha256 = null;
+          }
+          view.videoFonts?.push({ index: 6, filename: null, mimetype: null });
+          if (view.summary) {
+            if (operation.kind === 'replace' && view.summary.after) {
+              view.summary.after.name = 'Nouvelle.otf';
+              view.summary.after.decodedBytes = 1296;
+              view.summary.after.sha256 =
+                'b6d34a45311d3a001236a74794b46733a7f85dc9e20b0a80f72806fbe7adb1ae';
+              view.summary.documentBytes = 2500000;
+            }
+            if (operation.kind === 'embedVideoFont')
+              view.summary.documentBytes = 5000000;
+            view.summary.previewFontsOmitted = operation.kind === 'replace';
+            view.summary.previewSizeExceeded =
+              operation.kind === 'embedVideoFont';
+          }
+        }
         return requested;
       }
       if (command === 'font_view') return structuredClone(view);
@@ -133,7 +206,7 @@ const subtitles = new DocumentSession({
     return structuredClone(doc);
   },
   fontAccept: async () => {
-    if (failAccept)
+    if (failAccept || host.dataset.problem === 'accept')
       throw new Error('Font review invalidated before acceptance');
     before = structuredClone(doc);
     doc = { ...doc, revision: doc.revision + 1, dirty: true, canUndo: true };
@@ -298,7 +371,9 @@ async function run() {
     await tick();
     pickerCancel = true;
     button('Add font…').click();
-    await until(() => !button('Add font…').disabled);
+    await until(
+      () => !button('Add font…').matches(':disabled,[aria-disabled=true]'),
+    );
     assert(
       requested === 1 && !doc.dirty,
       'Cancelled file picker changed state or started a proposal',
@@ -352,7 +427,12 @@ async function run() {
     );
     failAccept = true;
     button('Accept font change').click();
-    await until(() => host.textContent!.includes('Font review invalidated'));
+    await until(
+      () =>
+        host.querySelector(
+          '[role="alert"][title="Font review invalidated before acceptance"]',
+        ) !== null,
+    );
     assert(accepted === 0 && !doc.dirty, 'Failed acceptance mutated state');
     failAccept = false;
     button('Accept font change').click();
@@ -418,4 +498,31 @@ async function run() {
     subtitles.dispose();
   }
 }
-void run();
+async function preview() {
+  startInterface(language);
+  heading.remove();
+  output.remove();
+  await subtitles.command({ kind: 'status' });
+  subtitles.select(doc.cues[0]!.id);
+  subtitles.text = 'Brouillon';
+  const media = new MediaSession(console.error, async () => ({
+    ...emptyStatus,
+    subtitleFontDiagnostics: ['<b>Fixture.ttf</b>', 'Missing glyph U+3001'],
+  }));
+  await media.poll();
+  mount(FontDiagnostics, { target: host, props: { media } });
+  const close = () => {
+    if (app) void unmount(app);
+  };
+  app = mount(FontDialog, {
+    target: host,
+    props: {
+      subtitles,
+      mediaPath: '/fixture/current.mkv',
+      onclose: close,
+      onaccepted: close,
+    },
+  });
+}
+if (language) void preview();
+else void run();

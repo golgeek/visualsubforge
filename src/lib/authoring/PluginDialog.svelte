@@ -1,16 +1,19 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { chooseFile, pluginInspect, type PluginChoice } from '../client';
+  import { pluginCaption } from './plugin-actions';
   import type { PluginTrigger } from './plugin-trigger';
   import CheckerResults from './CheckerResults.svelte';
   import { PluginList, checkerLabel, maxPackages } from './plugin-batch.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
-  import { countLabel } from '../ui/count-label';
+  import PluginPages from './PluginPages.svelte';
   import { LiveFeedback } from './live-feedback.svelte';
   import { getContext, onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { MediaSession } from '../media/media-session.svelte';
   import { PluginSession } from './plugin-session.svelte';
   import { formatTime } from '../timeline/timeline';
+  const t = $derived(interfaceText().getFixedT(null, 'plugins'));
   let {
     list = new PluginList(),
     preview = null,
@@ -45,11 +48,19 @@
   );
   const feedback = getContext<LiveFeedback | undefined>(LiveFeedback);
 
-  const gestures = [
-    { id: 'OnSplitSubtitle', label: 'Split at playhead' },
-    { id: 'OnRangeStartDblClick', label: 'Double-click start' },
-    { id: 'OnRangeStopDblClick', label: 'Double-click end' },
-  ];
+  const gestures = $derived([
+    { id: 'OnSplitSubtitle', label: t('splitGesture') },
+    {
+      id: 'OnRangeStartDblClick',
+      label: t('startGesture'),
+      direct: t('directStart'),
+    },
+    {
+      id: 'OnRangeStopDblClick',
+      label: t('endGesture'),
+      direct: t('directEnd'),
+    },
+  ]);
   const available = $derived(
     gestures.filter(({ id }) =>
       list.gestureActions.some((item) => item.id === id),
@@ -64,7 +75,29 @@
   // Keep the focused checkbox mounted when re-enabling a sole manifest.
   let toggled = $state<string>();
   let picked = $state('');
+  let runControls = $state<HTMLDivElement>();
+  let reviewSpace = $state(0);
+  function keepRunPosition() {
+    if (!runControls) return;
+    // A shorter result can clamp scrollTop. Keep the visible space below
+    // the controls scrollable while the previous review is replaced.
+    reviewSpace = Math.max(
+      0,
+      dialog.getBoundingClientRect().bottom -
+        runControls.getBoundingClientRect().bottom,
+    );
+  }
+  // The old review is retired during a preview. Keep its picker mounted
+  // and disabled until the replacement arrives, without exposing stale results.
+  let previewChoices = $state.raw<Record<string, string>>();
+  const choicesForPicker = $derived(
+    general?.actions ??
+      (session.action && (session.pending || session.running)
+        ? previewChoices
+        : undefined),
+  );
   let dialog: HTMLDialogElement;
+  let headerHeight = $state(0);
   let folder = $state<Awaited<ReturnType<typeof pluginInspect>> | null>(null);
   let previous = $state<string>();
   let checked = $state<PluginChoice[]>([]);
@@ -113,7 +146,7 @@
           ),
       );
     } catch (e) {
-      session.error = String(e);
+      session.report(e);
     } finally {
       session.pending = session.choosing = false;
     }
@@ -126,7 +159,7 @@
       folder = null;
       await list.saved();
     } catch (e) {
-      session.error = String(e);
+      session.report(e);
     } finally {
       session.pending = false;
     }
@@ -148,13 +181,11 @@
             : 'text';
       session.settings.push({ key, type, value: String(decoded) });
     } catch {
-      session.error =
-        'Run checker and choose Edit effective settings to use this script’s default.';
+      session.error = t('defaultError');
     }
   }
   // A superseded live check may still be releasing the single helper slot.
-  const staleTrigger =
-    'Subtitles, selection or timing context changed. Choose the action again.';
+  const staleTrigger = $derived(t('staleTrigger'));
   let previewStarted = false;
   $effect(() => {
     if (!preview || previewStarted || list.feedbackRunning) return;
@@ -182,32 +213,40 @@
   bind:this={dialog}
   class:multi
   class:compact={!!preview}
+  style:--header-height={headerHeight + 'px'}
   aria-labelledby="plugin-title"
   oncancel={(e) => {
     e.preventDefault();
     if (session.canClose) onclose();
   }}
 >
-  <header>
+  <header bind:offsetHeight={headerHeight}>
     {#if preview}
       <h2 id="plugin-title" title={preview.action.label}>
-        Preview · {preview.action.label}
+        {t('preview', { action: preview.action.label })}
       </h2>
       <div class="actions">
-        <button disabled={!session.canClose} onclick={onclose}>Cancel</button>
+        <button disabled={!session.canClose} onclick={onclose}
+          >{t('cancel')}</button
+        >
         <button
           data-variant="primary"
           disabled={!session.canAccept}
-          onclick={() => void accept()}>Apply all changes</button
+          onclick={() => void accept()}>{t('applyAll')}</button
         >
       </div>
     {:else}
-      <h2 id="plugin-title">Subtitle plugins</h2>
+      <h2 id="plugin-title">{t('title')}</h2>
       <button disabled={!session.canClose} onclick={onclose}
-        >Close plugins</button
+        >{t('close')}</button
       >
     {/if}
   </header>
+  {#if list.storageError}
+    <p role="alert" title={list.storageError.detail || undefined}>
+      {list.storageError.message}
+    </p>
+  {/if}
   {#if preview}
     <p class="note source" title={preview.action.plugin.path}>
       {preview.action.source} · {preview.action.plugin.path}
@@ -221,17 +260,16 @@
             await list.saved();
             onclose();
           } catch (e) {
-            session.error = String(e);
+            session.report(e);
           }
-        }}>Cancel and restore VSF for this gesture</button
+        }}>{t('restoreGesture')}</button
       >
     {/if}
     {#if subtitles.dirty && !session.applyingDraft && !preview.current() && !session.error}
       <p role="alert">{staleTrigger}</p>
     {:else if subtitles.dirty && preview.current()}
       <p>
-        Apply your cue draft to preview this action. Cancelling leaves the draft
-        unchanged.
+        {t('draftPreviewHint')}
       </p>
       <button
         disabled={!session.canStart}
@@ -244,46 +282,32 @@
           if (!(await session.applyDraft())) return;
           if (!request.current(true)) session.error = staleTrigger;
           else await session.preview(request.action);
-        }}>Apply draft and preview</button
+        }}>{t('draftPreview')}</button
       >
     {/if}
   {:else}
-    {#if list.storageError}<p role="alert">
-        Preferences not saved. {list.storageError}
-      </p>{/if}
     {#if folder}
       {@const slots = maxPackages - list.retainedPackages(previous).length}
       <section class="review">
-        <h3>Review VSS folder</h3>
+        <h3>{t('reviewFolder')}</h3>
         <p>{folder.entries[0]?.trust.root}</p>
+        <p>{t('trustNotice')}</p>
         <p>
-          Trust only code you know. Scripts can read the entire subtitle
-          document. The helper limits runtime and memory but is not an operating
-          system sandbox. Pixel widths are estimates.
-        </p>
-        <p>
-          Choose entries to keep. The original folder stays unchanged. Shared
-          scripts stay available to each entry. {previous
-            ? 'This replaces the previous folder and removes unchecked entries.'
-            : ''}
+          {t('keepEntries')}
+          {#if previous}{t('replaceFolder')}{/if}
         </p>
         {#if folder.windows1252.length}
-          <p>
-            These scripts are not UTF-8. Confirm their encoding to include them.
-            Otherwise VSF skips them and any plugin that loads one will fail.
-          </p>
+          <p>{t('encodingNotice')}</p>
           <label>
             <input type="checkbox" bind:checked={useWindows1252} />
-            Read as Windows-1252 · {folder.windows1252.join(', ')}
+            {t('readLegacy', { files: folder.windows1252.join(', ') })}
           </label>
         {/if}
         {#if folder.unavailable.length}
           <p role="alert">
-            Skipped · {folder.unavailable.join(', ')}.
-            {folder.oversized
-              ? 'Decoding exceeds the 1 MiB limit. Reduce the folder size and refresh.'
-              : 'Unsupported encoding. Convert these files to UTF-8 and refresh.'}
-            Plugins that load these scripts will fail.
+            {t(folder.oversized ? 'tooLarge' : 'unsupported', {
+              files: folder.unavailable.join(', '),
+            })}
           </p>
         {/if}
         <div class="entries">
@@ -294,10 +318,9 @@
                   type="checkbox"
                   bind:group={checked}
                   value={entry}
-                />{entry.trust.entry}
-                {entry.trust.entry === 'general/general_plugin.js'
-                  ? '· General actions'
-                  : ''}</label
+                />{entry.trust.entry === 'general/general_plugin.js'
+                  ? t('generalEntry', { file: entry.trust.entry })
+                  : entry.trust.entry}</label
               >
             {/if}
           {/each}
@@ -305,55 +328,64 @@
         {#if folder.dependencies.length}
           <details>
             <summary
-              >Shared, action or unrecognized scripts ({folder.dependencies
-                .length})</summary
+              >{t('shared', { total: folder.dependencies.length })}</summary
             >
             <p>{folder.dependencies.join(', ')}</p>
           </details>
         {/if}
-        <p role="status">
-          {selected.length} selected · {slots} available. The {maxPackages}-package
-          limit includes VSF manifests and disabled entries.
-          {#if selected.length > slots}Uncheck {selected.length - slots} to import.{/if}
-        </p>
-        {#if session.error}<p role="alert">{session.error}</p>{/if}
-        <button
-          data-variant="primary"
-          disabled={!selected.length ||
-            selected.length > slots ||
-            session.pending}
-          onclick={() => void approve()}>Trust and import</button
-        >
-        <button
-          onclick={() => {
-            folder = null;
-            session.error = '';
-          }}>Cancel import</button
-        >
+        <div class="approval">
+          <p role="status" class="capacity">
+            {t('capacity', {
+              selected: selected.length,
+              slots,
+              limit: maxPackages,
+            })}
+            {#if folder.entries.length > slots}
+              <span class="excess" class:reserved={selected.length <= slots}>
+                {t('overLimit', {
+                  count: Math.max(1, selected.length - slots),
+                })}
+              </span>
+            {/if}
+          </p>
+          {#if session.error}<p role="alert">{session.error}</p>{/if}
+          <div class="actions">
+            <button
+              data-variant="primary"
+              disabled={!selected.length ||
+                selected.length > slots ||
+                session.pending}
+              onclick={() => void approve()}>{t('trustImport')}</button
+            >
+            <button
+              onclick={() => {
+                folder = null;
+                session.error = '';
+              }}>{t('cancelImport')}</button
+            >
+          </div>
+        </div>
       </section>
     {/if}
-    <p>
-      Choose trusted local packages. Checks are read-only. Preview and accept
-      fixes one plugin at a time. Use Run checker to list VSS actions.
-    </p>
+    <p>{t('intro')}</p>
     <div class="actions">
       <button
         disabled={!session.canStart}
-        onclick={() => void inspect('import')}>Import VSS folder…</button
+        onclick={() => void inspect('import')}>{t('importFolder')}</button
       >
       {#if !multi && !root}
         <button disabled={!session.canStart} onclick={() => void session.pick()}
-          >Choose plugin…</button
+          >{t('choose')}</button
         >
       {/if}
       {#if session.path}
         <button
           disabled={!session.canStart || list.full}
-          onclick={() => void session.pick(true)}>Add checker…</button
+          onclick={() => void session.pick(true)}>{t('add')}</button
         >
       {/if}
-      <span aria-label="Plugin path" title={session.path}
-        >{session.path || 'Choose a local manifest.json package.'}</span
+      <span class="plugin-path" aria-label={t('path')} title={session.path}
+        >{session.path || t('pickManifest')}</span
       >
     </div>
     {#if root || list.storageError}
@@ -361,43 +393,45 @@
         {#if root}
           <button
             disabled={!session.canStart}
-            onclick={() => void inspect('refresh')}>Refresh</button
+            onclick={() => void inspect('refresh')}>{t('refresh')}</button
           >
           <button
             disabled={!session.canStart}
-            onclick={() => void inspect('move')}>Relocate…</button
+            onclick={() => void inspect('move')}>{t('relocate')}</button
           >
           <button
             disabled={!session.canStart}
-            onclick={() => root && list.forget(root)}>Forget folder</button
+            onclick={() => root && list.forget(root)}>{t('forget')}</button
           >
         {/if}
         <button disabled={!session.canStart} onclick={() => void list.reload()}
-          >Reload saved choices</button
+          >{t('reload')}</button
         >
       </div>
     {/if}
-    {#if subtitles.dirty}<section aria-label="Unapplied cue draft">
-        <p>Apply or discard the current cue draft before running a plugin.</p>
-        <button
-          disabled={!session.canStart}
-          onclick={() => void session.applyDraft()}>Apply cue draft</button
-        >
-        <button disabled={!session.canStart} onclick={() => subtitles.revert()}
-          >Discard cue draft</button
-        >
-      </section>{/if}
+    {#if subtitles.dirty}
+      <section aria-label={t('draftTitle')}>
+        <p>{t('draftHint')}</p>
+        <div class="actions">
+          <button
+            disabled={!session.canStart}
+            onclick={() => void session.applyDraft()}>{t('applyDraft')}</button
+          >
+          <button
+            disabled={!session.canStart}
+            onclick={() => subtitles.revert()}>{t('discardDraft')}</button
+          >
+        </div>
+      </section>
+    {/if}
     {#if available.length}
       <details class="handlers">
         <summary
-          >Timing gestures · {available.filter(({ id }) => list.handler(id))
-            .length} using VSS</summary
+          >{t('gestures', {
+            total: available.filter(({ id }) => list.handler(id)).length,
+          })}</summary
         >
-        <p class="note">
-          Select one cue first. VSS gestures open a preview by default. Choose
-          VSF to restore native behavior. Imported assignments are saved and
-          verified on use. Manifest assignments last for this window.
-        </p>
+        <p class="note">{t('gestureHint')}</p>
         {#each available as gesture (gesture.id)}
           {@const handler = list.handler(gesture.id)}
           {@const choices = list.gestureActions.filter(
@@ -428,44 +462,44 @@
                 {/each}
               </select>
             </label>
-            {#if handler?.plugin.trust && gesture.id !== 'OnSplitSubtitle'}
-              <label class="direct" title={handler.plugin.path}>
+            {#if gesture.direct && choices.some((item) => item.plugin.trust)}
+              <label
+                class="direct"
+                class:reserved={!handler?.plugin.trust}
+                title={handler?.plugin.path}
+              >
                 <input
                   type="checkbox"
-                  disabled={!session.canStart}
-                  aria-label={`Apply ${gesture.label.toLowerCase()} directly without preview`}
-                  checked={handler.gesture === 'direct'}
+                  disabled={!handler?.plugin.trust || !session.canStart}
+                  aria-label={gesture.direct}
+                  checked={handler?.gesture === 'direct'}
                   onchange={(event) =>
                     list.useHandler(
                       gesture.id,
-                      choices.find((item) => item.plugin === handler.plugin),
+                      choices.find((item) => item.plugin === handler?.plugin),
                       event.currentTarget.checked,
                     )}
                 />
-                Apply directly without preview
+                {t('direct')}
               </label>
             {/if}
           </div>
         {/each}
         {#if available.some(({ id }) => id !== 'OnSplitSubtitle' && list.handler(id)?.plugin.trust)}
-          <p class="note">
-            Direct edits can retime this cue and its neighbors. This permission
-            is saved for this version of the trusted folder. Press Escape while
-            waiting to cancel. Undo restores the whole edit.
-          </p>
+          <p class="note">{t('directHint')}</p>
         {/if}
       </details>
     {/if}
     <div class="options">
       {#if multi || root || !list.current.enabled || toggled === session.path}
         <fieldset disabled={!session.canStart}>
-          <legend>Checkers · {enabled} enabled</legend>
+          <legend>{t('checkers', { total: enabled })}</legend>
           <div class="checkers">
             {#each list.items as item, index (item.path)}
               <div class="checker">
                 <input
                   type="checkbox"
-                  aria-label={`Enable ${item.path}`}
+                  aria-label={t('enableChecker', { path: item.path })}
                   onchange={() => {
                     toggled = item.path;
                     list.forgetActions(item);
@@ -481,176 +515,191 @@
                 <button
                   data-variant="quiet"
                   disabled={!index}
-                  aria-label={`Move ${item.path} up`}
-                  onclick={() => list.earlier(index)}>Move up</button
+                  aria-label={t('moveChecker', { path: item.path })}
+                  onclick={() => list.earlier(index)}>{t('moveUp')}</button
                 >
                 <button
                   data-variant="quiet"
-                  aria-label={`Remove ${item.path}`}
-                  onclick={() => list.remove(index)}>Remove</button
+                  aria-label={t('removeChecker', { path: item.path })}
+                  onclick={() => list.remove(index)}>{t('remove')}</button
                 >
               </div>
             {/each}
           </div>
           <p class="note">
-            Tick packages to run together. Select a name to edit its settings,
-            run it alone or preview its fixes.
+            {t('checkerHint')}
           </p>
         </fieldset>
       {/if}
       <fieldset disabled={!session.canStart}>
-        <legend>Run options</legend>
+        <legend>{t('runOptions')}</legend>
         {#if root}
-          <p class="note">
-            {list.current.description} Pixel widths are estimates. Check scene coverage
-            and the RS target before relying on results.
-          </p>
+          <p class="note">{list.current.description} {t('estimates')}</p>
         {/if}
-        <label
-          >Scope <select bind:value={session.scope}
-            ><option value="all">All cues</option><option value="selected"
-              >Selected cues ({subtitles.selectedIds.size})</option
-            ></select
-          ></label
-        >
-        <label
-          ><input type="checkbox" bind:checked={session.includeCursor} /> Provide
-          paused playhead</label
-        >
-        <p class="note">
-          Cursor: {session.includeCursor && media.pausedCursorMs !== null
-            ? formatTime(media.pausedCursorMs)
-            : 'unavailable'}. Pause playback before opening this dialog to
-          provide its position. Completed scene results and the active quality
-          profile are included when available.
+        <div class="scope">
+          <label
+            >{t('scope')}
+            <select bind:value={session.scope}>
+              <option value="all">{t('allCues')}</option>
+              <option value="selected"
+                >{t('selectedCues', {
+                  total: subtitles.selectedIds.size,
+                })}</option
+              >
+            </select></label
+          >
+          <label
+            ><input type="checkbox" bind:checked={session.includeCursor} />{t(
+              'provideCursor',
+            )}</label
+          >
+        </div>
+        <p class="note cursor">
+          {#if session.includeCursor && media.pausedCursorMs !== null}
+            {t('cursor', { position: formatTime(media.pausedCursorMs) })}
+          {:else}
+            {t('noCursor')}
+          {/if}
         </p>
+        <p class="note">{t('cursorHint')}</p>
         <details>
-          <summary>Plugin preferences and settings</summary>
+          <summary>{t('preferences')}</summary>
           {#if list.current.parameters.length}
             <p class="note">
-              Script defaults from source. Run checker to verify effective
-              settings. Remove an override to restore its default.
+              {t('defaults')}
             </p>
             {#each list.current.parameters as [key, value, unit], index (index)}
               {@const i = session.settings.findIndex((s) => s.key === key)}
               <div class="parameter">
                 <span>{key} · {value} {unit}</span>
-                {#if i < 0}
-                  <button onclick={() => override(key, value)}>Override</button>
-                {:else}
-                  <button onclick={() => session.settings.splice(i, 1)}
-                    >Reset</button
-                  >
-                {/if}
+                <button
+                  data-alternate={i < 0 ? t('reset') : t('override')}
+                  onclick={() => {
+                    if (i < 0) override(key, value);
+                    else session.settings.splice(i, 1);
+                  }}><span>{i < 0 ? t('override') : t('reset')}</span></button
+                >
               </div>
             {/each}
           {/if}
           <div class="preferences">
             <label
-              >CPS target <input
-                aria-label="Plugin CPS target"
+              >{t('cps')}
+              <input
+                aria-label={t('pluginCps')}
                 bind:value={list.current.cps}
-                placeholder="Use active profile"
+                placeholder={t('useProfile')}
                 inputmode="decimal"
               /></label
             >
             <label
-              >VSS RS target index <input
-                aria-label="Plugin RS target index"
+              >{t('rs')}
+              <input
+                aria-label={t('pluginRs')}
                 bind:value={list.current.rs}
-                placeholder="Unavailable"
+                placeholder={t('noTarget')}
                 inputmode="numeric"
               /></label
             >
             <label
-              >Scene filter offset (ms) <input
-                aria-label="Plugin scene filter offset"
+              >{t('sceneFilter')}
+              <input
+                aria-label={t('pluginFilter')}
                 bind:value={list.current.filter}
                 inputmode="numeric"
               /></label
             >
           </div>
           <p class="note">
-            Leave CPS blank to use the profile. Supply an RS index only if the
-            plugin requires it. Scene filter offset is separate from the
-            profile's before/after scene offsets.
+            {t('targetsHint')}
           </p>
           <div class="actions">
             <button
               onclick={() =>
                 session.settings.push({ key: '', type: 'text', value: '' })}
-              >Add setting</button
+              >{t('addSetting')}</button
             >
             <button
               disabled={!session.effective ||
                 !Object.keys(session.effective).length}
-              onclick={() => session.useSettings()}
-              >Edit effective settings</button
+              onclick={() => session.useSettings()}>{t('editSettings')}</button
             >
           </div>
           <p class="note">
-            A first check reports the plugin's effective settings. Overrides
-            must use a declared setting name and its original type.
+            {t('settingsHint')}
           </p>
           {#each session.settings as setting, index (index)}<div
               class="setting"
             >
               <label
-                >Name <input
-                  aria-label={`Setting ${index + 1} name`}
+                >{t('name')}
+                <input
+                  aria-label={t('settingName', { number: index + 1 })}
                   bind:value={setting.key}
                   maxlength={128}
                 /></label
               >
               <label
-                >Type <select
-                  aria-label={`Setting ${index + 1} type`}
+                >{t('type')}
+                <select
+                  aria-label={t('settingType', { number: index + 1 })}
                   bind:value={setting.type}
                   onchange={(event) => {
                     if (event.currentTarget.value === 'boolean')
                       setting.value = 'false';
                   }}
-                  ><option value="text">Text</option><option value="number"
-                    >Number</option
-                  ><option value="boolean">Boolean</option></select
+                  ><option value="text">{t('text')}</option><option
+                    value="number">{t('number')}</option
+                  ><option value="boolean">{t('boolean')}</option></select
                 ></label
               >
               <label
-                >Value {#if setting.type === 'boolean'}<select
-                    aria-label={`Setting ${index + 1} value`}
+                >{t('value')}
+                {#if setting.type === 'boolean'}<select
+                    aria-label={t('settingValue', { number: index + 1 })}
                     bind:value={setting.value}
-                    ><option value="true">True</option><option value="false"
-                      >False</option
+                    ><option value="true">{t('true')}</option><option
+                      value="false">{t('false')}</option
                     ></select
                   >{:else}<input
-                    aria-label={`Setting ${index + 1} value`}
+                    aria-label={t('settingValue', { number: index + 1 })}
                     bind:value={setting.value}
                     maxlength={4096}
                   />{/if}</label
               >
               <button
-                aria-label={`Remove setting ${index + 1}`}
-                onclick={() => session.settings.splice(index, 1)}>Remove</button
+                aria-label={t('removeSetting', { number: index + 1 })}
+                onclick={() => session.settings.splice(index, 1)}
+                >{t('remove')}</button
               >
             </div>{/each}
         </details>
       </fieldset>
     </div>
-    {#if session.validation}<p role="alert">{session.validation}</p>{/if}
-    <div class="actions">
+    <div
+      class="actions run-controls"
+      bind:this={runControls}
+      style:--review-space={reviewSpace + 'px'}
+    >
       {#if multi}
         <button
           data-variant="primary"
           disabled={!session.canRunEnabled || !enabled}
-          onclick={() => void session.runEnabled()}
-          >Run enabled ({enabled})</button
+          onclick={() => {
+            keepRunPosition();
+            void session.runEnabled();
+          }}>{t('runEnabled', { total: enabled })}</button
         >
       {/if}
       <button
         disabled={!session.canRun}
-        onclick={() => void session.start('check')}>Run checker</button
+        onclick={() => {
+          keepRunPosition();
+          void session.start('check');
+        }}>{t('run')}</button
       >
       <button
+        data-alternate={session.batch ? t('cancelPlugin') : t('cancelChecks')}
         disabled={session.batch?.running
           ? session.batch.cancelled
           : !session.running || session.pending || session.accepting}
@@ -658,54 +707,84 @@
           session.batch?.running
             ? session.batch.cancel()
             : void session.cancel()}
-        >{session.batch ? 'Cancel checks' : 'Cancel plugin'}</button
+        ><span>{session.batch ? t('cancelChecks') : t('cancelPlugin')}</span
+        ></button
       >
-      {#if !general}
+      {#if !choicesForPicker}
         <button
           disabled={!session.canRun}
-          onclick={() => void session.start('fix')}>Preview plugin fixes</button
+          onclick={() => {
+            keepRunPosition();
+            void session.start('fix');
+          }}>{t('previewFixes')}</button
         >
-      {:else if Object.keys(general.actions).length}
-        <select
-          class="action-picker"
-          aria-label="VSS action"
-          bind:value={picked}
-          disabled={!session.canRun}
-        >
-          <option value="">Choose an action…</option>
-          {#each Object.entries(general.actions) as [id, caption] (id)}
-            <option value={id}>{caption}</option>
-          {/each}
-        </select>
+      {:else if Object.keys(choicesForPicker).length}
+        {@const caption =
+          picked && Object.hasOwn(choicesForPicker, picked)
+            ? pluginCaption(picked, choicesForPicker[picked]!, interfaceText())
+            : t('chooseAction')}
+        <div class="action-picker">
+          <select
+            aria-label={t('picker')}
+            title={caption}
+            bind:value={picked}
+            disabled={!session.canRun}
+          >
+            <option value="">{t('chooseAction')}</option>
+            {#each Object.entries(choicesForPicker) as [id, label] (id)}
+              <option value={id}
+                >{pluginCaption(id, label, interfaceText())}</option
+              >
+            {/each}
+          </select>
+          <span aria-hidden="true"><span>{caption}</span>▾</span>
+        </div>
         <button
           data-variant="primary"
-          disabled={!session.canRun || !Object.hasOwn(general.actions, picked)}
-          onclick={() => void session.start('fix', picked)}
-          >Preview action</button
+          disabled={!session.canRun || !Object.hasOwn(choicesForPicker, picked)}
+          onclick={() => {
+            keepRunPosition();
+            previewChoices = choicesForPicker;
+            void session.start('fix', picked);
+          }}>{t('previewAction')}</button
         >
       {/if}
     </div>
+    {#if session.validation}<p role="alert">{session.validation}</p>{/if}
   {/if}
-  {#if session.pending}<p role="status">Preparing plugin review…</p>{/if}
-  {#if session.accepting}<p role="status">Accepting plugin changes…</p>{/if}
-  {#if session.error}<p role="alert">{session.error}</p>{/if}
+  {#if session.pending && !view}<p role="status">{t('preparing')}</p>{/if}
+  {#if session.accepting && preview}<p role="status">{t('accepting')}</p>{/if}
+  {#if session.error}
+    <p
+      role="alert"
+      title={session.errorDetail ||
+        ((view?.problem?.kind === 'runnerFailed' ||
+          view?.problem?.kind === 'invalidReply') &&
+        session.error === t(view.problem.kind)
+          ? (view.error ?? undefined)
+          : undefined)}
+    >
+      {session.error}
+    </p>
+  {/if}
   {#if view?.canRetryPreview && session.current}
     <button
       disabled={!session.canRun}
-      onclick={() => void session.retryPreview()}
+      onclick={() => {
+        keepRunPosition();
+        void session.retryPreview();
+      }}
     >
-      Retry this preview with a 3 s limit</button
+      {t('retryPreview')}</button
     >
   {/if}
   {#if session.uncertain}<section role="alert">
       <p>
-        The acceptance reply could not be confirmed. Refresh accepted subtitles
-        before continuing.
+        {t('uncertain')}
       </p>
       <button
         disabled={session.pending || session.accepting}
-        onclick={() => void session.reconcile()}
-        >Refresh accepted subtitles</button
+        onclick={() => void session.reconcile()}>{t('refreshAccepted')}</button
       >
     </section>{/if}
   {#if session.batch}
@@ -717,49 +796,49 @@
   {/if}
   {#if view}
     {#if !general}
-      <p role="status">Plugin: {view.phase}</p>
-      {#if view.name}<h3>{view.name}</h3>{/if}
+      <p role="status" data-plugin-phase={view.phase}>
+        {t('reviewStatus', { phase: t(`phase_${view.phase}`) })}
+      </p>
+      {#if view.name}<h3 class="plugin-name">{view.name}</h3>{/if}
     {/if}
     {#if !session.current}<p role="alert">
-        Context changed; run the plugin again before accepting.
+        {t('contextChanged')}
       </p>{/if}
     {#if view.phase === 'reviewing' && session.current}
-      <p class="note">
+      <p class="note review-scope">
         {#if general && !preview}<strong>{view.name}</strong> ·
         {/if}
-        {countLabel(view.scopeCount, 'cue')} in scope · {view.selectionCount} selected
-        ·
-        {view.sceneCoverage === 'noMedia'
-          ? 'No media'
-          : view.sceneCoverage === 'notRequired'
-            ? 'Scenes not required'
-            : 'Scene coverage · ' + view.sceneCoverage}
+        {interfaceText().t('timing:scopeCount', { count: view.scopeCount })} · {t(
+          'selectedCues',
+          { total: view.selectionCount },
+        )} ·
+        {t(`coverage_${view.sceneCoverage}`)}
         <OlderSceneScan />
         {#if view.mode === 'check' && view.approximateTextWidth}
-          · Pixel widths are estimates.
+          · {t('approximate')}
         {/if}
         {#if view.cursorMs !== null}
-          · Cursor {formatTime(view.cursorMs)}{/if}
+          · {t('cursor', { position: formatTime(view.cursorMs) })}{/if}
       </p>
-      <details hidden={!!preview}>
-        <summary>Effective preferences and package</summary>
+      <details class="effective" hidden={!!preview}>
+        <summary>{t('effective')}</summary>
         <dl>
-          <dt>Minimum gap</dt>
+          <dt>{t('minimumGap')}</dt>
           <dd>{view.preferences.minimumBlankMs} ms</dd>
-          <dt>Duration range</dt>
+          <dt>{t('durationRange')}</dt>
           <dd>
             {view.preferences.minimumDurationMs}–{view.preferences
               .maximumDurationMs} ms
           </dd>
-          <dt>CPS target</dt>
+          <dt>{t('cps')}</dt>
           <dd>{view.preferences.cpsTarget}</dd>
-          <dt>RS target index</dt>
-          <dd>{view.preferences.rsTargetIndex ?? 'Unavailable'}</dd>
-          <dt>Scene filter offset</dt>
+          <dt>{t('rs')}</dt>
+          <dd>{view.preferences.rsTargetIndex ?? t('noTarget')}</dd>
+          <dt>{t('filterOffset')}</dt>
           <dd>{view.sceneFilterOffsetMs} ms</dd>
-          <dt>Package</dt>
+          <dt>{t('packageName')}</dt>
           <dd>{view.packageId}</dd>
-          <dt>Fingerprint</dt>
+          <dt>{t('fingerprint')}</dt>
           <dd>{view.fingerprint}</dd>
           {#each Object.entries(view.settings) as [name, value] (name)}<dt>
               {name}
@@ -770,12 +849,12 @@
       {#if general && preview}
         {#if general.status}<p class="note">{general.status}</p>{/if}
       {:else if general}
-        <section aria-label="VSS selection tools" class="general">
+        <section aria-label={t('selection')} class="general">
           {#if feedback && view.mode === 'check' && view.fingerprint}
             <label>
               <input
                 type="checkbox"
-                aria-label="Live feedback for this document"
+                aria-label={t('enable')}
                 disabled={!list.current.enabled}
                 checked={feedback.enabled === list.current}
                 onchange={(e) =>
@@ -783,21 +862,29 @@
                     ? feedback.enable(list, view)
                     : feedback.disable()}
               />
-              Live feedback for this document
+              {t('enable')}
             </label>
             <p class="note">
-              Run this script read-only when you select a cue or commit edits.
-              {#if feedback.enabled && feedback.enabled !== list.current}Replaces
-                {feedback.source}.{/if}
+              {t('how')}
+              {#if feedback.enabled && feedback.enabled !== list.current}{t(
+                  'replaces',
+                  { source: feedback.source },
+                )}{/if}
             </p>
           {/if}
           {#if session.action}<h4>
-              Preview · {general.actions[session.action]}
+              {t('preview', {
+                action: pluginCaption(
+                  session.action,
+                  general.actions[session.action] ?? session.action,
+                  interfaceText(),
+                ),
+              })}
             </h4>
           {:else if general.cueIndex !== null}<h4>
-              Cue {general.cueIndex} · First selected
+              {t('first', { number: general.cueIndex })}
             </h4>
-          {:else}<p>Select a cue in the editor for selection details.</p>{/if}
+          {:else}<p>{t('details')}</p>{/if}
           {#if general.status}<p class="status-text">{general.status}</p>{/if}
           {#if general.columns.length}
             <dl class="values">
@@ -814,155 +901,146 @@
           {/if}
         </section>
       {:else}
-        <section aria-label="Plugin findings">
-          <h3>Findings ({view.findingsTotal})</h3>
-          {#if !view.findingsTotal}<p>No findings.</p>{:else}
-            <ol start={view.findingsOffset + 1}>
-              {#each view.findings as finding, index (index)}<li>
-                  Cue ID {finding.cueId}: {finding.message}
-                </li>{/each}
-            </ol>
-            <div class="actions">
-              <button
-                disabled={!session.canStart || view.findingsOffset === 0}
-                onclick={() =>
-                  void session.page(
-                    Math.max(0, view.findingsOffset - 50),
-                    view.changesOffset,
-                  )}>Previous findings</button
-              >
-              <span
-                >{view.findingsOffset + 1}–{view.findingsOffset +
-                  view.findings.length} of {view.findingsTotal}</span
-              >
-              <button
-                disabled={!session.canStart ||
-                  view.findingsOffset + view.findings.length >=
-                    view.findingsTotal}
-                onclick={() =>
-                  void session.page(
-                    view.findingsOffset + 50,
-                    view.changesOffset,
-                  )}>Next findings</button
-              >
-            </div>
+        <section aria-label={t('pluginFindings')} aria-busy={session.pending}>
+          <h3>{t('findings', { total: view.findingsTotal })}</h3>
+          {#if !view.findingsTotal}<p>{t('noFindings')}</p>{:else}
+            <PluginPages
+              offset={view.findingsOffset}
+              shown={view.findings.length}
+              total={view.findingsTotal}
+              disabled={!session.canStart}
+              onpage={(start) => void session.page(start, view.changesOffset)}
+            >
+              <ol start={view.findingsOffset + 1}>
+                {#each view.findings as finding, index (index)}<li>
+                    {t('finding', {
+                      id: finding.cueId,
+                      message: finding.message,
+                    })}
+                  </li>{/each}
+              </ol>
+            </PluginPages>
           {/if}
         </section>
       {/if}
       {#if !general || view.mode === 'fix'}
-        <section aria-label="Plugin changes">
-          <h3>Proposed changes ({view.changesTotal})</h3>
+        <section
+          class="changes"
+          aria-label={t('changes')}
+          aria-busy={session.pending || session.accepting}
+        >
+          <h3>{t('proposals', { total: view.changesTotal })}</h3>
           {#if preview && view.changesTotal > view.rows.length}
             <p class="note">
-              Apply includes every page and any changes outside the selection.
+              {t('allPages')}
             </p>
           {/if}
           {#if view.mode === 'fix' && view.changesTotal && view.approximateTextWidth}
             <p class="note">
-              Pixel widths are estimates. Check line breaks against the video
-              before accepting.
+              {t('lineBreaks')}
             </p>
           {/if}
           {#if view.mode === 'check'}<p>
-              Checking does not change subtitles. Preview fixes to review any
-              proposed changes.
-            </p>{:else if !view.changesTotal}<p>No changes to accept.</p>{/if}
-          {#each view.rows as row, index (row.cueId)}<article>
-              <h4>
-                Cue {row.cueIndex + 1} · ID {row.cueId}{row.outsideScope
-                  ? ' · Outside selected scope'
-                  : ''}
-              </h4>
-              {#if row.warning}<p role="note">{row.warning}</p>{/if}
-              <div class="comparison">
-                {#each [false, true] as after (after)}{@const value = after
-                    ? row.after
-                    : row.before}
-                  <div>
-                    <strong>{after ? 'After' : 'Before'}</strong>
-                    <p>
-                      {formatTime(value.startMs)} → {formatTime(value.endMs)}
-                    </p>
-                    <pre>{value.text.text}</pre>
-                    {#if value.text.truncated}<p>
-                        Preview truncated ({value.text.totalBytes} bytes total).
-                      </p>
-                      <button
-                        disabled={!session.canStart}
-                        onclick={() =>
-                          void session.text(view.changesOffset + index, after)}
-                        >Read full {after ? 'after' : 'before'} text for cue {row.cueIndex +
-                          1}</button
+              {t('readOnly')}
+            </p>{:else if !view.changesTotal}<p>{t('noChanges')}</p>{/if}
+          <PluginPages
+            kind="changes"
+            offset={view.changesOffset}
+            total={view.changesTotal}
+            shown={view.rows.length}
+            disabled={!session.canStart}
+            onpage={(start) => void session.page(view.findingsOffset, start)}
+          >
+            {#each view.rows as row, index (row.cueId)}<article>
+                <h4>
+                  {t('cueId', {
+                    number: row.cueIndex + 1,
+                    id: row.cueId,
+                  })}{#if row.outsideScope}
+                    · {t('outside')}{/if}
+                </h4>
+                {#if row.warning}
+                  {@const { part, markup } = row.warning}
+                  <p role="note">
+                    {#if part}<strong
+                        >{t(
+                          part === 'first' ? 'splitFirst' : 'splitSecond',
+                        )}</strong
                       >{/if}
-                  </div>{/each}
-              </div>
-            </article>{/each}
-          {#if view.changesTotal && (!preview || view.changesTotal > view.rows.length)}<div
-              class="actions"
-            >
-              <button
-                disabled={!session.canStart || view.changesOffset === 0}
-                onclick={() =>
-                  void session.page(
-                    view.findingsOffset,
-                    Math.max(0, view.changesOffset - 50),
-                  )}>Previous changes</button
-              >
-              <span
-                >{view.changesOffset + 1}–{view.changesOffset +
-                  view.rows.length} of
-                {view.changesTotal}</span
-              >
-              <button
-                disabled={!session.canStart ||
-                  view.changesOffset + view.rows.length >= view.changesTotal}
-                onclick={() =>
-                  void session.page(
-                    view.findingsOffset,
-                    view.changesOffset + 50,
-                  )}>Next changes</button
-              >
-            </div>{/if}
+                    {#if markup}{t(
+                        markup === 'tooLarge'
+                          ? 'markupLarge'
+                          : markup === 'placement'
+                            ? 'markupPlacement'
+                            : 'markupChanged',
+                      )}{/if}
+                  </p>
+                {/if}
+                <div class="comparison">
+                  {#each [false, true] as after (after)}{@const value = after
+                      ? row.after
+                      : row.before}
+                    <div>
+                      <strong>{t(after ? 'after' : 'before')}</strong>
+                      <p>
+                        {formatTime(value.startMs)} → {formatTime(value.endMs)}
+                      </p>
+                      <pre>{value.text.text}</pre>
+                      {#if value.text.truncated}<p>
+                          {t('truncatedText', { total: value.text.totalBytes })}
+                        </p>
+                        <button
+                          disabled={!session.canStart}
+                          onclick={() =>
+                            void session.text(
+                              view.changesOffset + index,
+                              after,
+                            )}
+                          >{t(after ? 'readAfter' : 'readBefore', {
+                            number: row.cueIndex + 1,
+                          })}</button
+                        >{/if}
+                    </div>{/each}
+                </div>
+              </article>{/each}
+          </PluginPages>
           {#if session.detail}{@const detail = session.detail}
-            <section aria-label="Full plugin text">
+            <section aria-label={t('fullText')}>
               <h4>
-                {detail.after ? 'After' : 'Before'} text · change {detail.row +
-                  1}
+                {t(detail.after ? 'modifiedText' : 'originalText', {
+                  number: detail.row + 1,
+                })}
               </h4>
-              <p>
-                Bytes {detail.chunk.offset}–{detail.chunk.nextOffset} of {detail
-                  .chunk.totalBytes}
-              </p>
-              <pre>{detail.chunk.text}</pre>
-              <button
-                disabled={!session.canStart || detail.chunk.offset === 0}
-                onclick={() => void session.text(detail.row, detail.after)}
-                >First text chunk</button
+              <PluginPages
+                kind="text"
+                offset={detail.chunk.offset}
+                total={detail.chunk.totalBytes}
+                shown={detail.chunk.nextOffset - detail.chunk.offset}
+                disabled={!session.canStart}
+                onpage={(start) =>
+                  void session.text(detail.row, detail.after, start)}
               >
-              <button
-                disabled={!session.canStart ||
-                  detail.chunk.nextOffset >= detail.chunk.totalBytes}
-                onclick={() =>
-                  void session.text(
-                    detail.row,
-                    detail.after,
-                    detail.chunk.nextOffset,
-                  )}>Next text chunk</button
-              >
+                <pre>{detail.chunk.text}</pre>
+              </PluginPages>
             </section>{/if}
           {#if view.mode === 'fix' && view.changesTotal && !preview}<p>
-              Accept includes every proposed change across all pages, including
-              changes outside the selected scope.
+              {t('acceptNotice')}
             </p>
-            <button disabled={!session.canAccept} onclick={() => void accept()}
-              >Accept plugin changes</button
-            >{/if}
+            <button
+              disabled={!session.canAccept}
+              onclick={() => void accept()}
+              data-alternate={session.accepting ? t('accept') : t('accepting')}
+            >
+              <span aria-live="polite"
+                >{session.accepting ? t('accepting') : t('accept')}</span
+              >
+            </button>{/if}
         </section>
       {/if}
       {#if view.logs.length}<details
           open={!!general && view.mode === 'fix' && !view.changesTotal}
         >
-          <summary>Plugin log ({view.logs.length})</summary>
+          <summary>{t('log', { total: view.logs.length })}</summary>
           <pre>{view.logs.join('\n')}</pre>
         </details>{/if}
     {/if}
@@ -978,8 +1056,31 @@
     margin-top: 8px;
   }
   .review,
-  .parameter {
+  .options,
+  [role='alert'] {
     overflow-wrap: anywhere;
+  }
+  .capacity {
+    font-variant-numeric: tabular-nums;
+  }
+  .excess {
+    display: block;
+  }
+  .reserved {
+    visibility: hidden;
+  }
+  .review label,
+  .changes button,
+  [role='alert'] button,
+  dialog > button,
+  .review button,
+  .actions button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .review input {
+    flex-shrink: 0;
   }
   .entries {
     display: grid;
@@ -994,6 +1095,25 @@
     margin-block: 4px;
   }
 
+  .parameter button {
+    flex-shrink: 0;
+    max-width: 60%;
+    overflow-wrap: anywhere;
+  }
+  /* Reserve space for the longer action in either state. */
+  button[data-alternate] {
+    display: grid;
+  }
+  button[data-alternate]::before,
+  button[data-alternate] span {
+    grid-area: 1 / 1;
+    align-self: center;
+  }
+  button[data-alternate]::before {
+    content: attr(data-alternate);
+    visibility: hidden;
+  }
+
   dialog {
     color: var(--text);
     background: var(--surface-panel);
@@ -1005,12 +1125,17 @@
     scrollbar-gutter: stable;
     overflow: auto;
   }
+  /* Leave room for the label and focus outline when WebKit scrolls back
+     to a setting above the visible part of the dialog. */
+  dialog:has(details[open] .preferences) {
+    scroll-padding-block: 32px 10px;
+  }
   dialog.compact {
     width: min(660px, 92vw);
     height: min(460px, 78vh);
     overflow-wrap: anywhere;
     padding-top: 0;
-    scroll-padding-top: 72px;
+    scroll-padding-top: var(--header-height);
   }
   .compact header {
     position: sticky;
@@ -1023,6 +1148,44 @@
     flex: 1 1 160px;
   }
   .compact h2,
+  .action-picker span span {
+    display: -webkit-box;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .compact button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+  }
+  @media (max-width: 640px) {
+    .compact header {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+      padding-block: 8px;
+    }
+    .compact h2 {
+      flex: none;
+      font-size: 16px;
+    }
+    .compact .actions {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+  }
+  /* Like the pager, let the header scroll away on short screens. A wrapped
+     title and buttons can otherwise cover most of a formatting warning. */
+  @media (max-height: 450px) {
+    .compact header {
+      position: static;
+    }
+    dialog.compact {
+      scroll-padding-top: 0;
+    }
+  }
   .compact .source {
     white-space: nowrap;
     overflow: hidden;
@@ -1048,32 +1211,93 @@
     margin: 8px 0;
     font-size: 14px;
   }
-  .gesture {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 12px;
-  }
   .handlers {
     margin-top: 10px;
+    overflow-wrap: anywhere;
   }
-  .gesture label span {
-    width: 116px;
+  .handlers summary {
+    font-variant-numeric: tabular-nums;
+  }
+  /* A trusted assignment reveals its opt-in without displacing other gestures. */
+  .gesture {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 12px;
+    margin-block: 12px;
+  }
+  .gesture label {
+    margin: 0;
+    min-width: 0;
+  }
+  .gesture label:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
   .handlers select {
-    width: min(198px, 48vw);
+    min-width: 0;
+    width: 100%;
   }
-  .handlers label {
-    flex-wrap: wrap;
+  .direct input {
+    flex-shrink: 0;
+  }
+  @media (max-width: 800px) {
+    .gesture,
+    .gesture label:first-child {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .general {
     border-block: 1px solid var(--line-strong);
     padding-block: 12px;
     overflow-wrap: anywhere;
   }
+  .actions.run-controls {
+    position: relative;
+    align-items: flex-start;
+  }
+  /* Overlap the replacement content instead of adding space after it. */
+  .run-controls::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    width: 1px;
+    height: var(--review-space);
+    pointer-events: none;
+  }
+  /* Native selects only paint one line. Let long captions wrap in a
+     fixed-height display while the select handles focus and interaction. */
   .action-picker {
-    max-width: 100%;
-    width: min(242px, 100%);
+    position: relative;
+    width: min(100%, 360px);
+  }
+  .action-picker select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+  }
+  .action-picker > span {
+    pointer-events: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    align-items: center;
+    padding: var(--field-pad-y) var(--field-pad-x);
+    border: 1px solid var(--line-strong);
+    background: var(--surface-field);
+    border-radius: var(--radius-sm);
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    min-height: calc(2.5em + 2 * var(--field-pad-y) + 2px);
+  }
+  .action-picker select:focus + span {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .action-picker select:disabled + span {
+    opacity: 0.42;
   }
   .general .status-text {
     white-space: pre-wrap;
@@ -1105,12 +1329,10 @@
       gap: 10px;
     }
   }
-  [aria-label='Plugin path'] {
+  .plugin-path {
     min-width: 0;
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    flex: 1 1 15rem;
+    overflow-wrap: anywhere;
   }
   .multi .note {
     margin: 8px 0;
@@ -1147,9 +1369,7 @@
     background: var(--scrim);
   }
   header,
-  .actions,
-  .setting,
-  .preferences {
+  .actions {
     display: flex;
     gap: 10px;
     align-items: center;
@@ -1179,11 +1399,47 @@
     align-items: center;
     margin: 6px 10px 6px 0;
   }
-  input:not([type='checkbox']) {
-    width: 150px;
+  .scope,
+  .preferences,
+  .setting {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 208px), 1fr));
+    align-items: end;
+    gap: 10px;
+    margin-block: 12px;
   }
-  .setting input {
-    width: 130px;
+  .setting {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  }
+  .scope label,
+  .preferences label,
+  .setting label {
+    display: grid;
+    min-width: 0;
+    margin: 0;
+  }
+  .scope label:last-child {
+    display: flex;
+    align-self: center;
+  }
+  .scope input {
+    flex-shrink: 0;
+  }
+  .cursor {
+    font-variant-numeric: tabular-nums;
+  }
+  .options input:not([type='checkbox']),
+  .options select {
+    min-width: 0;
+    width: 100%;
+  }
+  @media (max-width: 760px) {
+    .setting {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .setting button {
+      justify-self: start;
+    }
   }
   .comparison {
     display: grid;
@@ -1206,6 +1462,28 @@
     grid-template-columns: 150px minmax(0, 1fr);
     gap: 6px;
   }
+  .changes,
+  .effective,
+  .review-scope,
+  .plugin-name,
+  [role='status'],
+  ol {
+    overflow-wrap: anywhere;
+  }
+  .effective dl {
+    grid-template-columns: minmax(0, min(42%, 14rem)) minmax(0, 1fr);
+    gap: 8px 14px;
+  }
+  .effective dd {
+    font-variant-numeric: tabular-nums;
+  }
+  ol {
+    margin: 0;
+    padding-inline-start: 4em;
+  }
+  ol li {
+    padding-block: 4px;
+  }
   dd {
     margin: 0;
     overflow-wrap: anywhere;
@@ -1215,6 +1493,16 @@
     font-size: 12px;
   }
   @media (max-width: 600px) {
+    .checker {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+    .checker button:first-of-type {
+      grid-column: 2 / -1;
+    }
+    .checker button:nth-of-type(2) {
+      grid-column: 2;
+      justify-self: end;
+    }
     .comparison {
       grid-template-columns: 1fr;
     }

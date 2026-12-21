@@ -81,7 +81,19 @@ export async function qualityChecking({
     result.report.metrics,
     report.metrics.map((row) => row.data),
   );
-  assert.deepEqual(result.report.findings, report.findings);
+  // Only the webview receives structured thresholds for localized display.
+  const thresholds = [
+    { kind: 'minimumRs', value: 5 },
+    { kind: 'minimumMs', value: 167 },
+  ];
+  assert.equal(report.findings.length, thresholds.length);
+  assert.deepEqual(
+    result.report.findings,
+    report.findings.map(({ expectation, ...finding }, index) => {
+      assert.deepEqual(expectation, thresholds[index]);
+      return finding;
+    }),
+  );
   assert.equal(result.report.affectedCues, report.affectedCues);
   assert.equal(result.report.complete, false);
   assert.match(

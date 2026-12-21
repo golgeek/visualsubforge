@@ -23,8 +23,8 @@ pub enum Phase {
 pub struct View {
     id: SafeU64,
     phase: Phase,
-    stage: String,
-    error: Option<String>,
+    stage: AnalysisStage,
+    error: Option<Failure>,
     complete: bool,
     format: String,
     time_step_ms: u32,
@@ -45,7 +45,7 @@ struct CueRow {
     source_end_ms: SafeU64,
     start_ms: Option<SafeU64>,
     end_ms: Option<SafeU64>,
-    issue: Option<String>,
+    issue: Option<MappingIssue>,
 }
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -80,7 +80,10 @@ impl Resync {
                 || !documents.resync_is_current(&job.capture))
         {
             job.cancel();
-            job.error = Some("Subtitles or target video changed; analyze again".into());
+            job.error = Some(Failure::new(
+                FailureCode::Changed,
+                "Subtitles or target video changed; analyze again",
+            ));
         }
         let phase = if accepting {
             Phase::Accepting
@@ -99,12 +102,11 @@ impl Resync {
         } else {
             Phase::Reviewing
         };
-        let stage = stage_text(
+        let stage = AnalysisStage::from(
             *job.stage
                 .lock()
                 .map_err(|_| "Resync progress unavailable")?,
-        )
-        .into();
+        );
         let mut view = View {
             id: SafeU64::try_from(id)?,
             phase,
@@ -148,32 +150,7 @@ impl Resync {
                         Some(SafeU64::try_from(end_ms)?),
                         None,
                     ),
-                    CueOutcome::Unresolved { reason } => (
-                        None,
-                        None,
-                        Some(
-                            match reason {
-                                UnresolvedReason::ReorderedContent => "Content order differs",
-                                UnresolvedReason::UnsupportedCoverage => {
-                                    "No reliable matching content"
-                                }
-                                UnresolvedReason::CrossesDiscontinuity => {
-                                    "Cue crosses an edit or unsupported section"
-                                }
-                                UnresolvedReason::TimedEffectsNeedReview => {
-                                    if proposal.snapshot().format() == subtitle_formats::Format::WebVtt {
-                                        "Timing change affects absolute WebVTT markers or ambiguous markup; manual review required"
-                                    } else {
-                                        "Duration change affects timed tags, event effects or ambiguous markup; manual review required"
-                                    }
-                                }
-                                UnresolvedReason::InvalidMappedRange => {
-                                    "Mapped cue has no valid duration"
-                                }
-                            }
-                            .into(),
-                        ),
-                    ),
+                    CueOutcome::Unresolved { reason } => (None, None, Some(reason.into())),
                 };
                 view.cues.push(CueRow {
                     id: cue.cue_id.clone(),
@@ -208,18 +185,58 @@ impl Resync {
 fn count(value: usize) -> Result<u32> {
     u32::try_from(value).map_err(|_| "Resync result exceeds display limits".into())
 }
-fn stage_text(stage: Stage) -> &'static str {
-    match stage {
-        Stage::ReadInputs => "Checking source and target files",
-        Stage::ToolVersions => "Checking analysis tools",
-        Stage::SourceCuts => "Finding scene changes in the source video",
-        Stage::SourceSamples => "Sampling the source video",
-        Stage::TargetCuts => "Finding scene changes in the target video",
-        Stage::TargetSamples => "Sampling the target video",
-        Stage::Match => "Matching content",
-        Stage::VerifySamples => "Verifying matched sections",
-        Stage::Propose => "Calculating subtitle timings",
-        Stage::VerifyInputs => "Checking that input files are unchanged",
+
+#[derive(Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+enum AnalysisStage {
+    ReadInputs,
+    ToolVersions,
+    SourceCuts,
+    SourceSamples,
+    TargetCuts,
+    TargetSamples,
+    Match,
+    VerifySamples,
+    Propose,
+    VerifyInputs,
+}
+
+impl From<Stage> for AnalysisStage {
+    fn from(value: Stage) -> Self {
+        match value {
+            Stage::ReadInputs => Self::ReadInputs,
+            Stage::ToolVersions => Self::ToolVersions,
+            Stage::SourceCuts => Self::SourceCuts,
+            Stage::SourceSamples => Self::SourceSamples,
+            Stage::TargetCuts => Self::TargetCuts,
+            Stage::TargetSamples => Self::TargetSamples,
+            Stage::Match => Self::Match,
+            Stage::VerifySamples => Self::VerifySamples,
+            Stage::Propose => Self::Propose,
+            Stage::VerifyInputs => Self::VerifyInputs,
+        }
+    }
+}
+
+#[derive(Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+enum MappingIssue {
+    ReorderedContent,
+    UnsupportedCoverage,
+    CrossesDiscontinuity,
+    TimedEffectsNeedReview,
+    InvalidMappedRange,
+}
+
+impl From<UnresolvedReason> for MappingIssue {
+    fn from(value: UnresolvedReason) -> Self {
+        match value {
+            UnresolvedReason::ReorderedContent => Self::ReorderedContent,
+            UnresolvedReason::UnsupportedCoverage => Self::UnsupportedCoverage,
+            UnresolvedReason::CrossesDiscontinuity => Self::CrossesDiscontinuity,
+            UnresolvedReason::TimedEffectsNeedReview => Self::TimedEffectsNeedReview,
+            UnresolvedReason::InvalidMappedRange => Self::InvalidMappedRange,
+        }
     }
 }
 
@@ -228,7 +245,7 @@ pub(crate) fn ipc_sample() -> serde_json::Value {
     serde_json::to_value(View {
         id: SafeU64::try_from(crate::ipc_number::MAX_SAFE_INTEGER).unwrap(),
         phase: Phase::Reviewing,
-        stage: stage_text(Stage::Propose).into(),
+        stage: Stage::Propose.into(),
         error: None,
         complete: false,
         format: "srt".into(),
@@ -255,7 +272,7 @@ pub(crate) fn ipc_sample() -> serde_json::Value {
                 source_end_ms: SafeU64::try_from(7000).unwrap(),
                 start_ms: None,
                 end_ms: None,
-                issue: Some("No reliable matching content".into()),
+                issue: Some(UnresolvedReason::UnsupportedCoverage.into()),
             },
         ],
         sections: vec![SectionRow {

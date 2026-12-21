@@ -20,7 +20,10 @@ const host = document.getElementById('test')!;
 const heading = document.getElementById('result')!;
 const output = document.getElementById('checks')!;
 let snapshot: DocumentSnapshot = structuredClone(emptyDocument);
-const media = {
+const params = new URLSearchParams(location.search);
+const preview = params.get('preview');
+let failInitialStatus = params.has('videoFailures');
+const media: MediaStatus = {
   ...emptyStatus,
   available: true,
   surfaceAboveWebview: true,
@@ -108,9 +111,20 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         state?: Parameters<typeof updateMenu>[0];
       },
     ) {
+      if (command === 'preferences_get' && params.has('videoFailures'))
+        await new Promise((resolve) => setTimeout(resolve, 200));
       if (command === 'preferences_get')
         return structuredClone({
           ...defaultPreferences,
+          ...(preview
+            ? {
+                appearance: {
+                  ...defaultPreferences.appearance,
+                  uiLanguage: preview,
+                },
+                automaticUpdates: false,
+              }
+            : {}),
           zoomWaveformToCue: false,
         });
       switch (command) {
@@ -131,10 +145,39 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'recovery_status':
           return { entries: [], error: null };
+        case 'scene_marker_status':
+          return { generation: 1, revision: 1, dirty: false };
+        case 'choose_file':
+          if (params.has('commandFailures') && args.kind === 'media')
+            return '/東京/Été.mkv';
+          throw new Error('Unexpected picker');
         case 'media_action': {
+          if (
+            params.has('commandFailures') &&
+            args.action &&
+            !['layout', 'status', 'occlude'].includes(args.action.kind)
+          ) {
+            host.dataset.commands =
+              (host.dataset.commands ?? '') + args.action.kind + ' ';
+          }
+          if (args.action?.kind === 'status' && failInitialStatus) {
+            failInitialStatus = false;
+            throw new Error('Status · 東京');
+          }
+          if (args.action && args.action.kind === host.dataset.rejectVideo) {
+            delete host.dataset.rejectVideo;
+            if (args.action.kind === 'track')
+              await new Promise<void>((resolve) =>
+                host.addEventListener('release-track', () => resolve(), {
+                  once: true,
+                }),
+              );
+            throw { detail: args.action.kind + ' · Été <b>東京</b>' };
+          }
           if (args.action?.kind === 'occlude') occluded = args.action.occluded;
           const action = args.action as MediaAction;
           modelPlayback(media, action);
+          if (action.kind === 'track') media.audioTrack = action.id;
           if (action.kind === 'startRun' || action.kind === 'retargetRun') {
             if (action.end !== null) loops.push([action.start, action.end]);
           }
@@ -868,4 +911,48 @@ async function run() {
     Reflect.deleteProperty(window, 'isTauri');
   }
 }
-void run();
+if (preview) {
+  if (params.has('videoFailures')) {
+    media.runState = 'idle';
+    media.paused = true;
+  }
+  host.addEventListener('playback-warning', (event) => {
+    const detail = (
+      event as CustomEvent<
+        Pick<
+          MediaStatus,
+          'videoColorWarning' | 'subtitlePreviewError' | 'error'
+        >
+      >
+    ).detail;
+    media.videoColorWarning = detail.videoColorWarning;
+    media.subtitlePreviewError = detail.subtitlePreviewError;
+    media.error = detail.error;
+  });
+  host.addEventListener('playback-position', (event) => {
+    media.positionSeconds = (event as CustomEvent<number>).detail;
+  });
+  heading.hidden = true;
+  output.hidden = true;
+  if (params.has('empty')) {
+    media.loaded = false;
+    media.runState = 'idle';
+    media.available = !params.has('unavailable');
+    snapshot = { ...snapshot, loaded: true, generation: 1 };
+  } else {
+    media.audioTrack = 1;
+    media.audioTracks = [
+      {
+        id: 1,
+        audioOrdinal: 0,
+        title: params.has('unnamed') ? null : 'Français',
+      },
+      {
+        id: 2,
+        audioOrdinal: 1,
+        title: params.has('unnamed') ? 'Audio 2' : '日本語',
+      },
+    ];
+  }
+  mount(App, { target: host });
+} else void run();

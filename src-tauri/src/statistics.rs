@@ -30,7 +30,27 @@ pub(crate) struct StatisticsView {
     pub error: Option<String>,
     pub summary: Option<Summary>,
     pub offset: u32,
+    #[serde(serialize_with = "crate::quality_check::serialize_findings")]
+    #[specta(type = Vec<crate::quality_check::FindingView<'static>>)]
     pub findings: Vec<Finding>,
+}
+#[derive(Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", content = "message", rename_all = "camelCase")]
+pub(crate) enum StatisticsStartError {
+    DocumentChanged,
+    Busy,
+    InvalidScope(String),
+    Other(String),
+}
+impl From<String> for StatisticsStartError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+impl From<&str> for StatisticsStartError {
+    fn from(message: &str) -> Self {
+        Self::Other(message.into())
+    }
 }
 #[tauri::command]
 #[specta::specta]
@@ -40,18 +60,22 @@ pub(crate) async fn statistics_start(
     generation: SafeU64,
     revision: SafeU64,
     selection: Selection,
-) -> Result<SafeU64, String> {
+) -> Result<SafeU64, StatisticsStartError> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<crate::media::Media>()
+        let id = app
+            .state::<crate::media::Media>()
             .with_context(session.get(), |path| {
                 let scenes = app
                     .state::<crate::scenes::Scenes>()
                     .capture_quality(session.get(), path.is_some())?;
-                Ok(app
-                    .state::<Documents>()
-                    .statistics_start(generation.get(), revision.get(), scenes, selection)?
-                    .try_into()?)
-            })
+                Ok(app.state::<Documents>().statistics_start(
+                    generation.get(),
+                    revision.get(),
+                    scenes,
+                    selection,
+                ))
+            })??;
+        Ok(id.try_into()?)
     })
     .await
     .map_err(|e| e.to_string())?

@@ -22,8 +22,10 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             desktop::matching_subtitles,
             desktop::choose_file,
             desktop::region::system_region,
+            desktop::region::system_languages,
             desktop::build_identity,
             desktop::update_menu,
+            desktop::announce_status,
             crate::updates::update_check,
             crate::updates::update_consent,
             crate::updates::update_dismiss,
@@ -221,8 +223,20 @@ fn export_bindings() {
         serde_json::to_string_pretty(&quality_profile::Profile::builtins()).unwrap()
     ));
     std::fs::write(directory.join("ipc-contract-samples.ts"), sample).unwrap();
+    // Historical summaries store a fingerprint and a name, without an ID.
+    // Export only the identity needed to recognize exact bundled revisions.
+    let names = quality_profile::Profile::builtins()
+        .into_iter()
+        .map(|profile| {
+            serde_json::json!({
+                "hash": profile.fingerprint().unwrap(),
+                "id": profile.id, "revision": profile.revision, "name": profile.name
+            })
+        })
+        .collect::<Vec<_>>();
     std::fs::write(directory.join("quality-defaults.ts"), format!(
-        "// Generated from Rust profiles; do not edit.\nimport type {{ QualityProfile }} from '../client';\nexport const defaultQualityProfile = {} satisfies QualityProfile;\n",
+        "// Generated from Rust profiles; do not edit.\nimport type {{ QualityProfile }} from '../client';\nexport const defaultQualityProfile = {} satisfies QualityProfile;\nexport const builtinProfileNames = {} as const;\n",
         serde_json::to_string_pretty(&quality_profile::Profile::default()).unwrap(),
+        serde_json::to_string_pretty(&names).unwrap(),
     )).unwrap();
 }

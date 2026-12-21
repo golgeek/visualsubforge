@@ -1,13 +1,8 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { onMount } from 'svelte';
   import type { WorkspaceLayout } from './workspace-layout.svelte';
-  import {
-    movePanel,
-    panelNames,
-    panels,
-    type Panel,
-    type Move,
-  } from './arrangement';
+  import { movePanel, panels, type Panel, type Move } from './arrangement';
   let {
     layout,
     projectPath,
@@ -19,6 +14,10 @@
     onclose: () => Promise<void>;
     onsave: () => Promise<boolean>;
   } = $props();
+  const t = $derived(interfaceText().getFixedT(null, 'layout'));
+  function panelName(id: Panel) {
+    return t(`panel_${id}`);
+  }
   let dialog: HTMLDialogElement;
   let selected = $state<Panel>('waveform');
   let kind = $state<'swap' | 'before' | 'after' | 'beside'>('swap');
@@ -81,14 +80,16 @@
     try {
       await action();
     } catch (failure) {
-      error = String(failure);
+      error = failure instanceof Error ? failure.message : String(failure);
     } finally {
       pending = false;
     }
   }
   function move(action: Move) {
     return run(() =>
-      layout.arrange(movePanel($state.snapshot(layout.arrangement), action)),
+      layout.arrange(
+        movePanel($state.snapshot(layout.arrangement), action, interfaceText()),
+      ),
     );
   }
   function resize(row: number, field: 'weight' | 'split', value: number) {
@@ -105,44 +106,47 @@
 
 <dialog
   bind:this={dialog}
-  aria-label="Arrange panels"
+  aria-label={t('title')}
   oncancel={(event) => {
     event.preventDefault();
     if (!pending) void onclose();
   }}
 >
   <header>
-    <h2>Arrange panels</h2>
-    <button disabled={pending} onclick={() => void onclose()}>Done</button>
+    <h2>{t('title')}</h2>
+    <button disabled={pending} onclick={() => void onclose()}
+      >{t('done')}</button
+    >
   </header>
   <p>
-    Video is paused and hidden while you arrange. Drag a panel onto another, or
-    select a panel and destination below.
+    {t('help')}
   </p>
   <div class="controls">
     <label
-      >Panel <select bind:value={selected} disabled={pending}
+      >{t('panel')}
+      <select bind:value={selected} disabled={pending}
         >{#each panels as panel (panel)}<option value={panel}
-            >{panelNames[panel]}</option
+            >{panelName(panel)}</option
           >{/each}</select
       ></label
     >
     <label
-      >Drop action <select bind:value={kind} disabled={pending}>
-        <option value="swap">Swap / replace</option><option value="before"
-          >Insert row before</option
-        ><option value="after">Insert row after</option><option value="beside"
-          >Place beside</option
+      >{t('drop')}
+      <select bind:value={kind} disabled={pending}>
+        <option value="swap">{t('swap')}</option><option value="before"
+          >{t('before')}</option
+        ><option value="after">{t('after')}</option><option value="beside"
+          >{t('beside')}</option
         >
       </select></label
     >
     <button
       disabled={pending || !shown.includes(selected)}
       onclick={() => void move({ panel: selected, kind: 'hide' })}
-      >Hide selected panel</button
+      >{t('hide')}</button
     >
   </div>
-  <div class="schematic" aria-label="Panel slots">
+  <div class="schematic" role="group" aria-label={t('slots')}>
     {#each layout.arrangement.rows as row, index (index)}
       <div class="row">
         <div class="tiles">
@@ -151,7 +155,10 @@
               data-panel={panel}
               class:destination={destination === panel}
               disabled={pending}
-              aria-label={`Place ${panelNames[selected]} at ${panelNames[panel]}`}
+              aria-label={t('place', {
+                source: panelName(selected),
+                target: panelName(panel),
+              })}
               onpointerdown={(event) => beginDrag(event, panel)}
               onpointermove={moveDrag}
               onpointerup={(event) => endDrag(event)}
@@ -161,12 +168,13 @@
                 if (!suppressClick)
                   void move({ panel: selected, target: panel, kind });
                 suppressClick = false;
-              }}>{panelNames[panel]}</button
+              }}>{panelName(panel)}</button
             >
           {/each}
         </div>
         <label
-          >Height weight <input
+          >{t('height')}
+          <input
             type="number"
             min="0"
             max="100"
@@ -180,7 +188,8 @@
           /></label
         >
         {#if row.panels.length === 2}<label
-            >Left width % <input
+            >{t('width')}
+            <input
               type="number"
               min="20"
               max="80"
@@ -196,7 +205,7 @@
     {/each}
   </div>
   <div class="hidden">
-    <strong>Hidden panels</strong
+    <strong>{t('hidden')}</strong
     >{#each panels.filter((panel) => !shown.includes(panel)) as panel (panel)}<button
         disabled={pending}
         onpointerdown={(event) => beginDrag(event, panel)}
@@ -204,13 +213,11 @@
         onpointerup={(event) => endDrag(event)}
         onpointercancel={(event) => endDrag(event, true)}
         onlostpointercapture={(event) => endDrag(event, true)}
-        onclick={() => (selected = panel)}>{panelNames[panel]}</button
+        onclick={() => (selected = panel)}>{panelName(panel)}</button
       >{/each}
   </div>
   <p class="hint">
-    Review includes Statistics. Two panels per row; invalid sizes are refused.
-    Smaller windows scroll to preserve controls. Reset returns to the selected
-    standard preset.
+    {t('hint')}
   </p>
   <label class="remember"
     ><input
@@ -221,27 +228,29 @@
         const value = event.currentTarget.checked;
         void run(() => layout.rememberForProject(value));
       }}
-    />Remember for this project</label
+    />{t('remember')}</label
   >
-  <p class="hint">
-    {projectPath
-      ? layout.remembered
-        ? 'Choose Save to keep the project layout with your edits, or Save project layout for the layout alone. Turn this off and save to restore your user layout.'
-        : 'Changes save as your user default. Save project layout also removes a previously saved project override.'
-      : 'Save a project first to enable a project-specific layout.'}
-  </p>
-  {#if error}<p role="alert">{error}</p>{/if}
-  {#if notice}<p role="status">{notice}</p>{/if}
+  <div class="hint scope">
+    {#if projectPath}
+      <p class:reserved={!layout.remembered}>{t('projectHint')}</p>
+      <p class:reserved={layout.remembered}>{t('userHint')}</p>
+    {:else}
+      <p>{t('noProject')}</p>
+    {/if}
+  </div>
+  <div class="feedback">
+    {#if error}<p role="alert">{error}</p>{/if}
+    {#if notice}<p role="status">{notice}</p>{/if}
+  </div>
   <footer>
     <button disabled={pending} onclick={() => void run(() => layout.reset())}
-      >Reset arrangement</button
+      >{t('reset')}</button
     ><button
       disabled={pending || !projectPath}
       onclick={() =>
         void run(async () => {
-          if (await onsave())
-            notice = 'Project layout saved. Subtitle bytes were not saved.';
-        })}>Save project layout</button
+          if (await onsave()) notice = t('saved');
+        })}>{t('save')}</button
     >
   </footer>
 </dialog>
@@ -251,6 +260,8 @@
     width: min(900px, calc(100vw - 32px));
     max-height: calc(100dvh - 32px);
     overflow: auto;
+    scrollbar-gutter: stable;
+    overflow-wrap: anywhere;
     padding: 20px;
     color: var(--text);
     background: var(--surface-panel);
@@ -268,6 +279,30 @@
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
+  }
+  button,
+  select {
+    min-width: 0;
+    max-width: 100%;
+  }
+  button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .scope {
+    display: grid;
+  }
+  .scope p {
+    grid-area: 1/1;
+  }
+  .reserved {
+    visibility: hidden;
+  }
+  .feedback {
+    min-height: 3lh;
+  }
+  .feedback p {
+    margin: 0;
   }
   header {
     justify-content: space-between;
@@ -305,6 +340,7 @@
     border-radius: var(--radius-md);
   }
   .tiles {
+    min-width: 0;
     display: flex;
     flex: 1;
     gap: 6px;
@@ -323,12 +359,45 @@
     border: 1px solid var(--accent);
   }
   input[type='number'] {
-    width: 56px;
+    width: 5.5em;
   }
   .hidden {
     margin: 12px 0;
   }
   footer {
     margin-top: 12px;
+  }
+  @media (max-width: 800px) {
+    dialog {
+      padding: 12px;
+    }
+    .controls,
+    .controls label,
+    footer {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: end;
+    }
+    .row label {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .row input[type='number'] {
+      width: 100%;
+      min-width: 0;
+    }
+    .tiles {
+      grid-column: 1/-1;
+    }
+    .tiles button {
+      padding-inline: 4px;
+    }
+    .controls select {
+      width: 100%;
+    }
   }
 </style>

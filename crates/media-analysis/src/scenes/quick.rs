@@ -222,7 +222,7 @@ pub(super) fn detect(
         quick_supported: None,
         progress: 0.,
         cuts: Some(vec![]),
-        note: None,
+        unverified_candidates: 0,
     });
     // The immutable index is bound to the probed stream and this invocation.
     // Claim a seven-picture window once. Only workers and the bounded channel
@@ -273,7 +273,7 @@ pub(super) fn detect(
                     quick_supported: None,
                     progress: count as f64 / total as f64,
                     cuts: preview.then(|| cuts.clone()),
-                    note: None,
+                    unverified_candidates: 0,
                 });
                 last = Instant::now();
             }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countLabel } from '../ui/count-label';
+  import { interfaceText } from '../i18n/interface.svelte';
   import { timingDelta, type TimingGhost } from '../timing/review-preview';
   import { settled } from '../ui/settled.svelte';
   import { LiveFeedback } from '../authoring/live-feedback.svelte';
@@ -24,7 +24,7 @@
   import Meter from '../ui/Meter.svelte';
   import {
     columnGrid,
-    columnLabels,
+    defaultTimeWidth,
     resizeColumn,
     type ColumnId,
     type CueRow,
@@ -32,6 +32,7 @@
   import type { SelectionMode } from './cue-selection';
   import type { FindMatch } from '../authoring/find-results';
   import type { CueTableView } from './cue-table-view.svelte';
+  const t = $derived(interfaceText().getFixedT(null, 'table'));
   let {
     review,
     search,
@@ -115,11 +116,21 @@
     style: 'S',
     unchanged: '',
   };
-  const filters: [TableFilter, string][] = [
-    ['all', 'All cues'],
-    ['changed', 'Changed only'],
-    ['threads', 'With threads'],
-  ];
+  const filters: TableFilter[] = ['all', 'changed', 'threads'];
+  function heading(id: ColumnId) {
+    switch (id) {
+      case 'issue':
+        return '!';
+      case 'longestLine':
+        return t('shortLongest');
+      case 'lineCount':
+        return t('shortLines');
+      case 'gap':
+        return t('shortGap');
+      default:
+        return t(`col_${id}`);
+    }
+  }
   function oldTime(
     c: ReviewChange | undefined,
     id: 'start' | 'end',
@@ -134,10 +145,20 @@
   }
   const deltas = $derived(new Map(ghosts.map((ghost) => [ghost.id, ghost])));
   const doc = $derived(subtitles.snapshot);
-  const columns = $derived(tableView.visibleColumns);
-  const filtered = $derived(
-    tableView.filtered || (review.attached && review.tableFilter !== 'all'),
+  // Both grids share the same display widths. Let default time columns
+  // accommodate scaled digits without rewriting saved or custom widths.
+  let timeWidth = $state(0);
+  const columns = $derived(
+    tableView.visibleColumns.map((column) =>
+      (column.id === 'start' || column.id === 'end') &&
+      column.width === defaultTimeWidth &&
+      timeWidth > column.width
+        ? { ...column, width: timeWidth }
+        : column,
+    ),
   );
+  let tableWidth = $state(0);
+  const inlineStatus = $derived(review.attached || tableWidth >= 1000);
   const scope = $derived(tableView.selectionScope(subtitles.selectedIds));
   let filter: HTMLInputElement;
   const checkWidth = $derived.by(() => {
@@ -156,6 +177,22 @@
   );
   const activeIds = $derived(tableView.activeIds);
   let horizontal = $state(0);
+  // The list owns horizontal scrolling. Keyboard focus must reveal the
+  // column and its cells together, even when the resize handle is offscreen.
+  function revealColumn(event: FocusEvent) {
+    if (!list || !(event.target instanceof HTMLButtonElement)) return;
+    const edge = event.target.getBoundingClientRect();
+    const viewport = list.getBoundingClientRect();
+    const right = viewport.left + list.clientWidth;
+    if (edge.right > right) list.scrollLeft += Math.ceil(edge.right - right);
+    else if (edge.left < viewport.left) {
+      const column = event.target.parentElement!.getBoundingClientRect();
+      list.scrollLeft += Math.floor(
+        Math.max(column.left - viewport.left, edge.right - right),
+      );
+    }
+    horizontal = list.scrollLeft;
+  }
   let drag: {
     id: ColumnId | number;
     pointer: number;
@@ -194,7 +231,7 @@
       case 'actor':
         return row.cue.actor || '—';
       case 'text':
-        return row.cue.text.replaceAll('\n', ' ↵ ') || '(empty)';
+        return row.cue.text.replaceAll('\n', ' ↵ ') || t('emptyCell');
       default:
         return '';
     }
@@ -327,63 +364,44 @@
 {#snippet removalMarker(rows: import('../review/presentation').ReviewRow[])}
   {#if rows.length}<b
       class="removed-tag"
-      title={`Removed before this cue: #${rows[0]!.sourceIndex + 1} ${
-        review.removalDetails
-          .get(checkKey(rows[0]!))
-          ?.original.map((q) => q.text)
-          .join(' / ') ?? ''
-      }${rows.length > 1 ? ` (+${rows.length - 1} more)` : ''}`}
-      >−{rows.length}</b
+      lang={interfaceText().language}
+      title={t(rows.length > 1 ? 'moreRemoved' : 'removedBefore', {
+        number: rows[0]!.sourceIndex + 1,
+        text:
+          review.removalDetails
+            .get(checkKey(rows[0]!))
+            ?.original.map((q) => q.text)
+            .join(' / ') ?? '',
+        count: rows.length - 1,
+      })}>−{rows.length}</b
     >{/if}
 {/snippet}
 <div
   class="cue-table"
+  bind:clientWidth={tableWidth}
   style:--check-width={`${checkWidth}px`}
   style:--column-grid={`${doc.review?.path ? '22px ' : ''}${columnGrid(columns)}${extra.map((c) => ' ' + c.width + 'px').join('')}${review.attached ? ' var(--check-width)' : ''}`}
   style:--columns-min={`${minimumWidth}px`}
   style:--row-height={`${tableView.rowHeight}px`}
 >
-  <span hidden id="editing-cue-description">Editing cue</span>
+  <span hidden id="editing-cue-description">{t('editing')}</span>
   {@render search?.()}
-  <div class="list-controls">
-    <button disabled={!workspace.canAct} onclick={actions.columns}
-      >Columns ▾</button
-    >
-    <input
-      autocomplete="off"
-      autocorrect="off"
-      autocapitalize="off"
-      spellcheck="false"
-      class="list-filter"
-      bind:this={filter}
-      aria-label="Filter cues by text or number"
-      placeholder="Text or #"
-      bind:value={tableView.query}
-    />
-    <Chip
-      active={tableView.issuesOnly}
-      onclick={() => (tableView.issuesOnly = !tableView.issuesOnly)}
-      >{countLabel(
-        quality.issueIndexComplete || quality.retainingIndex
-          ? quality.displayedIssues.size
-          : '…',
-        'cue',
-      )} with issues</Chip
-    >
-    {#if quality.displayedList && quality.displayedList.scenePendingCues > 0}
-      <span class="cue-count"
-        >{countLabel(quality.displayedList.scenePendingCues, 'cue')} pending a full
-        scene check</span
-      >
-    {/if}
-    <span class="cue-count"
-      >{tableView.rows.length} / {doc.cues.length}{#if !filtered}
-        · {subtitles.selectedIds.size} selected{/if}</span
-    >
-    {@render controls?.()}
-  </div>
-  {#if filtered}
+  {#snippet selectionStatus()}
     <div class="selection-scope" class:warning={scope !== null}>
+      <span
+        class="cue-count counter"
+        data-size={t('filteredCount', {
+          shown: doc.cues.length,
+          total: doc.cues.length,
+        })}
+      >
+        <span
+          >{t('filteredCount', {
+            shown: tableView.rows.length,
+            total: doc.cues.length,
+          })}</span
+        >
+      </span>
       {#if scope}
         <strong role="status">{scope.summary}</strong>
         <span title={scope.numbers}>({scope.numbers})</span>
@@ -395,64 +413,118 @@
               subtitles.selected === null
             )
               filter.focus();
-          }}>Keep visible only</button
+          }}>{t('keepVisible')}</button
         >
       {:else}
-        <span>{subtitles.selectedIds.size} selected</span>
+        <span>{t('selected', { total: subtitles.selectedIds.size })}</span>
       {/if}
     </div>
-  {/if}
-  {#if review.attached}
-    <div class="review-controls">
-      <div class="segmented" role="group" aria-label="Review cues">
-        {#each filters as [value, label] (value)}<button
-            aria-pressed={review.tableFilter === value}
-            onclick={() => review.setTableFilter(value)}
-            >{label}
-            <small
-              >{value === 'all'
-                ? doc.cues.length
-                : review.summary
-                  ? value === 'changed'
-                    ? review.index.changed.size
-                    : review.index.threaded.size
-                  : '…'}</small
-            ></button
-          >{/each}
-      </div>
-      <div class="stepper">
-        <button
-          aria-label="Previous table change"
-          onclick={() => void review.navigate(false)}>‹</button
+  {/snippet}
+  <div class="table-tools">
+    <div class="list-controls">
+      <button disabled={!workspace.canAct} onclick={actions.columns}
+        >{t('choose')}</button
+      >
+      <input
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        class="list-filter"
+        bind:this={filter}
+        aria-label={t('filter')}
+        placeholder={t('query')}
+        bind:value={tableView.query}
+      />
+      <Chip
+        active={tableView.issuesOnly}
+        onclick={() => (tableView.issuesOnly = !tableView.issuesOnly)}
+        ><span
+          class="counter"
+          data-size={t('issues', { count: Math.max(2, doc.cues.length) })}
         >
-        <span>Stop {review.position || '—'} of {review.stopCount}</span>
-        <button
-          aria-label="Next table change"
-          onclick={() => void review.navigate(true)}>›</button
+          <span
+            >{quality.issueIndexComplete || quality.retainingIndex
+              ? t('issues', { count: quality.displayedIssues.size })
+              : t('issuesWaiting')}</span
+          >
+        </span></Chip
+      >
+      {#if quality.displayedList && quality.displayedList.scenePendingCues > 0}
+        <span class="cue-count"
+          >{t('pending', {
+            count: quality.displayedList.scenePendingCues,
+          })}</span
         >
-      </div>
-      <span>{review.checked.size}/{review.progress.total} checked</span>
+      {/if}
+      {@render controls?.()}
     </div>
-  {/if}
+    {#if review.attached}
+      <div class="review-controls">
+        <div class="segmented" role="group" aria-label={t('review')}>
+          {#each filters as value (value)}<button
+              aria-pressed={review.tableFilter === value}
+              onclick={() => review.setTableFilter(value)}
+              >{t(value)}
+              <small
+                >{value === 'all'
+                  ? doc.cues.length
+                  : review.summary
+                    ? value === 'changed'
+                      ? review.index.changed.size
+                      : review.index.threaded.size
+                    : '…'}</small
+              ></button
+            >{/each}
+        </div>
+        <div class="stepper">
+          <button
+            aria-label={t('previous')}
+            onclick={() => void review.navigate(false)}>‹</button
+          >
+          <span
+            >{t('stop', {
+              position: review.position || '—',
+              total: review.stopCount,
+            })}</span
+          >
+          <button
+            aria-label={t('next')}
+            onclick={() => void review.navigate(true)}>›</button
+          >
+        </div>
+        <span
+          >{t('progress', {
+            checked: review.checked.size,
+            total: review.progress.total,
+          })}</span
+        >
+      </div>
+    {/if}
+    {#if inlineStatus}{@render selectionStatus()}{/if}
+  </div>
+  {#if !inlineStatus}{@render selectionStatus()}{/if}
   <div class="header-clip">
     <div
       class="table-head"
       role="toolbar"
       tabindex="-1"
-      aria-label="Cue column headers"
+      onfocusin={revealColumn}
+      aria-label={t('headers')}
       style:transform={`translateX(${-horizontal}px)`}
       oncontextmenu={(event) => {
         event.preventDefault();
         if (workspace.canAct) actions.columns();
       }}
     >
-      {#if doc.review?.path}<span aria-label="Changes">Δ</span>{/if}
+      {#if doc.review?.path}<span aria-label={t('changes')}>Δ</span>{/if}
       {#each columns as column (column.id)}
+        {@const label = t(`col_${column.id}`)}
         <div class="column-heading" data-column={column.id}>
-          <span>{column.id === 'issue' ? '!' : columnLabels[column.id]}</span>
+          <span title={label}>{heading(column.id)}</span>
           {#if column.id !== 'issue'}<button
               class="resize-edge"
-              aria-label={`Resize ${columnLabels[column.id]} column`}
+              aria-label={t('resize', { label })}
               onpointerdown={(e) => startResize(e, column.id)}
               onpointermove={moveResize}
               onpointerup={() => (drag = null)}
@@ -479,14 +551,20 @@
       {/each}
       {#each extra as item (item.index)}
         <div class="column-heading" data-column={item.index}>
-          <span title={feedback?.source + ' · ' + item.label}
+          <span
+            title={t('vssTitle', {
+              source: feedback?.source,
+              label: item.label,
+            })}
             >{item.label.startsWith('≈ ')
               ? item.label
-              : 'VSS ' + item.label}</span
+              : t('vssHeader', { label: item.label })}</span
           >
           <button
             class="resize-edge"
-            aria-label={'Resize VSS ' + item.label + ' column'}
+            aria-label={t('resize', {
+              label: t('vssHeader', { label: item.label }),
+            })}
             onpointerdown={(e) => startResize(e, item.index)}
             onpointermove={moveResize}
             onpointerup={() => (drag = null)}
@@ -506,7 +584,7 @@
           ></button>
         </div>
       {/each}
-      {#if review.attached}<span aria-label="Checked">✓</span>{/if}
+      {#if review.attached}<span aria-label={t('checked')}>✓</span>{/if}
     </div>
   </div>
   <div
@@ -521,8 +599,8 @@
       {@render empty()}
     {:else if tableView.rows.length === 0}<p class="empty">
         {tableView.issuesOnly && !quality.issueIndexComplete
-          ? 'Waiting for issue results…'
-          : 'No cues match this filter.'}
+          ? t('waiting')
+          : t('noMatch')}
       </p>
     {:else}<div
         style:height={`${tableView.rows.length * tableView.rowHeight}px`}
@@ -612,25 +690,28 @@
                     void actions.activateCue(item.id);
                 }}
               >
+                {#if row === renderedRows[0]}<span
+                    class="time-width"
+                    aria-hidden="true"
+                    bind:offsetWidth={timeWidth}
+                  ></span>{/if}
                 {#if doc.review?.path}<span
                     class="change-marker"
                     class:bracket={summary?.block != null}
                     aria-label={kind === 'unchanged'
-                      ? 'Unchanged'
-                      : `Change: ${kind}`}
+                      ? t('kind_unchanged')
+                      : t('change', { kind: t(`kind_${kind}`) })}
                     title={summary?.shiftMs != null
-                      ? `Shift block: ${signedDelta(summary.shiftMs)}`
-                      : kind}
+                      ? t('shift', { delta: signedDelta(summary.shiftMs) })
+                      : t(`kind_${kind}`)}
                     >{glyph[
                       kind
                     ]}{#if summary?.hasThreads || (change && review.threads(change, true).length)}
                       <i
                         class="thread-dot"
                         class:resolved={summary && !summary.open}
-                        aria-label="Commented cue"
-                        title={summary?.open
-                          ? 'Open thread'
-                          : 'Resolved thread'}
+                        aria-label={t('commented')}
+                        title={summary?.open ? t('open') : t('resolvedThread')}
                       ></i>
                     {/if}</span
                   >{/if}
@@ -642,17 +723,17 @@
                       class:violation={issue === 'violation'}
                       class:advisory={issue === 'advisory'}
                       aria-label={tableView.resolvedCue === item.id
-                        ? 'Resolved'
+                        ? t('resolved')
                         : issue === 'violation'
-                          ? 'Error'
+                          ? t('error')
                           : issue === 'advisory'
-                            ? 'Warning'
+                            ? t('warning')
                             : quality.issueIndexComplete ||
                                 quality.retainingIndex
                               ? quality.displayedList?.scenePendingCues
-                                ? 'Scene check pending'
-                                : 'No reported issue'
-                              : 'Issues not yet available'}
+                                ? interfaceText().t('issues:scenePending')
+                                : t('none')
+                              : t('notReady')}
                       >{tableView.resolvedCue === item.id
                         ? '✓'
                         : issue === 'violation'
@@ -669,10 +750,13 @@
                       class:bracket={kind === 'split' || kind === 'merged'}
                     >
                       {@render removalMarker(removed)}
-                      {#if kind === 'added'}<b class="added-chip">Added</b>
+                      {#if kind === 'added'}<b class="added-chip"
+                          >{t('added')}</b
+                        >
                       {:else if change && part > 0}<small
-                          >↳ split from #{(change.original[0]?.source_index ??
-                            0) + 1}</small
+                          >{t('split', {
+                            number: (change.original[0]?.source_index ?? 0) + 1,
+                          })}</small
                         >
                       {:else if change}<DiffText
                           words={change.words}
@@ -694,8 +778,11 @@
                       data-cell={column.id}
                       class:tinted={old}
                       title={old
-                        ? `Was ${formatTime(old.old)} · ${old.delta}`
-                        : undefined}
+                        ? t('was', {
+                            time: formatTime(old.old),
+                            delta: old.delta,
+                          })
+                        : cell(row, column.id, metric)}
                     >
                       {cell(row, column.id, metric)}
                       {#if old && tableView.columns.density === 'comfortable'}<small
@@ -707,7 +794,7 @@
                       class="cps"
                       data-cell="cps"
                       ><span>{cell(row, column.id, metric)}</span><Meter
-                        label="CPS"
+                        label={t('col_cps')}
                         value={metric?.data.cps.status === 'finite'
                           ? metric.data.cps.value
                           : null}
@@ -721,6 +808,7 @@
                     >
                   {:else}<span
                       class:cue-text={column.id === 'text'}
+                      lang={column.id === 'text' && item.text ? '' : undefined}
                       data-cell={column.id}
                       >{#if column.id === 'text' && !columns.some((c) => c.id === 'original')}{@render removalMarker(
                           removed,
@@ -742,9 +830,13 @@
                           metric,
                         )}{/if}{#if column.id === 'text' && deltas.has(row.cue.id)}<small
                           class="timing-delta"
+                          lang={interfaceText().language}
                           class:updating={deltas.get(row.cue.id)?.updating}
                           data-preview-cue={row.cue.id}
-                          >{timingDelta(deltas.get(row.cue.id)!)}</small
+                          >{timingDelta(
+                            deltas.get(row.cue.id)!,
+                            interfaceText(),
+                          )}</small
                         >{/if}</span
                     >{/if}
                 {/each}
@@ -756,7 +848,10 @@
                   <span
                     data-cell={column.index}
                     class="plugin-value"
-                    title={column.label + ' · ' + (value?.[0] || '—')}
+                    title={t('vssValue', {
+                      label: column.label,
+                      value: value?.[0] || '—',
+                    })}
                     style:border-left-color={color == null
                       ? 'transparent'
                       : '#' + color.toString(16).padStart(6, '0')}
@@ -772,8 +867,12 @@
                 {#each removed.slice(0, 3) as removal (checkKey(removal))}
                   <input
                     type="checkbox"
-                    aria-label={`Checked removed cue ${removal.sourceIndex + 1}`}
-                    title={`Removed · was #${removal.sourceIndex + 1}`}
+                    aria-label={t('removedCheck', {
+                      number: removal.sourceIndex + 1,
+                    })}
+                    title={t('removedNumber', {
+                      number: removal.sourceIndex + 1,
+                    })}
                     checked={review.checked.has(checkKey(removal))}
                     onchange={() => review.toggleCheck(removal)}
                   />
@@ -781,7 +880,7 @@
                 {#if summary && kind !== 'unchanged' && summary.revised[0] === item.id && (summary.block == null || summary.index === summary.block)}
                   <input
                     type="checkbox"
-                    aria-label={`Checked cue ${row.index + 1}`}
+                    aria-label={t('cueCheck', { number: row.index + 1 })}
                     checked={summary.block == null
                       ? review.checked.has(checkKey(summary))
                       : review.index.blocks
@@ -814,6 +913,7 @@
     align-items: center;
   }
   .segmented {
+    flex-wrap: wrap;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-sm);
     overflow: hidden;
@@ -823,6 +923,7 @@
     padding: 1px 6px;
   }
   .segmented button {
+    white-space: normal;
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -952,14 +1053,21 @@
     min-width: 0;
     min-height: 64px;
   }
+  .table-tools {
+    overflow: auto;
+  }
+  .time-width {
+    position: absolute;
+    visibility: hidden;
+    width: 12ch;
+  }
   /* At minimum height, swap the toolbar for Find so a complete cue
      remains visible, including under filters and comparison controls. */
   .cue-table:has(:global(.find-bar)) {
     container-type: size;
   }
   @container cue-table (max-height: 205px) {
-    :global(.find-bar) ~ .list-controls,
-    :global(.find-bar) ~ .review-controls {
+    :global(.find-bar) ~ .table-tools {
       display: none;
     }
   }
@@ -969,12 +1077,17 @@
   }
   .list-controls {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     min-height: 30px;
     padding: 2px 8px;
     background: var(--surface-panel);
     font-size: 11px;
+  }
+  .list-controls :global(button) {
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
   /* Keep the action next to the filters in the tab order. A fixed footer
      keeps even the last row stationary when the hidden count changes. */
@@ -990,6 +1103,36 @@
     font-size: 11px;
     font-variant-numeric: tabular-nums;
   }
+  /* Keep the selection status beside review navigation when both fit. */
+  @container cue-table (min-width: 1000px) {
+    .table-tools {
+      display: grid;
+      /* Give the filters room for the full follow controls above 1180px.
+         Keep selection space independent of its changing counts. */
+      grid-template-columns: minmax(0, 1fr) min(38%, max(450px, 32%));
+      min-height: 38px;
+    }
+    .table-tools:has(.review-controls) {
+      grid-template-columns: 82% 18%;
+    }
+    .table-tools:not(:has(.review-controls)) .selection-scope {
+      min-height: 38px;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+    .table-tools .selection-scope {
+      grid-column: 2;
+      grid-row: 1 / 3;
+      flex-wrap: wrap;
+      align-content: center;
+    }
+  }
+  @container cue-table (max-width: 560px) {
+    .selection-scope {
+      flex-basis: 44px;
+      min-height: 44px;
+    }
+  }
   .selection-scope.warning {
     background: var(--warn-soft);
     color: var(--text);
@@ -997,7 +1140,7 @@
   .selection-scope strong {
     color: var(--warn);
   }
-  .selection-scope span {
+  .selection-scope > span:not(.counter) {
     flex: 1;
     white-space: nowrap;
     overflow: hidden;
@@ -1006,23 +1149,34 @@
   .selection-scope button,
   .list-controls button {
     padding: 1px 6px;
-    white-space: nowrap;
+    white-space: normal;
   }
   .list-filter {
-    min-width: 55px;
+    min-width: min(100%, 9em);
     width: 130px;
     padding: 1px 5px;
     flex: 0 1 130px;
   }
+  /* Filtering and selection can change several digit counts in a single paint. */
+  .counter {
+    display: grid;
+    font-variant-numeric: tabular-nums;
+  }
+  .counter > span,
+  .counter::before {
+    grid-area: 1/1;
+  }
+  .counter::before {
+    content: attr(data-size);
+    visibility: hidden;
+  }
   .cue-count {
     color: var(--text-muted);
-    white-space: nowrap;
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    flex: 0 0 auto;
+    max-width: 100%;
   }
   .header-clip {
-    overflow: hidden;
+    overflow: clip;
     flex-shrink: 0;
     height: 25px;
     background: var(--surface-raised);
@@ -1075,7 +1229,7 @@
   .cue-list {
     overflow: auto;
     flex: 1;
-    min-height: 0;
+    min-height: min(40%, 64px);
   }
   .virtual-list {
     position: relative;
@@ -1131,6 +1285,11 @@
   .empty {
     padding: 16px;
     color: var(--text-muted);
+  }
+  @container cue-table (max-width: 1180px) {
+    .table-tools:has(.review-controls) .cue-count {
+      display: none;
+    }
   }
   @container cue-table (max-width: 900px) {
     .cue-count {

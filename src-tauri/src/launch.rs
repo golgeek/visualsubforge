@@ -4,7 +4,28 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Mutex;
 
-type Files = Result<Vec<String>, String>;
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum LaunchFailure {
+    FileCount,
+    InvalidPath,
+    InvalidUnicode,
+    ResolvePath {
+        detail: String,
+    },
+    LaunchUnavailable,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    // A stable IPC contract on every OS, including Finder errors.
+    FinderLocal,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    BundleMissing,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    StartFailed {
+        detail: String,
+    },
+}
+
+type Files = Result<Vec<String>, LaunchFailure>;
 
 pub struct LaunchFiles(Mutex<Option<Files>>);
 
@@ -25,14 +46,17 @@ impl LaunchFiles {
     fn take(&self) -> Files {
         self.0
             .lock()
-            .map_err(|_| "Cannot read launch files")?
+            .map_err(|_| LaunchFailure::LaunchUnavailable)?
             .take()
             .unwrap_or_else(|| Ok(Vec::new()))
     }
 
     #[cfg(any(target_os = "macos", test))]
     fn finder(&self, files: Files) -> Files {
-        let mut slot = self.0.lock().map_err(|_| "Cannot receive Finder files")?;
+        let mut slot = self
+            .0
+            .lock()
+            .map_err(|_| LaunchFailure::LaunchUnavailable)?;
         if let Some(initial) = slot.as_mut()
             && (matches!(initial, Ok(paths) if paths.is_empty()) || *initial == files)
         {
@@ -49,19 +73,21 @@ fn paths(args: impl Iterator<Item = OsString>) -> Files {
     let mut files = Vec::new();
     for arg in args {
         if files.len() == 2 {
-            return Err("Open one project, or one video/audio file and one subtitle file.".into());
+            return Err(LaunchFailure::FileCount);
         }
         if arg.is_empty() {
-            return Err("Expected a file path.".into());
+            return Err(LaunchFailure::InvalidPath);
         }
         // Resolve relative paths before the desktop runtime starts. Avoid
         // canonicalization and filesystem probes on the UI thread.
-        let path = std::path::absolute(Path::new(&arg))
-            .map_err(|e| format!("Cannot resolve launch path: {e}"))?;
+        let path =
+            std::path::absolute(Path::new(&arg)).map_err(|e| LaunchFailure::ResolvePath {
+                detail: e.to_string(),
+            })?;
         files.push(
             path.into_os_string()
                 .into_string()
-                .map_err(|_| "Cannot open a filename that is not valid Unicode.")?,
+                .map_err(|_| LaunchFailure::InvalidUnicode)?,
         );
     }
     Ok(files)
@@ -69,7 +95,9 @@ fn paths(args: impl Iterator<Item = OsString>) -> Files {
 
 #[tauri::command]
 #[specta::specta]
-pub fn take_launch_files(launch: tauri::State<'_, LaunchFiles>) -> Result<Vec<String>, String> {
+pub fn take_launch_files(
+    launch: tauri::State<'_, LaunchFiles>,
+) -> Result<Vec<String>, LaunchFailure> {
     launch.take()
 }
 
@@ -84,10 +112,47 @@ fn finder_paths(urls: Vec<tauri::Url>) -> Files {
             {
                 return Ok(path.into_os_string());
             }
-            Err("Only local files can be opened from Finder.")
+            Err(LaunchFailure::FinderLocal)
         })
         .collect::<Result<Vec<_>, _>>()?;
     paths(args.into_iter())
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl LaunchFailure {
+    pub(crate) fn dialog(&self, label: impl Fn(&str) -> Option<String>) -> (String, String) {
+        let (key, detail) = match self {
+            Self::FileCount => ("fileCount", None),
+            Self::InvalidPath => ("invalidPath", None),
+            Self::InvalidUnicode => ("invalidUnicode", None),
+            Self::ResolvePath { detail } => ("resolvePath", Some(detail)),
+            Self::LaunchUnavailable => ("launchUnavailable", None),
+            Self::FinderLocal => ("finderLocal", None),
+            Self::BundleMissing => ("bundleMissing", None),
+            Self::StartFailed { detail } => ("startFailed", Some(detail)),
+        };
+        // A second Finder request can arrive before the first webview publishes
+        // its language. Keep the same English reference available at that point.
+        let english = std::cell::OnceCell::new();
+        let text = |id: &str| {
+            label(id).unwrap_or_else(|| {
+                let catalog: &serde_json::Value = english.get_or_init(|| {
+                    serde_json::from_str(include_str!("../../src/lib/i18n/locales/en/start.json"))
+                        .unwrap_or_default()
+                });
+                catalog[id]
+                    .as_str()
+                    .unwrap_or("Cannot open files")
+                    .to_owned()
+            })
+        };
+        let mut message = text(key);
+        if let Some(detail) = detail {
+            message.push_str("\n\n");
+            message.push_str(detail);
+        }
+        (text("openFailed"), message)
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -104,35 +169,39 @@ pub fn opened(app: &tauri::AppHandle, urls: Vec<tauri::Url>) {
     }
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        if let Err(message) = next.and_then(open_instance) {
-            app.dialog()
-                .message(message)
-                .title("Cannot open files")
-                .show(|_| {});
+        if let Err(failure) = next.and_then(open_instance) {
+            // Only read the published snapshot on a worker. Shortcut updates can
+            // hold its lock while waiting for the UI thread.
+            let (title, message) = crate::desktop::launch_dialog(&app, &failure);
+            app.dialog().message(message).title(title).show(|_| {});
         }
     });
 }
 
 #[cfg(target_os = "macos")]
-fn open_instance(files: Vec<String>) -> Result<(), String> {
+fn open_instance(files: Vec<String>) -> Result<(), LaunchFailure> {
     // Finder routes document opens to a running app. Ask Launch Services
     // for a new instance of this exact bundle and pass paths as arguments
     // instead of generating another Finder event in the original instance.
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = std::env::current_exe().map_err(|_| LaunchFailure::BundleMissing)?;
     let bundle = exe
         .ancestors()
         .nth(3)
         .filter(|path| path.extension().is_some_and(|ext| ext == "app"))
-        .ok_or("Cannot locate the VisualSubForge app bundle.")?;
+        .ok_or(LaunchFailure::BundleMissing)?;
     let status = std::process::Command::new("/usr/bin/open")
         .args(["-n", "-a"])
         .arg(bundle)
         .args(["--args", "--"])
         .args(files)
         .status()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| LaunchFailure::StartFailed {
+            detail: e.to_string(),
+        })?;
     if !status.success() {
-        return Err(format!("Cannot start VisualSubForge ({status})."));
+        return Err(LaunchFailure::StartFailed {
+            detail: status.to_string(),
+        });
     }
     Ok(())
 }
@@ -173,8 +242,23 @@ mod tests {
                 .to_owned())
         );
         assert!(pending.take().unwrap().is_empty());
-        assert!(paths([OsString::new()].into_iter()).is_err());
-        assert!(launch(&["one.mkv", "two.srt", "three.srt"]).take().is_err());
+        assert_eq!(
+            paths([OsString::new()].into_iter()),
+            Err(LaunchFailure::InvalidPath)
+        );
+        let excessive = launch(&["one.mkv", "two.srt", "three.srt"]);
+        assert_eq!(excessive.take(), Err(LaunchFailure::FileCount));
+        assert_eq!(excessive.take(), Ok(vec![]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn invalid_unicode_never_delivers_a_partial_group() {
+        use std::os::unix::ffi::OsStringExt;
+        let args = [OsString::from("valid.mkv"), OsString::from_vec(vec![0xff])];
+        let pending = LaunchFiles::from_args(args.into_iter());
+        assert_eq!(pending.take(), Err(LaunchFailure::InvalidUnicode));
+        assert_eq!(pending.take(), Ok(vec![]));
     }
 
     #[test]
@@ -191,6 +275,30 @@ mod tests {
     }
 
     #[test]
+    fn finder_dialog_uses_published_labels_and_keeps_native_detail_literal() {
+        let failure = LaunchFailure::StartFailed {
+            detail: "Épisode <1> & 東京".into(),
+        };
+        let labels = |key: &str| match key {
+            "openFailed" => Some("Ouverture impossible".into()),
+            "startFailed" => Some("Démarrage impossible.".into()),
+            _ => None,
+        };
+        assert_eq!(
+            failure.dialog(labels),
+            (
+                "Ouverture impossible".into(),
+                "Démarrage impossible.\n\nÉpisode <1> & 東京".into()
+            )
+        );
+        let fallback = LaunchFailure::FinderLocal.dialog(|_| None);
+        let reference: serde_json::Value =
+            serde_json::from_str(include_str!("../../src/lib/i18n/locales/en/start.json")).unwrap();
+        assert_eq!(fallback.0, reference["openFailed"]);
+        assert_eq!(fallback.1, reference["finderLocal"]);
+    }
+
+    #[test]
     fn finder_decodes_local_paths_and_rejects_an_entire_mixed_request() {
         let name = std::env::current_dir()
             .unwrap()
@@ -201,6 +309,9 @@ mod tests {
             [name.to_str().unwrap()]
         );
         let remote = tauri::Url::parse("https://example.org/captions.srt").unwrap();
-        assert!(finder_paths(vec![file, remote]).is_err());
+        assert_eq!(
+            finder_paths(vec![file, remote]),
+            Err(LaunchFailure::FinderLocal)
+        );
     }
 }

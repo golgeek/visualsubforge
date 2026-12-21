@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { tick } from 'svelte';
 import { textFormat, type TextFormat } from '../client';
 import type { CueEditing } from './cue-editing.svelte';
@@ -10,7 +11,6 @@ import {
   planCueOperation,
   planGroupOperation,
   type GroupOperation,
-  cueOperationLabels,
 } from './cue-operations';
 
 export type CueAction =
@@ -57,7 +57,12 @@ export async function commitCueGroup(
   ids: readonly number[],
   subtitles: DocumentSession,
 ) {
-  const plan = planGroupOperation(operation, ids, subtitles.snapshot.cues);
+  const plan = planGroupOperation(
+    operation,
+    ids,
+    subtitles.snapshot.cues,
+    interfaceText(),
+  );
   return subtitles.command(plan.action, { plan });
 }
 
@@ -119,16 +124,21 @@ export async function runCueAction(
       case 'mergePrevious':
       case 'mergeNext': {
         if (!(await subtitles.apply())) return;
-        const plan = planCueOperation(action, owners.operationContext);
+        const plan = planCueOperation(
+          action,
+          owners.operationContext,
+          interfaceText(),
+        );
         suspendFollowing();
         await subtitles.command(plan.action, { plan });
         await revealSelection();
         if (action === 'createCue') await focusText();
-        workspace.notice = `${cueOperationLabels[action]} applied`;
+        workspace.notice = interfaceText().t(`operations:${action}Done`);
         break;
       }
       case 'apply':
-        if (await subtitles.apply()) workspace.notice = 'Edit applied';
+        if (await subtitles.apply())
+          workspace.notice = interfaceText().t('operations:applied');
         break;
       case 'undo':
       case 'redo':
@@ -223,6 +233,6 @@ export async function formatCueText(
     await tick();
     editor.focus();
     editor.setSelectionRange(result.start, result.end);
-    workspace.notice = 'Formatting applied';
+    workspace.notice = interfaceText().t('operations:formatted');
   });
 }

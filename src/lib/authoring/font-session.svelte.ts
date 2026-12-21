@@ -1,3 +1,6 @@
+import { FileDialogError } from '../i18n/file-dialogs';
+import { diagnosticDetail } from '../ui/error-message';
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   chooseFile,
   fontStart,
@@ -10,6 +13,43 @@ import {
 } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
 const client = { chooseFile, fontStart, fontView, fontCancel };
+
+function previewError(problem: FontReview['problem']) {
+  const text = interfaceText();
+  const t = text.getFixedT(null, 'fonts');
+  const number = (value: number) =>
+    new Intl.NumberFormat(text.language).format(value);
+  switch (problem?.kind) {
+    case 'filename':
+      return t('filenameLimit', { bytes: number(problem.bytes) });
+    case 'fileSize':
+      return t('fileSize', { mib: number(problem.mib) });
+    case 'read':
+      return t('readFailed');
+    case 'tools':
+      return t('toolsFailed');
+    case 'video':
+      return t('videoFailed');
+    case 'extraction':
+      return t('extractFailed');
+    case 'attachment': {
+      const reason = problem.reason;
+      switch (reason.kind) {
+        case 'tooManyCues':
+          return t('tooManyCues', { limit: number(reason.limit) });
+        case 'tooManyRecords':
+          return t('recordLimit', { limit: number(reason.limit) });
+        case 'totalSize':
+          return t('totalSize', { mib: number(reason.mib) });
+        case 'invalidFont':
+          return t('invalidFont');
+        case 'readOnly':
+          return t('requiresSupport');
+      }
+    }
+  }
+  return t('previewFailed');
+}
 
 // Metadata and review identity are transient. Payloads and accepted history stay
 // in Rust; every accepted snapshot is reconciled by DocumentSession.
@@ -24,6 +64,20 @@ export class FontSession {
   applyingDraft = $state(false);
   picking = $state(false);
   error = $state('');
+  detail = $state('');
+  acceptanceError = $state(false);
+  private report(message = '', cause?: unknown, acceptance = false) {
+    this.error = message;
+    this.detail = diagnosticDetail(cause);
+    this.acceptanceError = acceptance;
+  }
+  private pickerFailure(cause: unknown) {
+    const error =
+      cause instanceof FileDialogError
+        ? cause
+        : new FileDialogError(cause, interfaceText());
+    this.report(error.message, error.detail);
+  }
   private alive = true;
   private epoch = 0;
   private polling = false;
@@ -96,9 +150,10 @@ export class FontSession {
     if (!this.canStart) return;
     this.pending = this.applyingDraft = true;
     try {
+      this.report();
       await this.subtitles.apply();
     } catch (e) {
-      if (this.alive) this.error = String(e);
+      if (this.alive) this.report(interfaceText().t('fonts:draftFailed'), e);
     } finally {
       if (this.alive) this.pending = this.applyingDraft = false;
     }
@@ -112,14 +167,14 @@ export class FontSession {
     const document = this.subtitles.snapshot;
     const selected = this.selected;
     this.pending = this.picking = true;
-    this.error = '';
+    this.report();
     try {
       const path = await this.api.chooseFile('font');
       if (!this.active(epoch)) return;
-      if (document !== this.subtitles.snapshot || this.subtitles.dirty)
-        throw new Error(
-          'Subtitles changed while choosing a font; inspect attachments again.',
-        );
+      if (document !== this.subtitles.snapshot || this.subtitles.dirty) {
+        this.report(interfaceText().t('fonts:changedFont'));
+        return;
+      }
       this.pending = this.picking = false;
       if (path)
         await this.launch(
@@ -128,7 +183,7 @@ export class FontSession {
             : { kind: 'add', path },
         );
     } catch (e) {
-      if (this.active(epoch)) this.error = String(e);
+      if (this.active(epoch)) this.pickerFailure(e);
     } finally {
       if (this.active(epoch)) this.pending = this.picking = false;
     }
@@ -138,20 +193,20 @@ export class FontSession {
     const epoch = ++this.epoch;
     const document = this.subtitles.snapshot;
     this.pending = this.picking = true;
-    this.error = '';
+    this.report();
     try {
       const path = defaultPath || (await this.api.chooseFile('videoFonts'));
       if (!this.active(epoch) || !path) return;
-      if (document !== this.subtitles.snapshot || this.subtitles.dirty)
-        throw new Error(
-          'Subtitles changed while choosing a video; inspect attachments again.',
-        );
+      if (document !== this.subtitles.snapshot || this.subtitles.dirty) {
+        this.report(interfaceText().t('fonts:changedVideo'));
+        return;
+      }
       this.pending = false;
       this.videoPath = path;
       this.videoSelected = null;
       await this.launch({ kind: 'videoFonts', path });
     } catch (error) {
-      if (this.active(epoch)) this.error = String(error);
+      if (this.active(epoch)) this.pickerFailure(error);
     } finally {
       if (this.alive) this.pending = this.picking = false;
     }
@@ -172,7 +227,7 @@ export class FontSession {
     const capture = { document: this.subtitles.snapshot, operation };
     const epoch = ++this.epoch;
     this.pending = true;
-    this.error = '';
+    this.report();
     this.view = null;
     try {
       if (this.id !== null) await this.api.fontCancel(this.id);
@@ -187,32 +242,32 @@ export class FontSession {
       this.id = id;
       await this.read(epoch);
     } catch (e) {
-      if (this.active(epoch)) this.fail(e);
+      if (this.active(epoch))
+        this.fail(interfaceText().t('fonts:previewFailed'), e);
     } finally {
       if (this.active(epoch)) this.pending = false;
     }
   }
-  private fail(error: unknown) {
+  private fail(message: string, cause?: unknown) {
     if (this.id !== null) void this.api.fontCancel(this.id).catch(() => {});
     this.id = null;
     this.capture = null;
     this.view = null;
-    this.error = String(error);
+    this.report(message, cause);
   }
   private async read(epoch: number) {
     if (this.id === null) return;
     const view = await this.api.fontView(this.id);
     if (!this.active(epoch)) return;
     if (!this.current) {
-      this.fail(
-        'Subtitles or the cue draft changed; inspect attachments again.',
-      );
+      this.fail(interfaceText().t('fonts:changed'));
       return;
     }
     this.view = view;
     if (view.videoFonts && this.videoSelected === null)
       this.videoSelected = view.videoFonts[0]?.index ?? null;
-    if (view.error) this.error = view.error;
+    if (view.error || view.phase === 'failed')
+      this.report(previewError(view.problem), view.error);
     if (view.phase === 'reviewing' && view.inventory) {
       this.inventory = view.inventory;
       this.inventoryDocument = this.capture!.document;
@@ -225,6 +280,7 @@ export class FontSession {
       !this.alive ||
       this.pending ||
       this.accepting ||
+      this.view?.phase === 'failed' ||
       this.polling ||
       this.id === null
     )
@@ -234,7 +290,8 @@ export class FontSession {
     try {
       await this.read(epoch);
     } catch (e) {
-      if (this.active(epoch)) this.fail(e);
+      if (this.active(epoch))
+        this.fail(interfaceText().t('fonts:previewFailed'), e);
     } finally {
       this.polling = false;
     }
@@ -248,7 +305,8 @@ export class FontSession {
       await this.api.fontCancel(this.id);
       await this.read(epoch);
     } catch (e) {
-      if (this.active(epoch)) this.fail(e);
+      if (this.active(epoch))
+        this.fail(interfaceText().t('fonts:cancelFailed'), e);
     } finally {
       if (this.active(epoch)) this.pending = false;
     }
@@ -257,7 +315,7 @@ export class FontSession {
     if (!this.canAccept || this.id === null || !this.capture) return false;
     ++this.epoch;
     this.accepting = true;
-    this.error = '';
+    this.report();
     try {
       const accepted = await this.subtitles.acceptFont(
         this.id,
@@ -265,7 +323,8 @@ export class FontSession {
       );
       return this.alive && accepted;
     } catch (e) {
-      if (this.alive) this.error = String(e);
+      if (this.alive)
+        this.report(interfaceText().t('fonts:acceptFailed'), e, true);
       return false;
     } finally {
       if (this.alive) this.accepting = false;

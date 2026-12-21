@@ -78,6 +78,13 @@ pub enum Action {
     },
 }
 #[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+enum ReadingWarning {
+    Markup(engine::MarkupWarning),
+    TooLong(u32),
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
     index: u32,
@@ -86,7 +93,7 @@ pub struct Row {
     overlap_ms: Option<SafeU64>,
     raw: String,
     reading: Option<String>,
-    warning: Option<String>,
+    warning: Option<ReadingWarning>,
     timed: bool,
     layout: bool,
     truncated: bool,
@@ -595,13 +602,22 @@ fn row(file: &ReferenceFile, index: usize, overlap: Option<u64>, limit: usize) -
             let (text, cut) = truncated(&reading.text, limit);
             (
                 Some(text),
-                reading.warning.map(str::to_owned),
+                reading.warning.map(ReadingWarning::Markup),
                 reading.timed,
                 reading.layout,
                 cut,
             )
         }
-        Err(error) => (None, Some(error), false, false, false),
+        Err(_) if cue.text().len() > engine::MAX_READING_BYTES => (
+            None,
+            Some(ReadingWarning::TooLong(
+                (engine::MAX_READING_BYTES / 1024) as u32,
+            )),
+            false,
+            false,
+            false,
+        ),
+        Err(error) => return Err(error),
     };
     Ok(Row {
         index: index

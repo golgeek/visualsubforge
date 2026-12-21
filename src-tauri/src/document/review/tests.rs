@@ -109,7 +109,12 @@ fn start_review_rejects_incompatible_copy_before_adoption() {
         path: copy.to_string_lossy().into(),
         discard: false,
     });
-    assert!(result.is_err());
+    assert!(matches!(
+        result,
+        Err(ReviewFailure::File(
+            ReviewFileFailure::WrongExtension { .. }
+        ))
+    ));
     assert!(!copy.exists());
     assert_eq!(snapshot(&d).path, before.path);
     assert_eq!(key(&d), identity);
@@ -642,6 +647,29 @@ fn discussion_is_independent_of_editor_and_survives_project_and_recovery() {
             edit,
         })
     };
+    let before_key = key(&d);
+    for (index, text, kind) in [
+        (u32::MAX, "Check".into(), "changed"),
+        (row.original[0].source_index, "  ".into(), "invalid"),
+        (row.original[0].source_index, "é".repeat(10_001), "tooLong"),
+    ] {
+        let error = post(CommentEdit::Post {
+            change_key: row.key.clone(),
+            source_index: index,
+            text,
+        })
+        .err()
+        .expect("rejected comment");
+        let wire = serde_json::to_value(error).unwrap();
+        assert_eq!(wire["kind"], kind);
+        if kind == "tooLong" {
+            assert_eq!(wire["limit"], 10_000);
+        } else {
+            assert!(wire["detail"].is_string());
+        }
+        assert_eq!(key(&d), before_key);
+        assert!(ready(&d).discussion.unwrap().rows.is_empty());
+    }
     post(CommentEdit::Post {
         change_key: row.key,
         source_index: row.original[0].source_index,
@@ -682,6 +710,13 @@ fn discussion_is_independent_of_editor_and_survives_project_and_recovery() {
             .threads
             .is_some()
     );
+    assert!(matches!(
+        post(CommentEdit::Delete {
+            thread_id: t.id.clone(),
+            message_id: t.first_message_id.clone()
+        }),
+        Err(ReviewFailure::Comment(CommentFailure::HasReplies))
+    ));
     let restored = {
         let mut s = d.0.lock().unwrap();
         let c = &mut s.loaded_mut().unwrap().review;
@@ -694,13 +729,13 @@ fn discussion_is_independent_of_editor_and_survives_project_and_recovery() {
         assert!(reopened.discussion == c.discussion && recovery.discussion == c.discussion);
         reopened.discussion
     };
-    assert!(
+    assert!(matches!(
         post(CommentEdit::Delete {
             thread_id: t.id.clone(),
             message_id: t.first_message_id
-        })
-        .is_err()
-    );
+        }),
+        Err(ReviewFailure::Comment(CommentFailure::Exported))
+    ));
     let event = restored.threads[0]
         .messages
         .iter()
@@ -757,7 +792,13 @@ fn package_exchange_is_guarded_and_one_edit_restores_previous_cues() {
             .unwrap()
     };
     let author = Documents::default();
-    import(&author, &path, ImportCase::New, ImportChoice::Open);
+    assert_eq!(
+        import(&author, &path, ImportCase::New, ImportChoice::Open).notice,
+        Some(ReviewImportCounts {
+            added: 1,
+            resolved: 0
+        })
+    );
     let imported_key = key(&author);
     attach(&author, &path);
     assert_eq!(key(&author), imported_key);
@@ -780,7 +821,13 @@ fn package_exchange_is_guarded_and_one_edit_restores_previous_cues() {
         s.suggested_save_path.unwrap().file_name().unwrap(),
         "working.srt"
     );
-    import(&author, &path, ImportCase::Same, ImportChoice::Merge);
+    assert_eq!(
+        import(&author, &path, ImportCase::Same, ImportChoice::Merge).notice,
+        Some(ReviewImportCounts {
+            added: 0,
+            resolved: 0
+        })
+    );
     let t = ready(&author)
         .discussion
         .unwrap()
@@ -828,7 +875,13 @@ fn package_exchange_is_guarded_and_one_edit_restores_previous_cues() {
     let content = vsf_application::review_file::read(&out).unwrap();
     assert_eq!((content.round, content.exported_by.as_str()), (2, "Sam"));
     let before = snapshot(&reviewer);
-    import(&reviewer, &out, ImportCase::Different, ImportChoice::Keep);
+    assert_eq!(
+        import(&reviewer, &out, ImportCase::Different, ImportChoice::Keep).notice,
+        Some(ReviewImportCounts {
+            added: 1,
+            resolved: 1
+        })
+    );
     assert_eq!(snapshot(&reviewer).revision, before.revision);
     let r = import(
         &reviewer,
@@ -1242,15 +1295,39 @@ fn cross_format_reverts_preserve_history_and_review_context() {
             },
             ReviewAction::RevertBlock { key, first: 0 },
         ] {
-            let reason = d
-                .review_action(command)
-                .err()
-                .expect("mixed formats must be rejected");
+            let Err(ReviewFailure::Detail(reason)) = d.review_action(command) else {
+                panic!("mixed formats must be rejected");
+            };
             assert!(reason.contains("same format"), "{reason}");
             assert_eq!(reason.contains("Export Subtitles"), original_ext != "vtt");
-            assert_eq!(before["review"]["revertDisabledReason"], reason);
+            let mismatch = &before["review"]["revertMismatch"];
+            assert_eq!(mismatch["working"], working_ext.to_ascii_uppercase());
+            assert_eq!(
+                mismatch["other"],
+                if original_ext == "vtt" {
+                    "WebVTT".to_owned()
+                } else {
+                    original_ext.to_ascii_uppercase()
+                }
+            );
+            assert_eq!(mismatch["canConvert"], original_ext != "vtt");
             assert_eq!(serde_json::to_value(snapshot(&d)).unwrap(), before);
         }
+    }
+}
+
+#[test]
+fn review_mismatch_does_not_recommend_webvtt_conversion() {
+    use subtitle_formats::Format::{Srt, WebVtt};
+    assert!(ReviewFormatMismatch::between(Srt, Srt).is_none());
+    for (working, other) in [(WebVtt, Srt), (Srt, WebVtt)] {
+        let mismatch = ReviewFormatMismatch::between(working, other).unwrap();
+        assert!(!mismatch.can_convert);
+        assert!(
+            !ReviewSource::Package
+                .reason(&mismatch)
+                .contains("Export Subtitles")
+        );
     }
 }
 
@@ -1299,8 +1376,8 @@ fn package_format_mismatch_prevents_use_theirs_before_mutation() {
         "{error}"
     );
     assert_eq!(
-        serde_json::to_value(&info).unwrap()["useTheirsDisabledReason"],
-        error
+        serde_json::to_value(&info).unwrap()["formatMismatch"],
+        serde_json::json!({"working":"SRT","other":"ASS","canConvert":true})
     );
     assert_eq!(serde_json::to_value(snapshot(&d)).unwrap(), before);
     assert!(
@@ -1378,8 +1455,10 @@ fn rendering_notice_tracks_current_style_properties_and_survives_reanchoring() {
     let style_page = ready(&d);
     assert_eq!(style_page.statistics.unwrap().changes, 0);
     assert_eq!(
-        style_page.rendering_notice.as_deref(),
-        Some("Rendering changed: style definitions")
+        style_page.rendering_notice,
+        Some(engine::RenderingNotice::Changed {
+            categories: [engine::RenderingCategory::StyleDefinitions].into(),
+        })
     );
     assert_eq!(fs::read_to_string(working).unwrap(), source);
 
@@ -1648,10 +1727,10 @@ fn inspect_rejects_identical_and_aliased_files_before_replace() {
             original: original.to_string_lossy().into(),
             revised: Some(revised.to_string_lossy().into()),
         });
-        assert_eq!(
-            result.err().as_deref(),
-            Some("Choose a different original file")
-        );
+        assert!(matches!(
+            result,
+            Err(ReviewFailure::File(ReviewFileFailure::SameFile))
+        ));
         let current = snapshot(&d);
         assert_eq!(current.path, edited.path);
         assert_eq!(current.generation, edited.generation);
@@ -1864,5 +1943,36 @@ fn import_preserves_srt_record_order() {
         subtitle_formats::Format::Srt,
         &format!("{a}\n{b}\n"),
         &format!("{b}\n{a}\n"),
+    );
+}
+
+#[test]
+fn review_presentation_exposes_rating_codes_in_cue_order() {
+    let (_dir, d, original, _) = fixture();
+    fs::write(&original, ORIGINAL.replace("Original", &"x".repeat(100))).unwrap();
+    attach(&d, &original);
+    let page = ready(&d);
+    let change = &page.rows[0];
+    assert_ne!(
+        change.original[0].duration_rating(),
+        change.revised[0].duration_rating()
+    );
+    let result = d
+        .review_action(ReviewAction::Query {
+            presentation: true,
+            expanded: vec![],
+            key: key(&d),
+            offset: 0,
+            limit: 100,
+            filter: None,
+        })
+        .unwrap();
+    let rows = serde_json::to_value(result.presentation.unwrap()).unwrap();
+    assert_eq!(
+        rows["rows"][0]["bandChange"],
+        serde_json::json!({
+            "original": [change.original[0].duration_rating()],
+            "revised": [change.revised[0].duration_rating()]
+        })
     );
 }

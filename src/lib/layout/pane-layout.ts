@@ -12,6 +12,7 @@ export interface PaneLayoutInput {
   editorFooterHeight: number;
   qualityReadoutHeight: number;
   transportHeight: number;
+  waveToolbarHeight: number;
 }
 
 // CSS pixels. Reserve controls, two text lines and slot minima before applying
@@ -28,11 +29,16 @@ export function paneLayout(input: PaneLayoutInput) {
   );
   const tableMinimum = 160;
   const transportPixels = Math.max(38, input.transportHeight);
-  const minimum = 100 + tableMinimum + editorMinimum + transportPixels + 12;
+  // Keep the overview (20), timing ruler (20), two lines of status (38)
+  // and cue labels (34) clear even when the toolbar needs multiple rows.
+  const previewMinimum =
+    input.waveToolbarHeight > 0 ? input.waveToolbarHeight + 112 : 100;
+  const minimum =
+    previewMinimum + tableMinimum + editorMinimum + transportPixels + 12;
   const paneHeight = Math.max(minimum, input.workspaceHeight - 16);
   const topPixels = clamp(
     (paneHeight * input.topPct) / 100,
-    100,
+    previewMinimum,
     paneHeight - tableMinimum - transportPixels - 12 - editorMinimum,
   );
   const editorPixels = clamp(
@@ -43,7 +49,7 @@ export function paneLayout(input: PaneLayoutInput) {
   const tablePixels =
     paneHeight - topPixels - editorPixels - transportPixels - 12;
   const slots = {
-    preview: { minimum: 100, pixels: topPixels },
+    preview: { minimum: previewMinimum, pixels: topPixels },
     transport: { minimum: transportPixels, pixels: transportPixels },
     cues: { minimum: tableMinimum, pixels: tablePixels },
     editor: { minimum: editorMinimum, pixels: editorPixels },
@@ -54,6 +60,7 @@ export function paneLayout(input: PaneLayoutInput) {
   }));
   return {
     editorMinimum,
+    previewMinimum,
     tableMinimum,
     paneHeight,
     topPixels,

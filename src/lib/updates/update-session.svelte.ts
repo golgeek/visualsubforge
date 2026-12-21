@@ -1,3 +1,6 @@
+import type { visualsubforge_updates_ActionFailure as Failure } from '../generated/ipc';
+import { diagnosticDetail } from '../ui/error-message';
+
 import {
   checkUpdates,
   setUpdateConsent,
@@ -6,12 +9,30 @@ import {
   type UpdateOutcome,
 } from '../client';
 
+type ReleaseKey = 'invalidVersion' | 'openFailed' | 'dismissFailed';
+function releaseFailure(
+  cause: unknown,
+  fallback: 'openFailed' | 'dismissFailed',
+) {
+  const reason = (cause as Partial<Failure> | null)?.kind;
+  const key: ReleaseKey =
+    reason === 'invalidVersion'
+      ? 'invalidVersion'
+      : reason === 'storage'
+        ? 'dismissFailed'
+        : reason === 'browser'
+          ? 'openFailed'
+          : fallback;
+  return { key, detail: diagnosticDetail(cause) };
+}
+
 export class UpdateSession {
   result = $state<UpdateOutcome | null>(null);
   checking = $state(false);
   saving = $state(false);
   postponed = $state(false);
-  error = $state('');
+  consentError = $state<{ detail: string } | null>(null);
+  releaseError = $state<ReturnType<typeof releaseFailure> | null>(null);
   private generation = 0;
   private alive = true;
 
@@ -23,12 +44,12 @@ export class UpdateSession {
   async consent(enabled: boolean) {
     if (this.saving) return;
     this.saving = true;
-    this.error = '';
+    this.consentError = null;
     try {
       await setUpdateConsent(enabled);
       if (this.alive) this.acceptConsent(enabled);
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive) this.consentError = { detail: diagnosticDetail(error) };
     } finally {
       if (this.alive) this.saving = false;
     }
@@ -39,7 +60,7 @@ export class UpdateSession {
       return;
     const generation = ++this.generation;
     this.checking = manual;
-    this.error = '';
+    this.releaseError = null;
     if (manual) this.result = null;
     try {
       const result = await checkUpdates(manual);
@@ -61,18 +82,25 @@ export class UpdateSession {
     const current = this.result;
     try {
       if (current?.kind === 'available') await dismissUpdate(current.version);
-      if (this.alive && this.result === current) this.result = null;
+      if (this.alive && this.result === current) {
+        this.releaseError = null;
+        this.result = null;
+      }
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive && this.result === current)
+        this.releaseError = releaseFailure(error, 'dismissFailed');
     }
   }
 
   async view() {
-    if (this.result?.kind !== 'available') return;
+    const current = this.result;
+    if (current?.kind !== 'available') return;
     try {
-      await openUpdate(this.result.version);
+      await openUpdate(current.version);
+      if (this.alive && this.result === current) this.releaseError = null;
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive && this.result === current)
+        this.releaseError = releaseFailure(error, 'openFailed');
     }
   }
 

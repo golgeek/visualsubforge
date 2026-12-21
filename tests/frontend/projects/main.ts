@@ -1,9 +1,11 @@
+import { interfaceText } from '../../../src/lib/i18n/interface.svelte';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { emptyQuality } from '../empty-quality';
 import { chooseCommand } from '../command-discovery';
 import type { updateMenu } from '../../../src/lib/client';
 import { defaultPreferences } from '../../../src/lib/client';
 import type {
+  LaunchFailure,
   LegacyImportReview,
   ProjectMediaChoice,
   ProjectReferenceIssue,
@@ -76,6 +78,7 @@ let translationId = 0;
 let holdReferenceLoad = false;
 const query = new URLSearchParams(location.search);
 const launch = query.getAll('launch');
+const startupFailure = query.get('startupFailure');
 const launchOpens: string[] = [];
 function recordOpen(path: string) {
   if (launch.length) {
@@ -104,8 +107,18 @@ const referenceRows = Array.from({ length: 201 }, (_, index) => ({
     index === 0
       ? '{\\an8}<i>Été 世界</i><img src=x onerror=alert(1)>'
       : `Reference ${index + 1}`,
-  reading: index === 0 ? 'Été 世界' : `Reference ${index + 1}`,
-  warning: index === 0 ? 'Layout is omitted from the reading view' : null,
+  reading:
+    index === 1 && query.has('largeReference')
+      ? null
+      : index === 0
+        ? 'Été 世界'
+        : `Reference ${index + 1}`,
+  warning:
+    index === 0
+      ? ({ kind: 'markup', value: 'unsupportedHtml' } as const)
+      : index === 1 && query.has('largeReference')
+        ? ({ kind: 'tooLong', value: 64 } as const)
+        : null,
   timed: false,
   layout: index === 0,
   truncated: false,
@@ -180,8 +193,20 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       },
     ) {
       calls.push(command);
-      if (command === 'preferences_get')
-        return structuredClone(defaultPreferences);
+      if (command === 'preferences_get') {
+        if (query.has('holdLanguage')) {
+          document.body.dataset.waitingForLanguage = 'true';
+          await new Promise<void>((resolve) =>
+            window.addEventListener('release-language', () => resolve(), {
+              once: true,
+            }),
+          );
+        }
+        const preferences = structuredClone(defaultPreferences);
+        const language = query.get('language');
+        if (language) preferences.appearance.uiLanguage = language;
+        return preferences;
+      }
       switch (command) {
         case 'matching_subtitles':
           document.body.dataset.scans = String(
@@ -189,6 +214,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           );
           return query.getAll('match');
         case 'take_launch_files':
+          if (query.get('launchError') === 'invalidUnicode')
+            return Promise.reject({
+              kind: 'invalidUnicode',
+            } satisfies LaunchFailure);
           if (query.has('launchError')) throw new Error('Invalid launch path');
           return launch;
         case 'recent_list':
@@ -212,8 +241,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'quality_cancel':
           return null;
         case 'plugin:event|listen':
-          if (args.event === 'tauri://drag-drop') dropHandler = args.handler!;
+          if (args.event === 'tauri://drag-drop') {
+            if (startupFailure === 'drop') throw new Error('Drop • 東京');
+            dropHandler = args.handler!;
+          }
           if (args.event !== 'workspace-action') return 2;
+          if (startupFailure === 'listener') throw new Error('Listener • 東京');
           document.body.dataset.workspaceListener = 'waiting';
           await registration;
           document.body.dataset.workspaceListener = 'registered';
@@ -223,6 +256,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'update_menu':
           menuState = args.state;
+          if (startupFailure && menuState?.labels) {
+            document.body.dataset.firstFile ??= menuState.labels.File;
+            if (startupFailure === 'menu') throw new Error('Menu • 東京');
+          }
           return;
         case 'review_action':
           if (referenceTrial === 'compareFiles')
@@ -266,6 +303,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return structuredClone(recovery);
           return { entries: [], error: null };
         case 'choose_file':
+          if (document.body.dataset.badReference && args.kind === 'subtitles')
+            return '/invalid.srt';
+          if (
+            startupFailure === 'drop' ||
+            query.get('launchError') === 'invalidUnicode'
+          ) {
+            document.body.dataset.picker = args.kind;
+            return null;
+          }
           if (launch.length) throw new Error('Unexpected picker at launch');
           if (
             saving &&
@@ -290,7 +336,47 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'project_open':
           openedPath = args.path;
           recordOpen(openedPath!);
-          if (failOpen) throw new Error('Project media has changed');
+          if (failOpen)
+            throw {
+              kind: document.body.dataset.openFailure ?? 'read',
+              detail: 'EACCES • Été <b>東京</b>.srt',
+            };
+          if (referenceTrial === 'fileIssue') {
+            const reason = query.get('cause')!;
+            const file =
+              reason === 'packageUnavailable'
+                ? 'final.vsfreview'
+                : reason.startsWith('original') ||
+                    reason.startsWith('reference')
+                  ? 'final.srt'
+                  : 'final.mkv';
+            const issue = {
+              path: '/Révisions/東京/' + 'tournage-'.repeat(12) + file,
+              reason,
+              message: 'EIO • original 東京.srt',
+            };
+            const base = { ...structuredClone(project), token: 0 };
+            if (reason === 'referenceUnavailable')
+              return {
+                ...base,
+                referenceIssue: { ...issue, canReload: false },
+              };
+            if (
+              reason.startsWith('original') ||
+              reason === 'packageUnavailable'
+            )
+              return { ...base, reviewIssue: { ...issue, canReload: true } };
+            return {
+              ...base,
+              mediaIssue: {
+                ...issue,
+                identity:
+                  reason === 'verificationFailed'
+                    ? null
+                    : project.mediaIdentity,
+              },
+            };
+          }
           if (testMediaRelink) {
             const choice = typeof args.media === 'object' ? args.media : null;
             mediaRequests.push(choice ?? null);
@@ -300,6 +386,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 token: 0,
                 mediaIssue: {
                   path: choice?.path ?? '/missing.mkv',
+                  reason: choice ? 'sampleMatch' : 'mediaUnavailable',
                   message: choice ? 'Possible match' : 'Media unavailable',
                   identity: choice ? project.mediaIdentity : null,
                 },
@@ -375,8 +462,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'project_save':
           if (saving) {
             document.body.dataset.projectWrites = String(++projectWrites);
-            if (query.has('partial') && projectWrites === 1)
+            if (query.has('partial') && projectWrites === 1) {
+              if (query.has('partialConflict')) throw { kind: 'changedOnDisk' };
+              if (query.has('busy')) throw { kind: 'busy' };
+              if (query.has('writeFailure'))
+                throw { kind: 'write', detail: 'Été <b>東京</b> • EACCES' };
               throw new Error('No project write access');
+            }
           }
           if (
             referenceTrial === 'changedMarkerMedia' ||
@@ -390,6 +482,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             detachedMarkers = true;
             document.body.dataset.omittedMarkers = 'true';
           }
+          if (projectSaveError && query.has('diskConflict'))
+            throw { kind: 'changedOnDisk' };
           if (projectSaveError) throw new Error(projectSaveError);
           if (
             referenceTrial &&
@@ -423,12 +517,25 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           };
         case 'translation_action': {
           const action = args.action as TranslationAction;
+          if (action.kind === 'setOffset' && document.body.dataset.rejectOffset)
+            throw new Error('EIO • référence 世界.srt');
           const key = () => ({
             generation: doc.generation,
             revision: doc.revision,
             epoch: doc.translation?.epoch ?? 0,
           });
           let replacement = false;
+          if (
+            action.kind === 'setOffset' &&
+            document.body.dataset.staleOffset
+          ) {
+            return {
+              key: { ...key(), revision: doc.revision + 1 },
+              context: null,
+              job: null,
+              document: null,
+            } satisfies TranslationReply;
+          }
           if (action.kind === 'load') {
             if (action.path === '/invalid.srt')
               throw new Error('Invalid reference file');
@@ -649,6 +756,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         }
         case 'document_action': {
           const action = args.action as DocumentAction;
+          if (action.kind === 'status' && startupFailure === 'status')
+            throw new Error('Status • 東京');
           if (action.kind === 'open') {
             recordOpen(action.path);
             if (restoreFailure === 'subtitles')
@@ -683,8 +792,21 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           if (saving && action.kind === 'save') {
             document.body.dataset.subtitleWrites = String(++subtitleWrites);
+            const { saveError, saveDetail } = document.body.dataset;
+            if (saveError)
+              throw {
+                kind: 'rejected',
+                reason: {
+                  kind: saveError,
+                  value: saveError === 'saveFormat' ? 'srt' : saveDetail,
+                },
+                message: saveDetail ?? 'Legacy diagnostic',
+              };
             if (query.has('conflict'))
               throw new Error('Subtitle file changed on disk');
+            doc.saveWarning = document.body.dataset.tagWarning
+              ? { kind: 'finderTags', detail: document.body.dataset.tagWarning }
+              : null;
             doc.requiresSaveAs = doc.dirty = false;
           }
           if (referenceTrial === 'translation' && action.kind === 'edit') {
@@ -819,11 +941,37 @@ async function run() {
       project.scenes = null;
       project.positionSeconds = 0;
     }
+    if (referenceTrial === 'changedReference')
+      referenceIssue = {
+        path: '/Révisions/東京/' + 'tournage-'.repeat(12) + 'final.srt',
+        reason: 'referenceChanged',
+        message: 'Reference content changed',
+        canReload: true,
+      };
     await until(workspaceReady);
-    await restoreProject();
+    // The file issue trial cancels before attachment, so it cannot wait for
+    // restoreProject's successful attachment signal.
+    if (referenceTrial === 'fileIssue') menuAction('openProject');
+    else await restoreProject();
     if (referenceTrial) {
       chosenPath = '/other.srt';
       switch (referenceTrial) {
+        case 'failedOpen':
+          document.querySelector('#result')!.remove();
+          document.querySelector('#checks')!.remove();
+          chosenPath = '/work.vsfproject';
+          failOpen = true;
+          window.addEventListener('vsf-test-failed-open', () =>
+            menuAction('openProject'),
+          );
+          document.body.dataset.readyForOpen = 'yes';
+          break;
+        case 'failedQuit':
+          projectSaveError = 'Cannot save project: permission denied';
+          menuAction('quit');
+          break;
+        case 'fileIssue':
+        case 'changedReference':
         case 'skipRelink':
         case 'destinations':
           document.querySelector('#result')!.remove();
@@ -1154,7 +1302,7 @@ async function run() {
     const session = media.session;
     menuAction('openProject');
     await until(
-      () => !!host.textContent?.includes('Project media has changed'),
+      () => !!host.textContent?.includes(interfaceText().t('project:openRead')),
     );
     assert(
       media.session === session && media.positionSeconds === 12.5 && doc.loaded,
@@ -1298,9 +1446,16 @@ async function run() {
       calls.length = 0;
       restoreFailure = stage;
       menuAction('openProject');
-      await until(
-        () => !!host.textContent?.includes(`Injected ${stage} failure`),
-      );
+      await until(() => {
+        const detail = `Injected ${stage} failure`;
+        if (stage !== 'seek') return !!host.textContent?.includes(detail);
+        const message = host.querySelector('footer .message');
+        return (
+          message?.textContent?.trim() ===
+            interfaceText().t('workspace:seekUnconfirmed') &&
+          message.getAttribute('title') === detail
+        );
+      });
       await until(() => !!menuState?.enabled.includes('settings'));
       menuAction('quit');
       await until(() => calls.includes('finish_exit'));
@@ -1395,6 +1550,7 @@ async function run() {
     await tick();
     referenceIssue = {
       path: '/reference.srt',
+      reason: 'referenceChanged',
       message: 'Reference content changed',
       canReload: true,
     };
@@ -1443,6 +1599,7 @@ async function run() {
     referenceIssue = {
       ...referenceIssue,
       canReload: false,
+      reason: 'referenceUnavailable',
       message: 'Reference unavailable',
     };
     menuAction('openProject');
@@ -1677,8 +1834,9 @@ async function run() {
     button('Replace reference…');
     await until(
       () =>
-        host.textContent!.includes('Invalid reference file') &&
-        workspaceReady(),
+        !!host.querySelector(
+          '.translation [role=alert] [title="Invalid reference file"]',
+        ) && workspaceReady(),
     );
     assert(
       doc.translation?.reference?.path === '/reference.ass' &&
@@ -1736,7 +1894,7 @@ async function run() {
       Reflect.deleteProperty(window, key);
   }
 }
-if (launch.length) {
+if (launch.length || startupFailure) {
   // Exercise the real pre-mount IPC handshake rather than passing props by hand.
   document.querySelector('#result')!.remove();
   document.querySelector('#checks')!.remove();

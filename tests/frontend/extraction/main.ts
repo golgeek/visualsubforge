@@ -1,3 +1,4 @@
+import { english } from '../../../src/lib/i18n/language';
 import { sceneView, waveformView } from '../ipc-contract-samples';
 import { ExtractionSession } from '../../../src/lib/extraction/extraction-session.svelte';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
@@ -25,6 +26,7 @@ if (isTauri()) throw new Error('Run this fixture in an ordinary browser.');
 const host = document.getElementById('test')!;
 const heading = document.getElementById('result')!;
 const output = document.getElementById('checks')!;
+const preview = new URLSearchParams(location.search).get('preview');
 const firstCue = new URLSearchParams(location.search).get('firstCue');
 let snapshot: DocumentSnapshot = structuredClone(emptyDocument);
 if (firstCue === 'subtitles') {
@@ -81,6 +83,9 @@ let eventHandler = 0;
 let scans = 0;
 let drop = 0;
 const query = new URLSearchParams(location.search);
+window.addEventListener('rescan', () => menuAction('scanScenes'));
+window.addEventListener('stop-scan', () => menuAction('cancelSceneScan'));
+window.addEventListener('show-diagnostics', () => menuAction('diagnostics'));
 window.addEventListener('open-media', () => menuAction('openMedia'));
 window.addEventListener('drop-video', () => {
   callbacks.get(drop)!({ payload: { paths: ['/synthetic/Next.mkv'] } });
@@ -134,8 +139,20 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         state?: Parameters<typeof updateMenu>[0];
       },
     ) {
-      if (command === 'preferences_get')
-        return structuredClone(defaultPreferences);
+      if (command === 'preferences_get') {
+        const saved = structuredClone(defaultPreferences);
+        if (preview) {
+          saved.appearance.uiLanguage = preview;
+          saved.automaticUpdates = false;
+        }
+        if (query.has('hideCues')) {
+          saved.layout.custom = {
+            version: 1,
+            rows: [{ panels: ['waveform', 'video'], weight: 1, split: 55 }],
+          };
+        }
+        return saved;
+      }
       switch (command) {
         case 'recent_list':
         case 'recent_capture':
@@ -144,19 +161,33 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'quality_read':
           return emptyQuality(args);
         case 'scenes_start':
+        case 'scenes_cancel':
+          if (host.dataset.sceneFailure === command)
+            throw 'Detector · Été <b>東京</b>';
           return 1;
-        case 'scenes_view':
+        case 'scenes_view': {
+          if (host.dataset.sceneFailure === command)
+            throw { detail: 'Read · Été <b>東京</b>' };
+          const note = host.dataset.sceneNote;
+          const running = !!host.dataset.sceneRunning;
           return {
             ...sceneView,
+            error: host.dataset.sceneError || null,
+            note: note
+              ? ({
+                  kind: note,
+                  count: Number(host.dataset.sceneCount ?? 1),
+                } as SceneView['note'])
+              : null,
             snapshot: {
               ...sceneView.snapshot,
               session: media.session,
               coverage: 'complete',
             },
             generation: 1,
-            running: false,
-            scanning: null,
-            phase: null,
+            running,
+            scanning: running ? 'visual' : null,
+            phase: running ? 'full' : null,
             progress: 1,
             total: 0,
             cuts: [],
@@ -164,6 +195,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             next: null,
             partial: false,
           } satisfies SceneView;
+        }
         case 'project_detach':
           return;
         case 'quality_cancel':
@@ -181,11 +213,30 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'recovery_status':
           return { entries: [], error: null };
         case 'waveform_start':
-          return 1;
+          if (host.dataset.wave === 'start') throw 'Audio · Été <b>東京</b>';
+          return media.session;
         case 'waveform_view':
+          if (host.dataset.wave === 'read')
+            throw { detail: 'Read · Été <b>東京</b>' };
+          if (host.dataset.wave === 'unknown') throw { code: 'future' };
+          if (
+            host.dataset.wave === 'analysis' ||
+            host.dataset.wave === 'running'
+          )
+            return {
+              ...waveformView,
+              generation: media.session,
+              durationSeconds: 100,
+              running: host.dataset.wave === 'running',
+              error:
+                host.dataset.wave === 'analysis'
+                  ? 'FFmpeg · Été <b>東京</b>'
+                  : null,
+              peaks: [],
+            };
           return {
             ...waveformView,
-            generation: 1,
+            generation: media.session,
             durationSeconds: 100,
             peaks: Array.from({ length: 2000 }, (_, i) => {
               const peak = Math.abs(Math.sin(i / 91) * Math.cos(i * 83));
@@ -204,6 +255,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return first ? query.getAll('match') : ['/synthetic/Next.srt'];
         }
         case 'media_action':
+          if (args.action?.kind === 'open' && host.dataset.missingMedia)
+            return {
+              ...emptyStatus,
+              openFailure: 'previousSurvived',
+              openReason: 'missing',
+              error: 'ENOENT',
+            };
           if (firstCue && args.action?.kind === 'open') {
             media.loaded = true;
             media.positionSeconds = 5;
@@ -227,6 +285,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return destination;
         case 'extraction_action': {
           const action = args.action as ExtractionAction;
+          const kind = host.dataset.extractionFailure;
+          if (kind) {
+            const error = { kind, detail: 'FFmpeg · Été <b>東京</b>' };
+            if (
+              action.kind === 'list' &&
+              (kind === 'toolsUnavailable' || kind === 'readFailed')
+            ) {
+              return { ...reply, listing: null, status: 'failed', error };
+            }
+            if (action.kind === 'start') {
+              if (kind === 'extractFailed')
+                return { ...reply, listing: null, status: 'failed', error };
+              if (kind !== 'documentFailed') throw error;
+            }
+            if (action.kind === 'accept' && kind === 'documentFailed')
+              throw error;
+          }
           if (action.kind === 'start') {
             assert(
               action.listingId === reply.id,
@@ -234,9 +309,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             );
             if (staleSelection) {
               staleSelection = false;
-              throw new Error(
-                'Media changed. Choose a track from the refreshed list.',
-              );
+              throw {
+                kind: 'sourceChanged',
+                detail: 'Changed stream',
+              } satisfies NonNullable<ExtractionReply['error']>;
             }
             starts++;
             reply = {
@@ -255,6 +331,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               reply = { ...reply, status: 'cancelled' };
           }
           if (action.kind === 'accept') {
+            if (host.dataset.missingDocument) {
+              host.addEventListener('fixture-release', pause('accept'), {
+                once: true,
+              });
+              await waitAt('accept');
+              return { ...reply, snapshot: null, status: 'accepted' };
+            }
             accepts++;
             await waitAt('accept');
             snapshot = {
@@ -373,6 +456,7 @@ let reply: ExtractionReply = {
   id: 1,
   status: 'ready',
   listing,
+  trackRestrictions: { 3: 'picture' },
   error: null,
   snapshot: null,
   provenance: {
@@ -433,7 +517,7 @@ async function run() {
       return;
     }
     assert(
-      host.textContent?.includes('Picture-based: needs OCR') === true,
+      host.textContent?.includes(english.t('extraction:picture')) === true,
       'Missing disabled reason',
     );
     assert(
@@ -444,7 +528,11 @@ async function run() {
       'chooser preserves stream order, default and unavailable picture reason',
     );
     button('Extract').click();
-    await until(() => host.textContent?.includes('refreshed list') === true);
+    await until(
+      () =>
+        host.textContent?.includes(english.t('extraction:sourceChanged')) ===
+        true,
+    );
     assert(!snapshot.loaded, 'Stale stream replaced the document');
     button('Extract').click();
     await until(
@@ -652,7 +740,50 @@ async function run() {
     await unmount(app);
   }
 }
-void run().catch((error) => {
-  heading.textContent = `FAIL: ${String(error)}`;
-  console.error(error);
-});
+if (preview && !firstCue) {
+  heading.hidden = true;
+  output.hidden = true;
+  staleSelection = false;
+  listing.tracks[0]!.title = 'Épisode 02 · 旅の始まり · العربية';
+  listing.tracks[0]!.hearing_impaired = true;
+  listing.tracks[0]!.forced = true;
+  if (query.has('restrictions')) {
+    const base = listing.tracks[1]!;
+    listing.tracks.push(
+      {
+        ...base,
+        index: 6,
+        title: 'Télétexte',
+        codec: 'dvb_teletext',
+        unavailable: "Teletext isn't supported",
+      },
+      {
+        ...base,
+        index: 9,
+        title: '東京',
+        codec: 'custom_sub',
+        unavailable: 'Unsupported subtitle codec: custom_sub',
+      },
+      {
+        ...base,
+        index: 12,
+        title: 'تجربة',
+        codec: 'external',
+        unavailable: 'Diagnostic <i>文</i>',
+      },
+    );
+    reply.trackRestrictions = {
+      3: 'picture',
+      6: 'teletext',
+      9: 'unsupportedCodec',
+    };
+  }
+  host.addEventListener('fixture-extract', () =>
+    menuAction('extractSubtitles'),
+  );
+  mount(App, { target: host });
+} else
+  void run().catch((error) => {
+    heading.textContent = `FAIL: ${String(error)}`;
+    console.error(error);
+  });

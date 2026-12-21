@@ -1,23 +1,24 @@
+import { english } from '../i18n/language.ts';
 import type { LayoutPreset } from './layout-presets';
 import type { Preferences } from '../client';
 
 export type Arrangement = NonNullable<Preferences['layout']['custom']>;
 export type Panel = Arrangement['rows'][number]['panels'][number];
-export const panelNames: Record<Panel, string> = {
-  waveform: 'Waveform',
-  video: 'Video',
-  transport: 'Transport',
-  cues: 'Subtitle list',
-  editor: 'Cue editor',
-  review: 'Review / Statistics',
-  translation: 'Translation',
-};
-export const panels = Object.keys(panelNames) as Panel[];
+export const panels: Panel[] = [
+  'waveform',
+  'video',
+  'transport',
+  'cues',
+  'editor',
+  'review',
+  'translation',
+];
 export interface Space {
   width: number;
   height: number;
   editor: number;
   transport: number;
+  waveform?: number;
 }
 export type Move =
   | {
@@ -61,7 +62,7 @@ export function presetArrangement(
 export function minimum(panel: Panel, space: Space) {
   switch (panel) {
     case 'waveform':
-      return { width: 300, height: 100 };
+      return { width: 300, height: Math.max(100, space.waveform ?? 0) };
     case 'video':
       return { width: 150, height: 100 };
     case 'transport':
@@ -115,26 +116,40 @@ export function arrangementGeometry(value: Arrangement, space: Space) {
     ),
   };
 }
-export function refusal(value: Arrangement, space: Space): string | null {
+export function refusal(
+  value: Arrangement,
+  space: Space,
+  messages = english,
+): string | null {
   const geometry = arrangementGeometry(value, space);
   if (geometry.width > space.width + 1)
-    return `This arrangement needs ${Math.ceil(geometry.width)} px of width; ${Math.floor(space.width)} px is available.`;
+    return messages.t('layout:needWidth', {
+      required: Math.ceil(geometry.width),
+      available: Math.floor(space.width),
+    });
   if (geometry.height > space.height + 1)
-    return `This arrangement needs ${Math.ceil(geometry.height)} px of height; ${Math.floor(space.height)} px is available. Hide a panel or place two panels in one row.`;
+    return messages.t('layout:needHeight', {
+      required: Math.ceil(geometry.height),
+      available: Math.floor(space.height),
+    });
   return null;
 }
-export function movePanel(value: Arrangement, move: Move): Arrangement {
+export function movePanel(
+  value: Arrangement,
+  move: Move,
+  messages = english,
+): Arrangement {
   const next = structuredClone(value);
   const source = next.rows.find((row) => row.panels.includes(move.panel));
   if (move.kind === 'hide') {
     if (next.rows.flatMap((row) => row.panels).length === 1)
-      throw new Error('Keep at least one panel visible.');
+      throw new Error(messages.t('layout:keepOne'));
     if (source)
       source.panels = source.panels.filter((panel) => panel !== move.panel);
   } else {
     if (move.panel === move.target) return next;
     let target = next.rows.find((row) => row.panels.includes(move.target));
-    if (!target) throw new Error('The destination panel is no longer visible.');
+    if (!target) throw new Error(messages.t('layout:gone'));
     if (move.kind === 'swap') {
       const index = target.panels.indexOf(move.target);
       if (source)
@@ -147,9 +162,7 @@ export function movePanel(value: Arrangement, move: Move): Arrangement {
       target = next.rows.find((row) => row.panels.includes(move.target))!;
       if (move.kind === 'beside') {
         if (target.panels.length === 2)
-          throw new Error(
-            'A row has at most two panels. Swap or insert a row instead.',
-          );
+          throw new Error(messages.t('layout:full'));
         target.panels.push(move.panel);
         target.split = 50;
       } else {

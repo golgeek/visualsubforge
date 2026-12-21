@@ -176,18 +176,68 @@ pub fn propose(
     document: &Document,
     source: &Source,
     edit: FontEdit<'_>,
-    mut checkpoint: impl FnMut() -> Result<()>,
+    checkpoint: impl FnMut() -> Result<()>,
 ) -> Result<Proposal> {
+    propose_detailed(document, source, edit, checkpoint).map_err(|error| error.detail)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AttachmentProblem {
+    TooManyCues { limit: u32 },
+    TooManyRecords { limit: u32 },
+    ReadOnly,
+    InvalidFont,
+    TotalSize { mib: u32 },
+    Other,
+}
+
+#[derive(Debug)]
+pub struct AttachmentFailure {
+    pub problem: AttachmentProblem,
+    pub detail: String,
+}
+impl AttachmentFailure {
+    fn new(problem: AttachmentProblem, detail: impl Into<String>) -> Self {
+        Self {
+            problem,
+            detail: detail.into(),
+        }
+    }
+}
+impl<T: Into<String>> From<T> for AttachmentFailure {
+    fn from(detail: T) -> Self {
+        Self::new(AttachmentProblem::Other, detail)
+    }
+}
+
+/// Preserve the original diagnostic for callers and expose the reason to the UI.
+pub fn propose_detailed(
+    document: &Document,
+    source: &Source,
+    edit: FontEdit<'_>,
+    mut checkpoint: impl FnMut() -> Result<()>,
+) -> std::result::Result<Proposal, AttachmentFailure> {
     checkpoint()?;
-    if document.cues().len() > 100_000 {
-        return Err("Font authoring supports at most 100,000 cues".into());
+    const MAX_CUES: u32 = 100_000;
+    if document.cues().len() > MAX_CUES as usize {
+        return Err(AttachmentFailure::new(
+            AttachmentProblem::TooManyCues { limit: MAX_CUES },
+            "Font authoring supports at most 100,000 cues",
+        ));
     }
     let script = source
         .ass()
         .ok_or("Font authoring requires ASS/SSA subtitles")?;
     let inventory = inspect(source, &mut checkpoint)?;
     if !inventory.complete {
-        return Err("This document has more than 200 attachment records; its complete inventory cannot be reviewed for font management".into());
+        return Err(AttachmentFailure::new(
+            AttachmentProblem::TooManyRecords {
+                limit: MAX_ATTACHMENTS as u32,
+            },
+            "This document has more than 200 attachment records; its complete inventory cannot be reviewed for font management",
+        ));
     }
     let selected = |id| {
         inventory.entries.iter().find(|e| e.id == id).ok_or_else(|| "Font attachment no longer exists".to_owned()).and_then(|entry| {
@@ -212,9 +262,12 @@ pub fn propose(
             bytes,
         } => {
             if replace.is_none() && inventory.entries.len() >= MAX_ATTACHMENTS {
-                return Err(
-                    "Adding a font would exceed the limit of 200 attachment records".into(),
-                );
+                return Err(AttachmentFailure::new(
+                    AttachmentProblem::TooManyRecords {
+                        limit: MAX_ATTACHMENTS as u32,
+                    },
+                    "Adding a font would exceed the limit of 200 attachment records",
+                ));
             }
             if !name.rsplit_once('.').is_some_and(|(_, e)| {
                 e.eq_ignore_ascii_case("ttf") || e.eq_ignore_ascii_case("otf")
@@ -226,9 +279,13 @@ pub fn propose(
                 .iter()
                 .any(|entry| entry.kind == AttachmentType::Font && entry.problem.is_some())
             {
-                return Err("Adding or replacing fonts requires a fully supported font inventory; unsupported font records remain preserved read-only".into());
+                return Err(AttachmentFailure::new(
+                    AttachmentProblem::ReadOnly,
+                    "Adding or replacing fonts requires a fully supported font inventory; unsupported font records remain preserved read-only",
+                ));
             }
-            fonts::inspect(bytes, &mut checkpoint)?;
+            fonts::inspect(bytes, &mut checkpoint)
+                .map_err(|e| AttachmentFailure::new(AttachmentProblem::InvalidFont, e))?;
             let before = replace.map(selected).transpose()?;
             let old_upper = before
                 .as_ref()
@@ -238,7 +295,12 @@ pub fn propose(
                 .checked_add(bytes.len())
                 .is_none_or(|total| total > fonts::MAX_TOTAL_FONT_BYTES)
             {
-                return Err("Font management limits aggregate decoded font data to 8 MiB".into());
+                return Err(AttachmentFailure::new(
+                    AttachmentProblem::TotalSize {
+                        mib: (fonts::MAX_TOTAL_FONT_BYTES / 1024 / 1024) as u32,
+                    },
+                    "Font management limits aggregate decoded font data to 8 MiB",
+                ));
             }
             let hash = format!("{:x}", Sha256::digest(bytes));
             let changed = before

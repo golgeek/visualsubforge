@@ -91,7 +91,7 @@ impl Report {
                 before: (&r.before).into(),
                 after: (&r.after).into(),
                 outside_scope: r.outside_scope,
-                warning: r.warning.clone(),
+                warning: r.warning.map(|note| note.diagnostic()),
             })
             .collect()
     }

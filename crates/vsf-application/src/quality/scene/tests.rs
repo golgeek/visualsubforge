@@ -43,6 +43,12 @@ fn plan(d: &Document, p: &Profile, s: &Scenes) -> timing_fix::Proposal {
 fn report(d: &Document, p: &Profile, s: &Scenes) -> super::super::Report {
     evaluate_with_scenes(d, p, s, |_, _| Ok(())).unwrap()
 }
+fn evidence(finding: &Finding) -> &SceneWindow {
+    let Some(Expectation::Scene(window)) = &finding.expectation else {
+        panic!("missing scene evidence");
+    };
+    window
+}
 fn scene_rules(r: &super::super::Report) -> Vec<(u32, Rule)> {
     r.findings
         .iter()
@@ -72,6 +78,18 @@ fn open_boundaries_crossings_zero_and_one_sided_buffers_are_exact() {
     assert_eq!(
         scene_rules(&report(&document(&[(0, 2000, "Zero")]), &p, &cuts(&[0]))),
         [(0, Rule::SceneStart)]
+    );
+    let zero = report(&document(&[(0, 2000, "Zero")]), &p, &cuts(&[0]));
+    let window = evidence(&zero.findings[0]);
+    assert_eq!(window.left_ms, "-100");
+    assert_eq!(window.right_ms, "150");
+    assert_eq!(window.timecodes, ["00:00:00,000"]);
+    assert!(!window.provisional);
+    assert!(
+        serde_json::to_value(&zero.findings[0])
+            .unwrap()
+            .get("expectation")
+            .is_none()
     );
     p.timing.scene_before_ms = 0;
     assert!(scene_rules(&report(&document(&[(1000, 2000, "Cut")]), &p, &s)).is_empty());
@@ -215,6 +233,12 @@ fn ass_merged_window_uses_format_edges_and_preserves_actual_cut_times() {
             .contains("cuts 00:00:01,003, 00:00:01,254")
     );
 
+    let window = evidence(finding);
+    assert_eq!(window.left_ms, "900");
+    assert_eq!(window.right_ms, "1410");
+    assert_eq!(window.cut_count, 2);
+    assert_eq!(window.timecodes, ["00:00:01,003", "00:00:01,254"]);
+
     // Compare every representable endpoint around the cuts to their original open buffers.
     let windows = Windows::for_format(&p, &s, context.format, || Ok(())).unwrap();
     for time in (890..=1420).step_by(10) {
@@ -249,6 +273,9 @@ fn dense_windows_report_the_count_and_bounding_cuts() {
             .contains("20 consecutive cuts from 00:00:01,000 through 00:00:01,019")
     );
     let proposal = plan(&d, &p, &s);
+    let window = evidence(finding);
+    assert_eq!(window.cut_count, 20);
+    assert_eq!(window.timecodes, ["00:00:01,000", "00:00:01,019"]);
     let u = &proposal.units()[0];
     assert_eq!(u.cut_timecodes, ["00:00:01,000", "00:00:01,019"]);
     assert!(u.effects_text.iter().any(|e| e.text.contains("20 cuts")));
@@ -295,6 +322,7 @@ fn known_cut_after_endpoint_produces_a_finding_under_partial_coverage() {
         .unwrap();
     assert!(finding.explanation.contains("00:00:10,050"));
     assert!(finding.explanation.contains("Only known provisional cuts"));
+    assert!(evidence(finding).provisional);
     let absent = report(&d, &p, &Scenes::Provisional(vec![]));
     assert!(!absent.complete);
     assert!(scene_rules(&absent).is_empty());

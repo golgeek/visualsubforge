@@ -4,7 +4,7 @@ import type { ActionId } from '../../src/lib/workspace/action-registry';
 /** Exercise the visible Commands menu; feature assertions stay in their harness. */
 export async function openCommands(host: Element) {
   const launcher =
-    host.querySelector<HTMLElement>('canvas[aria-label^="Audio waveform"]') ??
+    host.querySelector<HTMLElement>('.wavecanvas canvas') ??
     host.querySelector<HTMLElement>('[data-window-drag]');
   if (!launcher) throw new Error('Workspace focus target unavailable');
   launcher.focus();

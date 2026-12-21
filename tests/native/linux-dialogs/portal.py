@@ -62,9 +62,11 @@ def main():
             # PID belongs to the bus created by check.py, never the desktop bus.
             os.kill(int(os.environ["VSF_PORTAL_TEST_BUS_PID"]), signal.SIGTERM)
         else:
-            code = 1 if case == "cancel" else 0
+            code = {"cancel": 1, "other": 2}.get(case, 0)
+            uri = ("https://example.invalid/non-local.srt" if case == "non-local"
+                   else "file:///tmp/caf%C3%A9%20subtitle.srt")
             values = {} if code else {
-                "uris": GLib.Variant("as", ["file:///tmp/caf%C3%A9%20subtitle.srt"])
+                "uris": GLib.Variant("as", [uri])
             }
             active = replacement if case == "restart" else connection
             active.emit_signal(
@@ -80,9 +82,9 @@ def main():
         requests += 1
         parent, title, options = parameters.unpack()
         try:
-            assert name == "OpenFile" and title == "Open Subtitles", (name, title)
+            assert name == "OpenFile" and title == "Choisir · 東京", (name, title)
             assert options["modal"] and not options["multiple"], options
-            expected = [("Subtitles", [(0, "*.srt"), (0, "*.ass"),
+            expected = [("Pistes", [(0, "*.srt"), (0, "*.ass"),
                                         (0, "*.ssa"), (0, "*.vtt")])]
             assert options["filters"] == expected, options["filters"]
         except (AssertionError, KeyError) as error:

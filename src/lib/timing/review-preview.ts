@@ -1,3 +1,4 @@
+import { english } from '../i18n/language.ts';
 import type {
   DocumentSnapshot,
   TimingFixView,
@@ -53,13 +54,16 @@ export function timingGhosts(view: TimingView): TimingGhost[] {
       oldEndMs: row.oldEndMs,
     }));
 }
-export function timingDelta(ghost: TimingGhost): string {
+export function timingDelta(ghost: TimingGhost, text = english): string {
   const signed = (n: number) => `${n > 0 ? '+' : ''}${n} ms`;
   const start = ghost.startMs - ghost.oldStartMs,
     end = ghost.endMs - ghost.oldEndMs;
   return start === end
     ? signed(start)
-    : [start ? `start ${signed(start)}` : '', end ? `end ${signed(end)}` : '']
+    : [
+        start ? text.t('table:startDelta', { delta: signed(start) }) : '',
+        end ? text.t('table:endDelta', { delta: signed(end) }) : '',
+      ]
         .filter(Boolean)
         .join(' · ');
 }

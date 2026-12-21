@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
+  const t = $derived(interfaceText().getFixedT(null, 'timing'));
   import { onMount, untrack } from 'svelte';
   import {
     batchTimingStart,
@@ -14,7 +16,6 @@
     type LiveTimingReview,
   } from './timing-repair-session.svelte';
   import { sameBatchRequest, type ShiftTarget } from './batch-timing';
-  import { countLabel } from '../ui/count-label';
   import { timingGhosts, type TimingPreview } from './review-preview';
   import { formatTime } from '../timeline/timeline';
   import type { WorkspaceActivity } from '../workspace/workspace-activity.svelte';
@@ -153,7 +154,7 @@
           start: (media, document, input, subset) =>
             input
               ? batchTimingStart(media, document, input, subset)
-              : Promise.reject(new Error('Enter a valid offset.')),
+              : Promise.reject(new Error(t('valid'))),
           purpose: 'batch',
           view: batchTimingView,
           cancel: batchTimingCancel,
@@ -252,11 +253,12 @@
     if (session.canClose) onclose();
   }}
 >
-  <header><h2 id="shift-title">Shift / Align Cues</h2></header>
+  <header><h2 id="shift-title">{t('title')}</h2></header>
   <div class="review-content">
     <label
-      >Scope <select
-        aria-label="Review scope"
+      >{t('scope')}
+      <select
+        aria-label={t('scopeLabel')}
         bind:value={scope}
         disabled={!session.canClose}
         onchange={(event) => {
@@ -264,57 +266,59 @@
             scopePlayhead = playhead();
         }}
       >
-        <option value="selected">List selection</option>
+        <option value="selected">{t('selected')}</option>
         <option value="following" disabled={primaryIndex < 0}
-          >Current cue onward</option
+          >{t('following')}</option
         >
-        <option value="filtered">Filtered list</option>
-        <option value="all">Whole file</option>
+        <option value="filtered">{t('filtered')}</option>
+        <option value="all">{t('all')}</option>
         <option
           value="playhead"
           disabled={playhead() === null && scope !== 'playhead'}
-          >At or after paused playhead</option
+          >{t('playhead')}</option
         >
       </select></label
     >
     <p class="scope-count">
       {scope === 'following' && primaryIndex >= 0
-        ? `Row ${primaryIndex + 1} to end · `
-        : ''}{countLabel(scopeCount, 'cue')} in scope
+        ? t('remaining', { row: primaryIndex + 1, count: scopeCount })
+        : t('scopeCount', { count: scopeCount })}
     </p>
     {#if scope === 'playhead'}
       <p>
-        From {time(scopePlayhead)}
+        {t('from', { time: time(scopePlayhead) })}
         <button
           disabled={!session.canClose || playhead() === null}
           onclick={() => (scopePlayhead = playhead())}
-          >Capture scope playhead</button
+          >{t('captureScope')}</button
         >
       </p>
     {/if}
     <label
-      >Operation <select
-        aria-label="Batch operation"
+      >{t('operation')}
+      <select
+        aria-label={t('batch')}
         bind:value={operation}
         disabled={session.accepting}
-        ><option value="shift">Shift</option><option value="align"
-          >Align earliest scoped start</option
+        ><option value="shift">{t('shift')}</option><option value="align"
+          >{t('align')}</option
         ></select
       ></label
     >
     {#if operation === 'align'}<p>
         {anchor === null
-          ? 'To capture a playhead position, close the dialog, load or pause the video, and reopen Shift / Align Cues.'
-          : `Captured playhead ${formatTime(anchor)}`}
+          ? t('captureHelp')
+          : t('captured', { time: formatTime(anchor) })}
       </p>
       <button
         disabled={session.accepting || playhead() === null}
-        onclick={() => (anchor = playhead())}>Capture paused playhead</button
+        onclick={() => (anchor = playhead())}>{t('capturePaused')}</button
       >
     {:else}
       <label
-        >Shift by <input
-          aria-label="Shift offset in milliseconds"
+        >{t('by')}
+        <input
+          aria-label={t('offset')}
           bind:this={offsetField}
           bind:value={offset}
           inputmode="numeric"
@@ -322,57 +326,83 @@
         /> ms</label
       >
       <p>
-        Positive offsets move cues later. Negative offsets move them earlier.
+        {t('help')}
       </p>
       {#if !valid}<p role="alert">
-          Enter a nonzero whole-millisecond offset divisible by {subtitles
-            .snapshot.format?.timeStepMs ?? 1}.
+          {t('invalid', { step: subtitles.snapshot.format?.timeStepMs ?? 1 })}
         </p>{/if}
     {/if}
     {#if !currentTarget}
       <p role="alert">
-        The subtitles or media changed. Close and reopen Shift / Align Cues.
+        {t('reopen')}
       </p>
     {:else if subtitles.dirty}
       <p>
-        The current cue has an unapplied edit. Apply it to preview timings, or
-        close to continue editing.
+        {t('dirty')}
       </p>
       <button
         disabled={!session.canStart}
-        onclick={() => void session.applyDraft()}>Apply cue draft</button
+        onclick={() => void session.applyDraft()}>{t('applyDraft')}</button
       >
     {:else if !scopeCount}
-      <p role="status">Choose a scope containing cues.</p>
-    {:else if request && !session.error}
-      <p role="status">
-        {session.accepting
-          ? 'Applying timings…'
-          : !session.current || session.pending || session.running
-            ? 'Updating preview…'
-            : view?.phase === 'reviewing'
-              ? countLabel(view.changed, 'change')
-              : view?.phase}
-        {#if operation === 'align' && session.current && view?.alignedMs != null && view.offsetMs != null}
-          · Target {time(view.alignedMs)} ({Number(view.offsetMs) > 0
-            ? '+'
-            : ''}{view.offsetMs} ms)
-        {/if}
+      <p role="status">{t('empty')}</p>
+    {:else if request && !session.error && !session.retrying}
+      <p
+        role="status"
+        class="pending"
+        data-size={operation === 'align'
+          ? t('aligned', {
+              count: scopeCount,
+              time: '00:00:00,000',
+              offset: '−35999999999',
+            })
+          : t('updating')}
+      >
+        <span
+          >{session.accepting
+            ? t('applying')
+            : !session.current || session.pending || session.running || !view
+              ? t('updating')
+              : view.phase !== 'reviewing'
+                ? t(view.phase)
+                : operation === 'align' &&
+                    view.alignedMs != null &&
+                    view.offsetMs != null
+                  ? t('aligned', {
+                      count: view.changed,
+                      time: time(view.alignedMs),
+                      offset:
+                        (Number(view.offsetMs) > 0 ? '+' : '') + view.offsetMs,
+                    })
+                  : t('changes', { count: view.changed })}</span
+        >
       </p>
     {/if}
-    {#if session.error}<p role="alert">{session.error}</p>
+    {#if session.error || session.retrying || view?.phase === 'stale' || view?.phase === 'failed'}
+      <p
+        role={session.retrying ? 'status' : 'alert'}
+        id="shift-preview-error"
+        title={session.detail || undefined}
+      >
+        {session.retrying ? t('updating') : session.error || t('stale')}
+      </p>
+      {#if !subtitles.dirty}<button
+          aria-describedby="shift-preview-error"
+          aria-disabled={session.retrying}
+          aria-busy={session.retrying}
+          onclick={() => session.retry()}>{t('retry')}</button
+        >{/if}
     {/if}
-    {#if session.error || view?.phase === 'stale' || view?.phase === 'failed'}<button
-        onclick={() => session.retry()}>Retry preview</button
-      >{/if}
-    {#if view?.selectionError}<p role="alert">{view.selectionError}</p>{/if}
+    {#if view?.selectionError}<p role="alert" title={view.selectionError}>
+        {t('coupled')}
+      </p>{/if}
     {#if page}
       <div class="changes" aria-busy={!currentPage}>
         {#each page.rows as row (row.cueId)}
           <label class="change">
             <input
               type="checkbox"
-              aria-label={`Include cue ${row.cueIndex + 1}`}
+              aria-label={t('include', { number: row.cueIndex + 1 })}
               checked={currentPage
                 ? row.selected
                 : !excluded.includes(Number(row.cueId))}
@@ -381,10 +411,14 @@
                 toggle(Number(row.cueId), event.currentTarget.checked)}
             />
             <span
-              ><strong>Cue {row.cueIndex + 1}</strong><small
-                >Start {time(row.oldStartMs)} → {time(row.newStartMs)}<br />End {time(
-                  row.oldEndMs,
-                )} → {time(row.newEndMs)}</small
+              ><strong>{t('cue', { number: row.cueIndex + 1 })}</strong><small
+                >{t('start', {
+                  before: time(row.oldStartMs),
+                  after: time(row.newStartMs),
+                })}<br />{t('end', {
+                  before: time(row.oldEndMs),
+                  after: time(row.newEndMs),
+                })}</small
               ></span
             >
           </label>
@@ -392,13 +426,13 @@
       </div>
     {/if}
     {#if navPage && navPage.total > 100}
-      <nav aria-label="Timing proposal pages" aria-busy={changingPage}>
+      <nav aria-label={t('pages')} aria-busy={changingPage}>
         <button
           bind:this={previousButton}
           disabled={!pagingBusy && !navPage.offset}
           aria-disabled={pagingBusy || !navPage.offset}
           onclick={() => changePage(Math.max(0, navPage.offset - 100))}
-          >Previous</button
+          >{t('previous')}</button
         >
         <span
           >{navPage.offset + 1}–{navPage.offset + navPage.rows.length} / {navPage.total}</span
@@ -409,27 +443,32 @@
             navPage.offset + navPage.rows.length >= navPage.total}
           aria-disabled={pagingBusy ||
             navPage.offset + navPage.rows.length >= navPage.total}
-          onclick={() => changePage(navPage.offset + 100)}>Next</button
+          onclick={() => changePage(navPage.offset + 100)}>{t('next')}</button
         >
       </nav>
     {/if}
     {#if previewIds().length > 200}<p class="hint">
-        Preview shows the first 200 visible cues. Apply includes all selected
-        changes across every page.
+        {t('limit')}
       </p>{/if}
-    <p class="hint">One Undo step · Preview only until applied.</p>
+    <p class="hint">{t('undo')}</p>
   </div>
   <footer>
-    <button disabled={!session.canClose} onclick={() => onclose()}>Close</button
+    <button disabled={!session.canClose} onclick={() => onclose()}
+      >{t('close')}</button
     >
     <button
       class="apply"
+      data-size={t('applyChanges', {
+        count: Math.max(subtitles.snapshot.cues.length, 2),
+      })}
       data-variant="primary"
       disabled={!session.canAccept}
       onclick={() => void accept()}
-      >{currentPage
-        ? `Apply ${countLabel(currentPage.changed, 'change')}`
-        : 'Apply'}</button
+      ><span
+        >{currentPage
+          ? t('applyChanges', { count: currentPage.changed })
+          : t('apply')}</span
+      ></button
     >
   </footer>
 </dialog>
@@ -437,7 +476,9 @@
 <style>
   .timing-review {
     width: min(34rem, calc(100% - 2rem));
-    max-height: min(44rem, calc(100% - 2rem));
+    /* Keep the dialog anchored when the preview or its status changes. */
+    height: min(44rem, calc(100% - 2rem));
+    overflow-wrap: anywhere;
     padding: 0;
   }
   .timing-review[open] {
@@ -460,20 +501,45 @@
     color: var(--text);
   }
   .review-content {
+    flex: 1;
     min-height: 0;
     overflow: auto;
   }
   .review-content > label {
-    display: inline-flex;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin-inline-end: 8px;
+
     margin-block-end: 4px;
+  }
+  select,
+  button {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+  .apply,
+  .pending {
+    display: grid;
+    font-variant-numeric: tabular-nums;
+  }
+  .apply {
+    place-items: center;
+  }
+  [data-size]::before,
+  [data-size] > span {
+    grid-area: 1/1;
+  }
+  [data-size]::before {
+    content: attr(data-size);
+    visibility: hidden;
   }
   footer {
     flex: none;
     display: flex;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 8px;
     border-top: 1px solid var(--line);
   }
@@ -506,6 +572,7 @@
   }
   nav {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     margin: 8px 0;

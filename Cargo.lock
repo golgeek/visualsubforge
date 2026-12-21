@@ -5047,6 +5047,7 @@ dependencies = [
  "vsf-plugin-host",
  "webkit2gtk",
  "winapi-util",
+ "windows",
  "windows-sys 0.61.2",
  "zbus",
 ]

@@ -212,6 +212,28 @@ fn quick_findings_remain_stable_until_promotion_and_rechecking_leaves_edits_in_h
 }
 
 #[test]
+fn desktop_pages_expose_the_original_comparison_without_changing_report_json() {
+    let view = ready(&fixture());
+    let desktop = serde_json::to_value(&view).unwrap();
+    let speed = &desktop["selectedIssues"]["issues"][0]["findings"];
+    for (index, kind, limit, description) in [
+        (0, "maximumCps", 20, "At most 20 CPS"),
+        (1, "belowRs", 35, "Below 35 RS"),
+    ] {
+        let finding = &desktop["findings"][index];
+        assert_eq!(
+            finding["expectation"],
+            serde_json::json!({"kind":kind, "value":limit})
+        );
+        assert_eq!(finding, &speed[index]);
+        let report = serde_json::to_value(&view.findings[index]).unwrap();
+        assert!(report.get("expectation").is_none());
+        assert_eq!(report["expected"], description);
+        assert_eq!(finding["expected"], report["expected"]);
+    }
+}
+
+#[test]
 fn desktop_pages_match_shared_checker_and_checking_preserves_history() {
     let docs = fixture();
     let before = serde_json::to_value(docs.apply(Action::Status, 0, 0).unwrap()).unwrap();
@@ -606,6 +628,7 @@ fn selected_issues_group_speed_sort_errors_and_page_without_problem_filters() {
         cue_index: 0,
         related_cue_id: None,
         measured: None,
+        expectation: None,
         expected: "expected".into(),
         explanation: "detail".into(),
         language: None,
@@ -1128,7 +1151,7 @@ fn rejected_format_draft_reports_the_commit_error() {
         draft_for_text(&docs, "Valid draft");
         let view = draft_for_text(&docs, bad);
         let error = docs
-            .apply(
+            .apply_command(
                 Action::Edit {
                     cue_id: 1,
                     start_ms: 1000,
@@ -1139,7 +1162,22 @@ fn rejected_format_draft_reports_the_commit_error() {
                 0,
             )
             .unwrap_err();
-        assert_eq!(view.draft_error.as_deref(), Some(error.as_str()), "{ext}");
+        assert_eq!(view.draft_error.as_deref(), Some(error.message()), "{ext}");
+        let expected = if ext == "srt" {
+            "srtBlankLine"
+        } else {
+            "webVttPayload"
+        };
+        let rejected = serde_json::to_value(&error).unwrap();
+        assert_eq!(rejected["reason"]["kind"], "cueText");
+        assert_eq!(rejected["reason"]["value"], expected);
+        assert_eq!(
+            serde_json::to_value(&view).unwrap()["draftProblem"],
+            expected
+        );
+        let accepted = docs.apply(Action::Status, 1, 0).unwrap();
+        assert_eq!(accepted.cues[0].text, "Hi");
+        assert_eq!(accepted.revision, 0);
         assert!(view.draft.is_none());
     }
 }

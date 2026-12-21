@@ -2,6 +2,7 @@
 //! publication share the document lock; evaluation and shutdown join do not.
 use super::*;
 use crate::{
+    conversion_review::ExportFailure,
     quality_check::Key,
     text_review::{Match, Operation, Phase, Row, Target, TextView},
 };
@@ -48,6 +49,39 @@ pub(super) struct State {
     closed: bool,
     job: Option<Job>,
 }
+// Preserve each worker's diagnostic and any domain-specific reason together.
+enum WorkerReason {
+    Other,
+    Export(ExportFailure),
+    Style(style_engine::StyleProblem),
+    Font(crate::font_review::FontProblem),
+}
+struct WorkerFailure {
+    detail: String,
+    reason: WorkerReason,
+}
+impl WorkerFailure {
+    fn export(code: ExportFailure, detail: impl ToString) -> Self {
+        Self {
+            detail: detail.to_string(),
+            reason: WorkerReason::Export(code),
+        }
+    }
+}
+impl From<String> for WorkerFailure {
+    fn from(detail: String) -> Self {
+        Self {
+            detail,
+            reason: WorkerReason::Other,
+        }
+    }
+}
+impl From<&str> for WorkerFailure {
+    fn from(detail: &str) -> Self {
+        detail.to_owned().into()
+    }
+}
+type WorkerResult = std::result::Result<Prepared, WorkerFailure>;
 struct Job {
     id: u64,
     key: Key,
@@ -55,15 +89,18 @@ struct Job {
     profile: Profile,
     hash: String,
     cancel: Arc<AtomicBool>,
-    worker: Option<JoinHandle<Result<Prepared>>>,
+    worker: Option<JoinHandle<WorkerResult>>,
     proposal: Option<Prepared>,
-    error: Option<String>,
+    error: Option<WorkerFailure>,
     stale: bool,
     accepted: bool,
     publishing: bool,
     published_path: Option<String>,
 }
 impl Job {
+    fn diagnostic(&self) -> Option<String> {
+        self.error.as_ref().map(|e| e.detail.clone())
+    }
     fn cancel(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
         self.proposal = None;
@@ -126,6 +163,17 @@ impl State {
         operation: Request,
         profile: Profile,
         run: impl FnOnce(Arc<AtomicBool>) -> Result<Prepared> + Send + 'static,
+    ) -> Result<u64> {
+        self.launch_detailed(key, operation, profile, move |cancel| {
+            run(cancel).map_err(WorkerFailure::from)
+        })
+    }
+    fn launch_detailed(
+        &mut self,
+        key: Key,
+        operation: Request,
+        profile: Profile,
+        run: impl FnOnce(Arc<AtomicBool>) -> WorkerResult + Send + 'static,
     ) -> Result<u64> {
         self.ensure_idle()?;
         let id = self
@@ -395,7 +443,7 @@ fn match_view(found: &text::Match) -> Match {
     Match {
         start: found.start,
         end: found.end,
-        skipped: found.skipped.map(str::to_owned),
+        skipped: found.skipped,
     }
 }
 fn phase(job: &Job, closed: bool) -> Phase {
@@ -430,7 +478,7 @@ fn project(job: &Job, closed: bool, offset: u32, limit: u32) -> Result<TextView>
         profile_name: job.profile.name.clone(),
         profile_hash: job.hash.clone(),
         operation: operation.clone(),
-        error: job.error.clone(),
+        error: job.diagnostic(),
         total: 0,
         changed: 0,
         matches: 0,
@@ -467,7 +515,7 @@ fn project(job: &Job, closed: bool, offset: u32, limit: u32) -> Result<TextView>
                     cue.text().into()
                 },
                 after: row.after.clone(),
-                skipped: row.skipped.map(str::to_owned),
+                skipped: row.skipped,
                 match_count: row.matches.len() as u32,
                 matches: row.matches.iter().take(100).map(match_view).collect(),
             });

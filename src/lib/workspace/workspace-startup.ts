@@ -1,3 +1,6 @@
+import { settingsFailureText } from '../settings/settings-failure';
+import { launchMessage } from '../start/launch-error';
+import { interfaceText, startInterface } from '../i18n/interface.svelte';
 import { defaultPreferences, getPreferences } from '../client';
 import type { Workspace } from './workspace.svelte';
 import type { DocumentSession } from '../document/document-session.svelte';
@@ -8,23 +11,51 @@ export class WorkspaceStartup {
     private workspace: Workspace,
     private subtitles: DocumentSession,
     private preferences: WorkspacePreferences,
+    private showStartupStatus: () => void,
   ) {}
-  start(initialMedia?: Promise<void>) {
-    void Promise.all([
+  private async loadPreferences(launchError?: unknown) {
+    const result = await getPreferences().then(
+      (saved) => ({ saved }),
+      (failure: unknown) => ({ saved: defaultPreferences, failure }),
+    );
+    const { saved } = result;
+    // Opening a file may wait for the player. Translate that wait as soon as
+    // preferences arrive, without allowing commands or opening the file early.
+    if (this.alive) {
+      startInterface(saved.appearance.uiLanguage);
+      if ('failure' in result) {
+        this.showStartupStatus();
+        this.workspace.error = settingsFailureText(
+          result.failure,
+          interfaceText(),
+          'read',
+        );
+      }
+      if (launchError !== undefined && !this.workspace.error)
+        this.workspace.error = launchMessage(launchError, interfaceText());
+    }
+    return saved;
+  }
+  start(initialMedia?: Promise<void>, launchError?: unknown) {
+    // Even a rejected status request must wait for language and shortcut
+    // preferences before enabling commands or publishing menu labels.
+    void Promise.allSettled([
       this.subtitles.command({ kind: 'status' }),
-      getPreferences().catch((e) => {
-        if (this.alive) this.workspace.error = String(e);
-        return defaultPreferences;
-      }),
+      this.loadPreferences(launchError),
       initialMedia,
     ])
-      .then(([, saved]) => {
-        if (this.alive) {
-          this.preferences.initialize(saved);
-        }
+      .then(([document, saved, media]) => {
+        if (!this.alive) return;
+        if (saved.status === 'rejected') throw saved.reason;
+        this.preferences.initialize(saved.value);
+        if (document.status === 'rejected') throw document.reason;
+        if (media.status === 'rejected') throw media.reason;
       })
       .catch((e) => {
-        if (this.alive) this.workspace.error = String(e);
+        if (this.alive && !this.workspace.error) {
+          this.showStartupStatus();
+          this.workspace.desktopFailure('statusFailed', e);
+        }
       })
       .finally(() => {
         if (this.alive) this.workspace.ready = true;

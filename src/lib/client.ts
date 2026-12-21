@@ -1,3 +1,10 @@
+import { cueRefusal } from './cues/cue-refusal';
+import { DiagnosticError } from './ui/error-message';
+import { createFailureText, projectFailureText } from './project/save-failure';
+import { ExtractionError } from './extraction/failure';
+import { documentFailureText } from './document/failure-text';
+import { FileDialogError, fileDialogLabels } from './i18n/file-dialogs';
+import { interfaceText } from './i18n/interface.svelte';
 import { documentDir } from '@tauri-apps/api/path';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { shortcutPreset } from './workspace/shortcut-settings';
@@ -10,11 +17,12 @@ import { defaultTiming } from './timing/magnetic-timing';
 import { defaultQualityProfile } from './generated/quality-defaults';
 
 export type DocumentAction = IPC.visualsubforge_document_Action_Deserialize;
-export type DocumentCommandError = IPC.visualsubforge_document_CommandError;
-/** Retain the wire discriminant while presenting the backend's useful message. */
+export type DocumentCommandError =
+  IPC.visualsubforge_document_CommandError_Serialize;
+/** Retain the wire details when presenting localized recovery guidance. */
 export class DocumentFailure extends Error {
   constructor(readonly detail: DocumentCommandError) {
-    super(detail.message);
+    super(documentFailureText(detail, interfaceText()));
     this.name = 'DocumentFailure';
   }
 }
@@ -68,17 +76,36 @@ export function fitCueEnd(
     .fitCueEnd(session, doc.generation, doc.revision, cueId, confirmation)
     .catch(transferFailure);
 }
-export type CueGroupActions = Awaited<
-  ReturnType<typeof commands.cueGroupActions>
->;
-export const cueGroupActions = (
+export const cueGroupActions = async (
   document: Pick<DocumentSnapshot, 'generation' | 'revision'>,
   ids: number[],
-) => commands.cueGroupActions(document.generation, document.revision, ids);
+) => {
+  const result = await commands
+    .cueGroupActions(document.generation, document.revision, ids)
+    .catch((cause: unknown) => {
+      throw new DiagnosticError(
+        interfaceText().t('cueMenu:groupFailed'),
+        cause,
+      );
+    });
+  const translate = (reason: typeof result.mergeRun) =>
+    reason === null ? null : cueRefusal(reason, interfaceText());
+  return {
+    mergeRun: translate(result.mergeRun),
+    mergeAsDialog: translate(result.mergeAsDialog),
+    deleteMany: translate(result.deleteMany),
+  };
+};
+export type CueGroupActions = Awaited<ReturnType<typeof cueGroupActions>>;
 export const cueSplitMidpoint = (
   document: Pick<DocumentSnapshot, 'generation' | 'revision'>,
   id: number,
-) => commands.cueSplitMidpoint(document.generation, document.revision, id);
+) =>
+  commands
+    .cueSplitMidpoint(document.generation, document.revision, id)
+    .catch((cause: unknown) => {
+      throw cueRefusal(cause, interfaceText());
+    });
 export type Cue = IPC.visualsubforge_document_CueView_Serialize;
 export type RecoveryStatus =
   IPC.visualsubforge_document_RecoveryStatus_Serialize;
@@ -182,7 +209,22 @@ export async function statisticsCancel(id: number): Promise<void> {
   await commands.statisticsCancel(id);
 }
 
-export const pluginInspect = commands.pluginInspect;
+// A rejected command is a VSF failure. Plugin-supplied results and messages
+// travel in successful replies and must remain literal.
+function pluginCommandFailure(
+  key:
+    | 'inspectFailed'
+    | 'startFailed'
+    | 'viewFailed'
+    | 'textFailed'
+    | 'cancelFailed',
+) {
+  return (cause: unknown): never => {
+    throw new DiagnosticError(interfaceText().t(key, { ns: 'plugins' }), cause);
+  };
+}
+export const pluginInspect = (root: string) =>
+  commands.pluginInspect(root).catch(pluginCommandFailure('inspectFailed'));
 export const pluginChoices = commands.pluginChoices;
 export const pluginChoicesSave = commands.pluginChoicesSave;
 export type PluginChoice = Awaited<ReturnType<typeof pluginChoices>>[number];
@@ -195,30 +237,47 @@ export const pluginStart = (
   path: string,
   input: PluginInput,
 ) =>
-  commands.pluginStart(
-    session,
-    document.generation,
-    document.revision,
-    path,
-    input,
-  );
+  commands
+    .pluginStart(session, document.generation, document.revision, path, input)
+    .catch(pluginCommandFailure('startFailed'));
 export const pluginView = (
   id: number,
   findingsOffset = 0,
   changesOffset = 0,
   limit = 100,
-) => commands.pluginView(id, findingsOffset, changesOffset, limit);
+) =>
+  commands
+    .pluginView(id, findingsOffset, changesOffset, limit)
+    .catch(pluginCommandFailure('viewFailed'));
 export const pluginText = (
   id: number,
   row: number,
   after: boolean,
   offset = 0,
   limit = 65536,
-) => commands.pluginText(id, row, after, offset, limit);
+) =>
+  commands
+    .pluginText(id, row, after, offset, limit)
+    .catch(pluginCommandFailure('textFailed'));
 export const pluginAccept = (id: number, input: PluginInput) =>
-  commands.pluginAccept(id, input);
+  commands.pluginAccept(id, input).catch((cause: unknown) => {
+    const t = interfaceText().getFixedT(null, 'plugins');
+    if (
+      cause &&
+      typeof cause === 'object' &&
+      'kind' in cause &&
+      'detail' in cause &&
+      typeof cause.detail === 'string'
+    ) {
+      if (cause.kind === 'packageChanged')
+        throw new DiagnosticError(t('acceptChanged'), cause);
+      if (cause.kind === 'refused')
+        throw new DiagnosticError(t('acceptRefused'), cause);
+    }
+    throw new DiagnosticError(t('acceptFailed'), cause);
+  });
 export async function pluginCancel(id: number): Promise<void> {
-  await commands.pluginCancel(id);
+  await commands.pluginCancel(id).catch(pluginCommandFailure('cancelFailed'));
 }
 
 export type StyleForm = Awaited<ReturnType<typeof commands.styleForm>>;
@@ -482,7 +541,12 @@ export function chooseFile(
   kind: FileChoice,
   current: string | null = null,
 ): Promise<string | null> {
-  return commands.chooseFile(kind, current);
+  const text = interfaceText();
+  return commands
+    .chooseFile(kind, current, fileDialogLabels(kind, text))
+    .catch((cause: unknown) => {
+      throw new FileDialogError(cause, text);
+    });
 }
 export async function updateMenu(state: MenuState): Promise<void> {
   if (isTauri()) await commands.updateMenu(state);
@@ -641,7 +705,7 @@ export type ProjectReferenceOverride = NonNullable<
 >;
 export type ProjectReferenceIssue = NonNullable<
   OpenedProject['referenceIssue']
-> & { reviewOriginal?: boolean; media?: boolean };
+> & { reviewOriginal?: boolean; media?: boolean; detail?: string };
 export type ProjectMediaChoice = Parameters<typeof commands.projectOpen>[3];
 export function openProject(
   path: string,
@@ -649,7 +713,33 @@ export function openProject(
   review: Parameters<typeof commands.projectOpen>[2] = null,
   media: ProjectMediaChoice = null,
 ): Promise<OpenedProject> {
-  return commands.projectOpen(path, reference, review, media);
+  return commands
+    .projectOpen(path, reference, review, media)
+    .catch((cause: unknown) => {
+      const t = interfaceText().getFixedT(null, 'project');
+      const messages = {
+        read: 'openRead',
+        tooLarge: 'tooLarge',
+        invalid: 'openInvalid',
+        readSubtitles: 'openReadSubtitles',
+        invalidSubtitles: 'openInvalidSubtitles',
+        protectedSource: 'openProtected',
+        replaced: 'openReplaced',
+        detail: 'openFailed',
+      } as const satisfies Record<
+        IPC.visualsubforge_project_ProjectOpenFailure['kind'],
+        string
+      >;
+      const kind =
+        cause && typeof cause === 'object' && 'kind' in cause
+          ? cause.kind
+          : null;
+      const message =
+        typeof kind === 'string' && Object.hasOwn(messages, kind)
+          ? messages[kind as keyof typeof messages]
+          : 'openFailed';
+      throw new DiagnosticError(t(message), cause);
+    });
 }
 export function attachProject(
   token: number,
@@ -670,10 +760,42 @@ export function attachProject(
 }
 export const abortProjectRestore = commands.projectAbortRestore;
 export const detachProject = commands.projectDetach;
-export const createProject = commands.createProject;
+export type CreateProjectResponse = Awaited<
+  ReturnType<typeof commands.createProject>
+>;
+export async function createProject(
+  request: Parameters<typeof commands.createProject>[0],
+) {
+  let result: CreateProjectResponse;
+  try {
+    result = await commands.createProject(request);
+  } catch (cause) {
+    throw new Error(createFailureText(cause, interfaceText()), { cause });
+  }
+  if (result.kind === 'created' || result.kind === 'markerMediaChanged')
+    return result;
+  return { ...result, error: createFailureText(result.error, interfaceText()) };
+}
 export type CreateProjectOutcome = Awaited<ReturnType<typeof createProject>>;
-export const saveProject = commands.projectSave;
-export const projectSubtitleReference = commands.projectSubtitleReference;
+export function saveProject(
+  request: Parameters<typeof commands.projectSave>[0],
+  operation: 'save' | 'afterSubtitleSave' = 'save',
+) {
+  return commands.projectSave(request).catch((cause: unknown) => {
+    throw new Error(projectFailureText(cause, interfaceText(), operation), {
+      cause,
+    });
+  });
+}
+export function projectSubtitleReference(
+  ...args: Parameters<typeof commands.projectSubtitleReference>
+) {
+  return commands.projectSubtitleReference(...args).catch((cause: unknown) => {
+    throw new Error(projectFailureText(cause, interfaceText(), 'reference'), {
+      cause,
+    });
+  });
+}
 export function restoreScenes(
   path: string,
   session: number,
@@ -698,7 +820,12 @@ export const defaultPreferences: Preferences = {
   reviewName: '',
   automaticUpdates: null,
   version: 6,
-  appearance: { theme: 'dark', density: 'compact', customTitleBar: false },
+  appearance: {
+    theme: 'dark',
+    density: 'compact',
+    customTitleBar: false,
+    uiLanguage: null,
+  },
   shortcuts: shortcutPreset('current'),
   layout: defaultLayout(),
   autoScanScenes: true,
@@ -728,6 +855,9 @@ export async function saveLayout(layout: Preferences['layout']): Promise<void> {
 }
 export function getSystemRegion(): Promise<string | null> {
   return isTauri() ? commands.systemRegion() : Promise.resolve(null);
+}
+export function getSystemLanguages(): Promise<string[]> {
+  return isTauri() ? commands.systemLanguages() : Promise.resolve([]);
 }
 export function getPreferences(): Promise<Preferences> {
   return commands.preferencesGet();
@@ -850,6 +980,7 @@ export function cueFixesAccept(id: number): Promise<DocumentSnapshot> {
   return commands.cueFixesAccept(id).catch(sceneReviewFailure);
 }
 
+export type LaunchFailure = IPC.visualsubforge_launch_LaunchFailure;
 export async function takeLaunchFiles(): Promise<string[]> {
   return isTauri() ? commands.takeLaunchFiles() : [];
 }
@@ -861,6 +992,7 @@ export function listenFileDrop(receive: (paths: string[]) => void) {
   );
 }
 
+export type RecentFailure = IPC.visualsubforge_recent_RecentFailure;
 export type RecentEntry = Awaited<
   ReturnType<typeof commands.recentList>
 >[number];
@@ -888,12 +1020,19 @@ export const toggleWindowMaximized = () => getCurrentWindow().toggleMaximize();
 
 export { isTauri };
 
+// Accessibility delivery is best effort. Keep visible status and focus
+// descriptions available even when the native bridge is unavailable.
+export const announceStatus = (message: string) =>
+  commands.announceStatus(message).catch(() => undefined);
+
 export type ExtractionAction = Parameters<typeof commands.extractionAction>[0];
 export type ExtractionReply = Awaited<
   ReturnType<typeof commands.extractionAction>
 >;
 export const extractionAction = (action: ExtractionAction) =>
-  commands.extractionAction(action);
+  commands.extractionAction(action).catch((cause: unknown) => {
+    throw new ExtractionError(cause, interfaceText());
+  });
 export type ReviewAction = Parameters<typeof commands.reviewAction>[0];
 export type ReviewReply = Awaited<ReturnType<typeof commands.reviewAction>>;
 export type ReviewChange = ReviewReply['rows'][number];
@@ -902,4 +1041,70 @@ export type ReviewThread = NonNullable<
 >['detached'][number];
 export type CommentEdit = Extract<ReviewAction, { kind: 'comment' }>['edit'];
 export const reviewAction = (action: ReviewAction) =>
-  commands.reviewAction(action);
+  commands.reviewAction(action).catch((cause: unknown) => {
+    if (action.kind === 'comment')
+      throw new DiagnosticError(commentFailureText(cause), cause);
+    const message = reviewFailureText(action.kind, cause);
+    if (!message) throw cause; // Read failures are presented in Changes.
+    throw new DiagnosticError(message, cause);
+  });
+
+function reviewFailureText(action: ReviewAction['kind'], cause: unknown) {
+  const t = interfaceText().getFixedT(null, 'changes');
+  if (cause && typeof cause === 'object' && 'kind' in cause) {
+    const failure =
+      cause as IPC.visualsubforge_document_review_ReviewFileFailure;
+    switch (failure.kind) {
+      case 'sameFile':
+      case 'originalChanged':
+      case 'wrongExtension':
+      case 'saveFirst':
+        return t(failure.kind);
+      case 'packageChanged':
+        return interfaceText().t('exchange:changed');
+      case 'reviewChanged':
+        return t('changed');
+    }
+  }
+  switch (action) {
+    case 'inspect':
+    case 'attach':
+      return t('openFailed');
+    case 'start':
+      return t('startFailed');
+    case 'inspectPackage':
+    case 'importPackage':
+      return t('packageFailed');
+    case 'export':
+      return t('exportFailed');
+    case 'revert':
+    case 'revertBlock':
+    case 'options':
+    case 'detach':
+      return t('editFailed');
+    default:
+      return null;
+  }
+}
+
+function commentFailureText(cause: unknown) {
+  const t = interfaceText().getFixedT(null, 'comments');
+  if (cause && typeof cause === 'object' && 'kind' in cause) {
+    const failure =
+      cause as IPC.visualsubforge_document_review_discussion_CommentFailure;
+    switch (failure.kind) {
+      case 'changed':
+        return t('discussionChanged');
+      case 'invalid':
+      case 'exported':
+      case 'hasReplies':
+        return t(failure.kind);
+      case 'tooLong':
+        if (Number.isSafeInteger(failure.limit) && failure.limit > 0)
+          return t('tooLong', { limit: failure.limit });
+    }
+  }
+  // An interrupted response may follow a successful write. Don't tell the
+  // author to repost until they have checked the refreshed discussion.
+  return t('unconfirmed');
+}

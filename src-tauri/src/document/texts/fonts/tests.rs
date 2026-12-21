@@ -290,7 +290,18 @@ fn bounded_font_reads_fail_cleanly_and_share_worker_admission_and_shutdown() {
                 path: root.path().join(name).to_string_lossy().into_owned(),
             },
         );
-        assert_eq!(ready(&docs, id).phase, Phase::Failed, "{name}");
+        let view = ready(&docs, id);
+        assert_eq!(view.phase, Phase::Failed, "{name}");
+        let expected = match name {
+            "invalid.ttf" | "empty.otf" => FontProblem::Attachment {
+                reason: fonts::AttachmentProblem::InvalidFont,
+            },
+            "wrong.bin" => FontProblem::Filename { bytes: 128 },
+            "missing.ttf" => FontProblem::Read,
+            _ => FontProblem::FileSize { mib: 4 },
+        };
+        assert_eq!(view.problem, Some(expected), "{name}");
+        assert!(!view.error.unwrap().is_empty());
         assert!(docs.font_accept(id).is_err());
         assert_eq!(bytes(&docs), original);
     }
@@ -304,8 +315,10 @@ fn bounded_font_reads_fail_cleanly_and_share_worker_admission_and_shutdown() {
             } else {
                 Ok(())
             }
-        }),
-        Err("cancelled".into())
+        })
+        .unwrap_err()
+        .detail,
+        "cancelled"
     );
     let (entered, rx) = std::sync::mpsc::channel();
     let (release, wait) = std::sync::mpsc::channel();

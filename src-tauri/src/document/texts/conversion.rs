@@ -3,7 +3,7 @@
 //! with document operations. Publication never adopts a document or marks saved.
 use super::*;
 use crate::conversion_review::{ConversionPhase, ConversionReview};
-use vsf_application::{conversion as engine, new_output};
+use vsf_application::{conversion as engine, new_output, save_lease};
 
 #[derive(Clone)]
 pub(super) struct PreparedConversion {
@@ -85,7 +85,11 @@ impl Documents {
                 _ => None,
             },
             output_path: job.published_path.clone(),
-            error: job.error.clone(),
+            error: job.diagnostic(),
+            export_failure: job.error.as_ref().and_then(|e| match e.reason {
+                WorkerReason::Export(code) => Some(code),
+                _ => None,
+            }),
         })
     }
     pub(crate) fn conversion_cancel(&self, id: u64) -> Result<()> {
@@ -152,30 +156,41 @@ impl Documents {
             .spawn(move || {
                 let start = Instant::now();
                 checkpoint(&cancel, start)?;
-                let path = new_output::resolve(&path).map_err(|e| e.to_string())?;
+                let path = new_output::resolve(&path).map_err(destination_error)?;
                 if path
                     .extension()
                     .and_then(|e| e.to_str())
                     .and_then(subtitle_formats::Format::from_extension)
                     != Some(prepared.proposal.report().options.target.format())
                 {
-                    return Err(format!(
-                        "Converted output must use .{}",
-                        prepared
-                            .proposal
-                            .report()
-                            .options
-                            .target
-                            .format()
-                            .extension()
+                    return Err(WorkerFailure::export(
+                        ExportFailure::Extension,
+                        format!(
+                            "Converted output must use .{}",
+                            prepared
+                                .proposal
+                                .report()
+                                .options
+                                .target
+                                .format()
+                                .extension()
+                        ),
                     ));
                 }
                 if let Some(source) = &prepared.source_path {
-                    new_output::protect_source(&path, source).map_err(|e| e.to_string())?;
+                    new_output::protect_source(&path, source).map_err(protected_error)?;
                 }
                 checkpoint(&cancel, start)?;
-                let _lease = vsf_application::save_lease::acquire(&path)?;
-                new_output::require_absent(&path).map_err(|e| e.to_string())?;
+                let _lease = save_lease::acquire_detailed(&path, Duration::ZERO).map_err(
+                    |error| match error {
+                        save_lease::AcquireError::Busy => WorkerFailure::export(
+                            ExportFailure::Busy,
+                            "File is being saved by another instance; retry when it finishes",
+                        ),
+                        save_lease::AcquireError::Other(detail) => write_error(detail),
+                    },
+                )?;
+                new_output::require_absent(&path).map_err(destination_error)?;
                 let pending = vsf_application::atomic_file::prepare_with_checkpoint(
                     &path,
                     prepared
@@ -184,16 +199,20 @@ impl Documents {
                         .ok_or("Conversion has no publishable output")?
                         .as_bytes(),
                     || checkpoint(&cancel, start),
-                )?;
+                )
+                .map_err(write_error)?;
                 prepared_hook()?;
                 checkpoint(&cancel, start)?;
                 // Recheck namespace/provenance after temporary IO. The final
                 // no-clobber commit remains authoritative if a writer races it.
-                if new_output::resolve(&path).map_err(|e| e.to_string())? != path {
-                    return Err("Output directory changed during export; choose it again".into());
+                if new_output::resolve(&path).map_err(destination_error)? != path {
+                    return Err(WorkerFailure::export(
+                        ExportFailure::Directory,
+                        "Output directory changed during export; choose it again",
+                    ));
                 }
                 if let Some(source) = &prepared.source_path {
-                    new_output::protect_source(&path, source).map_err(|e| e.to_string())?;
+                    new_output::protect_source(&path, source).map_err(protected_error)?;
                 }
                 // The worker can only commit the still-current review. Shutdown and
                 // document changes acquire this same lock; joins happen outside it.
@@ -214,12 +233,16 @@ impl Documents {
                     );
                 }
                 if let Some(loaded) = &store.loaded {
-                    loaded.translation.protect(&path)?;
+                    loaded.translation.protect(&path).map_err(protected_error)?;
                     if let Some(origin) = &loaded.extracted_from {
                         vsf_application::new_output::protect_source(&path, &origin.media_path)
-                            .map_err(|e| e.to_string())?;
+                            .map_err(protected_error)?;
                     }
-                    loaded.review.reference.protect(&path)?;
+                    loaded
+                        .review
+                        .reference
+                        .protect(&path)
+                        .map_err(protected_error)?;
                 }
                 let job = store
                     .texts
@@ -232,7 +255,7 @@ impl Documents {
                 }
                 checkpoint(&cancel, start)?;
                 // Once commit succeeds, late cancellation cannot undo publication.
-                pending.commit_new()?;
+                pending.commit_new().map_err(write_error)?;
                 job.accepted = true;
                 job.published_path = Some(path.to_string_lossy().into_owned());
                 drop(store);
@@ -244,6 +267,19 @@ impl Documents {
         job.worker = Some(worker);
         Ok(())
     }
+}
+fn destination_error(error: new_output::Error) -> WorkerFailure {
+    let code = match error {
+        new_output::Error::InvalidInput(_) => ExportFailure::Destination,
+        new_output::Error::Io(_) => ExportFailure::Directory,
+    };
+    WorkerFailure::export(code, error)
+}
+fn protected_error(error: impl ToString) -> WorkerFailure {
+    WorkerFailure::export(ExportFailure::Protected, error)
+}
+fn write_error(error: String) -> WorkerFailure {
+    WorkerFailure::export(ExportFailure::Write, error)
 }
 fn checkpoint(cancel: &AtomicBool, start: Instant) -> Result<()> {
     if cancel.load(Ordering::Relaxed) {

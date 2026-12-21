@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
+  import { getPaneMeasurements } from '../layout/measure-pane-control';
   import TimelineStrip from './TimelineStrip.svelte';
   import { gapMarks } from './timeline-marks';
   import type { IssueSeverity } from '../quality/cue-issues';
@@ -23,6 +25,9 @@
   import type { TimingGesture } from '../timing/timing-gesture.svelte';
   import type { TimingSettings } from '../timing/magnetic-timing';
   import type { MarkerStatus, Preferences } from '../client';
+  const measurePaneControl = getPaneMeasurements().observe;
+  const t = $derived(interfaceText().getFixedT(null, 'waveform'));
+  const metrics = $derived(interfaceText().getFixedT(null, 'measurements'));
   let {
     ghosts = [],
     issues = new Map(),
@@ -32,6 +37,7 @@
     subtitles,
     media,
     mediaPrompt,
+    onToolbarHeight,
     workspace,
     preferences,
     timingSettings,
@@ -59,6 +65,7 @@
     subtitles: DocumentSession;
     media: MediaSession;
     mediaPrompt: Snippet<[boolean]>;
+    onToolbarHeight: (height: number) => void;
     workspace: Workspace;
     preferences: Preferences;
     timingSettings: TimingSettings;
@@ -161,12 +168,20 @@
   const duration = $derived(timeline.duration);
   const range = $derived(timeline.range);
   const wave = $derived(timeline.wave);
-  const waveError = $derived(timeline.error);
+  const waveFailure = $derived(timeline.failure);
   const waveGeneration = $derived(timeline.generation);
   const waveWidth = $derived(timeline.width);
   const waveCues = $derived(timeline.waveCues);
   function gapLabel(ms: number, side: 'before' | 'after') {
-    return `${Math.abs(ms)} ms ${ms < 0 ? 'overlap' : 'gap'} ${side}`;
+    const key =
+      side === 'before'
+        ? ms < 0
+          ? 'overlapBefore'
+          : 'gapBefore'
+        : ms < 0
+          ? 'overlapAfter'
+          : 'gapAfter';
+    return metrics(key, { ms: Math.abs(ms) });
   }
   function zoom(factor: number) {
     if (!busy) timeline.zoom(factor);
@@ -183,28 +198,38 @@
   }
 </script>
 
-<section class="wave panel" aria-label="Waveform">
-  <div class="panelbar">
-    <strong>Audio waveform</strong><span class="spacer"></span>
+<section class="wave panel" aria-label={t('panel')}>
+  <div class="panelbar" use:measurePaneControl={onToolbarHeight}>
+    <strong>{t('title')}</strong><span class="spacer"></span>
     {#if !status.loaded}
       {@render mediaPrompt(false)}
     {:else}
-      <!-- Keep zoom controls and the waveform still when playback resumes. -->
       <button
         class="jump"
         class:inactive={!follow || !timeline.suspended}
-        aria-label="Jump to waveform playhead"
-        title="Jump to waveform playhead"
+        aria-label={t('jump')}
+        title={t('jump')}
         onclick={() => timeline.resumeFollowing()}
-        >Jump <span>to waveform playhead</span></button
       >
+        <span>{t('jump')}</span>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
+          <path
+            d="M8 1v14M1 5l3 3-3 3m14-6-3 3 3 3"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+          />
+        </svg>
+      </button>
     {/if}
-    <label class="follow"
+    <label class="follow" title={t('follow')}
       ><input
         type="checkbox"
+        aria-label={t('follow')}
         bind:checked={follow}
         onchange={() => timeline.resumeFollowing()}
-      /> Follow playhead</label
+      />
+      {t(waveWidth > 0 && waveWidth < 220 ? 'followShort' : 'follow')}</label
     >
     <SceneControls
       bind:this={sceneControls}
@@ -236,27 +261,29 @@
       oncuts={(cuts) => (sceneCuts = cuts)}
       onseek={(seconds) => void actions.seek(seconds)}
     />
-    <Tooltip action="zoomIn"
+    <div class="zoom">
+      <Tooltip action="zoomIn"
+        ><button
+          aria-describedby="workspace-tooltip"
+          disabled={!status.loaded || busy}
+          onclick={() => zoom(0.5)}
+          aria-label={t('zoomIn')}>+</button
+        ></Tooltip
+      ><Tooltip action="zoomOut"
+        ><button
+          aria-describedby="workspace-tooltip"
+          disabled={!status.loaded || busy}
+          onclick={() => zoom(2)}
+          aria-label={t('zoomOut')}>−</button
+        ></Tooltip
       ><button
-        aria-describedby="workspace-tooltip"
         disabled={!status.loaded || busy}
-        onclick={() => zoom(0.5)}
-        aria-label="Zoom in waveform">+</button
-      ></Tooltip
-    ><Tooltip action="zoomOut"
-      ><button
-        aria-describedby="workspace-tooltip"
-        disabled={!status.loaded || busy}
-        onclick={() => zoom(2)}
-        aria-label="Zoom out waveform">−</button
-      ></Tooltip
-    ><button
-      disabled={!status.loaded || busy}
-      onclick={() => {
-        timeline.start = 0;
-        timeline.span = duration;
-      }}>Fit</button
-    >
+        onclick={() => {
+          timeline.start = 0;
+          timeline.span = duration;
+        }}>{t('fit')}</button
+      >
+    </div>
   </div>
   <TimelineStrip
     overview
@@ -283,6 +310,7 @@
   <div class="wavecanvas" bind:this={waveHost}>
     <Waveform
       view={wave}
+      diagnostic={waveFailure?.detail ?? ''}
       {sceneCuts}
       {issues}
       {cueNumbers}
@@ -364,8 +392,8 @@
     {#snippet spacingLabel(milliseconds: number, side: SpacingSide)}
       {@const label = formatLiveSpacing(milliseconds, side)}
       <span class="timing-spacing"
-        ><span class="timing-spacing-word">{label.side + ' '}</span><span
-          class="timing-spacing-marker">{label.marker + ' '}</span
+        ><span class="timing-spacing-word">{metrics(label.side) + ' '}</span
+        ><span class="timing-spacing-marker">{label.marker + ' '}</span
         >{label.value}</span
       >
     {/snippet}
@@ -374,7 +402,7 @@
       {@const measurement = liveMetrics.value}
       <output
         class="timing-metrics"
-        aria-label="Timing preview"
+        aria-label={interfaceText().t('workspace:preview')}
         aria-live="off"
       >
         <span
@@ -387,14 +415,18 @@
           >
           {#if measurement}
             <span class="timing-readings" class:updating={liveMetrics.updating}>
-              <span class="timing-rs" title={rateReason(measurement.rs)}
+              <span
+                class="timing-rs"
+                title={rateReason(measurement.rs, interfaceText())}
                 >RS {formatLiveRate(
                   measurement.rs,
                 )}{#if measurement.rating}<span class="timing-rating">
-                    {' · ' + rating(measurement.rating)}</span
+                    {' · ' + rating(measurement.rating, interfaceText())}</span
                   >{/if}</span
               >
-              <span class="timing-cps" title={rateReason(measurement.cps)}
+              <span
+                class="timing-cps"
+                title={rateReason(measurement.cps, interfaceText())}
                 >{formatLiveRate(measurement.cps)} CPS</span
               >
               {#if spacingBefore !== null}
@@ -407,20 +439,23 @@
           {/if}
         </span>
         <span class="timing-announcement">
-          Duration {elapsed.toFixed(3)} s.
+          {metrics('duration', { time: elapsed.toFixed(3) })}
           {#if measurement}
-            Reading speed {rate(measurement.rs)}{measurement.rating
-              ? ', ' + rating(measurement.rating)
-              : ''}.
-            {rate(measurement.cps)} characters per second.
+            {measurement.rating
+              ? metrics('ratedSpeed', {
+                  rate: rate(measurement.rs),
+                  rating: rating(measurement.rating, interfaceText()),
+                })
+              : metrics('speed', { rate: rate(measurement.rs) })}
+            {metrics('characters', { rate: rate(measurement.cps) })}
             {#if spacingBefore !== null}{gapLabel(
                 spacingBefore,
                 'before',
               )}.{/if}
             {#if spacingAfter !== null}{gapLabel(spacingAfter, 'after')}.{/if}
-            {#if liveMetrics.updating}Updating…{/if}
+            {#if liveMetrics.updating}{metrics('updating')}{/if}
           {:else}
-            Measuring…
+            {metrics('measuring')}
           {/if}
         </span>
       </output>
@@ -454,12 +489,17 @@
         onfinish={(commit) => void gestures.finish(commit)}
       />
     {/if}
-    {#if status.loaded && !wave?.peaks.length}<div class="wave-message">
-        {waveError ||
-          wave?.error ||
-          (wave?.running || waveGeneration !== null
-            ? 'Analyzing audio…'
-            : 'No mapped audio track')}
+    {#if status.loaded && (!wave?.peaks.length || waveFailure)}<div
+        class="wave-message"
+        role="status"
+      >
+        <span class:backed={waveFailure && wave?.peaks.length}
+          >{waveFailure
+            ? t(waveFailure.key)
+            : wave?.running || waveGeneration !== null
+              ? t('analyzing')
+              : t('noTrack')}</span
+        >
       </div>{/if}
   </div>
 </section>
@@ -501,6 +541,9 @@
     .jump span {
       display: none;
     }
+    .panelbar .jump svg {
+      display: block;
+    }
   }
 
   .panelbar strong {
@@ -509,13 +552,68 @@
 
   .panelbar button {
     padding: 1px 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 100%;
   }
 
+  .zoom {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+  }
+  .jump svg {
+    display: none;
+  }
+  @container (width < 540px) {
+    .jump span {
+      display: none;
+    }
+    .jump svg {
+      display: block;
+    }
+  }
+  @container (width < 420px) {
+    /* At three rows the two-line scene status still needs clearance
+       between the waveform ruler and cue labels below. */
+    .wave .panelbar {
+      padding-block: 2px;
+      row-gap: 3px;
+    }
+    .panelbar:has(.jump) strong,
+    .panelbar:has(.jump) .spacer {
+      display: none;
+    }
+  }
+  @container (width < 300px) {
+    .panelbar strong,
+    .spacer {
+      display: none;
+    }
+    .wave .panelbar,
+    .zoom {
+      gap: 4px;
+    }
+    .wave .panelbar {
+      padding: 4px;
+    }
+    .panelbar button {
+      padding-inline: 4px;
+    }
+  }
+  @container (width < 220px) {
+    .wave .panelbar {
+      padding-block: 2px;
+      row-gap: 2px;
+    }
+  }
   .spacer {
     flex: 1;
   }
 
   .wave {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
   }
@@ -524,29 +622,46 @@
     position: relative;
     flex: 1;
     min-height: 0;
+    /* Keep the ruler breakpoints proportional to its measured text size. */
+    font-size: 11px;
     container-type: inline-size;
   }
 
   .wave-message {
+    font-size: var(--font-size-md);
+    overflow-wrap: anywhere;
     position: absolute;
-    top: 36%;
-    left: 12px;
-    right: 12px;
+    /* Leave the ruler and subtitle labels clear. */
+    top: calc(50% - 7px);
+    transform: translateY(-50%);
+    line-height: 1.1;
+    left: 4px;
+    right: 4px;
     pointer-events: none;
     color: var(--text-muted);
     text-align: center;
   }
 
+  .wave-message .backed {
+    background: var(--surface-panel);
+    padding-inline: 3px;
+  }
+
+  @container (width < 220px) {
+    .wave-message {
+      line-height: 1;
+    }
+  }
+
   .timing-metrics {
     position: absolute;
     top: 1px;
-    right: 4px;
+    right: 0;
     padding: 1px 4px;
     white-space: nowrap;
     border-radius: var(--radius-sm);
     background: var(--surface-panel);
     color: var(--text);
-    font-size: 11px;
     line-height: 16px;
     font-variant-numeric: tabular-nums;
     pointer-events: none;
@@ -579,29 +694,38 @@
     clip-path: inset(50%);
   }
 
-  @container (width < 460px) {
+  /* Avoid fragments of time labels beside the values on narrow rulers. */
+  @container (width < 420px) {
+    .timing-metrics:has(.measured) {
+      min-width: 100%;
+    }
+    .timing-display {
+      justify-content: flex-end;
+    }
+  }
+
+  @container (width < calc(460em / 11)) {
     .timing-cps {
       display: none;
     }
   }
 
-  @container (width < 400px) {
+  @container (width < calc(400em / 11)) {
     .timing-rating {
       display: none;
     }
   }
 
-  @container (width < 312px) {
+  @container (width < calc(312em / 11)) {
     .timing-display.measured .timing-duration {
       display: none;
     }
   }
 
-  @container (width < 245px) {
+  @container (width < calc(245em / 11)) {
     .timing-metrics {
-      right: 2px;
       padding-inline: 2px;
-      font-size: clamp(9px, 4.5cqi, 11px);
+      font-size: clamp(9px, 6.4cqi, 1em);
     }
 
     .timing-display {
@@ -622,6 +746,6 @@
     align-items: center;
     gap: 3px;
     font-size: 10px;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 </style>

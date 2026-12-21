@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countLabel } from '../ui/count-label';
+  import { interfaceText } from '../i18n/interface.svelte';
   import { onMount } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { TranslationSession } from './translation-session.svelte';
@@ -21,6 +21,22 @@
     ondetach: () => void;
     onclose: () => void;
   } = $props();
+  const t = $derived(interfaceText().getFixedT(null, 'translation'));
+  function warningText(
+    warning: NonNullable<
+      NonNullable<TranslationSession['page']>['rows'][number]['warning']
+    >,
+  ) {
+    if (warning.kind === 'tooLong')
+      return t('tooLong', { limit: warning.value });
+    if (warning.kind === 'markup') {
+      const ui = interfaceText();
+      const key = `markup_${warning.value}` as const;
+      if (ui.exists(`findings:${key}`))
+        return ui.getFixedT(null, 'findings')(key);
+    }
+    return t('unavailable');
+  }
   const doc = $derived(subtitles.snapshot);
   const reference = $derived(doc.translation?.reference);
   let options = $state(false);
@@ -62,7 +78,7 @@
   function applyOffset() {
     const value = Number(offsetText);
     if (!/^[+-]?\d+$/.test(offsetText.trim()) || !Number.isSafeInteger(value)) {
-      offsetError = 'Enter an exact whole number of milliseconds.';
+      offsetError = t('wholeNumber');
       return;
     }
     offsetError = '';
@@ -75,51 +91,50 @@
 {#snippet files()}
   <div class="actions">
     <button disabled={disabled || !doc.loaded} onclick={() => onload(false)}
-      >{reference ? 'Replace reference…' : 'Attach reference…'}</button
+      >{reference ? t('replace') : t('attach')}</button
     >
-    <button {disabled} onclick={() => onload(true)}>Start target copy…</button>
+    <button {disabled} onclick={() => onload(true)}>{t('copy')}</button>
     {#if reference}
-      <button {disabled} onclick={ondetach}>Detach reference</button>
+      <button {disabled} onclick={ondetach}>{t('detach')}</button>
     {/if}
   </div>
 {/snippet}
 
-<section class="translation" aria-label="Translation reference">
+<section class="translation" aria-label={t('title')}>
   <header>
-    <strong>{reference ? 'Reference' : 'Translation reference'}</strong>
+    <strong>{reference ? t('reference') : t('title')}</strong>
     {#if reference}
       <span class="source" title={reference.path}
         >{reference.path.split(/[\\/]/).pop()}</span
       >
       <span class="offset"
-        >Offset {reference.offsetMs > 0 ? '+' : ''}{reference.offsetMs} ms</span
+        >{t('offset', {
+          value: (reference.offsetMs > 0 ? '+' : '') + reference.offsetMs,
+        })}</span
       >
-      {#if doc.translation?.dirty}<span
-          class="warning"
-          title="Save a project to keep reference changes">Unsaved</span
+      {#if doc.translation?.dirty}<span class="warning" title={t('unsavedHelp')}
+          >{t('unsaved')}</span
         >{/if}
       <button
         {disabled}
         aria-expanded={options}
-        onclick={() => (options = !options)}>Options</button
+        onclick={() => (options = !options)}>{t('options')}</button
       >
     {/if}
     <button
       class="close"
       data-variant="quiet"
-      aria-label="Close reference panel"
-      title="Close reference panel"
+      aria-label={t('close')}
+      title={t('close')}
       {disabled}
-      onclick={close}><span class="sr-only">Close reference panel</span></button
+      onclick={close}><span class="sr-only">{t('close')}</span></button
     >
   </header>
 
   {#if !reference}
     {@render files()}
     <p>
-      Attach a read-only SRT, ASS, SSA or WebVTT reference to your target, or
-      start an independent copy to translate. The reference file stays
-      unchanged.
+      {t('intro')}
     </p>
   {:else if options}
     <div class="settings">
@@ -130,97 +145,85 @@
         }}
       >
         <label
-          >Reference offset (ms)
+          >{t('offsetLabel')}
           <input
-            aria-label="Reference offset in milliseconds"
+            aria-label={t('offsetField')}
             inputmode="numeric"
             bind:value={offsetText}
             {disabled}
           />
         </label>
-        <button {disabled}>Apply offset</button>
+        <button {disabled}>{t('apply')}</button>
       </form>
       {#if offsetError}<p role="alert">{offsetError}</p>{/if}
       <p class="hint">
-        Reference time + offset = target time. Subtitle timings are unchanged.
+        {t('offsetHelp')}
       </p>
       {@render files()}
-      <p class="hint">Save a project to keep this reference and offset.</p>
+      <p class="hint">{t('saveHelp')}</p>
       <p>
-        {reference.path} · {reference.format.toUpperCase()} · {countLabel(
-          reference.cues,
-          'cue',
-        )}
+        {reference.path} · {reference.format.toUpperCase()} · {t('cues', {
+          count: reference.cues,
+        })}
       </p>
       <button
         {disabled}
         onclick={() => {
           options = false;
           session.retry();
-        }}>Refresh reference view</button
+        }}>{t('refresh')}</button
       >
       <p class="hint">
-        Matches overlap the selected target cue. Touching endpoints do not
-        match. Reading text omits styling and timed effects. Raw text preserves
-        markup.
+        {t('viewHelp')}
       </p>
     </div>
   {:else}
     <div class="actions">
-      <select
-        aria-label="Reference view"
-        bind:value={session.browse}
-        {disabled}
-      >
-        <option value={false}>Matching cues</option>
-        <option value={true}>Browse all</option>
+      <select aria-label={t('view')} bind:value={session.browse} {disabled}>
+        <option value={false}>{t('matching')}</option>
+        <option value={true}>{t('browse')}</option>
       </select>
       <label
-        ><input type="checkbox" bind:checked={session.raw} {disabled} /> Raw text</label
+        ><input type="checkbox" bind:checked={session.raw} {disabled} />
+        {t('raw')}</label
       >
       <div class="summary">
         {#if session.loading || slowQuery}
           <span role="status"
-            >{session.loading
-              ? 'Loading reference…'
-              : 'Reading reference…'}</span
+            >{session.loading ? t('loading') : t('reading')}</span
           >
-          <button
-            aria-label="Cancel reference operation"
-            onclick={() => session.cancel()}>Cancel</button
+          <button aria-label={t('cancel')} onclick={() => session.cancel()}
+            >{interfaceText().t('workspace:cancel')}</button
           >
         {:else if !session.browse && subtitles.dirty}
-          <span class="warning" role="status"
-            >Uses accepted timing · unapplied draft</span
-          >
+          <span class="warning" role="status">{t('draft')}</span>
         {:else if session.page && session.page.total > 0}
           <span role="status" class="hint"
-            >{countLabel(
-              session.page.total,
-              session.browse ? 'reference cue' : 'matching cue',
-            )}</span
+            >{t(session.browse ? 'referenceCount' : 'matchingCount', {
+              count: session.page.total,
+            })}</span
           >
         {/if}
       </div>
     </div>
     {#if !session.browse && !subtitles.cue}
-      <p role="status">Select a target cue or browse all reference cues.</p>
+      <p role="status">{t('select')}</p>
     {:else if session.page}
       {#if session.page.total === 0}
         <p role="status">
-          {session.browse
-            ? 'No reference cues.'
-            : 'No matching reference cues.'}
+          {session.browse ? t('empty') : t('noMatch')}
         </p>
       {:else}
         <div
           class="reference-rows"
-          aria-label="Reference cues"
+          role="group"
+          aria-label={t('list')}
           use:restoreScroll
           onscroll={(event) =>
             (session.scrollTop = event.currentTarget.scrollTop)}
         >
           {#each session.page.rows as row (row.index)}
+            {@const text = session.raw ? row.raw : (row.reading ?? row.raw)}
             {@const selected = session.selected === row.index}
             <button
               aria-pressed={selected}
@@ -232,34 +235,35 @@
                   row.endMs,
                 )}</strong
               >
-              <span
-                >{session.raw
-                  ? row.raw
-                  : (row.reading ?? row.raw)}{row.truncated
-                  ? '… (excerpt)'
-                  : ''}</span
+              <span lang=""
+                >{row.truncated ? t('excerpt', { text }) : text}</span
               >
             </button>
             {#if selected && session.page.selected?.index === row.index}
               {@const detail = session.page.selected}
-              <section aria-label="Selected reference cue">
-                <h3>Reference cue #{detail.index + 1}</h3>
-                {#if detail.warning}<p>{detail.warning}</p>{/if}
+              <section aria-label={t('selected')}>
+                <h3>{t('cue', { number: detail.index + 1 })}</h3>
+                {#if detail.warning}<p>{warningText(detail.warning)}</p>{/if}
                 {#if detail.timed || detail.layout}
                   <p class="hint">
-                    Contains {detail.timed
-                      ? 'timed effects'
-                      : ''}{detail.timed && detail.layout
-                      ? ' and '
-                      : ''}{detail.layout ? 'layout markup' : ''}.
+                    {t(
+                      detail.timed && detail.layout
+                        ? 'both'
+                        : detail.timed
+                          ? 'timed'
+                          : 'layout',
+                    )}
                   </p>
                 {/if}
-                <h4>Reading text</h4>
-                <pre>{detail.reading ?? 'Reading projection unavailable.'}</pre>
-                <h4>Raw text</h4>
-                <pre>{detail.raw}</pre>
+                <h4>{t('readingText')}</h4>
+                <pre
+                  lang={detail.reading == null
+                    ? undefined
+                    : ''}>{detail.reading ?? t('unavailable')}</pre>
+                <h4>{t('raw')}</h4>
+                <pre lang="">{detail.raw}</pre>
                 {#if detail.truncated}<p>
-                    Preview truncated. The complete reference remains preserved.
+                    {t('truncated')}
                   </p>{/if}
               </section>
             {/if}
@@ -271,40 +275,37 @@
               disabled={disabled || session.offset === 0}
               onclick={() =>
                 session.moveToPage(Math.max(0, session.offset - 100))}
-              >Previous reference page</button
+              >{t('previous')}</button
             >
             <button
               disabled={disabled || session.offset + 100 >= session.page.total}
               onclick={() => session.moveToPage(session.offset + 100)}
-              >Next reference page</button
+              >{t('next')}</button
             >
           </div>
         {/if}
       {/if}
     {:else if !disabled && !session.error && !session.loading && !session.querying}
-      <button onclick={() => session.retry()}>Refresh reference view</button>
+      <button onclick={() => session.retry()}>{t('refresh')}</button>
     {/if}
   {/if}
   {#if (!reference || options) && (session.loading || slowQuery)}
     <div class="actions">
-      <span role="status"
-        >{session.loading ? 'Loading reference…' : 'Reading reference…'}</span
-      >
-      <button onclick={() => session.cancel()}
-        >Cancel reference operation</button
-      >
+      <span role="status">{session.loading ? t('loading') : t('reading')}</span>
+      <button onclick={() => session.cancel()}>{t('cancel')}</button>
     </div>
   {/if}
   {#if session.error}
     <div role="alert">
-      {session.error}
-      <button {disabled} onclick={() => session.retry()}>Retry reading</button>
+      <span title={session.detail}>{session.error}</span>
+      <button {disabled} onclick={() => session.retry()}>{t('retry')}</button>
     </div>
   {/if}
 </section>
 
 <style>
   .translation {
+    container-type: inline-size;
     width: min(46%, 620px);
     min-width: 280px;
     display: flex;
@@ -330,16 +331,35 @@
   .actions {
     flex: none;
   }
+  /* WebKit adds its own menu inset. Leave room for the status alongside
+     expanded labels so it doesn't push the first match out of sight. */
+  .actions select {
+    padding: 2px 4px;
+  }
   /* Reserve the same space for draft, count and progress at every width. */
   .summary {
     display: flex;
     align-items: center;
     gap: 6px;
-    flex: 1 0 215px;
-    min-height: 24px;
+    flex: 1 0 min(176px, 100%);
+    min-width: 0;
+    min-height: max(24px, 2.5em);
+    line-height: 1.2;
     font-size: var(--font-size-xs);
   }
+  button,
+  select,
+  input,
+  label {
+    max-width: 100%;
+    min-width: 0;
+  }
+  button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .summary button {
+    flex: none;
     padding: 2px 6px;
   }
   .source {
@@ -351,7 +371,7 @@
     color: var(--text-muted);
   }
   .offset {
-    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
   .warning {
     color: var(--warn);
@@ -363,6 +383,45 @@
   }
   .close::before {
     content: '×';
+  }
+  @container (max-width: 36em) {
+    header:has(.source) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+      grid-template-areas: 'name file close' 'offset warning options';
+    }
+    header strong {
+      grid-area: name;
+    }
+    .source {
+      grid-area: file;
+      min-width: 0;
+    }
+    .offset {
+      grid-area: offset;
+      line-height: 1.2;
+      min-height: 2.5em;
+      display: flex;
+      align-items: center;
+    }
+    header .warning {
+      grid-area: warning;
+    }
+    header button[aria-expanded] {
+      grid-area: options;
+    }
+    header .close {
+      grid-area: close;
+    }
+  }
+  @container (max-width: 24em) {
+    header:has(.source) {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      grid-template-areas: 'name close' 'file warning' 'offset options';
+    }
+    header .warning {
+      text-align: right;
+    }
   }
   .sr-only {
     position: absolute;
@@ -399,6 +458,9 @@
     overflow: auto;
     min-height: 58px;
     background: var(--surface-panel);
+  }
+  .reference-rows {
+    flex: 1 0 58px;
   }
   .settings,
   .reference-rows section {

@@ -51,6 +51,93 @@ fn copy_tags(_: &Path, _: &crate::atomic_file::Prepared) -> std::io::Result<()> 
     Ok(())
 }
 
+/// A metadata warning is only returned after successful publication.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", content = "detail", rename_all = "camelCase")]
+pub enum SaveWarning {
+    FinderTags(String),
+}
+
+impl std::fmt::Display for SaveWarning {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::FinderTags(detail) => write!(
+                f,
+                "Subtitles saved. Finder tags could not be preserved: {detail}"
+            ),
+        }
+    }
+}
+
+/// Classify failures where they occur, keeping the original diagnostic for
+/// text-only callers. The save transaction and its lease have one owner.
+#[derive(Debug)]
+pub enum SaveError {
+    ChangedOnDisk,
+    Busy,
+    SaveAs(&'static str),
+    Protected(String),
+    Format(subtitle_formats::Error),
+    Directory(std::io::Error),
+    Destination(String),
+    Replace {
+        error: std::io::Error,
+        save_as: bool,
+    },
+    Other(String),
+}
+
+impl std::fmt::Display for SaveError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ChangedOnDisk => {
+                f.write_str("Subtitle file changed on disk. Use Save As to preserve both versions")
+            }
+            Self::Busy => f.write_str(&crate::save_lease::AcquireError::Busy.message()),
+            Self::SaveAs(message) => f.write_str(message),
+            Self::Directory(error) => write!(f, "Cannot access save directory: {error}"),
+            Self::Format(error) => error.fmt(f),
+            Self::Protected(message) | Self::Destination(message) | Self::Other(message) => {
+                f.write_str(message)
+            }
+            Self::Replace { error, save_as }
+                if cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33)) =>
+            {
+                if *save_as {
+                    write!(
+                        f,
+                        "Windows could not replace the chosen file. Use Save Subtitles As with a new filename in a writable folder. {error}"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "Windows could not replace the subtitle file. Close other apps using it and retry Save, or use Save Subtitles As with a new filename. {error}"
+                    )
+                }
+            }
+            Self::Replace { error, .. } => write!(f, "Cannot replace document file: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for SaveError {}
+
+impl From<String> for SaveError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+
+impl From<crate::new_output::Error> for SaveError {
+    fn from(error: crate::new_output::Error) -> Self {
+        match error {
+            crate::new_output::Error::InvalidInput(message) => Self::Protected(message),
+            crate::new_output::Error::Io(message) => Self::Destination(message),
+        }
+    }
+}
+
 impl Session<'_> {
     /// `destination = None` is ordinary Save; an explicit path is Save As.
     /// Paths in `protected` include selected and canonical reference/provenance
@@ -61,6 +148,17 @@ impl Session<'_> {
         destination: Option<&Path>,
         protected: impl IntoIterator<Item = &'a Path>,
     ) -> Result<Option<String>, String> {
+        self.save_detailed(revision, destination, protected)
+            .map(|warning| warning.map(|w| w.to_string()))
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn save_detailed<'a>(
+        self,
+        revision: u64,
+        destination: Option<&Path>,
+        protected: impl IntoIterator<Item = &'a Path>,
+    ) -> Result<Option<SaveWarning>, SaveError> {
         self.publish(revision, destination, protected, false, copy_tags)
     }
 
@@ -70,6 +168,16 @@ impl Session<'_> {
         path: &Path,
         protected: impl IntoIterator<Item = &'a Path>,
     ) -> Result<(), String> {
+        self.save_new_detailed(revision, path, protected)
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn save_new_detailed<'a>(
+        self,
+        revision: u64,
+        path: &Path,
+        protected: impl IntoIterator<Item = &'a Path>,
+    ) -> Result<(), SaveError> {
         self.publish(revision, Some(path), protected, true, copy_tags)
             .map(|_| ())
     }
@@ -81,45 +189,57 @@ impl Session<'_> {
         protected: impl IntoIterator<Item = &'a Path>,
         new_file: bool,
         copy: impl FnOnce(&Path, &crate::atomic_file::Prepared) -> std::io::Result<()>,
-    ) -> Result<Option<String>, String> {
+    ) -> Result<Option<SaveWarning>, SaveError> {
         if revision != self.editor.revision() {
-            return Err("Subtitle document changed; refresh before retrying this operation".into());
+            return Err(SaveError::Other(
+                "Subtitle document changed; refresh before retrying this operation".into(),
+            ));
         }
         if *self.resynced && destination.is_none() {
-            return Err("Resynchronized subtitles require Save As to a different file".into());
+            return Err(SaveError::SaveAs(
+                "Resynchronized subtitles require Save As to a different file",
+            ));
         }
         if *self.recovered && destination.is_none() {
-            return Err("Recovered subtitles require Save As to choose a destination".into());
+            return Err(SaveError::SaveAs(
+                "Recovered subtitles require Save As to choose a destination",
+            ));
         }
         let target = match destination {
             Some(path) if new_file => {
                 crate::new_output::resolve(path).map_err(|e| e.to_string())?
             }
-            Some(path) => resolve_path(path)?,
-            None => self
-                .path
-                .clone()
-                .ok_or("Choose a filename with Save As for untitled subtitles")?,
+            Some(path) => resolve_destination(path)?,
+            None => self.path.clone().ok_or(SaveError::SaveAs(
+                "Choose a filename with Save As for untitled subtitles",
+            ))?,
         };
         if *self.resynced
             && let Some(original) = self.path.as_ref()
         {
-            crate::new_output::protect_source(&target, original).map_err(|e| e.to_string())?;
+            crate::new_output::protect_source(&target, original)?;
         }
         for source in protected {
-            crate::new_output::protect_source(&target, source).map_err(|e| e.to_string())?;
+            crate::new_output::protect_source(&target, source)?;
         }
         let source = self.editor.properties();
-        source.validate_save_extension(target.extension().and_then(|s| s.to_str()))?;
-        let bytes = source.serialize(self.editor.document())?.into_bytes();
+        source
+            .validate_save_extension(target.extension().and_then(|s| s.to_str()))
+            .map_err(SaveError::Format)?;
+        let bytes = source
+            .serialize(self.editor.document())
+            .map_err(SaveError::Format)?
+            .into_bytes();
         crate::srt_limits::validate_size(bytes.len())?;
-        let _lease = crate::save_lease::acquire(&target)?;
+        let _lease = crate::save_lease::acquire_detailed(&target, std::time::Duration::ZERO)
+            .map_err(|e| match e {
+                crate::save_lease::AcquireError::Busy => SaveError::Busy,
+                crate::save_lease::AcquireError::Other(message) => SaveError::Destination(message),
+            })?;
         if self.path.as_ref() == Some(&target)
             && crate::subtitle_file::read(&target)? != *self.saved_bytes
         {
-            return Err(
-                "Subtitle file changed on disk. Use Save As to preserve both versions".into(),
-            );
+            return Err(SaveError::ChangedOnDisk);
         }
         let prepared = crate::atomic_file::prepare(&target, &bytes)?;
         let warning = if new_file {
@@ -127,31 +247,25 @@ impl Session<'_> {
         } else {
             copy(&target, &prepared)
                 .err()
-                .map(|e| format!("Subtitles saved. Finder tags could not be preserved: {e}"))
+                .map(|e| SaveWarning::FinderTags(e.to_string()))
         };
         if new_file {
             prepared.commit_new()?;
         } else {
             // The replacement failed before publication. Leave the editor dirty.
             // A user retry repeats the full lease and saved-byte checks.
-            prepared.commit_checked().map_err(|error| {
-                if cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33)) {
-                    if destination.is_some() {
-                        return format!(
-                            "Windows could not replace the chosen file. Use Save Subtitles As with a new filename in a writable folder. {error}"
-                        );
-                    }
-                    format!(
-                        "Windows could not replace the subtitle file. Close other apps using it and retry Save, or use Save Subtitles As with a new filename. {error}"
-                    )
-                } else {
-                    format!("Cannot replace document file: {error}")
-                }
-            })?;
+            prepared
+                .commit_checked()
+                .map_err(|error| SaveError::Replace {
+                    error,
+                    save_as: destination.is_some(),
+                })?;
         }
         // The exclusive borrow keeps the checked revision current through IO.
         // Only successful publication changes the saved identity or persistence fields.
-        self.editor.mark_saved(revision)?;
+        self.editor
+            .mark_saved(revision)
+            .map_err(|error| error.to_string())?;
         *self.path = Some(target);
         *self.saved_bytes = bytes;
         *self.recovered = false;
@@ -162,14 +276,20 @@ impl Session<'_> {
 
 /// Resolve the parent and any existing symlink before destination comparisons.
 pub fn resolve_path(path: &Path) -> Result<PathBuf, String> {
-    let name = path.file_name().ok_or("Choose a subtitle filename")?;
+    resolve_destination(path).map_err(|error| error.to_string())
+}
+
+fn resolve_destination(path: &Path) -> Result<PathBuf, SaveError> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| SaveError::Destination("Choose a subtitle filename".into()))?;
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let target = parent
         .canonicalize()
-        .map_err(|e| format!("Cannot access save directory: {e}"))?
+        .map_err(SaveError::Directory)?
         .join(name);
     // Resolve an existing symlink, preserving its meaning when saving through it.
     match std::fs::symlink_metadata(&target) {
@@ -185,6 +305,7 @@ pub fn resolve_path(path: &Path) -> Result<PathBuf, String> {
             target.display()
         )),
     }
+    .map_err(SaveError::Destination)
 }
 
 #[cfg(test)]
@@ -301,7 +422,16 @@ mod tests {
         })
         .unwrap()
         .unwrap();
-        assert!(warning.contains("tag copy refused"));
+        assert_eq!(
+            warning.to_string(),
+            "Subtitles saved. Finder tags could not be preserved: tag copy refused"
+        );
+        assert_eq!(
+            serde_json::to_value(warning).unwrap(),
+            serde_json::json!({
+                "kind": "finderTags", "detail": "tag copy refused"
+            })
+        );
         assert!(!state.editor.dirty());
         assert!(fs::read_to_string(path).unwrap().contains("Edited"));
     }

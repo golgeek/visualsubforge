@@ -1,3 +1,4 @@
+import { interfaceText } from '../../../src/lib/i18n/interface.svelte';
 import { StatisticsSession } from '../../../src/lib/quality/statistics-session.svelte';
 import { DocumentSession } from '../../../src/lib/document/document-session.svelte';
 import type {
@@ -30,6 +31,8 @@ export async function lifecycle(
   let release!: (v: StatisticsView) => void;
   const cancelled: number[] = [];
   let reads = 0;
+  let rejectPage = false;
+  let lastOffset = 0;
   const session = new StatisticsSession(
     subtitles,
     () => media,
@@ -48,7 +51,9 @@ export async function lifecycle(
         };
         return sample.id;
       },
-      statisticsView: async () => {
+      statisticsView: async (_, offset = 0) => {
+        lastOffset = offset;
+        if (rejectPage) throw new Error('Temporary read failure');
         reads++;
         return held ?? next;
       },
@@ -113,10 +118,27 @@ export async function lifecycle(
     error: 'Injected statistics failure',
   };
   await session.start();
-  assert(session.error.includes('Injected'), 'Failure missing');
+  assert(
+    session.error === interfaceText().t('statistics:failed') &&
+      session.detail === 'Injected statistics failure',
+    'Failure missing',
+  );
   next = structuredClone(sample);
   await session.start();
-  assert(session.view?.phase === 'ready', 'Failure prevented retry');
+  assert(
+    session.view?.phase === 'ready' && !session.error && !session.detail,
+    'Failure prevented retry',
+  );
+  rejectPage = true;
+  await session.page(100);
+  rejectPage = false;
+  await session.poll();
+  assert(
+    lastOffset === 0 &&
+      session.pageFailure === 'Temporary read failure' &&
+      session.view?.offset === 0,
+    'Polling retried a rejected page',
+  );
   passed('Calculation failure remains read-only and retry recovers');
   const firstPage = structuredClone(next);
   held = new Promise((r) => {
@@ -126,7 +148,10 @@ export async function lifecycle(
   held = null;
   next = { ...next, offset: 100 };
   await session.page(100);
-  assert(session.view?.offset === 100, 'Page change did not publish');
+  assert(
+    session.view?.offset === 100 && session.pageFailure === null,
+    'Page change did not publish',
+  );
   release(firstPage);
   await oldPage;
   assert(

@@ -79,11 +79,19 @@ export const commands = {
   chooseFile: (
     kind: visualsubforge_desktop_FileChoice,
     current: string | null,
-  ) => __TAURI_INVOKE<string | null>('choose_file', { kind, current }),
+    labels: visualsubforge_desktop_FileDialogLabels,
+  ) => __TAURI_INVOKE<string | null>('choose_file', { kind, current, labels }),
   systemRegion: () => __TAURI_INVOKE<string | null>('system_region'),
+  systemLanguages: () => __TAURI_INVOKE<string[]>('system_languages'),
   buildIdentity: () => __TAURI_INVOKE<string>('build_identity'),
   updateMenu: (state: visualsubforge_desktop_MenuState) =>
     __TAURI_INVOKE<null>('update_menu', { state }),
+  /**
+   *  WebKitGTK exposes the live region to Orca but can omit the text insertion
+   *  event. Forward an already localized status through the accessibility bridge.
+   */
+  announceStatus: (message: string) =>
+    __TAURI_INVOKE<void>('announce_status', { message }),
   updateCheck: (manual: boolean) =>
     __TAURI_INVOKE<visualsubforge_updates_Outcome>('update_check', { manual }),
   updateConsent: (enabled: boolean) =>
@@ -764,6 +772,12 @@ export type visualsubforge_media_Action =
   | { kind: 'clearLoop' }
   | { kind: 'decode'; hardware: boolean };
 
+export type visualsubforge_updates_ActionFailure =
+  | { kind: 'invalidVersion' }
+  | { kind: 'storage' }
+  | { kind: 'browser' }
+  | { kind: 'detail'; detail: string };
+
 export type visualsubforge_document_Action_Deserialize =
   | ({
       kind: 'editStyled';
@@ -1239,6 +1253,18 @@ export type vsf_application_quality_statistics_Aggregate = {
   mean: number | null;
 };
 
+export type visualsubforge_resync_view_AnalysisStage =
+  | 'readInputs'
+  | 'toolVersions'
+  | 'sourceCuts'
+  | 'sourceSamples'
+  | 'targetCuts'
+  | 'targetSamples'
+  | 'match'
+  | 'verifySamples'
+  | 'propose'
+  | 'verifyInputs';
+
 export type vsf_application_review_package_threads_Anchor =
   | vsf_application_review_package_threads_Anchor_Serialize
   | vsf_application_review_package_threads_Anchor_Deserialize;
@@ -1284,10 +1310,24 @@ export type vsf_application_review_package_threads_Anchor_Serialize =
       original?: never;
     });
 
-export type visualsubforge_preferences_appearance_Appearance = {
+export type visualsubforge_preferences_appearance_Appearance =
+  | visualsubforge_preferences_appearance_Appearance_Serialize
+  | visualsubforge_preferences_appearance_Appearance_Deserialize;
+
+export type visualsubforge_preferences_appearance_Appearance_Deserialize = {
   theme: visualsubforge_preferences_appearance_Theme;
   density: visualsubforge_preferences_appearance_Density;
   customTitleBar: boolean;
+  /**  None follows the user's preferred languages at startup. */
+  uiLanguage?: string | null;
+};
+
+export type visualsubforge_preferences_appearance_Appearance_Serialize = {
+  theme: visualsubforge_preferences_appearance_Theme;
+  density: visualsubforge_preferences_appearance_Density;
+  customTitleBar: boolean;
+  /**  None follows the user's preferred languages at startup. */
+  uiLanguage?: string | null;
 };
 
 export type visualsubforge_preferences_layout_arrangement_Arrangement =
@@ -1348,6 +1388,14 @@ export type vsf_application_authoring_attachments_AttachmentInventory = {
   fontBytesUpperBound: number;
 };
 
+export type vsf_application_authoring_attachments_AttachmentProblem =
+  | { kind: 'tooManyCues'; limit: number }
+  | { kind: 'tooManyRecords'; limit: number }
+  | { kind: 'readOnly' }
+  | { kind: 'invalidFont' }
+  | { kind: 'totalSize'; mib: number }
+  | { kind: 'other' };
+
 export type vsf_application_authoring_attachments_AttachmentSummary = {
   action: vsf_application_authoring_attachments_AttachmentAction;
   before: vsf_application_authoring_attachments_AttachmentEntry | null;
@@ -1372,7 +1420,7 @@ export type visualsubforge_project_store_Attachment_Serialize = {
 
 export type visualsubforge_media_AudioTrack = {
   id: number;
-  title: string;
+  title: string | null;
   audioOrdinal: number;
 };
 
@@ -1535,10 +1583,38 @@ export type visualsubforge_preferences_layout_columns_Columns_Serialize = {
  *  before any mutation. Worker failures do not establish whether a commit occurred.
  */
 export type visualsubforge_document_CommandError =
-  | { kind: 'staleRevision'; message: string }
-  | { kind: 'documentReplaced'; message: string }
-  | { kind: 'rejected'; message: string }
-  | { kind: 'outcomeUnknown'; message: string };
+  | visualsubforge_document_CommandError_Serialize
+  | visualsubforge_document_CommandError_Deserialize;
+
+/**
+ *  Structured failures for the document IPC command. Other adapters retain their
+ *  existing text contracts. Version refusal is determined under the store lock,
+ *  before any mutation. Worker failures do not establish whether a commit occurred.
+ */
+export type visualsubforge_document_CommandError_Deserialize =
+  | ({ kind: 'staleRevision'; message: string } & { reason?: never })
+  | ({ kind: 'documentReplaced'; message: string } & { reason?: never })
+  | {
+      kind: 'rejected';
+      message: string;
+      reason: visualsubforge_document_Rejection | null;
+    }
+  | ({ kind: 'outcomeUnknown'; message: string } & { reason?: never });
+
+/**
+ *  Structured failures for the document IPC command. Other adapters retain their
+ *  existing text contracts. Version refusal is determined under the store lock,
+ *  before any mutation. Worker failures do not establish whether a commit occurred.
+ */
+export type visualsubforge_document_CommandError_Serialize =
+  | ({ kind: 'staleRevision'; message: string } & { reason?: never })
+  | ({ kind: 'documentReplaced'; message: string } & { reason?: never })
+  | {
+      kind: 'rejected';
+      message: string;
+      reason?: visualsubforge_document_Rejection | null;
+    }
+  | ({ kind: 'outcomeUnknown'; message: string } & { reason?: never });
 
 export type visualsubforge_document_review_discussion_CommentEdit =
   | { kind: 'post'; changeKey: string; sourceIndex: number; text: string }
@@ -1549,6 +1625,13 @@ export type visualsubforge_document_review_discussion_CommentEdit =
       text: string | null;
     }
   | { kind: 'delete'; threadId: string; messageId: string };
+
+export type visualsubforge_document_review_discussion_CommentFailure =
+  | { kind: 'changed'; detail: string }
+  | { kind: 'invalid'; detail: string }
+  | { kind: 'tooLong'; limit: number }
+  | { kind: 'exported' }
+  | { kind: 'hasReplies' };
 
 export type visualsubforge_plugin_review_Content = {
   startMs: number;
@@ -1626,6 +1709,7 @@ export type visualsubforge_conversion_review_ConversionReview = {
   report: vsf_application_conversion_ConversionReport | null;
   outputPath: string | null;
   error: string | null;
+  exportFailure: visualsubforge_conversion_review_ExportFailure | null;
 };
 
 export type vsf_application_conversion_ConversionSeverity =
@@ -1660,6 +1744,40 @@ export type visualsubforge_project_create_CreateDecision_Serialize = {
   identity: visualsubforge_project_MediaIdentity_Serialize;
 };
 
+export type visualsubforge_project_create_CreateFailure =
+  | visualsubforge_project_create_CreateFailure_Serialize
+  | visualsubforge_project_create_CreateFailure_Deserialize;
+
+export type visualsubforge_project_create_CreateFailure_Deserialize =
+  | ({ kind: 'target'; reason: vsf_application_create_project_TargetError } & {
+      detail?: never;
+    })
+  | ({ kind: 'documentChanged' } & { detail?: never; reason?: never })
+  | ({
+      kind: 'document';
+      reason: visualsubforge_document_CommandError_Deserialize;
+    } & { detail?: never })
+  | ({
+      kind: 'project';
+      reason: visualsubforge_project_save_failure_ProjectSaveFailure;
+    } & { detail?: never })
+  | ({ kind: 'detail'; detail: string } & { reason?: never });
+
+export type visualsubforge_project_create_CreateFailure_Serialize =
+  | ({ kind: 'target'; reason: vsf_application_create_project_TargetError } & {
+      detail?: never;
+    })
+  | ({ kind: 'documentChanged' } & { detail?: never; reason?: never })
+  | ({
+      kind: 'document';
+      reason: visualsubforge_document_CommandError_Serialize;
+    } & { detail?: never })
+  | ({
+      kind: 'project';
+      reason: visualsubforge_project_save_failure_ProjectSaveFailure;
+    } & { detail?: never })
+  | ({ kind: 'detail'; detail: string } & { reason?: never });
+
 export type visualsubforge_project_create_CreateRequest =
   | visualsubforge_project_create_CreateRequest_Serialize
   | visualsubforge_project_create_CreateRequest_Deserialize;
@@ -1687,11 +1805,17 @@ export type visualsubforge_project_create_CreateResponse =
   | visualsubforge_project_create_CreateResponse_Deserialize;
 
 export type visualsubforge_project_create_CreateResponse_Deserialize =
-  | vsf_application_create_project_Outcome<visualsubforge_project_store_Attachment_Deserialize>
+  | vsf_application_create_project_Outcome<
+      visualsubforge_project_store_Attachment_Deserialize,
+      visualsubforge_project_create_CreateFailure_Deserialize
+    >
   | visualsubforge_project_create_CreateDecision_Deserialize;
 
 export type visualsubforge_project_create_CreateResponse_Serialize =
-  | vsf_application_create_project_Outcome<visualsubforge_project_store_Attachment_Serialize>
+  | vsf_application_create_project_Outcome<
+      visualsubforge_project_store_Attachment_Serialize,
+      visualsubforge_project_create_CreateFailure_Serialize
+    >
   | visualsubforge_project_create_CreateDecision_Serialize;
 
 export type visualsubforge_document_cue_end_fit_CueEndFitConfirmation =
@@ -1770,16 +1894,44 @@ export type visualsubforge_cue_fixes_CueFixesView_Serialize = {
  *  Selected-cue projection is independent of the Problems filters. Speed rules
  *  share one issue, while each other finding retains its own identity/detail.
  */
-export type visualsubforge_quality_check_CueIssue = {
+export type visualsubforge_quality_check_CueIssue =
+  | visualsubforge_quality_check_CueIssue_Serialize
+  | visualsubforge_quality_check_CueIssue_Deserialize;
+
+/**
+ *  Selected-cue projection is independent of the Problems filters. Speed rules
+ *  share one issue, while each other finding retains its own identity/detail.
+ */
+export type visualsubforge_quality_check_CueIssue_Deserialize = {
   rule: vsf_application_quality_check_Rule;
-  findings: vsf_application_quality_check_Finding[];
+  findings: visualsubforge_quality_check_FindingView_Deserialize[];
 };
 
-export type visualsubforge_quality_check_CueIssues = {
+/**
+ *  Selected-cue projection is independent of the Problems filters. Speed rules
+ *  share one issue, while each other finding retains its own identity/detail.
+ */
+export type visualsubforge_quality_check_CueIssue_Serialize = {
+  rule: vsf_application_quality_check_Rule;
+  findings: visualsubforge_quality_check_FindingView_Serialize[];
+};
+
+export type visualsubforge_quality_check_CueIssues =
+  | visualsubforge_quality_check_CueIssues_Serialize
+  | visualsubforge_quality_check_CueIssues_Deserialize;
+
+export type visualsubforge_quality_check_CueIssues_Deserialize = {
   cueId: string;
   count: number;
   offset: number;
-  issues: visualsubforge_quality_check_CueIssue[];
+  issues: visualsubforge_quality_check_CueIssue_Deserialize[];
+};
+
+export type visualsubforge_quality_check_CueIssues_Serialize = {
+  cueId: string;
+  count: number;
+  offset: number;
+  issues: visualsubforge_quality_check_CueIssue_Serialize[];
 };
 
 export type vsf_application_quality_check_CueMetrics = {
@@ -1814,6 +1966,32 @@ export type visualsubforge_document_cue_clipboard_CuePasteReply_Serialize = {
   insertedIds: number[];
 } & visualsubforge_document_cue_clipboard_CueTransferSummary;
 
+/**
+ *  Keep the reason alongside the existing diagnostic. Desktop clients translate
+ *  the reason while edit commands and the CLI retain the original wording.
+ */
+export type vsf_application_subtitle_operations_CueProblem =
+  | { kind: 'short'; step: number }
+  | { kind: 'namedWebVtt' }
+  | { kind: 'eventEffects' }
+  | { kind: 'largeCue' }
+  | { kind: 'webVttMarkup' }
+  | { kind: 'timedMarkup' }
+  | { kind: 'positioning' }
+  | { kind: 'emptySpeaker' }
+  | { kind: 'twoSpeakers' }
+  | { kind: 'nonAdjacent'; first: number; second: number }
+  | { kind: 'metadata' }
+  | { kind: 'crossTag' }
+  | { kind: 'largeMerge' }
+  | { kind: 'missingCue' }
+  | { kind: 'other' };
+
+export type vsf_application_subtitle_operations_CueRefusal = {
+  problem: vsf_application_subtitle_operations_CueProblem;
+  detail: string;
+};
+
 export type visualsubforge_resync_view_CueRow = {
   id: string;
   text: string;
@@ -1821,7 +1999,7 @@ export type visualsubforge_resync_view_CueRow = {
   sourceEndMs: number;
   startMs: number | null;
   endMs: number | null;
-  issue: string | null;
+  issue: visualsubforge_resync_view_MappingIssue | null;
 };
 
 export type vsf_application_comparison_CueSnapshot = {
@@ -1837,6 +2015,13 @@ export type vsf_application_comparison_CueSnapshot = {
   cps: vsf_application_quality_metrics_Rate;
   reading_speed: vsf_application_quality_metrics_Rate;
 };
+
+/**
+ *  The draft checker and the editor use the same format validation. Only
+ *  classify errors from Source::prepare_text, never the diagnostic prose.
+ */
+export type visualsubforge_document_CueTextProblem =
+  'srtBlankLine' | 'webVttPayload';
 
 export type visualsubforge_document_cue_clipboard_CueTransferSummary = {
   loss: vsf_application_ass_transfer_AssTransferLoss | null;
@@ -1983,7 +2168,7 @@ export type visualsubforge_recovery_store_Entry_Deserialize = {
   sourcePath: string | null;
   capturedMs: number | null;
   revision: number | null;
-  error: string | null;
+  error: visualsubforge_recovery_store_RecoveryFailure | null;
 };
 
 export type visualsubforge_recovery_store_Entry_Serialize = {
@@ -1993,11 +2178,35 @@ export type visualsubforge_recovery_store_Entry_Serialize = {
   sourcePath: string | null;
   capturedMs: number | null;
   revision: number | null;
-  error: string | null;
+  error: visualsubforge_recovery_store_RecoveryFailure | null;
 };
 
 export type vsf_application_review_package_threads_Event =
   'comment' | 'resolve' | 'reopen';
+
+/**
+ *  Numeric limits are captured at evaluation time. The reported English text
+ *  and the machine-readable comparison come from the same value.
+ */
+export type vsf_application_quality_check_Expectation =
+  | { kind: 'language'; value: vsf_application_language_advice_LanguageAdvice }
+  | { kind: 'scene'; value: vsf_application_quality_scene_SceneWindow }
+  | { kind: 'nonempty' }
+  | { kind: 'disjoint' }
+  | { kind: 'minimumMs'; value: number }
+  | { kind: 'maximumMs'; value: number }
+  | { kind: 'minimumCps'; value: number }
+  | { kind: 'maximumCps'; value: number }
+  | { kind: 'minimumRs'; value: number }
+  | { kind: 'belowRs'; value: number }
+  | { kind: 'finiteCps' }
+  | { kind: 'finiteRs' }
+  | { kind: 'maximumLines'; value: number }
+  | { kind: 'maximumCharacters'; value: number }
+  | { kind: 'preferredCharacters'; value: number };
+
+export type visualsubforge_conversion_review_ExportFailure =
+  'destination' | 'directory' | 'extension' | 'protected' | 'busy' | 'write';
 
 export type visualsubforge_extraction_ExtractionAction =
   | visualsubforge_extraction_ExtractionAction_Serialize
@@ -2087,6 +2296,18 @@ export type visualsubforge_extraction_ExtractionAction_Serialize =
       revision?: never;
     });
 
+/**
+ *  The worker and synchronous commands share a failure contract. Preserve
+ *  tool and filesystem details without classifying their English wording.
+ */
+export type visualsubforge_extraction_ExtractionFailure =
+  | { kind: 'sourceChanged'; detail: string }
+  | { kind: 'toolsUnavailable'; detail: string }
+  | { kind: 'readFailed'; detail: string }
+  | { kind: 'extractFailed'; detail: string }
+  | { kind: 'documentFailed'; detail: string }
+  | { kind: 'unavailable'; detail: string };
+
 export type visualsubforge_extraction_ExtractionReply =
   | visualsubforge_extraction_ExtractionReply_Serialize
   | visualsubforge_extraction_ExtractionReply_Deserialize;
@@ -2095,7 +2316,10 @@ export type visualsubforge_extraction_ExtractionReply_Deserialize = {
   id: number;
   status: string;
   listing: media_analysis_subtitle_tracks_Listing | null;
-  error: string | null;
+  trackRestrictions: {
+    [key in number]: media_analysis_subtitle_tracks_TrackRestriction;
+  };
+  error: visualsubforge_extraction_ExtractionFailure | null;
   snapshot: visualsubforge_document_Snapshot_Deserialize | null;
   provenance: vsf_application_subtitle_extraction_Provenance | null;
   cueCount: number;
@@ -2107,7 +2331,10 @@ export type visualsubforge_extraction_ExtractionReply_Serialize = {
   id: number;
   status: string;
   listing: media_analysis_subtitle_tracks_Listing | null;
-  error: string | null;
+  trackRestrictions?: {
+    [key in number]: media_analysis_subtitle_tracks_TrackRestriction;
+  };
+  error: visualsubforge_extraction_ExtractionFailure | null;
   snapshot: visualsubforge_document_Snapshot_Serialize | null;
   provenance: vsf_application_subtitle_extraction_Provenance | null;
   cueCount: number;
@@ -2122,6 +2349,11 @@ export type vsf_application_quality_statistics_Extreme = {
   relatedCueId: string | null;
 };
 
+export type visualsubforge_resync_Failure = {
+  code: visualsubforge_resync_FailureCode;
+  detail: string;
+};
+
 export type visualsubforge_updates_Failure =
   | 'connection'
   | 'timeout'
@@ -2130,6 +2362,16 @@ export type visualsubforge_updates_Failure =
   | 'tooLarge'
   | 'invalid'
   | 'storage';
+
+export type visualsubforge_resync_FailureCode =
+  | 'cancelled'
+  | 'timeout'
+  | 'invalidInput'
+  | 'analysis'
+  | 'read'
+  | 'inputChanged'
+  | 'tools'
+  | 'changed';
 
 export type vsf_application_quality_timing_fix_Families = {
   gaps: boolean;
@@ -2164,6 +2406,36 @@ export type visualsubforge_desktop_FileChoice =
   | 'qualityPreset'
   | 'saveQualityPreset';
 
+/**  Keep the same IPC schema on every platform, including the test driver. */
+export type visualsubforge_desktop_FileDialogFailure =
+  | { kind: 'unavailable'; detail: string }
+  | { kind: 'portal'; detail: string }
+  | { kind: 'incomplete'; detail: string }
+  | { kind: 'invalidSelection'; detail: string };
+
+/**  Only display text crosses from the UI. File types and paths stay native. */
+export type visualsubforge_desktop_FileDialogLabels = {
+  title: string;
+  /**  Empty for unfiltered requests. */
+  filter: string;
+};
+
+/**
+ *  Project-open diagnostics stay out of the saved project. A changed
+ *  review original can only be relocated or detached, never reloaded.
+ */
+export type visualsubforge_project_FileIssueReason =
+  | 'referenceChanged'
+  | 'referenceUnavailable'
+  | 'originalChanged'
+  | 'originalUnavailable'
+  | 'packageUnavailable'
+  | 'mediaUnavailable'
+  | 'verificationFailed'
+  | 'markerMismatch'
+  | 'sampleMatch'
+  | 'differentMedia';
+
 export type visualsubforge_plugin_review_Finding = {
   cueId: string;
   message: string;
@@ -2181,6 +2453,18 @@ export type vsf_application_quality_check_Finding = {
   explanation: string;
   language: vsf_application_language_analysis_Detail | null;
 };
+
+export type visualsubforge_quality_check_FindingView =
+  | visualsubforge_quality_check_FindingView_Serialize
+  | visualsubforge_quality_check_FindingView_Deserialize;
+
+export type visualsubforge_quality_check_FindingView_Deserialize = {
+  expectation: vsf_application_quality_check_Expectation | null;
+} & vsf_application_quality_check_Finding;
+
+export type visualsubforge_quality_check_FindingView_Serialize = {
+  expectation?: vsf_application_quality_check_Expectation | null;
+} & vsf_application_quality_check_Finding;
 
 export type visualsubforge_timing_review_FixFailure = 'unknownTimingUnit';
 
@@ -2262,6 +2546,18 @@ export type visualsubforge_font_review_FontOperation =
   | { kind: 'replace'; id: number; path: string }
   | { kind: 'remove'; id: number };
 
+export type visualsubforge_font_review_FontProblem =
+  | { kind: 'filename'; bytes: number }
+  | { kind: 'fileSize'; mib: number }
+  | { kind: 'read' }
+  | { kind: 'tools' }
+  | { kind: 'video' }
+  | { kind: 'extraction' }
+  | {
+      kind: 'attachment';
+      reason: vsf_application_authoring_attachments_AttachmentProblem;
+    };
+
 export type visualsubforge_font_review_FontReview =
   | visualsubforge_font_review_FontReview_Serialize
   | visualsubforge_font_review_FontReview_Deserialize;
@@ -2276,6 +2572,7 @@ export type visualsubforge_font_review_FontReview_Deserialize = {
   summary: vsf_application_authoring_attachments_AttachmentSummary | null;
   changed: boolean;
   error: string | null;
+  problem: visualsubforge_font_review_FontProblem | null;
 };
 
 export type visualsubforge_font_review_FontReview_Serialize = {
@@ -2288,6 +2585,7 @@ export type visualsubforge_font_review_FontReview_Serialize = {
   summary: vsf_application_authoring_attachments_AttachmentSummary | null;
   changed: boolean;
   error: string | null;
+  problem: visualsubforge_font_review_FontProblem | null;
 };
 
 export type vsf_application_text_formatting_Format =
@@ -2332,9 +2630,9 @@ export type vsf_application_quality_timing_fix_review_Ghost = {
 };
 
 export type vsf_application_subtitle_operations_GroupActions = {
-  mergeRun: string | null;
-  mergeAsDialog: string | null;
-  deleteMany: string | null;
+  mergeRun: vsf_application_subtitle_operations_CueRefusal | null;
+  mergeAsDialog: vsf_application_subtitle_operations_CueRefusal | null;
+  deleteMany: vsf_application_subtitle_operations_CueRefusal | null;
 };
 
 export type visualsubforge_document_review_exchange_ImportCase =
@@ -2345,7 +2643,7 @@ export type visualsubforge_document_review_exchange_ImportChoice =
 
 export type visualsubforge_timing_preset_Imported = {
   preset: visualsubforge_timing_preset_Preset;
-  warnings: string[];
+  legacy: visualsubforge_timing_preset_LegacyTiming | null;
 };
 
 export type visualsubforge_plugin_review_Input = {
@@ -2427,7 +2725,7 @@ export type visualsubforge_document_review_exchange_Inspection =
   | visualsubforge_document_review_exchange_Inspection_Deserialize;
 
 export type visualsubforge_document_review_exchange_Inspection_Deserialize = {
-  useTheirsDisabledReason: string | null;
+  formatMismatch: visualsubforge_document_review_ReviewFormatMismatch | null;
   case: visualsubforge_document_review_exchange_ImportCase;
   digest: string;
   exportedBy: string;
@@ -2435,12 +2733,14 @@ export type visualsubforge_document_review_exchange_Inspection_Deserialize = {
 };
 
 export type visualsubforge_document_review_exchange_Inspection_Serialize = {
-  useTheirsDisabledReason?: string | null;
+  formatMismatch?: visualsubforge_document_review_ReviewFormatMismatch | null;
   case: visualsubforge_document_review_exchange_ImportCase;
   digest: string;
   exportedBy: string;
   exportedAtMs: number;
 };
+
+export type vsf_application_text_InvalidPayload = 'srt' | 'webVtt';
 
 export type visualsubforge_quality_check_IssueIndex = {
   violations: string[];
@@ -2487,6 +2787,33 @@ export type vsf_application_quality_profile_Kind = 'quality';
 
 export type vsf_application_language_Language = 'en-US' | 'fr';
 
+/**
+ *  Keep the reason with each finding, even after a cached check. Desktop
+ *  clients can translate it independently of the selected dictionary.
+ */
+export type vsf_application_language_advice_LanguageAdvice =
+  | { kind: 'spelling' }
+  | { kind: 'capitalization' }
+  | { kind: 'apostrophe' }
+  | { kind: 'ellipsis' }
+  | { kind: 'replaceSpace' }
+  | { kind: 'insertSpace' }
+  | { kind: 'removeSpaces' }
+  | { kind: 'dialogueMarker' }
+  | { kind: 'oversizedCue' }
+  | { kind: 'skippedWords'; value: number }
+  | { kind: 'markup'; value: vsf_application_subtitle_markup_MarkupWarning };
+
+export type visualsubforge_launch_LaunchFailure =
+  | { kind: 'fileCount' }
+  | { kind: 'invalidPath' }
+  | { kind: 'invalidUnicode' }
+  | { kind: 'resolvePath'; detail: string }
+  | { kind: 'launchUnavailable' }
+  | { kind: 'finderLocal' }
+  | { kind: 'bundleMissing' }
+  | { kind: 'startFailed'; detail: string };
+
 export type visualsubforge_preferences_layout_LayoutPreferences =
   | visualsubforge_preferences_layout_LayoutPreferences_Serialize
   | visualsubforge_preferences_layout_LayoutPreferences_Deserialize;
@@ -2511,6 +2838,17 @@ export type visualsubforge_preferences_layout_LayoutPreferences_Serialize = {
   bigPicture: visualsubforge_preferences_layout_PaneSizes_Serialize;
 };
 
+export type visualsubforge_project_import_api_LegacyImportFailure =
+  | { kind: 'input'; reason: vsf_application_legacy_project_LegacyInputFailure }
+  | { kind: 'target'; reason: vsf_application_create_project_TargetError }
+  | { kind: 'protectInputs' }
+  | { kind: 'missingReferences' }
+  | { kind: 'mediaUnavailable'; detail: string }
+  | { kind: 'mediaChanged' }
+  | { kind: 'workerFailed' }
+  | { kind: 'inspectionFailed'; detail: string }
+  | { kind: 'publicationFailed'; detail: string };
+
 export type visualsubforge_project_import_api_LegacyImportPhase =
   | 'preparing'
   | 'reviewing'
@@ -2528,7 +2866,7 @@ export type visualsubforge_project_import_api_LegacyImportReference = {
   candidate: string | null;
   resolved: string | null;
   overridden: boolean;
-  issue: string | null;
+  issue: vsf_application_legacy_project_ReferenceIssue | null;
 };
 
 export type visualsubforge_project_import_api_LegacyImportReport = {
@@ -2542,6 +2880,7 @@ export type visualsubforge_project_import_api_LegacyImportReport = {
   waveformStartMs: number;
   waveformSpanMs: number;
   qualityProfileName: string;
+  qualityProfileHash: string;
   warnings: visualsubforge_project_import_api_LegacyImportWarning[];
   canPublish: boolean;
 };
@@ -2558,14 +2897,49 @@ export type visualsubforge_project_import_api_LegacyImportReview = {
   running: boolean;
   report: visualsubforge_project_import_api_LegacyImportReport | null;
   outputPath: string | null;
-  error: string | null;
+  error: visualsubforge_project_import_api_LegacyImportFailure | null;
 };
 
 export type visualsubforge_project_import_api_LegacyImportWarning = {
   field: string;
   line: number | null;
   value: string | null;
-  message: string;
+  kind: vsf_application_legacy_project_WarningKind;
+};
+
+/**
+ *  File diagnostics carry identifiers and source lines separately from the
+ *  explanation. The caller also owns the deadline and cancellation signal.
+ */
+export type vsf_application_legacy_project_LegacyInputFailure =
+  | { kind: 'tooLarge' }
+  | { kind: 'utf32' }
+  | { kind: 'invalidUtf8' }
+  | { kind: 'truncatedUtf16' }
+  | { kind: 'invalidUtf16' }
+  | { kind: 'controlCharacter' }
+  | { kind: 'invalidSection'; line: number }
+  | { kind: 'missingSection'; line: number }
+  | { kind: 'missingEquals'; line: number }
+  | { kind: 'invalidKey'; line: number }
+  | { kind: 'duplicateKey'; line: number; section: string; key: string }
+  | { kind: 'invalidValue'; line: number }
+  | { kind: 'tooManySettings' }
+  | { kind: 'missingProject' }
+  | { kind: 'wrongExtension' }
+  | { kind: 'notFile' }
+  | { kind: 'projectUnavailable'; detail: string }
+  | { kind: 'noDirectory' }
+  | { kind: 'sourceChanged' }
+  | { kind: 'chooseSubtitles' }
+  | { kind: 'subtitlesUnavailable'; detail: string }
+  | { kind: 'subtitlesChanged' }
+  | { kind: 'cancelled' }
+  | { kind: 'deadline' };
+
+export type visualsubforge_timing_preset_LegacyTiming = {
+  mapped: number;
+  ignored: number;
 };
 
 export type vsf_application_quality_profile_LineRule = {
@@ -2634,6 +3008,13 @@ export type vsf_application_quality_timing_fix_review_ManualRow = {
   cueNumber: number;
   detail: vsf_application_quality_timing_fix_Manual;
 };
+
+export type visualsubforge_resync_view_MappingIssue =
+  | 'reorderedContent'
+  | 'unsupportedCoverage'
+  | 'crossesDiscontinuity'
+  | 'timedEffectsNeedReview'
+  | 'invalidMappedRange';
 
 export type visualsubforge_scenes_markers_MarkerAction = 'add' | 'remove';
 
@@ -2705,10 +3086,22 @@ export type visualsubforge_scenes_markers_MarkerTarget_Serialize = {
  */
 export type visualsubforge_scenes_markers_MarkerTrack = number | null;
 
+export type vsf_application_plugins_MarkupWarning =
+  'tooLarge' | 'changed' | 'placement';
+
+export type vsf_application_subtitle_markup_MarkupWarning =
+  | 'unbalancedHtml'
+  | 'incompleteAss'
+  | 'unsupportedHtml'
+  | 'complexOverrides'
+  | 'unsupportedWebVtt'
+  | 'unbalancedWebVtt'
+  | 'nestedWebVtt';
+
 export type visualsubforge_text_review_Match = {
   start: number;
   end: number;
-  skipped: string | null;
+  skipped: vsf_application_text_SkipReason | null;
 };
 
 export type visualsubforge_project_MediaChoice =
@@ -2755,12 +3148,14 @@ export type visualsubforge_project_MediaIssue =
 
 export type visualsubforge_project_MediaIssue_Deserialize = {
   path: string;
+  reason: visualsubforge_project_FileIssueReason;
   message: string;
   identity: visualsubforge_project_MediaIdentity_Deserialize | null;
 };
 
 export type visualsubforge_project_MediaIssue_Serialize = {
   path: string;
+  reason: visualsubforge_project_FileIssueReason;
   message: string;
   identity: visualsubforge_project_MediaIdentity_Serialize | null;
 };
@@ -2769,6 +3164,7 @@ export type visualsubforge_desktop_MenuState = {
   enabled: string[];
   checked: string[];
   splitInHalfReason: string | null;
+  labels: { [key in string]: string } | null;
 };
 
 export type vsf_application_review_package_threads_Message =
@@ -2820,6 +3216,9 @@ export type visualsubforge_language_tools_Notices = {
 
 export type visualsubforge_media_OpenFailure =
   'previousSurvived' | 'cleared' | 'superseded';
+
+export type visualsubforge_media_OpenReason =
+  'missing' | 'denied' | 'changed' | 'timedOut';
 
 export type visualsubforge_project_store_Opened =
   | visualsubforge_project_store_Opened_Serialize
@@ -2929,10 +3328,10 @@ export type visualsubforge_updates_Outcome =
   | { kind: 'available'; version: string }
   | { kind: 'failed'; reason: visualsubforge_updates_Failure };
 
-export type vsf_application_create_project_Outcome<T> =
+export type vsf_application_create_project_Outcome<T, E> =
   | { kind: 'created'; attachment: T }
-  | { kind: 'subtitleSavedProjectFailed'; subtitlePath: string; error: string }
-  | { kind: 'nothingWritten'; error: string };
+  | { kind: 'subtitleSavedProjectFailed'; subtitlePath: string; error: E }
+  | { kind: 'nothingWritten'; error: E };
 
 export type visualsubforge_document_review_exchange_OutputKind =
   'package' | 'report' | 'readable';
@@ -3073,6 +3472,11 @@ export type visualsubforge_timing_review_Phase =
 export type visualsubforge_document_cue_clipboard_Placement =
   { kind: 'original' } | { kind: 'atCursor'; cursorMs: number };
 
+export type visualsubforge_plugin_review_PluginAcceptanceFailure =
+  | { kind: 'packageChanged'; detail: string }
+  | { kind: 'refused'; detail: string }
+  | { kind: 'unconfirmed'; detail: string };
+
 export type visualsubforge_plugin_choices_PluginChoice = {
   trust: visualsubforge_plugin_choices_PluginTrust;
   path: string;
@@ -3103,6 +3507,16 @@ export type visualsubforge_plugin_choices_PluginOverride = {
   type: visualsubforge_plugin_choices_PluginSettingType;
   value: string;
 };
+
+export type visualsubforge_plugin_review_PluginProblem =
+  | { kind: 'cursorUnavailable' }
+  | { kind: 'scenesUnavailable' }
+  | { kind: 'rsTargetUnavailable' }
+  | { kind: 'packageChanged' }
+  | { kind: 'retryChanged' }
+  | { kind: 'runnerFailed' }
+  | { kind: 'invalidReply' }
+  | { kind: 'timeout'; name: string; seconds: number };
 
 export type visualsubforge_plugin_choices_PluginSettingType =
   'text' | 'number' | 'boolean';
@@ -3142,7 +3556,7 @@ export type visualsubforge_preferences_Preferences =
 export type visualsubforge_preferences_Preferences_Deserialize = {
   version: number;
   layout: visualsubforge_preferences_layout_LayoutPreferences_Deserialize;
-  appearance: visualsubforge_preferences_appearance_Appearance;
+  appearance: visualsubforge_preferences_appearance_Appearance_Deserialize;
   shortcuts: visualsubforge_preferences_shortcuts_Shortcuts_Deserialize;
   reviewName?: string;
   automaticUpdates?: boolean | null;
@@ -3159,7 +3573,7 @@ export type visualsubforge_preferences_Preferences_Deserialize = {
 export type visualsubforge_preferences_Preferences_Serialize = {
   version: number;
   layout: visualsubforge_preferences_layout_LayoutPreferences_Serialize;
-  appearance: visualsubforge_preferences_appearance_Appearance;
+  appearance: visualsubforge_preferences_appearance_Appearance_Serialize;
   shortcuts: visualsubforge_preferences_shortcuts_Shortcuts_Serialize;
   reviewName: string;
   automaticUpdates: boolean | null;
@@ -3212,6 +3626,23 @@ export type visualsubforge_timing_preset_Preset = {
   name: string;
   timing: visualsubforge_timing_preset_Settings;
 };
+
+export type visualsubforge_timing_preset_PresetFailure =
+  | { kind: 'version' }
+  | { kind: 'name' }
+  | { kind: 'timingRange' }
+  | { kind: 'iniEntry' }
+  | { kind: 'duplicate'; field: string }
+  | { kind: 'milliseconds'; field: string }
+  | { kind: 'boolean' }
+  | { kind: 'noTiming' }
+  | { kind: 'notRegular' }
+  | { kind: 'tooLarge' }
+  | { kind: 'encoding' }
+  | { kind: 'json'; detail: string }
+  | { kind: 'extension' }
+  | { kind: 'quality'; detail: string }
+  | { kind: 'detail'; detail: string };
 
 export type vsf_application_quality_timing_fix_Priority =
   'readingSpeed' | 'spacing';
@@ -3279,6 +3710,16 @@ export type visualsubforge_document_translation_project_ProjectContext = {
   copiedFrom: visualsubforge_document_translation_project_ProjectOrigin | null;
 };
 
+export type visualsubforge_project_ProjectOpenFailure =
+  | { kind: 'read'; detail: string }
+  | { kind: 'tooLarge' }
+  | { kind: 'invalid'; detail: string }
+  | { kind: 'readSubtitles'; detail: string }
+  | { kind: 'invalidSubtitles'; detail: string }
+  | { kind: 'protectedSource'; detail: string }
+  | { kind: 'replaced' }
+  | { kind: 'detail'; detail: string };
+
 export type visualsubforge_document_translation_project_ProjectOrigin = {
   path: string;
   selected: string;
@@ -3295,6 +3736,24 @@ export type visualsubforge_document_translation_project_ProjectReference = {
   sha256: string;
   offsetMs: number;
 };
+
+export type visualsubforge_project_save_failure_ProjectSaveFailure =
+  | { kind: 'extension' }
+  | { kind: 'changedOnDisk' }
+  | { kind: 'busy' }
+  | { kind: 'attachmentChanged' }
+  | { kind: 'restoreMarkers' }
+  | { kind: 'protectedSource' }
+  | { kind: 'translationTarget' }
+  | { kind: 'resynced' }
+  | { kind: 'subtitleChanged' }
+  | { kind: 'tooLarge' }
+  | { kind: 'destination'; detail: string }
+  | { kind: 'subtitle'; detail: string }
+  | { kind: 'reference'; detail: string }
+  | { kind: 'review'; detail: string }
+  | { kind: 'write'; detail: string }
+  | { kind: 'detail'; detail: string };
 
 export type visualsubforge_project_Project_Deserialize = {
   version: number;
@@ -3364,6 +3823,10 @@ export type vsf_application_quality_statistics_RatingCount = {
   percentage: number | null;
 };
 
+export type visualsubforge_document_translation_ReadingWarning =
+  | { kind: 'markup'; value: vsf_application_subtitle_markup_MarkupWarning }
+  | { kind: 'tooLong'; value: number };
+
 export type visualsubforge_recent_RecentEntry =
   | visualsubforge_recent_RecentEntry_Serialize
   | visualsubforge_recent_RecentEntry_Deserialize;
@@ -3385,6 +3848,19 @@ export type visualsubforge_recent_RecentEntry_Serialize = {
   usedAtMs: number;
   summary: visualsubforge_recent_RecentSummary_Serialize | null;
 };
+
+/**
+ *  The historical list is independent of the current document. Preserve
+ *  parser, OS and capture details without asking the UI to parse diagnostics.
+ */
+export type visualsubforge_recent_RecentFailure =
+  | { kind: 'tooLarge' }
+  | { kind: 'invalidPath' }
+  | { kind: 'duplicate' }
+  | { kind: 'invalidSummary' }
+  | { kind: 'invalidFile'; detail: string }
+  | { kind: 'unsupportedVersion' }
+  | { kind: 'detail'; detail: string };
 
 export type visualsubforge_recent_RecentSummary =
   | visualsubforge_recent_RecentSummary_Serialize
@@ -3412,18 +3888,33 @@ export type visualsubforge_recent_RecentSummary_Serialize = {
   checkedAtMs: number;
 };
 
+/**
+ *  Distinguish invalid contents, unavailable storage and a live session.
+ *  The same reasons apply to discovery and to a later action on that entry.
+ */
+export type visualsubforge_recovery_store_RecoveryFailure =
+  | { kind: 'unsupported' }
+  | { kind: 'invalidOrigin' }
+  | { kind: 'invalidSource' }
+  | { kind: 'invalidSession' }
+  | { kind: 'tooLarge' }
+  | { kind: 'inUse' }
+  | { kind: 'unavailable' }
+  | { kind: 'unreadable'; detail: string }
+  | { kind: 'detail'; detail: string };
+
 export type visualsubforge_document_RecoveryStatus =
   | visualsubforge_document_RecoveryStatus_Serialize
   | visualsubforge_document_RecoveryStatus_Deserialize;
 
 export type visualsubforge_document_RecoveryStatus_Deserialize = {
   entries: visualsubforge_recovery_store_Entry_Deserialize[];
-  error: string | null;
+  error: visualsubforge_recovery_store_RecoveryFailure | null;
 };
 
 export type visualsubforge_document_RecoveryStatus_Serialize = {
   entries: visualsubforge_recovery_store_Entry_Serialize[];
-  error: string | null;
+  error: visualsubforge_recovery_store_RecoveryFailure | null;
 };
 
 export type visualsubforge_document_translation_ReferenceInfo = {
@@ -3435,15 +3926,64 @@ export type visualsubforge_document_translation_ReferenceInfo = {
 };
 
 export type visualsubforge_document_translation_project_ReferenceIssue = {
+  reason: visualsubforge_project_FileIssueReason;
   path: string;
   message: string;
   canReload: boolean;
 };
 
+export type vsf_application_legacy_project_ReferenceIssue =
+  | { kind: 'invalidPath' }
+  | { kind: 'absolutePath' }
+  | { kind: 'missing' }
+  | { kind: 'driveRelative' }
+  | { kind: 'deviceOrUrl' }
+  | { kind: 'otherPlatform' }
+  | { kind: 'notFile' }
+  | { kind: 'unavailable'; detail: string }
+  | { kind: 'invalidSubtitles'; detail: string }
+  | { kind: 'mediaIdentity'; detail: string };
+
 export type visualsubforge_document_translation_project_ReferenceOverride = {
   path: string | null;
   reload?: boolean;
 };
+
+/**
+ *  Optional desktop guidance for a known refusal. Keep the diagnostic on
+ *  CommandError for older clients and support, including external details.
+ */
+export type visualsubforge_document_Rejection =
+  | { kind: 'workerUnavailable' }
+  | { kind: 'invalidSession' }
+  | { kind: 'openMissing' }
+  | { kind: 'openFailed'; value: string }
+  | { kind: 'openInput' }
+  | { kind: 'openEncoding' }
+  | { kind: 'openWorkspaceChanged' }
+  | { kind: 'saveChangedOnDisk' }
+  | { kind: 'saveBusy' }
+  | { kind: 'saveAsRequired' }
+  | { kind: 'saveProtected' }
+  | { kind: 'saveFormat'; value: string }
+  | { kind: 'saveDirectory'; value: string }
+  | { kind: 'saveDestination' }
+  | { kind: 'saveReplace'; value: string }
+  | { kind: 'saveFailed' }
+  | { kind: 'recovery'; value: visualsubforge_recovery_store_RecoveryFailure }
+  | { kind: 'clipboardBusy' }
+  | { kind: 'clipboardEmpty' }
+  | { kind: 'clipboardLimit' }
+  | { kind: 'clipboardUnavailable'; value: string }
+  | { kind: 'clipboardFailed'; value: string }
+  | { kind: 'clipboardInput' }
+  | { kind: 'clipboardShift' }
+  | { kind: 'copyFormat' }
+  | { kind: 'pasteFormat'; value: string }
+  | { kind: 'missingCue' }
+  | { kind: 'noSelection' }
+  | { kind: 'cueTooLarge'; value: number }
+  | { kind: 'cueText'; value: visualsubforge_document_CueTextProblem };
 
 export type visualsubforge_scenes_markers_RemoveTarget =
   | visualsubforge_scenes_markers_RemoveTarget_Serialize
@@ -3460,6 +4000,24 @@ export type visualsubforge_scenes_markers_RemoveTarget_Serialize = {
   atUs: number;
   source: visualsubforge_scenes_markers_MarkerSource;
 };
+
+/**  Declaration order is the serialized and displayed order of a notice. */
+export type vsf_application_comparison_rendering_RenderingCategory =
+  | 'style_definitions'
+  | 'script_info'
+  | 'cue_layers'
+  | 'cue_margins'
+  | 'cue_effects'
+  | 'style_blocks'
+  | 'region_blocks'
+  | 'cue_layout';
+
+export type vsf_application_comparison_rendering_RenderingNotice =
+  | {
+      kind: 'changed';
+      categories: vsf_application_comparison_rendering_RenderingCategory[];
+    }
+  | { kind: 'across_formats' };
 
 export type visualsubforge_document_translation_Reply =
   | visualsubforge_document_translation_Reply_Serialize
@@ -3628,6 +4186,39 @@ export type visualsubforge_document_review_ReviewAction =
       filter: vsf_application_comparison_Kind | null;
     };
 
+export type visualsubforge_document_review_presentation_ReviewBandChange = {
+  original: (vsf_application_quality_metrics_Rating | null)[];
+  revised: (vsf_application_quality_metrics_Rating | null)[];
+};
+
+/**
+ *  Keep technical diagnostics as strings on the wire. Expected failures
+ *  identify the recovery action without parsing their prose.
+ */
+export type visualsubforge_document_review_ReviewFailure =
+  | visualsubforge_document_review_discussion_CommentFailure
+  | visualsubforge_document_review_ReviewFileFailure
+  | string;
+
+export type visualsubforge_document_review_ReviewFileFailure =
+  | { kind: 'sameFile' }
+  | { kind: 'originalChanged' }
+  | { kind: 'packageChanged' }
+  | { kind: 'saveFirst' }
+  | { kind: 'reviewChanged' }
+  | { kind: 'wrongExtension'; detail: string };
+
+export type visualsubforge_document_review_ReviewFormatMismatch = {
+  working: string;
+  other: string;
+  canConvert: boolean;
+};
+
+export type visualsubforge_document_review_ReviewImportCounts = {
+  added: number;
+  resolved: number;
+};
+
 export type visualsubforge_document_review_presentation_ReviewIndexEntry =
   | visualsubforge_document_review_presentation_ReviewIndexEntry_Serialize
   | visualsubforge_document_review_presentation_ReviewIndexEntry_Deserialize;
@@ -3643,7 +4234,7 @@ export type visualsubforge_document_review_presentation_ReviewIndexEntry_Deseria
     nextCue: number | null;
     hasThreads: boolean;
     open: boolean;
-    bandChange: string | null;
+    bandChange: visualsubforge_document_review_presentation_ReviewBandChange | null;
     block: number | null;
     shiftMs: number | null;
   };
@@ -3659,7 +4250,7 @@ export type visualsubforge_document_review_presentation_ReviewIndexEntry_Seriali
     nextCue: number | null;
     hasThreads: boolean;
     open: boolean;
-    bandChange?: string | null;
+    bandChange?: visualsubforge_document_review_presentation_ReviewBandChange | null;
     block: number | null;
     shiftMs: number | null;
   };
@@ -3698,14 +4289,14 @@ export type visualsubforge_document_review_ReviewReply_Deserialize = {
   discussion: visualsubforge_document_review_discussion_DiscussionPage_Deserialize | null;
   threadId: string | null;
   inspection: visualsubforge_document_review_exchange_Inspection_Deserialize | null;
-  notice: string | null;
+  notice: visualsubforge_document_review_ReviewImportCounts | null;
   matched: number;
   key: visualsubforge_document_review_ReviewKey;
   context: visualsubforge_document_review_ReviewSummary_Deserialize | null;
   document: visualsubforge_document_Snapshot_Deserialize | null;
   working: boolean;
   statistics: vsf_application_comparison_Statistics | null;
-  renderingNotice: string | null;
+  renderingNotice: vsf_application_comparison_rendering_RenderingNotice | null;
   rows: vsf_application_comparison_Change[];
   total: number;
   position: number | null;
@@ -3720,14 +4311,14 @@ export type visualsubforge_document_review_ReviewReply_Serialize = {
   discussion?: visualsubforge_document_review_discussion_DiscussionPage_Serialize | null;
   threadId?: string | null;
   inspection?: visualsubforge_document_review_exchange_Inspection_Serialize | null;
-  notice?: string | null;
+  notice?: visualsubforge_document_review_ReviewImportCounts | null;
   matched: number;
   key: visualsubforge_document_review_ReviewKey;
   context: visualsubforge_document_review_ReviewSummary_Serialize | null;
   document: visualsubforge_document_Snapshot_Serialize | null;
   working: boolean;
   statistics: vsf_application_comparison_Statistics | null;
-  renderingNotice?: string | null;
+  renderingNotice?: vsf_application_comparison_rendering_RenderingNotice | null;
   rows: vsf_application_comparison_Change[];
   total: number;
   position?: number | null;
@@ -3741,7 +4332,7 @@ export type visualsubforge_document_review_ReviewSummary =
   | visualsubforge_document_review_ReviewSummary_Deserialize;
 
 export type visualsubforge_document_review_ReviewSummary_Deserialize = {
-  revertDisabledReason: string | null;
+  revertMismatch: visualsubforge_document_review_ReviewFormatMismatch | null;
   hasDiscussion: boolean;
   round: number | null;
   epoch: number;
@@ -3751,7 +4342,7 @@ export type visualsubforge_document_review_ReviewSummary_Deserialize = {
 };
 
 export type visualsubforge_document_review_ReviewSummary_Serialize = {
-  revertDisabledReason?: string | null;
+  revertMismatch?: visualsubforge_document_review_ReviewFormatMismatch | null;
   hasDiscussion?: boolean;
   round?: number | null;
   epoch: number;
@@ -3767,7 +4358,7 @@ export type visualsubforge_document_translation_Row = {
   overlapMs: number | null;
   raw: string;
   reading: string | null;
-  warning: string | null;
+  warning: visualsubforge_document_translation_ReadingWarning | null;
   timed: boolean;
   layout: boolean;
   truncated: boolean;
@@ -3779,7 +4370,7 @@ export type visualsubforge_plugin_review_Row = {
   before: visualsubforge_plugin_review_Content;
   after: visualsubforge_plugin_review_Content;
   outsideScope: boolean;
-  warning: string | null;
+  warning: vsf_application_plugins_RowWarning | null;
 };
 
 export type visualsubforge_preferences_layout_arrangement_Row =
@@ -3791,7 +4382,7 @@ export type visualsubforge_text_review_Row = {
   cueIndex: number;
   before: string;
   after: string | null;
-  skipped: string | null;
+  skipped: vsf_application_text_SkipReason | null;
   matches: visualsubforge_text_review_Match[];
   matchCount: number;
 };
@@ -3809,6 +4400,12 @@ export type vsf_application_quality_timing_fix_review_Row = {
   startMoved: boolean;
   timecodes: string[];
   ghosts: vsf_application_quality_timing_fix_review_Ghost[];
+};
+
+/**  The plugin supplies edits. VSF determines their split and formatting risks. */
+export type vsf_application_plugins_RowWarning = {
+  part: vsf_application_plugins_SplitPart | null;
+  markup: vsf_application_plugins_MarkupWarning | null;
 };
 
 export type visualsubforge_preferences_layout_arrangement_Row_Deserialize = {
@@ -3914,6 +4511,12 @@ export type visualsubforge_project_SaveRequest_Serialize = {
   token: number | null;
 } & visualsubforge_project_WorkspaceInput_Serialize;
 
+/**  A metadata warning is only returned after successful publication. */
+export type vsf_application_document_save_SaveWarning = {
+  kind: 'finderTags';
+  detail: string;
+};
+
 export type visualsubforge_scenes_Saved =
   | visualsubforge_scenes_Saved_Serialize
   | visualsubforge_scenes_Saved_Deserialize;
@@ -3962,6 +4565,28 @@ export type vsf_application_quality_scene_SceneCoverage =
 export type vsf_application_quality_timing_fix_SceneEdges =
   'inward' | 'nearest';
 
+export type visualsubforge_scenes_SceneNote =
+  | visualsubforge_scenes_SceneNote_Serialize
+  | visualsubforge_scenes_SceneNote_Deserialize;
+
+export type visualsubforge_scenes_SceneNote_Deserialize =
+  | ({ kind: 'trackMismatch' } & { count?: never })
+  | ({ kind: 'trackUnchecked' } & { count?: never })
+  | ({ kind: 'stoppedForResync' } & { count?: never })
+  | ({ kind: 'rescanStopped' } & { count?: never })
+  | ({ kind: 'rescanFailed' } & { count?: never })
+  | ({ kind: 'sourceInvalid' } & { count?: never })
+  | { kind: 'unverified'; count: number };
+
+export type visualsubforge_scenes_SceneNote_Serialize =
+  | ({ kind: 'trackMismatch' } & { count?: never })
+  | ({ kind: 'trackUnchecked' } & { count?: never })
+  | ({ kind: 'stoppedForResync' } & { count?: never })
+  | ({ kind: 'rescanStopped' } & { count?: never })
+  | ({ kind: 'rescanFailed' } & { count?: never })
+  | ({ kind: 'sourceInvalid' } & { count?: never })
+  | { kind: 'unverified'; count: number };
+
 export type visualsubforge_scenes_context_SceneSnapshot =
   | visualsubforge_scenes_context_SceneSnapshot_Serialize
   | visualsubforge_scenes_context_SceneSnapshot_Deserialize;
@@ -4004,7 +4629,7 @@ export type visualsubforge_scenes_SceneView_Deserialize = {
   progress: number;
   partial: boolean;
   olderScan: boolean;
-  note: string | null;
+  note: visualsubforge_scenes_SceneNote_Deserialize | null;
 };
 
 export type visualsubforge_scenes_SceneView_Serialize = {
@@ -4023,7 +4648,20 @@ export type visualsubforge_scenes_SceneView_Serialize = {
   progress: number;
   partial: boolean;
   olderScan: boolean;
-  note: string | null;
+  note: visualsubforge_scenes_SceneNote_Serialize | null;
+};
+
+/**
+ *  The interval includes format rounding, while the timecodes identify
+ *  actual cuts. Preserve signed decimal bounds and the full cut count even
+ *  when only the first and last timecodes are shown for a dense chain.
+ */
+export type vsf_application_quality_scene_SceneWindow = {
+  leftMs: string;
+  rightMs: string;
+  cutCount: number;
+  timecodes: string[];
+  provisional: boolean;
 };
 
 export type visualsubforge_batch_timing_Scope =
@@ -4096,6 +4734,26 @@ export type visualsubforge_quality_profile_SettingsData_Serialize = {
   builtins: vsf_application_quality_profile_Profile_Serialize[];
 };
 
+export type visualsubforge_preferences_SettingsFailure =
+  | { kind: 'conflict'; sections: visualsubforge_preferences_SettingsSection[] }
+  | { kind: 'workspaceChanged' }
+  | { kind: 'unsupportedVersion' }
+  | { kind: 'invalid'; detail: string }
+  | { kind: 'detail'; detail: string };
+
+/**
+ *  These are the atomic sections of the three-way merge. Coupled fields
+ *  (such as quality and timing) produce one conflict.
+ */
+export type visualsubforge_preferences_SettingsSection =
+  | 'appearance'
+  | 'shortcuts'
+  | 'qualityTiming'
+  | 'cueMetrics'
+  | 'waveformZoom'
+  | 'sceneScan'
+  | 'reviewName';
+
 export type vsf_application_quality_check_Severity = 'violation' | 'advisory';
 
 /**  Half-open range in Comparison.changes, including unchanged rows in the indexing. */
@@ -4123,6 +4781,30 @@ export type visualsubforge_preferences_shortcuts_Shortcuts_Serialize = {
   bindings: visualsubforge_preferences_shortcuts_Binding_Serialize[];
 };
 
+/**
+ *  Why a proposed change must be left to the user. Both cue and match
+ *  projections carry the same reason without exposing display text as an API.
+ */
+export type vsf_application_text_SkipReason =
+  | { kind: 'markup'; value: vsf_application_subtitle_markup_MarkupWarning }
+  | { kind: 'payload'; value: vsf_application_text_InvalidPayload }
+  | { kind: 'cueLimit' }
+  | { kind: 'eventEffects' }
+  | { kind: 'protectedRange' }
+  | { kind: 'replacementLimit' }
+  | { kind: 'markupChange' }
+  | { kind: 'rulesDisabled' }
+  | { kind: 'positioned' }
+  | { kind: 'assEscapes' }
+  | { kind: 'dialogue' }
+  | { kind: 'spacing' }
+  | { kind: 'edgeSpace' }
+  | { kind: 'wordBoundary' }
+  | { kind: 'lineLimits' }
+  | { kind: 'lineCount' }
+  | { kind: 'formattingBoundary' }
+  | { kind: 'sourceLimit' };
+
 export type visualsubforge_document_Snapshot =
   | visualsubforge_document_Snapshot_Serialize
   | visualsubforge_document_Snapshot_Deserialize;
@@ -4145,7 +4827,7 @@ export type vsf_application_review_package_threads_SnapshotCue = {
 };
 
 export type visualsubforge_document_Snapshot_Deserialize = {
-  saveWarning: string | null;
+  saveWarning: vsf_application_document_save_SaveWarning | null;
   projectRulesDirty: boolean;
   suggestedSavePath: string | null;
   translation: visualsubforge_document_translation_Summary | null;
@@ -4164,7 +4846,7 @@ export type visualsubforge_document_Snapshot_Deserialize = {
 };
 
 export type visualsubforge_document_Snapshot_Serialize = {
-  saveWarning?: string | null;
+  saveWarning?: vsf_application_document_save_SaveWarning | null;
   projectRulesDirty?: boolean;
   suggestedSavePath?: string | null;
   translation?: visualsubforge_document_translation_Summary | null;
@@ -4193,6 +4875,8 @@ export type vsf_application_quality_profile_SpeedRule = {
   maximumCps: number | null;
 };
 
+export type vsf_application_plugins_SplitPart = 'first' | 'second';
+
 export type vsf_application_comparison_Statistics = {
   original_cues: number;
   changes: number;
@@ -4205,6 +4889,12 @@ export type vsf_application_comparison_Statistics = {
   timing_percent: number | null;
   total_percent: number | null;
 };
+
+export type visualsubforge_statistics_StatisticsStartError =
+  | { kind: 'documentChanged' }
+  | { kind: 'busy' }
+  | { kind: 'invalidScope'; message: string }
+  | { kind: 'other'; message: string };
 
 export type visualsubforge_statistics_StatisticsView =
   | visualsubforge_statistics_StatisticsView_Serialize
@@ -4223,7 +4913,7 @@ export type visualsubforge_statistics_StatisticsView_Deserialize = {
   error: string | null;
   summary: vsf_application_quality_statistics_Summary_Deserialize | null;
   offset: number;
-  findings: vsf_application_quality_check_Finding[];
+  findings: visualsubforge_quality_check_FindingView_Deserialize[];
 };
 
 export type visualsubforge_statistics_StatisticsView_Serialize = {
@@ -4235,7 +4925,7 @@ export type visualsubforge_statistics_StatisticsView_Serialize = {
   error: string | null;
   summary: vsf_application_quality_statistics_Summary_Serialize | null;
   offset: number;
-  findings: vsf_application_quality_check_Finding[];
+  findings: visualsubforge_quality_check_FindingView_Serialize[];
 };
 
 export type visualsubforge_media_Status =
@@ -4268,11 +4958,12 @@ export type visualsubforge_media_Status_Deserialize = {
   videoOutputConfigured: boolean;
   surfaceAboveWebview: boolean;
   hardwareDecoder: string | null;
-  videoColorWarning: string | null;
+  videoColorWarning: visualsubforge_media_VideoColorWarning | null;
   decoderDrops: number | null;
   outputDrops: number | null;
   error: string | null;
   openFailure: visualsubforge_media_OpenFailure | null;
+  openReason: visualsubforge_media_OpenReason | null;
   subtitlePreviewError: string | null;
   subtitleFontDiagnostics?: string[];
   previewDocumentGeneration?: number | null;
@@ -4305,11 +4996,12 @@ export type visualsubforge_media_Status_Serialize = {
   videoOutputConfigured: boolean;
   surfaceAboveWebview: boolean;
   hardwareDecoder: string | null;
-  videoColorWarning: string | null;
+  videoColorWarning: visualsubforge_media_VideoColorWarning | null;
   decoderDrops: number | null;
   outputDrops: number | null;
   error: string | null;
   openFailure?: visualsubforge_media_OpenFailure | null;
+  openReason?: visualsubforge_media_OpenReason | null;
   subtitlePreviewError: string | null;
   subtitleFontDiagnostics: string[];
   previewDocumentGeneration: number | null;
@@ -4351,6 +5043,15 @@ export type vsf_application_authoring_styles_StyleOperation =
       fields: vsf_application_authoring_styles_StyleFieldValue[];
     };
 
+export type vsf_application_authoring_styles_StyleProblem =
+  | { kind: 'field'; name: string }
+  | { kind: 'ambiguous' }
+  | { kind: 'defaultName' }
+  | { kind: 'definition' }
+  | { kind: 'reset' }
+  | { kind: 'tooManyCues'; limit: number }
+  | { kind: 'other' };
+
 export type visualsubforge_style_review_StyleReview = {
   id: number;
   key: visualsubforge_quality_check_Key;
@@ -4359,6 +5060,7 @@ export type visualsubforge_style_review_StyleReview = {
   summary: vsf_application_authoring_styles_StyleSummary | null;
   changed: boolean;
   error: string | null;
+  problem: vsf_application_authoring_styles_StyleProblem | null;
 };
 
 export type vsf_application_authoring_styles_StyleSummary = {
@@ -4474,6 +5176,14 @@ export type visualsubforge_text_review_Target = {
   cueIndex: number;
   matchIndex: number;
 };
+
+export type vsf_application_create_project_TargetError =
+  | { kind: 'folder' }
+  | { kind: 'filename' }
+  | { kind: 'extension' }
+  | { kind: 'collision' }
+  | { kind: 'exists'; path: string }
+  | { kind: 'destination'; detail: string };
 
 export type vsf_application_quality_profile_TextAlgorithm = 'vss_utf16_v1';
 
@@ -4591,6 +5301,9 @@ export type media_analysis_subtitle_tracks_Track = {
   unavailable: string | null;
 };
 
+export type media_analysis_subtitle_tracks_TrackRestriction =
+  'picture' | 'teletext' | 'unsupportedCodec';
+
 export type vsf_application_quality_metrics_Unavailable =
   'empty_text' | 'invalid_duration' | 'reading_allowance';
 
@@ -4614,6 +5327,9 @@ export type vsf_application_quality_timing_fix_Unit = {
   tradeOff: boolean;
 };
 
+export type visualsubforge_media_VideoColorWarning =
+  'updateDriver' | 'useSoftware' | 'useSdr';
+
 export type visualsubforge_plugin_review_View = {
   general: visualsubforge_plugin_review_General | null;
   id: number;
@@ -4628,6 +5344,7 @@ export type visualsubforge_plugin_review_View = {
   canFix: boolean;
   approximateTextWidth: boolean;
   canRetryPreview: boolean;
+  problem: visualsubforge_plugin_review_PluginProblem | null;
   error: string | null;
   scopeCount: number;
   selectionCount: number;
@@ -4652,8 +5369,8 @@ export type visualsubforge_quality_check_View =
 export type visualsubforge_resync_view_View = {
   id: number;
   phase: visualsubforge_resync_view_Phase;
-  stage: string;
-  error: string | null;
+  stage: visualsubforge_resync_view_AnalysisStage;
+  error: visualsubforge_resync_Failure | null;
   complete: boolean;
   format: string;
   timeStepMs: number;
@@ -4686,15 +5403,16 @@ export type visualsubforge_quality_check_View_Deserialize = {
   filteredCount: number;
   filteredCues: number;
   offset: number;
-  findings: vsf_application_quality_check_Finding[];
+  findings: visualsubforge_quality_check_FindingView_Deserialize[];
   metrics: visualsubforge_quality_check_Metric[];
   selected: visualsubforge_quality_check_Metric | null;
-  selectedIssues: visualsubforge_quality_check_CueIssues | null;
+  selectedIssues: visualsubforge_quality_check_CueIssues_Deserialize | null;
   previousCue: string | null;
   nextCue: string | null;
   draft: visualsubforge_quality_check_Metric | null;
   draftChecking: boolean;
   draftError: string | null;
+  draftProblem: visualsubforge_document_CueTextProblem | null;
 };
 
 export type visualsubforge_quality_check_View_Serialize = {
@@ -4717,16 +5435,34 @@ export type visualsubforge_quality_check_View_Serialize = {
   filteredCount: number;
   filteredCues: number;
   offset: number;
-  findings: vsf_application_quality_check_Finding[];
+  findings: visualsubforge_quality_check_FindingView_Serialize[];
   metrics: visualsubforge_quality_check_Metric[];
   selected: visualsubforge_quality_check_Metric | null;
-  selectedIssues: visualsubforge_quality_check_CueIssues | null;
+  selectedIssues: visualsubforge_quality_check_CueIssues_Serialize | null;
   previousCue: string | null;
   nextCue: string | null;
   draft: visualsubforge_quality_check_Metric | null;
   draftChecking: boolean;
   draftError: string | null;
+  draftProblem?: visualsubforge_document_CueTextProblem | null;
 };
+
+/**  Keep the INI key, line and untrusted value separate from the explanation. */
+export type vsf_application_legacy_project_WarningKind =
+  | 'invalidPosition'
+  | 'unsupportedSection'
+  | 'waveformMode'
+  | 'invalidWaveform'
+  | 'peakCache'
+  | 'referenceSubtitles'
+  | 'textPipe'
+  | 'dictionary'
+  | 'presets'
+  | 'window'
+  | 'unsupportedSetting'
+  | 'interval'
+  | 'resume'
+  | 'separateAudio';
 
 export type visualsubforge_waveform_WaveformView =
   | visualsubforge_waveform_WaveformView_Serialize
@@ -4755,6 +5491,13 @@ export type visualsubforge_waveform_WaveformView_Serialize = {
   secondsPerPeak: number;
   peaks: [number, number][];
 };
+
+export type visualsubforge_language_tools_WordFailure =
+  | { kind: 'stale' }
+  | { kind: 'notReady' }
+  | { kind: 'invalidList'; detail: string }
+  | { kind: 'storage'; detail: string }
+  | { kind: 'unavailable'; detail: string };
 
 /**  Serializable user data. Never mutate the shared bundled dictionaries. */
 export type vsf_application_language_dictionary_WordLists = {

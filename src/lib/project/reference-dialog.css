@@ -1,0 +1,36 @@
+/* Keep decisions visible while long paths and explanations scroll. */
+dialog.project-reference {
+  border-color: var(--line-strong);
+  border-radius: 8px;
+  padding: clamp(12px, 4dvh, 20px);
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+dialog.project-reference[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.project-reference section {
+  overflow: auto;
+  min-height: 3em;
+  overflow-wrap: anywhere;
+}
+.project-reference :is(h2, p) {
+  margin: 0 0 0.6em;
+}
+.project-reference section > :last-child {
+  margin-bottom: 0;
+}
+.project-reference .actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.project-reference button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

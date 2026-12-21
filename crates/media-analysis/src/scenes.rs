@@ -168,7 +168,7 @@ pub struct Update {
     pub progress: f64,
     /// A progress-only update keeps the last published cut snapshot.
     pub cuts: Option<Vec<f64>>,
-    pub note: Option<String>,
+    pub unverified_candidates: usize,
 }
 struct Source {
     path: PathBuf,
@@ -271,7 +271,7 @@ fn scan_with_budget(
         quick_supported: None,
         progress: 0.,
         cuts: Some(vec![]),
-        note: None,
+        unverified_candidates: 0,
     });
     let quick = quick::detect(
         tools,
@@ -288,17 +288,12 @@ fn scan_with_budget(
     }
     let quick_supported = quick.is_some();
     let (mut cuts, unverifiable) = quick.unwrap_or_default();
-    let note = match unverifiable {
-        0 => None,
-        1 => Some("1 candidate could not be verified".into()),
-        n => Some(format!("{n} candidates could not be verified")),
-    };
     publish(Update {
         phase: Phase::Full,
         quick_supported: Some(quick_supported),
         progress: 0.,
         cuts: Some(cuts.clone()),
-        note: note.clone(),
+        unverified_candidates: unverifiable,
     });
     let mut command = ToolLaunch::SceneScan.command(&tools.ffmpeg);
     command
@@ -356,7 +351,7 @@ fn scan_with_budget(
                     quick_supported: None,
                     progress: (through / source.duration).clamp(0., 0.999),
                     cuts: Some(cuts.clone()),
-                    note: note.clone(),
+                    unverified_candidates: unverifiable,
                 });
                 last = Instant::now();
             }
@@ -374,7 +369,7 @@ fn scan_with_budget(
         quick_supported: None,
         progress: 1.,
         cuts: Some(cuts.clone()),
-        note,
+        unverified_candidates: unverifiable,
     });
     Ok(SceneCuts { seconds: cuts })
 }

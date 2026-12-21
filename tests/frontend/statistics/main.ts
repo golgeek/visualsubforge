@@ -1,3 +1,4 @@
+import { interfaceText } from '../../../src/lib/i18n/interface.svelte';
 import { snapshot } from '../provisional-scenes';
 import { fixtureIssueIndex } from '../empty-quality';
 import { chooseCommand } from '../command-discovery';
@@ -13,10 +14,12 @@ import {
   type StatisticsSelection,
 } from '../../../src/lib/client';
 import {
+  builtinQualityProfiles,
   statisticsView as sample,
   qualityView as qualitySample,
 } from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
+const language = new URLSearchParams(location.search).get('language');
 const host = document.querySelector('#test')!;
 const heading = document.querySelector('#result')!;
 const output = document.querySelector('#checks')!;
@@ -38,7 +41,9 @@ let starts = 0,
   edits = 0;
 let publicationRace = false;
 let failApply = false;
-let failScope = false;
+let rejectedEdits = 0;
+const trial = new URLSearchParams(location.search).get('failure');
+let failScope = trial === 'scope';
 let heldStart: Promise<number> | null = null;
 const cancelled: number[] = [];
 const selections: StatisticsSelection[] = [];
@@ -152,13 +157,24 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'update_menu':
           return;
         case 'preferences_get':
-          return structuredClone(defaultPreferences);
+          return {
+            ...structuredClone(defaultPreferences),
+            ...(language && {
+              appearance: {
+                ...defaultPreferences.appearance,
+                uiLanguage: language,
+              },
+              automaticUpdates: false,
+            }),
+          };
         case 'recovery_status':
           return { entries: [], error: null };
         case 'media_action':
           return structuredClone(emptyStatus);
         case 'statistics_start':
           starts++;
+          if (trial === 'scope')
+            host.setAttribute('data-attempts', String(starts));
           selections.push(structuredClone(args.selection!));
           view = {
             ...view,
@@ -172,11 +188,34 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             },
           };
           if (failScope || args.selection?.excluded.includes(99))
-            throw new Error(
-              'Excluded cue numbers must be within the selected scope',
-            );
+            throw {
+              kind: 'invalidScope',
+              message: 'Excluded cue numbers must be within the selected scope',
+            };
           return heldStart ?? starts;
         case 'statistics_view':
+          if (trial === 'worker' && starts === 1)
+            return {
+              ...structuredClone(view),
+              phase: 'failed',
+              error: 'Worker failed • Été <b>東京</b>',
+              summary: null,
+              findings: [],
+            };
+          if (args.offset === 100 && host.hasAttribute('data-refuse'))
+            throw { kind: 'other', message: 'Failed to read page 2' };
+          if (
+            language &&
+            args.offset === 100 &&
+            host.hasAttribute('data-delay')
+          ) {
+            host.setAttribute('data-reading', '');
+            await new Promise<void>((resolve) =>
+              host.addEventListener('resume', () => resolve(), { once: true }),
+            );
+            host.removeAttribute('data-reading');
+            host.removeAttribute('data-delay');
+          }
           if (publicationRace) {
             publicationRace = false;
             throw {
@@ -212,8 +251,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'document_action': {
           const action = args.action!;
           if (action.kind === 'edit') {
-            if (failApply)
+            if (failApply) {
+              rejectedEdits++;
               throw { kind: 'rejected', message: 'Injected draft failure' };
+            }
             edits++;
             doc = {
               ...doc,
@@ -242,7 +283,69 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
   },
 });
 let app = mount(App, { target: host });
-try {
+if (language) {
+  host.addEventListener('resolve', () => {
+    failScope = false;
+  });
+  heading.remove();
+  output.remove();
+  view.findings = Array.from({ length: 205 }, (_, index) => ({
+    ...sample.findings[index % sample.findings.length]!,
+  }));
+  const coverage = {
+    ...view.findings[0]!,
+    rule: 'language_coverage',
+    severity: 'advisory',
+    measured: null,
+    language: null,
+    expected: 'Review the selected language policy',
+    explanation: 'Skipped text.',
+  } as const;
+  view.findings[8] = {
+    ...coverage,
+    expectation: {
+      kind: 'language',
+      value: { kind: 'skippedWords', value: 3 },
+    },
+  };
+  view.findings[9] = {
+    ...coverage,
+    expectation: {
+      kind: 'language',
+      value: { kind: 'markup', value: 'unbalancedHtml' },
+    },
+  };
+  view.summary!.findingsCount = view.findings.length;
+  view.summary!.complete = false;
+  view.summary!.profile = structuredClone(
+    builtinQualityProfiles.find(
+      (profile) => profile.id === 'sw4-us-fr-subset',
+    )!,
+  );
+  view.summary!.languageCoverage = {
+    ...view.summary!.languageCoverage,
+    enabled: true,
+    checkedWords: 24,
+    skippedWords: 3,
+    skippedCues: 1,
+    personalized: true,
+  };
+  await open();
+} else {
+  try {
+    await runWorkflow();
+  } catch (error) {
+    heading.textContent = 'FAILED';
+    const li = document.createElement('li');
+    li.textContent = `FAIL: ${String(error)}`;
+    output.append(li);
+    console.error(error);
+  } finally {
+    await unmount(app);
+  }
+}
+
+async function runWorkflow() {
   await until(
     () => host.querySelector('main')?.getAttribute('aria-busy') === 'false',
   );
@@ -255,10 +358,16 @@ try {
   };
   const before = JSON.stringify(doc);
   let staleAlert = false;
-  const observer = new MutationObserver(() => {
-    staleAlert ||= [...host.querySelectorAll('[role="alert"]')].some((el) =>
-      el.textContent?.includes('Recalculate statistics.'),
+  // A slow refresh can cross the editor's idle commit. Only the injected
+  // draft rejection is expected, and it belongs to the editor.
+  const unexpectedAlert = () =>
+    [...host.querySelectorAll('[role="alert"]')].some(
+      (el) =>
+        el.id !== 'cue-commit-error' ||
+        el.textContent?.trim() !== 'Injected draft failure',
     );
+  const observer = new MutationObserver(() => {
+    staleAlert ||= unexpectedAlert();
   });
   observer.observe(host, {
     subtree: true,
@@ -269,10 +378,7 @@ try {
   await open();
   await report();
   assert(
-    !staleAlert &&
-      !publicationRace &&
-      starts >= 2 &&
-      !host.querySelector('[role="alert"]'),
+    !staleAlert && !publicationRace && starts >= 2 && !unexpectedAlert(),
     'Statistics publication race must automatically refresh without an alert',
   );
   observer.disconnect();
@@ -307,9 +413,12 @@ try {
   await open();
   await report();
   failApply = true;
+  const rejectionsBeforeNavigation = rejectedEdits;
   await navigate(2);
   await until(
-    () => host.textContent?.includes('Injected draft failure') ?? false,
+    () =>
+      rejectedEdits > rejectionsBeforeNavigation &&
+      !!host.textContent?.includes('Injected draft failure'),
   );
   assert(
     JSON.stringify(doc) === before,
@@ -362,7 +471,10 @@ try {
   failScope = true;
   input('Filter cues by text or number', 'Explicitly');
   await until(
-    () => host.textContent?.includes('within the selected scope') ?? false,
+    () =>
+      host.textContent?.includes(
+        interfaceText().t('statistics:scopeChanged'),
+      ) ?? false,
   );
   assert(
     !host.querySelector('[aria-label="Metric summaries"]'),
@@ -504,12 +616,4 @@ try {
   );
   await lifecycle(sample, original, passed);
   heading.textContent = `PASS: all ${output.children.length} statistics workflow checks`;
-} catch (error) {
-  heading.textContent = 'FAILED';
-  const li = document.createElement('li');
-  li.textContent = `FAIL: ${String(error)}`;
-  output.append(li);
-  console.error(error);
-} finally {
-  await unmount(app);
 }

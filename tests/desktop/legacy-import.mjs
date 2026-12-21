@@ -1,3 +1,4 @@
+import { english } from '../../src/lib/i18n/language.ts';
 import { recoverDocument } from './recovery-driver.mjs';
 import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import { submitCreateProject } from './create-project.mjs';
@@ -329,7 +330,9 @@ export async function legacyImportWorkflow({
         assert.equal(await absent(destination), true);
         await click('Create new VSF project…');
         await until('competing output refused', async () =>
-          /already exists/.test(await modalText()),
+          (await modalText()).includes(
+            english.t('project:createExists', { path: competing }),
+          ),
         );
         assert.equal(
           await readFile(competing, 'utf8'),
@@ -337,18 +340,24 @@ export async function legacyImportWorkflow({
         );
         await click('Create new VSF project…');
         await until('missing output directory refused', async () =>
-          /directory|No such/.test(await modalText()),
+          (await modalText()).includes(
+            english.t('project:saveDestination', { detail: '' }).trim(),
+          ),
         );
-        for (const [path, bytes] of [
-          [legacy, legacyBytes],
-          [source, Buffer.from(original)],
-          [video, videoBytes],
+        for (const [path, bytes, message] of [
+          [legacy, legacyBytes, english.t('legacyImport:sourceChanged')],
+          [
+            source,
+            Buffer.from(original),
+            english.t('legacyImport:subtitlesChanged'),
+          ],
+          [video, videoBytes, english.t('legacyImport:mediaChanged')],
         ]) {
           const changed = Buffer.concat([bytes, Buffer.from('external')]);
           await writeFile(path, changed);
           await click('Create new VSF project…');
           await until('changed import input refused', async () =>
-            (await modalText()).includes('A source file changed'),
+            (await modalText()).includes(message),
           );
           assert.deepEqual(await readFile(path), changed);
           assert.equal(await absent(destination), true);
@@ -558,6 +567,10 @@ export async function legacyImportWorkflow({
         video,
         '-map',
         '0:a:0',
+        // FFmpeg's test sine peaks at 1/8 scale. Give the trace enough
+        // height for solid pixels even in the compact waveform pane.
+        '-af',
+        'volume=4',
         '-c:a',
         'pcm_s16le',
         audio,
@@ -612,9 +625,7 @@ export async function legacyImportWorkflow({
     const waveform = await until('raw WAV waveform decoded and painted', () =>
       browser.execute(() => {
         if (document.querySelector('.wave-message')) return null;
-        const canvas = document.querySelector(
-          'canvas[aria-label^="Audio waveform:"]',
-        );
+        const canvas = document.querySelector('.wavecanvas > canvas');
         if (!canvas?.width || !canvas.height) return null;
         const pixels = canvas
           .getContext('2d')

@@ -14,13 +14,24 @@ on:
   schedule:
     - cron: '23 5 * * 1'
   workflow_dispatch:
+    inputs:
+      localization_run:
+        description: Optional successful unsigned package run on this branch for offline language checks
+        type: string
+        default: ''
+      localization_os:
+        description: Platform for the optional package check
+        type: choice
+        options: [Linux, macOS, Windows]
+        default: Linux
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.localization_os }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   desktop:
+    if: github.event_name != 'workflow_dispatch' || inputs.localization_run == ''
     strategy:
       fail-fast: false
       matrix:
@@ -70,4 +81,93 @@ jobs:
         with:
           name: desktop-${{ matrix.flag }}-ubuntu-24.04-${{ github.run_attempt }}
           path: test-results/desktop-*/
+          retention-days: 7
+  packaged-startup:
+    if: github.event_name == 'workflow_dispatch' && inputs.localization_run != ''
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ${{ inputs.localization_os == 'macOS' && 'macos-15' || inputs.localization_os == 'Windows' && 'windows-2022' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require an unsigned preview built from this branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.localization_run }}
+        run: |
+          echo "VSF_HOSTED=${{ runner.environment }}" >> "$GITHUB_ENV"
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          workflow=windows-package.yml
+          if [[ "$RUNNER_OS" == macOS ]]; then workflow=macos-package.yml; fi
+          if [[ "$RUNNER_OS" == Linux ]]; then workflow=linux-package.yml; fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > "$RUNNER_TEMP/package-run.json"
+          set -o pipefail
+          source_sha=$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg branch "$GITHUB_REF_NAME" \
+            --arg path ".github/workflows/$workflow" '
+            select(.event == "workflow_dispatch" and .head_repository.full_name == $repo
+              and .head_branch == $branch and .path == $path and .conclusion == "success")
+            | .head_sha' "$RUNNER_TEMP/package-run.json" | tr -d '\r')
+          [[ "$source_sha" =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$source_sha" HEAD
+          echo "VSF_PACKAGE_SHA=$source_sha" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ runner.os == 'macOS' && 'macos-unsigned-aarch64' || runner.os == 'Windows' && 'windows-preview-x64' || 'linux-installables-amd64' }}
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.localization_run }}
+          path: ${{ runner.temp }}/candidate
+      - name: Verify the portable archive and extract it to a new directory
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then RUNNER_TEMP=$(cygpath -u "$RUNNER_TEMP"); fi
+          cd "$RUNNER_TEMP/candidate"
+          mkdir "$RUNNER_TEMP/preview"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            grep '_aarch64_macos-unsigned.zip$' SHA256SUMS | shasum -a 256 -c -
+            ditto -x -k ./*_aarch64_macos-unsigned.zip "$RUNNER_TEMP/preview"
+          elif [[ "$RUNNER_OS" == Windows ]]; then
+            tr -d '\r' < SHA256SUMS | grep '_x64_windows.zip$' | sha256sum --strict -c -
+            # Git Bash on hosted Windows does not include unzip.
+            pwsh -NoProfile -Command 'Expand-Archive -Path "./*_x64_windows.zip" -DestinationPath "../preview" -ErrorAction Stop'
+          else
+            sha256sum --strict -c SHA256SUMS
+          fi
+      - name: Inspect the Linux package on an isolated X11 display without networking
+        if: runner.os == 'Linux'
+        run: |
+          apt_config="$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf"
+          sudo apt-get -c "$apt_config" update --error-on=any
+          sudo apt-get -c "$apt_config" install -y "$RUNNER_TEMP"/candidate/*.deb xvfb xauth xdotool imagemagick openbox wmctrl dbus-x11
+          sudo locale-gen fr_CA.UTF-8
+          sudo unshare --net -- runuser -u "$(id -un)" -- env PATH="$PATH" \
+            VSF_HOSTED="$VSF_HOSTED" RUNNER_TEMP="$RUNNER_TEMP" VSF_PACKAGE_SHA="$VSF_PACKAGE_SHA" \
+            GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+            xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' dbus-run-session -- \
+            bash -c 'openbox & exec node tests/desktop/packaged-startup.mjs /usr/lib/visualsubforge/bin/visualsubforge'
+      - name: Inspect the Mac app with outbound connections denied
+        if: runner.os == 'macOS'
+        env:
+          VSF_MENU_IMAGES: '1'
+        run: |
+          MACOSX_DEPLOYMENT_TARGET=15.0 swiftc -parse-as-library tests/desktop/MacMenus.swift -o "$RUNNER_TEMP/vsf-menus"
+          exe=$(plutil -extract CFBundleExecutable raw "$RUNNER_TEMP/preview/VisualSubForge.app/Contents/Info.plist")
+          node tests/desktop/packaged-startup.mjs "$RUNNER_TEMP/preview/VisualSubForge.app/Contents/MacOS/$exe"
+      - name: Inspect the Windows app under the package network control
+        if: runner.os == 'Windows'
+        run: ./tests/release/windows-offline.ps1 -Desktop "$env:RUNNER_TEMP/preview/VisualSubForge" -Output "$env:RUNNER_TEMP/control"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: packaged-startup-${{ runner.os }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/startup/
+            ${{ runner.temp }}/control/network-isolation.json
           retention-days: 7

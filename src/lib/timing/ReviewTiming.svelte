@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { diagnosticDetail } from '../ui/error-message';
+  import { interfaceText } from '../i18n/interface.svelte';
+  const timing = $derived(interfaceText().getFixedT(null, 'timing'));
+  const t = $derived(interfaceText().getFixedT(null, 'repair'));
   import {
     provisionalScenes,
     sceneCoverage,
@@ -11,7 +15,6 @@
     timingFixView,
     type TimingFixOptions,
     type TimingFixInput,
-    type TimingFamilies,
     type TimingFixView,
   } from '../client';
   import type { DocumentSession } from '../document/document-session.svelte';
@@ -21,6 +24,7 @@
   import type { WorkspaceActivity } from '../workspace/workspace-activity.svelte';
   let {
     activity,
+    controls,
     view,
     subtitles,
     mediaSession,
@@ -38,6 +42,7 @@
     onnavigate,
   }: {
     activity: WorkspaceActivity;
+    controls?: import('svelte').Snippet;
     view: WorkspaceView;
     subtitles: DocumentSession;
     mediaSession: () => number;
@@ -55,15 +60,10 @@
     onnavigate: (id: string, origin: HTMLButtonElement) => void;
   } = $props();
   const reviewId = $props.id();
-  const labels: Record<keyof TimingFamilies, string> = {
-    gaps: 'Gaps and overlaps',
-    speed: 'Duration and reading speed',
-    shots: 'Shot changes',
-  };
   const familyKeys = ['gaps', 'speed', 'shots'] as const;
   const choices = $derived(view.timingSelection);
   let manualPage = $state.raw<TimingFixView | null>(null);
-  let manualError = $state('');
+  let manualError = $state<string | null>(null);
   const input = (): TimingFixInput => ({
     options: { ...options },
     families: { ...view.families },
@@ -85,6 +85,14 @@
         context,
         previewIds,
       }),
+  );
+  const previewError = $derived(
+    session.error ||
+      (manualError !== null
+        ? timing('failed')
+        : session.view?.phase === 'stale'
+          ? timing('stale')
+          : ''),
   );
   // Checkbox actions replay against the defaults in one Rust publication.
   // Full can finish between a click and the next preview, ahead of scene polling.
@@ -163,6 +171,19 @@
   const visual = settled(() => updating || !session.preview);
   const coverage = $derived(result?.coverage);
   const provisional = $derived(provisionalScenes(coverage));
+  const linkedChanges = $derived.by(() => {
+    if (!current?.selectionError || !current.selectionConflicts.length)
+      return '';
+    // A unit on this page may also name a coupled endpoint. Other pages
+    // only supply the zero-based anchor of each conflicting change.
+    const labels = new Map(
+      current.rows.map((row) => [row.unit.index, row.cueLabel]),
+    );
+    const cues = current.selectionConflicts.map(
+      (index) => labels.get(index) ?? String(index + 1),
+    );
+    return timing('linkedChanges', { cues: cues.join(', ') });
+  });
   const unavailable = $derived(coverage === 'noMedia');
   $effect(() => {
     const id = pageId,
@@ -171,7 +192,7 @@
     let current = true;
     if (manualKey !== key) manualPage = null;
     manualKey = key;
-    manualError = '';
+    manualError = null;
     if (id !== null)
       void timingFixView(id, offset, 100, 'manual').then(
         (v) => {
@@ -181,7 +202,7 @@
           }
         },
         (e) => {
-          if (current) manualError = String(e);
+          if (current) manualError = diagnosticDetail(e);
         },
       );
     return () => {
@@ -234,20 +255,21 @@
   });
   const chip = (rule: string) =>
     rule === 'gap' || rule === 'overlap'
-      ? 'Gap'
+      ? t('gap')
       : rule.startsWith('scene')
-        ? 'Shot'
+        ? t('shot')
         : rule.startsWith('duration')
-          ? 'Duration'
-          : 'Speed';
+          ? t('duration')
+          : t('rate');
 </script>
 
-<section class="timing-review" aria-label="Live timing review">
+<section class="timing-review" aria-label={t('live')}>
   <div class="scroll" bind:this={scroll} onscroll={keepScroll}>
+    {@render controls?.()}
     {#if view.policyOpen}
       <div class="policy">
-        <span>If rules conflict</span>
-        <div class="switch" role="radiogroup" aria-label="If rules conflict">
+        <span>{t('conflict')}</span>
+        <div class="switch" role="radiogroup" aria-label={t('conflict')}>
           {#each ['readingSpeed', 'spacing'] as const as priority (priority)}
             <label
               ><input
@@ -255,16 +277,14 @@
                 name="timing-priority"
                 checked={options.priority === priority}
                 onchange={() => setPolicy({ priority })}
-              />{priority === 'readingSpeed'
-                ? 'Keep reading speed'
-                : 'Keep spacing'}</label
+              />{t(priority)}</label
             >
           {/each}
         </div>
-        <label for="timing-limit">Start moves</label><span
+        <label for="timing-limit">{t('starts')}</label><span
           ><input
             id="timing-limit"
-            aria-label="Start move limit in milliseconds"
+            aria-label={t('limit')}
             type="number"
             min="0"
             max="1000"
@@ -275,32 +295,40 @@
               if (Number.isInteger(n) && n >= 0 && n <= 1000)
                 setPolicy({ startToleranceMs: n });
             }}
-          /> ms · 0 = off</span
+          />
+          {t('off')}</span
         >
-        <label for="timing-edges">Shot changes</label><select
+        <label for="timing-edges">{t('shots')}</label><select
           id="timing-edges"
-          aria-label="Shot change edges"
+          aria-label={t('edges')}
           value={options.sceneEdges}
           onchange={(e) =>
             setPolicy({
               sceneEdges:
                 e.currentTarget.value === 'nearest' ? 'nearest' : 'inward',
             })}
-          ><option value="inward">Move inward only</option><option
-            value="nearest">Nearest allowed edge</option
+          ><option value="inward">{t('onlyInward')}</option><option
+            value="nearest">{t('allowed')}</option
           ></select
         >
         <small
           >{options.priority === 'spacing'
-            ? 'Gaps and shot changes win. A faster cue is marked as a trade-off.'
-            : 'Reading speed is protected. A gap or shot fix that would make a cue too fast stays manual.'}
-          A start can move inward off a cut even with start moves off.</small
+            ? t('spacingHelp')
+            : t('readingHelp')}
+          {t('inwardHelp')}</small
         >
       </div>
     {/if}
-    <div class="rules" role="group" aria-label="Rules to fix">
-      <p>Fix these rules. The others are protected and never made worse.</p>
-      {#each familyKeys as family (family)}<label
+    <div class="rules" role="group" aria-label={t('rules')}>
+      <p>{t('rulesHelp')}</p>
+      {#each familyKeys as family (family)}
+        {@const protectedCount = result
+          ? t('protected', {
+              before: result.before[family],
+              after: result.before[family],
+            })
+          : ''}
+        <label
           ><input
             type="checkbox"
             checked={view.families[family] &&
@@ -311,64 +339,73 @@
                 ...view.families,
                 [family]: e.currentTarget.checked,
               })}
-          />{labels[family]}
-          <span class="number"
-            >{#if family === 'shots' && unavailable}no video{:else if result}{result
-                .before[family]} → {view.families[family]
-                ? result.after[family]
-                : result.before[family]}{view.families[family]
-                ? ''
-                : ' · protected'}{:else}…{/if}</span
+          />{t(family)}
+          <span class="number" data-size={protectedCount}
+            ><span>
+              {#if family === 'shots' && unavailable}{t(
+                  'noVideo',
+                )}{:else if result}{#if view.families[family]}{result.before[
+                    family
+                  ]} → {result.after[
+                    family
+                  ]}{:else}{protectedCount}{/if}{:else}…{/if}</span
+            ></span
           >
         </label>{/each}
     </div>
     {#if newerEvidence || changedDefaults || session.sceneApplyRejected}
       <p class="scan-reason" role="status">
         {changedDefaults
-          ? 'Scene data changed while updating your selection. Refresh the review to choose changes again.'
+          ? t('changed')
           : session.sceneApplyRejected
-            ? 'Refresh the review to choose changes against the new scene evidence.'
-            : 'New scene data is available. Apply rechecks the changes shown here.'}
+            ? t('rejected')
+            : t('available')}
         <button
           disabled={session.accepting || session.pending}
-          onclick={refreshSceneReview}>Refresh scene review</button
+          onclick={refreshSceneReview}>{t('refresh')}</button
         >
       </p>
     {/if}
     {#if provisional}<p class="scan-reason">
-        {sceneCoverage(coverage, result?.sceneSnapshot)} Select the changes to apply.
+        {sceneCoverage(coverage, result?.sceneSnapshot, interfaceText())}
+        {t('choose')}
       </p>{/if}
     {#if result}
       <div class="results" aria-busy={visual.showUpdating}>
         {#if result.withheldAll}<p role="status">
-            Timing changes were withheld because the safety check could not
-            finish. Try a smaller scope.
+            {t('withheld')}
           </p>{/if}
         <div class="heading">
           <strong class="number"
             >{result.before.total} → {result.after.total}</strong
-          > timing findings
+          >
+          {t('findings')}
         </div>
+        {#if linkedChanges}<p class="linked-changes" id={reviewId + '-linked'}>
+            {linkedChanges}
+          </p>{/if}
         <button
+          aria-describedby={linkedChanges ? reviewId + '-linked' : undefined}
           disabled={updating ||
             newerEvidence ||
             (!result.selectionError && !choices.toggled.length)}
           onclick={() => {
             keepScroll();
             choices.toggled = [];
-          }}>Restore default selection</button
+          }}>{t('restore')}</button
         >
         <div class="heading">
-          <strong>Proposed timing changes</strong><span class="number"
+          <strong>{t('proposed')}</strong><span class="number"
             >{result.total}</span
           >{#if result.trades}<button
               data-variant="quiet"
               disabled={updating || newerEvidence}
-              onclick={untickTrades}>Untick trade-offs ({result.trades})</button
+              onclick={untickTrades}
+              >{t('untick', { total: result.trades })}</button
             >{/if}
         </div>
         {#if !result.total}<p>
-            No changes for the ticked rules in this scope.
+            {t('empty')}
           </p>{/if}
         {#each result.rows as row (row.cueIndex)}
           {@const expanded = choices.openRows.includes(row.cueIndex)}
@@ -382,13 +419,13 @@
               data-nav-key={'change-' + row.cueId}
               class="cue"
               data-variant="quiet"
-              aria-label={'Go to cue ' + row.cueLabel}
+              aria-label={t('goTo', { number: row.cueLabel })}
               onclick={(event) => onnavigate(row.cueId, event.currentTarget)}
               >{row.cueLabel}</button
             >
             <input
               type="checkbox"
-              aria-label={'Include cue ' + row.cueLabel}
+              aria-label={timing('include', { number: row.cueLabel })}
               checked={row.selected}
               disabled={updating || newerEvidence}
               onchange={() => toggle(row.cueIndex)}
@@ -396,7 +433,7 @@
             <button
               class="detail"
               data-variant="quiet"
-              aria-label={'Timecodes for cue ' + row.cueLabel}
+              aria-label={t('times', { number: row.cueLabel })}
               aria-expanded={expanded}
               aria-controls={timecodesId}
               onclick={() =>
@@ -410,11 +447,12 @@
               {#each [...new Set(row.unit.fixed.map(chip))] as name (name)}<span
                   class="chip">{name}</span
                 >{/each}
-              {#if provisional}<span class="chip">Provisional</span>{/if}
-              {#if row.unit.partial}<span class="chip">Partial</span>{/if}
-              {#if row.startMoved}<span class="chip moved">Start moved</span
+              {#if provisional}<span class="chip">{t('provisional')}</span>{/if}
+              {#if row.unit.partial}<span class="chip">{t('partial')}</span
                 >{/if}
-              {#if row.unit.tradeOff}<span class="chip trade">Trade-off</span
+              {#if row.startMoved}<span class="chip moved">{t('moved')}</span
+                >{/if}
+              {#if row.unit.tradeOff}<span class="chip trade">{t('trade')}</span
                 >{/if}<span class="number">{row.delta}</span>{#if row.needs}
                 <small>{row.needs}</small>{/if}
               {#if row.replaces}<small>{row.replaces}</small>{/if}
@@ -432,21 +470,22 @@
                 {@const endpoint = row.unit.endpoints[index]}
                 <span
                   >{row.unit.endpoints.length > 1 && endpoint
-                    ? `Cue ${endpoint.index + 1} · ${line}`
+                    ? t('line', { number: endpoint.index + 1, line })
                     : line}</span
                 >
               {/each}</small
             >
           </div>
         {/each}
-        {#if result.total > 100}<nav aria-label="Timing proposal pages">
+        {#if result.total > 100}<nav aria-label={timing('pages')}>
             <button
               disabled={updating || !result.offset}
               onclick={() => session.page(Math.max(0, result!.offset - 100))}
-              >Previous</button
+              >{timing('previous')}</button
             >{result.offset + 1}–{result.offset + result.rows.length} / {result.total}<button
               disabled={updating || result.offset + 100 >= result.total}
-              onclick={() => session.page(result!.offset + 100)}>Next</button
+              onclick={() => session.page(result!.offset + 100)}
+              >{timing('next')}</button
             >
           </nav>{/if}
         {#if result.manualCount}
@@ -455,7 +494,8 @@
               data-variant="quiet"
               aria-expanded={choices.manualOpen}
               onclick={() => (choices.manualOpen = !choices.manualOpen)}
-              >{choices.manualOpen ? '▾' : '▸'} Needs manual work {result.manualCount}</button
+              >{choices.manualOpen ? '▾' : '▸'}
+              {t('manual', { total: result.manualCount })}</button
             >
           </div>
           {#if choices.manualOpen || subtitles.dirty}
@@ -468,7 +508,7 @@
                   class="cue"
                   data-variant="quiet"
                   data-nav-key={'manual-cue-' + r.cueId}
-                  aria-label={'Go to manual cue ' + r.cueNumber}
+                  aria-label={t('goManual', { number: r.cueNumber })}
                   onclick={(event) => onnavigate(r.cueId, event.currentTarget)}
                   >{r.cueNumber}</button
                 >
@@ -483,11 +523,11 @@
                 <button
                   data-nav-key={'manual-' + r.cueId}
                   onclick={(event) => onnavigate(r.cueId, event.currentTarget)}
-                  >Edit</button
+                  >{t('edit')}</button
                 >
               </div>{/each}
             {#if manualPage && result.manualCount > 100}<nav
-                aria-label="Manual work pages"
+                aria-label={t('manualPages')}
               >
                 <button
                   disabled={updating || !manualPage.offset}
@@ -495,71 +535,73 @@
                     (choices.manualOffset = Math.max(
                       0,
                       manualPage!.offset - 100,
-                    ))}>Previous</button
+                    ))}>{timing('previous')}</button
                 >{manualPage.offset + 1}–{manualPage.offset +
                   manualPage.manual.length} / {result.manualCount}<button
                   disabled={updating ||
                     manualPage.offset + 100 >= result.manualCount}
                   onclick={() =>
                     (choices.manualOffset = manualPage!.offset + 100)}
-                  >Next</button
+                  >{timing('next')}</button
                 >
               </nav>{/if}
           {/if}
         {:else if !result.total}<p>
-            No timing findings for the ticked rules in this scope.
+            {t('noFindings')}
           </p>{/if}
       </div>
     {/if}
     {#if !newerEvidence && (coverage === 'checked' || coverage === 'reduced')}<OlderSceneScan
       />{/if}
     {#if coverage === 'notRequired'}<p>
-        Scene checks are disabled because both scene buffers are zero.
+        {t('disabled')}
       </p>{/if}{#if coverage === 'reduced'}<p>
-        Reduced detection can miss cuts.
+        {t('reduced')}
       </p>{/if}{#if coverage === 'noMedia'}<p>
-        No video, so shot changes weren’t checked.
+        {t('noMedia')}
       </p>{/if}
     {#if previewIds().length > 200}<p>
-        Preview shows the first 200 visible cues. Apply includes all checked
-        changes.
+        {t('previewLimit')}
       </p>{/if}
-    <small>One Undo step · Preview only until applied</small>
+    <small>{t('undo')}</small>
   </div>
   <footer>
     <div class="preview-status">
-      {#if session.applyNotice}<span role="status">{session.applyNotice}</span
+      {#if session.applyNotice}<span
+          role="status"
+          title={session.noticeDetail || undefined}>{session.applyNotice}</span
         >{/if}
-      {#if session.error || manualError || session.view?.phase === 'failed' || session.view?.phase === 'stale'}
+      {#if previewError || session.retrying}
         <span
-          role="alert"
-          title={session.error ||
-            manualError ||
-            session.view?.error ||
-            'Preview is stale. Check the preview again.'}
-          >{session.error ||
-            manualError ||
-            session.view?.error ||
-            'Preview is stale. Check the preview again.'}</span
+          id={reviewId + '-error'}
+          role={session.retrying ? 'status' : 'alert'}
+          title={session.detail || manualError || undefined}
+          >{session.retrying ? timing('updating') : previewError}</span
         >
         <button
+          aria-label={timing('retry')}
+          aria-disabled={session.retrying}
+          aria-busy={session.retrying}
+          aria-describedby={reviewId + '-error'}
+          title={timing('retry')}
           onclick={() =>
             changedDefaults || session.sceneApplyRejected
               ? refreshSceneReview()
-              : session.retry()}>Retry preview</button
+              : session.retry()}><span>{timing('retry')}</span></button
         >
       {:else if current?.selectionError}<span
           role="alert"
-          title={current.selectionError}>{current.selectionError}</span
+          title={current.selectionError}
+          >{timing(provisional ? 'adjustConflict' : 'restoreConflict')}</span
         >
       {:else}
         <span role="status"
           >{subtitles.dirty
-            ? 'Waiting for the cue edit to commit.'
+            ? t('waiting')
             : visual.showUpdating && !changedDefaults
               ? session.accepting
-                ? 'Applying timings…'
-                : 'Updating preview…'
+                ? timing('applying')
+                : timing('updating')
               : ''}</span
         >
       {/if}
@@ -574,16 +616,14 @@
         !enabled()}
       onclick={async () => {
         if (await session.accept()) onaccepted();
-      }}
-      >Apply {result?.changed ?? 0} change{result?.changed === 1
-        ? ''
-        : 's'}</button
+      }}>{timing('applyChanges', { count: result?.changed ?? 0 })}</button
     >
   </footer>
 </section>
 
 <style>
   .timing-review {
+    overflow-wrap: anywhere;
     container-type: inline-size;
     height: 100%;
     display: flex;
@@ -596,17 +636,18 @@
   }
   .preview-status {
     display: flex;
-    align-items: center;
     gap: 4px;
-    height: 24px;
-    overflow: hidden;
+    height: 2.8em;
+    padding-inline-end: 3px;
+    line-height: 1.25;
+    overflow: auto;
+    align-items: safe center;
   }
   .preview-status span {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 0;
   }
   .preview-status button {
+    margin-inline-start: auto;
     width: auto;
     flex: none;
   }
@@ -640,6 +681,19 @@
   .rules label {
     padding: 3px 0;
   }
+  /* Keep the next checkbox still when the protected marker appears. */
+  .rules .number {
+    display: grid;
+    text-align: end;
+  }
+  .rules .number::before,
+  .rules .number span {
+    grid-area: 1/1;
+  }
+  .rules .number::before {
+    content: attr(data-size);
+    visibility: hidden;
+  }
   .rules .number,
   .heading button:not(:first-child) {
     margin-left: auto;
@@ -655,6 +709,10 @@
     grid-template-columns: auto minmax(0, 1fr);
     gap: 6px;
     align-items: center;
+  }
+  .policy > *,
+  .switch > * {
+    min-width: 0;
   }
   .policy small {
     grid-column: 1/-1;
@@ -771,8 +829,44 @@
     flex: 1;
     min-width: 0;
   }
+  button,
+  select {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
   footer .apply {
+    width: 60%;
     flex: none;
+    font-variant-numeric: tabular-nums;
+  }
+  @container (width < 580px) {
+    .preview-status button span {
+      display: none;
+    }
+    .preview-status button::before {
+      content: '↻';
+    }
+  }
+  /* The short bottom dock needs a single row. In the narrower stacked
+     workspace the preview has its own row for two lines and a retry icon. */
+  @container (420px <= width < 580px) {
+    footer .apply {
+      width: 52%;
+    }
+  }
+  @container (width < 420px) {
+    footer {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+    footer .apply {
+      width: 100%;
+    }
+    .preview-status {
+      height: 2.65em;
+    }
   }
 
   p,
@@ -789,7 +883,7 @@
   [role='alert'] {
     color: var(--err);
   }
-  @container (max-width:400px) {
+  @container (max-width:580px) {
     .policy {
       grid-template-columns: minmax(0, 1fr);
     }

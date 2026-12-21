@@ -1,23 +1,17 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { interfaceText } from '../i18n/interface.svelte';
+  import ReviewPrompt from './ReviewPrompt.svelte';
   let { onchoose }: { onchoose: (choice: 'save' | 'later') => void } = $props();
-  let dialog: HTMLDialogElement;
-  onMount(() => dialog.showModal());
+  const t = $derived(interfaceText().getFixedT(null, 'exchange'));
 </script>
 
-<dialog
-  bind:this={dialog}
-  oncancel={(e) => {
-    e.preventDefault();
-    onchoose('later');
-  }}
+<ReviewPrompt
+  title={t('saveTitle')}
+  dismiss={t('later')}
+  oncancel={() => onchoose('later')}
 >
-  <h2>Reopen this review later</h2>
-  <p>
-    The subtitle file contains only subtitles. Save a project to keep its
-    original and comparison options.
-  </p>
-  <button onclick={() => onchoose('save')}>Create Project…</button><button
-    onclick={() => onchoose('later')}>Later</button
-  >
-</dialog>
+  <p>{t('saveHelp')}</p>
+  {#snippet actions()}
+    <button onclick={() => onchoose('save')}>{t('save')}</button>
+  {/snippet}
+</ReviewPrompt>

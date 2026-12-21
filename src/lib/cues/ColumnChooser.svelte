@@ -1,16 +1,17 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { getContext, onMount } from 'svelte';
   import { LiveFeedback } from '../authoring/live-feedback.svelte';
   const feedback = getContext<LiveFeedback | undefined>(LiveFeedback);
   import type { WorkspaceLayout } from '../layout/workspace-layout.svelte';
   import {
     availableColumn,
-    columnLabels,
     mandatoryColumn,
     moveColumn,
     showColumn,
     type ColumnId,
   } from './cue-columns';
+  const t = $derived(interfaceText().getFixedT(null, 'table'));
   let {
     layout,
     styled,
@@ -35,16 +36,17 @@
 
 <dialog
   bind:this={dialog}
-  aria-label="Cue columns"
+  aria-label={t('chooser')}
   oncancel={(e) => {
     e.preventDefault();
     void onclose();
   }}
 >
-  <h2>Columns</h2>
-  <p>Saved with this layout. Issues and Text stay visible.</p>
+  <h2>{t('columns')}</h2>
+  <p>{t('saved')}</p>
   <ol>
     {#each columns as column, index (column.id)}
+      {@const label = t(`col_${column.id}`)}
       <li
         draggable={column.id !== 'issue'}
         data-column={column.id}
@@ -73,15 +75,15 @@
               layout.setColumns(
                 showColumn(layout.columns, column.id, e.currentTarget.checked),
               )}
-          />{columnLabels[column.id]}</label
+          />{label}</label
         >
         <button
-          aria-label={`Move ${columnLabels[column.id]} column up`}
+          aria-label={t('up', { label })}
           disabled={index < 2}
           onclick={() => move(column.id, columns[index - 1]!.id)}>↑</button
         >
         <button
-          aria-label={`Move ${columnLabels[column.id]} column down`}
+          aria-label={t('down', { label })}
           disabled={column.id === 'issue' || index === columns.length - 1}
           onclick={() => move(column.id, columns[index + 1]!.id)}>↓</button
         >
@@ -90,23 +92,23 @@
   </ol>
   {#if feedback?.columns?.items.length}
     <fieldset>
-      <legend>{feedback.source} · VSS</legend>
+      <legend>{t('vssGroup', { source: feedback.source })}</legend>
       {#each feedback.columns.items as item (item.index)}
         <label
           ><input
             type="checkbox"
-            aria-label={'Show VSS ' + item.label}
+            aria-label={t('vssShow', { label: item.label })}
             checked={item.visible}
             onchange={(e) =>
               feedback.columns?.toggle(item.index, e.currentTarget.checked)}
           />{item.label}</label
         >
       {/each}
-      <p>≈ Estimated widths. Review line breaks against the video.</p>
+      <p>{t('vssHint')}</p>
     </fieldset>
   {/if}
   <fieldset>
-    <legend>Row density</legend>
+    <legend>{t('density')}</legend>
     {#each ['compact', 'comfortable'] as density (density)}<label
         ><input
           type="radio"
@@ -118,13 +120,11 @@
               ...layout.columns,
               density: density as 'compact' | 'comfortable',
             })}
-        />{density === 'compact'
-          ? 'Compact · 24 px'
-          : 'Comfortable · 32 px'}</label
+        />{density === 'compact' ? t('compact') : t('comfortable')}</label
       >{/each}
   </fieldset>
-  <p>Drag a header edge to resize. Double-click it to fit visible rows.</p>
-  <button onclick={() => void onclose()}>Done</button>
+  <p>{t('drag')}</p>
+  <button onclick={() => void onclose()}>{t('done')}</button>
 </dialog>
 
 <style>
@@ -174,16 +174,18 @@
   }
   li label {
     flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   li button {
     padding: 0 7px;
   }
   fieldset {
-    min-width: 0;
     overflow-wrap: anywhere;
-    flex-wrap: wrap;
     display: flex;
-    gap: 14px;
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: 8px 14px;
     border: 1px solid var(--line);
     padding: 8px;
   }

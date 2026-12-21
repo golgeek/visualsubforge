@@ -1,11 +1,11 @@
 //! Pure three-way merge of Settings-owned sections. Dedicated writers own the rest.
-use super::{Preferences, Result};
+use super::{Preferences, SettingsFailure, SettingsResult, SettingsSection};
 
 pub(super) fn merge(
     latest: &Preferences,
     baseline: &Preferences,
     draft: &Preferences,
-) -> Result<Preferences> {
+) -> SettingsResult<Preferences> {
     // Adding a field requires choosing a Settings section or a dedicated writer.
     // Update `sections` in src/lib/settings/settings-session.svelte.ts to match.
     let Preferences {
@@ -28,13 +28,13 @@ pub(super) fn merge(
         automatic_updates: _,
     } = latest;
     if baseline.version != *version || draft.version != *version {
-        return Err("Unsupported settings version".into());
+        return Err(SettingsFailure::UnsupportedVersion);
     }
     let mut result = latest.clone();
     let mut conflicts = Vec::new();
     // Compare tuples so coupled fields are always accepted or rejected together.
     macro_rules! section {
-        ($label:literal, $($field:ident),+) => {{
+        ($label:ident, $($field:ident),+) => {{
             let old = ($(&baseline.$field,)+);
             let new = ($(&draft.$field,)+);
             let disk = ($(&latest.$field,)+);
@@ -42,28 +42,31 @@ pub(super) fn merge(
                 if disk == old {
                     $(result.$field = draft.$field.clone();)+
                 } else {
-                    conflicts.push($label);
+                    conflicts.push(SettingsSection::$label);
                 }
             }
         }};
     }
-    section!("appearance", appearance);
-    section!("shortcuts", shortcuts);
-    section!("quality and timing policy", quality, timing);
-    section!("cue metrics", show_quality_metrics);
-    section!("waveform zoom", zoom_waveform_to_cue);
-    section!("scene scanning", auto_scan_scenes, scene_detail);
-    section!("review name", review_name);
+    section!(Appearance, appearance);
+    section!(Shortcuts, shortcuts);
+    section!(QualityTiming, quality, timing);
+    section!(CueMetrics, show_quality_metrics);
+    section!(WaveformZoom, zoom_waveform_to_cue);
+    section!(SceneScan, auto_scan_scenes, scene_detail);
+    section!(ReviewName, review_name);
     if !conflicts.is_empty() {
-        return Err(format!(
-            "Settings conflict in {}. Check saved settings before retrying.",
-            conflicts.join(", ")
-        ));
+        return Err(SettingsFailure::Conflict {
+            sections: conflicts,
+        });
     }
     result.personal_words = result
         .personal_words
         .with_delta(&baseline.personal_words, &draft.personal_words)
-        .map_err(|e| e.to_string())?;
-    result.validate()?;
+        .map_err(|e| SettingsFailure::Invalid {
+            detail: e.to_string(),
+        })?;
+    result
+        .validate()
+        .map_err(|detail| SettingsFailure::Invalid { detail })?;
     Ok(result)
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaceText } from './lib/i18n/interface.svelte';
   import { untrack } from 'svelte';
   import { on } from 'svelte/events';
   import {
@@ -99,6 +100,10 @@
   import { CueTableView } from './lib/cues/cue-table-view.svelte';
   import { Workspace } from './lib/workspace/workspace.svelte';
   import ArrangePanels from './lib/layout/ArrangePanels.svelte';
+  import {
+    PaneMeasurements,
+    setPaneMeasurements,
+  } from './lib/layout/measure-pane-control';
   import { WorkspaceLayout } from './lib/layout/workspace-layout.svelte';
   import ReviewShift from './lib/timing/ReviewShift.svelte';
   import ReviewDock from './lib/workspace/ReviewDock.svelte';
@@ -205,7 +210,7 @@
 
   const media = disposeWithComponent(
     new MediaSession((failure) => {
-      if (!workspace.disposed) workspace.error = String(failure);
+      workspace.report(failure);
     }),
   );
 
@@ -238,7 +243,7 @@
         afterRender: tick,
       },
       (error) => {
-        if (!workspace.disposed) workspace.error = String(error);
+        workspace.report(error);
       },
       () => !workspace.confirming && !workspace.busy && !cueMenu.isOpen,
       () => preferences.preferences.shortcuts,
@@ -709,10 +714,11 @@
     );
     try {
       await session.load();
-      if (!session.ready) throw new Error(session.error);
-      session.draft.reviewName = name;
-      if (!(await session.flush()))
-        throw new Error(session.error || 'Could not save review name');
+      if (session.ready) session.draft.reviewName = name;
+      if (!session.ready || !(await session.flush()))
+        throw session.actionFailure(
+          interfaceText().t('comments:nameSaveFailed'),
+        );
     } finally {
       session.dispose();
     }
@@ -804,7 +810,7 @@
     if (source === 'editor') textEditor?.focus();
     void workspace.task(async () => {
       if (await cueFixes.accept()) {
-        workspace.notice = 'Safe cue fixes applied';
+        workspace.notice = interfaceText().t('issues:fixesApplied');
         if (
           source === 'issues' &&
           view.problemsOpen &&
@@ -859,16 +865,23 @@
     }, subtitles),
   );
 
+  const paneMeasurements = setPaneMeasurements(new PaneMeasurements());
   const layout: WorkspaceLayout = disposeWithComponent(
     new WorkspaceLayout(preferences, subtitles, {
       occlude: occludeOverlay,
       remainingOcclusion: videoOccluded,
       afterRender: async () => {
         await tick();
+        // Swapping panels can wrap a toolbar. Commit its new minimum before
+        // acknowledging native bounds or enabling Done, even without a player.
+        if (layout.custom) {
+          paneMeasurements.flush();
+          await tick();
+        }
         await videoLayout.flush();
       },
       error: (error) => {
-        workspace.error = String(error);
+        workspace.report(error);
       },
       visiblePanels: () => ({
         review: view.problemsOpen,
@@ -929,7 +942,7 @@
       !recovery.ready ||
       recovery.active ||
       !!recovery.status.entries.length ||
-      !!recovery.status.error,
+      !!recovery.warning,
     () => tooltips.hide(),
     (path) => {
       gestures.cancelHeld();
@@ -980,10 +993,10 @@
 
   let {
     launchFiles = [],
-    launchError = '',
+    launchError,
   }: {
     launchFiles?: string[];
-    launchError?: string;
+    launchError?: unknown;
   } = $props();
   let launching = $state(untrack(() => launchFiles.length > 0));
   const launchProgress = settled(() => launching);
@@ -1047,10 +1060,16 @@
         binding.mode === 'workspace' &&
         platformKey(binding) === 'Space',
     )
-      ? `With Timing on, hold Space for at least ${timingHoldThresholdMs} ms during playback. Release to create a cue.`
-      : 'Assign Space to Play in workspace shortcuts to time cues live.',
+      ? interfaceText().t('playback:holdHelp', { ms: timingHoldThresholdMs })
+      : interfaceText().t('playback:spaceHelp'),
   );
   const startVisible = $derived(!doc.loaded && !status.loaded);
+  // Keep the status in the same row for the first Start session, even if a
+  // retry clears the startup error while the pointer is over Open.
+  let showStartupStatus = $state(untrack(() => launchError !== undefined));
+  $effect(() => {
+    if (!startVisible) showStartupStatus = false;
+  });
   const recent = disposeWithComponent(new RecentWork());
   let recentSavedIdentity = '';
   let recentSavedRevision = '';
@@ -1246,8 +1265,7 @@
     );
     if (!handler) return;
     if (subtitles.soleSelectedId !== id) {
-      workspace.notice =
-        'Select only this cue before using the VSS edge gesture.';
+      workspace.notice = interfaceText().t('plugins:gestureSelect');
       return;
     }
     subtitles.pluginSelection.enter(null);
@@ -1294,6 +1312,7 @@
     return true;
   }
   const keys = {
+    interfaceText,
     pluginShortcut,
     workspace,
     gestures,
@@ -1361,7 +1380,9 @@
   );
 
   const startup = disposeWithComponent(
-    new WorkspaceStartup(workspace, subtitles, preferences),
+    new WorkspaceStartup(workspace, subtitles, preferences, () => {
+      showStartupStatus = true;
+    }),
   );
   const videoLayout = disposeWithComponent(
     new NativeVideoLayout(workspace, media),
@@ -1407,9 +1428,8 @@
     run,
   });
   onMount(() => {
-    if (launchError) workspace.error = launchError;
     const initialMedia = media.startPolling();
-    startup.start(launching ? initialMedia : undefined);
+    startup.start(launching ? initialMedia : undefined, launchError);
     void recent.load();
     menus.startListening();
     if (nativeMenus) void opener.startListening();
@@ -1452,26 +1472,29 @@
 />
 {#snippet mediaPrompt(video: boolean)}
   {#if !status.available}
-    Video playback unavailable
+    {interfaceText().t('playback:noVideo')}
   {:else if projects.path}
     {#if video}
-      If the project video moved, reopen the project to relink it.
+      {interfaceText().t('playback:moved')}
     {:else}
-      No media loaded
+      {interfaceText().t('playback:noMedia')}
     {/if}
   {:else}
-    {#if video && nativeMenus}<span>Drop video here</span>{/if}
+    {#if video && nativeMenus}<span>{interfaceText().t('playback:drop')}</span
+      >{/if}
     <button
       class="open-media"
       class:compact={!video}
       disabled={!workspace.canAct || media.pending}
-      onclick={() => void workspace.run('openMedia')}>Open media…</button
+      onclick={() => void workspace.run('openMedia')}
+      >{interfaceText().t('playback:mediaAction')}</button
     >
   {/if}
 {/snippet}
 <main
   aria-busy={!workspace.canAct}
   class:start-visible={startVisible}
+  class:startup-status={showStartupStatus}
   style:--workspace-height={`${layout.workspaceHeight}px`}
   style:--workspace-min-height={`${layout.panes.minimum + 16}px`}
   style:--table-min-height={`${layout.panes.tableMinimum}px`}
@@ -1483,7 +1506,7 @@
       : null}
     onissues={() => view.openReview('issues')}
     recoveryAvailable={!startVisible &&
-      (recovery.status.entries.length > 0 || !!recovery.status.error)}
+      (recovery.status.entries.length > 0 || !!recovery.warning)}
     onrecovery={() => void workspaceModal.open('recovery')}
     {chrome}
     ongroup={(group) => {
@@ -1502,10 +1525,11 @@
   />
   {#if startVisible && launching}
     <div class="opening" role="status">
-      {launchProgress.showUpdating ? 'Opening…' : ''}
+      {launchProgress.showUpdating ? interfaceText().t('start:opening') : ''}
     </div>
   {:else if startVisible}
     <StartScreen
+      shortcuts={preferences.preferences.shortcuts}
       {workspace}
       {recovery}
       {recent}
@@ -1549,6 +1573,7 @@
         inert={!waveformVisible}
       >
         <WaveformPanel
+          onToolbarHeight={(height) => (layout.waveToolbarHeight = height)}
           {mediaPrompt}
           ghosts={[...reviewGhosts, ...originalGhosts]}
           issues={quality.displayedIssues}
@@ -1589,8 +1614,7 @@
       <Splitter
         onstart={() => layout.beginDrag()}
         onend={() => layout.endDrag()}
-        label="Resize waveform and video"
-        vertical
+        pane="waveform"
         value={layout.wavePct}
         onchange={(v) => layout.resizeWaveform(v)}
       />
@@ -1624,7 +1648,7 @@
     <Splitter
       onstart={() => layout.beginDrag()}
       onend={() => layout.endDrag()}
-      label="Resize preview and subtitle list"
+      pane="preview"
       value={(layout.panes.topPixels / layout.panes.paneHeight) * 100}
       onchange={(v) => layout.resizePreview(v)}
     />
@@ -1649,7 +1673,10 @@
         {scenes}
       />
     </div>
-    <section class="subtitle-panel panel" aria-label="Subtitle table">
+    <section
+      class="subtitle-panel panel"
+      aria-label={interfaceText().t('table:region')}
+    >
       <div
         class="subtitle-review"
         class:with-problems={view.problemsOpen || view.translationOpen}
@@ -1722,9 +1749,9 @@
               options={preferences.preferences.timingRepair}
               onoptions={(o) => {
                 void preferences.saveRepair(o).catch((e) => {
-                  workspace.notice =
-                    'Timing policy applies for this session. Could not save: ' +
-                    String(e);
+                  workspace.notice = interfaceText().t('repair:saveFailed', {
+                    message: String(e),
+                  });
                 });
               }}
               issueCount={quality.view?.findingsCount ?? 0}
@@ -1741,8 +1768,7 @@
                 !timeline.interacting}
               onpreview={(value) => (dockPreview = value)}
               onaccepted={() => {
-                workspace.notice =
-                  'Timings accepted. Undo restores the whole change.';
+                workspace.notice = interfaceText().t('timing:accepted');
                 quality.restart();
                 if (view.reviewingFixes) {
                   const origin =
@@ -1807,7 +1833,7 @@
     <Splitter
       onstart={() => layout.beginDrag()}
       onend={() => layout.endDrag()}
-      label="Resize subtitle list and editor"
+      pane="editor"
       value={layout.preset === 'editorAbove'
         ? (layout.panes.editorPixels / layout.panes.paneHeight) * 100
         : 100 - (layout.panes.editorPixels / layout.panes.paneHeight) * 100}
@@ -1838,7 +1864,7 @@
         {quality}
         {workspace}
         metrics={preferences.showQualityMetrics}
-        draftMetricError={workspaceQuality.draft.error}
+        draftTimeError={workspaceQuality.draft.error}
         bind:textEditor
         oneditorfocus={(value) => (navigation.editorFocused = value)}
         onmeasure={(part, height) => layout.measureEditor(part, height)}
@@ -1887,7 +1913,7 @@
         try {
           await videoLayout.flush();
         } catch (error) {
-          if (!workspace.disposed) workspace.error = String(error);
+          workspace.report(error);
         }
         await workspaceModal.close();
       }}
@@ -1918,11 +1944,10 @@
     />
   {/if}
   <WorkspaceFooter
+    {launching}
     markersDirty={!!markers.status?.dirty}
-    checkError={quality.error ||
-      quality.projectionError ||
-      quality.view?.error ||
-      ''}
+    checkError={quality.error || quality.projectionError}
+    checkDetail={quality.error ? quality.detail : quality.projectionDetail}
     {workspace}
     {media}
     {gestures}
@@ -2006,7 +2031,7 @@
     />
   {/if}
   {#if cueMenu.context && cueMenu.items.length}
-    {#key cueMenu.context}
+    {#key cueMenu.context.invocation}
       <CueContextMenu
         x={cueMenu.context.x}
         y={cueMenu.context.y}
@@ -2049,18 +2074,25 @@
     height: 100dvh;
     min-height: 610px;
     display: grid;
-    grid-template-rows: 40px minmax(var(--workspace-min-height), 1fr) 20px auto;
+    grid-template-rows:
+      minmax(40px, auto) minmax(var(--workspace-min-height), 1fr)
+      max-content auto;
     isolation: isolate;
     overflow: auto;
   }
 
   .opening {
+    /* Like Start, paint above the zero-size video surface's shadow. */
+    z-index: 2;
+    overflow-wrap: anywhere;
     align-self: center;
     text-align: center;
     color: var(--text-muted);
   }
   main.start-visible {
-    grid-template-rows: 40px minmax(0, 1fr) 20px auto;
+    grid-template-rows:
+      minmax(40px, auto) minmax(0, 1fr) max-content
+      auto;
   }
   .workspace.start-hidden {
     position: absolute;
@@ -2108,10 +2140,10 @@
   .workspace :global(.editor) {
     grid-area: editor;
   }
-  .workspace > :global([aria-label='Resize preview and subtitle list']) {
+  .workspace > :global([data-splitter='preview']) {
     grid-area: previewResize;
   }
-  .workspace > :global([aria-label='Resize subtitle list and editor']) {
+  .workspace > :global([data-splitter='editor']) {
     grid-area: editorResize;
   }
   .top {
@@ -2154,6 +2186,14 @@
       overflow: visible;
     }
 
+    /* The footer would otherwise be below the entire recent work list. */
+    main.start-visible.startup-status > :global(footer) {
+      grid-row: 2;
+    }
+    main.start-visible.startup-status > :global(footer .message) {
+      min-height: 3lh;
+    }
+
     .workspace {
       grid-template-areas: 'preview' 'transport' 'cues' 'editor';
       grid-template-rows: auto auto minmax(320px, auto) minmax(210px, auto);
@@ -2177,6 +2217,16 @@
       height: 360px;
     }
 
+    /* The stacked review dock needs its own scrollable space below the table. */
+    .subtitle-panel:has(.slot-review, .slot-translation) {
+      height: 544px;
+    }
+    /* Loading a reference or expanding a cue must not resize the cue list. */
+    .workspace:not(.custom) .slot-translation > :global(.translation) {
+      flex: 0 0 264px;
+      min-width: 0;
+      width: 100%;
+    }
     .subtitle-review {
       flex-direction: column;
     }
@@ -2230,6 +2280,9 @@
     min-width: 0;
     min-height: 0;
     width: auto;
+  }
+  .custom .slot.slot-transport > :global(.transport) {
+    flex: none;
   }
   .custom
     .slot.slot-video.concealed

@@ -169,7 +169,15 @@ fn reviewed_styles_share_cue_history_and_exact_save_protection_in_both_variants(
 fn invalid_or_stale_styles_preserve_state_and_cannot_cross_review_families() {
     let (_root, docs, original) = fixture("ass");
     let bad = start(&docs, edit("Fontsize", "0"));
-    assert_eq!(ready(&docs, bad).phase, Phase::Failed);
+    let invalid = ready(&docs, bad);
+    assert_eq!(invalid.phase, Phase::Failed);
+    assert_eq!(
+        invalid.problem,
+        Some(style_engine::StyleProblem::Field {
+            name: "Fontsize".into()
+        })
+    );
+    assert!(invalid.error.unwrap().contains("Fontsize"));
     assert!(docs.style_accept(bad).is_err());
     assert_eq!(bytes(&docs), original);
     let id = start(&docs, edit("Fontsize", "40"));

@@ -18,6 +18,16 @@ pub(crate) enum ConversionPhase {
     Failed,
     Closed,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ExportFailure {
+    Destination,
+    Directory,
+    Extension,
+    Protected,
+    Busy,
+    Write,
+}
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ConversionReview {
@@ -28,6 +38,7 @@ pub(crate) struct ConversionReview {
     pub report: Option<ConversionReport>,
     pub output_path: Option<String>,
     pub error: Option<String>,
+    pub export_failure: Option<ExportFailure>,
 }
 #[tauri::command]
 #[specta::specta]

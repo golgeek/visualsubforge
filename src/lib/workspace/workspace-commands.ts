@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import { SettingsSession } from '../settings/settings-session.svelte';
 import type { WorkspacePreferences } from '../settings/workspace-preferences.svelte';
 import type { WorkspaceLayout } from '../layout/workspace-layout.svelte';
@@ -61,6 +62,7 @@ export class WorkspaceCommands {
       cueMenu,
     } = this.owners;
     const doc = subtitles.snapshot;
+    const t = interfaceText().getFixedT(null, 'availability');
     const status = media.status;
     return {
       checks: {
@@ -117,33 +119,30 @@ export class WorkspaceCommands {
       operations: {
         ...(status.loaded &&
           status.runState === 'idle' && {
-            stopPlayback: 'Playback is stopped',
+            stopPlayback: t('stopped'),
           }),
-        ...(status.loaded &&
-          !status.loopActive && { clearLoop: 'No active loop' }),
+        ...(status.loaded && !status.loopActive && { clearLoop: t('loop') }),
         ...(status.loaded &&
           media.settledPosition === null && {
-            replay: 'Wait for the playhead to settle',
-            setStart: 'Wait for the playhead to settle',
-            setEnd: 'Wait for the playhead to settle',
+            replay: t('settle'),
+            setStart: t('settle'),
+            setEnd: t('settle'),
           }),
         copyCues: this.owners.clipboard.reason('copyCues'),
         pasteCues: this.owners.clipboard.reason('pasteCues'),
         pasteCuesAtCursor: this.owners.clipboard.reason('pasteCuesAtCursor'),
         mergeAsDialog: cueEditing.dialogueReason,
         splitInHalf: cueEditing.midpointReason,
-        endReview: doc.review?.path ? null : 'No review attached',
-        previousOpenThread: doc.review?.path ? null : 'No review attached',
-        nextOpenThread: doc.review?.path ? null : 'No review attached',
-        previousChange: doc.review?.path ? null : 'No review attached',
-        nextChange: doc.review?.path ? null : 'No review attached',
+        endReview: doc.review?.path ? null : t('review'),
+        previousOpenThread: doc.review?.path ? null : t('review'),
+        nextOpenThread: doc.review?.path ? null : t('review'),
+        previousChange: doc.review?.path ? null : t('review'),
+        nextChange: doc.review?.path ? null : t('review'),
         openReviewPackage: null,
-        exportReviewPackage: doc.review?.path ? null : 'No review attached',
-        exportComparisonReport: doc.review?.path ? null : 'No review attached',
+        exportReviewPackage: doc.review?.path ? null : t('review'),
+        exportComparisonReport: doc.review?.path ? null : t('review'),
         showOriginalTiming:
-          doc.review?.path && status.loaded
-            ? null
-            : 'Open media and attach an original',
+          doc.review?.path && status.loaded ? null : t('original'),
         ...Object.fromEntries(
           cueEditing.operations.map((op) => [
             op.operation,
@@ -182,7 +181,7 @@ export class WorkspaceCommands {
       navigation.suspendFollowing();
     await workspaceModal.close();
     if (workspace.disposed || !workspace.canAct) return;
-    const reason = unavailable(id, this.context);
+    const reason = unavailable(id, this.context, interfaceText());
     if (reason) {
       workspace.notice = reason;
       return;
@@ -213,7 +212,11 @@ export class WorkspaceCommands {
           try {
             await session.load();
             if (workspace.disposed) return;
-            if (!session.ready) throw new Error(session.error);
+            const failed = () =>
+              session.actionFailure(
+                interfaceText().t('settings:appearanceFailed'),
+              );
+            if (!session.ready) throw failed();
             switch (id) {
               case 'themeSystem':
                 session.draft.appearance.theme = 'system';
@@ -231,8 +234,7 @@ export class WorkspaceCommands {
                 session.draft.appearance.density = 'comfortable';
                 break;
             }
-            if (!(await session.flush()))
-              throw new Error(session.error || session.notice);
+            if (!(await session.flush())) throw failed();
           } finally {
             session.dispose();
           }

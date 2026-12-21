@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   cueGroupActions,
   cueSplitMidpoint,
@@ -8,10 +9,9 @@ import type { MediaSession } from '../media/media-session.svelte';
 import type { TimelineView } from '../timeline/timeline-view.svelte';
 import { errorMessage } from '../ui/error-message';
 import {
-  cueOperationLabels,
+  cueOperations,
   planCueOperation,
   orderedGroupIds,
-  type CueOperation,
 } from './cue-operations';
 export const AUTOCOMMIT_DELAY_MS = 700;
 
@@ -43,7 +43,7 @@ export class CueEditing {
         target.ids.length === 1
           ? this.splitMidpoint(target, target.ids[0]!).then(() => null)
           : cueGroupActions(target, target.ids).then(
-              (actions) => actions.mergeAsDialog,
+              (actions) => actions.mergeAsDialog?.message ?? null,
             );
       void reason.then(
         (reason) => {
@@ -51,7 +51,7 @@ export class CueEditing {
         },
         (error: unknown) => {
           if (current && this.alive)
-            this.selectionReply = { target, reason: String(error) };
+            this.selectionReply = { target, reason: errorMessage(error) };
         },
       );
       return () => {
@@ -134,7 +134,8 @@ export class CueEditing {
     // Modal/decision focus transfer already owns draft protection. Do not
     // mutate underneath a newly mounted review or a Save/Discard decision.
     this.clearTimer();
-    if (this.effects.canCommit())
+    // Tabbing to Retry must not resubmit a rejected draft before activation.
+    if (this.effects.canCommit() && !this.subtitles.editError)
       void this.subtitles.commitAutomatically(this.textSession).catch(() => {});
     this.textSession = null;
   }
@@ -243,7 +244,7 @@ export class CueEditing {
       ids:
         selected.size === 1
           ? [...selected]
-          : orderedGroupIds([...selected], cues),
+          : orderedGroupIds([...selected], cues, interfaceText()),
     };
   });
   private selectionReply = $state.raw<{
@@ -253,41 +254,44 @@ export class CueEditing {
   private selectionReason = $derived(
     this.selectionReply && this.selectionReply.target === this.selectionTarget
       ? this.selectionReply.reason
-      : 'Checking cue selection…',
+      : interfaceText().getFixedT(null, 'availability')('checking'),
   );
   dialogueReason = $derived(
     this.selectionTarget?.ids.length === 2
       ? this.selectionReason
-      : 'Select two adjacent cues',
+      : interfaceText().getFixedT(null, 'availability')('two'),
   );
   midpointReason = $derived(
     this.selectionTarget?.ids.length === 1
       ? this.selectionReason
-      : 'Select one cue',
+      : interfaceText().getFixedT(null, 'availability')('one'),
   );
   operations = $derived.by(() => {
     const context = this.context;
-    return (Object.entries(cueOperationLabels) as [CueOperation, string][]).map(
-      ([operation, label]) => {
-        try {
-          return {
+    return cueOperations.map((operation) => {
+      const label = interfaceText().t(`operations:${operation}`);
+      try {
+        return {
+          operation,
+          label,
+          plan: planCueOperation(
             operation,
-            label,
-            plan: planCueOperation(operation, {
+            {
               ...context,
               draftDirty: false,
-            }),
-            reason: '',
-          };
-        } catch (error) {
-          return {
-            operation,
-            label,
-            plan: null,
-            reason: errorMessage(error),
-          };
-        }
-      },
-    );
+            },
+            interfaceText(),
+          ),
+          reason: '',
+        };
+      } catch (error) {
+        return {
+          operation,
+          label,
+          plan: null,
+          reason: errorMessage(error),
+        };
+      }
+    });
   });
 }

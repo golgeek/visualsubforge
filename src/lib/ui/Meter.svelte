@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   let {
     value,
     maximum,
@@ -18,7 +19,9 @@
   aria-valuemin={0}
   aria-valuemax={maximum}
   aria-valuenow={value ?? 0}
-  aria-valuetext={value === null ? 'Unavailable' : String(value)}
+  aria-valuetext={value === null
+    ? interfaceText().t('measurements:unavailable')
+    : String(value)}
 >
   <span style:width={`${fraction * 100}%`}></span>
 </div>

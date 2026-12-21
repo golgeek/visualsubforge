@@ -1,6 +1,7 @@
 // Real WebView/Rust/helper/files and native preview. Chooser results and DOM
 // input are supplied. OS picker, physical input and full-scale gates are separate.
 import { recoverDocument } from './recovery-driver.mjs';
+import { createTranslator } from '../../src/lib/i18n/language.ts';
 import { previewAcknowledged } from './preview-acknowledgement.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -169,8 +170,8 @@ export async function pluginWorkflow({
   const preview = async () => {
     await click('Preview plugin fixes');
     await until('plugin fix review', async () => {
-      const text = await dialogText();
-      assert.ok(!text.includes('Plugin: failed'), text);
+      if (await browser.$('[data-plugin-phase="failed"]').isExisting())
+        assert.fail(await dialogText());
       return (
         (await browser.$('button=Accept plugin changes').isExisting()) &&
         (await browser.$('button=Accept plugin changes').isEnabled())
@@ -571,8 +572,8 @@ export async function pluginWorkflow({
         assert.deepEqual(await status(), initial);
         await click('Discard cue draft');
         await click('Run checker');
-        await until('plugin checker complete', async () =>
-          (await dialogText()).includes('Plugin: reviewing'),
+        await until('plugin checker complete', () =>
+          browser.$('[data-plugin-phase="reviewing"]').isExisting(),
         );
         assert.ok((await dialogText()).includes('Findings (2)'));
         assert.deepEqual(await status(), initial);
@@ -592,8 +593,8 @@ export async function pluginWorkflow({
             });
             assert.equal(pids.length, 1);
             await click('Cancel plugin');
-            await until('cancelled plugin', async () =>
-              (await dialogText()).includes('Plugin: cancelled'),
+            await until('cancelled plugin', () =>
+              browser.$('[data-plugin-phase="cancelled"]').isExisting(),
             );
             await until(
               'plugin helper reaped',
@@ -623,8 +624,9 @@ export async function pluginWorkflow({
           await until(
             'changed package refused',
             async () =>
-              /changed/i.test(await dialogText()) &&
-              (await browser.$('button=Preview plugin fixes').isEnabled()),
+              (await dialogText()).includes(
+                createTranslator('en').t('plugins:acceptChanged'),
+              ) && (await browser.$('button=Preview plugin fixes').isEnabled()),
           );
           assert.deepEqual(await status(), initial);
           report.controls.push({

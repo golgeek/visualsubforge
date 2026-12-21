@@ -147,7 +147,7 @@ impl Scenes {
                 quick_supported: Some(true),
                 progress: 0.,
                 cuts: Some(cuts),
-                note: None,
+                unverified_candidates: 0,
             },
         );
     }
@@ -164,7 +164,7 @@ impl Scenes {
                 quick_supported: None,
                 progress: fraction,
                 cuts: None,
-                note: None,
+                unverified_candidates: 0,
             },
         );
     }
@@ -388,7 +388,7 @@ mod tests {
                     quick_supported: None,
                     progress: 1.,
                     cuts: Some(vec![3.]),
-                    note: None,
+                    unverified_candidates: 0,
                 },
             );
             drop(job);
@@ -411,7 +411,7 @@ mod tests {
                     quick_supported: Some(supported),
                     progress: 0.,
                     cuts: Some(quick.clone()),
-                    note: None,
+                    unverified_candidates: 0,
                 },
             );
             drop(job);
@@ -429,7 +429,7 @@ mod tests {
                     quick_supported: None,
                     progress: 1.,
                     cuts: Some(vec![20.]),
-                    note: None,
+                    unverified_candidates: 0,
                 },
             );
             drop(job);
@@ -485,7 +485,7 @@ mod tests {
                     quick_supported: Some(true),
                     progress: 0.,
                     cuts: Some(vec![2.]),
-                    note: None,
+                    unverified_candidates: 0,
                 },
             );
             drop(job);

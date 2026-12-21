@@ -72,6 +72,20 @@ pub struct Execution {
     pub script: String,
     pub input: Value,
 }
+impl Execution {
+    /// Opt in to structured adapter failures. The CLI keeps the original
+    /// thrown diagnostics and execution exit status.
+    pub fn report_missing_inputs(mut self) -> Self {
+        self.input["reportMissingInputs"] = Value::Bool(true);
+        self
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingInput {
+    Cursor,
+    Scenes,
+    RsTarget,
+}
 pub struct Capture {
     split: Option<split::Split>,
     document: Document,
@@ -180,13 +194,59 @@ impl General {
         }
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum MarkupWarning {
+    TooLarge,
+    Changed,
+    Placement,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum SplitPart {
+    First,
+    Second,
+}
+
+/// The plugin supplies edits. VSF determines their split and formatting risks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RowWarning {
+    pub part: Option<SplitPart>,
+    pub markup: Option<MarkupWarning>,
+}
+impl RowWarning {
+    fn new(part: Option<SplitPart>, markup: Option<MarkupWarning>) -> Option<Self> {
+        (part.is_some() || markup.is_some()).then_some(Self { part, markup })
+    }
+    /// Preserve the existing text and JSON report format outside the desktop.
+    pub fn diagnostic(self) -> String {
+        let part = self.part.map(|part| match part {
+            SplitPart::First => "First part of split",
+            SplitPart::Second => "New second part of split",
+        });
+        let markup = self.markup.map(|warning| match warning {
+            MarkupWarning::TooLarge => "Markup comparison unavailable above 64 KiB; review the raw text carefully",
+            MarkupWarning::Changed => "Plugin changes protected or ambiguous markup; review the raw text for formatting/effect loss",
+            MarkupWarning::Placement => "Check tag placement and formatting in both parts of the split.",
+        });
+        [part, markup]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(". ")
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Row {
     pub cue_index: usize,
     pub before: CueUpdate,
     pub after: CueUpdate,
     pub outside_scope: bool,
-    pub warning: Option<String>,
+    pub warning: Option<RowWarning>,
 }
 /// Validated review. Callers can inspect rows but cannot replace validated edits.
 pub struct Proposal {
@@ -436,6 +496,24 @@ impl Capture {
         checkpoint()?;
         Ok(execution)
     }
+    /// Recognize only failure-only replies consistent with this capture.
+    /// Everything else still goes through full proposal validation.
+    pub fn missing_input(&self, value: &Value) -> Option<MissingInput> {
+        let reply = value.as_object()?;
+        if reply.len() != 1 {
+            return None;
+        }
+        let context = &self.request.context;
+        match reply.get("missing")?.as_str()? {
+            "cursor" if context.cursor.is_none() => Some(MissingInput::Cursor),
+            "scenes" if context.scenes.is_none() => Some(MissingInput::Scenes),
+            "rsTarget" if context.preferences.rs_target_index.is_none() => {
+                Some(MissingInput::RsTarget)
+            }
+            _ => None,
+        }
+    }
+
     pub fn validate(
         self,
         value: Value,
@@ -573,20 +651,16 @@ impl Capture {
                     before: update(split_part.map_or(before, |s| &s.original.cues()[s.index])),
                     after: update(&after),
                     outside_scope: split_part.is_none() && !scope.contains(&id),
-                    warning: match split_part {
-                        Some(s) => {
-                            let part = if index == s.index {
-                                "First part"
+                    warning: RowWarning::new(
+                        split_part.map(|s| {
+                            if index == s.index {
+                                SplitPart::First
                             } else {
-                                "New second part"
-                            };
-                            Some(match warning {
-                                Some(text) => format!("{part} of split. {text}"),
-                                None => format!("{part} of split"),
-                            })
-                        }
-                        None => warning,
-                    },
+                                SplitPart::Second
+                            }
+                        }),
+                        warning,
+                    ),
                 });
             }
             candidates.push(after);
@@ -624,24 +698,22 @@ impl Capture {
         })
     }
 }
-fn markup_warning(before: &str, after: &str, format: Format, split: bool) -> Option<String> {
+fn markup_warning(before: &str, after: &str, format: Format, split: bool) -> Option<MarkupWarning> {
     if before == after {
         return None;
     }
     if before.len() > MAX_CUE_BYTES || after.len() > MAX_CUE_BYTES {
-        return Some(
-            "Markup comparison unavailable above 64 KiB; review the raw text carefully".into(),
-        );
+        return Some(MarkupWarning::TooLarge);
     }
     let a = Projection::for_format(before, format);
     let b = Projection::for_format(after, format);
     let old: Vec<_> = a.protected.iter().map(|r| &before[r.clone()]).collect();
     let new: Vec<_> = b.protected.iter().map(|r| &after[r.clone()]).collect();
     if old != new || a.ambiguous.is_some() || b.ambiguous.is_some() {
-        Some("Plugin changes protected or ambiguous markup; review the raw text for formatting/effect loss".into())
+        Some(MarkupWarning::Changed)
     } else if split && !old.is_empty() {
         // Identical tags can surround different words in the two new cues.
-        Some("Check tag placement and formatting in both parts of the split.".into())
+        Some(MarkupWarning::Placement)
     } else {
         None
     }
@@ -699,4 +771,35 @@ impl Proposal {
         }
         Ok(Edit::UpdateBatch { cues })
     }
+}
+
+#[test]
+fn review_warnings_keep_split_context_and_cli_wording() {
+    use MarkupWarning::*;
+    let changed = markup_warning("<i>A</i>", "A", Format::Srt, false);
+    assert_eq!(changed, Some(Changed));
+    let placement = markup_warning("<i>A</i>", "<i>B</i>", Format::Srt, true);
+    assert_eq!(placement, Some(Placement));
+    assert_eq!(markup_warning("A", "A", Format::Srt, false), None);
+    assert_eq!(
+        markup_warning("A", &"B".repeat(MAX_CUE_BYTES + 1), Format::Srt, false),
+        Some(TooLarge)
+    );
+    assert!(RowWarning::new(None, None).is_none());
+    assert_eq!(
+        RowWarning::new(None, changed).unwrap().diagnostic(),
+        "Plugin changes protected or ambiguous markup; review the raw text for formatting/effect loss"
+    );
+    assert_eq!(
+        RowWarning::new(Some(SplitPart::First), None)
+            .unwrap()
+            .diagnostic(),
+        "First part of split"
+    );
+    assert_eq!(
+        RowWarning::new(Some(SplitPart::Second), placement)
+            .unwrap()
+            .diagnostic(),
+        "New second part of split. Check tag placement and formatting in both parts of the split."
+    );
 }

@@ -1,3 +1,6 @@
+import { recoveryMessage } from './recovery-text';
+import { errorMessage } from '../ui/error-message';
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   recoveryStatus,
   discardRecovery,
@@ -8,7 +11,24 @@ import type { DocumentSession } from './document-session.svelte';
 
 export class Recovery {
   status = $state<RecoveryStatus>({ entries: [], error: null });
+  private pollFailure = $state.raw<{ cause: unknown } | null>(null);
+  get warning() {
+    if (this.pollFailure)
+      return recoveryMessage(
+        this.pollFailure.cause,
+        interfaceText(),
+        'listFailed',
+      );
+    return this.status.error
+      ? recoveryMessage(this.status.error, interfaceText(), 'error')
+      : '';
+  }
   discardId = $state<string | null>(null);
+  discardError = $state('');
+  confirmDiscard(id: string | null) {
+    this.discardId = id;
+    this.discardError = '';
+  }
   active = $state(false);
   ready = $state(false);
   private request = 0;
@@ -35,12 +55,13 @@ export class Recovery {
     try {
       const next = await recoveryStatus();
       if (this.alive && request === this.request) {
+        this.pollFailure = null;
         this.status = next;
         this.ready = true;
       }
     } catch (error) {
       if (this.alive && request === this.request)
-        this.status.error = String(error);
+        this.pollFailure = { cause: error };
     } finally {
       this.polling = false;
     }
@@ -55,8 +76,7 @@ export class Recovery {
         await this.subtitles.command({ kind: 'recover', id, discard: true });
         if (!this.alive) return;
         this.effects.suspendFollowing();
-        this.workspace.notice =
-          'Recovered as an unsaved copy. Save will ask for a new file. The recovery snapshot is retained.';
+        this.workspace.notice = interfaceText().t('recovery:recovered');
       } else {
         ++this.request;
         await discardRecovery(id);
@@ -66,10 +86,16 @@ export class Recovery {
         this.status.entries = this.status.entries.filter(
           (entry) => entry.id !== id,
         );
-        this.discardId = null;
+        this.confirmDiscard(null);
       }
     } catch (error) {
-      if (this.alive) this.workspace.error = String(error);
+      if (this.alive) {
+        this.workspace.error = recover
+          ? errorMessage(error)
+          : recoveryMessage(error, interfaceText(), 'discardFailed');
+        if (!recover && this.discardId === id)
+          this.discardError = this.workspace.error;
+      }
     } finally {
       if (this.alive) this.active = false;
     }

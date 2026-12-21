@@ -1,3 +1,4 @@
+import { layoutLocales, localeText } from './locale-cases';
 import { expect, test } from '@playwright/test';
 
 test('the selected cue has distinct endpoint chips and its own explanations', async ({
@@ -44,94 +45,158 @@ test('the selected cue has distinct endpoint chips and its own explanations', as
   ).toHaveAttribute('aria-pressed', 'true');
 });
 
-for (const delay of [0, 120]) {
-  test(`typing keeps all issue strip controls stable during a ${delay} ms read`, async ({
+for (const language of layoutLocales)
+  for (const delay of [0, 120]) {
+    test(`typing keeps all issue strip controls stable during a ${delay} ms read in ${language}`, async ({
+      page,
+    }) => {
+      // Keep the draft read separate from the 700 ms idle commit, even on busy CI.
+      await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') });
+      await page.goto(
+        '/tests/frontend/cue-editor/?explanations&readDelay=' +
+          delay +
+          '&language=' +
+          (language === 'pseudo' ? 'en&pseudo' : language),
+      );
+      await page.locator('[data-cue-id="35"]').click();
+      const strip = page.locator('.issue-strip');
+      const fixLabel = localeText(language).t('issues:issueFix', { count: 1 });
+      const fix = strip.getByRole('button', { name: fixLabel, exact: true });
+      await expect(fix).toBeEnabled();
+      const editor = page.locator('.editor textarea');
+      await editor.focus();
+      await page.clock.pauseAt(new Date('2030-01-01T00:01:00Z'));
+      await page.clock.runFor(50);
+      const snapshot = await strip.evaluateHandle((el) => {
+        const editorRoot = el.closest('.editor')!;
+        const ancestors: Element[] = [];
+        for (
+          let parent = el.parentElement;
+          parent;
+          parent = parent.parentElement
+        ) {
+          if (
+            parent === document.scrollingElement ||
+            parent.scrollHeight > parent.clientHeight ||
+            /auto|scroll|hidden|overlay/.test(
+              getComputedStyle(parent).overflowY,
+            )
+          )
+            ancestors.push(parent);
+        }
+        function geometry() {
+          const top = el.getBoundingClientRect().top;
+          return {
+            top,
+            relativeTop: top - editorRoot.getBoundingClientRect().top,
+            page: document.scrollingElement!.scrollTop,
+            ancestors: ancestors.map((parent) => [
+              parent.tagName + '.' + parent.className,
+              parent.scrollTop,
+            ]),
+          };
+        }
+
+        const sample = () =>
+          JSON.stringify({
+            geometry: geometry(),
+            opacity: getComputedStyle(el).opacity,
+            controls: [...el.querySelectorAll('button')].map((b) => [
+              b.textContent,
+              b.disabled,
+              getComputedStyle(b).opacity,
+              b.getBoundingClientRect().toJSON(),
+            ]),
+          });
+        const baseline = sample();
+        let changed = '';
+        let frames = 0;
+        let frame = 0;
+        function observe() {
+          frames++;
+          const now = sample();
+          if (now !== baseline && !changed) changed = now;
+          frame = requestAnimationFrame(observe);
+        }
+        observe();
+        return () => {
+          cancelAnimationFrame(frame);
+          return { baseline, changed, frames };
+        };
+      });
+      await editor.press('End');
+      await editor.press('x');
+      await page.clock.runFor(delay);
+      await editor.press('y');
+      await page.clock.runFor(190);
+      const draft = await editor.inputValue();
+      // Avoid a focus change here: the draft and the read must still guard Fix.
+      await fix.evaluate((el: HTMLButtonElement) => el.click());
+      await page.clock.runFor(210);
+      await expect(page.locator('#test')).toHaveAttribute(
+        'data-checked-text',
+        draft,
+      );
+      const observation = await snapshot.evaluate((stop) => stop());
+      await snapshot.dispose();
+      expect(observation.frames).toBeGreaterThan(2);
+      expect(observation.changed || observation.baseline).toBe(
+        observation.baseline,
+      );
+      await expect(editor).toHaveValue(draft);
+    });
+  }
+
+for (const language of layoutLocales) {
+  const query = language === 'pseudo' ? 'en&pseudo' : language;
+  const text = localeText(language);
+  test(`pending scene coverage stays clear of the cue detail in ${language}`, async ({
     page,
-  }) => {
+  }, info) => {
     await page.goto(
-      '/tests/frontend/cue-editor/?explanations&readDelay=' + delay,
+      '/tests/frontend/cue-editor/?explanations&provisional&language=' + query,
     );
     await page.locator('[data-cue-id="35"]').click();
     const strip = page.locator('.issue-strip');
-    const fix = strip.getByRole('button', { name: 'Fix 1 issue', exact: true });
-    await expect(fix).toBeEnabled();
-    const editor = page.getByRole('textbox', { name: 'Subtitle text' });
-    await editor.focus();
-    const snapshot = await strip.evaluateHandle((el) => {
-      const editorRoot = el.closest('.editor')!;
-      const ancestors: Element[] = [];
-      for (
-        let parent = el.parentElement;
-        parent;
-        parent = parent.parentElement
-      ) {
-        if (
-          parent === document.scrollingElement ||
-          parent.scrollHeight > parent.clientHeight ||
-          /auto|scroll|hidden|overlay/.test(getComputedStyle(parent).overflowY)
-        )
-          ancestors.push(parent);
-      }
-      function geometry() {
-        const top = el.getBoundingClientRect().top;
-        return {
-          top,
-          relativeTop: top - editorRoot.getBoundingClientRect().top,
-          page: document.scrollingElement!.scrollTop,
-          ancestors: ancestors.map((parent) => [
-            parent.tagName + '.' + parent.className,
-            parent.scrollTop,
-          ]),
-        };
-      }
-
-      const sample = () =>
-        JSON.stringify({
-          geometry: geometry(),
-          opacity: getComputedStyle(el).opacity,
-          controls: [...el.querySelectorAll('button')].map((b) => [
-            b.textContent,
-            b.disabled,
-            getComputedStyle(b).opacity,
-            b.getBoundingClientRect().toJSON(),
-          ]),
-        });
-      const baseline = sample();
-      let changed = '';
-      let frames = 0;
-      let frame = 0;
-      function observe() {
-        frames++;
-        const now = sample();
-        if (now !== baseline && !changed) changed = now;
-        frame = requestAnimationFrame(observe);
-      }
-      observe();
-      return () => {
-        cancelAnimationFrame(frame);
-        return { baseline, changed, frames };
-      };
+    const pending = strip.getByText(text.t('issues:scenePending'));
+    await expect(pending).toBeVisible();
+    await expect(strip.locator('.plan button')).toBeEnabled();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
     });
-    await editor.press('End');
-    await editor.pressSequentially('xy', { delay });
-    const draft = await editor.inputValue();
-    // Avoid a focus change here: the draft and the read must still guard Fix.
-    await strip.evaluate((el) =>
-      [...el.querySelectorAll('button')]
-        .find((b) => b.textContent?.trim() === 'Fix 1 issue')
-        ?.click(),
-    );
-    await expect(page.locator('#test')).toHaveAttribute(
-      'data-checked-text',
-      draft,
-    );
-    const observation = await snapshot.evaluate((stop) => stop());
-    await snapshot.dispose();
-    expect(observation.frames).toBeGreaterThan(2);
-    expect(observation.changed || observation.baseline).toBe(
-      observation.baseline,
-    );
-    await expect(editor).toHaveValue(draft);
+    for (const [width, height] of [
+      [1100, 720],
+      [400, 300],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      for (const size of ['normal', 'large']) {
+        const style =
+          size === 'large'
+            ? await page.addStyleTag({
+                content:
+                  '.editor :is(button,span,strong,select,small,label,input){font-size:16px!important}',
+              })
+            : null;
+        await strip.screenshot({
+          path: info.outputPath(`pending-${width}-${size}.png`),
+        });
+        const bottom = await strip
+          .locator('.detail')
+          .evaluate((el) => el.getBoundingClientRect().top);
+        for (const item of [pending, strip.locator('.explain')]) {
+          const bounds = await item.evaluate((el) => ({
+            edge: el.getBoundingClientRect().bottom,
+            overflow: el.scrollWidth - el.clientWidth,
+          }));
+          expect.soft(bounds.edge).toBeLessThanOrEqual(bottom);
+          expect.soft(bounds.overflow).toBeLessThanOrEqual(1);
+        }
+        if (style)
+          await style.evaluate((el) => {
+            el.parentNode?.removeChild(el);
+          });
+      }
+    }
   });
 }
 

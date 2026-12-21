@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import { nudgeTimecode } from './timecode-nudge';
+
+  const t = $derived(interfaceText().getFixedT(null, 'editor'));
   let {
-    label,
+    edge,
     value = $bindable(),
     disabled = false,
     readonly = false,
@@ -11,7 +14,7 @@
     onerror,
     onkeydown,
   }: {
-    label: string;
+    edge: 'start' | 'end';
     value: string;
     disabled?: boolean;
     readonly?: boolean;
@@ -23,13 +26,19 @@
   } = $props();
   const hint = $derived(
     frameRate === null
-      ? 'Frame rate unavailable; enter an exact time'
-      : `One nominal frame at ${frameRate.toFixed(3)} fps; review variable-rate video`,
+      ? t('noFrame')
+      : t('frame', { rate: frameRate.toFixed(3) }),
   );
   function nudge(direction: -1 | 1) {
     if (frameRate === null) return;
     try {
-      value = nudgeTimecode(value, direction, frameRate, timeStepMs);
+      value = nudgeTimecode(
+        value,
+        direction,
+        frameRate,
+        timeStepMs,
+        interfaceText(),
+      );
     } catch (error) {
       onerror(error instanceof Error ? error.message : String(error));
     }
@@ -37,18 +46,18 @@
 </script>
 
 <label>
-  <span>{label}</span>
+  <span>{t(edge)}</span>
   <span class="field" class:invalid={!!errorId}>
     <button
       type="button"
-      aria-label={`${label} back one frame`}
+      aria-label={t(edge === 'start' ? 'startBack' : 'endBack')}
       title={hint}
       disabled={disabled || readonly || frameRate === null}
       onmousedown={(event) => event.preventDefault()}
       onclick={() => nudge(-1)}>−</button
     >
     <input
-      aria-label={`Cue ${label.toLowerCase()}`}
+      aria-label={t(edge === 'start' ? 'cueStart' : 'cueEnd')}
       bind:value
       {disabled}
       {readonly}
@@ -59,7 +68,7 @@
     />
     <button
       type="button"
-      aria-label={`${label} forward one frame`}
+      aria-label={t(edge === 'start' ? 'startForward' : 'endForward')}
       title={hint}
       disabled={disabled || readonly || frameRate === null}
       onmousedown={(event) => event.preventDefault()}

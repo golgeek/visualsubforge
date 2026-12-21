@@ -27,7 +27,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 update.phase,
                 update.progress * 100.,
                 cut_count,
-                update.note
+                match update.unverified_candidates {
+                    0 => None,
+                    1 => Some("1 candidate could not be verified".to_owned()),
+                    n => Some(format!("{n} candidates could not be verified")),
+                }
             );
         },
     )?;

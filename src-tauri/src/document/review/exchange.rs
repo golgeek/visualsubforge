@@ -62,7 +62,7 @@ pub enum ImportChoice {
 #[serde(rename_all = "camelCase")]
 pub struct Inspection {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub use_theirs_disabled_reason: Option<String>,
+    pub format_mismatch: Option<ReviewFormatMismatch>,
     pub case: ImportCase,
     pub digest: String,
     pub exported_by: String,
@@ -213,13 +213,13 @@ impl Documents {
         store.check_review_key(key)?;
         let revised_format =
             Format::from_extension(&p.revised.format).ok_or("Unknown revised format")?;
-        let use_theirs_disabled_reason = store.loaded.as_ref().and_then(|loaded| {
-            ReviewSource::Package.disabled_reason(loaded.source().format(), revised_format)
+        let format_mismatch = store.loaded.as_ref().and_then(|loaded| {
+            ReviewFormatMismatch::between(loaded.source().format(), revised_format)
         });
         let Some((expected, choice, discard)) = accept else {
             let mut r = store.review_reply(None, 0, 0, None)?;
             r.inspection = Some(Inspection {
-                use_theirs_disabled_reason,
+                format_mismatch,
                 case,
                 digest,
                 exported_by: p.exported_by,
@@ -235,12 +235,11 @@ impl Documents {
             | (ImportCase::Same, ImportChoice::Merge)
             | (ImportCase::Different, ImportChoice::Keep) => {}
             (ImportCase::Different, ImportChoice::UseTheirs) => {
-                if let Some(reason) = use_theirs_disabled_reason {
-                    return Err(reason);
+                if let Some(mismatch) = format_mismatch {
+                    return Err(ReviewSource::Package.reason(&mismatch));
                 }
             }
-            (ImportCase::Different, ImportChoice::Open) if use_theirs_disabled_reason.is_some() => {
-            }
+            (ImportCase::Different, ImportChoice::Open) if format_mismatch.is_some() => {}
             _ => return Err("Review changed; inspect the package again".into()),
         }
         let checkpoint = store.checkpoint_key();
@@ -302,7 +301,7 @@ impl Documents {
         if target.is_none() && store.loaded_mut()?.review.discussion == discussion {
             let snapshot = store.snapshot();
             let mut reply = store.review_reply(Some(snapshot), 0, 0, None)?;
-            reply.notice = Some("0 new messages · 0 threads resolved".into());
+            reply.notice = Some(ReviewImportCounts::default());
             return Ok(reply);
         }
         let anchors_changed =
@@ -380,11 +379,11 @@ impl Documents {
         }
         let snapshot = store.snapshot();
         let mut r = store.review_reply(Some(snapshot), 0, 0, None)?;
-        r.notice = Some(format!(
-            "{added} new message{} · {resolved} thread{} resolved",
-            if added == 1 { "" } else { "s" },
-            if resolved == 1 { "" } else { "s" }
-        ));
+        // A validated package is bounded to 100,000 messages in 10,000 threads.
+        r.notice = Some(ReviewImportCounts {
+            added: added as u32,
+            resolved: resolved as u32,
+        });
         Ok(r)
     }
     pub(super) fn publish_review(

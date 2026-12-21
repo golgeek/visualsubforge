@@ -1,5 +1,32 @@
-//! Read the user's regional date preference independently of the UI language.
+//! Read the user's formatting region and ordered UI languages independently.
 use std::sync::OnceLock;
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn system_languages() -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    {
+        objc2_foundation::NSLocale::preferredLanguages()
+            .to_vec()
+            .into_iter()
+            .map(|language| language.to_string())
+            .collect()
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use windows::System::UserProfile::GlobalizationPreferences;
+        // The Win32 MUI list can contain only the installed Windows display
+        // language even when the user has selected other languages for apps.
+        let Ok(languages) = GlobalizationPreferences::Languages().and_then(|list| list.First())
+        else {
+            return Vec::new();
+        };
+        languages.map(|language| language.to_string()).collect()
+    }
+    // WebKitGTK supplies the desktop's language preferences on Linux.
+    #[cfg(target_os = "linux")]
+    Vec::new()
+}
 
 #[tauri::command]
 #[specta::specta]

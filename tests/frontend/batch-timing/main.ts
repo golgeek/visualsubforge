@@ -20,8 +20,13 @@ import {
 } from '../ipc-contract-samples';
 const tickets = new TimingTickets();
 const host = document.querySelector<HTMLElement>('#test')!;
-const heading = document.querySelector('#result')!;
-const output = document.querySelector('#checks')!;
+const heading = document.querySelector<HTMLElement>('#result')!;
+const output = document.querySelector<HTMLElement>('#checks')!;
+const language = new URLSearchParams(location.search).get('language');
+if (language) {
+  heading.hidden = true;
+  output.hidden = true;
+}
 const pagedCueCount =
   new URLSearchParams(location.search).get('cues') === '250' ? 250 : 104;
 let doc = {
@@ -179,7 +184,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'update_menu':
           return;
         case 'preferences_get':
-          return structuredClone(defaultPreferences);
+          return {
+            ...structuredClone(defaultPreferences),
+            ...(language && {
+              appearance: {
+                ...defaultPreferences.appearance,
+                uiLanguage: language,
+              },
+              automaticUpdates: false,
+            }),
+          };
         case 'recovery_status':
           return { entries: [], error: null };
         case 'media_action': {
@@ -201,8 +215,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return null;
         case 'cue_group_actions':
           return {
-            mergeRun: 'Nonadjacent cues',
-            mergeAsDialog: 'Nonadjacent cues',
+            mergeRun: {
+              problem: { kind: 'nonAdjacent', first: 1, second: 10 },
+              detail: 'Nonadjacent cues',
+            },
+            mergeAsDialog: {
+              problem: { kind: 'nonAdjacent', first: 1, second: 10 },
+              detail: 'Nonadjacent cues',
+            },
             deleteMany: null,
           };
         case 'cue_split_midpoint': {
@@ -230,6 +250,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           host.dataset.cancelledFix = String(args.id);
           return;
         case 'batch_timing_start': {
+          if (host.dataset.timingRefusal)
+            throw {
+              kind: host.dataset.timingRefusal,
+              message: 'Shift diagnostic',
+            };
           if (preparingFix) {
             host.dataset.shiftWaiting = 'true';
             throw { kind: 'workerBusy', message: 'Fix worker is draining' };
@@ -295,6 +320,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             );
           return {
             ...structuredClone(view),
+            ...(host.dataset.linked
+              ? { selectionError: 'Coupled changes' }
+              : {}),
             offset: args.offset ?? 0,
             rows: view.rows
               .filter(
@@ -313,6 +341,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (view.id === args.id) view = { ...view, phase: 'cancelled' };
           return;
         case 'batch_timing_accept': {
+          if (host.dataset.failShift) throw new Error('Shift failed');
           if (failAccept) throw new Error('Subtitles changed; preview again');
           accepts++;
           before = structuredClone(doc);
@@ -472,7 +501,7 @@ async function run() {
       () =>
         host
           .querySelector('.timing-review [role="alert"]')
-          ?.textContent?.includes('Subtitles changed') ?? false,
+          ?.textContent?.includes('Timings unconfirmed.') ?? false,
     );
     assert(
       accepts === 0 && selected().length === 6,

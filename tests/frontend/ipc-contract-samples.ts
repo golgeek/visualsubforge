@@ -132,6 +132,21 @@ export const documentCommandErrors = [
     message: 'Invalid edit',
   },
   {
+    kind: 'rejected',
+    message: 'Clipboard is busy',
+    reason: {
+      kind: 'clipboardBusy',
+    },
+  },
+  {
+    kind: 'rejected',
+    message: 'Cue 17: cue text exceeds 64 KiB',
+    reason: {
+      kind: 'cueTooLarge',
+      value: 17,
+    },
+  },
+  {
     kind: 'outcomeUnknown',
     message: 'Worker failed',
   },
@@ -278,7 +293,10 @@ export const recovery = {
     },
     {
       capturedMs: null,
-      error: 'Corrupt record',
+      error: {
+        detail: 'Corrupt record',
+        kind: 'unreadable',
+      },
       id: 'session-corrupt',
       revision: null,
       sourcePath: null,
@@ -1078,6 +1096,7 @@ export const styleReview = {
     name: 'Title',
   },
   phase: 'reviewing',
+  problem: null,
   summary: {
     affectedCues: 1,
     changedComments: 0,
@@ -1111,6 +1130,7 @@ export const fontReview = {
     path: '/fixture/Fixture.ttf',
   },
   phase: 'reviewing',
+  problem: null,
   summary: {
     action: 'add',
     after: {
@@ -1172,10 +1192,12 @@ export const fontInventory = {
     kind: 'inspect',
   },
   phase: 'reviewing',
+  problem: null,
   summary: null,
 } satisfies FontReview;
 export const conversionReview = {
   error: null,
+  exportFailure: null,
   id: 1,
   key: {
     epoch: 0,
@@ -1258,6 +1280,7 @@ export const conversionReview = {
 } satisfies ConversionReview;
 export const conversionBlocked = {
   error: null,
+  exportFailure: null,
   id: 2,
   key: {
     epoch: 0,
@@ -1342,6 +1365,8 @@ export const legacyImportReview = {
       resolved: '/fixture/movie.mkv',
     },
     positionMs: 1501,
+    qualityProfileHash:
+      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     qualityProfileName: 'Balanced',
     sourcePath: '/fixture/legacy.vssprj',
     subtitleFormat: 'ass',
@@ -1356,9 +1381,8 @@ export const legacyImportReview = {
     warnings: [
       {
         field: 'Dictionary',
+        kind: 'dictionary',
         line: 8,
-        message:
-          'Legacy dictionary selection is not imported; choose language settings in VSF.',
         value: 'French',
       },
     ],
@@ -1408,7 +1432,12 @@ export const legacyImportCancelled = {
   running: false,
 } satisfies LegacyImportReview;
 export const legacyImportStale = {
-  error: 'Inspect the project again',
+  error: {
+    kind: 'input',
+    reason: {
+      kind: 'subtitlesChanged',
+    },
+  },
   id: 1,
   outputPath: null,
   phase: 'stale',
@@ -1416,7 +1445,15 @@ export const legacyImportStale = {
   running: false,
 } satisfies LegacyImportReview;
 export const legacyImportFailed = {
-  error: 'Inspect the project again',
+  error: {
+    kind: 'input',
+    reason: {
+      key: 'videosource',
+      kind: 'duplicateKey',
+      line: 3,
+      section: 'visualsubsync',
+    },
+  },
   id: 1,
   outputPath: null,
   phase: 'failed',
@@ -1495,6 +1532,7 @@ export const changedReferenceProject = {
     canReload: true,
     message: 'Reference content changed',
     path: 'reference.srt',
+    reason: 'referenceChanged',
   },
   scenes: null,
   subtitlePath: 'target.srt',
@@ -1697,6 +1735,7 @@ export const pluginReview = {
     minimumDurationMs: 800,
     rsTargetIndex: null,
   },
+  problem: null,
   rows: [
     {
       after: {
@@ -1793,6 +1832,10 @@ export const statisticsView = {
     {
       cueId: '1',
       cueIndex: 0,
+      expectation: {
+        kind: 'minimumRs',
+        value: 5,
+      },
       expected: 'At least 5 RS',
       explanation:
         'Unrounded RS (reading speed after the 500 ms allowance) is below the inclusive minimum.',
@@ -1805,6 +1848,9 @@ export const statisticsView = {
     {
       cueId: '1',
       cueIndex: 0,
+      expectation: {
+        kind: 'disjoint',
+      },
       expected: 'Non-overlapping half-open cue intervals',
       explanation:
         'A preceding cue remains visible when this cue starts; this representative pair also detects nested overlaps.',
@@ -1817,6 +1863,10 @@ export const statisticsView = {
     {
       cueId: '2',
       cueIndex: 1,
+      expectation: {
+        kind: 'minimumMs',
+        value: 800,
+      },
       expected: 'At least 800 ms',
       explanation: 'Actual cue duration is below the inclusive minimum.',
       language: null,
@@ -1828,6 +1878,9 @@ export const statisticsView = {
     {
       cueId: '2',
       cueIndex: 1,
+      expectation: {
+        kind: 'finiteRs',
+      },
       expected: 'Finite RS',
       explanation:
         'Effective reading duration is too short for this metric; it is not a passing result.',
@@ -1840,6 +1893,16 @@ export const statisticsView = {
     {
       cueId: '3',
       cueIndex: 2,
+      expectation: {
+        kind: 'scene',
+        value: {
+          cutCount: 1,
+          leftMs: '3870',
+          provisional: false,
+          rightMs: '4130',
+          timecodes: ['00:00:04,000'],
+        },
+      },
       expected: 'Endpoint outside (3870, 4130) ms; outer edges allowed',
       explanation:
         'Start is strictly inside the buffer around cut 00:00:04,000. Completed visual detection is heuristic; crossing a cut alone is allowed.',
@@ -2137,6 +2200,10 @@ export const qualityView = {
     {
       cueId: '1',
       cueIndex: 0,
+      expectation: {
+        kind: 'maximumCps',
+        value: 20,
+      },
       expected: 'At most 20 CPS',
       explanation:
         "Unrounded CPS (characters per second) exceeds the profile's permitted range.",
@@ -2149,6 +2216,10 @@ export const qualityView = {
     {
       cueId: '1',
       cueIndex: 0,
+      expectation: {
+        kind: 'belowRs',
+        value: 35,
+      },
       expected: 'Below 35 RS',
       explanation:
         "Unrounded RS (reading speed after the 500 ms allowance) exceeds the profile's permitted range.",
@@ -2161,6 +2232,10 @@ export const qualityView = {
     {
       cueId: '1',
       cueIndex: 0,
+      expectation: {
+        kind: 'preferredCharacters',
+        value: 40,
+      },
       expected: 'Prefer at most 40 UTF-16 units',
       explanation:
         'The single line exceeds the preferred limit but remains within the strict limit.',
@@ -2173,6 +2248,10 @@ export const qualityView = {
     {
       cueId: '1',
       cueIndex: 0,
+      expectation: {
+        kind: 'minimumMs',
+        value: 80,
+      },
       expected: 'At least 80 ms',
       explanation:
         'Gap to the next chronological cue is below the profile minimum.',
@@ -2185,6 +2264,10 @@ export const qualityView = {
     {
       cueId: '2',
       cueIndex: 1,
+      expectation: {
+        kind: 'minimumMs',
+        value: 800,
+      },
       expected: 'At least 800 ms',
       explanation: 'Actual cue duration is below the inclusive minimum.',
       language: null,
@@ -2196,6 +2279,9 @@ export const qualityView = {
     {
       cueId: '2',
       cueIndex: 1,
+      expectation: {
+        kind: 'finiteRs',
+      },
       expected: 'Finite RS',
       explanation:
         'Effective reading duration is too short for this metric; it is not a passing result.',
@@ -2208,6 +2294,9 @@ export const qualityView = {
     {
       cueId: '2',
       cueIndex: 1,
+      expectation: {
+        kind: 'disjoint',
+      },
       expected: 'Non-overlapping half-open cue intervals',
       explanation:
         'A preceding cue remains visible when this cue starts; this representative pair also detects nested overlaps.',
@@ -2220,6 +2309,10 @@ export const qualityView = {
     {
       cueId: '3',
       cueIndex: 2,
+      expectation: {
+        kind: 'minimumRs',
+        value: 5,
+      },
       expected: 'At least 5 RS',
       explanation:
         'Unrounded RS (reading speed after the 500 ms allowance) is below the inclusive minimum.',
@@ -2464,6 +2557,10 @@ export const qualityView = {
           {
             cueId: '1',
             cueIndex: 0,
+            expectation: {
+              kind: 'maximumCps',
+              value: 20,
+            },
             expected: 'At most 20 CPS',
             explanation:
               "Unrounded CPS (characters per second) exceeds the profile's permitted range.",
@@ -2476,6 +2573,10 @@ export const qualityView = {
           {
             cueId: '1',
             cueIndex: 0,
+            expectation: {
+              kind: 'belowRs',
+              value: 35,
+            },
             expected: 'Below 35 RS',
             explanation:
               "Unrounded RS (reading speed after the 500 ms allowance) exceeds the profile's permitted range.",
@@ -2493,6 +2594,10 @@ export const qualityView = {
           {
             cueId: '1',
             cueIndex: 0,
+            expectation: {
+              kind: 'minimumMs',
+              value: 80,
+            },
             expected: 'At least 80 ms',
             explanation:
               'Gap to the next chronological cue is below the profile minimum.',
@@ -2510,6 +2615,10 @@ export const qualityView = {
           {
             cueId: '1',
             cueIndex: 0,
+            expectation: {
+              kind: 'preferredCharacters',
+              value: 40,
+            },
             expected: 'Prefer at most 40 UTF-16 units',
             explanation:
               'The single line exceeds the preferred limit but remains within the strict limit.',
@@ -2951,7 +3060,7 @@ export const resyncView = {
     {
       endMs: null,
       id: '2',
-      issue: 'No reliable matching content',
+      issue: 'unsupportedCoverage',
       sourceEndMs: 7000,
       sourceStartMs: 6000,
       startMs: null,
@@ -2973,7 +3082,7 @@ export const resyncView = {
       targetStartUs: 2000000,
     },
   ],
-  stage: 'Calculating subtitle timings',
+  stage: 'propose',
   timeStepMs: 1,
   totalCues: 2,
   totalSections: 1,

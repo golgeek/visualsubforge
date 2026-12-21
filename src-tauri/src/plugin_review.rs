@@ -90,7 +90,7 @@ pub(crate) struct Row {
     pub before: Content,
     pub after: Content,
     pub outside_scope: bool,
-    pub warning: Option<String>,
+    pub warning: Option<vsf_application::plugins::RowWarning>,
 }
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -118,6 +118,18 @@ pub(crate) struct General {
     pub grid: Vec<vsf_application::plugins::ColumnRow>,
     pub cue_index: Option<u32>,
 }
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum PluginProblem {
+    CursorUnavailable,
+    ScenesUnavailable,
+    RsTargetUnavailable,
+    PackageChanged,
+    RetryChanged,
+    RunnerFailed,
+    InvalidReply,
+    Timeout { name: String, seconds: u8 },
+}
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct View {
@@ -134,6 +146,7 @@ pub(crate) struct View {
     pub can_fix: bool,
     pub approximate_text_width: bool,
     pub can_retry_preview: bool,
+    pub problem: Option<PluginProblem>,
     pub error: Option<String>,
     pub scope_count: u32,
     pub selection_count: u32,
@@ -268,24 +281,48 @@ pub(crate) async fn plugin_cancel(app: tauri::AppHandle, id: SafeU64) -> Result<
         .await
         .map_err(|e| e.to_string())?
 }
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", content = "detail", rename_all = "camelCase")]
+pub(crate) enum PluginAcceptanceFailure {
+    PackageChanged(String),
+    Refused(String),
+    Unconfirmed(String),
+}
+
+impl From<vsf_application::plugin_files::Error> for PluginAcceptanceFailure {
+    fn from(error: vsf_application::plugin_files::Error) -> Self {
+        match error {
+            vsf_application::plugin_files::Error::Changed(_) => {
+                Self::PackageChanged(error.to_string())
+            }
+            _ => Self::Refused(error.to_string()),
+        }
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn plugin_accept(
     app: tauri::AppHandle,
     id: SafeU64,
     input: Input,
-) -> Result<Snapshot, String> {
+) -> Result<Snapshot, PluginAcceptanceFailure> {
+    use PluginAcceptanceFailure::{Refused, Unconfirmed};
     tauri::async_runtime::spawn_blocking(move || {
         let docs = app.state::<Documents>();
-        let pending = docs.plugin_begin_accept(id.get(), &input)?;
+        let pending = docs
+            .plugin_begin_accept(id.get(), &input)
+            .map_err(Refused)?;
         // Package IO takes no media, scene or document mutex. The reservation
         // prevents replacement and makes shutdown wait for this handler's end.
         let pending = pending.verify()?;
-        crate::plugin_choices::check(&app, &input)?;
+        crate::plugin_choices::check(&app, &input).map_err(Refused)?;
         with_current(&app, id.get(), pending.scene_key(), |docs| {
             docs.plugin_commit(&pending)
         })
+        .map_err(Refused)
     })
     .await
-    .map_err(|e| e.to_string())?
+    // Losing the worker result does not tell us whether the edit committed.
+    .map_err(|e| Unconfirmed(e.to_string()))?
 }

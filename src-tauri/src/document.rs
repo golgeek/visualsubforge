@@ -9,6 +9,7 @@ use std::{
 };
 use subtitle_core::{CueId, Edit, Editor, Milliseconds, TextCommit, TextEditSession};
 use subtitle_formats::{Source, srt};
+use vsf_application::document_save::{SaveError, SaveWarning};
 use vsf_application::subtitle_operations::GroupOperation;
 
 mod autosave;
@@ -58,6 +59,7 @@ mod limits_tests;
 mod save_tests;
 #[cfg(test)]
 mod webvtt_tests;
+use crate::recovery_store::{RecoveryFailure, Result as RecoveryResult};
 use autosave::RecoveryControl;
 
 type Result<T> = std::result::Result<T, String>;
@@ -71,6 +73,64 @@ fn page_offset(offset: u32, count: u32, limit: u32) -> u32 {
     count.saturating_sub(1) / limit * limit
 }
 
+/// Optional desktop guidance for a known refusal. Keep the diagnostic on
+/// CommandError for older clients and support, including external details.
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+pub enum Rejection {
+    WorkerUnavailable,
+    InvalidSession,
+    OpenMissing,
+    OpenFailed(String),
+    OpenInput,
+    OpenEncoding,
+    OpenWorkspaceChanged,
+    SaveChangedOnDisk,
+    SaveBusy,
+    SaveAsRequired,
+    SaveProtected,
+    SaveFormat(String),
+    SaveDirectory(String),
+    SaveDestination,
+    SaveReplace(String),
+    SaveFailed,
+    Recovery(RecoveryFailure),
+    ClipboardBusy,
+    ClipboardEmpty,
+    ClipboardLimit,
+    ClipboardUnavailable(String),
+    ClipboardFailed(String),
+    ClipboardInput,
+    ClipboardShift,
+    CopyFormat,
+    PasteFormat(String),
+    MissingCue,
+    NoSelection,
+    CueTooLarge(u32),
+    CueText(CueTextProblem),
+}
+
+/// The draft checker and the editor use the same format validation. Only
+/// classify errors from Source::prepare_text, never the diagnostic prose.
+#[derive(Clone, Copy, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CueTextProblem {
+    SrtBlankLine,
+    WebVttPayload,
+}
+impl CueTextProblem {
+    fn from_preparation(error: &subtitle_formats::Error) -> Option<Self> {
+        match error {
+            subtitle_formats::Error::SrtBlankLine => Some(Self::SrtBlankLine),
+            subtitle_formats::Error::Validation {
+                format: subtitle_formats::Format::WebVtt,
+                ..
+            } => Some(Self::WebVttPayload),
+            _ => None,
+        }
+    }
+}
+
 /// Structured failures for the document IPC command. Other adapters retain their
 /// existing text contracts. Version refusal is determined under the store lock,
 /// before any mutation. Worker failures do not establish whether a commit occurred.
@@ -81,17 +141,77 @@ fn page_offset(offset: u32, count: u32, limit: u32) -> u32 {
     rename_all_fields = "camelCase"
 )]
 pub enum CommandError {
-    StaleRevision { message: String },
-    DocumentReplaced { message: String },
-    Rejected { message: String },
-    OutcomeUnknown { message: String },
+    StaleRevision {
+        message: String,
+    },
+    DocumentReplaced {
+        message: String,
+    },
+    Rejected {
+        message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reason: Option<Rejection>,
+    },
+    OutcomeUnknown {
+        message: String,
+    },
+}
+impl From<String> for CommandError {
+    fn from(message: String) -> Self {
+        Self::rejected(message)
+    }
+}
+impl From<subtitle_core::Error> for CommandError {
+    fn from(error: subtitle_core::Error) -> Self {
+        Self::rejected(error.to_string())
+    }
 }
 impl CommandError {
+    fn cue_text(error: subtitle_formats::Error) -> Self {
+        match CueTextProblem::from_preparation(&error) {
+            Some(problem) => Self::refusal(Rejection::CueText(problem), error),
+            None => Self::rejected(error.to_string()),
+        }
+    }
+    fn rejected(message: String) -> Self {
+        Self::Rejected {
+            message,
+            reason: None,
+        }
+    }
+    fn refusal(reason: Rejection, message: impl ToString) -> Self {
+        Self::Rejected {
+            message: message.to_string(),
+            reason: Some(reason),
+        }
+    }
+    fn save(error: SaveError) -> Self {
+        let reason = match &error {
+            SaveError::ChangedOnDisk => Rejection::SaveChangedOnDisk,
+            SaveError::Busy => Rejection::SaveBusy,
+            SaveError::SaveAs(_) => Rejection::SaveAsRequired,
+            SaveError::Protected(_) => Rejection::SaveProtected,
+            SaveError::Format(subtitle_formats::Error::SaveExtension { format, .. }) => {
+                Rejection::SaveFormat(format.extension().into())
+            }
+            SaveError::Directory(error) => Rejection::SaveDirectory(error.to_string()),
+            SaveError::Destination(_) => Rejection::SaveDestination,
+            SaveError::Replace { error, .. } => Rejection::SaveReplace(error.to_string()),
+            SaveError::Format(_) | SaveError::Other(_) => Rejection::SaveFailed,
+        };
+        Self::refusal(reason, error)
+    }
+    fn unavailable() -> Self {
+        Self::refusal(
+            Rejection::WorkerUnavailable,
+            "Document worker state is unavailable",
+        )
+    }
     fn message(&self) -> &str {
         match self {
             Self::StaleRevision { message }
             | Self::DocumentReplaced { message }
-            | Self::Rejected { message }
+            | Self::Rejected { message, .. }
             | Self::OutcomeUnknown { message } => message,
         }
     }
@@ -101,13 +221,13 @@ impl CommandError {
 pub struct Documents(Arc<Mutex<Store>>, Arc<RecoveryControl>);
 #[derive(Default)]
 struct Store {
-    save_warning: Option<(u64, String)>,
+    save_warning: Option<(u64, SaveWarning)>,
     markers: marker_history::History,
     media_only_revision: u64,
     generation: u64,
     loaded: Option<Loaded>,
     recovery_root: Option<PathBuf>,
-    recovery_error: Option<String>,
+    recovery_error: Option<RecoveryFailure>,
     quality: quality::State,
     checks: checks::Checks,
     timing_metrics: Option<timing_metrics::Prepared>,
@@ -226,7 +346,7 @@ pub enum Action {
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
-    save_warning: Option<String>,
+    save_warning: Option<SaveWarning>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     project_rules_dirty: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -287,15 +407,37 @@ struct StyleView {
 }
 
 impl Loaded {
-    fn read(path: &Path) -> Result<Self> {
-        let path = path
-            .canonicalize()
-            .map_err(|e| format!("Cannot open subtitles: {e}"))?;
-        let bytes = read_file(&path)?;
+    fn read(path: &Path) -> std::result::Result<Self, CommandError> {
+        let failure = |error: std::io::Error, opening: bool| {
+            let message = if opening {
+                format!("Cannot open subtitles: {error}")
+            } else {
+                error.to_string()
+            };
+            let reason = if error.kind() == std::io::ErrorKind::NotFound {
+                Rejection::OpenMissing
+            } else {
+                Rejection::OpenFailed(error.to_string())
+            };
+            CommandError::refusal(reason, message)
+        };
+        let path = path.canonicalize().map_err(|e| failure(e, true))?;
+        let bytes =
+            vsf_application::subtitle_file::read_bounded(&path).map_err(|e| failure(e, false))?;
         let parsed = vsf_application::subtitle_file::parse_document(
             &bytes,
             path.extension().and_then(|s| s.to_str()),
-        )?;
+        )
+        .map_err(|message| {
+            // Only recheck encoding on a failed parse. The shared parser owns
+            // format detection and its original diagnostic stays available.
+            let reason = if std::str::from_utf8(&bytes).is_err() {
+                Rejection::OpenEncoding
+            } else {
+                Rejection::OpenInput
+            };
+            CommandError::refusal(reason, message)
+        })?;
         Ok(Self {
             editor: Editor::with_properties(parsed.document, parsed.source),
             path: Some(path),
@@ -321,7 +463,7 @@ impl Loaded {
         revision: u64,
         destination: Option<&Path>,
         new_file: bool,
-    ) -> Result<Option<String>> {
+    ) -> std::result::Result<Option<SaveWarning>, SaveError> {
         let protected = self
             .translation
             .protected_paths()
@@ -340,14 +482,14 @@ impl Loaded {
         };
         if new_file {
             session
-                .save_new(
+                .save_new_detailed(
                     revision,
-                    destination.ok_or("Choose a companion filename")?,
+                    destination.ok_or(SaveError::SaveAs("Choose a companion filename"))?,
                     protected,
                 )
                 .map(|_| None)
         } else {
-            session.save(revision, destination, protected)
+            session.save_detailed(revision, destination, protected)
         }
     }
     fn source(&self) -> &Source {
@@ -493,7 +635,8 @@ impl Store {
             self.check_version(generation, revision)
                 .map_err(|e| e.message().to_owned())?;
             self.check_discard(discard)?;
-            return Ok(self.adopt_open(Loaded::read(Path::new(&path))?));
+            return Ok(self
+                .adopt_open(Loaded::read(Path::new(&path)).map_err(|e| e.message().to_owned())?));
         }
         self.apply_command_with_session(action, generation, revision, None)
             .map_err(|error| error.message().to_owned())
@@ -513,16 +656,57 @@ impl Store {
                     .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
                 || !matches!(&action, Action::Edit { .. } | Action::EditStyled { .. }))
         {
-            return Err(CommandError::Rejected {
-                message: "Invalid text editing session".into(),
-            });
+            return Err(CommandError::refusal(
+                Rejection::InvalidSession,
+                "Invalid text editing session",
+            ));
         }
         if matches!(action, Action::Status) {
             return Ok(self.snapshot());
         }
         self.check_version(generation, revision)?;
+        if let Action::Save { path } = action {
+            let loaded = self.loaded_mut().map_err(CommandError::rejected)?;
+            self.save_warning = loaded
+                .save_subtitles(revision, path.as_deref().map(Path::new), false)
+                .map_err(CommandError::save)?
+                .map(|warning| (self.generation, warning));
+            return Ok(self.snapshot());
+        }
+        if let Action::Recover { id, discard } = action {
+            self.check_discard(discard)
+                .map_err(CommandError::rejected)?;
+            let root = self
+                .recovery_root
+                .as_ref()
+                .ok_or(RecoveryFailure::Unavailable);
+            let crate::recovery_store::Recovered {
+                record,
+                parsed,
+                translation,
+                review,
+            } = root
+                .and_then(|root| crate::recovery_store::recover(root, &id))
+                .map_err(|failure| {
+                    let message = failure.to_string();
+                    CommandError::refusal(Rejection::Recovery(failure), message)
+                })?;
+            self.loaded = Some(Loaded {
+                editor: Editor::with_properties(parsed.document, parsed.source),
+                path: record.source_path.map(|path| {
+                    save_path(Path::new(&path)).unwrap_or_else(|_| PathBuf::from(path))
+                }),
+                saved_bytes: record.saved_srt.into_bytes(),
+                recovered: true,
+                resynced: record.resynced,
+                translation,
+                extracted_from: record.extracted_from,
+                review,
+            });
+            self.generation += 1;
+            return Ok(self.snapshot());
+        }
         self.apply_current(action, revision, text_session)
-            .map_err(|message| CommandError::Rejected { message })
     }
     // Called only after the version check, under the same document lock.
     fn apply_current(
@@ -530,7 +714,7 @@ impl Store {
         action: Action,
         revision: u64,
         text_session: Option<String>,
-    ) -> Result<Snapshot> {
+    ) -> std::result::Result<Snapshot, CommandError> {
         match action {
             Action::EditStyled {
                 cue_id,
@@ -543,18 +727,23 @@ impl Store {
                 let source = loaded
                     .source()
                     .ass()
-                    .ok_or("Style assignment requires ASS/SSA subtitles")?;
+                    .ok_or_else(|| "Style assignment requires ASS/SSA subtitles".to_owned())?;
                 let current = loaded
                     .editor
                     .document()
                     .cues()
                     .iter()
                     .find(|c| c.id() == CueId(cue_id))
-                    .ok_or("Cue no longer exists")?;
+                    .ok_or_else(|| {
+                        CommandError::refusal(Rejection::MissingCue, "Cue no longer exists")
+                    })?;
                 if current.metadata().and_then(|m| m.style_name()) != Some(style.as_str()) {
                     source.validate_style(&style)?;
                 }
-                let text = loaded.source().prepare_text(text)?;
+                let text = loaded
+                    .source()
+                    .prepare_text(text)
+                    .map_err(CommandError::cue_text)?;
                 loaded.apply_cue_edit(
                     revision,
                     Edit::StyledText {
@@ -567,32 +756,8 @@ impl Store {
                     text_session,
                 )?;
             }
-            Action::Status | Action::Open { .. } => unreachable!("handled at admission"),
-            Action::Recover { id, discard } => {
-                self.check_discard(discard)?;
-                let root = self
-                    .recovery_root
-                    .as_ref()
-                    .ok_or("Recovery storage is unavailable")?;
-                let crate::recovery_store::Recovered {
-                    record,
-                    parsed,
-                    translation,
-                    review,
-                } = crate::recovery_store::recover(root, &id)?;
-                self.loaded = Some(Loaded {
-                    editor: Editor::with_properties(parsed.document, parsed.source),
-                    path: record.source_path.map(|path| {
-                        save_path(Path::new(&path)).unwrap_or_else(|_| PathBuf::from(path))
-                    }),
-                    saved_bytes: record.saved_srt.into_bytes(),
-                    recovered: true,
-                    resynced: record.resynced,
-                    translation,
-                    extracted_from: record.extracted_from,
-                    review,
-                });
-                self.generation += 1;
+            Action::Status | Action::Open { .. } | Action::Save { .. } | Action::Recover { .. } => {
+                unreachable!("handled at admission")
             }
             Action::Close { discard } => {
                 self.check_discard(discard)?;
@@ -605,7 +770,11 @@ impl Store {
                 end_ms,
                 text,
             } => {
-                let text = self.loaded_mut()?.source().prepare_text(text)?;
+                let text = self
+                    .loaded_mut()?
+                    .source()
+                    .prepare_text(text)
+                    .map_err(CommandError::cue_text)?;
                 self.loaded_mut()?.apply_cue_edit(
                     revision,
                     Edit::Text {
@@ -629,7 +798,7 @@ impl Store {
                 // Build the first cue off to the side: invalid input must not
                 // publish an empty document or consume a generation.
                 let mut untitled = if self.loaded.is_none() {
-                    let parsed = srt::parse("")?;
+                    let parsed = srt::parse("").map_err(String::from)?;
                     Some(Loaded {
                         editor: Editor::with_properties(parsed.document, parsed.source.into()),
                         path: None,
@@ -648,8 +817,11 @@ impl Store {
                     Some(loaded) => loaded,
                     None => self.loaded_mut()?,
                 };
-                let text = loaded.source().prepare_text(text)?;
-                let metadata = loaded.source().default_metadata()?;
+                let text = loaded
+                    .source()
+                    .prepare_text(text)
+                    .map_err(CommandError::cue_text)?;
+                let metadata = loaded.source().default_metadata().map_err(String::from)?;
                 loaded.apply_edit(
                     revision,
                     Edit::Create {
@@ -689,7 +861,9 @@ impl Store {
                     .cues()
                     .iter()
                     .find(|c| c.id() == CueId(cue_id))
-                    .ok_or("Cue no longer exists")?;
+                    .ok_or_else(|| {
+                        CommandError::refusal(Rejection::MissingCue, "Cue no longer exists")
+                    })?;
                 vsf_application::subtitle_operations::validate_split(
                     cue,
                     loaded.source().format(),
@@ -717,12 +891,6 @@ impl Store {
             }
             Action::Redo => {
                 self.step_subtitles(true, revision)?;
-            }
-            Action::Save { path } => {
-                let loaded = self.loaded_mut()?;
-                self.save_warning = loaded
-                    .save_subtitles(revision, path.as_deref().map(Path::new), false)?
-                    .map(|warning| (self.generation, warning));
             }
         }
         Ok(self.snapshot())
@@ -828,14 +996,10 @@ impl Documents {
         generation: u64,
         revision: u64,
         discard: bool,
-        read: impl FnOnce() -> Result<Loaded>,
+        read: impl FnOnce() -> std::result::Result<Loaded, CommandError>,
     ) -> std::result::Result<Snapshot, CommandError> {
-        let lock = || {
-            self.0.lock().map_err(|_| CommandError::Rejected {
-                message: "Document worker state is unavailable".into(),
-            })
-        };
-        let rejected = |message| CommandError::Rejected { message };
+        let lock = || self.0.lock().map_err(|_| CommandError::unavailable());
+        let rejected = CommandError::rejected;
         let replacement_key = |store: &Store| {
             let unsaved_rules = store
                 .quality
@@ -849,13 +1013,14 @@ impl Documents {
             store.check_discard(discard).map_err(rejected)?;
             replacement_key(&store)
         };
-        let loaded = read().map_err(rejected)?;
+        let loaded = read()?;
         let mut store = lock()?;
         store.check_version(generation, revision)?;
         // Translation, review, Save As and project rules can change without a cue edit.
         if replacement_key(&store) != before {
-            return Err(rejected(
-                "The workspace changed while opening subtitles; open the file again".into(),
+            return Err(CommandError::refusal(
+                Rejection::OpenWorkspaceChanged,
+                "The workspace changed while opening subtitles; open the file again",
             ));
         }
         store.check_discard(discard).map_err(rejected)?;
@@ -885,9 +1050,7 @@ impl Documents {
                 Loaded::read(Path::new(&path))
             });
         }
-        let mut store = self.0.lock().map_err(|_| CommandError::Rejected {
-            message: "Document worker state is unavailable".into(),
-        })?;
+        let mut store = self.0.lock().map_err(|_| CommandError::unavailable())?;
         let result = store.apply_command_with_session(action, generation, revision, text_session);
         store.invalidate_checks();
         result
@@ -918,7 +1081,7 @@ impl Store {
         key: &CheckpointKey,
         prepared: Option<crate::atomic_file::Prepared>,
         session: &crate::recovery_store::Session,
-    ) -> Result<bool> {
+    ) -> RecoveryResult<bool> {
         let mut current = self.checkpoint_key();
         // Only a dirty image can lag behind edits. Every other identity,
         // including the saved baseline, must still match under this lock.
@@ -960,18 +1123,20 @@ impl Store {
 #[serde(rename_all = "camelCase")]
 pub struct RecoveryStatus {
     entries: Vec<crate::recovery_store::Entry>,
-    error: Option<String>,
+    error: Option<RecoveryFailure>,
 }
 #[tauri::command]
 #[specta::specta]
-pub async fn recovery_status(documents: tauri::State<'_, Documents>) -> Result<RecoveryStatus> {
+pub async fn recovery_status(
+    documents: tauri::State<'_, Documents>,
+) -> RecoveryResult<RecoveryStatus> {
     let documents = documents.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let (root, error) = {
             let store = documents
                 .0
                 .lock()
-                .map_err(|_| "Document worker unavailable")?;
+                .map_err(|_| RecoveryFailure::Unavailable)?;
             (store.recovery_root.clone(), store.recovery_error.clone())
         };
         let entries = match root {
@@ -979,7 +1144,7 @@ pub async fn recovery_status(documents: tauri::State<'_, Documents>) -> Result<R
                 .1
                 .inventory
                 .lock()
-                .map_err(|_| "Recovery inventory unavailable")?
+                .map_err(|_| RecoveryFailure::Unavailable)?
                 .list(&root)?,
             None => Vec::new(),
         };
@@ -990,16 +1155,19 @@ pub async fn recovery_status(documents: tauri::State<'_, Documents>) -> Result<R
 }
 #[tauri::command]
 #[specta::specta]
-pub async fn recovery_discard(documents: tauri::State<'_, Documents>, id: String) -> Result<()> {
+pub async fn recovery_discard(
+    documents: tauri::State<'_, Documents>,
+    id: String,
+) -> RecoveryResult<()> {
     let documents = documents.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let root = documents
             .0
             .lock()
-            .map_err(|_| "Document worker unavailable")?
+            .map_err(|_| RecoveryFailure::Unavailable)?
             .recovery_root
             .clone()
-            .ok_or("Recovery storage is unavailable")?;
+            .ok_or(RecoveryFailure::Unavailable)?;
         crate::recovery_store::discard(&root, &id)
     })
     .await
@@ -1038,7 +1206,7 @@ pub async fn document_action(
                             ))
                         })
                 })
-                .map_err(|message| CommandError::Rejected { message })?;
+                .map_err(CommandError::rejected)?;
         }
         documents.apply_command_with_session(action, generation.get(), revision.get(), text_session)
     })
@@ -1178,22 +1346,22 @@ mod tests {
         let documents = Documents::default();
         let draft = first_cue(&mut documents.0.lock().unwrap());
         let version = (draft.generation, draft.revision);
-        assert!(
-            documents
-                .create_project((version.0, version.1 + 1), None, &targets, |_, _, _, _| Ok(
-                    ()
-                ))
-                .is_err()
-        );
+        use crate::project::{ProjectSaveFailure, create::CreateFailure};
+        assert!(matches!(
+            documents.create_project((version.0, version.1 + 1), None, &targets, |_, _, _, _| Ok(
+                ()
+            )),
+            Err(CreateFailure::DocumentChanged)
+        ));
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
         let partial = documents
             .create_project(version, None, &targets, |_, _, _, _| {
-                Err::<(), _>("injected project failure".into())
+                Err::<(), _>(ProjectSaveFailure::Busy)
             })
             .unwrap();
         let path = targets.companion.as_ref().unwrap();
         assert!(
-            matches!(partial, Outcome::SubtitleSavedProjectFailed {subtitle_path, ..} if Path::new(&subtitle_path) == path)
+            matches!(partial, Outcome::SubtitleSavedProjectFailed {subtitle_path, error: CreateFailure::Project {reason: ProjectSaveFailure::Busy}} if Path::new(&subtitle_path) == path)
         );
         let saved = documents.0.lock().unwrap().snapshot();
         assert!(!saved.dirty && saved.can_undo);
@@ -1204,7 +1372,8 @@ mod tests {
         let retry = Targets::new(dir.path(), "work.vsfproject", None).unwrap();
         let result = documents
             .create_project(version, Some(path), &retry, |_, _, _, _| {
-                crate::atomic_file::prepare(&retry.project, b"project")?.commit_new()
+                crate::atomic_file::prepare(&retry.project, b"project")?.commit_new()?;
+                Ok(())
             })
             .unwrap();
         assert!(matches!(result, Outcome::Created { .. }));

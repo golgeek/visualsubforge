@@ -5,16 +5,37 @@ use crate::{
 };
 use media_analysis::{
     Cancellation, Tools,
-    subtitle_tracks::{self, Listing, Track},
+    subtitle_tracks::{self, Listing, Track, TrackRestriction},
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     path::PathBuf,
     sync::{Arc, Mutex},
     time::Duration,
 };
 use vsf_application::subtitle_extraction::{self, Prepared, Provenance};
-type Result<T> = std::result::Result<T, String>;
+type Result<T> = std::result::Result<T, ExtractionFailure>;
+
+/// The worker and synchronous commands share a failure contract. Preserve
+/// tool and filesystem details without classifying their English wording.
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", content = "detail", rename_all = "camelCase")]
+pub enum ExtractionFailure {
+    SourceChanged(String),
+    ToolsUnavailable(String),
+    ReadFailed(String),
+    ExtractFailed(String),
+    DocumentFailed(String),
+    Unavailable(String),
+}
+
+impl From<&str> for ExtractionFailure {
+    fn from(detail: &str) -> Self {
+        Self::Unavailable(detail.to_owned())
+    }
+}
+
 #[derive(Deserialize, specta::Type)]
 #[serde(
     tag = "kind",
@@ -52,15 +73,18 @@ pub struct ExtractionReply {
     id: u32,
     status: String,
     listing: Option<Listing>,
-    error: Option<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    track_restrictions: BTreeMap<u32, TrackRestriction>,
+    error: Option<ExtractionFailure>,
     snapshot: Option<Snapshot>,
     provenance: Option<Provenance>,
     cue_count: u32,
     font_count: u32,
     repaired_cues: Vec<u32>,
 }
-const SOURCE_CHANGED: &str =
-    "Media or subtitle stream changed. Choose a track from the refreshed list.";
+fn source_changed() -> ExtractionFailure {
+    ExtractionFailure::SourceChanged("Media or subtitle stream changed".into())
+}
 #[derive(Clone, PartialEq)]
 struct MediaVersion {
     requested: PathBuf,
@@ -78,7 +102,7 @@ struct MediaVersion {
     changed: (i64, i64),
 }
 impl MediaVersion {
-    fn capture(requested: PathBuf) -> Result<Self> {
+    fn capture(requested: PathBuf) -> std::result::Result<Self, String> {
         let canonical = requested.canonicalize().map_err(|e| e.to_string())?;
         #[cfg(windows)]
         let info = std::fs::File::open(&canonical)
@@ -113,7 +137,7 @@ impl MediaVersion {
         if Self::capture(self.requested.clone()).as_ref().ok() == Some(self) {
             Ok(())
         } else {
-            Err(SOURCE_CHANGED.into())
+            Err(source_changed())
         }
     }
 }
@@ -121,7 +145,7 @@ fn verify_stream(listed: &Track, extracted: &Track) -> Result<()> {
     if listed == extracted {
         Ok(())
     } else {
-        Err(SOURCE_CHANGED.into())
+        Err(source_changed())
     }
 }
 enum Request {
@@ -140,7 +164,7 @@ struct Job {
     listing: Option<Listing>,
     result: Option<Prepared>,
     status: String,
-    error: Option<String>,
+    error: Option<ExtractionFailure>,
 }
 impl Job {
     fn reply(&self) -> ExtractionReply {
@@ -148,6 +172,15 @@ impl Job {
             id: self.id,
             status: self.status.clone(),
             listing: self.listing.clone(),
+            track_restrictions: self
+                .listing
+                .iter()
+                .flat_map(|listing| &listing.tracks)
+                .filter(|track| track.unavailable.is_some())
+                .filter_map(|track| {
+                    TrackRestriction::for_codec(&track.codec).map(|reason| (track.index, reason))
+                })
+                .collect(),
             error: self.error.clone(),
             snapshot: None,
             provenance: self.result.as_ref().map(|p| p.provenance.clone()),
@@ -192,7 +225,9 @@ impl Extraction {
                 revision,
                 discard,
             } => {
-                let capture = documents.capture_extraction(generation, revision, discard)?;
+                let capture = documents
+                    .capture_extraction(generation, revision, discard)
+                    .map_err(ExtractionFailure::DocumentFailed)?;
                 self.start(Request::Extract {
                     listing_id,
                     index,
@@ -220,12 +255,16 @@ impl Extraction {
                     if job.cancel.is_cancelled() {
                         return Err("Extraction cancelled".into());
                     }
-                    job.version.as_ref().ok_or(SOURCE_CHANGED)?.verify()?;
+                    job.version.as_ref().ok_or_else(source_changed)?.verify()?;
                     let prepared = job.result.take().ok_or("Extraction is not ready")?;
-                    reply.snapshot = Some(documents.accept_extraction(
-                        job.capture.as_ref().ok_or("Missing extraction context")?,
-                        prepared,
-                    )?);
+                    reply.snapshot = Some(
+                        documents
+                            .accept_extraction(
+                                job.capture.as_ref().ok_or("Missing extraction context")?,
+                                prepared,
+                            )
+                            .map_err(ExtractionFailure::DocumentFailed)?,
+                    );
                     job.status = "accepted".into();
                     reply.status = job.status.clone();
                 }
@@ -259,8 +298,8 @@ impl Extraction {
                 let listed = state
                     .as_ref()
                     .filter(|job| job.id == listing_id && job.status == "ready")
-                    .ok_or(SOURCE_CHANGED)?;
-                let version = listed.version.as_ref().ok_or(SOURCE_CHANGED)?.clone();
+                    .ok_or_else(source_changed)?;
+                let version = listed.version.as_ref().ok_or_else(source_changed)?.clone();
                 let track = listed
                     .listing
                     .as_ref()
@@ -269,7 +308,7 @@ impl Extraction {
                             .iter()
                             .find(|t| t.index == index && t.unavailable.is_none())
                     })
-                    .ok_or(SOURCE_CHANGED)?
+                    .ok_or_else(source_changed)?
                     .clone();
                 (
                     version.requested.clone(),
@@ -295,55 +334,60 @@ impl Extraction {
         };
         let reply = job.reply();
         let shared = self.state.clone();
-        worker.replace(cancel.clone(), move || {
-            let result = (|| -> Result<(MediaVersion, Option<Listing>, Option<Prepared>)> {
-                let tools = Tools::discover().map_err(|e| e.to_string())?;
-                if let Some((version, track)) = selected {
-                    version.verify()?;
-                    let extracted = subtitle_tracks::extract(
-                        &tools,
-                        &version.canonical,
-                        track.index,
-                        &cancel,
-                        Duration::from_secs(1800),
-                    )
-                    .map_err(|e| e.to_string())?;
-                    verify_stream(&track, &extracted.track)?;
-                    version.verify()?;
-                    let prepared = subtitle_extraction::prepare(&version.canonical, extracted)?;
-                    Ok((version, None, Some(prepared)))
-                } else {
-                    let version = MediaVersion::capture(path)?;
-                    let listing = subtitle_tracks::list(
-                        &tools,
-                        &version.canonical,
-                        &cancel,
-                        Duration::from_secs(30),
-                    )
-                    .map_err(|e| e.to_string())?;
-                    version.verify()?;
-                    Ok((version, Some(listing), None))
-                }
-            })();
-            if let Ok(mut state) = shared.lock()
-                && let Some(job) = state
-                    .as_mut()
-                    .filter(|job| job.id == id && !cancel.is_cancelled())
-            {
-                match result {
-                    Ok((version, listing, result)) => {
-                        job.version = Some(version);
-                        job.listing = listing;
-                        job.result = result;
-                        job.status = "ready".into();
+        worker
+            .replace(cancel.clone(), move || {
+                let result = (|| -> Result<(MediaVersion, Option<Listing>, Option<Prepared>)> {
+                    let tools = Tools::discover()
+                        .map_err(|e| ExtractionFailure::ToolsUnavailable(e.to_string()))?;
+                    if let Some((version, track)) = selected {
+                        version.verify()?;
+                        let extracted = subtitle_tracks::extract(
+                            &tools,
+                            &version.canonical,
+                            track.index,
+                            &cancel,
+                            Duration::from_secs(1800),
+                        )
+                        .map_err(|e| ExtractionFailure::ExtractFailed(e.to_string()))?;
+                        verify_stream(&track, &extracted.track)?;
+                        version.verify()?;
+                        let prepared = subtitle_extraction::prepare(&version.canonical, extracted)
+                            .map_err(ExtractionFailure::ExtractFailed)?;
+                        Ok((version, None, Some(prepared)))
+                    } else {
+                        let version =
+                            MediaVersion::capture(path).map_err(ExtractionFailure::ReadFailed)?;
+                        let listing = subtitle_tracks::list(
+                            &tools,
+                            &version.canonical,
+                            &cancel,
+                            Duration::from_secs(30),
+                        )
+                        .map_err(|e| ExtractionFailure::ReadFailed(e.to_string()))?;
+                        version.verify()?;
+                        Ok((version, Some(listing), None))
                     }
-                    Err(error) => {
-                        job.error = Some(error);
-                        job.status = "failed".into();
+                })();
+                if let Ok(mut state) = shared.lock()
+                    && let Some(job) = state
+                        .as_mut()
+                        .filter(|job| job.id == id && !cancel.is_cancelled())
+                {
+                    match result {
+                        Ok((version, listing, result)) => {
+                            job.version = Some(version);
+                            job.listing = listing;
+                            job.result = result;
+                            job.status = "ready".into();
+                        }
+                        Err(error) => {
+                            job.error = Some(error);
+                            job.status = "failed".into();
+                        }
                     }
                 }
-            }
-        })?;
+            })
+            .map_err(ExtractionFailure::Unavailable)?;
         *state = Some(job);
         Ok(reply)
     }
@@ -361,12 +405,71 @@ pub async fn extraction_action(
     let documents = documents.inner().clone();
     tauri::async_runtime::spawn_blocking(move || extraction.apply(&documents, action))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| ExtractionFailure::Unavailable(e.to_string()))?
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn expired_job_does_not_change_the_document() {
+        let docs = Documents::default();
+        let service = Extraction::default();
+        let result = service.apply(&docs, ExtractionAction::Accept { id: 1 });
+        assert!(matches!(result, Err(ExtractionFailure::Unavailable(_))));
+        assert!(docs.capture_extraction(0, 0, false).is_ok());
+        service.shutdown();
+    }
+
+    #[test]
+    fn restrictions_use_stream_indices_and_preserve_original_details() {
+        let track = |index, codec: &str, reason: Option<&str>| Track {
+            index,
+            codec: codec.into(),
+            language: None,
+            title: None,
+            default: false,
+            forced: false,
+            hearing_impaired: false,
+            unavailable: reason.map(str::to_owned),
+        };
+        let listing = Listing {
+            tracks: vec![
+                track(2, "webvtt", None),
+                track(5, "dvd_subtitle", Some("Picture-based: needs OCR")),
+                track(7, "dvb_teletext", Some("Teletext isn't supported")),
+                track(9, "custom", Some("Unsupported subtitle codec: custom")),
+            ],
+            fonts: vec![],
+            font_count: 0,
+        };
+        let mut job = Job {
+            version: None,
+            id: 1,
+            cancel: Cancellation::default(),
+            capture: None,
+            listing: Some(listing),
+            result: None,
+            status: "ready".into(),
+            error: None,
+        };
+        let reply = serde_json::to_value(job.reply()).unwrap();
+        assert_eq!(
+            reply["trackRestrictions"],
+            serde_json::json!({"5":"picture","7":"teletext","9":"unsupportedCodec"})
+        );
+        assert_eq!(
+            reply["listing"]["tracks"][3]["unavailable"],
+            "Unsupported subtitle codec: custom"
+        );
+        job.listing = None;
+        assert!(
+            serde_json::to_value(job.reply())
+                .unwrap()
+                .get("trackRestrictions")
+                .is_none()
+        );
+    }
     #[test]
     #[ignore = "requires FFmpeg and ffprobe"]
     fn chooser_refuses_real_remux_before_extraction_and_before_acceptance() {
@@ -430,7 +533,12 @@ mod tests {
             Some("fra")
         );
         remux("eng", "Hello");
-        assert_eq!(start(french.id).status, "failed");
+        let failed = start(french.id);
+        assert_eq!(failed.status, "failed");
+        assert!(matches!(
+            failed.error,
+            Some(ExtractionFailure::SourceChanged(_))
+        ));
         let english = list();
         assert_eq!(
             english.listing.unwrap().tracks[0].language.as_deref(),
@@ -439,11 +547,10 @@ mod tests {
         let prepared = start(english.id);
         assert_eq!(prepared.status, "ready");
         remux("fra", "Salut");
-        assert!(
-            service
-                .apply(&docs, ExtractionAction::Accept { id: prepared.id })
-                .is_err()
-        );
+        assert!(matches!(
+            service.apply(&docs, ExtractionAction::Accept { id: prepared.id }),
+            Err(ExtractionFailure::SourceChanged(_))
+        ));
         assert!(docs.capture_extraction(0, 0, false).is_ok());
         service.shutdown();
     }

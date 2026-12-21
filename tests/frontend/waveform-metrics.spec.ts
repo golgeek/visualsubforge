@@ -101,6 +101,7 @@ test('pointer preview measures the newest snapped edge only and Escape drops the
   await expect(editor).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(preview).toHaveCount(0);
+  await expect(editor).toBeFocused();
   await page.mouse.up();
   await page.keyboard.up('Shift');
   await host.dispatchEvent('release-timing-metric');

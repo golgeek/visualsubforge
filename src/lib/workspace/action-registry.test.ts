@@ -1,8 +1,12 @@
+import { createTranslator } from '../i18n/language.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { workspaceActions } from '../../../tests/frontend/ipc-contract-samples.ts';
 import {
   actions,
+  actionsFor,
+  matchingActions,
+  nativeMenuLabels,
   actionDescription,
   unavailable,
   shortcutLabel,
@@ -161,6 +165,83 @@ test('menu title case preserves short words and scene-change search aliases', ()
     assert.ok(actionDescription(id).aliases.includes('shot'));
     assert.ok(actionDescription(id).aliases.includes('cut'));
   }
+});
+
+test('French display labels keep English and translated search terms and stable IDs', () => {
+  const fr = createTranslator('fr').cloneInstance({ forkResourceStore: true });
+  // Deliberately distinct search tokens for accent folding, alias and group matches.
+  fr.addResource('fr', 'actions', 'scanScenes', 'Détecter les plans');
+  fr.addResource('fr', 'aliases', 'scanScenes', 'coupe');
+  fr.addResource('fr', 'menus', 'Review', 'Révision');
+  const commands = actionsFor(fr);
+  assert.deepEqual(
+    commands.map((a) => a.id),
+    actions.map((a) => a.id),
+  );
+  for (const action of actions) {
+    const display = commands.find((a) => a.id === action.id)!;
+    assert.equal(display.shortcut, actionDescription(action.id).shortcut);
+    assert.equal(display.group, action.group);
+    assert.equal(display.native, action.native);
+    for (const term of [
+      action.label,
+      display.label,
+      ...action.aliases,
+      display.groupLabel,
+    ])
+      assert.ok(matchingActions(commands, term).includes(display), term);
+  }
+  for (const query of [
+    'cOuPe',
+    'scene',
+    'shot',
+    'cut',
+    'détecter',
+    'detecter',
+    'review',
+    'révision',
+  ]) {
+    assert.ok(
+      matchingActions(commands, query, 'Review').some(
+        (a) => a.id === 'scanScenes',
+      ),
+      query,
+    );
+    assert.equal(
+      matchingActions(commands, query, 'File').some(
+        (a) => a.id === 'scanScenes',
+      ),
+      false,
+    );
+  }
+  const partial = fr.cloneInstance({ forkResourceStore: true });
+  partial.removeResourceBundle('fr', 'actions');
+  assert.equal(actionsFor(partial).find((a) => a.id === 'save')!.label, 'Save');
+  assert.equal(
+    commands.find((a) => a.id === 'save')!.label,
+    fr.t('actions:save'),
+  );
+});
+
+test('native menu projection uses the same lookup, fallback and test expansion', () => {
+  const fr = createTranslator('fr');
+  const labels = nativeMenuLabels(fr);
+  for (const action of actions) {
+    assert.equal(
+      labels[action.id],
+      action.native ? fr.getFixedT(null, 'actions')(action.id) : undefined,
+    );
+  }
+  assert.equal(labels.File, fr.t('menus:File'));
+  assert.equal(labels.editSelectAll, fr.t('menus:editSelectAll'));
+  const partial = fr.cloneInstance({ forkResourceStore: true });
+  partial.removeResourceBundle('fr', 'actions');
+  assert.equal(nativeMenuLabels(partial).openSubtitles, 'Open Subtitles…');
+  assert.equal(nativeMenuLabels(partial).Layout, fr.t('menus:Layout'));
+  assert.match(
+    nativeMenuLabels(createTranslator('en', true)).save!,
+    /^［.*］$/,
+  );
 });
 
 test('Save works for video alone and destination changes remain explicit', () => {

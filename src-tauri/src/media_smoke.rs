@@ -253,7 +253,13 @@ fn windows_color(media: &Media, root: &std::path::Path) -> Result<(), String> {
                     && s.displayed_frame_seconds == Some(f64::from(second))
             })?;
             if let Some(warning) = frame.video_color_warning {
-                return Err(warning);
+                use crate::media::VideoColorWarning;
+                // Keep the command-line smoke diagnostics independent of the UI locale.
+                return Err(match warning {
+                    VideoColorWarning::UpdateDriver => "Dolby Vision Profile 5 colors may be wrong. Update your graphics driver or use an SDR copy.",
+                    VideoColorWarning::UseSoftware => "Dolby Vision Profile 5 colors may be wrong. Choose Software in Playback diagnostics and reopen the video.",
+                    VideoColorWarning::UseSdr => "Dolby Vision Profile 5 color data unavailable. Use an SDR copy for accurate colors.",
+                }.into());
             }
             let capture = output.join(format!("{name}-{mode}-{second}.jpg"));
             media.request(

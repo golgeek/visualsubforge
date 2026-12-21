@@ -1,10 +1,14 @@
 <script lang="ts">
+  import { expectedText, explanationText, manualText } from './finding-text';
+  import { profileName, profileLimitations } from './profile-text';
+  import type { visualsubforge_language_tools_WordFailure as WordFailure } from '../generated/ipc';
+  import { diagnosticDetail } from '../ui/error-message';
+  import { interfaceText } from '../i18n/interface.svelte';
   import OlderSceneScan from '../timeline/OlderSceneScan.svelte';
   import { onMount, tick } from 'svelte';
   import { fixSummary } from './cue-issue-detail';
   import type { CueFixes } from './cue-fixes.svelte';
   import { settled } from '../ui/settled.svelte';
-  import { countLabel } from '../ui/count-label';
   import type { QualitySession } from './quality-session.svelte';
   import type { QualityRequest } from '../client';
   import {
@@ -13,12 +17,8 @@
     type TextOperation,
     type QualityView,
   } from '../client';
-  import {
-    qualityRules,
-    qualityText,
-    timingFamily,
-    sceneCoverage,
-  } from './quality-display';
+  import { qualityRules, timingFamily, sceneCoverage } from './quality-display';
+  const t = $derived(interfaceText().getFixedT(null, 'findings'));
   let {
     session,
     selected = null,
@@ -45,11 +45,27 @@
     onlanguage: (operation: TextOperation) => void;
   } = $props();
   const view = $derived(session.displayedList ?? session.view);
-  const summary = $derived(
-    view?.profileHash ? countLabel(view.findingsCount, 'finding') : '',
+  const limitations = $derived(
+    view ? profileLimitations(view.profile, interfaceText()) : [],
   );
+  const summary = $derived(
+    view?.profileHash ? t('findings', { count: view.findingsCount }) : '',
+  );
+  const counts = $derived.by(() => {
+    if (!view?.profileHash) return '';
+    const result =
+      session.rule || session.severity
+        ? t('match', { count: view.filteredCount }) +
+          ' · ' +
+          interfaceText().t('start:cues', { count: view.filteredCues })
+        : t('affected', { count: view.affectedCues });
+    return view.scenePendingCues > 0
+      ? result + ' · ' + t('pending', { count: view.scenePendingCues })
+      : result;
+  });
   const updating = settled(() => session.listStale);
   let findings: HTMLDivElement;
+  let detailsOpen = $state(false);
   let details = $state<HTMLDetailsElement>();
   type Finding = QualityView['findings'][number];
   function findingKey(f: Finding) {
@@ -186,6 +202,11 @@
     if (!page || !findings) return;
     const scroll = findings;
     if (scroll.scrollTop === 0) return;
+    // A successful filter with no rows has no old cue to anchor to.
+    if (!page.filteredCount && scroll.querySelector('.finding')) {
+      scroll.scrollTop = 0;
+      return;
+    }
     const bounds = scroll.getBoundingClientRect();
     const rows = () =>
       Array.from(findings.querySelectorAll<HTMLElement>('.finding'));
@@ -230,17 +251,50 @@
       !disabled,
   );
   let wordPending = $state(false);
-  let wordError = $state('');
-  const error = $derived(session.error || session.view?.error || wordError);
+  let wordError = $state<{
+    key: QualityView['key'];
+    message: string;
+    detail: string;
+  } | null>(null);
+  const wordAlert = $derived(
+    !session.error &&
+      wordError &&
+      wordError.key.epoch === view?.key.epoch &&
+      wordError.key.generation === view.key.generation &&
+      wordError.key.revision === view.key.revision
+      ? wordError
+      : null,
+  );
+  const error = $derived(session.error || wordAlert?.message);
+  const detail = $derived(wordAlert?.detail || session.detail);
+  function wordFailure(cause: unknown) {
+    switch ((cause as Partial<WordFailure> | null)?.kind) {
+      case 'stale':
+        return t('wordsStale');
+      case 'notReady':
+        return t('wordsNotReady');
+      case 'invalidList':
+        return t('wordsInvalid');
+      case 'storage':
+        return t('wordsStorage');
+      default:
+        return t('wordsUnavailable');
+    }
+  }
   async function wordChange(change: LanguageWordChange) {
     if (!view || !usable || wordPending) return;
     wordPending = true;
-    wordError = '';
+    wordError = null;
+    const key = view.key;
     try {
-      await changeLanguageWords(view.key.epoch, change);
+      await changeLanguageWords(key.epoch, change);
       session.restart();
     } catch (e) {
-      wordError = String(e);
+      wordError = {
+        key,
+        message: wordFailure(e),
+        detail: diagnosticDetail(e),
+      };
     } finally {
       wordPending = false;
     }
@@ -262,49 +316,66 @@
   }
 </script>
 
-<section class="problems" aria-label="Subtitle issues">
+<section class="problems" aria-label={t('region')}>
   <header>
-    <div
-      class="status-slot"
-      data-summary={summary || 'Open subtitles to check for issues'}
-    >
-      {#if error}<span role="alert" title={error}>{error}</span>
+    <div class="status-slot" data-summary={summary || t('open')}>
+      {#if error}<span
+          role="alert"
+          title={detail ? error + ' · ' + detail : error}>{error}</span
+        >
       {:else}<span role="status"
           >{!documentLoaded
-            ? 'Open subtitles to check for issues'
+            ? t('open')
             : session.paused
-              ? 'Checking paused'
+              ? t('paused')
               : !view?.profileHash && session.view?.phase === 'checking'
-                ? 'Checking…'
+                ? t('checking')
                 : updating.showUpdating
-                  ? 'Updating…'
-                  : session.view?.phase === 'failed'
-                    ? 'Check failed'
-                    : summary || 'Open subtitles to check'}</span
+                  ? t('updating')
+                  : summary || t('waiting')}</span
         >
       {/if}
     </div>
     {#if onfixtiming && view?.timingFindingsCount}<button
         disabled={!usable}
-        aria-label="Review timing fixes…"
+        data-review-timing
+        title={t('timing')}
+        aria-label={t('timing')}
         onclick={onfixtiming}
-        >Review timing<span class="suffix">&#32;fixes</span>…</button
+        ><span>{t('timing')}</span><svg aria-hidden="true" viewBox="0 0 20 20"
+          ><circle cx="10" cy="10" r="8" /><path d="M10 5v5l4 2" /></svg
+        ></button
       >{/if}
     <button
-      onclick={() => session.restart()}
-      disabled={disabled || !documentLoaded}>Check again</button
+      onclick={() => {
+        wordError = null;
+        session.restart();
+      }}
+      aria-label={t('again')}
+      title={t('again')}
+      disabled={disabled || !documentLoaded}
+      ><span>{t('again')}</span><svg aria-hidden="true" viewBox="0 0 20 20"
+        ><path d="M17 8a7 7 0 1 0 0 5M17 2v6h-6" /></svg
+      ></button
     >
     <button
       onclick={() => session.pause()}
       disabled={session.paused || disabled || !documentLoaded}
-      aria-label="Pause checking"
-      >Pause <span class="suffix">checking</span></button
+      aria-label={t('pause')}
+      title={t('pause')}
+      ><span>{t('pause')}</span><svg aria-hidden="true" viewBox="0 0 20 20"
+        ><path stroke-width="3" d="M7 3v14M13 3v14" /></svg
+      ></button
     >
   </header>
   <div class="filters">
     <label
-      >Rule <select
-        aria-label="Issue rule"
+      ><span>{t('rule')}</span>
+      <select
+        aria-label={t('filterRule')}
+        title={session.rule
+          ? interfaceText().t(`issues:${session.rule}`)
+          : t('allRules')}
         value={session.rule ?? ''}
         onchange={(e) => {
           session.rule = (e.currentTarget.value ||
@@ -312,24 +383,26 @@
           session.offset = 0;
         }}
       >
-        <option value="">All rules</option
+        <option value="">{t('allRules')}</option
         >{#each qualityRules as rule (rule.id)}<option value={rule.id}
-            >{rule.label}</option
+            >{interfaceText().t(`issues:${rule.id}`)}</option
           >{/each}
       </select></label
     >
     <label
-      >Severity <select
-        aria-label="Issue severity"
+      ><span>{t('severity')}</span>
+      <select
+        aria-label={t('filterSeverity')}
+        title={t(session.severity ?? 'all')}
         value={session.severity ?? ''}
         onchange={(e) => {
           session.severity = (e.currentTarget.value ||
             null) as QualityRequest['severity'];
           session.offset = 0;
         }}
-        ><option value="">All</option><option value="violation"
-          >Violation</option
-        ><option value="advisory">Advisory</option></select
+        ><option value="">{t('all')}</option><option value="violation"
+          >{t('violation')}</option
+        ><option value="advisory">{t('advisory')}</option></select
       ></label
     >
     <button
@@ -337,97 +410,95 @@
       data-nav-key="previousCue"
       onclick={(event) =>
         view?.previousCue && onnavigate(view.previousCue, event.currentTarget)}
-      aria-label="Previous cue · ⇧F4"
-      title="Previous cue · ⇧F4"><span>Previous cue · ⇧F4</span></button
+      aria-label={t('previous', { shortcut: '⇧F4' })}
+      title={t('previous', { shortcut: '⇧F4' })}
+      ><span>{t('previous', { shortcut: '⇧F4' })}</span></button
     >
     <button
       disabled={!usable || session.stale || !view?.nextCue}
       data-nav-key="nextCue"
       onclick={(event) =>
         view?.nextCue && onnavigate(view.nextCue, event.currentTarget)}
-      aria-label="Next cue · F4"
-      title="Next cue · F4"><span>Next cue · F4</span></button
+      aria-label={t('next', { shortcut: 'F4' })}
+      title={t('next', { shortcut: 'F4' })}
+      ><span>{t('next', { shortcut: 'F4' })}</span></button
     >
   </div>
   {#if view?.profileHash}
     <div class="result-summary">
-      <span
-        >{session.rule || session.severity
-          ? countLabel(view.filteredCount, 'matching finding') +
-            ' · ' +
-            countLabel(view.filteredCues, 'cue')
-          : countLabel(view.affectedCues, 'affected cue')}</span
-      >
-      {#if view.scenePendingCues > 0}
-        <span
-          >{countLabel(view.scenePendingCues, 'cue')} pending a full scene check</span
-        >
-      {/if}
-      {#if view.profile.limitations.length}
+      <span title={counts}>{counts}</span>
+      {#if limitations.length}
         <button
-          title={view.profile.limitations.join(' · ')}
+          title={limitations.join(' · ')}
           onclick={() => {
             if (!details) return;
             details.open = true;
-            findings.scrollTop = 0;
+            findings.scrollTop +=
+              details.getBoundingClientRect().top -
+              findings.getBoundingClientRect().top;
             details.querySelector('summary')?.focus({ preventScroll: true });
-          }}>Partial coverage</button
+          }}>{t('partial')}</button
         >
       {/if}
     </div>
   {/if}
   <div class="findings" bind:this={findings} aria-busy={updating.showUpdating}>
-    {#if view}<details bind:this={details}>
-        <summary>Check details</summary>
+    {#if view?.profileHash && !view.filteredCount}<p class="empty">
+        {t(limitations.length ? 'partialEmpty' : 'empty')}
+      </p>{/if}
+    {#if view}<details bind:this={details} bind:open={detailsOpen}>
+        <summary>{t('details')}</summary>
+        {#if detailsOpen && (session.rule || session.severity || view.scenePendingCues)}
+          <p class="policy">{counts}</p>
+        {/if}
         <p class="policy">
-          {view.profile.name} · {countLabel(
-            view.affectedCues,
-            'cue with issues',
-            'cues with issues',
-          )}
+          {profileName(view.profile, interfaceText())} · {t('withIssues', {
+            count: view.affectedCues,
+          })}
         </p>
         <p class="policy">
-          {sceneCoverage(view.sceneCoverage, view.sceneSnapshot)}
+          {sceneCoverage(
+            view.sceneCoverage,
+            view.sceneSnapshot,
+            interfaceText(),
+          )}
           <OlderSceneScan />
         </p>
         {#if view.languageCoverage?.enabled}
           <p class="policy">
-            {view.profile.languageTools?.dictionary === 'fr'
-              ? 'French Classique 7.7'
-              : 'English US SCOWL 2020.12.07'} · {countLabel(
-              view.languageCoverage.checkedWords,
-              'word',
-            )} checked · {countLabel(
-              view.languageCoverage.skippedWords,
-              'word',
-            )}
-            and {countLabel(view.languageCoverage.skippedCues, 'cue')} skipped{view
-              .languageCoverage.personalized
-              ? ' · includes personal/session words'
+            {t(
+              view.profile.languageTools?.dictionary === 'fr'
+                ? 'french'
+                : 'american',
+            )} ·
+            {t('checked', { count: view.languageCoverage.checkedWords })} ·
+            {t('skipped', {
+              words: t('word', { count: view.languageCoverage.skippedWords }),
+              cues: interfaceText().t('start:cues', {
+                count: view.languageCoverage.skippedCues,
+              }),
+            })}{view.languageCoverage.personalized
+              ? ' · ' + t('personal')
               : ''}.
           </p>
           <button
-            disabled={!usable || wordPending}
+            disabled={!usable}
+            aria-disabled={!usable || wordPending}
             onclick={() => void wordChange({ kind: 'clearIgnored' })}
-            >Clear session ignored words</button
+            >{t('clear')}</button
           >
         {/if}
-        {#if view.profile.limitations.length}<p>
-            Partial coverage — unsupported rules are not checked
+        {#if limitations.length}<p>
+            {t('limits')}
           </p>
           <ul>
-            {#each view.profile.limitations as text, index (index)}<li>
+            {#each limitations as text, index (index)}<li>
                 {text}
               </li>{/each}
           </ul>
         {/if}
       </details>{/if}
     {#if view?.profileHash}
-      {#if !view.filteredCount}<p>
-          No findings for these filters.{view.profile.limitations.length
-            ? ' Profile coverage remains partial.'
-            : ''}
-        </p>{/if}
       {#each findingRows as { finding, key } (key)}
         <div
           class="finding"
@@ -449,79 +520,86 @@
               : undefined}
             data-nav-key={'issue-' + key}
             onclick={(event) => inspect(finding, key, event.currentTarget)}
-            >Cue {finding.cueIndex + 1} · {qualityRules.find(
-              (r) => r.id === finding.rule,
-            )?.label}</button
+            >{t('cue', {
+              number: finding.cueIndex + 1,
+              rule: interfaceText().t(`issues:${finding.rule}`),
+            })}</button
           >
           <span
-            >{finding.severity} · measured {finding.measured === null
-              ? 'unavailable'
-              : Number(finding.measured.toFixed(3))} · {qualityText(
-              finding.expected,
-            )}</span
+            >{t('measurement', {
+              severity: t(`level_${finding.severity}`),
+              value:
+                finding.measured === null
+                  ? t('unavailable')
+                  : Number(finding.measured.toFixed(3)),
+              expected: expectedText(finding, interfaceText()),
+            })}</span
           >
           {#if finding.relatedCueId}<button
               {disabled}
               data-nav-key={'related-' + key}
               onclick={(event) =>
                 onnavigate(finding.relatedCueId!, event.currentTarget)}
-              >Related cue</button
+              >{t('related')}</button
             >{/if}
-          <small>{qualityText(finding.explanation)}</small>
+          <small>{explanationText(finding, interfaceText())}</small>
           {#if followed?.key === key && followed.generation === view.key.generation && String(selected) === finding.cueId}
             {#if onreviewcue && timingFamily(finding.rule)}
               <button
                 disabled={!usable || session.stale || blockFix}
                 onclick={() =>
                   onreviewcue?.(finding.rule, Number(finding.cueId))}
-                >Review cue timing…</button
+                >{t('review')}</button
               >
             {/if}
             {#if fixes?.plan?.cueId === finding.cueId && onfixcue && fixes.count}
-              <span>{fixSummary(fixes.plan)}</span>
+              <span>{fixSummary(fixes.plan, interfaceText())}</span>
               <button
                 disabled={!usable ||
                   session.stale ||
                   !fixes.canApply ||
                   blockFix}
-                title={`${fixSummary(fixes.plan)}. Only this cue changes, in one Undo step.`}
-                onclick={onfixcue}
-                >Fix cue · {countLabel(fixes.count, 'issue group')}</button
+                title={fixSummary(fixes.plan, interfaceText()) +
+                  '. ' +
+                  t('apply')}
+                onclick={onfixcue}>{t('fix', { count: fixes.count })}</button
               >
             {:else if fixes?.plan?.cueId === finding.cueId && !finding.language}
-              <small>Requires manual editing or a joint repair.</small>
+              <small>{t('manual')}</small>
             {/if}
           {/if}
           {#if finding.language}
-            <span>“{finding.language.word}”</span>
+            <span>{t('quoted', { word: finding.language.word })}</span>
             {#if finding.language.manualReason}<small
-                >{finding.language.manualReason}</small
+                >{manualText(finding, interfaceText())}</small
               >
             {:else}<button
                 disabled={!usable || wordPending}
                 onclick={() => review(finding)}
                 >{finding.rule === 'spelling'
-                  ? 'Suggestions'
-                  : 'Review correction'}</button
+                  ? t('suggest')
+                  : t('correction')}</button
               >{/if}
             {#if finding.rule === 'spelling'}
               <button
-                disabled={!usable || wordPending}
+                disabled={!usable}
+                aria-disabled={!usable || wordPending}
                 onclick={() =>
                   void wordChange({
                     kind: 'ignore',
                     language: view.profile.languageTools?.dictionary ?? 'en-US',
                     word: finding.language!.word,
-                  })}>Ignore word this session</button
+                  })}>{t('ignore')}</button
               >
               <button
-                disabled={!usable || wordPending}
+                disabled={!usable}
+                aria-disabled={!usable || wordPending}
                 onclick={() =>
                   void wordChange({
                     kind: 'remember',
                     language: view.profile.languageTools?.dictionary ?? 'en-US',
                     word: finding.language!.word,
-                  })}>Add personal word</button
+                  })}>{t('add')}</button
               >
             {/if}
           {/if}
@@ -532,21 +610,33 @@
         <button
           disabled={!usable || !view.offset}
           onclick={() => (session.offset = Math.max(0, view.offset - 100))}
-          >Previous page</button
+          >{t('prevPage')}</button
         >
         <span
-          >{`${view.offset + 1}–${Math.min(view.offset + 100, view.filteredCount)} of ${view.filteredCount}`}</span
+          >{t('page', {
+            first: view.offset + 1,
+            last: Math.min(view.offset + 100, view.filteredCount),
+            total: view.filteredCount,
+          })}</span
         >
         <button
           disabled={!usable || view.offset + 100 >= view.filteredCount}
-          onclick={() => (session.offset = view.offset + 100)}>Next page</button
+          onclick={() => (session.offset = view.offset + 100)}
+          >{t('nextPage')}</button
         >
       </div>{/if}
   </div>
 </section>
 
 <style>
+  details ul {
+    padding-inline-start: 1.4em;
+  }
+  details li + li {
+    margin-block-start: 0.4em;
+  }
   .problems {
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -554,7 +644,7 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    padding: 3px 6px;
+    padding: 1px 6px;
     border-left: 1px solid var(--line);
     background: var(--surface-raised);
     font-size: 12px;
@@ -576,7 +666,13 @@
     gap: 8px;
     font-size: 11px;
   }
+  .result-summary span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .result-summary button {
+    flex: none;
     border: 0;
     padding: 0;
     background: transparent;
@@ -586,7 +682,7 @@
   }
 
   .status-slot {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     position: relative;
     display: grid;
     min-width: 0;
@@ -598,6 +694,9 @@
   .status-slot::before {
     content: attr(data-summary);
     visibility: hidden;
+  }
+  .empty {
+    margin: 0;
   }
   .policy {
     margin: 6px 0;
@@ -649,13 +748,24 @@
     font-size: 11px;
   }
   .filters select {
-    max-width: 108px;
+    min-width: 0;
+    width: 100%;
+    /* WebKit's native field padding can consume most of a result row at
+       larger text sizes. Keep the text size and bound the extra padding. */
+    max-height: max(28px, 1.875em);
   }
   .filters label {
-    white-space: nowrap;
+    flex: 1 1 100px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
   }
   .filters [data-nav-key] span {
     position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
     clip-path: inset(50%);
   }
   .filters [data-nav-key='previousCue']::before {
@@ -673,19 +783,36 @@
   .status-slot [role='alert'] {
     position: absolute;
     inset: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    overflow: auto;
+    white-space: normal;
+    text-overflow: clip;
   }
   [role='alert'] {
     color: var(--err);
   }
-  @container (max-width: 400px) {
-    .suffix {
+  button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  header svg {
+    display: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    width: 16px;
+    height: 16px;
+  }
+  @container (max-width: 660px) {
+    header button svg {
+      display: block;
+    }
+    header button span,
+    .filters label span {
       display: none;
     }
-    .filters select {
-      max-width: 80px;
+    .filters label:first-child {
+      flex-grow: 2;
     }
   }
 </style>

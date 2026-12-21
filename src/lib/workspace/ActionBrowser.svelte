@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { interfaceText } from '../i18n/interface.svelte';
   import {
+    matchesPluginAction,
     pluginConflict,
     type PluginAction,
   } from '../authoring/plugin-actions';
@@ -10,7 +12,7 @@
     matchingCues,
   } from './command-search';
   import Kbd from '../ui/Kbd.svelte';
-  import { shortcutModes, presetNames } from './shortcut-settings';
+  import { politeStatus } from '../ui/polite-status';
   import {
     actionsFor,
     platformKey,
@@ -43,6 +45,7 @@
     oncue: (id: number) => Promise<void>;
     onclose: () => Promise<void>;
   } = $props();
+  const t = $derived(interfaceText().getFixedT(null, 'shortcuts'));
   let dialog: HTMLDialogElement;
   let input: HTMLInputElement;
   let results: HTMLDivElement;
@@ -50,10 +53,11 @@
   let highlighted = $state('');
   let pending = $state(false);
   const mac = navigator.platform.startsWith('Mac');
+  const menu = $derived(interfaceText().getFixedT(null, 'menus'));
   const palette = $derived(mode === 'commands');
   const search = $derived(query.trim().toLowerCase());
   const actions = $derived(
-    actionsFor(shortcuts).filter(
+    actionsFor(interfaceText(), shortcuts).filter(
       (action) =>
         (!group || action.group === group) &&
         (action.id !== 'saveProject' ||
@@ -78,15 +82,14 @@
       search.startsWith('#') ||
       search.startsWith('text:')
       ? []
-      : pluginActions.filter((item) =>
-          [item.label, item.source].some((text) =>
-            text.toLowerCase().includes(search),
-          ),
-        ),
+      : pluginActions.filter((item) => matchesPluginAction(item, query)),
   );
   const pluginId = (item: PluginAction) =>
     'palette-plugin-' + pluginActions.indexOf(item);
   const matches = $derived(palette ? matchingCues(cues, search) : []);
+  const empty = $derived(
+    !filtered.length && !matches.length && !registered.length,
+  );
   const actionId = (id: ActionId) => 'palette-action-' + id;
   const cueId = (id: number) => 'palette-cue-' + id;
   const current = $derived.by(() => {
@@ -96,7 +99,9 @@
       ? filtered.find((item) => actionId(item.id) === highlighted)
       : filtered[0];
     if (action)
-      return unavailable(action.id, context) ? undefined : actionId(action.id);
+      return unavailable(action.id, context, interfaceText())
+        ? undefined
+        : actionId(action.id);
     const plugin = highlighted
       ? registered.find((item) => pluginId(item) === highlighted)
       : registered[0];
@@ -108,10 +113,12 @@
   });
   const title = $derived(
     mode === 'shortcuts'
-      ? 'Keyboard shortcuts'
+      ? t('sheet')
       : mode === 'actionMenu'
-        ? (group ?? 'Commands')
-        : 'Command palette',
+        ? group
+          ? menu(group)
+          : t('commands')
+        : t('palette'),
   );
   async function run(operation: () => Promise<void>) {
     if (pending) return;
@@ -180,10 +187,13 @@
 >
   <header>
     <h2 id="action-browser-title">{title}</h2>
-    {#if shortcuts && mode === 'shortcuts'}<span
-        >{presetNames[shortcuts.preset]}</span
+    {#if shortcuts && mode === 'shortcuts'}<span>{t(shortcuts.preset)}</span
       >{/if}
-    <button disabled={pending} onclick={() => void run(onclose)}>Close</button>
+    <button
+      disabled={pending}
+      aria-describedby="action-empty"
+      onclick={() => void run(onclose)}>{t('close')}</button
+    >
   </header>
   <input
     autocomplete="off"
@@ -198,27 +208,23 @@
     }}
     aria-controls="action-results"
     aria-activedescendant={current}
-    aria-describedby={palette ? 'palette-hints' : undefined}
-    aria-label={mode === 'shortcuts'
-      ? 'Search shortcuts'
-      : 'Search actions or cues'}
-    placeholder={mode === 'commands'
-      ? 'Search actions, cue text, or #21'
-      : 'Search actions'}
+    aria-describedby={palette ? 'palette-hints action-empty' : 'action-empty'}
+    aria-label={mode === 'shortcuts' ? t('search') : t('searchAll')}
+    placeholder={mode === 'commands' ? t('hint') : t('searchActions')}
   />
   {#if palette}
     <div class="hints" id="palette-hints">
-      <span><kbd>↑↓</kbd> Select</span>
-      <span><kbd>Enter</kbd> Run</span>
-      <span><kbd>#12</kbd> Jump to cue</span>
-      <span><kbd>text:</kbd> Dialogue only</span>
+      <span><kbd>↑↓</kbd> {t('selectHint')}</span>
+      <span><kbd>Enter</kbd> {t('runHint')}</span>
+      <span><kbd>#12</kbd> {t('jumpHint')}</span>
+      <span><kbd>text:</kbd> {t('textHint')}</span>
     </div>
   {/if}
   <div class="results" id="action-results" bind:this={results}>
     {#each groups as { name, items } (name)}
-      <h3>{name}</h3>
+      <h3>{name === 'Commands' ? t('commands') : menu(name as ActionGroup)}</h3>
       {#each items as action (action.id)}
-        {@const reason = unavailable(action.id, context)}
+        {@const reason = unavailable(action.id, context, interfaceText())}
         {@const shortcut = mac
           ? (action.macShortcut ?? action.shortcut)
           : action.shortcut}
@@ -232,19 +238,18 @@
               {#if shortcuts}
                 {#each shortcuts.bindings.filter((binding) => binding.action === action.id && platformKey(binding, mac)) as binding (binding.mode)}
                   <span
-                    ><small
-                      >{shortcutModes.find((mode) => mode.id === binding.mode)
-                        ?.label}</small
-                    ><Kbd shortcut={platformKey(binding, mac)} /></span
+                    ><small>{t(binding.mode)}</small><Kbd
+                      shortcut={platformKey(binding, mac)}
+                    /></span
                   >
-                {:else}<small>Unassigned</small>{/each}
+                {:else}<small>{t('unassigned')}</small>{/each}
               {:else}
                 <Kbd {shortcut} />
                 {#each action.alternateShortcuts as alternative (alternative)}<Kbd
                     shortcut={alternative}
                   />{/each}
                 {#if !shortcut && !action.alternateShortcuts.length}<small
-                    >Unassigned</small
+                    >{t('unassigned')}</small
                   >{/if}
               {/if}
             </span>
@@ -261,19 +266,22 @@
             disabled={pending || !!reason}
             onclick={() => void run(() => onaction(action.id))}
             ><span
-              >{action.id === 'saveProjectAs' && !context.projectAttached
-                ? 'Create Project…'
+              >{#if context.checks?.[action.id]}<span
+                  class="check"
+                  aria-hidden="true">✓</span
+                >{/if}{action.id === 'saveProjectAs' && !context.projectAttached
+                ? interfaceText().t('workspace:createProject')
                 : action.label}
               {#if palette && action.id === 'save'}
-                <small>Save your workspace and edited subtitles</small>
+                <small>{t('saveHint')}</small>
               {:else if palette && action.id === 'saveAs'}
-                <small>Change the working file and keep its format</small>
+                <small>{t('saveAsHint')}</small>
               {:else if palette && action.id === 'convertSubtitles'}
-                <small>Review a copy in a different format</small>
+                <small>{t('exportHint')}</small>
               {:else if palette && action.id === 'shiftCues'}
-                <small>Move cues by a fixed offset</small>
+                <small>{t('shiftHint')}</small>
               {:else if palette && action.id === 'resync'}
-                <small>Match scenes between two videos</small>
+                <small>{t('resyncHint')}</small>
               {/if}
               {#if reason}<small>{reason}</small>{/if}</span
             ><Kbd {shortcut} /></button
@@ -282,7 +290,7 @@
       {/each}
     {/each}
     {#if registered.length}
-      <h3>VSS actions</h3>
+      <h3>{t('plugins')}</h3>
       {#each registered as item (item)}
         {@const shortcut =
           shortcuts && !pluginConflict(item.key, item, pluginActions, shortcuts)
@@ -291,7 +299,8 @@
         {#if mode === 'shortcuts'}
           <div class="shortcut-row">
             <span>{item.label}<small>{item.source}</small></span><span
-              >{#if shortcut}<Kbd {shortcut} />{:else}<small>Unassigned</small
+              >{#if shortcut}<Kbd {shortcut} />{:else}<small
+                  >{t('unassigned')}</small
                 >{/if}</span
             >
           </div>
@@ -308,8 +317,8 @@
             <span
               >{item.label}<small title={item.plugin.path}
                 >{item.source} · {context.document
-                  ? 'Preview'
-                  : 'Open subtitles first'}</small
+                  ? t('preview')
+                  : interfaceText().t('availability:subtitles')}</small
               ></span
             >
             <Kbd {shortcut} />
@@ -319,12 +328,11 @@
     {/if}
     {#if matches.length}
       <h3>
-        {#if search.startsWith('#')}Cue
-        {:else if matches.length === cueResultLimit}Cue text · First {cueResultLimit}
-          matches
-        {:else}Cue text · {matches.length}
-          {matches.length === 1 ? 'match' : 'matches'}
-        {/if}
+        {search.startsWith('#')
+          ? t('cue')
+          : matches.length === cueResultLimit
+            ? t('firstMatches', { limit: cueResultLimit })
+            : t('matches', { count: matches.length })}
       </h3>
       {#each matches as { cue, number } (cue.id)}
         {@const id = cueId(cue.id)}
@@ -340,15 +348,20 @@
         >
       {/each}
     {/if}
-    {#if !filtered.length && !matches.length && !registered.length}<p>
-        No matching actions or cues.
-      </p>{/if}
+    <!-- Mount the live region before a search can leave the list empty. -->
+    <div
+      id="action-empty"
+      aria-live="polite"
+      aria-atomic="true"
+      use:politeStatus={empty ? t('empty') : ''}
+    >
+      {#if empty}
+        <p>{t('empty')}</p>
+      {/if}
+    </div>
   </div>
   {#if mode === 'shortcuts'}<p class="note">
-      Plain keys in the list / waveform never replace ordinary text typing.
-      Check focus modes in Settings → Shortcuts. Plain Space stays text in the
-      editor. Hold Space during playback in Timing mode to create a cue. Native
-      menu shortcuts and text-input history retain their platform behavior.
+      {t('note')}
     </p>{/if}
 </dialog>
 
@@ -403,6 +416,16 @@
     justify-content: space-between;
     gap: 16px;
   }
+  header,
+  .shortcut-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    overflow-wrap: anywhere;
+  }
+  .shortcut-row > span,
+  .bindings > span {
+    min-width: 0;
+  }
   header {
     margin-bottom: 14px;
   }
@@ -414,7 +437,7 @@
     width: 100%;
   }
   .results {
-    max-height: min(460px, calc(100vh - 240px));
+    max-height: min(460px, max(120px, calc(100dvh - 240px)));
     overflow: auto;
     margin-top: 12px;
   }
@@ -425,6 +448,7 @@
     margin: 14px 8px 4px;
   }
   .results button {
+    white-space: normal;
     width: 100%;
     text-align: left;
     border-color: transparent;
@@ -435,6 +459,10 @@
     min-width: 0;
     overflow-wrap: anywhere;
     white-space: normal;
+  }
+  .check {
+    color: var(--accent);
+    margin-inline-end: 6px;
   }
   dialog:not(.palette) .results button:hover:not(:disabled),
   .results button:focus-visible {
@@ -452,6 +480,28 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+  }
+  @media (max-height: 480px) {
+    dialog {
+      padding: 8px;
+      max-height: calc(100dvh - 20px);
+    }
+    header {
+      margin-bottom: 6px;
+    }
+    .results {
+      margin-top: 4px;
+      max-height: none;
+      overflow: visible;
+    }
+    h3 {
+      margin-top: 6px;
+    }
+    header,
+    .shortcut-row,
+    .results button {
+      column-gap: 8px;
+    }
   }
   .note {
     color: var(--text-muted);

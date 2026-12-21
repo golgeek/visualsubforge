@@ -1,3 +1,4 @@
+import { english } from '../../../src/lib/i18n/language';
 import { emptyQuality, fixtureIssueIndex } from '../empty-quality';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { chooseCommand } from '../command-discovery';
@@ -20,7 +21,7 @@ import {
   qualityView as qualitySample,
 } from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
-const host = document.querySelector('#test')!;
+const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
 const output = document.querySelector('#checks')!;
 const original: DocumentSnapshot = {
@@ -39,6 +40,7 @@ const original: DocumentSnapshot = {
 let doc = structuredClone(original),
   before = structuredClone(original);
 let view: TextView = structuredClone(sample);
+const tools = new URLSearchParams(location.search).get('tools');
 const find = new URLSearchParams(location.search).get('find');
 if (find === 'paging') {
   doc.cues = Array.from({ length: 102 }, (_, index) => ({
@@ -156,6 +158,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'preferences_get': {
           const preferences = structuredClone(defaultPreferences);
+          const language = new URLSearchParams(location.search).get('language');
+          if (language) preferences.appearance.uiLanguage = language;
           if (find === 'hidden' || find === 'small') {
             preferences.layout.custom = {
               version: 1,
@@ -191,6 +195,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                       relatedCueId: null,
                       severity: 'advisory',
                       measured: null,
+                      expectation: {
+                        kind: 'language',
+                        value: { kind: 'spelling' },
+                      },
                       expected: 'Review spelling',
                       explanation: 'Fixture spelling finding',
                       language: {
@@ -241,8 +249,22 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'quality_cancel':
           return;
         case 'language_words_change':
+          if (host.dataset.wordFailure) {
+            const kind = host.dataset.wordFailure;
+            host.dataset.wordPending = 'yes';
+            await new Promise<void>((resolve) =>
+              host.addEventListener('release-word', () => resolve(), {
+                once: true,
+              }),
+            );
+            delete host.dataset.wordPending;
+            return Promise.reject({ kind, detail: 'Dictionary • 東京' });
+          }
           if (wordFailure)
-            throw new Error('Injected personal-word save failure');
+            return Promise.reject({
+              kind: 'storage',
+              detail: 'Injected personal-word save failure',
+            });
           assert(args.epoch === wordEpoch, 'Word update used a stale epoch');
           if (args.change?.kind === 'ignore') ignoredWord = true;
           if (args.change?.kind === 'remember') rememberedWord = true;
@@ -269,6 +291,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           };
           if (args.operation?.kind === 'find' && find) {
             const { query, caseSensitive } = args.operation;
+            if (query === 'unavailable') throw new Error('Worker unavailable');
             const rows = doc.cues.flatMap((cue, cueIndex) => {
               const matches = [
                 ...cue.text.matchAll(caseSensitive ? /été/g : /été/gi),
@@ -345,6 +368,24 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               ],
             };
           }
+          if (host.hasAttribute('data-text-failure'))
+            view = {
+              ...view,
+              phase: 'failed',
+              error: 'Worker unavailable',
+              rows: [],
+            };
+          if (tools === 'skips') {
+            const row = view.rows[0]!;
+            row.after = null;
+            row.skipped = { kind: 'payload', value: 'webVtt' };
+            row.matches[0]!.skipped = { kind: 'protectedRange' };
+            row.matches[1]!.skipped = {
+              kind: 'markup',
+              value: 'complexOverrides',
+            };
+            view.changed = 1;
+          }
           return heldStart ?? starts;
         }
         case 'text_view': {
@@ -356,15 +397,21 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           const rows = view.rows
             .slice(offset, offset + limit)
             .map((r) => ({ ...r, matches: r.matches.slice(0, 100) }));
+          if (view.phase !== 'failed' && host.hasAttribute('data-preparing'))
+            return structuredClone({ ...view, phase: 'preparing', rows: [] });
           return structuredClone({ ...view, offset, rows });
         }
         case 'text_matches':
+          if (host.hasAttribute('data-reject-page'))
+            throw new Error('Missing page');
           return view.rows
             .find((row) => row.cueIndex === args.cueIndex)!
             .matches.slice(args.offset!, args.offset! + args.limit!);
         case 'choose_file':
           return '/other.srt';
         case 'text_cancel':
+          if (host.hasAttribute('data-reject-cancel'))
+            throw new Error('Cancel interrupted');
           cancelled.push(args.id!);
           host.setAttribute('data-cancelled', cancelled.join(','));
           return;
@@ -425,7 +472,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 host.addEventListener('release-edit', resolve, { once: true }),
               );
             }
-            if (failApply || a.text === 'Reject this draft')
+            if (
+              failApply ||
+              host.hasAttribute('data-reject-draft') ||
+              a.text === 'Reject this draft'
+            )
               throw { kind: 'rejected', message: 'Injected draft failure' };
             edits++;
             doc = {
@@ -448,6 +499,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     },
   },
 });
+if (tools === 'spelling') {
+  languageEnabled = true;
+  doc.cues[0]!.text = '😀 <i>helo helo</i>';
+}
 const app = mount(App, { target: host });
 async function run() {
   try {
@@ -523,8 +578,11 @@ async function run() {
     await until(() => !button('Accept Replace All').disabled);
     failAccept = true;
     button('Accept Replace All').click();
-    await until(() =>
-      host.textContent!.includes('Injected stale text preview'),
+    await until(
+      () =>
+        !!host.querySelector(
+          'dialog [role=alert][title*="Injected stale text preview"]',
+        ),
     );
     assert(
       accepts === 0 && doc.revision === original.revision,
@@ -658,6 +716,7 @@ async function run() {
     );
     passed('Find and replace keyboard entry preserves the Mac Cmd+H shortcut');
     languageEnabled = true;
+    const spellingFinding = english.t('findings:advice_spelling');
     input('Subtitle text', '😀 <i>helo helo</i>');
     await tick();
     await until(
@@ -666,7 +725,7 @@ async function run() {
         host.querySelector('main')?.getAttribute('aria-busy') === 'false',
     );
     await chooseCommand(host, 'problems');
-    await until(() => host.textContent!.includes('Fixture spelling finding'));
+    await until(() => host.textContent!.includes(spellingFinding));
     const startingAccepts = accepts;
     button('Suggestions').click();
     await until(() => !!host.querySelector('dialog[open]'));
@@ -700,7 +759,7 @@ async function run() {
     await until(
       () =>
         doc.cues[0]!.text === '😀 <i>helo helo</i>' &&
-        host.textContent!.includes('Fixture spelling finding'),
+        host.textContent!.includes(spellingFinding),
     );
     passed(
       'Problems suggestions are read-only; exact correction preview preserves markup and acceptance uses the undoable document owner',
@@ -708,8 +767,7 @@ async function run() {
     await actionable('Ignore word this session');
     button('Ignore word this session').click();
     await until(
-      () =>
-        ignoredWord && !host.textContent!.includes('Fixture spelling finding'),
+      () => ignoredWord && !host.textContent!.includes(spellingFinding),
     );
     assert(
       ignoredWord && !rememberedWord,
@@ -718,21 +776,25 @@ async function run() {
     host.querySelector<HTMLElement>('.problems details > summary')!.click();
     await actionable('Clear session ignored words');
     button('Clear session ignored words').click();
-    await until(() => host.textContent!.includes('Fixture spelling finding'));
+    await until(() => host.textContent!.includes(spellingFinding));
     wordFailure = true;
     await actionable('Add personal word');
     button('Add personal word').click();
-    await until(() =>
-      host.textContent!.includes('Injected personal-word save failure'),
+    await until(
+      () =>
+        host.textContent!.includes(english.t('findings:wordsStorage')) &&
+        !!host.querySelector(
+          '.problems [role=alert][title*="Injected personal-word save failure"]',
+        ),
     );
     assert(
-      !rememberedWord && host.textContent!.includes('Fixture spelling finding'),
+      !rememberedWord && host.textContent!.includes(spellingFinding),
       'Failed personal save removed the finding',
     );
     wordFailure = false;
     await actionable('Add personal word');
     button('Add personal word').click();
-    await until(() => !host.textContent!.includes('Fixture spelling finding'));
+    await until(() => !host.textContent!.includes(spellingFinding));
     assert(rememberedWord && !ignoredWord, 'Personal word was not adopted');
     passed(
       'Session ignores, clearing ignores and personal-word failures preserve their distinct lifetimes',
@@ -755,7 +817,21 @@ async function run() {
     await unmount(app);
   }
 }
-if (failurePhase) {
+if (tools) {
+  heading.setAttribute('hidden', '');
+  output.setAttribute('hidden', '');
+  await until(
+    () => host.querySelector('main')?.getAttribute('aria-busy') === 'false',
+  );
+  if (tools === 'draft') {
+    const editor = host.querySelector('textarea')!;
+    editor.value = 'Keep this draft';
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    await tick();
+  }
+  if (tools === 'spelling') await chooseCommand(host, 'problems');
+  else await open();
+} else if (failurePhase) {
   await open();
   await mode('replace');
   input('Find text', 'été');

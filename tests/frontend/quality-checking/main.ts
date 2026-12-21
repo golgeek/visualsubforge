@@ -14,7 +14,7 @@ import {
   type QualityRequest,
   type QualityView,
 } from '../../../src/lib/client';
-import { qualityView } from '../ipc-contract-samples';
+import { builtinQualityProfiles, qualityView } from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
 import { projection } from './projection';
 
@@ -48,13 +48,20 @@ const anchorTrial = new URLSearchParams(location.search).get('anchor');
 const largeTrial = new URLSearchParams(location.search).has('large');
 const deleteTrial = new URLSearchParams(location.search).has('deleteTrial');
 const rowBodyTrial = new URLSearchParams(location.search).has('rowBody');
+const language = new URLSearchParams(location.search).get('language');
 const editorTrial = new URLSearchParams(location.search).get('editor');
 if (editorTrial !== null) {
   heading.setAttribute('hidden', '');
   output.setAttribute('hidden', '');
 }
 if (anchorTrial !== null) {
-  base.profile.limitations = ['Unsupported fixture rule'];
+  if (language)
+    base.profile = structuredClone(
+      builtinQualityProfiles.find(
+        (profile) => profile.id === 'sw4-us-fr-subset',
+      )!,
+    );
+  else base.profile.limitations = ['Unsupported fixture rule'];
 }
 if (anchorTrial !== null || editorTrial !== null) {
   document.cues = Array.from({ length: largeTrial ? 10000 : 70 }, (_, i) => ({
@@ -238,6 +245,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'preferences_get':
           return {
             ...structuredClone(defaultPreferences),
+            ...(language && {
+              appearance: {
+                ...defaultPreferences.appearance,
+                uiLanguage: language,
+              },
+              automaticUpdates: false,
+            }),
             showQualityMetrics: true,
           };
         case 'quality_settings':
@@ -294,7 +308,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'cue_group_actions': {
           const reason =
             args.ids?.join(',') === '1,10'
-              ? 'Cues 1 and 10 are not adjacent'
+              ? {
+                  problem: { kind: 'nonAdjacent', first: 1, second: 10 },
+                  detail: 'Nonadjacent cues',
+                }
               : null;
           return { mergeRun: reason, mergeAsDialog: reason, deleteMany: null };
         }
@@ -366,7 +383,7 @@ async function run() {
   try {
     if (anchorTrial !== null || editorTrial !== null) {
       await until(
-        () => !!host.querySelector('[aria-label="Accepted cue metrics"]'),
+        () => !!host.querySelector('.cue-metrics'),
         'waiting for metrics',
       );
       await chooseCommand(host, 'problems');

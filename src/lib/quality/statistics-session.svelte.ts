@@ -1,3 +1,5 @@
+import { interfaceText } from '../i18n/interface.svelte';
+import { diagnosticDetail } from '../ui/error-message';
 import { untrack } from 'svelte';
 import {
   SceneReviewFailure,
@@ -14,6 +16,44 @@ const client = { statisticsStart, statisticsView, statisticsCancel };
 export class StatisticsSession {
   view = $state.raw<StatisticsView | null>(null);
   error = $state('');
+  detail = $state('');
+  pageFailure = $state<string | null>(null);
+  private clearFailure() {
+    this.error = '';
+    this.detail = '';
+    this.pageFailure = null;
+  }
+  private fail(
+    key:
+      | 'busy'
+      | 'scopeChanged'
+      | 'changed'
+      | 'failed'
+      | 'readFailed'
+      | 'startFailed'
+      | 'cancelFailed',
+    cause?: unknown,
+  ) {
+    this.error = interfaceText().getFixedT(null, 'statistics')(key);
+    this.detail = diagnosticDetail(cause);
+    this.pageFailure = null;
+  }
+  private startFailure(cause: unknown) {
+    if (cause && typeof cause === 'object' && 'kind' in cause) {
+      const detail = 'message' in cause ? cause.message : cause;
+      switch (cause.kind) {
+        case 'invalidScope':
+          return this.fail('scopeChanged', detail);
+        case 'documentChanged':
+          return this.fail('changed');
+        case 'busy':
+          return this.fail('busy');
+        case 'other':
+          return this.fail('startFailed', detail);
+      }
+    }
+    this.fail('startFailed', cause);
+  }
   pending = $state(false);
   private alive = true;
   private epoch = 0;
@@ -55,7 +95,7 @@ export class StatisticsSession {
             this.liveKey = key;
             this.refresh = true;
             this.attempts = 0;
-            this.error = '';
+            this.clearFailure();
           }
           this.schedule(250);
         });
@@ -146,13 +186,17 @@ export class StatisticsSession {
     };
     const epoch = ++this.epoch;
     this.pending = true;
-    this.error = '';
+    // Keep an existing alert and its focused retry control through admission.
+    // A changed scope clears them independently in the live effect.
+    this.pageFailure = null;
     this.view = null;
     this.offset = 0;
+    let stage: 'cancel' | 'start' | 'read' = 'cancel';
     try {
       if (this.id !== null) await this.api.statisticsCancel(this.id);
       if (!this.active(epoch)) return;
       this.id = null;
+      stage = 'start';
       this.capture = capture;
       const id = await this.api.statisticsStart(
         capture.session,
@@ -163,18 +207,30 @@ export class StatisticsSession {
         await this.api.statisticsCancel(id).catch(() => {});
         return;
       }
+      stage = 'read';
       this.id = id;
       await this.read(epoch);
     } catch (e) {
       if (this.active(epoch)) {
         if (this.id !== null)
           void this.api.statisticsCancel(this.id).catch(() => {});
-        this.error = String(e);
+        if (stage === 'start') this.startFailure(e);
+        else this.fail(stage === 'cancel' ? 'cancelFailed' : 'readFailed', e);
         this.id = null;
         this.capture = null;
       }
     } finally {
-      if (this.active(epoch)) this.pending = false;
+      if (this.active(epoch)) {
+        this.pending = false;
+        // A manual retry can follow the last automatic admission attempt.
+        if (
+          this.live?.() &&
+          !this.refresh &&
+          this.timer === null &&
+          this.id !== null
+        )
+          this.schedule(400);
+      }
     }
   }
   private async read(epoch: number) {
@@ -211,11 +267,13 @@ export class StatisticsSession {
       this.view = null;
       this.id = null;
       this.capture = null;
-      this.error = 'Scope or workspace changed; calculate statistics again.';
+      this.fail('changed');
       return;
     }
     this.view = view;
-    if (view.error) this.error = view.error;
+    this.error = '';
+    this.detail = '';
+    if (view.phase === 'failed' || view.error) this.fail('failed', view.error);
   }
   async poll() {
     if (!this.alive || this.pending || this.polling || this.id === null) return;
@@ -227,7 +285,7 @@ export class StatisticsSession {
       if (this.active(epoch)) {
         if (this.id !== null)
           void this.api.statisticsCancel(this.id).catch(() => {});
-        this.error = String(e);
+        this.fail('readFailed', e);
         this.view = null;
         this.id = null;
         this.capture = null;
@@ -238,13 +296,19 @@ export class StatisticsSession {
   }
   async page(offset: number) {
     if (!this.canStart || !this.current || this.view?.phase !== 'ready') return;
+    const previous = this.view.offset;
     this.offset = offset;
     this.pending = true;
     const epoch = ++this.epoch;
     try {
       await this.read(epoch);
+      if (this.active(epoch)) this.pageFailure = null;
     } catch (e) {
-      if (this.active(epoch)) this.error = String(e);
+      if (this.active(epoch)) {
+        // Keep polling the visible page. Only an explicit retry may advance it.
+        this.offset = previous;
+        this.pageFailure = diagnosticDetail(e);
+      }
     } finally {
       if (this.active(epoch)) this.pending = false;
     }
@@ -257,7 +321,7 @@ export class StatisticsSession {
       await this.api.statisticsCancel(this.id);
       await this.read(epoch);
     } catch (e) {
-      if (this.active(epoch)) this.error = String(e);
+      if (this.active(epoch)) this.fail('cancelFailed', e);
     } finally {
       if (this.active(epoch)) this.pending = false;
     }

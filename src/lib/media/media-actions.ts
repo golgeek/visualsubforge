@@ -1,3 +1,4 @@
+import { interfaceText } from '../i18n/interface.svelte';
 import type { Workspace } from '../workspace/workspace.svelte';
 import {
   ClearedMediaError,
@@ -145,9 +146,12 @@ export async function seekMedia(
   const { workspace, media, gestures } = owners;
   if (!media.status.loaded || media.pending || workspace.busy) return;
   try {
-    await commandMedia({ media, gestures }, { kind: 'seek', seconds: time });
+    if (
+      await commandMedia({ media, gestures }, { kind: 'seek', seconds: time })
+    )
+      workspace.clearDesktopFailure('seekUnconfirmed');
   } catch (e) {
-    workspace.error = String(e);
+    workspace.report(e);
   }
 }
 export async function selectAudioTrack(
@@ -158,7 +162,9 @@ export async function selectAudioTrack(
   if (workspace.busy) return;
   await workspace.task(
     async () => {
-      await commandMedia({ media, gestures }, { kind: 'track', id });
+      if (!(await commandMedia({ media, gestures }, { kind: 'track', id })))
+        return;
+      workspace.clearDesktopFailure('trackUnconfirmed');
       timeline.invalidateTrack();
     },
     { clearError: false },
@@ -174,9 +180,7 @@ export async function openMediaPath(
   const { workspace, media, timeline, projects, scenes, preferences } = owners;
   if (workspace.disposed) return false;
   if (!media.status.available)
-    throw new Error(
-      'Opening media requires a build with native playback enabled.',
-    );
+    throw new Error(interfaceText().t('playback:nativeRequired'));
   const approval = await projects.protectMediaChanges();
   if (!approval) return false;
   try {

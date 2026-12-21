@@ -1,6 +1,6 @@
 <script lang="ts">
+  import { interfaceDateTime, interfaceText } from '../i18n/interface.svelte';
   import { tick } from 'svelte';
-  import { formatDateTime } from '../ui/date-format';
   import type { ReviewSession } from './review-session.svelte';
   import type { ReviewChange, ReviewThread, CommentEdit } from '../client';
   let {
@@ -14,12 +14,14 @@
     detached?: ReviewThread;
     projection?: boolean;
   } = $props();
+  const t = $derived(interfaceText().getFixedT(null, 'comments'));
   type Intent = {
     kind: 'post' | 'reply' | 'resolve' | 'reopen';
     target: string;
   };
   let composer = $state.raw<Intent | null>(null);
   let error = $state('');
+  let failedThread = $state<string>();
   let name = $state('');
   const hintId = $props.id();
   let activeForm: HTMLFormElement | undefined;
@@ -46,14 +48,15 @@
     (projection ? review.visibleDiscussion : review.page?.discussion)
       ?.exported ?? [],
   );
-  function resolved(t: ReviewThread) {
+  function resolved(thread: ReviewThread) {
     return (
-      [...t.messages].reverse().find((m) => m.type !== 'comment')?.type ===
+      [...thread.messages].reverse().find((m) => m.type !== 'comment')?.type ===
       'resolve'
     );
   }
   function choose(intent: Intent | null) {
     error = '';
+    failedThread = undefined;
     composer = intent;
   }
   async function send(edit: CommentEdit) {
@@ -70,6 +73,10 @@
     }
     if (submitted !== composer) return;
     error = result ?? '';
+    // Feedback below the last thread may be outside the visible dock.
+    // Keep direct actions beside the affected thread's status.
+    failedThread =
+      result && !composer && edit.kind !== 'post' ? edit.threadId : undefined;
     if (!result && edit.kind !== 'delete' && !draft) choose(null);
   }
   function post() {
@@ -96,9 +103,7 @@
   async function openForm(button: HTMLButtonElement, intent: Intent) {
     // Capture visibility before switching threads removes the old form.
     // Only the pane containing the action should scroll, never the workspace.
-    const pane = button.closest<HTMLElement>(
-      projection ? '[aria-label="Original"]' : 'section[aria-label="Changes"]',
-    );
+    const pane = button.closest<HTMLElement>('[data-comment-pane]');
     const trigger = button.getBoundingClientRect();
     const viewport = pane?.getBoundingClientRect();
     opener = button;
@@ -134,67 +139,74 @@
       composer?.kind === 'post' &&
       composer.target === anchor}
   >
-    {#if threads.length}<span
-        >{threads.length} {threads.length === 1 ? 'thread' : 'threads'}</span
+    {#if threads.length}<span>{t('count', { count: threads.length })}</span
       >{/if}
     <button
       class:unsent={review.drafts.has(anchor)}
-      title={review.drafts.has(anchor) ? 'Resume unsent comment' : undefined}
+      title={review.drafts.has(anchor) ? t('resumeComment') : undefined}
       class="comment-action"
       onclick={(e) =>
         openForm(e.currentTarget, { kind: 'post', target: anchor })}
     >
-      {@render bubble()}Comment</button
+      {@render bubble()}{t('comment')}</button
     >
   </div>
   {#if composer?.kind === 'post' && composer.target === anchor}
     {@render form(composer)}
   {/if}
 {/if}
-{#each threads as t (t.id)}
-  {@const status = resolved(t) ? 'reopen' : 'resolve'}
+{#each threads as thread (thread.id)}
+  {@const status = resolved(thread) ? 'reopen' : 'resolve'}
   <section
-    aria-label="Review thread"
-    class:current={review.currentThread === t.id}
+    aria-label={t('thread')}
+    class:current={review.currentThread === thread.id}
   >
-    <strong>{status === 'reopen' ? 'Resolved' : 'Open'}</strong>
-    {#each t.messages as m (m.id)}
+    <strong>{status === 'reopen' ? t('resolved') : t('open')}</strong>
+    {#if error && failedThread === thread.id}
+      <span class="thread-error" role="alert">{error}</span>
+    {/if}
+    {#each thread.messages as m (m.id)}
       <p>
-        <b>{m.author}</b> · <time>{formatDateTime(m.at_ms!)}</time>
+        <b>{m.author}</b> · <time>{interfaceDateTime(m.at_ms!)}</time>
       </p>
       <p class="message">
         {m.type === 'comment'
           ? m.text
           : m.type === 'resolve'
-            ? 'Resolved this thread'
-            : 'Reopened this thread'}
+            ? t('didResolve')
+            : t('didReopen')}
       </p>
-      {#if !exported.includes(m.id) && (m.id !== t.first_message_id || t.messages.length === 1)}
+      {#if !exported.includes(m.id) && (m.id !== thread.first_message_id || thread.messages.length === 1)}
         <button
           onclick={() =>
-            void send({ kind: 'delete', threadId: t.id, messageId: m.id })}
-          >Delete draft</button
+            void send({ kind: 'delete', threadId: thread.id, messageId: m.id })}
+          >{t('delete')}</button
         >
       {/if}
     {/each}
     <button
-      class:unsent={review.drafts.has(t.id)}
-      title={review.drafts.has(t.id) ? 'Resume unsent reply' : undefined}
+      class:unsent={review.drafts.has(thread.id)}
+      title={review.drafts.has(thread.id) ? t('resumeReply') : undefined}
       onclick={(e) =>
-        openForm(e.currentTarget, { kind: 'reply', target: t.id })}
-      >Reply</button
+        openForm(e.currentTarget, { kind: 'reply', target: thread.id })}
+      >{t('reply')}</button
     >
     <button
       onclick={(e) => {
         if (!review.name()) {
-          void openForm(e.currentTarget, { kind: status, target: t.id });
+          void openForm(e.currentTarget, { kind: status, target: thread.id });
           return;
         }
         choose(null);
-        void send({ kind: 'reply', threadId: t.id, event: status, text: null });
-      }}>{status === 'reopen' ? 'Reopen' : 'Resolve'}</button
+        void send({
+          kind: 'reply',
+          threadId: thread.id,
+          event: status,
+          text: null,
+        });
+      }}>{t(status)}</button
     >
-    {#if composer && composer.target === t.id}
+    {#if composer && composer.target === thread.id}
       {@render form(composer)}
     {/if}
   </section>
@@ -217,13 +229,16 @@
 {/snippet}
 {#snippet form(intent: Intent)}
   {@const writing = intent.kind === 'post' || intent.kind === 'reply'}
-  {@const label = intent.kind === 'post' ? 'Comment' : 'Reply'}
+  {@const label = t(intent.kind === 'post' ? 'commentField' : 'replyField')}
   {@const cue = change?.revised[0] ?? change?.original[0]}
   {@const description = cue
-    ? `${label} on cue #${cue.source_index + 1}`
-    : 'Reply on detached thread'}
-  {@const action =
-    intent.kind === 'resolve' ? 'Resolve thread' : 'Reopen thread'}
+    ? t(intent.kind === 'post' ? 'commentOn' : 'replyOn', {
+        number: cue.source_index + 1,
+      })
+    : t('detached')}
+  {@const action = t(
+    intent.kind === 'resolve' ? 'resolveThread' : 'reopenThread',
+  )}
   <form
     bind:this={activeForm}
     aria-label={writing ? description : action}
@@ -239,9 +254,9 @@
       {:else}
         <input
           required
-          aria-label="Your name"
+          aria-label={t('name')}
           aria-describedby={error ? undefined : hintId}
-          placeholder="Your name"
+          placeholder={t('namePlaceholder')}
           bind:value={name}
         />
       {/if}
@@ -250,8 +265,8 @@
       <textarea
         aria-label={label}
         placeholder={intent.kind === 'post'
-          ? 'Write a comment…'
-          : 'Write a reply…'}
+          ? t('writeComment')
+          : t('writeReply')}
         rows="2"
         required
         readonly={!review.canCompose}
@@ -260,32 +275,47 @@
           review.writeDraft(intent.target, description, e.currentTarget.value)}
       ></textarea>
     {/if}
-    <div class="actions">
+    <div class="actions" class:status={!writing}>
       {#if error}
         <span role="alert" title={error}>{error}</span>
       {:else if !review.name()}
-        <span id={hintId}>Name visible to recipients</span>
+        <span id={hintId}>{t('nameHint')}</span>
       {/if}
       <button
         type="submit"
         data-variant="primary"
         disabled={(writing && !draft?.text.trim()) ||
-          (!review.name() && !name.trim())}>{writing ? 'Post' : action}</button
+          (!review.name() && !name.trim())}
+        >{writing ? t('post') : action}</button
       >
       <button
         type="button"
         data-variant="quiet"
+        data-alternate={t(draft ? 'cancel' : 'discard')}
         onclick={() => {
           if (writing) review.drafts.delete(intent.target);
           void dismiss();
-        }}>{draft ? 'Discard' : 'Cancel'}</button
+        }}>{t(draft ? 'discard' : 'cancel')}</button
       >
     </div>
   </form>
 {/snippet}
-{#if error && !composer}<p role="alert">{error}</p>{/if}
+{#if error && !composer && !threads.some((thread) => thread.id === failedThread)}<p
+    role="alert"
+  >
+    {error}
+  </p>{/if}
 
 <style>
+  section,
+  .byline strong,
+  button {
+    overflow-wrap: anywhere;
+  }
+  button {
+    white-space: normal;
+    max-width: 100%;
+  }
   .comment-action,
   .byline strong {
     display: inline-flex;
@@ -321,6 +351,7 @@
     margin: 0.2rem 0;
   }
   form {
+    container: composer / inline-size;
     max-width: 640px;
     margin-block: 4px;
     border: 1px solid var(--line-strong);
@@ -351,8 +382,10 @@
   .byline input,
   .author {
     min-width: 0;
-    width: min(42%, 170px);
+    flex: 0 0 min(34%, 170px);
+    width: 0;
     height: 25px;
+    line-height: 1.1;
     padding: 3px 7px;
   }
   .byline input {
@@ -379,6 +412,16 @@
     padding: 5px 10px;
     font: 400 var(--font-size-md)/18px var(--font-ui);
   }
+  /* Keep the name, one editable line and both actions visible in a short dock. */
+  @container changes (max-height: 165px) {
+    textarea {
+      height: clamp(
+        30px,
+        calc(100cqh - 2.4 * var(--font-size-xs) - 52px),
+        48px
+      );
+    }
+  }
   @container changes (min-height: 166px) {
     textarea {
       height: 84px;
@@ -394,6 +437,7 @@
   }
   .actions {
     justify-content: flex-end;
+    min-height: max(34px, calc(2.4 * var(--font-size-xs) + 8px));
     background: var(--surface-panel);
     border-top: 1px solid var(--line);
     padding-top: 3px;
@@ -401,11 +445,38 @@
   .actions span {
     font-size: var(--font-size-xs);
     margin-right: auto;
-    line-height: 13px;
-    max-height: 26px;
+    line-height: 1.2;
+    max-height: 2.4em;
+    min-width: 0;
     overflow: auto;
     overflow-wrap: anywhere;
   }
+  /* Status confirmations have longer labels and no message field. */
+  .actions.status {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .actions.status span {
+    grid-column: 1 / -1;
+  }
+  .actions.status button {
+    max-width: none;
+  }
+  @container composer (width < 24em) {
+    textarea {
+      max-height: 48px;
+    }
+    .actions:not(.status) {
+      min-height: calc(3.6 * var(--font-size-xs) + 8px);
+    }
+    .actions span {
+      max-height: 3.6em;
+    }
+  }
+  .thread-error {
+    margin-inline-start: 0.5em;
+  }
+  .thread-error,
   .actions [role='alert'] {
     color: var(--err);
   }
@@ -413,9 +484,26 @@
   .actions button[type='submit'] {
     order: 1;
   }
+  /* Reserve both labels when typing turns Cancel into Discard. */
+  .actions button[data-alternate] {
+    display: grid;
+    grid-template-rows: auto 0;
+    align-content: center;
+  }
+  .actions button[data-alternate]::after {
+    content: attr(data-alternate);
+    visibility: hidden;
+  }
   .actions button {
     min-width: 62px;
-    height: 26px;
+    max-width: calc(50% - 3px);
+    flex-shrink: 0;
+    min-height: 26px;
     padding: 0 8px;
+  }
+  @container composer (width < 24em) {
+    .actions button {
+      padding-inline: 4px;
+    }
   }
 </style>

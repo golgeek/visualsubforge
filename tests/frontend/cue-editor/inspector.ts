@@ -19,6 +19,16 @@ export function inspectorProjection(
       ...row,
       rule: 'scene_start',
       measured: 138000,
+      expectation: {
+        kind: 'scene',
+        value: {
+          leftMs: '137995',
+          rightMs: '138255',
+          cutCount: 1,
+          timecodes: ['00:02:18,125'],
+          provisional: false,
+        },
+      },
       expected: 'Endpoint outside (137995, 138255) ms; outer edges allowed',
       explanation:
         'Start is strictly inside the buffer around cut 00:02:18,125. Completed visual detection is heuristic; crossing a cut alone is allowed.',
@@ -28,6 +38,8 @@ export function inspectorProjection(
       {
         ...row,
         rule: 'spelling',
+        severity: 'advisory',
+        expectation: { kind: 'language', value: { kind: 'spelling' } },
         measured: null,
         expected: 'Review spelling',
         explanation: 'Unknown word.',
@@ -42,14 +54,16 @@ export function inspectorProjection(
       {
         ...row,
         rule: 'typography',
+        severity: 'advisory',
+        expectation: { kind: 'language', value: { kind: 'ellipsis' } },
         measured: null,
         expected: 'Review text',
         explanation: 'Protected markup.',
         language: {
           start: 4,
-          end: 9,
-          word: 'chars',
-          replacement: null,
+          end: 14,
+          word: '...',
+          replacement: '…',
           manualReason: 'Edit the protected span manually.',
         },
       },

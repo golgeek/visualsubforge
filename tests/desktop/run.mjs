@@ -87,6 +87,9 @@ const { values } = parseArgs({
     batch: { type: 'boolean', default: false },
     resync: { type: 'boolean', default: false },
     language: { type: 'boolean', default: false },
+    localization: { type: 'boolean', default: false },
+    'automatic-language': { type: 'string' },
+    'localized-playback': { type: 'boolean', default: false },
     styles: { type: 'boolean', default: false },
     fonts: { type: 'boolean', default: false },
     conversion: { type: 'boolean', default: false },
@@ -115,7 +118,13 @@ if (
   !['accept', 'cancel'].includes(values.extraction)
 )
   throw new Error('Choose --extraction=accept or --extraction=cancel.');
-for (const lane of ['live-performance', 'typography-performance']) {
+for (const lane of [
+  'live-performance',
+  'typography-performance',
+  'localization',
+  'automatic-language',
+  'localized-playback',
+]) {
   if (
     values[lane] &&
     Object.entries(values).some(
@@ -301,7 +310,7 @@ async function launch(choices, dataRoot = root, args = []) {
     browser.execute(
       () =>
         !!window.__TAURI__?.core &&
-        !!document.querySelector('[aria-label="Subtitle text"]'),
+        !!document.querySelector('.editor textarea'),
     ),
   );
   await installEditorInput(browser);
@@ -382,7 +391,7 @@ async function menu(action) {
   assert.equal(result, null);
 }
 async function edit(text) {
-  const input = await browser.$('[aria-label="Subtitle text"]');
+  const input = await browser.$('.editor textarea');
   await input.setValue(text);
   await commitCue(browser);
   return documentIs(
@@ -390,6 +399,30 @@ async function edit(text) {
     (doc) => doc.cues[0]?.text === text && doc.dirty,
   );
 }
+async function checkpoint(marker) {
+  await until('durable recovery checkpoint', async () => {
+    for (const entry of await readdir(join(root, 'recovery-v1'), {
+      withFileTypes: true,
+    })) {
+      if (!entry.isDirectory()) continue;
+      try {
+        if (
+          (
+            await readFile(
+              join(root, 'recovery-v1', entry.name, 'snapshot.json'),
+              'utf8',
+            )
+          ).includes(marker)
+        )
+          return true;
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+    return false;
+  });
+}
+
 async function terminate() {
   if (app && app.exitCode === null && app.signalCode === null) {
     app.kill('SIGKILL');
@@ -418,6 +451,46 @@ async function quitNormally() {
 }
 
 async function runWorkflows() {
+  if (values['automatic-language']) {
+    const { automaticLanguage } = await import('./localization.mjs');
+    await automaticLanguage(values['automatic-language'], {
+      root,
+      evidence,
+      launch,
+      invoke,
+      until,
+      record,
+    });
+    await quitNormally();
+    return;
+  }
+  if (values.localization || values['localized-playback']) {
+    const workflow = values.localization
+      ? (await import('./localization.mjs')).localization
+      : (await import('./localized-playback.mjs')).localizedPlayback;
+    await workflow({
+      root,
+      getPid: () => app.pid,
+      original,
+      checkpoint,
+      terminate,
+      status,
+      samePath,
+      evidence,
+      launch,
+      menu,
+      invoke,
+      edit,
+      documentIs,
+      until,
+      record,
+      quit: async () => {
+        await quitNormally();
+        await terminate();
+      },
+    });
+    return;
+  }
   if (values['live-performance'] || values['typography-performance']) {
     const benchmark = values['live-performance']
       ? livePerformance
@@ -714,27 +787,7 @@ async function runWorkflows() {
   });
   const savedPack = await checkImport();
   await edit('Recovery 世界');
-  await until('durable recovery checkpoint', async () => {
-    for (const entry of await readdir(join(root, 'recovery-v1'), {
-      withFileTypes: true,
-    })) {
-      if (!entry.isDirectory()) continue;
-      try {
-        if (
-          (
-            await readFile(
-              join(root, 'recovery-v1', entry.name, 'snapshot.json'),
-              'utf8',
-            )
-          ).includes('Recovery 世界')
-        )
-          return true;
-      } catch (error) {
-        if (error.code !== 'ENOENT') throw error;
-      }
-    }
-    return false;
-  });
+  await checkpoint('Recovery 世界');
   const staleSettings = await invoke('preferences_get');
   const otherDraft = structuredClone(staleSettings);
   otherDraft.personalWords.englishUs.push('Restartword');

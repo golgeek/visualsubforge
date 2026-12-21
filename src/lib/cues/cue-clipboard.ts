@@ -1,3 +1,4 @@
+import { english } from '../i18n/language.ts';
 import type { CuePasteReply, DocumentSnapshot, MediaStatus } from '../client';
 export const clipboardActions = [
   'copyCues',
@@ -18,47 +19,53 @@ export function clipboardReason(
   media: Pick<MediaStatus, 'loaded'>,
   editCursorSeconds: number | null,
   clickedMs: number | null,
+  text = english,
 ): string | null {
-  if (!doc.loaded) return 'Open subtitles first';
+  const t = text.getFixedT(null, 'availability');
+  if (!doc.loaded) return t('subtitles');
   // Rust omits the format projection for loaded SRT documents.
   const format = doc.format?.name ?? 'srt';
   if (action === 'copyCues') {
     if (!['srt', 'ass', 'ssa'].includes(format))
-      return `Copy Cues supports SRT, ASS and SSA (current format: ${format.toUpperCase()})`;
+      return t('copyFormat', { format: format.toUpperCase() });
   } else if (format !== 'srt')
-    return `Pasting cues requires SRT (current format: ${format.toUpperCase()})`;
-  if (action === 'copyCues' && !selected) return 'Select at least one cue';
+    return t('pasteFormat', { format: format.toUpperCase() });
+  if (action === 'copyCues' && !selected) return t('atLeastOne');
   if (action !== 'pasteCuesAtCursor') return null;
-  if (clickedMs === null && !media.loaded) return 'Open media first';
-  if (clickedMs === null && editCursorSeconds === null)
-    return 'Place the edit cursor first';
+  if (clickedMs === null && !media.loaded) return t('media');
+  if (clickedMs === null && editCursorSeconds === null) return t('cursor');
   return null;
 }
 export function cursorAnchor(
   clickedMs: number | null,
   positionSeconds: number | null,
+  text = english,
 ) {
   if (clickedMs !== null) return clickedMs;
-  if (positionSeconds === null) throw new Error('Place the edit cursor first');
+  if (positionSeconds === null) throw new Error(text.t('availability:cursor'));
   return Math.round(positionSeconds * 1000);
 }
 
-export function transferLossNotice(loss: CuePasteReply['loss']) {
+export function transferLossNotice(
+  loss: CuePasteReply['loss'],
+  text = english,
+) {
+  const t = text.getFixedT(null, 'cueMenu');
   if (!loss) return '';
   const omitted: string[] = [];
-  if (loss.styles) omitted.push('styles');
-  if (loss.scriptInfo) omitted.push('script info');
-  if (loss.layers) omitted.push(`layer/marked (${loss.layers})`);
-  if (loss.margins) omitted.push(`margins (${loss.margins})`);
-  if (loss.actors) omitted.push(`actor/name (${loss.actors})`);
-  if (loss.effects) omitted.push(`effects (${loss.effects})`);
+  if (loss.styles) omitted.push(t('styles'));
+  if (loss.scriptInfo) omitted.push(t('info'));
+  if (loss.layers) omitted.push(t('layers', { total: loss.layers }));
+  if (loss.margins) omitted.push(t('margins', { total: loss.margins }));
+  if (loss.actors) omitted.push(t('actors', { total: loss.actors }));
+  if (loss.effects) omitted.push(t('effects', { total: loss.effects }));
   if (loss.bracedComments)
-    omitted.push(`braced comments (${loss.bracedComments})`);
+    omitted.push(t('bracedComments', { total: loss.bracedComments }));
   const notes = [];
-  if (omitted.length) notes.push('SRT omits ' + omitted.join(', '));
-  if (loss.comments) notes.push(`Skipped Comment records: ${loss.comments}`);
-  if (loss.emptyEvents) notes.push(`Skipped empty events: ${loss.emptyEvents}`);
-  if (loss.nonzeroWrapStyle)
-    notes.push('Nonzero WrapStyle: soft breaks may render differently');
+  if (omitted.length) notes.push(t('omitted', { items: omitted.join(', ') }));
+  if (loss.comments) notes.push(t('comments', { total: loss.comments }));
+  if (loss.emptyEvents)
+    notes.push(t('emptyEvents', { total: loss.emptyEvents }));
+  if (loss.nonzeroWrapStyle) notes.push(t('wrap'));
   return notes.map((note) => ' · ' + note).join('');
 }

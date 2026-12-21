@@ -74,6 +74,27 @@ pub(super) fn row_id(c: &engine::Change) -> String {
             .map_or(0, |q| q.source_index)
     )
 }
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CommentFailure {
+    Changed { detail: String },
+    Invalid { detail: String },
+    TooLong { limit: u32 },
+    Exported,
+    HasReplies,
+}
+impl CommentFailure {
+    fn changed(detail: impl Into<String>) -> ReviewFailure {
+        ReviewFailure::Comment(Self::Changed {
+            detail: detail.into(),
+        })
+    }
+
+    fn invalid(detail: String) -> ReviewFailure {
+        ReviewFailure::Comment(Self::Invalid { detail })
+    }
+}
+
 impl Store {
     pub(super) fn comment(
         &mut self,
@@ -81,8 +102,19 @@ impl Store {
         author: String,
         at_ms: u64,
         edit: CommentEdit,
-    ) -> Result<()> {
-        self.check_review_key(key)?;
+    ) -> std::result::Result<(), ReviewFailure> {
+        self.check_review_key(key)
+            .map_err(CommentFailure::changed)?;
+        if let CommentEdit::Post { text, .. }
+        | CommentEdit::Reply {
+            text: Some(text), ..
+        } = &edit
+            && text.chars().nth(package::MAX_COMMENT_CHARS).is_some()
+        {
+            return Err(ReviewFailure::Comment(CommentFailure::TooLong {
+                limit: package::MAX_COMMENT_CHARS as u32,
+            }));
+        }
         let mut discussion = self.loaded_mut()?.review.discussion.clone();
         match edit {
             CommentEdit::Post {
@@ -91,7 +123,8 @@ impl Store {
                 text,
             } => {
                 let (occurrence, c) = self
-                    .comparison(key)?
+                    .comparison(key)
+                    .map_err(CommentFailure::changed)?
                     .changes
                     .iter()
                     .filter(|c| c.key == change_key)
@@ -102,13 +135,14 @@ impl Store {
                             .or(c.revised.first())
                             .is_some_and(|q| q.source_index == source_index)
                     })
-                    .ok_or("The commented cue changed")?;
+                    .ok_or_else(|| CommentFailure::changed("The commented cue changed"))?;
                 let t = Thread::new(
                     Anchor::from_change(c, occurrence as u32),
                     author,
                     at_ms,
                     text,
-                )?;
+                )
+                .map_err(CommentFailure::invalid)?;
                 if !discussion.threads.iter().any(|other| other.id == t.id) {
                     discussion.threads.push(t)
                 }
@@ -122,8 +156,9 @@ impl Store {
                     .threads
                     .iter_mut()
                     .find(|t| t.id == thread_id)
-                    .ok_or("Unknown thread")?;
-                let m = Message::new(&thread_id, author, at_ms, event, text)?;
+                    .ok_or_else(|| CommentFailure::changed("Unknown thread"))?;
+                let m = Message::new(&thread_id, author, at_ms, event, text)
+                    .map_err(CommentFailure::invalid)?;
                 if !t.messages.iter().any(|other| other.id == m.id) {
                     t.messages.push(m);
                     t.sort_messages()
@@ -134,21 +169,21 @@ impl Store {
                 message_id,
             } => {
                 if discussion.exported.contains(&message_id) {
-                    return Err("Exported messages are immutable".into());
+                    return Err(ReviewFailure::Comment(CommentFailure::Exported));
                 }
                 let t = discussion
                     .threads
                     .iter_mut()
                     .find(|t| t.id == thread_id)
-                    .ok_or("Unknown thread")?;
+                    .ok_or_else(|| CommentFailure::changed("Unknown thread"))?;
                 if message_id == t.first_message_id && t.messages.len() > 1 {
-                    return Err("The first comment has replies".into());
+                    return Err(ReviewFailure::Comment(CommentFailure::HasReplies));
                 }
                 let index = t
                     .messages
                     .iter()
                     .position(|m| m.id == message_id)
-                    .ok_or("Unknown message")?;
+                    .ok_or_else(|| CommentFailure::changed("Unknown message"))?;
                 t.messages.remove(index);
                 discussion.threads.retain(|t| !t.messages.is_empty());
             }

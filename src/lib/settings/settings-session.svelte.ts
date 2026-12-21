@@ -1,3 +1,6 @@
+import { settingsFailureText } from './settings-failure';
+import { interfaceText } from '../i18n/interface.svelte';
+import { DiagnosticError } from '../ui/error-message';
 import { tick } from 'svelte';
 import {
   getPreferences,
@@ -103,6 +106,12 @@ export class SettingsSession {
   private failedRemember = false;
   private failedId: string | null = null;
   private retryRequired = $state(false);
+  private failureCause: unknown;
+  // Inline commands dispose their session immediately. They cannot offer
+  // the dialog's reconciliation button or claim that a write was rejected.
+  actionFailure(message: string) {
+    return new DiagnosticError(this.validation || message, this.failureCause);
+  }
   get needsRetry() {
     return this.retryRequired && this.dirty && !this.uncertain;
   }
@@ -119,6 +128,7 @@ export class SettingsSession {
     const sequence = ++this.sequence;
     this.loading = true;
     this.error = '';
+    this.failureCause = undefined;
     try {
       const [data, words] = await Promise.all([
         this.client.getQualitySettings(),
@@ -126,9 +136,7 @@ export class SettingsSession {
       ]);
       if (!this.alive || sequence !== this.sequence) return;
       if (data.current.epoch !== words.epoch)
-        throw new Error(
-          'Settings changed while opening; close and reopen Settings.',
-        );
+        throw new Error(interfaceText().t('settings:openingError'));
       this.draft = copy({
         ...this.confirmed,
         quality: data.defaults.profile,
@@ -141,7 +149,10 @@ export class SettingsSession {
       this.builtins = data.builtins;
       this.ready = true;
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive) {
+        this.failureCause = error;
+        this.error = error instanceof Error ? error.message : String(error);
+      }
     } finally {
       if (this.alive) this.loading = false;
     }
@@ -169,7 +180,10 @@ export class SettingsSession {
     // A field handler and the bubbling form event can both resume after tick.
     // Retire the previous continuation's timer before replacing its handle.
     this.clearTimer();
-    this.validation = this.valid() ?? shortcutError(this.draft.shortcuts) ?? '';
+    this.validation =
+      this.valid() ??
+      shortcutError(this.draft.shortcuts, interfaceText()) ??
+      '';
     if (this.validation || !this.dirty || this.retryRequired) return;
     this.error = '';
     this.notice = '';
@@ -186,7 +200,10 @@ export class SettingsSession {
     }
     if (!this.alive || !this.ready || this.uncertain) return false;
     await tick();
-    this.validation = this.valid() ?? shortcutError(this.draft.shortcuts) ?? '';
+    this.validation =
+      this.valid() ??
+      shortcutError(this.draft.shortcuts, interfaceText()) ??
+      '';
     if (this.validation) return false;
     if (!this.dirty) return true;
     if (this.retryRequired && !retry) return false;
@@ -205,37 +222,42 @@ export class SettingsSession {
       return Promise.resolve(false);
     this.saving = true;
     this.error = '';
+    this.failureCause = undefined;
     const id = crypto.randomUUID();
     const pending = (async () => {
       await Promise.resolve();
       try {
         if (!this.alive) return false;
-        const receipt = await this.client.savePreferences(
-          copy(baseline),
-          value,
-          this.epoch!,
-          id,
-        );
+        const receipt = await this.client
+          .savePreferences(copy(baseline), value, this.epoch!, id)
+          .catch((cause: unknown) => {
+            throw new DiagnosticError(
+              settingsFailureText(cause, interfaceText(), 'save'),
+              cause,
+            );
+          });
         if (!this.alive) return false;
         if (
           !Number.isSafeInteger(receipt?.epoch) ||
           receipt.epoch <= this.epoch! ||
           !receipt.preferences
         )
-          throw new Error(
-            'Missing confirmed settings identity. Check saved settings before retrying.',
-          );
+          throw new Error(interfaceText().t('settings:identityError'));
         this.epoch = receipt.epoch;
         this.draft = carryEdits(value, this.draft, receipt.preferences);
         this.confirmed = copy(receipt.preferences);
         this.retryRequired = false;
         this.undoValue = remember && receipt.previous ? receipt : null;
-        this.notice = remember ? 'Settings saved' : 'Settings change undone';
+        this.notice = remember
+          ? interfaceText().t('settings:saved')
+          : interfaceText().t('settings:undone');
         this.accepted(copy(this.confirmed), this.projectOwned);
         return true;
       } catch (error) {
         if (this.alive) {
-          this.error = String(error);
+          this.failureCause =
+            error instanceof DiagnosticError ? error.cause : error;
+          this.error = error instanceof Error ? error.message : String(error);
           this.uncertain = true;
           this.retryRequired = true;
           this.failedId = id;
@@ -271,14 +293,18 @@ export class SettingsSession {
     this.clearTimer();
     this.loading = true;
     try {
-      const saved = await this.client.getPreferences();
+      const saved = await this.client
+        .getPreferences()
+        .catch((cause: unknown) => {
+          throw new Error(settingsFailureText(cause, interfaceText(), 'read'));
+        });
       const [data, words] = await Promise.all([
         this.client.getQualitySettings(this.failedId),
         this.client.getLanguageWords(),
       ]);
       if (!this.alive) return;
       if (data.current.epoch !== words.epoch)
-        throw new Error('Settings changed during refresh; check again.');
+        throw new Error(interfaceText().t('settings:refreshError'));
       const current = copy({
         ...saved,
         quality: data.defaults.profile,
@@ -312,13 +338,14 @@ export class SettingsSession {
       this.accepted(copy(current), this.projectOwned);
       this.error = '';
       this.notice = this.dirty
-        ? 'Saved settings checked. Your draft is retained; review it, then retry.'
+        ? interfaceText().t('settings:retained')
         : wasAccepted
-          ? 'The settings change was saved. No retry was sent.'
-          : 'Saved settings checked. Your draft matches the saved settings.';
+          ? interfaceText().t('settings:confirmed')
+          : interfaceText().t('settings:matched');
       // Deliberately do not schedule a retry from this read-only recovery.
     } catch (error) {
-      if (this.alive) this.error = String(error);
+      if (this.alive)
+        this.error = error instanceof Error ? error.message : String(error);
     } finally {
       if (this.alive) this.loading = false;
     }

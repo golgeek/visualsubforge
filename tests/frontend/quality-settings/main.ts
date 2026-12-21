@@ -95,13 +95,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               name: 'Timing only',
               timing: { ...initial.timing, cueGapMs: 167 },
             },
-            warnings: [],
+            legacy: null,
           };
         case 'preferences_save': {
           saves++;
           if (failure === 'before') throw new Error('Cannot save settings');
           if (args.epoch !== epoch)
-            throw new Error('Workspace settings changed; reopen Settings');
+            return Promise.reject({ kind: 'workspaceChanged' });
           const previous = current;
           current = structuredClone(args.draft!);
           epoch++;

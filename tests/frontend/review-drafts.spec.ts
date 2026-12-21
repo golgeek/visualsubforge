@@ -1,3 +1,4 @@
+import { english } from '../../src/lib/i18n/language';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 
 const button = (root: Locator | Page, name: string) =>
@@ -120,7 +121,9 @@ test('drafts survive filters, Statistics, closing Changes and a rejected post wi
   await expect(panel.locator('textarea[readonly]')).toHaveCount(0);
   await row.locator('form input').fill('Robin');
   await button(row, 'Post').click();
-  await expect(row.getByRole('alert')).toContainText('Refused comment');
+  await expect(row.getByRole('alert')).toHaveText(
+    english.t('comments:unconfirmed'),
+  );
   await button(panel, 'Timing').click();
   await expect(rows).toHaveCount(1);
   await button(panel, 'All').click();
@@ -186,9 +189,9 @@ test('a clean saved review prompts once on loss, keeps drafts on failure and cle
   await host(page).evaluate((el) => (el.dataset.rejectAttach = 'true'));
   await command(page, 'compareOriginal');
   await button(dialog, 'Discard comments').click();
-  await expect(
-    page.getByText('Original unavailable', { exact: false }).first(),
-  ).toBeVisible();
+  const status = page.locator('main > footer .message');
+  await expect(status).toHaveText(english.t('changes:openFailed'));
+  await expect(status).toHaveAttribute('title', 'Original unavailable');
   await expect(first.locator('textarea')).toHaveValue('Unsent');
   await host(page).evaluate((el) => {
     delete el.dataset.rejectAttach;

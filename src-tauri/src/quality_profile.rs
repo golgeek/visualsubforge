@@ -1,6 +1,6 @@
 //! Desktop policy projection and bounded profile-file commands. Rules remain in
 //! the shared application crate; Documents owns the accepted workspace snapshot.
-use crate::timing_preset::Settings as Timing;
+use crate::timing_preset::{PresetFailure, Settings as Timing};
 use serde::Serialize;
 use tauri::Manager;
 pub(crate) use vsf_application::quality::Profile;
@@ -99,22 +99,39 @@ pub(crate) async fn project_quality_apply(
     .await
     .map_err(|e| e.to_string())?
 }
+impl From<vsf_application::quality::Error> for PresetFailure {
+    fn from(error: vsf_application::quality::Error) -> Self {
+        use vsf_application::quality::Error;
+        match error {
+            Error::Limit(_) => Self::TooLarge,
+            Error::Invalid(detail) => Self::Quality { detail },
+            other => Self::Detail {
+                detail: other.to_string(),
+            },
+        }
+    }
+}
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn quality_profile_open(path: String) -> Result<Profile> {
+pub(crate) async fn quality_profile_open(
+    path: String,
+) -> std::result::Result<Profile, PresetFailure> {
     tauri::async_runtime::spawn_blocking(move || {
         vsf_application::quality::read_profile(std::path::Path::new(&path))
-            .map_err(|e| e.to_string())
+            .map_err(PresetFailure::from)
     })
     .await
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn quality_profile_save(path: String, profile: Profile) -> Result<()> {
+pub(crate) async fn quality_profile_save(
+    path: String,
+    profile: Profile,
+) -> std::result::Result<(), PresetFailure> {
     tauri::async_runtime::spawn_blocking(move || {
         vsf_application::quality::write_profile(std::path::Path::new(&path), &profile)
-            .map_err(|e| e.to_string())
+            .map_err(PresetFailure::from)
     })
     .await
     .map_err(|e| e.to_string())?

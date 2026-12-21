@@ -140,6 +140,7 @@ fn newly_attached_translation_reference_is_protected_at_final_export_commit() {
     release.send(()).unwrap();
     let failed = ready(&docs, id);
     assert!(matches!(failed.phase, ConversionPhase::Failed));
+    assert_eq!(failed.export_failure, Some(ExportFailure::Protected));
     assert!(failed.error.unwrap().contains("preserve the original"));
     assert!(!output.exists());
     assert_eq!(
@@ -249,14 +250,18 @@ fn failures_preserve_review_for_retry_and_competing_outputs_are_never_replaced()
     let id = start(&docs, ConversionFormat::Ass);
     ready(&docs, id);
     let bytes = expected(&docs, id);
-    for path in [
-        root.path().join("missing/out.ass"),
-        root.path().join("bad.ssa"),
-        root.path().join("source.srt"),
+    for (path, code) in [
+        (
+            root.path().join("missing/out.ass"),
+            ExportFailure::Directory,
+        ),
+        (root.path().join("bad.ssa"), ExportFailure::Extension),
+        (root.path().join("source.srt"), ExportFailure::Destination),
     ] {
         docs.conversion_publish(id, path.to_str().unwrap()).unwrap();
         let view = ready(&docs, id);
         assert_eq!(view.phase, ConversionPhase::Failed);
+        assert_eq!(view.export_failure, Some(code));
         assert!(view.report.is_some() && view.error.is_some());
         assert_eq!(expected(&docs, id), bytes);
     }
@@ -482,6 +487,7 @@ fn source_disk_changes_never_replace_captured_output_and_writer_leases_allow_ret
     docs.conversion_publish(id, path.to_str().unwrap()).unwrap();
     let view = ready(&docs, id);
     assert_eq!(view.phase, ConversionPhase::Failed);
+    assert_eq!(view.export_failure, Some(ExportFailure::Busy));
     assert!(view.error.unwrap().contains("another instance"));
     assert!(!path.exists());
     drop(lease);
@@ -503,6 +509,7 @@ fn source_disk_changes_never_replace_captured_output_and_writer_leases_allow_ret
         .unwrap();
     let view = ready(&docs, id);
     assert_eq!(view.phase, ConversionPhase::Failed);
+    assert_eq!(view.export_failure, Some(ExportFailure::Protected));
     assert!(view.error.unwrap().contains("preserve the original"));
     assert!(!original.exists());
 }

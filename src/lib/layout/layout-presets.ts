@@ -8,7 +8,7 @@ import type {
 export type LayoutPreset = Preset;
 export type LayoutSlot = 'preview' | 'transport' | 'cues' | 'editor';
 export interface LayoutDescription {
-  label: string;
+  action: `layout${Capitalize<LayoutPreset>}`;
   rows: readonly LayoutSlot[];
   dock: 'review' | 'translation' | null;
   defaults: PaneSizes;
@@ -22,25 +22,25 @@ const timing = {
 };
 export const layoutPresets: Record<LayoutPreset, LayoutDescription> = {
   timing: {
-    label: 'Timing',
+    action: 'layoutTiming',
     rows: ['preview', 'transport', 'cues', 'editor'],
     dock: null,
     defaults: timing,
   },
   editorAbove: {
-    label: 'Editor above list',
+    action: 'layoutEditorAbove',
     rows: ['preview', 'transport', 'editor', 'cues'],
     dock: null,
     defaults: timing,
   },
   review: {
-    label: 'Review',
+    action: 'layoutReview',
     rows: ['preview', 'transport', 'cues', 'editor'],
     dock: 'review',
     defaults: timing,
   },
   translation: {
-    label: 'Translation',
+    action: 'layoutTranslation',
     rows: ['preview', 'transport', 'cues', 'editor'],
     dock: 'translation',
     defaults: {
@@ -49,7 +49,7 @@ export const layoutPresets: Record<LayoutPreset, LayoutDescription> = {
     },
   },
   bigPicture: {
-    label: 'Big picture',
+    action: 'layoutBigPicture',
     rows: ['preview', 'transport', 'cues', 'editor'],
     dock: null,
     defaults: {

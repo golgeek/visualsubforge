@@ -46,7 +46,7 @@ pub struct LegacyImportReference {
     pub candidate: Option<String>,
     pub resolved: Option<String>,
     pub overridden: bool,
-    pub issue: Option<String>,
+    pub issue: Option<engine::ReferenceIssue>,
 }
 impl From<&engine::ReferenceStatus> for LegacyImportReference {
     fn from(value: &engine::ReferenceStatus) -> Self {
@@ -72,7 +72,7 @@ pub struct LegacyImportWarning {
     pub field: String,
     pub line: Option<u32>,
     pub value: Option<String>,
-    pub message: String,
+    pub kind: engine::WarningKind,
 }
 #[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -87,13 +87,14 @@ pub struct LegacyImportReport {
     pub waveform_start_ms: SafeU64,
     pub waveform_span_ms: SafeU64,
     pub quality_profile_name: String,
+    pub quality_profile_hash: String,
     pub warnings: Vec<LegacyImportWarning>,
     pub can_publish: bool,
 }
 impl LegacyImportReport {
     pub(super) fn from_inspection(
         input: &engine::Inspection,
-        quality_profile_name: String,
+        profile: &crate::quality_profile::Profile,
         can_publish: bool,
     ) -> Result<Self> {
         Ok(Self {
@@ -118,7 +119,8 @@ impl LegacyImportReport {
             position_ms: u64::from(input.project.view.focused_ms.unwrap_or(0)).try_into()?,
             waveform_start_ms: u64::from(input.project.view.start_ms).try_into()?,
             waveform_span_ms: u64::from(input.project.view.span_ms).try_into()?,
-            quality_profile_name,
+            quality_profile_hash: profile.fingerprint().map_err(|error| error.to_string())?,
+            quality_profile_name: profile.name.clone(),
             warnings: input
                 .project
                 .warnings
@@ -132,7 +134,7 @@ impl LegacyImportReport {
                             .transpose()
                             .map_err(|e| e.to_string())?,
                         value: w.value.clone(),
-                        message: w.message.clone(),
+                        kind: w.kind,
                     })
                 })
                 .collect::<Result<_>>()?,
@@ -140,6 +142,35 @@ impl LegacyImportReport {
         })
     }
 }
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum LegacyImportFailure {
+    Input {
+        reason: engine::LegacyInputFailure,
+    },
+    Target {
+        reason: vsf_application::create_project::TargetError,
+    },
+    ProtectInputs,
+    MissingReferences,
+    MediaUnavailable {
+        detail: String,
+    },
+    MediaChanged,
+    WorkerFailed,
+    InspectionFailed {
+        detail: String,
+    },
+    PublicationFailed {
+        detail: String,
+    },
+}
+impl From<engine::LegacyInputFailure> for LegacyImportFailure {
+    fn from(reason: engine::LegacyInputFailure) -> Self {
+        Self::Input { reason }
+    }
+}
+
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LegacyImportReview {
@@ -148,7 +179,7 @@ pub struct LegacyImportReview {
     pub running: bool,
     pub report: Option<LegacyImportReport>,
     pub output_path: Option<String>,
-    pub error: Option<String>,
+    pub error: Option<LegacyImportFailure>,
 }
 
 #[tauri::command]
@@ -229,13 +260,12 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
             waveform_start_ms: 1000.try_into().unwrap(),
             waveform_span_ms: 15000.try_into().unwrap(),
             quality_profile_name: "Balanced".into(),
+            quality_profile_hash: "a".repeat(64),
             warnings: vec![LegacyImportWarning {
                 field: "Dictionary".into(),
                 line: Some(8),
                 value: Some("French".into()),
-                message:
-                    "Legacy dictionary selection is not imported; choose language settings in VSF."
-                        .into(),
+                kind: engine::WarningKind::Dictionary,
             }],
             can_publish: true,
         }),
@@ -265,8 +295,18 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
         );
         view.output_path =
             (phase == LegacyImportPhase::Published).then(|| "/fixture/new.vsfproject".into());
-        view.error = matches!(phase, LegacyImportPhase::Stale | LegacyImportPhase::Failed)
-            .then(|| "Inspect the project again".into());
+        view.error = match phase {
+            LegacyImportPhase::Stale => Some(engine::LegacyInputFailure::SubtitlesChanged.into()),
+            LegacyImportPhase::Failed => Some(
+                engine::LegacyInputFailure::DuplicateKey {
+                    line: 3,
+                    section: "visualsubsync".into(),
+                    key: "videosource".into(),
+                }
+                .into(),
+            ),
+            _ => None,
+        };
         samples.push((
             name,
             "LegacyImportReview",

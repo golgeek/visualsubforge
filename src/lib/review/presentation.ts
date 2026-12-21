@@ -103,11 +103,6 @@ export function exportProgress(
     unchecked,
   };
 }
-export function kindLabel(kind: ReviewChange['kind']) {
-  return kind === 'text_and_timing'
-    ? 'Text and timing'
-    : kind[0]!.toUpperCase() + kind.slice(1);
-}
 export function signedDelta(ms: number) {
   return (ms >= 0 ? '+' : '') + (ms / 1000).toFixed(3) + ' s';
 }

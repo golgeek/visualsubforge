@@ -110,6 +110,27 @@ pub enum OpenFailure {
     Superseded,
 }
 
+// OpenFailure describes what happened to playback. This describes why the
+// replacement failed, independently of OS and decoder diagnostic text.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum OpenReason {
+    Missing,
+    Denied,
+    Changed,
+    TimedOut,
+}
+
+impl OpenReason {
+    fn from_io(error: &std::io::Error) -> Option<Self> {
+        match error.kind() {
+            std::io::ErrorKind::NotFound => Some(Self::Missing),
+            std::io::ErrorKind::PermissionDenied => Some(Self::Denied),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum Audition {
@@ -126,6 +147,20 @@ pub enum RunState {
     Idle,
     Running,
     Paused,
+}
+
+// The shared IPC schema includes these codes on all platforms. Only
+// Windows currently checks the native renderer for Profile 5 mapping.
+#[cfg_attr(
+    not(any(test, all(feature = "media-prototype", target_os = "windows"))),
+    allow(dead_code)
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum VideoColorWarning {
+    UpdateDriver,
+    UseSoftware,
+    UseSdr,
 }
 
 #[derive(Clone, Default, Serialize, specta::Type)]
@@ -164,7 +199,7 @@ pub struct Status {
     pub video_output_configured: bool,
     pub surface_above_webview: bool,
     pub hardware_decoder: Option<String>,
-    pub video_color_warning: Option<String>,
+    pub video_color_warning: Option<VideoColorWarning>,
     #[cfg(all(feature = "media-prototype", target_os = "windows"))]
     #[serde(skip)]
     #[specta(skip)]
@@ -174,6 +209,8 @@ pub struct Status {
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub open_failure: Option<OpenFailure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_reason: Option<OpenReason>,
     pub subtitle_preview_error: Option<String>,
     #[serde(default)]
     pub subtitle_font_diagnostics: Vec<String>,
@@ -188,7 +225,8 @@ pub struct Status {
 #[serde(rename_all = "camelCase")]
 pub struct AudioTrack {
     id: u32,
-    title: String,
+    // The frontend supplies a localized fallback only for missing metadata.
+    title: Option<String>,
     audio_ordinal: u32,
 }
 #[cfg(all(
@@ -216,8 +254,8 @@ fn inspect_tracks(player: &mut media_player::Player) -> (Vec<AudioTrack>, bool) 
         }
         if let (Some(id), Some(stream)) = (number(player, "id"), number(player, "ff-index")) {
             let label = text(player, "title")
-                .or_else(|| text(player, "lang"))
-                .unwrap_or_else(|| format!("Audio {}", id as u32));
+                .filter(|title| !title.trim().is_empty())
+                .or_else(|| text(player, "lang").filter(|lang| !lang.trim().is_empty()));
             tracks.push((stream as u32, id as u32, label));
         }
     }
@@ -260,8 +298,7 @@ impl Status {
         let matrix = player.text(c"video-out-params/colormatrix");
         let decoder = self.hardware_decoder.as_deref();
         self.video_color_warning =
-            windows_color_warning(profile, renderer.as_deref(), matrix.as_deref(), decoder)
-                .map(str::to_owned);
+            windows_color_warning(profile, renderer.as_deref(), matrix.as_deref(), decoder);
         if smoke {
             eprintln!(
                 "VSF Windows video: vo={} context={} profile={} matrix={} hwdec={}",
@@ -286,24 +323,20 @@ fn windows_color_warning(
     renderer: Option<&str>,
     matrix: Option<&str>,
     decoder: Option<&str>,
-) -> Option<&'static str> {
+) -> Option<VideoColorWarning> {
     if profile != Some(5.0) {
         return None;
     }
     if renderer != Some("gpu-next") {
-        return Some(
-            "Dolby Vision Profile 5 colors may be wrong. Update your graphics driver or use an SDR copy.",
-        );
+        return Some(VideoColorWarning::UpdateDriver);
     }
     if matrix == Some("dolbyvision") {
         return None;
     }
     if matches!(decoder, Some(name) if name != "no") {
-        Some(
-            "Dolby Vision Profile 5 colors may be wrong. Choose Software in Playback diagnostics and reopen the video.",
-        )
+        Some(VideoColorWarning::UseSoftware)
     } else {
-        Some("Dolby Vision Profile 5 color data unavailable. Use an SDR copy for accurate colors.")
+        Some(VideoColorWarning::UseSdr)
     }
 }
 
@@ -475,9 +508,13 @@ impl Media {
             return Err("Player is shutting down".into());
         }
         if let Action::Open { path, hardware } = action {
+            let mut open_reason = None;
             let canonical = std::path::Path::new(&path)
                 .canonicalize()
-                .map_err(|e| format!("Cannot open media: {e}"))
+                .map_err(|e| {
+                    open_reason = OpenReason::from_io(&e);
+                    format!("Cannot open media: {e}")
+                })
                 .and_then(|p| {
                     let identity = crate::project::identify(&p)?;
                     let path = p
@@ -491,6 +528,7 @@ impl Media {
                 Err(message) => {
                     return Ok(Status {
                         open_failure: Some(OpenFailure::PreviousSurvived),
+                        open_reason,
                         error: Some(message),
                         ..Default::default()
                     });
@@ -520,7 +558,10 @@ impl Media {
                     Ok(status) if status.loaded => {
                         match crate::project::identify(std::path::Path::new(&path)) {
                             Ok(current) if current == identity => {}
-                            Ok(_) => break "Media changed while opening. Reopen the media.".into(),
+                            Ok(_) => {
+                                open_reason = Some(OpenReason::Changed);
+                                break "Media changed while opening. Reopen the media.".into();
+                            }
                             Err(error) => break format!("{error}. Reopen the media."),
                         }
                         let mut selection = self
@@ -544,6 +585,7 @@ impl Media {
                     }
                     Err(message) => break message,
                     _ if std::time::Instant::now() >= deadline => {
+                        open_reason = Some(OpenReason::TimedOut);
                         break "Timed out loading media".into();
                     }
                     _ => {}
@@ -573,6 +615,7 @@ impl Media {
             });
             status.error = Some(error);
             status.open_failure = Some(OpenFailure::Cleared);
+            status.open_reason = open_reason;
             return Ok(status);
         }
         let session = if matches!(action, Action::Close) {
@@ -1140,21 +1183,18 @@ mod tests {
         let profile = Some(5.0);
         for decoder in [hardware, Some("no")] {
             assert_eq!(windows_color_warning(profile, next, mapped, decoder), None);
-            assert!(
-                windows_color_warning(profile, Some("gpu"), mapped, decoder)
-                    .unwrap()
-                    .contains("driver")
+            assert_eq!(
+                windows_color_warning(profile, Some("gpu"), mapped, decoder),
+                Some(VideoColorWarning::UpdateDriver)
             );
         }
-        assert!(
-            windows_color_warning(profile, next, Some("bt.2020-ncl"), hardware)
-                .unwrap()
-                .contains("Software")
+        assert_eq!(
+            windows_color_warning(profile, next, Some("bt.2020-ncl"), hardware),
+            Some(VideoColorWarning::UseSoftware)
         );
-        assert!(
-            windows_color_warning(profile, next, None, Some("no"))
-                .unwrap()
-                .contains("SDR")
+        assert_eq!(
+            windows_color_warning(profile, next, None, Some("no")),
+            Some(VideoColorWarning::UseSdr)
         );
     }
     #[test]
@@ -1278,6 +1318,18 @@ mod tests {
     }
 
     #[test]
+    fn media_path_reasons_are_independent_of_diagnostic_text() {
+        use std::io::{Error, ErrorKind};
+        for (kind, expected) in [
+            (ErrorKind::PermissionDenied, Some(OpenReason::Denied)),
+            (ErrorKind::NotFound, Some(OpenReason::Missing)),
+            (ErrorKind::InvalidInput, None),
+        ] {
+            assert_eq!(OpenReason::from_io(&Error::new(kind, "Échec")), expected);
+        }
+    }
+
+    #[test]
     fn a_missing_path_preserves_selection_and_decoder_refusal_clears_it() {
         let (channel, receiver) = mpsc::sync_channel(3);
         let media = Media {
@@ -1300,6 +1352,12 @@ mod tests {
             )
             .unwrap();
         assert_eq!(result.open_failure, Some(OpenFailure::PreviousSurvived));
+        assert_eq!(result.open_reason, Some(OpenReason::Missing));
+        assert_eq!(
+            serde_json::to_value(&result).unwrap()["openReason"],
+            "missing"
+        );
+        assert!(result.error.is_some());
         assert_eq!(media.current_session(), 1);
         assert!(media.with_current(1, |_| Ok(())).is_ok());
         std::thread::scope(|scope| {
@@ -1322,9 +1380,14 @@ mod tests {
                     ..Default::default()
                 }))
                 .unwrap();
-            assert_eq!(
-                attempt.join().unwrap().open_failure,
-                Some(OpenFailure::Cleared)
+            let failed = attempt.join().unwrap();
+            assert_eq!(failed.open_failure, Some(OpenFailure::Cleared));
+            assert_eq!(failed.error.as_deref(), Some("decoder refused file"));
+            assert!(
+                serde_json::to_value(failed)
+                    .unwrap()
+                    .get("openReason")
+                    .is_none()
             );
             assert!(media.with_current(2, |_| Ok(())).is_err());
         });

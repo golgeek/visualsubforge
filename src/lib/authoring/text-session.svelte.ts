@@ -1,3 +1,5 @@
+import { diagnosticDetail } from '../ui/error-message';
+import { interfaceText } from '../i18n/interface.svelte';
 import {
   textStart,
   textView,
@@ -16,6 +18,11 @@ const client = { textStart, textView, textCancel, textMatches };
 export class TextSession {
   view = $state.raw<TextView | null>(null);
   error = $state('');
+  detail = $state('');
+  report(message: string, cause?: unknown) {
+    this.error = message;
+    this.detail = diagnosticDetail(cause);
+  }
   pending = $state(false);
   accepting = $state(false);
   uncertain = $state(false);
@@ -114,11 +121,12 @@ export class TextSession {
     if (!this.canStart) return;
     this.pending = true;
     this.applyingDraft = true;
-    this.error = '';
+    this.report('');
     try {
       await this.subtitles.apply();
     } catch (e) {
-      if (this.alive) this.error = String(e);
+      if (this.alive)
+        this.report(interfaceText().t('textTools:draftFailed'), e);
     } finally {
       if (this.alive) {
         this.pending = false;
@@ -139,7 +147,7 @@ export class TextSession {
     };
     const epoch = ++this.epoch;
     this.pending = true;
-    this.error = '';
+    this.report('');
     this.view = null;
     this.offset = 0;
     try {
@@ -157,7 +165,7 @@ export class TextSession {
     } catch (e) {
       if (this.active(epoch)) {
         if (this.id !== null) void this.api.textCancel(this.id).catch(() => {});
-        this.error = String(e);
+        this.report(interfaceText().t('textTools:previewFailed'), e);
         this.id = null;
         this.capture = null;
       }
@@ -175,11 +183,12 @@ export class TextSession {
       this.view = null;
       this.id = null;
       this.capture = null;
-      this.error = 'Workspace or cue draft changed; preview again.';
+      this.report(interfaceText().t('find:previewAgain'));
       return;
     }
     this.view = view;
-    if (view.error) this.error = view.error;
+    if (view.phase === 'failed' || view.error)
+      this.report(interfaceText().t('textTools:previewFailed'), view.error);
   }
   async poll() {
     if (
@@ -198,7 +207,7 @@ export class TextSession {
     } catch (e) {
       if (this.active(epoch)) {
         if (this.id !== null) void this.api.textCancel(this.id).catch(() => {});
-        this.error = String(e);
+        this.report(interfaceText().t('textTools:previewFailed'), e);
         this.view = null;
         this.id = null;
         this.capture = null;
@@ -210,12 +219,14 @@ export class TextSession {
   async page(offset: number) {
     if (!this.canStart || this.view?.phase !== 'reviewing') return;
     this.offset = offset;
+    this.report('');
     this.pending = true;
     const epoch = ++this.epoch;
     try {
       await this.read(epoch);
     } catch (e) {
-      if (this.active(epoch)) this.error = String(e);
+      if (this.active(epoch))
+        this.report(interfaceText().t('find:pageUnavailable'), e);
     } finally {
       if (this.active(epoch)) this.pending = false;
     }
@@ -225,23 +236,24 @@ export class TextSession {
       return;
     const epoch = ++this.epoch;
     this.pending = true;
-    this.error = '';
+    this.report('');
     try {
       await this.api.textCancel(this.id);
       await this.read(epoch);
     } catch (e) {
-      if (this.active(epoch)) this.error = String(e);
+      if (this.active(epoch))
+        this.report(interfaceText().t('textTools:cancelFailed'), e);
     } finally {
       if (this.active(epoch)) this.pending = false;
     }
   }
   async matches(cueIndex: number, offset: number) {
     if (!this.current || this.id === null || this.view?.phase !== 'reviewing')
-      throw new Error('Search changed; search again.');
+      throw new Error(interfaceText().t('find:changed'));
     const epoch = this.epoch;
     const found = await this.api.textMatches(this.id, cueIndex, offset, 100);
     if (!this.active(epoch) || !this.current)
-      throw new Error('Search changed; search again.');
+      throw new Error(interfaceText().t('find:changed'));
     return found;
   }
   async refreshOutcome() {
@@ -250,11 +262,10 @@ export class TextSession {
     try {
       if (await this.subtitles.refreshTextOutcome()) {
         this.uncertain = false;
-        if (!this.accepting) this.error = '';
+        if (!this.accepting) this.report('');
       }
     } catch (e) {
-      if (this.alive)
-        this.error = 'Could not refresh accepted subtitles: ' + String(e);
+      if (this.alive) this.report(interfaceText().t('find:refresh'), e);
     } finally {
       if (this.alive) this.pending = false;
     }
@@ -263,7 +274,7 @@ export class TextSession {
     if (!this.canAccept || this.id === null || !this.capture) return false;
     ++this.epoch;
     this.accepting = true;
-    this.error = '';
+    this.report('');
     try {
       const accepted = await this.subtitles.acceptText(
         this.id,
@@ -273,7 +284,7 @@ export class TextSession {
       return this.alive && accepted;
     } catch (e) {
       if (this.alive) {
-        this.error = String(e);
+        this.report(interfaceText().t('textTools:acceptFailed'), e);
         this.uncertain = true;
         const id = this.id;
         this.view = null;

@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 TEST = "linux_dialog::tests::private_portal_lifecycle"
-CASES = ("success", "cancel", "disconnect", "replace", "bus-loss", "restart")
+CASES = ("success", "cancel", "other", "non-local", "disconnect", "replace", "bus-loss", "restart")
 
 
 def stop(process):
