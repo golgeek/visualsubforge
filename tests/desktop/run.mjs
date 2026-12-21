@@ -215,7 +215,10 @@ const runDeadline =
   values['language-performance'] ||
   values['ass-performance']
     ? 900_000
-    : values.scenes || values.duration || values.statistics
+    : values.scenes ||
+        values.duration ||
+        values.statistics ||
+        values['status-updates']
       ? 480_000
       : values.performance || values['extraction-performance']
         ? 300_000
@@ -456,6 +459,7 @@ async function runWorkflows() {
   if (values['status-updates']) {
     const { statusUpdates } = await import('./readers/status-updates.mjs');
     await statusUpdates({
+      appPid: () => app.pid,
       root,
       launch,
       menu,

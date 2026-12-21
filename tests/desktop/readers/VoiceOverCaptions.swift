@@ -11,12 +11,21 @@ struct VoiceOverCaptions {
     static func main() async {
         let env = ProcessInfo.processInfo.environment
         guard env["GITHUB_ACTIONS"] == "true", env["VSF_READER"] == "VoiceOver",
-              env["VSF_RUNNER_ENVIRONMENT"] == "github-hosted",
-              CGPreflightScreenCaptureAccess() else {
+              env["VSF_RUNNER_ENVIRONMENT"] == "github-hosted" else { exit(1) }
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        // The driver launches an unbundled executable. Bring only this
+        // test app forward once, before observing any keyboard focus.
+        if CommandLine.arguments.count == 2 {
+            guard let pid = pid_t(CommandLine.arguments[1]), pid > 0,
+                  let app = NSRunningApplication(processIdentifier: pid),
+                  app.executableURL?.lastPathComponent.lowercased() == "visualsubforge" else { exit(1) }
+            if !app.isActive { app.activate(options: []) }
+            return
+        }
+        guard CGPreflightScreenCaptureAccess() else {
             fputs("No existing access for VoiceOver captions\n", stderr)
             exit(1)
         }
-        NSApplication.shared.setActivationPolicy(.prohibited)
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
             let windows = content.windows.filter {

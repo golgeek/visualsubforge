@@ -12,7 +12,7 @@
     matchingCues,
   } from './command-search';
   import Kbd from '../ui/Kbd.svelte';
-  import { politeStatus } from '../ui/polite-status';
+  import { politeStatus, settledStatus } from '../ui/polite-status';
   import {
     actionsFor,
     platformKey,
@@ -21,7 +21,11 @@
     type ActionContext,
     type ActionGroup,
   } from './action-registry';
-  import type { Cue, ShortcutPreferences } from '../client';
+  import {
+    windowPlatform,
+    type Cue,
+    type ShortcutPreferences,
+  } from '../client';
   let {
     mode,
     group = null,
@@ -52,6 +56,17 @@
   let query = $state('');
   let highlighted = $state('');
   let pending = $state(false);
+  // WebView2 can repeat live updates inside the controlled results while
+  // typing. Keep visible feedback immediate and announce it once at rest.
+  const deferSearch = windowPlatform() === 'windows';
+  let announcement = $state('');
+  function searchStatus(node: HTMLElement, message: string) {
+    return deferSearch
+      ? settledStatus(node, message, (value) => {
+          announcement = value;
+        })
+      : politeStatus(node, message);
+  }
   const mac = navigator.platform.startsWith('Mac');
   const menu = $derived(interfaceText().getFixedT(null, 'menus'));
   const palette = $derived(mode === 'commands');
@@ -353,13 +368,18 @@
     <!-- Mount the live region before a search can leave the list empty. -->
     <p
       id="action-empty"
-      aria-live="polite"
-      aria-atomic="true"
-      use:politeStatus={empty ? t('empty') : ''}
+      aria-live={deferSearch ? undefined : 'polite'}
+      aria-atomic={deferSearch ? undefined : true}
+      use:searchStatus={empty ? t('empty') : ''}
     >
       {empty ? t('empty') : ''}
     </p>
   </div>
+  {#if deferSearch}
+    <span class="sr-only" aria-live="polite" aria-atomic="true"
+      >{announcement}</span
+    >
+  {/if}
   {#if mode === 'shortcuts'}<p class="note">
       {t('note')}
     </p>{/if}
@@ -440,6 +460,13 @@
     max-height: min(460px, max(120px, calc(100dvh - 240px)));
     overflow: auto;
     margin-top: 12px;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   #action-empty:empty {
     margin: 0;

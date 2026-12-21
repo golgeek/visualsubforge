@@ -3,8 +3,19 @@ import { announceStatus, isTauri, windowPlatform } from '../client';
 // WebKitGTK can expose the live region but omit the text insertion that
 // Orca listens for. Send only the settled catalog message, never input text.
 export function politeStatus(node: HTMLElement, initial: string) {
+  if (!isTauri() || windowPlatform() !== 'linux') return;
+  return settledStatus(node, initial, (message) => {
+    if (message) void announceStatus(message);
+  });
+}
+
+export function settledStatus(
+  node: HTMLElement,
+  initial: string,
+  report: (message: string) => void,
+) {
   const dialog = node.closest('dialog');
-  if (!dialog || !isTauri() || windowPlatform() !== 'linux') return;
+  if (!dialog) return;
 
   let timer: number | undefined;
   let last = '';
@@ -16,6 +27,7 @@ export function politeStatus(node: HTMLElement, initial: string) {
     window.clearTimeout(timer);
     pending = '';
     if (!message) {
+      if (last) report('');
       last = '';
       return;
     }
@@ -31,7 +43,7 @@ export function politeStatus(node: HTMLElement, initial: string) {
         node.textContent?.trim() === message
       ) {
         last = message;
-        void announceStatus(message);
+        report(message);
       }
     }, 600);
   }

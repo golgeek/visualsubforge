@@ -58,7 +58,7 @@ jobs:
         working-directory: tests/desktop/readers
         run: node node_modules/@guidepup/setup/bin/guidepup install
       - name: Observe announcements and Close descriptions
-        timeout-minutes: 5
+        timeout-minutes: 8
         env:
           VSF_READER: ${{ matrix.reader }}
           VSF_RUNNER_ENVIRONMENT: ${{ runner.environment }}

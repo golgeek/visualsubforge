@@ -6,6 +6,7 @@ import { createTranslator } from '../../../src/lib/i18n/language.ts';
 import { preferences } from '../../frontend/ipc-contract-samples.ts';
 
 export async function statusUpdates({
+  appPid,
   root,
   launch,
   menu,
@@ -18,10 +19,16 @@ export async function statusUpdates({
   const reader = process.env.VSF_READER
     ? await (await import('./speech.mjs')).startReader()
     : null;
-  const missingOrRepeated = [];
+  const failures = [];
   try {
-    for (const language of ['en', 'fr']) {
-      const dir = join(root, language);
+    // NVDA's repeated empty result was intermittent across fresh profiles.
+    const languages = ['en', 'fr'];
+    const profiles =
+      process.env.VSF_READER === 'NVDA'
+        ? languages.concat(languages)
+        : languages;
+    for (const [index, language] of profiles.entries()) {
+      const dir = join(root, language + '-' + index);
       await mkdir(dir);
       const initial = structuredClone(preferences);
       initial.automaticUpdates = false;
@@ -38,12 +45,27 @@ export async function statusUpdates({
         await browser.execute(() => document.documentElement.lang),
         language,
       );
+      if (reader) {
+        await reader.activate(appPid());
+        await delay(500);
+        console.log(
+          'App has focus before opening dialogs',
+          await browser.execute(() => document.hasFocus()),
+        );
+      }
       const text = createTranslator(language);
       const other = createTranslator(language === 'fr' ? 'en' : 'fr');
+      let focus;
       const observe = async (step, key, expectedCount, action) => {
+        focus = undefined;
         const expected = text.t(key);
         if (!reader) {
           await action();
+          if (focus)
+            assert.ok(
+              Object.values(focus).every(Boolean),
+              'Focus moved during ' + step,
+            );
           await record({
             step,
             language,
@@ -54,11 +76,22 @@ export async function statusUpdates({
           return;
         }
         const speech = await reader.capture(action, expected, other.t(key));
-        const observation = { step, language, expected, expectedCount, speech };
+        const observation = {
+          step,
+          language,
+          expected,
+          expectedCount,
+          speech,
+          focus,
+        };
         await record(observation);
         console.log(JSON.stringify(observation));
-        if (speech.matches !== expectedCount || speech.otherLanguageMatches)
-          missingOrRepeated.push(observation);
+        if (
+          speech.matches !== expectedCount ||
+          speech.otherLanguageMatches ||
+          (focus && !Object.values(focus).every(Boolean))
+        )
+          failures.push(observation);
       };
       for (const palette of [true, false]) {
         const name = palette ? 'palette' : 'settings';
@@ -135,18 +168,14 @@ export async function statusUpdates({
             ),
           );
           await delay(reader ? 4000 : 800);
-          assert.equal(
-            await browser.execute((selector) => {
-              const field = document.querySelector(selector);
-              return (
-                document.hasFocus() &&
-                document.activeElement === field &&
-                field.dataset.focusLost === 'false'
-              );
-            }, input),
-            true,
-            'Focus moved during ' + name,
-          );
+          focus = await browser.execute((selector) => {
+            const field = document.querySelector(selector);
+            return {
+              documentFocused: document.hasFocus(),
+              fieldActive: document.activeElement === field,
+              noBlur: field.dataset.focusLost === 'false',
+            };
+          }, input);
         };
         await observe(name + ' with stationary focus', key, 1, () =>
           typeAndWait(palette ? 'zzzz' : 'Lee'),
@@ -183,7 +212,7 @@ export async function statusUpdates({
     }
     // Complete both profiles before reporting a missing or repeated phrase.
     assert.deepEqual(
-      missingOrRepeated,
+      failures,
       [],
       'Inspect the reader observations in receipt.json',
     );

@@ -96,6 +96,14 @@ export async function startReader() {
   const reader = mac ? voiceOver : nvda;
   await reader.start({ capture: true });
   return {
+    async activate(pid) {
+      if (mac)
+        await run(
+          join(process.env.RUNNER_TEMP, 'VoiceOverCaptions'),
+          [String(pid)],
+          { timeout: 5000 },
+        );
+    },
     stop: () => reader.stop(),
     async capture(action, expected, otherLanguage) {
       if (!mac) {
