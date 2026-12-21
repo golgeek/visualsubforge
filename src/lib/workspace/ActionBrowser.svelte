@@ -12,7 +12,7 @@
     matchingCues,
   } from './command-search';
   import Kbd from '../ui/Kbd.svelte';
-  import { politeStatus } from '../ui/polite-status';
+  import { politeStatus, settledStatus } from '../ui/polite-status';
   import {
     actionsFor,
     platformKey,
@@ -21,7 +21,11 @@
     type ActionContext,
     type ActionGroup,
   } from './action-registry';
-  import type { Cue, ShortcutPreferences } from '../client';
+  import {
+    windowPlatform,
+    type Cue,
+    type ShortcutPreferences,
+  } from '../client';
   let {
     mode,
     group = null,
@@ -52,7 +56,18 @@
   let query = $state('');
   let highlighted = $state('');
   let pending = $state(false);
-  const mac = navigator.platform.startsWith('Mac');
+  const mac = windowPlatform() === 'macos';
+  // During typing, NVDA may repeat a live result and VoiceOver may miss it.
+  // Show it immediately but report it outside the list after a quiet period.
+  const deferSearch = mac || windowPlatform() === 'windows';
+  let announcement = $state('');
+  function searchStatus(node: HTMLElement, message: string) {
+    return deferSearch
+      ? settledStatus(node, message, (value) => {
+          announcement = value;
+        })
+      : politeStatus(node, message);
+  }
   const menu = $derived(interfaceText().getFixedT(null, 'menus'));
   const palette = $derived(mode === 'commands');
   const search = $derived(query.trim().toLowerCase());
@@ -195,6 +210,8 @@
       onclick={() => void run(onclose)}>{t('close')}</button
     >
   </header>
+  <!-- The live region announces the empty result. Also using it as the
+       focused field's description makes NVDA repeat the same notice. -->
   <input
     autocomplete="off"
     autocorrect="off"
@@ -208,7 +225,7 @@
     }}
     aria-controls="action-results"
     aria-activedescendant={current}
-    aria-describedby={palette ? 'palette-hints action-empty' : 'action-empty'}
+    aria-describedby={palette ? 'palette-hints' : undefined}
     aria-label={mode === 'shortcuts' ? t('search') : t('searchAll')}
     placeholder={mode === 'commands' ? t('hint') : t('searchActions')}
   />
@@ -349,17 +366,20 @@
       {/each}
     {/if}
     <!-- Mount the live region before a search can leave the list empty. -->
-    <div
+    <p
       id="action-empty"
-      aria-live="polite"
-      aria-atomic="true"
-      use:politeStatus={empty ? t('empty') : ''}
+      aria-live={deferSearch ? undefined : 'polite'}
+      aria-atomic={deferSearch ? undefined : true}
+      use:searchStatus={empty ? t('empty') : ''}
     >
-      {#if empty}
-        <p>{t('empty')}</p>
-      {/if}
-    </div>
+      {empty ? t('empty') : ''}
+    </p>
   </div>
+  {#if deferSearch}
+    <span class="sr-only" aria-live="polite" aria-atomic="true"
+      >{announcement}</span
+    >
+  {/if}
   {#if mode === 'shortcuts'}<p class="note">
       {t('note')}
     </p>{/if}
@@ -440,6 +460,16 @@
     max-height: min(460px, max(120px, calc(100dvh - 240px)));
     overflow: auto;
     margin-top: 12px;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #action-empty:empty {
+    margin: 0;
   }
   h3 {
     font-size: 11px;

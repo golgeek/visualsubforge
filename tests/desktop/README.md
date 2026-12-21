@@ -620,3 +620,35 @@ media, supplies chooser results, and records screenshots and a JSON receipt in a
 new directory under `--root`. `--hold` leaves the isolated window open briefly for
 independent native-window inspection. It never opens recent files. This lane uses
 DOM input and does not establish physical-key or real-chooser behavior.
+
+## Status announcements while editing
+
+After building the desktop test app, run `npm run test:desktop -- --status-updates`.
+This uses fresh English and French profiles, generated keyboard and input
+events, and real settings persistence. It checks the empty palette and saved
+status with focus held in the field, then focuses the Close button that
+describes each status. Local receipts mark speech as unmeasured.
+
+The **Desktop screen readers** workflow runs on changes to its harness,
+the status helper, the action browser or the Settings dialog. It can also
+run on manual dispatch. It uses disposable GitHub-hosted macOS and
+Windows accounts. The pinned Guidepup test dependencies and reader assets
+are isolated under `tests/desktop/readers`. Avoid running the setup commands
+on personal machines because they configure reader preferences.
+
+For each language, inspect the stationary and Close observations separately.
+The workflow looks for one localized announcement on each transition and
+none after continuing an already empty search. It counts the other language’s
+status separately, ignoring punctuation and surrounding system roles.
+
+NVDA reports speech requests. Its job repeats both languages with fresh
+profiles to check for intermittent duplicates. On Windows and macOS the
+visible result updates immediately and the live region waits for 600 ms of quiet.
+
+The macOS runner reads VoiceOver captions with on-device text recognition
+and existing screen capture access. Only the reader's windows are sampled.
+Sampling can miss brief changes or merge consecutive identical phrases,
+and recognition can misread text. An empty capture is inconclusive. Confirm
+unexpected counts with the reader before changing the app. No images, audio
+or full transcripts are archived. These tests do not establish pronunciation
+or physical keyboard behavior.

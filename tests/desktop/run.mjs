@@ -88,6 +88,7 @@ const { values } = parseArgs({
     resync: { type: 'boolean', default: false },
     language: { type: 'boolean', default: false },
     localization: { type: 'boolean', default: false },
+    'status-updates': { type: 'boolean', default: false },
     'automatic-language': { type: 'string' },
     'localized-playback': { type: 'boolean', default: false },
     styles: { type: 'boolean', default: false },
@@ -122,6 +123,7 @@ for (const lane of [
   'live-performance',
   'typography-performance',
   'localization',
+  'status-updates',
   'automatic-language',
   'localized-playback',
 ]) {
@@ -213,7 +215,10 @@ const runDeadline =
   values['language-performance'] ||
   values['ass-performance']
     ? 900_000
-    : values.scenes || values.duration || values.statistics
+    : values.scenes ||
+        values.duration ||
+        values.statistics ||
+        values['status-updates']
       ? 480_000
       : values.performance || values['extraction-performance']
         ? 300_000
@@ -451,6 +456,22 @@ async function quitNormally() {
 }
 
 async function runWorkflows() {
+  if (values['status-updates']) {
+    const { statusUpdates } = await import('./readers/status-updates.mjs');
+    await statusUpdates({
+      appPid: () => app.pid,
+      root,
+      launch,
+      menu,
+      record,
+      until,
+      quit: async () => {
+        await quitNormally();
+        await terminate();
+      },
+    });
+    return;
+  }
   if (values['automatic-language']) {
     const { automaticLanguage } = await import('./localization.mjs');
     await automaticLanguage(values['automatic-language'], {
