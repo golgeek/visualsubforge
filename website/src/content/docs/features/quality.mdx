@@ -77,11 +77,11 @@ Start with the [trailing spaces checker](https://github.com/golgeek/visualsubfor
 
 **Coming soon.** In the development build, you can translate an existing VSS action without editing its script. Add `locales/fr.json` beside the [selection tools manifest](https://github.com/golgeek/visualsubforge/tree/main/examples/plugins/vss-general) and keep the registered action ID.
 
-```json
-{
+<div class="plugin-catalog">
+<Terminal prompt={false} label="locales/fr.json" commands={`{
   "action.TrimLines": "Supprimer les espaces en fin de ligne"
-}
-```
+}`} />
+</div>
 
 With the interface in French, run the checker again to see the new caption. For a finding or status that includes a value, the script supplies a key and named arguments. See the [plugin API and translation examples](https://github.com/golgeek/visualsubforge/blob/main/docs/plugin-api.md#translate-plugin-text) for plural forms, column titles and imported VSS folders.
 
