@@ -54,16 +54,16 @@ export async function startReader() {
   await reader.start({ capture: true });
   return {
     stop: () => reader.stop(),
-    async capture(action, expected) {
+    async capture(action, expected, otherLanguage) {
       const phrase = mac
         ? await macPhrases(action)
         : (await reader.capture(action, { capture: true })).spokenPhrase;
-      return summarize(name, phrase, expected);
+      return summarize(name, phrase, expected, otherLanguage);
     },
   };
 }
 
-export function summarize(name, phrase, expected) {
+export function summarize(name, phrase, expected, otherLanguage) {
   // Keep only counts. Other speech may include unrelated system content.
   const words = (s) =>
     s
@@ -72,13 +72,15 @@ export function summarize(name, phrase, expected) {
       .replace(/[^\p{L}\p{N}]+/gu, ' ')
       .trim();
   const spoken = words(phrase);
+  const count = (status) =>
+    Array.from(
+      spoken.matchAll(new RegExp('(?:^| )' + words(status) + '(?= |$)', 'gu')),
+    ).length;
   return {
     reader: name,
     anySpeech: !!spoken,
-    matches: Array.from(
-      spoken.matchAll(
-        new RegExp('(?:^| )' + words(expected) + '(?= |$)', 'gu'),
-      ),
-    ).length,
+    matches: count(expected),
+    otherLanguageMatches:
+      otherLanguage && otherLanguage !== expected ? count(otherLanguage) : 0,
   };
 }

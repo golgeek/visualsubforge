@@ -39,17 +39,26 @@ export async function statusUpdates({
         language,
       );
       const text = createTranslator(language);
-      const observe = async (step, expected, action) => {
+      const other = createTranslator(language === 'fr' ? 'en' : 'fr');
+      const observe = async (step, key, expectedCount, action) => {
+        const expected = text.t(key);
         if (!reader) {
           await action();
-          await record({ step, language, expected, speech: 'unmeasured' });
+          await record({
+            step,
+            language,
+            expected,
+            expectedCount,
+            speech: 'unmeasured',
+          });
           return;
         }
-        const speech = await reader.capture(action, expected);
-        await record({ step, language, expected, speech });
-        console.log(JSON.stringify({ step, language, expected, speech }));
-        if (speech.matches !== 1)
-          missingOrRepeated.push({ language, step, speech });
+        const speech = await reader.capture(action, expected, other.t(key));
+        const observation = { step, language, expected, expectedCount, speech };
+        await record(observation);
+        console.log(JSON.stringify(observation));
+        if (speech.matches !== expectedCount || speech.otherLanguageMatches)
+          missingOrRepeated.push(observation);
       };
       for (const palette of [true, false]) {
         const name = palette ? 'palette' : 'settings';
@@ -58,13 +67,16 @@ export async function statusUpdates({
           ? 'input[aria-controls="action-results"]'
           : '.settings-content section:not([hidden]) input[type=text]';
         const close = 'button[aria-describedby="' + id + '"]';
-        const expected = text.t(palette ? 'shortcuts:empty' : 'settings:saved');
+        const key = palette ? 'shortcuts:empty' : 'settings:saved';
+        const expected = text.t(key);
         if (palette) {
           await browser.execute(() => {
             document.activeElement.dispatchEvent(
               new KeyboardEvent('keydown', {
                 key: 'k',
-                ctrlKey: true,
+                code: 'KeyK',
+                ctrlKey: !navigator.platform.startsWith('Mac'),
+                metaKey: navigator.platform.startsWith('Mac'),
                 bubbles: true,
                 cancelable: true,
               }),
@@ -95,8 +107,8 @@ export async function statusUpdates({
           );
         }, input);
         if (reader) await delay(1800);
-        await observe(name + ' with stationary focus', expected, async () => {
-          for (const letter of palette ? 'zzzz' : 'Lee') {
+        const typeAndWait = async (letters) => {
+          for (const letter of letters) {
             await browser.execute(
               (selector, letter) => {
                 const field = document.querySelector(selector);
@@ -135,8 +147,17 @@ export async function statusUpdates({
             true,
             'Focus moved during ' + name,
           );
-        });
-        await observe(name + ' Close description', expected, async () => {
+        };
+        await observe(name + ' with stationary focus', key, 1, () =>
+          typeAndWait(palette ? 'zzzz' : 'Lee'),
+        );
+        // Once the first result has been announced, another keystroke that
+        // leaves it unchanged must not restart the announcement.
+        if (palette)
+          await observe('palette still empty after more input', key, 0, () =>
+            typeAndWait('z'),
+          );
+        await observe(name + ' Close description', key, 1, async () => {
           await browser.execute(
             (selector) => document.querySelector(selector).focus(),
             close,

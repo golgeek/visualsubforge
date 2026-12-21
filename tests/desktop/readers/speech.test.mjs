@@ -7,7 +7,7 @@ test('distinguish the localized phrase from OS roles, stale English and silence'
     summarize('reader', speech, 'Paramètres enregistrés');
   assert.deepEqual(
     count('Close, button. Paramètres enregistrés.'.normalize('NFD')),
-    { reader: 'reader', anySpeech: true, matches: 1 },
+    { reader: 'reader', anySpeech: true, matches: 1, otherLanguageMatches: 0 },
   );
   assert.equal(
     count('Paramètres enregistrés. PARAMÈTRES ENREGISTRÉS').matches,
@@ -18,6 +18,7 @@ test('distinguish the localized phrase from OS roles, stale English and silence'
     reader: 'reader',
     anySpeech: false,
     matches: 0,
+    otherLanguageMatches: 0,
   });
   assert.equal(
     summarize(
@@ -27,4 +28,17 @@ test('distinguish the localized phrase from OS roles, stale English and silence'
     ).matches,
     1,
   );
+});
+
+test('mixed application messages remain detectable even with the right French status', () => {
+  const count = (speech) =>
+    summarize('reader', speech, 'Paramètres enregistrés', 'Settings saved');
+  assert.equal(
+    count('Close, button. Paramètres enregistrés.').otherLanguageMatches,
+    0,
+  );
+  const mixed = count('Settings saved. Paramètres enregistrés.');
+  assert.equal(mixed.matches, 1);
+  assert.equal(mixed.otherLanguageMatches, 1);
+  assert.equal(count('z').matches, 0);
 });
