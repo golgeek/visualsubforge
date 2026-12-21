@@ -629,8 +629,9 @@ events, and real settings persistence. It checks the empty palette and saved
 status with focus held in the field, then focuses the Close button that
 describes each status. Local receipts mark speech as unmeasured.
 
-The **Desktop screen readers** workflow runs separately on changes to its
-harness or on manual dispatch. It uses disposable GitHub-hosted macOS and
+The **Desktop screen readers** workflow runs on changes to its harness,
+the status helper, the action browser or the Settings dialog. It can also
+run on manual dispatch. It uses disposable GitHub-hosted macOS and
 Windows accounts. The pinned Guidepup test dependencies and reader assets
 are isolated under `tests/desktop/readers`. Avoid running the setup commands
 on personal machines because they configure reader preferences.

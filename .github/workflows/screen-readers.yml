@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/workflows/screen-readers.yml'
       - 'tests/desktop/readers/**'
+      - 'src/lib/ui/polite-status.ts'
+      - 'src/lib/workspace/ActionBrowser.svelte'
+      - 'src/lib/settings/SettingsDialog.svelte'
 permissions:
   contents: read
 concurrency:
