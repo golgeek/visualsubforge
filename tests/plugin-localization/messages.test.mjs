@@ -1,0 +1,184 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { messages } from './messages.ts';
+
+const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+function files(pkg) {
+  const dir = pkg + '/locales/';
+  return Object.fromEntries(
+    readdirSync(new URL(dir, import.meta.url)).map((file) => [
+      file.slice(0, -5),
+      JSON.parse(source(dir + file)),
+    ]),
+  );
+}
+const french = messages(files('general'), 'fr-CA');
+
+test('unmodified VSS action, separate packages with the same ID and raw CLI output', () => {
+  const labels = [];
+  runInNewContext(source('../../examples/plugins/vss-general/action_trim.js'), {
+    VSSCore: {
+      RegisterJavascriptAction: (id, caption) => labels.push([id, caption]),
+    },
+  });
+  const [id, caption] = labels[0];
+  const other = messages(
+    { fr: { 'action.TrimLines': 'Deuxième module' } },
+    'fr',
+  );
+  assert.equal(
+    french('action', id, caption),
+    'Supprimer les espaces en fin de ligne',
+  );
+  assert.equal(other('action', id, caption), 'Deuxième module');
+  for (const locale of [null, 'en', 'it', 'invalid_tag'])
+    assert.equal(
+      messages(files('general'), locale)('action', id, caption),
+      caption,
+    );
+  assert.equal(french('action', 'Another', caption), caption);
+  assert.equal(
+    french('status', 'unknown', 'Selected cues: 2'),
+    'Selected cues: 2',
+  );
+});
+
+test('general script emits optional metadata without depending on it', () => {
+  // Only repository fixtures. This models host callbacks, not a VSS runtime.
+  for (const count of [0, 1, 2]) {
+    const run = (extended) => {
+      let status, details, column;
+      const ctx = {
+        VSSCore: { GetSelectedCount: () => count },
+        SetStatusBarText: (s) => {
+          status = s;
+        },
+      };
+      if (extended)
+        ctx.VSF = {
+          statusMessage: (id, args) => {
+            details = [id, args];
+          },
+          columnId: (id) => {
+            column = id;
+          },
+        };
+      runInNewContext(source('general/general_plugin.js'), ctx);
+      ctx.VSSPlugin.OnSelectedSubtitle();
+      const title = ctx.VSSPlugin.GetColumnTitle(6);
+      return { status, title, details, column };
+    };
+    const legacy = run(false);
+    const {
+      status,
+      title,
+      details: [id, args],
+      column,
+    } = run(true);
+    assert.equal(status, legacy.status);
+    assert.equal(title, legacy.title);
+    assert.equal(
+      french('status', id, status, args),
+      count +
+        ' ' +
+        (count === 2 ? 'sous-titres sélectionnés' : 'sous-titre sélectionné'),
+    );
+    assert.equal(french('column', column, title), 'Durée en millisecondes');
+  }
+});
+
+test('finding translation cannot decide whether to run a fix', () => {
+  const ctx = {};
+  runInNewContext(source('checker/main.js'), ctx);
+  const frenchChecker = messages(files('checker'), 'fr');
+  for (const text of ['Already clean', 'Trim me  ']) {
+    const cue = { text, index: 2, id: '2' };
+    function invoke(extended) {
+      let details;
+      const edits = [];
+      const host = { update: (id, patch) => edits.push([id, patch.text]) };
+      if (extended)
+        host.findingMessage = (id, args) => {
+          details = [id, args];
+        };
+      const raw = ctx.VSFPlugin.check(cue, host);
+      if (raw) ctx.VSFPlugin.fix(cue, host);
+      return {
+        raw,
+        edits,
+        display: details
+          ? frenchChecker('finding', details[0], raw, details[1])
+          : raw,
+      };
+    }
+    const a = invoke(false),
+      b = invoke(true);
+    assert.equal(a.raw, b.raw);
+    assert.deepEqual(a.edits, b.edits);
+    assert.equal(
+      b.display,
+      text.endsWith(' ') ? 'Espaces en fin de ligne dans le sous-titre 2' : '',
+    );
+  }
+});
+
+test('protect reserved hooks, limits, literal data and named parameters', () => {
+  const t = messages(
+    {
+      fr: {
+        'action.OnSplitSubtitle': 'spoof',
+        'action.large': 'é'.repeat(129),
+        'action.blank': '  ',
+        'action.control': 'x\u202ey',
+        'finding.bad': '{{other}}',
+        'finding.good': 'Text {{cue}}',
+      },
+    },
+    'fr',
+  );
+  for (const id of [
+    'OnSplitSubtitle',
+    'large',
+    'blank',
+    'control',
+    'constructor',
+  ])
+    assert.equal(t('action', id, 'original'), 'original');
+  assert.equal(t('finding', 'bad', 'fallback', { cue: 'x' }), 'fallback');
+  assert.equal(
+    t('finding', 'good', 'original', { cue: '{{other}}' }),
+    'Text {{other}}',
+  );
+  assert.equal(t('finding', 'good', '', { cue: 'x' }), '');
+  assert.throws(
+    () =>
+      messages(
+        {
+          fr: Object.fromEntries(
+            Array.from({ length: 65 }, (_, i) => [
+              'finding.k' + i,
+              'a'.repeat(1024),
+            ]),
+          ),
+        },
+        'fr',
+      ),
+    /budget/,
+  );
+});
+
+test('catalog updates stay local to the next package snapshot', () => {
+  const data = files('general');
+  const first = messages(data, 'fr');
+  const before = first('action', 'TrimLines', 'original');
+  data.fr['action.TrimLines'] = 'Autre libellé';
+  assert.equal(first('action', 'TrimLines', 'original'), before);
+  assert.equal(
+    messages(data, 'fr')('action', 'TrimLines', 'original'),
+    'Autre libellé',
+  );
+  assert.equal(french('status', 'selected', 'raw', { count: -1 }), 'raw');
+  assert.equal(french('status', 'selected', 'raw', { count: Infinity }), 'raw');
+});

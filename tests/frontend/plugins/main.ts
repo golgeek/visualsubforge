@@ -20,7 +20,11 @@ import {
   type PluginChoice,
   type PluginReview,
 } from '../../../src/lib/client';
-import { styledDocument, pluginReview } from '../ipc-contract-samples';
+import {
+  styledDocument,
+  pluginReview,
+  preferences,
+} from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
 const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector<HTMLElement>('#result')!;
@@ -527,7 +531,15 @@ async function run() {
           props: {
             mode: 'commands',
             cues: [],
-            pluginActions: list.actions,
+            ...(params.has('prototype')
+              ? { shortcuts: preferences.shortcuts }
+              : {}),
+            pluginActions: params.has('prototype')
+              ? (await import('./localization-prototype')).prototypeActions(
+                  language,
+                  host,
+                )
+              : list.actions,
             onaction: async () => {},
             onclose: async () => {},
             oncue: async () => {},
