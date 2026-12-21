@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { Linter } from 'eslint';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -45,13 +46,30 @@ test('unmodified VSS action, separate packages with the same ID and raw CLI outp
   );
 });
 
+test('the legacy fallback uses ES3 syntax including its action', () => {
+  const diagnostics = new Linter().verify(source('general/general_plugin.js'), {
+    languageOptions: { ecmaVersion: 3, sourceType: 'script' },
+    linterOptions: { reportUnusedDisableDirectives: 'off' },
+  });
+  assert.deepEqual(diagnostics, []);
+});
+
 test('general script emits optional metadata without depending on it', () => {
   // Only repository fixtures. This models host callbacks, not a VSS runtime.
   for (const count of [0, 1, 2]) {
     const run = (extended) => {
       let status, details, column;
       const ctx = {
-        VSSCore: { GetSelectedCount: () => count },
+        VSSCore: {
+          GetSelectedCount: () => count,
+          LAST_CORE_COL_IDX: 5,
+          RegisterJavascriptAction: (id, caption, key) => {
+            assert.deepEqual(
+              [id, caption, key],
+              ['TrimLines', 'Trim selected lines', ''],
+            );
+          },
+        },
         SetStatusBarText: (s) => {
           status = s;
         },
@@ -67,6 +85,17 @@ test('general script emits optional metadata without depending on it', () => {
         };
       runInNewContext(source('general/general_plugin.js'), ctx);
       ctx.VSSPlugin.OnSelectedSubtitle();
+      for (let i = 0; i <= 5; i++) {
+        assert.equal(ctx.VSSPlugin.GetColumnTitle(i), '');
+        assert.equal(ctx.VSSPlugin.HasColumnCustomText(i), false);
+        assert.equal(ctx.VSSPlugin.GetColumnText(i, null), '');
+      }
+      assert.equal(column, undefined);
+      assert.equal(ctx.VSSPlugin.HasColumnCustomText(6), true);
+      assert.equal(
+        ctx.VSSPlugin.GetColumnText(6, { Start: 500, Stop: 1500 }),
+        '1000',
+      );
       const title = ctx.VSSPlugin.GetColumnTitle(6);
       return { status, title, details, column };
     };

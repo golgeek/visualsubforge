@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { messages } from './messages.ts';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -42,10 +49,52 @@ test('QuickJS keeps the original messages, review ID and identical accepted edit
   ]) {
     const { general } = run('check', path, 'fr_CA');
     assert.equal(general.status, 'Selected cues: 1');
+    assert.deepEqual(general.actions, { TrimLines: 'Trim selected lines' });
     assert.deepEqual(general.columns, [['Duration (ms)', '1000']]);
   }
+  // Real copies can have identical code, manifest ID and fingerprint.
+  // Their independent display snapshots must never share translations.
+  const packages = ['left', 'right'].map((name) => join(dir, name));
+  const options = ['--setting', 'Action="TrimLines"'];
+  const snapshots = packages.map((root, index) => {
+    cpSync('tests/plugin-localization/general', root, { recursive: true });
+    const file = join(root, 'locales', 'fr.json');
+    if (index)
+      writeFileSync(
+        file,
+        JSON.stringify({ 'action.TrimLines': 'Autre module' }),
+      );
+    const { general, package: pkg } = run('check', root, 'fr');
+    const display = messages(
+      { fr: JSON.parse(readFileSync(file, 'utf8')) },
+      'fr',
+    );
+    return {
+      pkg,
+      display,
+      raw: general.actions.TrimLines,
+      preview: run('preview', root, 'fr', options),
+    };
+  });
+  const [left, right] = snapshots;
+  assert.equal(left.pkg.id, right.pkg.id);
+  assert.equal(left.pkg.fingerprint, right.pkg.fingerprint);
+  assert.deepEqual(left.preview.changes, right.preview.changes);
+  assert.equal(
+    left.display('action', 'TrimLines', left.raw),
+    'Supprimer les espaces en fin de ligne',
+  );
+  assert.equal(right.display('action', 'TrimLines', right.raw), 'Autre module');
+  writeFileSync(join(packages[0], 'locales', 'fr.json'), '{}');
+  assert.deepEqual(run('preview', packages[0], 'fr', options), left.preview);
+  assert.equal(
+    left.display('action', 'TrimLines', left.raw),
+    'Supprimer les espaces en fin de ligne',
+  );
+
   for (const [pkg, options] of [
     ['tests/plugin-localization/checker', []],
+    ['tests/plugin-localization/general', ['--setting', 'Action="TrimLines"']],
     ['examples/plugins/vss-general', ['--setting', 'Action="TrimLines"']],
   ]) {
     const preview = run('preview', pkg, 'en', options);

@@ -22,6 +22,16 @@ The browser test uses the real action palette and live column preferences
 with modeled plugin results. Neither test runs the historical VisualSubSync
 application. Use both hosts before claiming compatibility.
 
+For the historical host, use the self-contained ES3 fixture in
+`general/general_plugin.js` in an isolated copy of the `jsplugin` folder.
+The separate unchanged VSF example uses newer JavaScript syntax.
+[The historical wrapper](https://github.com/hiddenspirit/visualsubsync/blob/8a04347e42606c5e2c709308e22b1dceeda8f833/JavaScriptPluginUnit.pas#L1372-L1423)
+asks for titles and custom text flags for all columns. Verify the built-in
+columns remain unchanged, the extra column shows duration in milliseconds,
+and a selection updates the count. Run the trim action on a disposable
+subtitle copy. Check its original caption and compare the selected cue text
+and timings with the VSF preview, including after Undo.
+
 ## Translate a sample
 
 Copy [general/locales/fr.json](general/locales/fr.json) to a file named
