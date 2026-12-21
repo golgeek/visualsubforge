@@ -45,6 +45,9 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: tests/desktop/readers
       - run: node --test tests/desktop/readers/speech.test.mjs
+      - name: Build the VoiceOver caption fallback
+        if: runner.os == 'macOS'
+        run: swiftc -parse-as-library tests/desktop/readers/VoiceOverCaptions.swift -o "$RUNNER_TEMP/VoiceOverCaptions"
       - name: Prepare disposable VoiceOver preferences without modifying TCC permissions
         if: runner.os == 'macOS' && runner.environment == 'github-hosted'
         working-directory: tests/desktop/readers

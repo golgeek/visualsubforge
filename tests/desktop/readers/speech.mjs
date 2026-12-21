@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { nvda, voiceOver } from '@guidepup/guidepup';
@@ -38,17 +39,26 @@ end timeout`,
   }
 }
 
+async function caption() {
+  const { stdout } = await run(
+    join(process.env.RUNNER_TEMP, 'VoiceOverCaptions'),
+    [],
+    { timeout: 5000 },
+  );
+  return stdout.trim();
+}
+
 // Guidepup polls VoiceOver after its callback returns. Sample throughout the
 // input and quiet period instead, excluding the previous field's last phrase.
 // Consecutive identical phrases are indistinguishable with this API.
-async function macPhrases(action) {
-  let previous = await lastPhrase(true);
+async function macPhrases(action, read, initial) {
+  let previous = initial;
   const changes = [];
   let active = true;
   const sample = async () => {
     while (active) {
       await delay(80);
-      const current = await lastPhrase();
+      const current = await read();
       if (current && current !== previous) changes.push(current);
       previous = current;
     }
@@ -77,13 +87,30 @@ export async function startReader() {
   }
   const reader = mac ? voiceOver : nvda;
   await reader.start({ capture: true });
+  let read = lastPhrase;
   return {
     stop: () => reader.stop(),
     async capture(action, expected, otherLanguage) {
-      const phrase = mac
-        ? await macPhrases(action)
-        : (await reader.capture(action, { capture: true })).spokenPhrase;
-      return summarize(name, phrase, expected, otherLanguage);
+      if (!mac) {
+        const { spokenPhrase } = await reader.capture(action, {
+          capture: true,
+        });
+        return summarize(name, spokenPhrase, expected, otherLanguage);
+      }
+      // Choose a source before the action. Never replay a keystroke or
+      // switch sources in the middle of an observation.
+      let initial;
+      if (read === lastPhrase) {
+        try {
+          initial = await lastPhrase(true);
+        } catch (error) {
+          console.warn(error.message, 'Trying the VoiceOver caption panel.');
+          read = caption;
+        }
+      }
+      const phrase = await macPhrases(action, read, initial ?? (await read()));
+      const source = read === caption ? 'VoiceOver captions (OCR)' : name;
+      return summarize(source, phrase, expected, otherLanguage);
     },
   };
 }

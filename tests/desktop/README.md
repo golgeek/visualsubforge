@@ -639,8 +639,11 @@ For each language, inspect the stationary and Close observations separately.
 The workflow looks for one localized announcement on each transition and
 none after continuing an already empty search. It counts the other language’s
 status separately, ignoring punctuation and surrounding system roles. NVDA reports speech requests.
-VoiceOver exposes its last phrase, so sampling can miss brief changes or merge
-consecutive identical phrases. An empty capture is inconclusive. Confirm unexpected
+If VoiceOver's last phrase is unavailable before an action, the hosted
+runner tries on-device text recognition on VoiceOver's own windows with
+existing screen capture access. Receipts identify caption observations
+separately. Sampling can miss brief changes or merge consecutive identical
+phrases, and recognition can misread text. An empty capture is inconclusive. Confirm unexpected
 counts with the reader before changing the app. No audio or full transcripts
 are archived. These tests do not establish pronunciation or physical keyboard
 behavior.
