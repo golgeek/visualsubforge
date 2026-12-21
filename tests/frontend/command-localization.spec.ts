@@ -77,6 +77,10 @@ for (const locale of layoutLocales) {
           exact: true,
         });
         await expect(dismiss).toHaveAccessibleDescription(empty);
+        await expect(search).toHaveAttribute(
+          'aria-describedby',
+          'palette-hints',
+        );
         await expect(search).toBeFocused();
         await expect(search).not.toHaveAttribute('aria-activedescendant');
         await checkWidth(dialog.locator('.results'));

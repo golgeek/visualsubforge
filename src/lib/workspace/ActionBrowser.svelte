@@ -195,6 +195,8 @@
       onclick={() => void run(onclose)}>{t('close')}</button
     >
   </header>
+  <!-- The live region announces the empty result. Also using it as the
+       focused field's description makes NVDA repeat the same notice. -->
   <input
     autocomplete="off"
     autocorrect="off"
@@ -208,7 +210,7 @@
     }}
     aria-controls="action-results"
     aria-activedescendant={current}
-    aria-describedby={palette ? 'palette-hints action-empty' : 'action-empty'}
+    aria-describedby={palette ? 'palette-hints' : undefined}
     aria-label={mode === 'shortcuts' ? t('search') : t('searchAll')}
     placeholder={mode === 'commands' ? t('hint') : t('searchActions')}
   />
@@ -349,16 +351,14 @@
       {/each}
     {/if}
     <!-- Mount the live region before a search can leave the list empty. -->
-    <div
+    <p
       id="action-empty"
       aria-live="polite"
       aria-atomic="true"
       use:politeStatus={empty ? t('empty') : ''}
     >
-      {#if empty}
-        <p>{t('empty')}</p>
-      {/if}
-    </div>
+      {empty ? t('empty') : ''}
+    </p>
   </div>
   {#if mode === 'shortcuts'}<p class="note">
       {t('note')}
@@ -440,6 +440,9 @@
     max-height: min(460px, max(120px, calc(100dvh - 240px)));
     overflow: auto;
     margin-top: 12px;
+  }
+  #action-empty:empty {
+    margin: 0;
   }
   h3 {
     font-size: 11px;

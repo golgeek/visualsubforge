@@ -5,25 +5,50 @@ import { nvda, voiceOver } from '@guidepup/guidepup';
 
 const run = promisify(execFile);
 
+// Use the same transaction and AppleEvent timeout as Guidepup. Give
+// osascript time to return the numeric error before terminating the process.
+// Only retry before typing, since a gap during input could hide a phrase.
+async function lastPhrase(retry = false) {
+  try {
+    const { stdout } = await run(
+      '/usr/bin/osascript',
+      [
+        '-e',
+        `with timeout of 2 seconds
+tell application "VoiceOver"
+with transaction
+return content of last phrase
+end transaction
+end tell
+end timeout`,
+      ],
+      { timeout: 4000 },
+    );
+    return stdout.trim();
+  } catch (error) {
+    const code = error.stderr?.match(/\((-?\d+)\)/)?.[1];
+    if (retry && (error.killed || code === '-1712')) {
+      await delay(500);
+      return lastPhrase();
+    }
+    const reason = error.killed ? 'process timeout' : (code ?? error.code);
+    throw new Error(`VoiceOver last phrase unavailable (${reason})`, {
+      cause: error,
+    });
+  }
+}
+
 // Guidepup polls VoiceOver after its callback returns. Sample throughout the
 // input and quiet period instead, excluding the previous field's last phrase.
 // Consecutive identical phrases are indistinguishable with this API.
 async function macPhrases(action) {
-  const last = async () =>
-    (
-      await run(
-        '/usr/bin/osascript',
-        ['-e', 'tell application "VoiceOver" to return content of last phrase'],
-        { timeout: 3000 },
-      )
-    ).stdout.trim();
-  let previous = await last();
+  let previous = await lastPhrase(true);
   const changes = [];
   let active = true;
   const sample = async () => {
     while (active) {
       await delay(80);
-      const current = await last();
+      const current = await lastPhrase();
       if (current && current !== previous) changes.push(current);
       previous = current;
     }
