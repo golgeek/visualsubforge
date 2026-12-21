@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "sample.selection",
+  "name": "Selection tools",
+  "api": "vss-1",
+  "entry": "general_plugin.js",
+  "requires": ["vss-general"]
+}

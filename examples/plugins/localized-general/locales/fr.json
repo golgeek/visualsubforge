@@ -1,0 +1,6 @@
+{
+  "action.TrimLines": "Supprimer les espaces en fin de ligne",
+  "column.duration": "Durée (ms)",
+  "status.selected.one": "{{count}} sous-titre sélectionné",
+  "status.selected.other": "{{count}} sous-titres sélectionnés"
+}

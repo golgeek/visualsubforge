@@ -20,6 +20,11 @@ test('Automatic uses the OS list for startup and the restart hint even in an Eng
   await expect(picker).toHaveValue('');
   const hint = page.getByText(text.t('appearance:restart'), { exact: true });
   await expect(hint).toBeHidden();
+  // The desktop can still say fr while the plugin lookup changes region.
+  await picker.selectOption('fr');
+  await expect(hint).toBeVisible();
+  await picker.selectOption('');
+  await expect(hint).toBeHidden();
   await picker.selectOption('en');
   await expect(hint).toBeVisible();
   await picker.selectOption('');

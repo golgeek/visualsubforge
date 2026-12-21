@@ -1,10 +1,11 @@
+import { localizePluginReview } from './authoring/plugin-messages';
 import { cueRefusal } from './cues/cue-refusal';
 import { DiagnosticError } from './ui/error-message';
 import { createFailureText, projectFailureText } from './project/save-failure';
 import { ExtractionError } from './extraction/failure';
 import { documentFailureText } from './document/failure-text';
 import { FileDialogError, fileDialogLabels } from './i18n/file-dialogs';
-import { interfaceText } from './i18n/interface.svelte';
+import { interfaceLocale, interfaceText } from './i18n/interface.svelte';
 import { documentDir } from '@tauri-apps/api/path';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { shortcutPreset } from './workspace/shortcut-settings';
@@ -229,7 +230,15 @@ export const pluginChoices = commands.pluginChoices;
 export const pluginChoicesSave = commands.pluginChoicesSave;
 export type PluginChoice = Awaited<ReturnType<typeof pluginChoices>>[number];
 export type PluginInput = Parameters<typeof commands.pluginStart>[4];
-export type PluginReview = Awaited<ReturnType<typeof commands.pluginView>>;
+type PluginPage = Awaited<ReturnType<typeof commands.pluginView>>;
+export type PluginReview = Omit<PluginPage, 'general'> & {
+  general:
+    | (NonNullable<PluginPage['general']> & {
+        originalActions?: Record<string, string>;
+        columnLabels?: string[];
+      })
+    | null;
+};
 export type PluginTextChunk = Awaited<ReturnType<typeof commands.pluginText>>;
 export const pluginStart = (
   session: number,
@@ -248,6 +257,7 @@ export const pluginView = (
 ) =>
   commands
     .pluginView(id, findingsOffset, changesOffset, limit)
+    .then((view) => localizePluginReview(view, interfaceLocale()))
     .catch(pluginCommandFailure('viewFailed'));
 export const pluginText = (
   id: number,

@@ -10,6 +10,7 @@ export type PluginAction = {
   fingerprint: string;
   id: string;
   label: string;
+  originalLabel?: string;
   suggestion: string;
   key: string;
 };
@@ -33,9 +34,12 @@ export function pluginCaption(id: string, caption: string, text = english) {
 
 export function matchesPluginAction(item: PluginAction, query: string) {
   const search = query.trim().toLowerCase();
-  return [item.label, item.source, pluginCaption(item.id, item.label)].some(
-    (text) => text.toLowerCase().includes(search),
-  );
+  return [
+    item.label,
+    item.source,
+    item.originalLabel ?? '',
+    pluginCaption(item.id, item.label),
+  ].some((text) => text.toLowerCase().includes(search));
 }
 
 export function suggestedKey(text: string) {

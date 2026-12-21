@@ -149,6 +149,10 @@
   padding: 0;
   background: transparent;
 }
+.docs-site .plugin-catalog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .docs-site .sl-markdown-content .feature-availability {
   border-block-end: 1px solid var(--line);
   padding-block-end: 16px;

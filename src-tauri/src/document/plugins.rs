@@ -30,6 +30,7 @@ pub(super) struct State {
     job: Option<Job>,
 }
 struct Prepared {
+    localization: Option<view::Localization>,
     package: LoadedPackage,
     proposal: engine::Proposal,
     request: engine::Request,
@@ -494,7 +495,8 @@ impl Documents {
                     captured_request.clone(),
                     check,
                 )?;
-                let execution = match feedback {
+                let catalogs = package.display_catalogs(&budget);
+                let mut execution = match feedback {
                     Some(live) => capture.feedback_execution(
                         &live.fingerprint,
                         live.modified,
@@ -503,9 +505,12 @@ impl Documents {
                     )?,
                     None => capture.execution(check)?,
                 };
+                // Collect optional metadata independently of the current UI
+                // language and catalog availability. Never expose either to JS.
+                execution.input["collectMessages"] = serde_json::Value::Bool(true);
                 let limit = if retry.is_some() { 3 } else { 1 };
                 let remaining = budget.remaining().map_err(|e| e.to_string())?;
-                let value = execute(execution.report_missing_inputs(), &token, remaining.min(Duration::from_secs(limit.into())))
+                let mut value = execute(execution.report_missing_inputs(), &token, remaining.min(Duration::from_secs(limit.into())))
                     .map_err(|e| match e {
                         vsf_plugin_host::Failure::Timeout => WorkerError::Timeout {
                             name: package.package().manifest.name.clone(),
@@ -521,6 +526,7 @@ impl Documents {
                 if let Some(missing) = capture.missing_input(&value) {
                     return Err(WorkerError::Missing(missing));
                 }
+                let hints = value.as_object_mut().and_then(|object| object.remove("display"));
                 let proposal = capture.validate(value, check)?;
                 if let Some(index) = edge_index
                     && (proposal.general().is_none()
@@ -531,7 +537,14 @@ impl Documents {
                     return Err("Direct gestures can only retime this cue and its neighbors. Choose Preview to review other changes.".to_string().into());
                 }
                 package.verify(&budget).map_err(|e| e.to_string())?;
+                // Discard stale labels without invalidating the raw proposal.
+                let localization = if !catalogs.is_empty() && catalogs == package.display_catalogs(&budget) {
+                    view::Localization::new(catalogs, hints, &proposal)
+                } else {
+                    None
+                };
                 Ok(Prepared {
+                    localization,
                     package,
                     proposal,
                     request: captured_request,
@@ -874,6 +887,11 @@ fn project(
         None => (None, None),
     };
     Ok(view::View {
+        localization: prepared.and_then(|p| {
+            p.localization
+                .as_ref()
+                .map(|l| l.page(&p.proposal, findings_offset, limit))
+        }),
         general: proposal.and_then(|p| p.general()).map(|g| view::General {
             actions: g.actions.clone(),
             suggestions: g.suggestions.clone(),

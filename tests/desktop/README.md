@@ -278,6 +278,7 @@ Undo.
 | `--translation` | Manual reference/target copies across formats, offsets, missing/changed references, source protection, exact history, project/recovery and target preview. See [manual translation](../../docs/manual-translation.md). |
 | `--plugins` | Modern/VSS checker/fix cases across formats, cancellation/reaping, package changes, exceptions, exact state/history/save/recovery and native preview. Needs the sibling CLI and FFmpeg. |
 | `--plugins-editor` | Same plugin editor cases without media/FFmpeg/native preview. Choose this or `--plugins`, not both. |
+| `--plugin-language` | Run the [localized plugin examples](../plugin-localization/README.md) in separate English and French profiles with preview, acceptance and Undo. Run this lane separately. |
 
 ### Desktop CI coverage
 

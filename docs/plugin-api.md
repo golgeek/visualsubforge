@@ -217,6 +217,112 @@ integer milliseconds, no greater than 35,999,999,999. Temporary intermediate
 endpoint combinations are allowed inside a fix; Rust validates the final pair.
 Promises, queued asynchronous jobs and promise-returning fixes are unsupported.
 
+## Translate plugin text
+
+VSF resolves plugin labels offline in the active desktop interface language.
+The subtitle language and dictionaries have no effect. Scripts always supply
+their original strings, and the CLI always reports those strings. Translations
+are optional and belong to the plugin publisher.
+
+### Add a translation
+
+For a package with a manifest, put a flat UTF-8 JSON object in
+`locales/fr.json` beside `manifest.json`. To translate an existing
+[registered action](../examples/plugins/vss-general/action_trim.js), the
+whole file can be as small as
+
+```json
+{
+  "action.TrimLines": "Supprimer les espaces en fin de ligne"
+}
+```
+
+This works without changing the script. Keep the registered action ID exactly
+as written. Search in the palette by either caption. The four built-in VSF
+hook labels stay under VSF's control.
+
+For an imported VSS folder, mirror the entry path under `locales`, dropping
+the final `.js`. For example, put the general script's file in
+`jsplugin/locales/general/general_plugin/fr.json`. A checker named `speed.js`
+in the same folder uses `jsplugin/locales/speed/fr.json`. Action files loaded
+by the general script share that script's catalog. Folder approval still
+applies. Only VSF reads these translations. The original VisualSubSync
+application has not been tested with the optional helper example.
+
+To contribute another language, copy the [French example](../examples/plugins/localized-general/locales/fr.json)
+to a file named for the target interface language, such as `it.json`. Change
+the values and preserve all named placeholders. No registration or test per
+language is needed. A plugin catalog cannot enable a new desktop language.
+
+Use a language tag such as `fr-CA.json`. Case and separators are flexible.
+For example, `fr-ca.json` and `fr_CA.json` both match Canadian French, and
+`pt_BR.json` matches Brazilian Portuguese. Ship only one spelling per locale.
+If two files resolve to the same tag, VSF skips that locale and tries its
+fallbacks. Keep the `.json` extension lowercase.
+
+Automatic uses the first preferred language that VSF supports and keeps
+its full tag for plugins. For example, when Canadian French matches the
+French interface, the [regional catalog](../examples/plugins/localized-general/locales/fr-CA.json)
+supplies “Durée en millisecondes” and the base French catalog supplies
+the action and status. An explicit language choice takes precedence.
+Selecting French (`fr`) uses “Durée (ms)” even on a Canadian system.
+VSF tries the matched tag, language with script when available, base
+language, then the script's original text. Run the plugin again to pick
+up file edits. Existing reviews keep their captured text.
+
+### Check a plugin translation
+
+From the VSF repository after `npm ci`, pass the directory containing one
+plugin's language files. The optional final argument names a reference
+language for comparing keys and placeholders.
+
+```sh
+npm run plugin:locales:check -- examples/plugins/localized-general/locales fr
+```
+
+The check reports malformed JSON, duplicate keys, conflicting filenames,
+invalid templates and size limits. Use a complete reference to catch unknown
+keys and changed placeholders. Partial translations are welcome. The checker
+runs offline without executing the script, so try the plugin in VSF to verify
+the actual IDs and arguments it emits.
+
+### Give dynamic text a stable key
+
+- In a [modern checker](../examples/plugins/localized-checker/main.js), call
+  `host.findingMessage?.('trailing', { number: cue.index })` in the check
+  callback before returning a nonempty finding. Use `finding.trailing`
+  with `{{number}}` in the [catalog](../examples/plugins/localized-checker/locales/fr.json).
+  A message by itself never creates a finding or triggers a fix.
+- In a [VSS general plugin](../examples/plugins/localized-general/general_plugin.js),
+  set the original status first. Then call `VSF.statusMessage('selected', { count: count })`.
+  Each new `SetStatusBarText` replaces the previous hint. For a column, call
+  `VSF.columnId('duration')` inside `GetColumnTitle` and return the original title.
+  Use `column.duration` for the label. Give each column a unique ID.
+- Check for each extension before calling it in a legacy script, for example
+  `typeof VSF !== 'undefined' && typeof VSF.columnId === 'function'`.
+  Keep the original result available even when no extension exists.
+
+IDs use up to 128 ASCII letters, digits, underscores or dollar signs and
+cannot start with a digit. Use up to 16 named arguments with string or
+finite numeric values. Names start with an ASCII letter and contain up to
+64 letters, digits or underscores. VSF substitutes each `{{name}}` once
+as plain text. A nonnegative integer `count` selects the locale's plural
+category. Include `status.selected.other` and any other applicable forms
+such as `status.selected.one`. Include `{{count}}` in every form.
+
+Use regular files with unique keys. Keep each entry's catalog directory to
+128 items and all of its JSON files together within 64 KiB. An oversized
+set falls back to original labels for that package. Malformed files,
+unknown keys, mismatched placeholders, control characters and oversized
+labels fall back to another available translation or the original text.
+Rendered action labels allow 256 UTF-8 bytes, column titles 128 and findings
+and statuses 1024 each. Dynamic hints also have a 64 KiB limit per result.
+Package and script safety checks still apply.
+
+Manifest names, column values, log output, subtitle text and edits remain as
+supplied. VSF never guesses a translation from a sentence or a column number.
+Action IDs, shortcuts and stored column preferences keep their original identity.
+
 ## VSS subset matrix
 
 Register the traditional global `VSSPlugin` object with `Name`, `HasError` and

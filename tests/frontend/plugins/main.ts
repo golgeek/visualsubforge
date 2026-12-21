@@ -2,6 +2,7 @@ import { hookList, hookSample } from './hook-sample';
 import ActionBrowser from '../../../src/lib/workspace/ActionBrowser.svelte';
 import {
   interfaceText,
+  setSystemLanguages,
   startInterface,
 } from '../../../src/lib/i18n/interface.svelte';
 import { gesturePacks, testGestures } from './gestures';
@@ -20,7 +21,11 @@ import {
   type PluginChoice,
   type PluginReview,
 } from '../../../src/lib/client';
-import { styledDocument, pluginReview } from '../ipc-contract-samples';
+import {
+  styledDocument,
+  pluginReview,
+  preferences,
+} from '../ipc-contract-samples';
 import { lifecycle } from './lifecycle';
 const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector<HTMLElement>('#result')!;
@@ -383,6 +388,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         }
         return starts;
       }
+      if (command === 'plugin_view' && params.has('catalog'))
+        return (await import('./localized-actions')).capturedReview;
       if (command === 'plugin_view' && batchMode) {
         if (cancelled && args.limit === 1)
           return { ...view, phase: 'cancelled' };
@@ -498,7 +505,8 @@ async function run() {
         host.dataset.fault = 'plugin_choices';
         await list.reload();
       }
-      startInterface(language);
+      setSystemLanguages(params.getAll('systemLanguage'));
+      startInterface(params.has('automatic') ? null : language);
       heading.hidden = output.hidden = true;
       host.dataset.starts = '0';
       host.dataset.saved = '';
@@ -527,7 +535,14 @@ async function run() {
           props: {
             mode: 'commands',
             cues: [],
-            pluginActions: list.actions,
+            ...(params.has('catalog')
+              ? { shortcuts: preferences.shortcuts }
+              : {}),
+            pluginActions: params.has('catalog')
+              ? await (
+                  await import('./localized-actions')
+                ).localizedActions(language, host)
+              : list.actions,
             onaction: async () => {},
             onclose: async () => {},
             oncue: async () => {},

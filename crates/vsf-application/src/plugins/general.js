@@ -1,6 +1,7 @@
 // One general-plugin snapshot in the same disposable helper as rule checks.
 // This closure is never injected into the plugin's global object.
 function vssGeneral({
+  display,
   core,
   nativeExec,
   expose,
@@ -61,6 +62,7 @@ function vssGeneral({
   });
   expose('SetStatusBarText', (text) => {
     status = checkedString(text, 1024, 'VSS status');
+    display.status = null;
   });
   const call = (obj, method, args) => {
     if (typeof obj?.[method] !== 'function')
@@ -89,8 +91,16 @@ function vssGeneral({
         ? []
         : [legacy(index), legacy(index - 1), legacy(index + 1)];
     const widths = [];
-    const columnTitle = (col) =>
-      checkedString(call(plugin, 'GetColumnTitle', [col]), 128, 'Column title');
+    const columnTitle = (col) => {
+      display.columnId = null;
+      const title = checkedString(
+        call(plugin, 'GetColumnTitle', [col]),
+        128,
+        'Column title',
+      );
+      display.columns.push(display.columnId);
+      return title;
+    };
     const cell = (col, context, limit) => {
       if (
         plugin.HasColumnCustomText &&

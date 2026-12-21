@@ -97,6 +97,7 @@ const { values } = parseArgs({
     webvtt: { type: 'boolean', default: false },
     translation: { type: 'boolean', default: false },
     plugins: { type: 'boolean', default: false },
+    'plugin-language': { type: 'boolean', default: false },
     'plugins-editor': { type: 'boolean', default: false },
     'native-audio': { type: 'boolean', default: false },
     'native-audio-capture-only': { type: 'boolean', default: false },
@@ -126,6 +127,7 @@ for (const lane of [
   'status-updates',
   'automatic-language',
   'localized-playback',
+  'plugin-language',
 ]) {
   if (
     values[lane] &&
@@ -485,10 +487,16 @@ async function runWorkflows() {
     await quitNormally();
     return;
   }
-  if (values.localization || values['localized-playback']) {
+  if (
+    values.localization ||
+    values['localized-playback'] ||
+    values['plugin-language']
+  ) {
     const workflow = values.localization
       ? (await import('./localization.mjs')).localization
-      : (await import('./localized-playback.mjs')).localizedPlayback;
+      : values['plugin-language']
+        ? (await import('./plugin-language.mjs')).pluginLanguage
+        : (await import('./localized-playback.mjs')).localizedPlayback;
     await workflow({
       root,
       getPid: () => app.pid,

@@ -890,7 +890,7 @@
             <dl class="values">
               {#each general.columns as [title, value], i (i)}
                 <div>
-                  <dt>{title}</dt>
+                  <dt>{general.columnLabels?.[i] ?? title}</dt>
                   <dd>
                     {#if view.approximateTextWidth && value && /pixels?|balance/i.test(title)}≈
                     {/if}{value || '—'}

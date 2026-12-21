@@ -1,0 +1,79 @@
+name: Plugin localization
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/plugin-localization.yml'
+      - 'crates/vsf-application/src/plugin_files/**'
+      - 'crates/vsf-application/src/plugins/**'
+      - 'crates/vsf-application/src/plugins.rs'
+      - 'crates/plugin-host/**'
+      - 'examples/plugins/**'
+      - 'src-tauri/src/document/plugins.rs'
+      - 'src-tauri/src/plugin_review.rs'
+      - 'src-tauri/src/plugin_review/**'
+      - 'src/lib/authoring/plugin-messages.ts'
+      - 'src/lib/i18n/language.ts'
+      - 'src/lib/i18n/interface.svelte.ts'
+      - 'scripts/check-plugin-locales.mjs'
+      - 'scripts/catalog-keys.mjs'
+      - 'tests/plugin-localization/**'
+      - 'tests/desktop/plugin-language.mjs'
+      - 'tests/desktop/run.mjs'
+      - 'src/lib/client.ts'
+      - 'src-tauri/src/document/plugins/**'
+      - 'src/lib/authoring/PluginDialog.svelte'
+      - 'src/lib/authoring/live-columns.svelte.ts'
+      - 'src/lib/authoring/plugin-actions.ts'
+      - 'src/lib/authoring/plugin-batch.svelte.ts'
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  desktop:
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install Linux desktop dependencies
+        id: desktop-apt
+        uses: ./.github/actions/install-apt
+        with:
+          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg
+      - name: Install pinned Rust
+        run: rustup show
+      - name: Cache compiled desktop dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Same job ID, apt plan and profile as Checks. Only Checks publishes.
+          save-if: 'false'
+          cache-bin: false
+          env-vars: ImageVersion
+          key: ubuntu-24.04-${{ steps.desktop-apt.outputs.digest }}
+      - run: npm ci
+      - run: npm run build:desktop-test
+      - run: node --test tests/plugin-localization/*.test.mjs
+      - name: Verify real plugin translations, preview and Undo
+        timeout-minutes: 5
+        env:
+          GDK_BACKEND: x11
+        run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --plugin-language
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: plugin-localization-${{ github.run_attempt }}
+          path: |
+            test-results/desktop-*/plugin-*.png
+            test-results/desktop-*/receipt.json
+          retention-days: 7

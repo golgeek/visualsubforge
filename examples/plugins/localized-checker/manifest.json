@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "sample.trim",
+  "name": "Trailing whitespace",
+  "api": "vsf-1",
+  "entry": "main.js",
+  "requires": ["rules", "fixes"]
+}

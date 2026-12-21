@@ -1330,6 +1330,8 @@ export type visualsubforge_preferences_appearance_Appearance_Serialize = {
   uiLanguage?: string | null;
 };
 
+export type visualsubforge_plugin_review_messages_Argument = number | string;
+
 export type visualsubforge_preferences_layout_arrangement_Arrangement =
   | visualsubforge_preferences_layout_arrangement_Arrangement_Serialize
   | visualsubforge_preferences_layout_arrangement_Arrangement_Deserialize;
@@ -2961,6 +2963,11 @@ export type visualsubforge_plugin_review_LiveFeedback = {
   columns: boolean;
 };
 
+export type visualsubforge_plugin_review_messages_Localization = {
+  catalogs: { [key in string]: { [key in string]: string } };
+  messages: visualsubforge_plugin_review_messages_Messages;
+};
+
 export type vsf_application_quality_timing_fix_Manual = {
   index: number;
   lead: string;
@@ -3167,6 +3174,11 @@ export type visualsubforge_desktop_MenuState = {
   labels: { [key in string]: string } | null;
 };
 
+export type visualsubforge_plugin_review_messages_Message = {
+  key: string;
+  args: { [key in string]: visualsubforge_plugin_review_messages_Argument };
+};
+
 export type vsf_application_review_package_threads_Message =
   | vsf_application_review_package_threads_Message_Serialize
   | vsf_application_review_package_threads_Message_Deserialize;
@@ -3185,6 +3197,12 @@ export type vsf_application_review_package_threads_Message_Serialize = {
   at_ms: number | null;
   type: vsf_application_review_package_threads_Event;
   text?: string | null;
+};
+
+export type visualsubforge_plugin_review_messages_Messages = {
+  status: visualsubforge_plugin_review_messages_Message | null;
+  columns: (string | null)[];
+  findings: { [key in string]: visualsubforge_plugin_review_messages_Message };
 };
 
 export type visualsubforge_quality_check_Metric = {
@@ -5331,6 +5349,7 @@ export type visualsubforge_media_VideoColorWarning =
   'updateDriver' | 'useSoftware' | 'useSdr';
 
 export type visualsubforge_plugin_review_View = {
+  localization: visualsubforge_plugin_review_messages_Localization | null;
   general: visualsubforge_plugin_review_General | null;
   id: number;
   key: visualsubforge_quality_check_Key;
