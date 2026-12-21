@@ -1,0 +1,9 @@
+{
+  "name": "vsf-desktop-reader-tests",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@guidepup/guidepup": "0.41.0",
+    "@guidepup/setup": "0.30.0"
+  }
+}
