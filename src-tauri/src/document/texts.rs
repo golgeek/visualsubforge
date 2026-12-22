@@ -208,6 +208,37 @@ impl State {
     }
 }
 impl Documents {
+    pub(crate) fn selection(
+        &self,
+        context: &crate::text_review::FormattingContext,
+        request: text::selection::Selection<'_>,
+    ) -> Result<text::selection::SelectionView> {
+        let captured = {
+            let store = self.0.lock().map_err(|_| "stale")?;
+            let loaded = store.loaded.as_ref().ok_or("stale")?;
+            if context.generation.get() != store.generation
+                || context.revision.get() != loaded.editor.revision()
+                || !loaded
+                    .editor
+                    .document()
+                    .cues()
+                    .iter()
+                    .any(|cue| cue.id().0 == context.cue_id.get())
+            {
+                return Err("stale".into());
+            }
+            loaded.source().clone()
+        };
+        let ass = captured.ass().ok_or("stale")?;
+        text::selection::inspect(
+            request,
+            captured.format(),
+            &context.style_name,
+            ass.styles(),
+        )
+        .map_err(|problem| format!("{problem:?}"))
+    }
+
     pub(crate) fn format_text(
         &self,
         text: &str,

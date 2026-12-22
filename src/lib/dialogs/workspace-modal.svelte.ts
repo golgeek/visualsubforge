@@ -16,6 +16,7 @@ export type WorkspaceModalIdentity =
   | 'arrange'
   | 'columns'
   | 'cueIssues'
+  | 'selection'
   | 'timingGroups'
   | 'text';
 

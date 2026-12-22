@@ -540,3 +540,20 @@ include CFF2. Pure 10k p95 <=11.569ms/+72,433,664 sampled RSS bytes; native 10k
 acceptance <=129ms, Undo <=101ms and stale invalidation <=107ms pass unchanged
 gates. Final normal quit is code 0. The first harness quit failure and its corrected
 UI mutation are retained. See [scope, exact commands and evidence](style-authoring.md).
+
+## Formatting one word
+
+In an ASS or SSA cue, select a word and choose **Format selection…**.
+With no selection, the dialog starts with the whole visible cue.
+Select complete characters in either view. Home and End go to the ends of
+the cue. The other view follows the selection. Choose a property, enter the
+new value and apply it. **Use style value** restores that property from the
+current style for the selection. It leaves other properties alone.
+The sample shows a single approximate value per property. **Mixed** means
+that a selection contains more than one value.
+
+ASS supports family, size, fill and opacity. SSA omits per-word opacity.
+Edit timed effects, drawings, relative sizes and ambiguous overrides in
+source. For SRT and WebVTT, use the emphasis buttons. To create a styled
+master from SRT, use the [reviewed conversion](format-conversion.md) and
+open the exported ASS copy.

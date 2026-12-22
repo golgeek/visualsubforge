@@ -21,6 +21,7 @@
   import { Appearance } from './lib/ui/appearance';
   import { timingFamily } from './lib/quality/quality-display';
   import { CueFixes } from './lib/quality/cue-fixes.svelte';
+  import SelectionDialog from './lib/authoring/SelectionDialog.svelte';
   import TimingGroups from './lib/quality/TimingGroups.svelte';
   import CueIssuesDialog from './lib/quality/CueIssuesDialog.svelte';
   import ColumnChooser from './lib/cues/ColumnChooser.svelte';
@@ -1879,6 +1880,7 @@
           reviewIssue: reviewCueIssue,
           fixCurrentCue: () => fixCurrentCue('editor'),
           openAuthoring: (kind: AuthoringModal) => dialogs.openAuthoring(kind),
+          formatSelection: () => void workspaceModal.open('selection'),
           formatText: (style) =>
             formatCueText(
               {
@@ -1895,6 +1897,13 @@
   </div>
   <FontDiagnostics {media} />
   <TooltipLayer owner={tooltips} context={actionContext} />
+  {#if workspaceModal.identity === 'selection' && textEditor && subtitles.cue}
+    <SelectionDialog
+      {subtitles}
+      editor={textEditor}
+      onclose={() => workspaceModal.close()}
+    />
+  {/if}
   {#if workspaceModal.identity === 'timingGroups' && doc.cues.length}
     <TimingGroups
       {doc}

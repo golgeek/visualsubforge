@@ -155,3 +155,32 @@ pub(crate) async fn text_format(
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn text_selection(
+    app: tauri::AppHandle,
+    context: FormattingContext,
+    text: String,
+    start: u32,
+    end: u32,
+    visible: bool,
+    change: Option<(vsf_application::text::selection::Property, Option<String>)>,
+) -> Result<vsf_application::text::selection::SelectionView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Documents>().selection(
+            &context,
+            vsf_application::text::selection::Selection {
+                text: &text,
+                start,
+                end,
+                visible,
+                change: change
+                    .as_ref()
+                    .map(|(property, value)| (*property, value.as_deref())),
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

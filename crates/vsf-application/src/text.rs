@@ -3,6 +3,7 @@
 mod formatting;
 pub mod reading;
 mod reflow;
+pub mod selection;
 use crate::quality::{self, Error, Profile, Result};
 use crate::subtitle_markup::Projection;
 pub use formatting::{

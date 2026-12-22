@@ -7,7 +7,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 pub struct Reading<'a> {
     source: &'a str,
-    projection: Projection,
+    pub(super) projection: Projection,
 }
 
 /// Local overrides at a visible boundary. Unset values inherit from the
@@ -25,7 +25,7 @@ pub struct Overrides<'a> {
 }
 
 impl<'a> Overrides<'a> {
-    fn apply(&mut self, command: &'a str) {
+    pub(super) fn apply(&mut self, command: &'a str) {
         let value = |s: &'a str| (!s.is_empty()).then_some(s);
         if let Some((&name, rest)) = command.as_bytes().split_first()
             && matches!(name, b'b' | b'i' | b'u')

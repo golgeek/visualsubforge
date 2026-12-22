@@ -364,6 +364,11 @@ export async function textCancel(id: number): Promise<void> {
 }
 export const textAccept = (id: number, target: TextTarget = null) =>
   commands.textAccept(id, target);
+export const textSelection = commands.textSelection;
+export type SelectionView = Awaited<ReturnType<typeof textSelection>>;
+export type SelectionProperty = NonNullable<
+  Parameters<typeof textSelection>[5]
+>[0];
 export const textFormat = (
   text: string,
   start: number,

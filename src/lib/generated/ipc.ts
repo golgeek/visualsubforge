@@ -474,6 +474,18 @@ export const commands = {
       style,
       context,
     }),
+  textSelection: (
+    context: visualsubforge_text_review_FormattingContext,
+    text: string,
+    start: number,
+    end: number,
+    visible: boolean,
+    change: [vsf_application_text_selection_Property, string | null] | null,
+  ) =>
+    __TAURI_INVOKE<vsf_application_text_selection_SelectionView>(
+      'text_selection',
+      { context, text, start, end, visible, change },
+    ),
   qualityProfileOpen: (path: string) =>
     __TAURI_INVOKE<vsf_application_quality_profile_Profile_Serialize>(
       'quality_profile_open',
@@ -3911,6 +3923,9 @@ export type visualsubforge_project_Project_Serialize = {
   manualMarkers?: visualsubforge_project_markers_ManualMarkers_Serialize | null;
 };
 
+export type vsf_application_text_selection_Property =
+  'font' | 'size' | 'fill' | 'opacity';
+
 export type vsf_application_subtitle_extraction_Provenance = {
   media_path: string;
   stream_index: number;
@@ -4818,6 +4833,19 @@ export type visualsubforge_review_selection_Selection = {
 export type vsf_application_quality_statistics_Selection = {
   range: vsf_application_quality_statistics_Range | null;
   excluded: number[];
+};
+
+export type vsf_application_text_selection_SelectionView = {
+  visible: string;
+  start: number;
+  end: number;
+  sourceStart: number;
+  sourceEnd: number;
+  font: string | null;
+  size: string | null;
+  fill: string | null;
+  opacity: string | null;
+  result: vsf_application_text_formatting_Formatted | null;
 };
 
 export type visualsubforge_timing_preset_Settings = {

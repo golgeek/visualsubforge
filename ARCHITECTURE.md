@@ -1639,3 +1639,13 @@ No font files go to the webview. A fixed-size CSS sample uses the draft values.
 Availability is advisory since embedded faces and native renderer fallback
 may differ. Counting direct assignments and collecting five examples depends
 on the accepted cue list and selected style, independent of keystrokes.
+
+## Selection formatting
+
+The dialog holds a cue draft and its captured document revision. Rust takes
+a shared source snapshot under the document lock. A blocking worker maps
+UTF-16 offsets between the two views, checks graphemes, resolves local and
+named properties and splices only the requested override. The UI discards
+late responses and commits through the ordinary ungrouped cue edit. Closing
+restores the editor focus and selection. No selection lookup runs during
+playback or ordinary typing.

@@ -68,6 +68,7 @@
       fixCurrentCue: () => void;
       reviewIssue: (rule: QualityRule) => void;
       openAuthoring: (kind: AuthoringModal) => Promise<void>;
+      formatSelection: () => void;
       formatText: (style: TextFormat) => Promise<void>;
     };
   } = $props();
@@ -526,6 +527,18 @@
       onclick={() => void actions.formatText('underline')}
       >{t('underline')}</button
     >
+    {#if subtitles.styled}
+      <button
+        disabled={!cue ||
+          busy ||
+          confirming ||
+          editing.composing ||
+          editing.discarding}
+        onmousedown={(e) => e.preventDefault()}
+        onclick={actions.formatSelection}
+        >{interfaceText().t('styles:selection')}</button
+      >
+    {/if}
     <button
       disabled={(!doc.canUndo && !draftDirty) || busy}
       onclick={(e) => void workspace.run('undo', e)}
