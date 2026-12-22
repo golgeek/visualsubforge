@@ -372,9 +372,32 @@ export type EncodingSample = Awaited<
   ReturnType<typeof encodingSamples>
 >[number];
 export type Codec = EncodingSample['codec'];
-export const cuePlacement = commands.cuePlacement;
-export type PlacementView = Awaited<ReturnType<typeof cuePlacement>>;
-export type Placement = PlacementView['placement'];
+type WirePlacement = Awaited<ReturnType<typeof commands.cuePlacement>>;
+export type Placement = Omit<WirePlacement['placement'], 'point'> & {
+  point: [number, number] | null;
+};
+export type PlacementView = Omit<WirePlacement, 'placement'> & {
+  placement: Placement;
+};
+export async function cuePlacement(
+  ...args: Parameters<typeof commands.cuePlacement>
+): Promise<PlacementView> {
+  const data = await commands.cuePlacement(...args);
+  const point = data.placement.point;
+  // Serde represents non-finite floats as null. Never draw one at (0,0).
+  if (
+    point &&
+    (point[0] === null || point[1] === null || !point.every(Number.isFinite))
+  )
+    throw new Error('Invalid placement');
+  return {
+    ...data,
+    placement: {
+      ...data.placement,
+      point: point ? [point[0]!, point[1]!] : null,
+    },
+  };
+}
 export const textSelection = commands.textSelection;
 export type SelectionView = Awaited<ReturnType<typeof textSelection>>;
 export type SelectionProperty = NonNullable<

@@ -3824,7 +3824,7 @@ export type visualsubforge_document_cue_clipboard_Placement =
 
 export type vsf_application_placement_Placement = {
   anchor: number | null;
-  point: [number, number] | null;
+  point: [number | null, number | null] | null;
   margins: [number | null, number | null, number | null];
   layer: number | null;
   extended: boolean;
