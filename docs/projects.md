@@ -8,12 +8,26 @@ inside the project folder use relative paths with forward slashes.
 ## Timing groups
 
 Projects with [cue roles and timing groups](subtitle-quality.md#timing-groups)
-use version 7. Save the project after editing the subtitle file so the
+use at least version 7. Save the project after editing the subtitle file so the
 assignments match its latest saved bytes. If another program changes the
 file, VSF leaves the saved assignments aside. In **Issues → Timing groups**,
 check the current cues and confirm the new assignments before replacing
 the old ones. Reopen the original matching pair of files to retain the old
 assignments.
+
+## Encoding and release settings
+
+Development projects can remember a [confirmed encoding](episode-release.md#check-the-encoding)
+from version 8. The saved subtitle bytes must match. A changed file triggers
+fresh detection. **Keep these settings on the next project save** stores
+the checked variants, patterns, scope, precision and code pages in version 9.
+Choose the output folder and review files again each time. Older projects
+without these options retain their existing defaults.
+
+Recovery version 10 can keep the original legacy bytes alongside the edited
+Unicode text. Open the recovered copy and check the reading before saving.
+Changing the encoding by reopening starts a new Undo history. Keep a separate
+copy of edits before switching.
 
 ## Launching the editor with files
 

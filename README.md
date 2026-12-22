@@ -27,6 +27,19 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 - [Extract an embedded subtitle track](docs/subtitle-extraction.md) and edit it with the video open.
 - [Create and edit ASS/SSA styles](docs/style-authoring.md) and apply them to dialogue cues.
 
+## Style a sign and release an episode
+
+**In development.** [Try the station example](docs/episode-release.md) to
+format one word, drag a sign into position and check two speakers without
+moving the sign. ASS and SSA carry named styles. ASS also supports the new
+motion and lyric tools. Ordinary SRT still works without any setup.
+
+[Export variants](docs/format-conversion.md#export-variants) prepares an ASS
+master, an extended SRT with player-dependent positioning and an SRT without
+extra tags. Keep basic emphasis or choose plain text for timed lines without
+emphasis. [Check the encoding](docs/episode-release.md#check-the-encoding)
+when an older file or player needs a specific Windows code page.
+
 ## Coming from VisualSubSync?
 
 VisualSubForge is inspired by VisualSubSync’s waveform-first way of timing subtitles.

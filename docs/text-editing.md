@@ -1,5 +1,15 @@
 # Tag-aware text tools
 
+## Format selection
+
+In development builds, select part of an ASS or SSA cue and choose **Format
+selection**. Choose complete characters in either the source or visible text.
+Set one font, size or color, or ASS opacity. The other view follows the range.
+Apply restores the surrounding property after the span and leaves the shared
+style alone. Mixed values, local overrides and style resets can affect the
+result. Check it in playback. Use source editing for protected effects,
+drawings and ambiguous commands. For basic SRT use bold, italic and underline.
+
 ## Find a recurring word
 
 Press Ctrl/Cmd+F to open **Find** above the cue list. The query is selected

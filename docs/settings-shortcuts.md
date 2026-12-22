@@ -7,6 +7,12 @@ read-only; Quality, Language and Advanced offer **Customize a copy**. Custom
 profiles remain editable after reopening Settings and retain their identity.
 Plugins are available from Review → Subtitle Plugins.
 
+In development builds, **Advanced → Text counting** offers **Visible text**
+for styled scripts. Keep **Source (VSS)** for historical results. The
+[episode tools](episode-release.md) use local keys while their controls have
+focus. In Place use the arrows, Shift with an arrow for a grid step, and
+Escape to cancel. In Time lyrics press T during playback outside text fields.
+
 Editing includes **Zoom waveform to the selected cue**, enabled by default.
 Double-clicking a list row frames the cue. With zoom enabled the view spans
 1.2 times the greater of ten seconds and the cue duration, limited by the media

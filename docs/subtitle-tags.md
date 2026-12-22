@@ -10,6 +10,23 @@ original headers/styles, style inspection and assignment, projects and recovery.
 Reviewed [style and font attachment authoring](style-authoring.md) is also
 implemented within its documented scope.
 
+## Extended SRT
+
+In development builds, choose **Tools → Place** and enable extended SRT.
+The [alignment grid](episode-release.md#place-a-sign) accepts modern and
+legacy numbers. Ordinary Save preserves existing spelling. New placement
+uses separate blocks such as `{\an3}{\pos(360,270)}`. The top-left origin
+and 384 × 288 reference canvas match VSF preview. FFmpeg 7.1.5 retained
+those separate tags in a decoder check. It dropped positioning in examples
+with a combined block and with legacy alignment alone. Check your player.
+
+A timestamp suffix such as `X1:48 X2:144 Y1:36 Y2:108` encodes a rectangle
+without a reference size. VSF checks the four fields and order, preserves
+intact suffixes on Save and keeps them separate from point anchors. The
+placement tool refuses competing geometry. Extended SRT can retain an
+existing rectangle. Basic and plain releases omit it with a warning.
+A block split across subtitle lines stays literal.
+
 ## Preview syntax
 
 Balanced SRT `<b>`, `<i>` and `<u>` tags render as bold, italic and underline.

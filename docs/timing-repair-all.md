@@ -6,6 +6,10 @@ The gap, speed and shot commands open the same review with one family enabled.
 From a timing finding, **Review cue timing…** starts with its family and the
 current cue. Scope can also use the selected rows or the filtered list.
 
+With [timing groups](subtitle-quality.md#timing-groups), assign overlapping
+signs separately before opening review. Locks protect timing during automatic
+repairs. Check simultaneous cues on the picture after applying a proposal.
+
 Issues counts diagnostic findings and affected cues. The review counts proposal
 units. One unit can move two neighboring cues or resolve several findings.
 **Back to Issues** restores the finding list, filters and entry cue. Apply

@@ -1707,7 +1707,10 @@ separately from accepted Unicode edits. Older files keep their minimum versions.
 Release SRT is an independent projection in the application conversion module.
 The projection resolves named styles and local overrides before removing the
 style sheet, closes and reopens overlapping emphasis in nesting order, and
-keeps cue identity through review. Only the writer renumbers the surviving
+keeps cue identity through review. Extended SRT maps static script positions once to the placement module's
+384 × 288 canvas. Each axis is scaled independently, rounded to one
+thousandth of a unit and flagged when the source dimensions are estimated.
+SRT input keeps its original coordinate values. Only the writer renumbers the surviving
 cues. The clean and plain outputs share timing and differ in basic emphasis.
 
 Release review runs on a blocking worker, capturing the document, source,

@@ -8,7 +8,37 @@ Mac scopes. Font
 availability is runtime-dependent; Windows/Linux installation and physical
 GPU/audio acceptance remain separate.
 
+## Reuse a sequence
+
+In a development build, open the destination ASS, choose **Tools → Import
+ASS sequence** in the cue editor and choose another UTF-8 ASS file.
+Count Dialogue and Comment events from 1. Select up to 1,000 contiguous
+records. Map a reference time to the destination time on the 10 ms grid.
+Mapping 1,000 to 17,000 ms shifts every selected event by 16 seconds without
+stretching the song. Review the layer offset, shots, style conflicts and
+named resets. Conflicts receive distinct names unless you choose to reuse
+matching destination styles. Attachments stay in the source. Check the
+destination fonts and confirm any estimated or differing script resolutions.
+Coordinates stay in their original units. Undo removes the entire import.
+
+**Sign motion and clipping** handles one position or linear move, relative
+millisecond bounds, static rotation, X/Y tilt, scale and a rectangular clip.
+Link co-timed positioned events for this operation only. Check the offsets
+and confirm the stack. Each layer retains its own transforms and clip.
+Sampled anchor proximity can miss a collision. Check actual start, middle,
+end and cut frames after shifting or changing resolution. Edit competing
+paths, animated transforms and vector clips in source.
+
+Paste [five tracking samples](../tests/fixtures/subtitles/station-track.csv)
+into **Import track samples** for cue 5 of [station.ass](../tests/fixtures/subtitles/station.ass).
+Each line gives an increasing cue-relative millisecond, X and Y in script
+units. A single move joins the rounded endpoints. The sample deviates by up
+to four units between them. The limit is 2,048 samples and 65,536 characters.
+
 ## Preservation policy
+
+The [desktop importer](episode-release.md#check-the-encoding) decodes legacy
+bytes before calling the format adapter. It retains the original byte baseline.
 
 The pure `subtitle-formats` adapter accepts UTF-8 ASS v4.00+ and SSA v4.00 with an
 optional BOM. No-op serialization preserves all bytes, including mixed LF/CRLF,

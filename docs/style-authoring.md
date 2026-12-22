@@ -17,6 +17,10 @@ Expand the samples to find cue times, preview the proposed changes, then
 accept or cancel. Check those times on the video after applying. One Undo
 restores the previous style and references.
 
+For one word, use [Format selection](text-editing.md#format-selection).
+For an entire sign, [place its anchor](episode-release.md#place-a-sign)
+or edit the shared alignment. The new controls are in development builds.
+
 ## Style, attachment and conversion milestone
 
 Task022 is complete within its recorded Mac runtime scope. Reviewed ASS/SSA style creation, copying and editing now
