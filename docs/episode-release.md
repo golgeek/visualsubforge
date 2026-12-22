@@ -140,5 +140,7 @@ with unused names. [Release policy](format-conversion.md#export-variants).
 
 Reopen the outputs. Check both spoken lines, the position at 2.95 s and
 “Next train” exactly once at 13 s. Check the sign in the actual player.
+In an independent check, pysubs2 1.8.0 read the extended tags but its
+default SRT writer dropped placement and bold when saving a new copy.
 Save your editable script separately to retain private fields and project
 assignments. The screenshots show development controls with sample data.

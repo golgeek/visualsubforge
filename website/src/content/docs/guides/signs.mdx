@@ -58,7 +58,7 @@ In an SRT copy, first enable **Use extended SRT for this cue**. Each pair below 
 
 <Screenshot scene="richPosition" variant="docs" caption="A separate SRT example anchors West Gate by its bottom right corner on the assumed 384 × 288 canvas." />
 
-The extended form for that example is `{\an3}{\pos(360,270)}West Gate`. FFmpeg 7.1.5 retained separate modern tags in our decoder check. It lost positioning with the legacy or combined forms we tried. SRT carries no script resolution, so even a compatible player may place the words differently.
+The extended form for that example is `{\an3}{\pos(360,270)}West Gate`. FFmpeg 7.1.5 retained separate modern tags in our decoder check. It lost positioning with the legacy or combined forms we tried. The default SRT writer in pysubs2 1.8.0 also stripped positioning and bold on resave. SRT carries no script resolution, so even a compatible player may place the words differently.
 
 ## Check the moving title
 
