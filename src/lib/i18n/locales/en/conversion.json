@@ -154,6 +154,7 @@
   "issue_ambiguous_text": "Check ambiguous or incomplete formatting.",
   "issue_inline_removed": "Unsupported inline styling or effects are omitted.",
   "issue_missing_style": "Unresolved styles use basic defaults.",
+  "issue_ass_columns": "Events use standard ASS column order. Listed custom columns are omitted.",
   "issue_overlap": "Simultaneous cues can overlap or disappear in some players.",
   "issue_empty_release": "No readable cues remain."
 }

@@ -2,6 +2,8 @@
 //! Unedited records are retained verbatim. Authoring overlays share the original
 //! records so history does not copy an entire script for a style change.
 mod attachments;
+mod release;
+pub use release::{ReleaseEvents, release_events};
 mod styles;
 pub use attachments::{Attachment, AttachmentInventory, AttachmentKind, section_header};
 use std::{

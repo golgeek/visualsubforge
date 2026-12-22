@@ -157,6 +157,7 @@
   "issue_ambiguous_text": "Vérifiez la mise en forme ambiguë ou incomplète.",
   "issue_inline_removed": "Les effets et styles intégrés non pris en charge sont omis.",
   "issue_missing_style": "Les styles introuvables utilisent les valeurs par défaut.",
+  "issue_ass_columns": "Les événements suivent l’ordre standard ASS. Les colonnes personnalisées indiquées sont omises.",
   "issue_overlap": "Les répliques simultanées peuvent se chevaucher ou disparaître dans certains lecteurs.",
   "issue_empty_release": "Il ne reste aucune réplique lisible."
 }

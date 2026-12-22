@@ -257,7 +257,30 @@ fn make_file(
         view.issues = record.report.issues;
         (record.output, "srt")
     } else if source.format() == Format::Ass {
-        (Some(source.serialize(doc)?), "ass")
+        let release = subtitle_formats::ass::release_events(&source.serialize(doc)?)?;
+        if release.reordered {
+            view.issues.push(ConversionIssue {
+                code: "ass_columns".into(),
+                message: "Events use standard ASS column order. Listed custom columns are omitted."
+                    .into(),
+                count: release.omitted.len().max(1) as u32,
+                severity: if release.omitted.is_empty() {
+                    ConversionSeverity::Notice
+                } else {
+                    ConversionSeverity::Loss
+                },
+                examples: release
+                    .omitted
+                    .into_iter()
+                    .take(8)
+                    .map(|name| super::ConversionExample {
+                        cue_id: None,
+                        detail: name.chars().take(240).collect(),
+                    })
+                    .collect(),
+            });
+        }
+        (Some(release.text), "ass")
     } else {
         let record = super::propose(
             doc,
@@ -277,6 +300,16 @@ fn make_file(
     let parsed = subtitle_file::parse_document(text.as_bytes(), Some(ext))?;
     if parsed.document.cues().len() != ids.len() {
         return Err("Release changed the number of cues.".into());
+    }
+    if ext == "ass"
+        && source.format() == Format::Ass
+        && doc
+            .cues()
+            .iter()
+            .zip(parsed.document.cues())
+            .any(|(a, b)| a.start() != b.start() || a.end() != b.end() || a.text() != b.text())
+    {
+        return Err("The ASS release changed source text or timing.".into());
     }
     view.sample = ids
         .iter()

@@ -1715,3 +1715,8 @@ atomic, so a late collision can produce a partial result. The UI shows each
 outcome and excludes completed files on retry. Project version 9 can store
 filename templates, selection, scope, precision and encoding options. Output
 folders, write authority, temporary files and publication state stay local.
+
+ASS release copies use conventional Events column order for demuxers that
+assume fixed positions. The format layer remaps Dialogue and structured
+Comment records and reports omitted custom columns. Ordinary Save retains
+the original format lines, field order and private metadata.

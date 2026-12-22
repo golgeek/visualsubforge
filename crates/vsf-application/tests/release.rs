@@ -201,7 +201,10 @@ fn three_outputs_use_one_source_and_legacy_loss_blocks_the_whole_set() {
     assert_eq!(written.len(), 4);
     assert!(written.iter().all(|w| w.error.is_none()));
     let read = |name: &str| fs::read(root.path().join(name)).unwrap();
-    assert_eq!(read("E03.ass"), ASS.as_bytes());
+    let ass = String::from_utf8(read("E03.ass")).unwrap();
+    assert!(ass.contains("Dialogue: 2,0:00:00.00,0:00:06.00,Title,,0,0,0,,"));
+    assert!(ass.contains("[Private]\nStation: unchanged"));
+    assert!(!ass.contains(",retain,"));
     assert!(
         String::from_utf8(read("E03.no-tags.srt"))
             .unwrap()
@@ -316,4 +319,81 @@ fn legacy_variant_diagnostics_cover_metadata_and_paged_unsupported_characters() 
             .unwrap()
             .contains("Café — 5 €")
     );
+}
+
+/// Optional local walkthrough for external decoder checks. Use a fresh folder.
+#[test]
+#[ignore = "writes original synthetic examples to VSF_RELEASE_FIXTURES"]
+fn export_episode_for_external_review() {
+    let root = std::path::PathBuf::from(
+        std::env::var_os("VSF_RELEASE_FIXTURES").expect("Choose a new absolute output folder"),
+    );
+    fs::create_dir(&root).unwrap();
+    // Start from the Windows-1250 reading of a short ambiguous file.
+    let bytes = Codec::Central.encode(&single("Příští vlak")).unwrap();
+    let open = |codec| {
+        vsf_application::subtitle_file::import_document(&bytes, Some("srt"), Some(codec))
+            .unwrap()
+            .0
+    };
+    assert_eq!(
+        open(Codec::Western).document.cues()[0].text(),
+        "Pøíští vlak"
+    );
+    let corrected = open(Codec::Central);
+    let mut recipe = request(&root);
+    recipe.episode = "E02".into();
+    recipe.recipe.precision = ConversionPrecision::Nearest;
+    recipe.recipe.files[3].codec = Codec::Central;
+    recipe.recipe.files[3].enabled = true;
+    let plan = variants::prepare(&corrected.document, &corrected.source, &recipe, &[], || {
+        Ok(())
+    })
+    .unwrap();
+    assert!(
+        plan.stage(|| Ok(()))
+            .unwrap()
+            .publish()
+            .iter()
+            .all(|row| row.error.is_none())
+    );
+    let mut recipe = request(&root);
+    recipe.recipe.files[3].enabled = true;
+    recipe.recipe.files[3].codec = Codec::Japanese;
+    let plan = prepare(ASS, &recipe);
+    println!("{}", serde_json::to_string_pretty(&plan.summary).unwrap());
+    assert!(
+        plan.stage(|| Ok(()))
+            .unwrap()
+            .publish()
+            .iter()
+            .all(|row| row.error.is_none())
+    );
+}
+
+#[test]
+fn ass_release_reorders_only_event_columns_and_keeps_attachments_and_comments() {
+    let root = tempfile::tempdir().unwrap();
+    let input = include_str!("../../../tests/fixtures/subtitles/embedded-font.ass");
+    let r = request(root.path());
+    let plan = prepare(input, &r);
+    let issue = plan.summary.files[0]
+        .issues
+        .iter()
+        .find(|i| i.code == "ass_columns")
+        .unwrap();
+    assert_eq!(issue.examples[0].detail, "Extra");
+    plan.stage(|| Ok(())).unwrap().publish();
+    let result = fs::read_to_string(root.path().join("E03.ass")).unwrap();
+    assert!(
+        result
+            .contains("Comment: 0,0:00:01.00,0:00:02.00,Default,comment,0,0,0,,Keep this comment")
+    );
+    assert!(result.contains("Dialogue: 2,0:00:01.00,0:00:03.00,Title,actor,0000,0000,0000,,AB"));
+    assert_eq!(
+        input.split_once("[Unknown]").unwrap().1,
+        result.split_once("[Unknown]").unwrap().1
+    );
+    let source = subtitle_formats::parse(input, Some(Format::Ass)).unwrap();
+    assert_eq!(source.source.serialize(&source.document).unwrap(), input);
 }
