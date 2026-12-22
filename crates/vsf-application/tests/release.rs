@@ -548,6 +548,57 @@ fn legacy_station_edit_repair_release_reopen_and_undo() {
             assert_eq!(cues[4].text(), "Next train");
         }
     }
+    // Each scoped file is derived from the same unfiltered revision.
+    for (scope, episode, omitted, expected) in [
+        (
+            ReleaseScope::Speech,
+            "Speech",
+            vec!["1", "4", "5", "6"],
+            [2, 2, 2, 2],
+        ),
+        (
+            ReleaseScope::SignsAndSongs,
+            "Signs",
+            vec!["2", "3"],
+            [4, 3, 3, 3],
+        ),
+    ] {
+        request.episode = episode.into();
+        request.recipe.scope = scope;
+        let scoped =
+            variants::prepare(ed.document(), ed.properties(), &request, &[], || Ok(())).unwrap();
+        assert!(!scoped.summary.blocked, "{:?}", scoped.summary);
+        assert_eq!(scoped.summary.omitted_ids, omitted);
+        assert_eq!(
+            scoped
+                .summary
+                .files
+                .iter()
+                .map(|f| f.cues)
+                .collect::<Vec<_>>(),
+            expected
+        );
+        for f in scoped.stage(|| Ok(())).unwrap().publish() {
+            assert!(f.error.is_none());
+            let data = fs::read(folder.path().join(&f.name)).unwrap();
+            let codec = request.recipe.files[f.index as usize].codec;
+            let (reopened, _) =
+                import_document(&data, f.name.rsplit('.').next(), Some(codec)).unwrap();
+            assert_eq!(
+                reopened.document.cues().len(),
+                expected[f.index as usize] as usize
+            );
+            let first = &reopened.document.cues()[0];
+            assert_eq!(
+                first.start().get(),
+                if scope == ReleaseScope::Speech {
+                    1000
+                } else {
+                    0
+                }
+            );
+        }
+    }
     assert_eq!(ed.revision(), 4);
     for _ in 0..4 {
         assert!(ed.undo(ed.revision()).unwrap());
