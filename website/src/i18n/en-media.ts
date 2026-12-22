@@ -8,7 +8,7 @@ export const alt = {
   richWord:
     'The sample shows West in Noto Sans. The source keeps the italic override before West Gate.',
   richPosition:
-    'West Gate sits near the lower right of the frame. The bottom-right anchor is at X 360 and Y 270 on a 384 by 288 canvas.',
+    'West Gate sits near the lower right of the frame. The bottom-right anchor is selected above Anchor shortcuts, with X 360 and Y 270 on a 384 by 288 canvas.',
   richMotion:
     'A dotted line traces the path of West Gate. The cyan rectangle clips the path at X 420. A second layer is linked for review.',
   richRelease:

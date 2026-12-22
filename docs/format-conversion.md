@@ -8,7 +8,7 @@ acceptance remain separate gates.
 
 ## Export variants
 
-In development builds, choose **Tools → Export variants** in the cue editor
+In development builds, choose **File → Export Variants…** or **Tools → Export variants** in the cue editor
 for [an episode walkthrough](episode-release.md#write-three-releases).
 Include all cues, speech with unassigned cues, or signs, masks and lyrics.
 Review the omitted IDs. Choose up to four files with distinct names, each
@@ -20,12 +20,29 @@ containing `{episode}` once. Each output starts from the same accepted revision.
   canvas. No extra tags keeps bold, italic and underline. Plain text removes
   those too. SRT outputs omit drawings, timing effects, layers and attachments.
   Review overlaps, empty cues and unsupported overrides before writing.
+  Blank lines inside an ASS cue cannot survive an SRT cue separator. The
+  projection removes them and reports the change. Unbalanced basic emphasis
+  such as `<i>Hello` becomes `<i>Hello</i>` or plain `Hello` with a warning.
+  Check literal text and unknown markup in the sample.
 - SRT keeps milliseconds. For ASS, **Exact** blocks incompatible endpoints.
   **Nearest 10 ms** rounds ties upward. Check durations, gaps and timed effects.
 - Choose UTF-8 or an explicit legacy encoding per file. Review any characters
   that cannot round-trip. No files are published while a checked output is
   blocked. A late destination conflict can still leave individual successes.
   Retry only the failed outputs after a fresh review.
+
+**Review substitution** replaces a run of unsupported visible text in one
+output cue. Inspect both readings. Repeat as needed, up to 128 substitutions
+per review. Enter plain text in the selected code page. Change the encoding
+if the incompatible characters are in a style, header or protected tag.
+Changing the file settings clears these substitutions.
+
+Review shows each existing path. Approve replacements individually or change
+the filenames. The source and its references remain protected. VSF checks
+the existing files again before writing and refuses changed versions.
+Each rename is atomic. Avoid editing outputs in another app during export.
+A new project session can suggest the last successful folder on this device.
+The project never grants permission to replace files.
 
 ## Export a single conversion
 

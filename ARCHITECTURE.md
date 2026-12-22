@@ -1746,6 +1746,12 @@ The attached project owns a pending recipe. A clean quit autosaves it with
 the view. Replacement and other unsaved work share one project decision.
 Standalone export cannot change Save behavior.
 
+The native menu, command palette, workspace shortcuts and cue editor share
+command dispatch. The Tools popover only moves focus during navigation.
+Placement keys belong to that modal and are stored locally. They ignore
+text entry and modifier chords. The Rust placement operation still applies
+the reviewed changes in one edit.
+
 ASS release copies use conventional Events column order for demuxers that
 assume fixed positions. The format layer remaps Dialogue and structured
 Comment records and reports omitted custom columns. Ordinary Save retains

@@ -11,6 +11,12 @@ Open **View → Translation Reference**. Choose **Attach reference…** for the
 current target, or **Start target copy…** to make an independent target from
 a source file. Copying asks you to save, discard or cancel before replacement.
 
+Check accented text after attaching a legacy SRT, ASS or SSA file. VSF
+uses a confirmed reading for matching source bytes when available and
+detects the encoding for a new file. The reference keeps its original bytes.
+If a reading is wrong, open the source separately and
+[save a UTF-8 copy](episode-release.md#check-the-encoding) to attach.
+
 **Matching cues** shows the lines that overlap the selected target cue. The
 header shows the filename and signed offset. When a draft is pending, matches
 still use accepted timing. Check **Raw text** to see markup in the list.
@@ -175,7 +181,7 @@ ADR0033 is accepted after the native/chooser/scale validation recorded below.
 
 ## Foundation implementation and validation — 2026-10-18
 
-`Reference::parse` uses the existing 16 MiB UTF-8/format validation, retains exact
+`Reference::parse` uses the 16 MiB input limit and format validation, retains exact
 bytes and a SHA-256 identity, and builds a sorted cue index with prefix maximum
 end times. A cloned `Reference` shares immutable data through `Arc`; it does not
 clone an editor or create another history. Queries shift the target interval into

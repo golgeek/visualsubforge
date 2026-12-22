@@ -38,7 +38,10 @@ motion and lyric tools. Ordinary SRT still works without any setup.
 master, an extended SRT with player-dependent positioning and an SRT without
 extra tags. Keep basic emphasis or choose plain text for timed lines without
 emphasis. [Check the encoding](docs/episode-release.md#check-the-encoding)
-when an older file or player needs a specific Windows code page.
+when an older file or player needs a specific Windows code page. Open
+**File → Export Variants…** to review text substitutions in one output,
+choose rounding for ASS or replace a previous export. Standalone Save
+continues to work after export.
 
 ## Coming from VisualSubSync?
 

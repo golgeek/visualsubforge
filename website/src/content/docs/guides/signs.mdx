@@ -30,7 +30,7 @@ For a dialogue-only SRT, keep typing and saving as usual. Positioning is optiona
 
 ## Check the letters first
 
-Open the working copy. For an older file, select the encoding in the editor and compare lines with accents or Japanese text. Confirm a good guess or choose the correct code page and **Reopen**. Switching readings clears Undo. If you have edits, save the offered UTF-8 copy first. Changing the interface language has no effect on decoding.
+Open the working copy. For an older file, select the encoding in the editor and compare lines with accents or Japanese text. Confirm a good guess or choose the correct code page and **Reopen**. Switching readings clears Undo. If you have edits, save the offered UTF-8 copy first. Save opens the encoding choices when an edit needs confirmation. You can cancel and keep editing.
 
 ## Protect the sign
 
@@ -46,7 +46,7 @@ Use the font review to check for missing characters, especially in the fifth cue
 
 ## Position the sign
 
-In the cue editor choose **Tools → Place**. Pick the top middle cell, then drag the anchor or enter X 320 and Y 40 on this script’s 640 × 360 canvas. Coordinates start at the top left. Arrow keys move one unit. Shift with an arrow moves one grid step. Apply and check the shot.
+In the cue editor choose **Tools → Place**. Pick the top middle cell, then drag the anchor or enter X 320 and Y 40 on this script’s 640 × 360 canvas. Coordinates start at the top left. With the picture focused, use 1–9 like a number pad. Press 8 for top center or change the keys under **Anchor shortcuts**. Arrow keys move one unit. Shift with an arrow moves one grid step. Apply and check the shot.
 
 In an SRT copy, first enable **Use extended SRT for this cue**. Each pair below gives the modern `\an` number followed by the older `\a` number.
 
@@ -62,13 +62,13 @@ The extended form for that example is `{\an3}{\pos(360,270)}West Gate`. FFmpeg 7
 
 ## Check the moving title
 
-Select cue 5 in the ASS file and choose **Tools → Sign motion and clipping**. Inspect the start, middle and end. The title waits 100 ms before moving and stops after 1,800 ms. Check nearby cuts too. The overlay estimates the path. Review the rendered result after applying any edit.
+Select cue 5 in the ASS file and choose **Tools → Sign motion and clipping**. Inspect the start, middle and end. The title waits 100 ms before moving and stops after 1,800 ms. Check nearby cuts too. Fractional positions are supported. Changing only rotation or scale keeps placement inherited from the style. The overlay estimates the path. Review the rendered result after applying any edit.
 
 <Screenshot scene="richMotion" variant="docs" caption="A separate moving sign with a shadow. The dotted path continues past the edge of the rectangular clip." />
 
 ## Write three files
 
-Choose **Tools → Export variants**. Browse to the empty folder, enter **E03**, include all cues and choose **Review files**. Inspect the sample and expand the findings for each file.
+Choose **File → Export Variants…** or **Tools → Export variants** in the cue editor. Browse to the empty folder, enter **E03**, include all cues and choose **Review files**. Inspect the sample and expand the findings for each file.
 
 <Screenshot scene="richRelease" variant="docs" caption="Compare cue 1 across the three outputs before choosing Write files." />
 
@@ -76,8 +76,12 @@ Choose **Tools → Export variants**. Browse to the empty folder, enter **E03**,
 - **E03.srt** maps the static position to X 192 and Y 32 on the SRT canvas. The drawing disappears and the last lyric reads “Next train” without animation.
 - **E03.no-tags.srt** drops the positioning. **No extra tags** keeps basic emphasis. **Plain text** removes it.
 
-Use UTF-8 unless the player needs a specific code page. For an “ANSI” device check its manual. For example, Windows-1252 cannot encode 東京. VSF lists the affected characters and blocks writing until you change the encoding, revise the text or uncheck that file and review again.
+Use UTF-8 unless the player needs a specific code page. For an “ANSI” device check its manual. For example, Windows-1252 cannot encode 東京. For that output, enter **Tokyo** and choose **Review substitution**. Compare the original with the proposed text. Only this file changes. You can also choose another encoding or uncheck the file. If the warning concerns a style name or a tag, choose an encoding that preserves it.
+
+Starting from SRT? **Exact** blocks ASS times that fall between 10 ms steps. Select **Nearest 10 ms** on the finding to review the rounded times. SRT keeps its milliseconds.
 
 Choose **Write files**. Reopen all three and play the first six seconds. Check both voices, the sign and the last lyric. Keep your original and project for further edits.
+
+On your next export, check the suggested folder and each existing path. Choose **Replace this file on export** only for files you want to update, then review and write. VSF checks again for changes. If only some files were written, retry the remaining ones.
 
 Continue with <a href={sitePath('guides/timing/')}>waveform timing</a> or <a href={sitePath('guides/quality/')}>quality checks and repairs</a>.

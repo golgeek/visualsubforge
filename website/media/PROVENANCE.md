@@ -82,7 +82,7 @@ from the 0.2.2 development build. Their source components are
 and `CreateProjectDialog.svelte` (Git blob `a3b609206d4fa0b869612756b49772cb0ee21f81`).
 
 The four `ui-rich-*` series show the development frontend at
-`304c37a7faba7d1fd255e382c4a7a2fe27e4d713` in Chromium on Linux.
+`cefcfefafd1e90bd250058d258627c82719c9c65` in Chromium on Linux.
 The selection, placement, motion and variants fixtures provide the original
 station text, geometric SVG backgrounds, modeled local font list and sample
 release summaries. The sizes, paths and counts in these examples are

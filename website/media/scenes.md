@@ -89,7 +89,7 @@ The two dialogue overrides supply text through the fixture data before render.
 | Name | Route and viewport | Interaction and framing |
 | --- | --- | --- |
 | rich-selection | `selection/?language=en`, 1160×1040 | Keep West selected, choose Font family, enter Noto Sans and wait for Available locally. Capture the dialog. |
-| rich-placement | `placement/?language=en`, 1160×1040 | Enable extended SRT, choose Bottom right and set X to 360 and Y to 270. Capture the dialog. |
+| rich-placement | `placement/?language=en`, 1160×1040 | Enable extended SRT, choose Bottom right, keep Anchor shortcuts collapsed and set X to 360 and Y to 270. Capture the dialog. |
 | rich-motion | `motion/?language=en`, 1160×1040 | Check Rectangular clip, set X2 to 420, Rotation Z to 7.5 and Tilt X to 15. Check the shadow and review boxes. Capture the dialog. |
 | rich-variants | `variants/?language=en`, 1160×1040 | Choose Browse and Review files. Wait for Write files to enable. Capture the dialog. |
 | vss-import | `plugins/?vssFolder`, 1024×740 | Before choosing Import VSS folder, set `windows1252` in the modeled `plugin_inspect` reply to `["common/common.js", "line.js"]` and provide `utf8Only` fingerprints for the other three entries. Check Read as Windows-1252 and expand the shared scripts list. Capture the review section with 12 px around it. |

@@ -21,8 +21,16 @@ Development projects can remember a [confirmed encoding](episode-release.md#chec
 from version 8. The saved subtitle bytes must match. A changed file triggers
 fresh detection. **Keep these settings on the next project save** stores
 the checked variants, patterns, scope, precision and code pages in version 9.
-Choose the output folder and review files again each time. Older projects
-without these options retain their existing defaults.
+Only an attached project offers that checkbox. A clean quit saves pending
+settings with the layout and playhead. Switching projects lets you save,
+discard or cancel. A layout-only save leaves pending subtitle and timing
+group edits alone. Saving just the subtitles updates a confirmed encoding
+for the new file bytes without publishing pending project settings.
+
+The last successful export folder is a local suggestion for each of the
+20 most recent project paths. Check the folder and review each export.
+Substitutions and overwrite permissions expire with the review. Older
+projects without these options retain their existing defaults.
 
 Recovery version 10 can keep the original legacy bytes alongside the edited
 Unicode text. Open the recovered copy and check the reading before saving.

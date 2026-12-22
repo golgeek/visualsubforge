@@ -26,7 +26,9 @@ identify a code page. A likely reading can still be wrong.
 
 - Choose **Confirm encoding** if the current reading is correct. Save writes
   edits in that encoding. A guessed legacy reading needs confirmation before
-  edited text can replace the source. Unchanged saves retain the original bytes.
+  edited text can replace the source. Save, Save As and Create Project open
+  this choice if needed. Confirm and retry, or cancel to keep your edits.
+  Unchanged saves retain the original bytes.
 - For a different reading, select the code page and **Reopen**. This reads the
   original bytes again and clears Undo. If you have edits, **Save copy and
   reopen** protects the current reading in a new UTF-8 file. Cancel to stay
@@ -83,7 +85,9 @@ the characters in 東京. Check the actual font license before attaching files.
 Use **Tools → Place** in the cue editor. Choose top center and enter **320**
 and **40** on the 640 × 360 canvas. The point is measured from the top left.
 Drag it slightly or focus the picture and use arrows. Hold Shift to step by
-the grid size. **Reset placement** removes direct placement. Escape cancels.
+the grid size. Press 8 for top center or 3 for bottom right with the picture
+focused. **Anchor shortcuts** lets you change all nine keys.
+**Reset placement** removes direct placement. Escape cancels.
 When several cues overlap, cycle through the active cues to verify the target.
 Apply the change and try Undo. Return to the original point for the export.
 
@@ -119,7 +123,8 @@ overrun before applying. [Lyric editing limits](cue-editor.md#time-lyrics).
 
 ## Write three releases
 
-Choose **Tools → Export variants**, browse to your empty folder, enter
+Choose **File → Export Variants…** or **Tools → Export variants** in the
+cue editor. Browse to your empty folder, enter
 **E03** and include **All cues**. Leave UTF-8 and exact timing selected.
 Choose **Review files**. Compare the same sample cue across all three.
 
@@ -129,14 +134,23 @@ Choose **Review files**. Compare the same sample cue across all three.
 | E03.srt | Five cues. Extended position (192,32) above the dialogue. Both axes scale to 384 × 288. The drawing is omitted. |
 | E03.no-tags.srt | Five cues. No extra tags keeps bold, italic and underline. Plain text removes those as well. Both retain timestamps. |
 
-![Review of the three station releases](../website/public/media/ui-rich-variants-light-1020.webp)
+![The export dialog compares the sign in ASS, extended SRT and SRT with bold text only](../website/public/media/ui-rich-variants-light-1020.webp)
 
 Inspect the findings, especially overlaps, names, unsupported effects and
 character loss. Try the fourth file in Windows-1252. The Tokyo characters
-block writing. Switch that file to CP932 for the original sample or uncheck
-it, review again and choose **Write files**. Existing files are protected.
-On a late write failure, keep the successful files and retry the others
-with unused names. [Release policy](format-conversion.md#export-variants).
+block writing. Enter **Tokyo** for 東京 in that file and choose **Review
+substitution**. Compare the before and after text. You can undo that change,
+choose CP932 instead or uncheck the fourth file. Review again and choose
+**Write files**. Check any remaining losses before you continue.
+
+For a second export, check the exact paths and choose **Replace this file on
+export** for each previous output you want to update. You still need to choose
+**Write files**. After a partial write, review only the failed outputs.
+[Release policy](format-conversion.md#export-variants).
+
+Try the 1 ms example from [the encoding exercise](#check-the-encoding).
+Exact timing blocks the ASS copy. Choose **Nearest 10 ms** on the finding
+and inspect the rounded times. SRT keeps the original milliseconds.
 
 Reopen the outputs. Check both spoken lines, the position at 2.95 s and
 “Next train” exactly once at 13 s. Check the sign in the actual player.
