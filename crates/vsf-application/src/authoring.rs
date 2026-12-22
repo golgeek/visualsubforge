@@ -5,4 +5,5 @@ pub mod block;
 pub mod font_use;
 pub mod fonts;
 pub mod lyrics;
+pub mod motion;
 pub mod styles;

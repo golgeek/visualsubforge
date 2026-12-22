@@ -602,3 +602,68 @@ pub(crate) use conversion::ipc_samples as conversion_ipc_samples;
 pub(crate) use fonts::ipc_samples as font_ipc_samples;
 #[cfg(test)]
 pub(crate) use styles::ipc_samples as style_ipc_samples;
+
+impl Documents {
+    pub(crate) fn motion_view(
+        &self,
+        generation: u64,
+        revision: u64,
+        ids: Vec<CueId>,
+    ) -> Result<Vec<Option<vsf_application::authoring::motion::MotionView>>> {
+        if ids.is_empty() || ids.len() > 65 {
+            return Err("invalid".into());
+        }
+        let (source, cues) = {
+            let store = self.0.lock().map_err(|_| "stale")?;
+            store
+                .check_version(generation, revision)
+                .map_err(|_| "stale")?;
+            let loaded = store.loaded.as_ref().ok_or("stale")?;
+            let mut selected = ids
+                .iter()
+                .copied()
+                .collect::<std::collections::HashSet<_>>();
+            let cues = loaded
+                .editor
+                .document()
+                .cues()
+                .iter()
+                .filter(|c| selected.remove(&c.id()))
+                .map(|c| (c.id(), c.clone()))
+                .collect::<std::collections::HashMap<_, _>>();
+            (loaded.source().clone(), cues)
+        };
+        Ok(ids
+            .iter()
+            .map(|id| {
+                cues.get(id)
+                    .and_then(|c| vsf_application::authoring::motion::inspect(&source, c).ok())
+            })
+            .collect())
+    }
+
+    pub(crate) fn motion_apply(
+        &self,
+        generation: u64,
+        revision: u64,
+        id: CueId,
+        motion: vsf_application::authoring::motion::Motion,
+        links: Vec<CueId>,
+    ) -> Result<Snapshot> {
+        let mut store = self.0.lock().map_err(|_| "stale")?;
+        store
+            .check_version(generation, revision)
+            .map_err(|_| "stale")?;
+        let loaded = store.loaded_mut()?;
+        let edit = vsf_application::authoring::motion::edit(
+            loaded.source(),
+            loaded.editor.document(),
+            id,
+            motion,
+            &links,
+        )?;
+        loaded.apply_edit(revision, edit)?;
+        store.invalidate_checks();
+        Ok(store.snapshot())
+    }
+}

@@ -392,6 +392,11 @@ export type EncodingSample = Awaited<
   ReturnType<typeof encodingSamples>
 >[number];
 export type Codec = EncodingSample['codec'];
+export const { motionApply, motionView } = commands;
+export type Motion = Parameters<typeof motionApply>[3];
+export type MotionView = NonNullable<
+  Awaited<ReturnType<typeof motionView>>[number]
+>;
 export const lyricReview = commands.lyricReview;
 export type LyricSegment = Awaited<
   ReturnType<typeof lyricReview>

@@ -68,7 +68,7 @@
       fixCurrentCue: () => void;
       reviewIssue: (rule: QualityRule) => void;
       openAuthoring: (kind: AuthoringModal) => Promise<void>;
-      sequence: (kind: 'block' | 'lyrics') => void;
+      sequence: (kind: 'block' | 'lyrics' | 'motion') => void;
       variants: () => void;
       chooseEncoding: () => void;
       placeCue: () => void;
@@ -358,7 +358,8 @@
           event.currentTarget.value = '';
           if (item === 'place') actions.placeCue();
           if (item === 'convert') void workspace.run('convertSubtitles');
-          if (item === 'block' || item === 'lyrics') actions.sequence(item);
+          if (item === 'motion' || item === 'block' || item === 'lyrics')
+            actions.sequence(item);
           if (item === 'variants') actions.variants();
         }}
       >
@@ -369,6 +370,9 @@
           >{interfaceText().t('styles:place')}</option
         >
         {#if doc.format?.name === 'ass'}
+          <option value="motion" disabled={!cue}
+            >{interfaceText().t('styles:motionTitle')}</option
+          >
           <option value="lyrics" disabled={!cue}
             >{interfaceText().t('styles:lyricTitle')}</option
           >

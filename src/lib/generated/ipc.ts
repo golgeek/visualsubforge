@@ -548,6 +548,25 @@ export const commands = {
       cueId,
       draft,
     }),
+  motionView: (generation: number, revision: number, ids: number[]) =>
+    __TAURI_INVOKE<(vsf_application_authoring_motion_MotionView | null)[]>(
+      'motion_view',
+      { generation, revision, ids },
+    ),
+  motionApply: (
+    generation: number,
+    revision: number,
+    cueId: number,
+    motion: vsf_application_authoring_motion_Motion,
+    links: number[],
+  ) =>
+    __TAURI_INVOKE<visualsubforge_document_Snapshot_Serialize>('motion_apply', {
+      generation,
+      revision,
+      cueId,
+      motion,
+      links,
+    }),
   qualityProfileOpen: (path: string) =>
     __TAURI_INVOKE<vsf_application_quality_profile_Profile_Serialize>(
       'quality_profile_open',
@@ -3658,6 +3677,27 @@ export type visualsubforge_preferences_shortcuts_Mode =
   'global' | 'alternate' | 'workspace' | 'text';
 
 export type visualsubforge_scenes_Mode = 'keyframes' | 'visual';
+
+export type vsf_application_authoring_motion_Motion = {
+  start: [number, number] | null;
+  end: [number, number] | null;
+  bounds: [number, number] | null;
+  rotation: number | null;
+  pitch: number | null;
+  yaw: number | null;
+  scaleX: number | null;
+  scaleY: number | null;
+  clip: [number, number, number, number] | null;
+};
+
+export type vsf_application_authoring_motion_MotionView = {
+  motion: vsf_application_authoring_motion_Motion;
+  canvas: [number, number];
+  assumed: boolean;
+  anchor: number;
+  label: string;
+  layer: string;
+};
 
 export type visualsubforge_document_review_NavigationStop = {
   capture: visualsubforge_document_review_ReviewKey;

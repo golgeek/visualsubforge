@@ -27,6 +27,8 @@ import {
   styleAccept,
   fontAccept,
   blockAccept,
+  motionApply,
+  type Motion,
   pluginAccept,
   type PluginInput,
   translationAction,
@@ -428,6 +430,18 @@ export class DocumentSession {
     if (this.accepted !== expected || this.dirty)
       return Promise.reject(new Error(interfaceText().t('timing:changed')));
     return this.update(() => (this.client.styleAccept ?? styleAccept)(id));
+  }
+  applyMotion(
+    expected: DocumentSnapshot,
+    id: number,
+    motion: Motion,
+    links: number[],
+  ): Promise<boolean> {
+    if (this.accepted !== expected || this.dirty)
+      return Promise.reject(new Error(interfaceText().t('timing:changed')));
+    return this.update(() =>
+      motionApply(expected.generation, expected.revision, id, motion, links),
+    );
   }
   acceptBlock(
     id: number,

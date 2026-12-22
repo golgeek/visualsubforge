@@ -10,6 +10,7 @@
     end,
     onseek,
     overlay,
+    aspect = 16 / 9,
   }: {
     status: MediaStatus;
     settled: number | null;
@@ -18,9 +19,11 @@
     end: number;
     onseek: (seconds: number) => Promise<boolean>;
     overlay?: Snippet<[number]>;
+    aspect?: number;
   } = $props();
   const t = $derived(interfaceText().getFixedT(null, 'styles'));
   let failed = $state('');
+  let videoAspect = $state<number | null>(null);
   let error = $state(false);
   let pending = $state(false);
   const clock = $derived(settled === null ? null : Math.round(settled * 1000));
@@ -32,6 +35,9 @@
       !status.seeking
       ? placementFrame(status.session, clock)
       : null,
+  );
+  const ratio = $derived(
+    frame && frame !== failed ? (videoAspect ?? aspect) : aspect,
   );
   const step = $derived(
     Math.max(1, Math.ceil(1000 / (status.nominalFrameRate || 25))),
@@ -87,10 +93,23 @@
       {#key frame}<img
           src={frame}
           alt={t('placeImage')}
+          onload={(e) => {
+            const img = e.currentTarget;
+            if (img instanceof HTMLImageElement && img.naturalHeight)
+              videoAspect = img.naturalWidth / img.naturalHeight;
+          }}
           onerror={() => (failed = frame ?? '')}
         />{/key}
     {:else}<span>{t('placeCanvas')}</span>{/if}
-    {@render overlay?.(clock ?? start)}
+    {#if overlay}
+      <div
+        class="content"
+        style:width={Math.min(100, (ratio / (16 / 9)) * 100) + '%'}
+        style:height={Math.min(100, (16 / 9 / ratio) * 100) + '%'}
+      >
+        {@render overlay(clock ?? start)}
+      </div>
+    {/if}
   </div>
   <small>{error ? t('shotError') : t('shotCheck')} · {clock ?? '—'} ms</small>
 </section>
@@ -122,6 +141,11 @@
     border: 1px solid var(--line);
     border-radius: 5px;
     overflow: hidden;
+  }
+  .content {
+    position: absolute;
+    overflow: hidden;
+    container-type: size;
   }
   img {
     position: absolute;

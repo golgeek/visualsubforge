@@ -1756,3 +1756,20 @@ unsupported combinations, checks timing locks and whole grapheme boundaries
 and produces a single cue edit. No segmentation or highlight animation runs
 in the closed editor. The generated ASS remains the source of truth for
 Undo, saved files, reopening and recovery.
+
+## Motion and shot review
+
+A revision-bound capture reads the selected event and up to 64 overlapping
+events. The motion editor samples anchor proximity at shared endpoints,
+midpoints and visible cuts. This is a geometric warning. Only the renderer
+can establish the shape and visibility of the glyphs. The picture control
+fits a preview overlay inside the captured image and keeps the outer viewport
+fixed while a seek settles.
+
+The Rust application accepts a single position or linear move and checks
+bounded static transforms. A one-operation link applies the same path to
+at most 32 co-timed, positioned events, preserving each start offset,
+clip, layer and style. Acceptance checks the captured revision and records
+one text transaction. External track samples stay in the dialog. Only the
+chosen endpoints and time bounds enter the event. Closed tools add no
+per-frame collision or tracking work.

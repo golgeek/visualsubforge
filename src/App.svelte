@@ -21,6 +21,7 @@
   import { Appearance } from './lib/ui/appearance';
   import { timingFamily } from './lib/quality/quality-display';
   import { CueFixes } from './lib/quality/cue-fixes.svelte';
+  import MotionDialog from './lib/authoring/MotionDialog.svelte';
   import LyricsDialog from './lib/authoring/LyricsDialog.svelte';
   import BlockDialog from './lib/authoring/BlockDialog.svelte';
   import ReleaseDialog from './lib/authoring/ReleaseDialog.svelte';
@@ -1964,6 +1965,20 @@
   </div>
   <FontDiagnostics {media} />
   <TooltipLayer owner={tooltips} context={actionContext} />
+  {#if workspaceModal.identity === 'motion' && subtitles.cue}
+    <MotionDialog
+      {doc}
+      cue={subtitles.cue}
+      {status}
+      settled={media.settledPosition}
+      cuts={scenes.sceneCuts}
+      onseek={(seconds) =>
+        commandMedia(mediaActions, { kind: 'seek', seconds })}
+      onapply={(version, id, motion, links) =>
+        subtitles.applyMotion(version, id, motion, links)}
+      onclose={() => workspaceModal.close()}
+    />
+  {/if}
   {#if workspaceModal.identity === 'lyrics' && subtitles.cue}
     <LyricsDialog
       {doc}

@@ -221,3 +221,49 @@ pub(crate) async fn lyric_review(
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn motion_view(
+    app: tauri::AppHandle,
+    generation: SafeU64,
+    revision: SafeU64,
+    ids: Vec<SafeU64>,
+) -> Result<Vec<Option<vsf_application::authoring::motion::MotionView>>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Documents>().motion_view(
+            generation.get(),
+            revision.get(),
+            ids.into_iter()
+                .map(|id| subtitle_core::CueId(id.get()))
+                .collect(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn motion_apply(
+    app: tauri::AppHandle,
+    generation: SafeU64,
+    revision: SafeU64,
+    cue_id: SafeU64,
+    motion: vsf_application::authoring::motion::Motion,
+    links: Vec<SafeU64>,
+) -> Result<Snapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Documents>().motion_apply(
+            generation.get(),
+            revision.get(),
+            subtitle_core::CueId(cue_id.get()),
+            motion,
+            links
+                .into_iter()
+                .map(|id| subtitle_core::CueId(id.get()))
+                .collect(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
