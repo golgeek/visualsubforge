@@ -27,6 +27,8 @@
     onreviewcue,
     blockFix = false,
     onfixtiming,
+    ongroups,
+    groupConflict = false,
     documentLoaded = true,
     disabled,
     onnavigate,
@@ -39,6 +41,8 @@
     onreviewcue?: (rule: Finding['rule'], cueId: number) => void;
     blockFix?: boolean;
     onfixtiming?: () => void;
+    ongroups?: () => void;
+    groupConflict?: boolean;
     documentLoaded?: boolean;
     disabled: boolean;
     onnavigate: (id: string, origin: HTMLButtonElement) => void;
@@ -336,6 +340,23 @@
         >
       {/if}
     </div>
+    {#if ongroups}
+      {@const name = interfaceText().t(
+        groupConflict ? 'issues:conflict' : 'issues:timingGroups',
+      )}
+      <button
+        onclick={ongroups}
+        disabled={disabled || blockFix || !documentLoaded}
+        aria-label={name}
+        title={name}
+        class:warn={groupConflict}
+      >
+        <span>{interfaceText().t('issues:timingGroups')}</span>
+        <svg aria-hidden="true" viewBox="0 0 20 20"
+          ><path d="M1 4h11v4H1zM7 12h12v4H7z" /></svg
+        >
+      </button>
+    {/if}
     {#if onfixtiming && view?.timingFindingsCount}<button
         disabled={!usable}
         data-review-timing
@@ -794,6 +815,9 @@
     max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  header button.warn {
+    color: var(--accent);
   }
   header svg {
     display: none;

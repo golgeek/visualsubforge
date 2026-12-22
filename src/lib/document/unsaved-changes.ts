@@ -47,6 +47,7 @@ export class UnsavedChanges {
       this.subtitles.snapshot.dirty ||
       this.subtitles.dirty ||
       this.subtitles.snapshot.projectRulesDirty ||
+      this.subtitles.snapshot.groupsDirty ||
       this.subtitles.snapshot.translation?.dirty ||
       this.subtitles.snapshot.review?.dirty;
     if (!unsent && !hasChanges) return 'continue';
@@ -89,6 +90,7 @@ export class UnsavedChanges {
       review ||
       markers ||
       this.subtitles.snapshot.projectRulesDirty ||
+      this.subtitles.snapshot.groupsDirty ||
       this.subtitles.snapshot.translation?.dirty ||
       this.subtitles.snapshot.review?.dirty;
     return { save: project ? saveContext : this.saveSubtitles };

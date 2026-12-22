@@ -21,6 +21,7 @@
   import { Appearance } from './lib/ui/appearance';
   import { timingFamily } from './lib/quality/quality-display';
   import { CueFixes } from './lib/quality/cue-fixes.svelte';
+  import TimingGroups from './lib/quality/TimingGroups.svelte';
   import CueIssuesDialog from './lib/quality/CueIssuesDialog.svelte';
   import ColumnChooser from './lib/cues/ColumnChooser.svelte';
   import LayoutPicker from './lib/layout/LayoutPicker.svelte';
@@ -1793,6 +1794,11 @@
             >
               {#snippet issues(navigate)}
                 <ProblemsPanel
+                  ongroups={() => {
+                    if (doc.cues.length)
+                      void workspaceModal.open('timingGroups');
+                  }}
+                  groupConflict={!!doc.groupsConflict}
                   onfixtiming={() => void dialogs.openTimingReview('all')}
                   fixes={cueFixes}
                   blockFix={subtitles.dirty}
@@ -1889,6 +1895,34 @@
   </div>
   <FontDiagnostics {media} />
   <TooltipLayer owner={tooltips} context={actionContext} />
+  {#if workspaceModal.identity === 'timingGroups' && doc.cues.length}
+    <TimingGroups
+      {doc}
+      selected={subtitles.selected}
+      playhead={status.loaded && status.positionSeconds !== null
+        ? Math.floor(status.positionSeconds * 1000)
+        : null}
+      frameRate={status.loaded ? status.nominalFrameRate : null}
+      onapply={(target, rows) =>
+        subtitles.command(
+          { kind: 'assignGroups', rows, replaceStale: !!target.groupsConflict },
+          { version: target, preserveDraft: true },
+        )}
+      onclose={() => workspaceModal.close()}
+      onjump={async (target, id, start, end) => {
+        await workspaceModal.close();
+        if (
+          subtitles.snapshot !== target ||
+          !(await navigation.selectCue(id, 'replace', target)) ||
+          subtitles.snapshot !== target
+        )
+          return;
+        timeline.selectRange([start / 1000, end / 1000]);
+        timeline.frameCue({ id, startMs: start, endMs: end, text: '' });
+        if (status.loaded) await seekMedia(mediaActions, start / 1000);
+      }}
+    />
+  {/if}
   {#if workspaceModal.identity === 'cueIssues'}<CueIssuesDialog
       {quality}
       cueId={subtitles.selected}

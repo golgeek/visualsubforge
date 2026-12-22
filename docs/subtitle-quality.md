@@ -213,6 +213,30 @@ profile and the same SRT input, comparing every metric and finding. The desktop
 projects bounded pages; the CLI streams the complete report. Partial-profile
 limitations remain visible even when there are no findings.
 
+## Timing groups
+
+A sign may stay visible through several lines of dialogue. To check the
+spacing between those lines, open **Issues → Timing groups**.
+
+1. Choose a sample by style or enter a cue number. Review the role, timing
+   group and lock. The sample time and approximate frame help locate the cue.
+2. Choose the style under **Apply to** and click **Assign**. For example, give
+   both speakers group 1 and a sign group 2. Lock the sign to exclude it from
+   automatic timing repairs. Assign different groups to speakers when they
+   should overlap freely. For an exception, choose the individual cue.
+3. Choose **Apply groups**. This creates one Undo step. Save the project to
+   retain the assignments. **Unassign** returns a cue to the common group
+   for all unassigned cues. ASS layers, event fields and styles stay intact.
+4. Open **On screen** to review cues at the playhead. Step through shared
+   intervals and jump to a cue to see the picture. Simultaneous events can
+   occupy different parts of the frame. Masks and labels often overlap
+   intentionally.
+
+The checker, live timing preview and timing repairs compute neighbors within
+each group. An unassigned file keeps the original whole-file behavior.
+A standalone subtitle file contains no group assignments. Checking that
+file directly with the CLI therefore uses the common group.
+
 ## Previewing minimum-gap changes
 
 **Fix gaps and overlaps…** opens timing review inside Issues with only gaps and overlaps ticked. The unified planner protects speed, duration and scene constraints while validating the selected subset. [Fix all timing](timing-repair-all.md)

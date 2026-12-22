@@ -5,6 +5,16 @@ with workspace settings. The extension is case-insensitive. Saving an attached p
 project and its files together when moving a folder between machines. References
 inside the project folder use relative paths with forward slashes.
 
+## Timing groups
+
+Projects with [cue roles and timing groups](subtitle-quality.md#timing-groups)
+use version 7. Save the project after editing the subtitle file so the
+assignments match its latest saved bytes. If another program changes the
+file, VSF leaves the saved assignments aside. In **Issues → Timing groups**,
+check the current cues and confirm the new assignments before replacing
+the old ones. Reopen the original matching pair of files to retain the old
+assignments.
+
 ## Launching the editor with files
 
 Pass a project path to the desktop executable to open the workspace directly.
@@ -115,7 +125,7 @@ If video content changes in place, **Save without scene changes** saves other pr
 **Manual scene changes** are saved with the project. Additions and removals use
 the selected video track and retain their times across visual scans. Audio-only
 media keeps an explicit audio-only correction set. A project
-with manual changes uses format version 6. Projects with an empty correction set
+with manual changes uses at least format version 6. Projects with an empty correction set
 use the earliest format that can represent their other features. Unsaved manual
 scene changes are lost after a crash. Use **Save** to keep them.
 

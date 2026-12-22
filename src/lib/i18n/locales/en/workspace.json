@@ -109,5 +109,6 @@
   "trackUnconfirmed": "Audio track change unconfirmed.",
   "loopUnconfirmed": "Loop change unconfirmed.",
   "closeMediaUnconfirmed": "Could not confirm that the media closed.",
-  "openMediaUnconfirmed": "Could not confirm which file is open."
+  "openMediaUnconfirmed": "Could not confirm which file is open.",
+  "discardGroupsWarning": "Save the project to keep timing group changes."
 }

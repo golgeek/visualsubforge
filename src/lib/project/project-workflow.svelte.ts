@@ -565,6 +565,7 @@ export class ProjectWorkflow {
     return !!(
       markers ||
       doc.projectRulesDirty ||
+      doc.groupsDirty ||
       doc.translation?.dirty ||
       doc.review?.dirty
     );

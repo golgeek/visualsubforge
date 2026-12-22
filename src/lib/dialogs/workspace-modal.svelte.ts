@@ -16,6 +16,7 @@ export type WorkspaceModalIdentity =
   | 'arrange'
   | 'columns'
   | 'cueIssues'
+  | 'timingGroups'
   | 'text';
 
 type RestoreFocus = () => void | Promise<void>;

@@ -39,6 +39,7 @@
     subtitleDecision.payload?.markers ||
       subtitleDecision.payload?.review ||
       subtitles.snapshot.projectRulesDirty ||
+      subtitles.snapshot.groupsDirty ||
       subtitles.snapshot.translation?.dirty ||
       subtitles.snapshot.review?.dirty,
   );
@@ -88,6 +89,9 @@
     {#if doc.projectRulesDirty}
       <p>{t('discardRulesWarning')}</p>
     {/if}
+    {#if !subtitleDecision.payload?.mediaOnly && doc.groupsDirty}<p>
+        {t('discardGroupsWarning')}
+      </p>{/if}
     {#if !subtitleDecision.payload?.mediaOnly && doc.translation?.dirty}
       <p>{t('discardTranslationWarning')}</p>
     {/if}
