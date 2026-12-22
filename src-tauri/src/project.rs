@@ -1382,7 +1382,7 @@ pub(crate) mod tests {
         let mut project = fixture(dir.path());
         let path = dir.path().join("test.vsfproject");
         let write = |p: &Project| fs::write(&path, serde_json::to_vec(p).unwrap()).unwrap();
-        project.version = 7;
+        project.version = u32::MAX;
         write(&project);
         assert!(read(&path).err().unwrap().contains("version"));
         project.version = 1;
