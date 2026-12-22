@@ -427,3 +427,15 @@ child termination, unchanged inputs and absent outputs. A separate timeout case
 checks exit 7. The controlled child ignores Ctrl-C, so the test cannot pass merely
 because Windows delivered the event to both processes. The headless Windows CI
 lane includes this check; local ARM64 execution is recorded in the resync guide.
+
+## Station scene
+
+Open `subtitles/station.ass` to review two speech lines under a six-second sign.
+The lines overlap by 100 ms. Later events isolate a vector drawing, a moving
+bilingual sign with a named reset, and a short karaoke line. The accompanying
+`station.srt` exercises extension markers, emphasis and millisecond timing.
+These are independent samples, so their times and cue counts differ.
+
+Run `cargo test --locked -p vsf-cli --test station` for the default quality
+and gap-review controls with and without the first sign. The same test checks
+source round trips alongside the SSA, embedded-font and WebVTT controls.
