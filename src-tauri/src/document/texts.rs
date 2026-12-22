@@ -208,6 +208,29 @@ impl State {
     }
 }
 impl Documents {
+    pub(crate) fn placement(
+        &self,
+        generation: u64,
+        revision: u64,
+        id: u64,
+    ) -> Result<vsf_application::placement::PlacementView> {
+        let (source, cue) = {
+            let store = self.0.lock().map_err(|_| "Document state unavailable")?;
+            store
+                .check_version(generation, revision)
+                .map_err(|_| "stale")?;
+            let loaded = store.loaded.as_ref().ok_or("stale")?;
+            let cue = loaded
+                .editor
+                .document()
+                .cues()
+                .iter()
+                .find(|cue| cue.id() == CueId(id))
+                .ok_or("stale")?;
+            (loaded.source().clone(), cue.clone())
+        };
+        vsf_application::placement::inspect(&source, &cue)
+    }
     pub(crate) fn selection(
         &self,
         context: &crate::text_review::FormattingContext,

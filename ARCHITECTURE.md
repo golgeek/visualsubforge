@@ -1667,3 +1667,13 @@ keyed by original cue identity preserves validated coordinate text, spacing
 and padding through ordinary edits and Undo. Newly created identities have
 no rectangle. Conversion reports this metadata as a separate loss because
 the timestamp carries no reference resolution.
+
+## Whole-cue placement
+
+The dialog holds one local draft. It maps CSS pointer coordinates against
+the displayed picture rectangle into script units after zoom and letterboxing.
+The native frame key and accepted document version invalidate stale work.
+Rust validates the original cue again and applies one event edit preserving
+identity, timing and project assignments. Only that cue's text and metadata
+enter the replacement span. Extended SRT requires explicit consent on each
+placement. Unrelated commands are preserved and timed movement blocks edits.

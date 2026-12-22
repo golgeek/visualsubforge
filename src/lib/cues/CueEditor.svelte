@@ -68,6 +68,7 @@
       fixCurrentCue: () => void;
       reviewIssue: (rule: QualityRule) => void;
       openAuthoring: (kind: AuthoringModal) => Promise<void>;
+      placeCue: () => void;
       formatSelection: () => void;
       formatText: (style: TextFormat) => Promise<void>;
     };
@@ -341,6 +342,17 @@
       <small title={t('vttHelp')}>{t('vtt')}</small>
     {/if}
     {#if doc.loaded && doc.format?.name !== 'vtt'}
+      <button
+        disabled={!cue ||
+          busy ||
+          confirming ||
+          editing.composing ||
+          editing.discarding ||
+          media.pending ||
+          media.status.seeking}
+        onclick={actions.placeCue}>{interfaceText().t('styles:place')}</button
+      >
+
       <button
         type="button"
         disabled={busy || confirming || !ready}

@@ -184,3 +184,19 @@ pub(crate) async fn text_selection(
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn cue_placement(
+    app: tauri::AppHandle,
+    generation: SafeU64,
+    revision: SafeU64,
+    cue_id: SafeU64,
+) -> Result<vsf_application::placement::PlacementView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Documents>()
+            .placement(generation.get(), revision.get(), cue_id.get())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

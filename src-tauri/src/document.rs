@@ -261,6 +261,12 @@ struct Loaded {
     rename_all_fields = "camelCase"
 )]
 pub enum Action {
+    PlaceCue {
+        #[serde(with = "crate::ipc_number")]
+        #[specta(type = crate::ipc_number::SafeU64)]
+        cue_id: u64,
+        placement: vsf_application::placement::Placement,
+    },
     AssignGroups {
         rows: Vec<Option<assignments::TimingAssignment>>,
         replace_stale: bool,
@@ -733,6 +739,20 @@ impl Store {
         text_session: Option<String>,
     ) -> std::result::Result<Snapshot, CommandError> {
         match action {
+            Action::PlaceCue { cue_id, placement } => {
+                let loaded = self.loaded_mut()?;
+                let cue = loaded
+                    .editor
+                    .document()
+                    .cues()
+                    .iter()
+                    .find(|c| c.id() == CueId(cue_id))
+                    .ok_or_else(|| {
+                        CommandError::refusal(Rejection::MissingCue, "Cue no longer exists")
+                    })?;
+                let edit = vsf_application::placement::edit(loaded.source(), cue, placement)?;
+                loaded.apply_edit(revision, edit)?;
+            }
             Action::AssignGroups {
                 rows,
                 replace_stale,

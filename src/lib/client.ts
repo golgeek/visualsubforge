@@ -12,7 +12,7 @@ import { shortcutPreset } from './workspace/shortcut-settings';
 import { defaultLayout } from './layout/layout-presets';
 import { commands, events } from './generated/ipc';
 import type * as IPC from './generated/ipc';
-import { isTauri } from '@tauri-apps/api/core';
+import { convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { defaultTiming } from './timing/magnetic-timing';
 import { defaultQualityProfile } from './generated/quality-defaults';
@@ -364,6 +364,12 @@ export async function textCancel(id: number): Promise<void> {
 }
 export const textAccept = (id: number, target: TextTarget = null) =>
   commands.textAccept(id, target);
+export function placementFrame(session: number, clock: number) {
+  return convertFileSrc(String(session) + '-' + String(clock), 'vsfframe');
+}
+export const cuePlacement = commands.cuePlacement;
+export type PlacementView = Awaited<ReturnType<typeof cuePlacement>>;
+export type Placement = PlacementView['placement'];
 export const textSelection = commands.textSelection;
 export type SelectionView = Awaited<ReturnType<typeof textSelection>>;
 export type SelectionProperty = NonNullable<

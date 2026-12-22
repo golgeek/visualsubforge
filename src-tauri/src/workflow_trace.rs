@@ -120,6 +120,7 @@ enum Operation {
     Edit,
     EditStyled,
     AssignGroups,
+    PlaceCue,
     Undo,
     Redo,
 }

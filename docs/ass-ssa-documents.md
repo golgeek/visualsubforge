@@ -279,3 +279,27 @@ Right and bottom cannot precede left and top. Incomplete, reversed or extra
 fields prevent opening. A rectangle has no declared reference image size.
 VSF does not translate it into an inline anchor. Reviewed ASS and SSA
 conversion warns before omitting it.
+
+## Positioning a sign
+
+Use **Place…** in the cue editor. Playback pauses. The list includes the
+selected subtitle and cues on this frame. Choose the sign, then pick one of
+the nine anchors. Drag its handle or click the picture to set an exact
+position. Arrow keys move one script unit, Shift and an arrow move one grid
+step. Turn on **Snap** to use that grid while dragging. You can also type X
+and Y. The origin is at the top left. The label marks the anchor and is
+approximate. Check playback after applying. If no picture is available, the
+dialog shows a reference canvas.
+
+ASS and SSA use the script resolution. Check estimated values when PlayRes
+is missing. You can change event margins and, in ASS, the layer. Explicit
+positions can override margins. **Reset placement** removes the inline
+anchor and position. Escape cancels. Applying creates one Undo step.
+Edit existing motion or competing commands in source.
+
+For SRT, explicitly enable extended placement. VSF uses a 384 × 288 canvas.
+At 93.75% across and down, bottom right writes
+`{\\an3}{\\pos(360,270)}`. Existing `{\\a3}` also means bottom right.
+Players vary. FFmpeg 7.1.5 retained separate modern blocks in a decoder test
+and dropped both the combined block and legacy alignment. See also
+[legacy rectangles](#legacy-subrip-rectangles).

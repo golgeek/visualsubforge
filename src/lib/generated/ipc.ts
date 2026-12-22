@@ -486,6 +486,12 @@ export const commands = {
       'text_selection',
       { context, text, start, end, visible, change },
     ),
+  cuePlacement: (generation: number, revision: number, cueId: number) =>
+    __TAURI_INVOKE<vsf_application_placement_PlacementView>('cue_placement', {
+      generation,
+      revision,
+      cueId,
+    }),
   qualityProfileOpen: (path: string) =>
     __TAURI_INVOKE<vsf_application_quality_profile_Profile_Serialize>(
       'quality_profile_open',
@@ -793,6 +799,27 @@ export type visualsubforge_updates_ActionFailure =
 
 export type visualsubforge_document_Action_Deserialize =
   | ({
+      kind: 'placeCue';
+      cueId: number;
+      placement: vsf_application_placement_Placement;
+    } & {
+      afterId?: never;
+      atMs?: never;
+      dialogue?: never;
+      discard?: never;
+      endMs?: never;
+      firstId?: never;
+      id?: never;
+      ids?: never;
+      path?: never;
+      replaceStale?: never;
+      rows?: never;
+      secondId?: never;
+      startMs?: never;
+      style?: never;
+      text?: never;
+    })
+  | ({
       kind: 'assignGroups';
       rows: (visualsubforge_document_assignments_TimingAssignment | null)[];
       replaceStale: boolean;
@@ -807,6 +834,7 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -828,6 +856,7 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -843,6 +872,7 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -859,6 +889,7 @@ export type visualsubforge_document_Action_Deserialize =
       firstId?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -875,6 +906,7 @@ export type visualsubforge_document_Action_Deserialize =
       firstId?: never;
       id?: never;
       ids?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -892,6 +924,7 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -914,6 +947,7 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -934,6 +968,7 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -949,6 +984,7 @@ export type visualsubforge_document_Action_Deserialize =
       firstId?: never;
       id?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -965,6 +1001,7 @@ export type visualsubforge_document_Action_Deserialize =
       firstId?: never;
       id?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -982,6 +1019,7 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -998,6 +1036,7 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1015,6 +1054,7 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       startMs?: never;
@@ -1032,6 +1072,7 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1050,6 +1091,7 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1067,6 +1109,7 @@ export type visualsubforge_document_Action_Deserialize =
       firstId?: never;
       id?: never;
       ids?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1076,6 +1119,27 @@ export type visualsubforge_document_Action_Deserialize =
     });
 
 export type visualsubforge_document_Action_Serialize =
+  | ({
+      kind: 'placeCue';
+      cueId: number;
+      placement: vsf_application_placement_Placement;
+    } & {
+      afterId?: never;
+      atMs?: never;
+      dialogue?: never;
+      discard?: never;
+      endMs?: never;
+      firstId?: never;
+      id?: never;
+      ids?: never;
+      path?: never;
+      replaceStale?: never;
+      rows?: never;
+      secondId?: never;
+      startMs?: never;
+      style?: never;
+      text?: never;
+    })
   | ({
       kind: 'assignGroups';
       rows: (visualsubforge_document_assignments_TimingAssignment | null)[];
@@ -1091,6 +1155,7 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1112,6 +1177,7 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1127,6 +1193,7 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1143,6 +1210,7 @@ export type visualsubforge_document_Action_Serialize =
       firstId?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1159,6 +1227,7 @@ export type visualsubforge_document_Action_Serialize =
       firstId?: never;
       id?: never;
       ids?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1176,6 +1245,7 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1198,6 +1268,7 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1218,6 +1289,7 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1233,6 +1305,7 @@ export type visualsubforge_document_Action_Serialize =
       firstId?: never;
       id?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1249,6 +1322,7 @@ export type visualsubforge_document_Action_Serialize =
       firstId?: never;
       id?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1266,6 +1340,7 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1282,6 +1357,7 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1299,6 +1375,7 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       startMs?: never;
@@ -1316,6 +1393,7 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1334,6 +1412,7 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -1351,6 +1430,7 @@ export type visualsubforge_document_Action_Serialize =
       firstId?: never;
       id?: never;
       ids?: never;
+      placement?: never;
       replaceStale?: never;
       rows?: never;
       secondId?: never;
@@ -3389,6 +3469,7 @@ export type visualsubforge_workflow_trace_Operation =
   | 'edit'
   | 'editStyled'
   | 'assignGroups'
+  | 'placeCue'
   | 'undo'
   | 'redo';
 
@@ -3609,6 +3690,23 @@ export type visualsubforge_timing_review_Phase =
 
 export type visualsubforge_document_cue_clipboard_Placement =
   { kind: 'original' } | { kind: 'atCursor'; cursorMs: number };
+
+export type vsf_application_placement_Placement = {
+  anchor: number | null;
+  point: [number, number] | null;
+  margins: [number | null, number | null, number | null];
+  layer: number | null;
+  extended: boolean;
+};
+
+export type vsf_application_placement_PlacementView = {
+  placement: vsf_application_placement_Placement;
+  canvas: [number, number];
+  assumed: boolean;
+  inherited: number;
+  rectangle: string | null;
+  label: string;
+};
 
 export type visualsubforge_plugin_review_PluginAcceptanceFailure =
   | { kind: 'packageChanged'; detail: string }

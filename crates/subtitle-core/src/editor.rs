@@ -62,6 +62,12 @@ pub struct CueReplacement {
 
 /// Domain edits use validated times and identities, independently of any IPC or format.
 pub enum Edit {
+    /// Replace the text and event properties of one cue in one history slot.
+    Event {
+        id: CueId,
+        text: String,
+        metadata: Option<CueMetadata>,
+    },
     ReplaceCues {
         cues: Vec<CueReplacement>,
     },
@@ -344,6 +350,20 @@ impl<P: Clone + PartialEq> Editor<P> {
                     });
                 }
                 (0, self.document.cues.len(), after)
+            }
+            Edit::Event { id, text, metadata } => {
+                let index = self.index(id)?;
+                let cue = &self.document.cues[index];
+                Cue::validate(cue.start, cue.end, &text)?;
+                (
+                    index,
+                    1,
+                    vec![Cue {
+                        text,
+                        metadata,
+                        ..cue.clone()
+                    }],
+                )
             }
             Edit::StyledText {
                 id,

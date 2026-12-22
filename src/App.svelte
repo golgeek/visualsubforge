@@ -21,6 +21,7 @@
   import { Appearance } from './lib/ui/appearance';
   import { timingFamily } from './lib/quality/quality-display';
   import { CueFixes } from './lib/quality/cue-fixes.svelte';
+  import PlacementDialog from './lib/authoring/PlacementDialog.svelte';
   import SelectionDialog from './lib/authoring/SelectionDialog.svelte';
   import TimingGroups from './lib/quality/TimingGroups.svelte';
   import CueIssuesDialog from './lib/quality/CueIssuesDialog.svelte';
@@ -87,7 +88,11 @@
   import WorkspaceFooter from './lib/workspace/WorkspaceFooter.svelte';
   import WorkspaceToolbar from './lib/workspace/WorkspaceToolbar.svelte';
   import { runFileAction } from './lib/workspace/workspace-file-actions';
-  import { runMediaAction, seekMedia } from './lib/media/media-actions';
+  import {
+    commandMedia,
+    runMediaAction,
+    seekMedia,
+  } from './lib/media/media-actions';
   import { runCueAction, formatCueText } from './lib/cues/cue-actions';
   import { runViewAction } from './lib/workspace/view-actions';
   import {
@@ -1880,6 +1885,26 @@
           reviewIssue: reviewCueIssue,
           fixCurrentCue: () => fixCurrentCue('editor'),
           openAuthoring: (kind: AuthoringModal) => dialogs.openAuthoring(kind),
+          placeCue: () =>
+            void workspace.task(async () => {
+              const id = subtitles.selected;
+              if (!(await subtitles.apply())) return;
+              if (
+                status.loaded &&
+                !status.paused &&
+                !(await commandMedia(mediaActions, {
+                  kind: 'pause',
+                  paused: true,
+                }))
+              )
+                return;
+              if (
+                subtitles.selected === id &&
+                subtitles.cue &&
+                !subtitles.dirty
+              )
+                await workspaceModal.open('placement');
+            }),
           formatSelection: () => void workspaceModal.open('selection'),
           formatText: (style) =>
             formatCueText(
@@ -1897,6 +1922,16 @@
   </div>
   <FontDiagnostics {media} />
   <TooltipLayer owner={tooltips} context={actionContext} />
+  {#if workspaceModal.identity === 'placement' && subtitles.selected !== null}
+    <PlacementDialog
+      {doc}
+      selected={subtitles.selected}
+      {status}
+      onapply={(version, cueId, placement) =>
+        subtitles.command({ kind: 'placeCue', cueId, placement }, { version })}
+      onclose={() => workspaceModal.close()}
+    />
+  {/if}
   {#if workspaceModal.identity === 'selection' && textEditor && subtitles.cue}
     <SelectionDialog
       {subtitles}
