@@ -302,7 +302,38 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (referenceTrial === 'recover' || query.has('pendingRecovery'))
             return structuredClone(recovery);
           return { entries: [], error: null };
+        case 'release_prepare':
+          return {
+            blocked: false,
+            omitted: 0,
+            omittedIds: [],
+            files: ['ass', 'srt', 'no-tags.srt'].map((ext, index) => ({
+              index,
+              name: 'Test.' + ext,
+              cues: 1,
+              bytes: 50,
+              sample: 'Project cue',
+              errors: [],
+              issues: [],
+              losses: [],
+              lossCount: 0,
+            })),
+          };
+        case 'release_publish':
+          document.body.dataset.published = 'yes';
+          return ['ass', 'srt', 'no-tags.srt'].map((ext, index) => ({
+            index,
+            name: 'Test.' + ext,
+            error: null,
+          }));
+        case 'release_cancel':
+          return null;
         case 'choose_file':
+          if (query.has('releaseTrial')) {
+            if (args.kind === 'projectFolder') return '/demo/release';
+            if (args.kind === 'subtitles') return '/second.srt';
+            if (args.kind === 'project') return '/other.vsfproject';
+          }
           if (document.body.dataset.badReference && args.kind === 'subtitles')
             return '/invalid.srt';
           if (
@@ -498,6 +529,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           savedSubtitle = args.request!.subtitlePath as string | null;
           document.body.dataset.savedSubtitle = savedSubtitle ?? '';
           saves.push(args.request!);
+          if (query.has('releaseTrial'))
+            document.body.dataset.savedOptions = JSON.stringify(
+              args.request!.options,
+            );
           if (referenceTrial === 'recentRefused') {
             document.body.dataset.offlineSave = JSON.stringify([
               args.request!.token,
@@ -849,6 +884,10 @@ function workspaceReady() {
     !!menuState!.enabled.includes('settings')
   );
 }
+if (query.has('releaseTrial'))
+  window.addEventListener('trial-action', (e) =>
+    menuAction((e as CustomEvent<string>).detail),
+  );
 function menuAction(action: string) {
   callbacks.get(eventHandler)!({ payload: action });
 }

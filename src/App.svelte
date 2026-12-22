@@ -396,6 +396,10 @@
       () => confirmation!.showModal(),
       (timing) => preferences.restoreTiming(timing),
       () => review.drafts.size,
+      {
+        dirty: (): boolean => projects.releaseDirty,
+        discard: (): void => projects.discardRelease(),
+      },
     ),
   );
 
@@ -2022,7 +2026,11 @@
       {doc}
       selected={subtitles.selected}
       saved={projects.release ?? null}
-      onremember={(recipe) => (projects.release = recipe)}
+      onremember={projects.path
+        ? (recipe) => {
+            if (projects.path) projects.release = recipe;
+          }
+        : undefined}
       onclose={() => workspaceModal.close()}
     />
   {/if}

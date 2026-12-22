@@ -1724,6 +1724,9 @@ atomic, so a late collision can produce a partial result. The UI shows each
 outcome and excludes completed files on retry. Project version 9 can store
 filename templates, selection, scope, precision and encoding options. Output
 folders, write authority, temporary files and publication state stay local.
+The attached project owns a pending recipe. A clean quit autosaves it with
+the view. Replacement and other unsaved work share one project decision.
+Standalone export cannot change Save behavior.
 
 ASS release copies use conventional Events column order for demuxers that
 assume fixed positions. The format layer remaps Dialogue and structured

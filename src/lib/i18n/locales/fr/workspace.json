@@ -111,5 +111,6 @@
   "loopUnconfirmed": "Modification de la boucle non confirmée.",
   "closeMediaUnconfirmed": "Fermeture du média non confirmée.",
   "openMediaUnconfirmed": "Impossible de confirmer le fichier ouvert.",
-  "discardGroupsWarning": "Enregistrez le projet pour conserver les modifications des groupes de calage."
+  "discardGroupsWarning": "Enregistrez le projet pour conserver les modifications des groupes de calage.",
+  "discardRecipeWarning": "Enregistrez le projet pour conserver vos paramètres d’exportation."
 }

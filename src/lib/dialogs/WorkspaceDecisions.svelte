@@ -36,7 +36,8 @@
   const t = $derived(interfaceText().getFixedT(null, 'workspace'));
   const unsentOnly = $derived(subtitleDecision.payload?.unsentOnly);
   const projectDirty = $derived(
-    subtitleDecision.payload?.markers ||
+    subtitleDecision.payload?.release ||
+      subtitleDecision.payload?.markers ||
       subtitleDecision.payload?.review ||
       subtitles.snapshot.projectRulesDirty ||
       subtitles.snapshot.groupsDirty ||
@@ -86,6 +87,9 @@
     {#if subtitleDecision.payload?.markers}
       <p>{t('discardMarkersWarning')}</p>
     {/if}
+    {#if subtitleDecision.payload?.release}<p>
+        {t('discardRecipeWarning')}
+      </p>{/if}
     {#if doc.projectRulesDirty}
       <p>{t('discardRulesWarning')}</p>
     {/if}

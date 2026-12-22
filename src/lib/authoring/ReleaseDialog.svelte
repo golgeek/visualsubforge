@@ -25,7 +25,7 @@
     doc: DocumentSnapshot;
     selected: number | null;
     saved: ReleaseRecipe | null;
-    onremember: (recipe: ReleaseRecipe) => void;
+    onremember: ((recipe: ReleaseRecipe) => void) | undefined;
     onclose: () => Promise<void>;
   } = $props();
   const t = $derived(interfaceText().getFixedT(null, 'conversion'));
@@ -227,7 +227,7 @@
       ];
       const partial = replies.some((r) => r.error !== null);
       message = partial ? t('releasePartial') : t('complete');
-      if (!partial && remember) {
+      if (!partial && remember && onremember) {
         const reusable = $state.snapshot(recipe);
         for (const row of written)
           if (!row.error) reusable.files[row.index]!.enabled = true;
@@ -411,11 +411,12 @@
       {/if}
     </div>
   </div>
-  <label class="remember"
-    ><input type="checkbox" disabled={!!busy} bind:checked={remember} />{t(
-      'releaseRemember',
-    )}</label
-  >
+  {#if onremember}<label class="remember"
+      ><input type="checkbox" disabled={!!busy} bind:checked={remember} />{t(
+        'releaseRemember',
+      )}</label
+    >
+  {/if}
   <div role="status" class:problem={stale || report?.blocked}>{status}</div>
   <footer>
     <button

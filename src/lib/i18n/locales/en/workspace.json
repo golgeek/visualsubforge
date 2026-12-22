@@ -110,5 +110,6 @@
   "loopUnconfirmed": "Loop change unconfirmed.",
   "closeMediaUnconfirmed": "Could not confirm that the media closed.",
   "openMediaUnconfirmed": "Could not confirm which file is open.",
-  "discardGroupsWarning": "Save the project to keep timing group changes."
+  "discardGroupsWarning": "Save the project to keep timing group changes.",
+  "discardRecipeWarning": "Save the project to keep your export settings."
 }

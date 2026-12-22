@@ -122,6 +122,16 @@ export class ProjectWorkflow {
   private attachment = $state.raw<ProjectAttachment | null>(null);
   release = $state.raw<ProjectOptions['release']>(null);
   private savedRelease = $state.raw<ProjectOptions['release']>(null);
+  // Recipes are tiny and ordered. Compare values, since the dialog returns a fresh object.
+  get releaseDirty(): boolean {
+    return (
+      !!this.path &&
+      JSON.stringify(this.release) !== JSON.stringify(this.savedRelease)
+    );
+  }
+  discardRelease() {
+    this.release = this.savedRelease;
+  }
   private savedSubtitle = $state<string | null>(null);
   get referenceChanged() {
     return (
@@ -177,7 +187,8 @@ export class ProjectWorkflow {
     if (
       !saveProjectToReplace &&
       !markers?.dirty &&
-      !this.document.snapshot.projectRulesDirty
+      !this.document.snapshot.projectRulesDirty &&
+      !this.releaseDirty
     )
       return { discard: null };
     let discard: MarkerDiscard | null = null;
@@ -577,13 +588,16 @@ export class ProjectWorkflow {
   private standalone = $state.raw<{ generation: number; path: string } | null>(
     null,
   );
-  private needsProject(markers = this.workspace.markersDirty?.()) {
+  private needsProject(
+    markers = this.workspace.markersDirty?.(),
+    includeRelease = true,
+  ) {
     const doc = this.document.snapshot;
     return !!(
       markers ||
       doc.projectRulesDirty ||
       doc.groupsDirty ||
-      this.release !== this.savedRelease ||
+      (includeRelease && this.releaseDirty) ||
       doc.translation?.dirty ||
       doc.review?.dirty
     );
@@ -925,7 +939,9 @@ export class ProjectWorkflow {
     if (this.document.committing) await this.waitForCueCommit();
     this.check(operation);
     const markers = await this.workspace.refreshMarkers?.();
-    const contextWasDirty = this.needsProject(markers?.dirty);
+    // A clean quit persists the opted-in recipe with the playhead and layout.
+    // Other unsaved work gets one joint Save/Discard/Cancel decision.
+    const contextWasDirty = this.needsProject(markers?.dirty, false);
     let saved = false;
     const promptedDocument = this.document.snapshot;
     let discardVersion: DocumentSnapshot | null = null;
