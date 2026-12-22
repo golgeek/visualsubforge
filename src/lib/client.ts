@@ -367,6 +367,8 @@ export const textAccept = (id: number, target: TextTarget = null) =>
 export function placementFrame(session: number, clock: number) {
   return convertFileSrc(String(session) + '-' + String(clock), 'vsfframe');
 }
+export const { blockStart, blockView, blockAccept, blockCancel } = commands;
+export type BlockSummary = NonNullable<Awaited<ReturnType<typeof blockView>>>;
 export const releasePrepare = commands.releasePrepare;
 export const releaseCancel = commands.releaseCancel;
 export const releasePublish = commands.releasePublish;

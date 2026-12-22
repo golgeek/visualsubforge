@@ -32,7 +32,7 @@ mod statistics;
 pub(crate) mod translation;
 #[cfg(test)]
 pub(crate) use statistics::ipc_sample as statistics_ipc_sample;
-mod texts;
+pub(crate) mod texts;
 #[cfg(test)]
 pub(crate) use texts::conversion_ipc_samples;
 #[cfg(test)]

@@ -17,17 +17,20 @@ use vsf_application::{
     text::{self, Proposal},
 };
 
+pub(crate) mod block;
 mod conversion;
 mod fonts;
 mod styles;
 
 enum Request {
+    Block,
     Text(Operation),
     Style(style_engine::StyleOperation),
     Font(crate::font_review::FontOperation),
     Conversion(vsf_application::conversion::ConversionOptions),
 }
 enum Prepared {
+    Block(Box<vsf_application::authoring::block::Proposal>),
     Text(Proposal),
     Style(style_engine::Proposal),
     Font(fonts::PreparedFont),

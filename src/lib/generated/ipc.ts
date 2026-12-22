@@ -426,6 +426,29 @@ export const commands = {
     __TAURI_INVOKE<visualsubforge_document_Snapshot_Serialize>('font_accept', {
       id,
     }),
+  blockStart: (
+    generation: number,
+    revision: number,
+    path: string,
+    request: vsf_application_authoring_block_BlockRequest,
+  ) =>
+    __TAURI_INVOKE<number>('block_start', {
+      generation,
+      revision,
+      path,
+      request,
+    }),
+  blockView: (id: number) =>
+    __TAURI_INVOKE<vsf_application_authoring_block_BlockSummary | null>(
+      'block_view',
+      { id },
+    ),
+  blockCancel: (id: number) => __TAURI_INVOKE<null>('block_cancel', { id }),
+  blockAccept: (id: number, keepCoordinates: boolean) =>
+    __TAURI_INVOKE<visualsubforge_document_Snapshot_Serialize>('block_accept', {
+      id,
+      keepCoordinates,
+    }),
   conversionStart: (
     generation: number,
     revision: number,
@@ -1768,11 +1791,46 @@ export type visualsubforge_preferences_shortcuts_Binding_Serialize = {
   macKey?: string | null;
 };
 
+export type vsf_application_authoring_block_BlockEventSummary = {
+  comment: boolean;
+  startMs: number;
+  endMs: number;
+  layer: number;
+  style: string;
+  sample: string;
+};
+
+export type vsf_application_authoring_block_BlockRequest = {
+  first: number;
+  last: number;
+  referenceMs: number;
+  destinationMs: number;
+  layerOffset: number;
+  reuseStyles: boolean;
+};
+
 export type visualsubforge_document_review_BlockRow = {
   row: number;
   block: vsf_application_comparison_ShiftBlock;
   firstCue: number;
   lastCue: number;
+};
+
+export type vsf_application_authoring_block_BlockStyle = {
+  name: string;
+  target: string;
+  conflict: boolean;
+  copied: boolean;
+};
+
+export type vsf_application_authoring_block_BlockSummary = {
+  rows: vsf_application_authoring_block_BlockEventSummary[];
+  styles: vsf_application_authoring_block_BlockStyle[];
+  fonts: string[];
+  sourceCanvas: [number, number];
+  destinationCanvas: [number, number];
+  confirmCoordinates: boolean;
+  attachments: number;
 };
 
 /**

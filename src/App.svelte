@@ -21,6 +21,7 @@
   import { Appearance } from './lib/ui/appearance';
   import { timingFamily } from './lib/quality/quality-display';
   import { CueFixes } from './lib/quality/cue-fixes.svelte';
+  import BlockDialog from './lib/authoring/BlockDialog.svelte';
   import ReleaseDialog from './lib/authoring/ReleaseDialog.svelte';
   import EncodingDialog from './lib/authoring/EncodingDialog.svelte';
   import PlacementDialog from './lib/authoring/PlacementDialog.svelte';
@@ -1887,6 +1888,25 @@
           reviewIssue: reviewCueIssue,
           fixCurrentCue: () => fixCurrentCue('editor'),
           openAuthoring: (kind: AuthoringModal) => dialogs.openAuthoring(kind),
+          block: () =>
+            void workspace.task(async () => {
+              if (
+                !(await subtitles.apply()) ||
+                subtitles.dirty ||
+                subtitles.snapshot.format?.name !== 'ass'
+              )
+                return;
+              if (
+                status.loaded &&
+                !status.paused &&
+                !(await commandMedia(mediaActions, {
+                  kind: 'pause',
+                  paused: true,
+                }))
+              )
+                return;
+              await workspaceModal.open('block');
+            }),
           variants: () =>
             void workspace.task(async () => {
               if (
@@ -1942,6 +1962,18 @@
   </div>
   <FontDiagnostics {media} />
   <TooltipLayer owner={tooltips} context={actionContext} />
+  {#if workspaceModal.identity === 'block'}
+    <BlockDialog
+      {doc}
+      {status}
+      settled={media.settledPosition}
+      cuts={scenes.sceneCuts}
+      onseek={(seconds) =>
+        commandMedia(mediaActions, { kind: 'seek', seconds })}
+      onaccept={(id, version, keep) => subtitles.acceptBlock(id, version, keep)}
+      onclose={() => workspaceModal.close()}
+    />
+  {/if}
   {#if workspaceModal.identity === 'variants'}
     <ReleaseDialog
       {doc}

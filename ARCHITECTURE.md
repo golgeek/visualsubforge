@@ -1726,3 +1726,19 @@ ASS release copies use conventional Events column order for demuxers that
 assume fixed positions. The format layer remaps Dialogue and structured
 Comment records and reports omitted custom columns. Ordinary Save retains
 the original format lines, field order and private metadata.
+
+## ASS sequence import
+
+The document review worker reads one bounded UTF-8 input and retains an
+immutable proposal. Event indices count Dialogue and Comment records in
+file order. The format adapter matches declared columns and appends before
+trailing sections. The application maps required styles and named resets,
+shifts times together, validates the serialized result and checks that every
+existing cue is unchanged. Attachments stay with their owning scripts.
+
+The dialog holds only the review ID, settings and summary. Acceptance checks
+the capture key, allocates new identities through the structural editor
+and binds the full script to that order in one history entry. Source binding
+compares identities and serializable fields. The editor retains project-only
+timing assignments for existing IDs. Shot review uses the paused frame
+protocol on explicit seeks, including visible scene boundaries.

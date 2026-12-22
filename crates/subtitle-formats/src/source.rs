@@ -111,7 +111,19 @@ impl Source {
         let parsed = parse_with_ids(input, Some(format), |i| {
             document.cues().get(i).map_or(CueId(0), |c| c.id())
         })?;
-        if &parsed.document != document {
+        // Project-only timing assignments never appear in a subtitle file.
+        // Match every serializable field and the destination identities.
+        let fields = |cue: &subtitle_core::Cue| (cue.id(), cue.start(), cue.end());
+        if parsed.document.cues().len() != document.cues().len()
+            || parsed
+                .document
+                .cues()
+                .iter()
+                .zip(document.cues())
+                .any(|(a, b)| {
+                    fields(a) != fields(b) || a.text() != b.text() || a.metadata() != b.metadata()
+                })
+        {
             return Err(Error::Validation {
                 format,
                 message: "Replacement cues do not match incoming source records".into(),

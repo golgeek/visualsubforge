@@ -68,6 +68,7 @@
       fixCurrentCue: () => void;
       reviewIssue: (rule: QualityRule) => void;
       openAuthoring: (kind: AuthoringModal) => Promise<void>;
+      block: () => void;
       variants: () => void;
       chooseEncoding: () => void;
       placeCue: () => void;
@@ -357,6 +358,7 @@
           event.currentTarget.value = '';
           if (item === 'place') actions.placeCue();
           if (item === 'convert') void workspace.run('convertSubtitles');
+          if (item === 'block') actions.block();
           if (item === 'variants') actions.variants();
         }}
       >
@@ -366,6 +368,10 @@
           disabled={!cue || media.pending || media.status.seeking}
           >{interfaceText().t('styles:place')}</option
         >
+        {#if doc.format?.name === 'ass'}
+          <option value="block">{interfaceText().t('styles:blockTitle')}</option
+          >
+        {/if}
         <option value="convert">{t('export')}</option>
         <option value="variants" disabled={!doc.cues.length}
           >{interfaceText().t('conversion:releaseTitle')}</option

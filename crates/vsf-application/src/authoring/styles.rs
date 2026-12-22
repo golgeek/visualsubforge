@@ -501,6 +501,10 @@ fn rename_resets(text: &str, old: &str, new: &str) -> Result<String> {
     Ok(result)
 }
 fn reset_ranges(text: &str, old: &str) -> Result<Vec<std::ops::Range<usize>>> {
+    named_resets(text, Some(old))
+}
+
+pub(super) fn named_resets(text: &str, old: Option<&str>) -> Result<Vec<std::ops::Range<usize>>> {
     if !text
         .split('\\')
         .skip(1)
@@ -541,9 +545,13 @@ fn reset_ranges(text: &str, old: &str) -> Result<Vec<std::ops::Range<usize>>> {
                     );
                 }
                 if let Some(argument) = token.strip_prefix('r') {
-                    if argument == old {
+                    if old.map_or_else(
+                        || !argument.is_empty() && argument.trim() == argument,
+                        |old| argument == old,
+                    ) {
                         ranges.push(offset + 1..offset + token.len());
-                    } else if argument.trim() == old {
+                    } else if old.map_or_else(|| !argument.is_empty(), |old| argument.trim() == old)
+                    {
                         return Err(
                             "Style rename needs manual review of a padded reset name".into()
                         );

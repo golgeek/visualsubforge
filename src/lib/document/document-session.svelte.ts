@@ -26,6 +26,7 @@ import {
   textAccept,
   styleAccept,
   fontAccept,
+  blockAccept,
   pluginAccept,
   type PluginInput,
   translationAction,
@@ -427,6 +428,15 @@ export class DocumentSession {
     if (this.accepted !== expected || this.dirty)
       return Promise.reject(new Error(interfaceText().t('timing:changed')));
     return this.update(() => (this.client.styleAccept ?? styleAccept)(id));
+  }
+  acceptBlock(
+    id: number,
+    expected: DocumentSnapshot,
+    keepCoordinates: boolean,
+  ): Promise<boolean> {
+    if (this.accepted !== expected || this.dirty)
+      return Promise.reject(new Error(interfaceText().t('timing:changed')));
+    return this.update(() => blockAccept(id, keepCoordinates));
   }
   acceptFont(id: number, expected: DocumentSnapshot): Promise<boolean> {
     if (this.accepted !== expected || this.dirty)
