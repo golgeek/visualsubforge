@@ -60,6 +60,7 @@ mod native_quit;
     any(target_os = "macos", target_os = "windows", target_os = "linux")
 ))]
 mod native_surface;
+mod placement_frame;
 #[cfg(all(feature = "media-prototype", target_os = "macos"))]
 mod playback_bench;
 mod plugin_choices;
@@ -121,6 +122,7 @@ fn main() {
     #[cfg(feature = "desktop-e2e")]
     let handler = desktop_test::with_menu_probe(handler);
     let app = builder
+        .register_asynchronous_uri_scheme_protocol("vsfframe", placement_frame::serve)
         .invoke_handler(handler)
         .setup(move |app| {
             ipc.mount_events(app);

@@ -1649,3 +1649,15 @@ named properties and splices only the requested override. The UI discards
 late responses and commits through the ordinary ungrouped cue edit. Closing
 restores the editor focus and selection. No selection lookup runs during
 playback or ordinary typing.
+
+## Paused placement picture
+
+The main webview can request one paused image through the vsfframe protocol.
+Its numeric key identifies the current media session and playback time in
+milliseconds. The blocking handler accepts no path. It creates a private
+temporary directory, submits one internal screenshot command to the native
+player thread, verifies the returned clock and session, reads at most 32 MiB
+of PNG data and drops the directory. Requests never queue behind another
+capture. The response disables caching. No ordinary command carries a video
+frame. The native surface, ongoing playback and render callback stay under
+their existing owners.

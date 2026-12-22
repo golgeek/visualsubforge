@@ -91,6 +91,13 @@ pub enum Action {
         seek: Option<f64>,
     },
     ClearLoop,
+    // Private image protocol only. The caller creates its own temporary file.
+    #[serde(skip)]
+    #[specta(skip)]
+    PlacementFrame {
+        path: String,
+        clock: u64,
+    },
     // Private to the installed Windows smoke. Never accept output paths from IPC.
     #[cfg(all(feature = "media-prototype", target_os = "windows"))]
     #[serde(skip)]
@@ -943,6 +950,20 @@ impl Media {
                                 }
                                 let active = player.as_mut().ok_or("No media is open")?;
                                 match action {
+                                    Action::PlacementFrame { path, clock } => {
+                                        if !active.paused()
+                                            || active.seeking()
+                                            || status.video_stream.is_none()
+                                            || crate::media_transport::position(
+                                                active,
+                                                status.queued_audio_clock,
+                                            )
+                                            .is_none_or(|t| (t * 1000.).round() as u64 != *clock)
+                                        {
+                                            return Err("The playback frame changed".into());
+                                        }
+                                        active.command(&["screenshot-to-file", path, "video"])?;
+                                    }
                                     Action::Pause { paused } => selection.pause(active, *paused)?,
                                     Action::Seek { seconds } => selection.seek(active, *seconds)?,
                                     Action::StartRun {
