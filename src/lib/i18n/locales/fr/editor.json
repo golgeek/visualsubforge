@@ -28,6 +28,8 @@
   "styled": "{{format}} · {{step}} ms · sauts de ligne enregistrés sous la forme {{escape}}",
   "vttHelp": "Les paramètres, styles, régions et identifiants WebVTT sont conservés. L’aperçu natif peut ignorer le CSS et le placement des régions ou afficher les annotations ruby dans le texte. L’affichage du texte synchronisé peut différer de celui des navigateurs.",
   "vtt": "WebVTT · 1 ms · L’aperçu peut différer de celui des navigateurs",
+  "tools": "Outils",
+  "subtitleTools": "Outils de sous-titrage",
   "export": "Exporter les sous-titres…",
   "draft": "Brouillon",
   "accepted": "Validé",

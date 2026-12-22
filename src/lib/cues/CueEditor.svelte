@@ -343,50 +343,34 @@
     {:else if doc.format?.name === 'vtt'}
       <small title={t('vttHelp')}>{t('vtt')}</small>
     {/if}
-    {#if doc.decoding}
-      {@const guess =
-        doc.decoding.evidence === 'ambiguous' ||
-        doc.decoding.evidence === 'likely'}
-      <button
-        class="codec"
-        title={t('encodingTitle')}
+    {#if doc.loaded && doc.format?.name !== 'vtt'}
+      <select
+        class="tools"
+        aria-label={t('subtitleTools')}
         disabled={busy ||
           confirming ||
           !ready ||
           editing.composing ||
           editing.discarding}
-        onclick={actions.chooseEncoding}
-        >{doc.decoding.codec.toUpperCase()}{guess ? ' ?' : ''}</button
+        onchange={(event) => {
+          const item = event.currentTarget.value;
+          event.currentTarget.value = '';
+          if (item === 'place') actions.placeCue();
+          if (item === 'convert') void workspace.run('convertSubtitles');
+          if (item === 'variants') actions.variants();
+        }}
       >
-    {/if}
-    {#if doc.loaded && doc.format?.name !== 'vtt'}
-      <button
-        disabled={!cue ||
-          busy ||
-          confirming ||
-          editing.composing ||
-          editing.discarding ||
-          media.pending ||
-          media.status.seeking}
-        onclick={actions.placeCue}>{interfaceText().t('styles:place')}</button
-      >
-
-      <button
-        type="button"
-        disabled={busy || confirming || !ready}
-        onclick={() => void workspace.run('convertSubtitles')}
-        >{t('export')}</button
-      >
-      <button
-        disabled={!doc.cues.length ||
-          busy ||
-          confirming ||
-          !ready ||
-          editing.composing ||
-          editing.discarding}
-        onclick={actions.variants}
-        >{interfaceText().t('conversion:releaseTitle')}</button
-      >
+        <option value="" disabled selected>{t('tools')}</option>
+        <option
+          value="place"
+          disabled={!cue || media.pending || media.status.seeking}
+          >{interfaceText().t('styles:place')}</option
+        >
+        <option value="convert">{t('export')}</option>
+        <option value="variants" disabled={!doc.cues.length}
+          >{interfaceText().t('conversion:releaseTitle')}</option
+        >
+      </select>
     {/if}
   </div>
   <div
@@ -599,6 +583,22 @@
       onmousedown={(e) => e.preventDefault()}
       onclick={() => void editing.discard()}>{t('discard')}</button
     >
+    {#if doc.decoding}
+      {@const guess =
+        doc.decoding.evidence === 'ambiguous' ||
+        doc.decoding.evidence === 'likely'}
+      <button
+        class="codec"
+        title={t('encodingTitle')}
+        disabled={busy ||
+          confirming ||
+          !ready ||
+          editing.composing ||
+          editing.discarding}
+        onclick={actions.chooseEncoding}
+        >{doc.decoding.codec.toUpperCase()}{guess ? ' ?' : ''}</button
+      >
+    {/if}
     <div
       class="edit-status"
       class:recovery={(retrying || !!subtitles.editError) && !draftTimeError}
@@ -643,6 +643,10 @@
 </section>
 
 <style>
+  .editorbar select.tools {
+    width: 9em;
+    max-width: 100%;
+  }
   .codec {
     min-width: 10ch;
     font-variant-numeric: tabular-nums;
@@ -709,6 +713,14 @@
     flex: 1 1 22rem;
     min-width: 0;
     min-height: var(--control-height);
+  }
+
+  /* Reserve the encoding control from the existing status allowance.
+     Its confirmation marker must not push the row onto another line. */
+  @container (width > 42rem) {
+    .codec + .edit-status:not(.recovery) {
+      flex-basis: 11rem;
+    }
   }
 
   .edit-status button {

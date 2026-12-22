@@ -28,6 +28,8 @@
   "styled": "{{format}} · {{step}} ms · line breaks save as {{escape}}",
   "vttHelp": "WebVTT settings, style/region records and identifiers are preserved. Native preview may omit CSS and region layout or show ruby annotations inline. Timed text may differ from browsers.",
   "vtt": "WebVTT · 1 ms · Preview may differ from browsers",
+  "tools": "Tools",
+  "subtitleTools": "Subtitle tools",
   "export": "Export subtitles…",
   "draft": "Draft",
   "accepted": "Accepted",
