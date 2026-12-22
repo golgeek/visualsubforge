@@ -102,6 +102,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             text_review::text_format,
             text_review::text_selection,
             text_review::cue_placement,
+            text_review::lyric_review,
             quality_profile::quality_profile_open,
             quality_profile::quality_profile_save,
             desktop::finish_exit,

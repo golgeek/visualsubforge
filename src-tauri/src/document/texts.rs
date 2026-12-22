@@ -217,22 +217,28 @@ impl Documents {
         revision: u64,
         id: u64,
     ) -> Result<vsf_application::placement::PlacementView> {
-        let (source, cue) = {
-            let store = self.0.lock().map_err(|_| "Document state unavailable")?;
-            store
-                .check_version(generation, revision)
-                .map_err(|_| "stale")?;
-            let loaded = store.loaded.as_ref().ok_or("stale")?;
-            let cue = loaded
-                .editor
-                .document()
-                .cues()
-                .iter()
-                .find(|cue| cue.id() == CueId(id))
-                .ok_or("stale")?;
-            (loaded.source().clone(), cue.clone())
-        };
+        let (source, cue) = self.authoring_cue(generation, revision, id)?;
         vsf_application::placement::inspect(&source, &cue)
+    }
+    pub(crate) fn authoring_cue(
+        &self,
+        generation: u64,
+        revision: u64,
+        id: u64,
+    ) -> Result<(Source, subtitle_core::Cue)> {
+        let store = self.0.lock().map_err(|_| "Document state unavailable")?;
+        store
+            .check_version(generation, revision)
+            .map_err(|_| "stale")?;
+        let loaded = store.loaded.as_ref().ok_or("stale")?;
+        let cue = loaded
+            .editor
+            .document()
+            .cues()
+            .iter()
+            .find(|cue| cue.id() == CueId(id))
+            .ok_or("stale")?;
+        Ok((loaded.source().clone(), cue.clone()))
     }
     pub(crate) fn selection(
         &self,

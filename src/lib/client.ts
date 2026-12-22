@@ -392,6 +392,10 @@ export type EncodingSample = Awaited<
   ReturnType<typeof encodingSamples>
 >[number];
 export type Codec = EncodingSample['codec'];
+export const lyricReview = commands.lyricReview;
+export type LyricSegment = Awaited<
+  ReturnType<typeof lyricReview>
+>['segments'][number];
 type WirePlacement = Awaited<ReturnType<typeof commands.cuePlacement>>;
 export type Placement = Omit<WirePlacement['placement'], 'point'> & {
   point: [number, number] | null;

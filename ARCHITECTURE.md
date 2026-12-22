@@ -1742,3 +1742,17 @@ and binds the full script to that order in one history entry. Source binding
 compares identities and serializable fields. The editor retains project-only
 timing assignments for existing IDs. Shot review uses the paused frame
 protocol on explicit seeks, including visible scene boundaries.
+
+## Lyric timing
+
+The Lyrics dialog holds a segment draft for one accepted ASS cue. Playback
+uses the existing media run and settled clock. The modal stops its loop on
+exit. Taps round absolute offsets to centiseconds before calculating
+durations. A marker edit keeps later boundaries where possible and never
+makes a segment negative. A rest is an empty segment with its own duration.
+
+The application parses plain text and isolated k and kf commands, rejects
+unsupported combinations, checks timing locks and whole grapheme boundaries
+and produces a single cue edit. No segmentation or highlight animation runs
+in the closed editor. The generated ASS remains the source of truth for
+Undo, saved files, reopening and recovery.

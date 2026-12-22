@@ -21,6 +21,7 @@
   import { Appearance } from './lib/ui/appearance';
   import { timingFamily } from './lib/quality/quality-display';
   import { CueFixes } from './lib/quality/cue-fixes.svelte';
+  import LyricsDialog from './lib/authoring/LyricsDialog.svelte';
   import BlockDialog from './lib/authoring/BlockDialog.svelte';
   import ReleaseDialog from './lib/authoring/ReleaseDialog.svelte';
   import EncodingDialog from './lib/authoring/EncodingDialog.svelte';
@@ -1888,7 +1889,7 @@
           reviewIssue: reviewCueIssue,
           fixCurrentCue: () => fixCurrentCue('editor'),
           openAuthoring: (kind: AuthoringModal) => dialogs.openAuthoring(kind),
-          block: () =>
+          sequence: (kind) =>
             void workspace.task(async () => {
               if (
                 !(await subtitles.apply()) ||
@@ -1905,7 +1906,8 @@
                 }))
               )
                 return;
-              await workspaceModal.open('block');
+              if (kind === 'block' || subtitles.cue)
+                await workspaceModal.open(kind);
             }),
           variants: () =>
             void workspace.task(async () => {
@@ -1962,6 +1964,27 @@
   </div>
   <FontDiagnostics {media} />
   <TooltipLayer owner={tooltips} context={actionContext} />
+  {#if workspaceModal.identity === 'lyrics' && subtitles.cue}
+    <LyricsDialog
+      {doc}
+      cue={subtitles.cue}
+      {status}
+      settled={media.settledPosition}
+      oncommand={(action) => commandMedia(mediaActions, action)}
+      onapply={(version, cue, text) =>
+        subtitles.command(
+          {
+            kind: 'edit',
+            cueId: cue.id,
+            startMs: cue.startMs,
+            endMs: cue.endMs,
+            text,
+          },
+          { version },
+        )}
+      onclose={() => workspaceModal.close()}
+    />
+  {/if}
   {#if workspaceModal.identity === 'block'}
     <BlockDialog
       {doc}

@@ -536,6 +536,18 @@ export const commands = {
       revision,
       cueId,
     }),
+  lyricReview: (
+    generation: number,
+    revision: number,
+    cueId: number,
+    draft: vsf_application_authoring_lyrics_LyricSegment[] | null,
+  ) =>
+    __TAURI_INVOKE<vsf_application_authoring_lyrics_LyricView>('lyric_review', {
+      generation,
+      revision,
+      cueId,
+      draft,
+    }),
   qualityProfileOpen: (path: string) =>
     __TAURI_INVOKE<vsf_application_quality_profile_Profile_Serialize>(
       'quality_profile_open',
@@ -3384,6 +3396,16 @@ export type visualsubforge_plugin_review_LiveFeedback = {
 export type visualsubforge_plugin_review_messages_Localization = {
   catalogs: { [key in string]: { [key in string]: string } };
   messages: visualsubforge_plugin_review_messages_Messages;
+};
+
+export type vsf_application_authoring_lyrics_LyricSegment = {
+  text: string;
+  cs: number;
+  sweep: boolean;
+};
+export type vsf_application_authoring_lyrics_LyricView = {
+  segments: vsf_application_authoring_lyrics_LyricSegment[];
+  text: string;
 };
 
 export type vsf_application_quality_timing_fix_Manual = {

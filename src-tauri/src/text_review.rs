@@ -200,3 +200,24 @@ pub(crate) async fn cue_placement(
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn lyric_review(
+    app: tauri::AppHandle,
+    generation: SafeU64,
+    revision: SafeU64,
+    cue_id: SafeU64,
+    draft: Option<Vec<vsf_application::authoring::lyrics::LyricSegment>>,
+) -> Result<vsf_application::authoring::lyrics::LyricView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (source, cue) = app.state::<Documents>().authoring_cue(
+            generation.get(),
+            revision.get(),
+            cue_id.get(),
+        )?;
+        vsf_application::authoring::lyrics::review(&cue, source.format(), draft)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
