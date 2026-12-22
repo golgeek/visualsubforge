@@ -294,16 +294,19 @@ async function run() {
       'Existing styles and original fields are inspectable without changing the cue',
     );
 
-    const convert = field('Subtitle tools');
+    const convert = host.querySelector<HTMLButtonElement>('.tools')!;
     assert(
-      convert instanceof HTMLSelectElement &&
-        convert
-          .querySelector('option[value="convert"]')
+      convert instanceof HTMLButtonElement &&
+        host
+          .querySelector('.tool-menu button[value="convert"]')
           ?.textContent?.trim() === 'Export subtitles…',
       'Missing Export subtitles… in Tools',
     );
     convert.focus();
-    input('Subtitle tools', 'convert');
+    convert.click();
+    host
+      .querySelector<HTMLButtonElement>('.tool-menu [value=convert]')!
+      .click();
     await until(() => !!host.querySelector('#conversion-dialog-title'));
     assert(
       occluded && button('Bold').disabled,

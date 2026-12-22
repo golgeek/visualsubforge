@@ -56,6 +56,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           target.dataset.request = JSON.stringify(args);
           return 44;
         case 'block_view':
+          if (query.has('failure')) throw query.get('failure');
           return query.has('pending') ? null : summary;
         case 'block_cancel':
           target.dataset.cancelled = 'yes';

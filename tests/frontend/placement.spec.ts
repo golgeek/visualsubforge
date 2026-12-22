@@ -90,3 +90,31 @@ test('An animated sign stays protected and the other active cues remain reachabl
   await expect(page.locator('#test')).toHaveAttribute('data-closed', 'yes');
   await expect(page.locator('#test')).not.toHaveAttribute('data-edit');
 });
+
+test('Nine configurable anchors respect focus and retain grid nudges', async ({
+  page,
+}) => {
+  const t = localeText('en').getFixedT(null, 'styles');
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  await page.goto('/tests/frontend/placement/?language=en');
+  await page.getByLabel(t('placeExtended')).check();
+  await button(t('placeDrag')).focus();
+  for (let n = 1; n <= 9; n++) {
+    await page.keyboard.press(String(n));
+    await expect(
+      page.locator('.anchors button[aria-pressed=true]'),
+    ).toHaveAttribute('title', new RegExp(' · ' + n + '$'));
+  }
+  await page.getByText(t('anchorKeys')).click();
+  await page.getByRole('combobox', { name: t('bottomLeft') }).selectOption('A');
+  await page.reload();
+  await page.getByLabel(t('placeExtended')).check();
+  await button(t('placeDrag')).focus();
+  await page.keyboard.press('a');
+  await expect(button(t('bottomLeft'))).toHaveAttribute('aria-pressed', 'true');
+  const x = page.getByRole('spinbutton', { name: 'X', exact: true });
+  await x.focus();
+  await page.keyboard.press('9');
+  await expect(button(t('bottomLeft'))).toHaveAttribute('aria-pressed', 'true');
+});

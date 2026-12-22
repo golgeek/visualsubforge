@@ -104,7 +104,7 @@ export async function conversionPerformance({
                 'false' &&
               !document.querySelector('dialog[open]') &&
               !!document.querySelector(
-                '.editor select.tools:enabled option[value="convert"]:enabled',
+                '.editor button.tools:enabled + .tool-menu button[value="convert"]:enabled',
               ),
             select: (label, value) => {
               const field = document.querySelector(`[aria-label="${label}"]`);
@@ -147,7 +147,8 @@ export async function conversionPerformance({
               await b.wait(b.ready);
               const before = await b.state(),
                 opening = performance.now();
-              b.select('Subtitle tools', 'convert');
+              document.querySelector('.tools').click();
+              document.querySelector('.tool-menu [value=convert]').click();
               await b.wait(() =>
                 document.querySelector('[aria-label="Conversion format"]'),
               );

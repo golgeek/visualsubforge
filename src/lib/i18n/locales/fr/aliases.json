@@ -30,5 +30,10 @@
   "saveProjectAs": "Créer un projet",
   "translationReference": "traduire",
   "resync": "synchroniser faire correspondre deux vidéos",
-  "shiftCues": "décalage décalage fixe synchronisation"
+  "shiftCues": "décalage décalage fixe synchronisation",
+  "exportVariants": "Exporter épisode variantes SRT ASS ANSI",
+  "placeSubtitle": "Position alignement ancrage",
+  "editMotion": "Rotation échelle déplacement ASS",
+  "editLyrics": "Karaoké ASS",
+  "importSequence": "Générique début fin"
 }

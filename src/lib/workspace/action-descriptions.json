@@ -269,6 +269,56 @@
     "macShortcut": null,
     "order": 8
   },
+  "exportVariants": {
+    "label": "Export Variants\u2026",
+    "group": "File",
+    "native": true,
+    "shortcut": "",
+    "aliases": ["Release episode SRT ASS ANSI"],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 9
+  },
+  "placeSubtitle": {
+    "label": "Place Subtitle\u2026",
+    "group": "Cue",
+    "native": true,
+    "shortcut": "",
+    "aliases": ["Position alignment anchor"],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 61
+  },
+  "editMotion": {
+    "label": "Motion and Clip\u2026",
+    "group": "Cue",
+    "native": true,
+    "shortcut": "",
+    "aliases": ["Rotate scale move ASS"],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 62
+  },
+  "editLyrics": {
+    "label": "Time Lyrics\u2026",
+    "group": "Cue",
+    "native": true,
+    "shortcut": "",
+    "aliases": ["Karaoke ASS"],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 63
+  },
+  "importSequence": {
+    "label": "Import ASS Sequence\u2026",
+    "group": "Cue",
+    "native": true,
+    "shortcut": "",
+    "aliases": ["Opening ending credits"],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 64
+  },
   "closeMedia": {
     "label": "Close Media",
     "group": "File",
@@ -277,7 +327,7 @@
     "aliases": [],
     "alternateShortcuts": [],
     "macShortcut": null,
-    "order": 9
+    "order": 10
   },
   "closeSubtitles": {
     "label": "Close Subtitles",
@@ -287,7 +337,7 @@
     "aliases": [],
     "alternateShortcuts": [],
     "macShortcut": null,
-    "order": 10
+    "order": 11
   },
   "translationReference": {
     "label": "Translation Reference",

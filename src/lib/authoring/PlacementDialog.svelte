@@ -16,6 +16,7 @@
     pictureSize,
     type Point,
   } from './picture';
+  import AnchorKeys from './AnchorKeys.svelte';
   import AlignmentGrid from './AlignmentGrid.svelte';
   let {
     doc,
@@ -351,6 +352,12 @@
             disabled={locked}
             onchange={(n) => {
               if (draft) draft.anchor = n;
+            }}
+          />
+          <AnchorKeys
+            disabled={locked || !!drag}
+            onanchor={(code) => {
+              if (draft) draft.anchor = code;
             }}
           />
           <label

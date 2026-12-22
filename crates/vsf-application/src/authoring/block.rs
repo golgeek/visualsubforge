@@ -82,7 +82,7 @@ impl Proposal {
 
 fn shifted(time: &str, delta: i64) -> Result<u32> {
     let time = ass::parse_time(time)?.get() as i64 + delta;
-    u32::try_from(time).map_err(|_| "Shift produces a negative or unsupported time".into())
+    u32::try_from(time).map_err(|_| "sequenceTime".into())
 }
 fn mapped_styles(
     incoming: &ass::Source,
@@ -92,7 +92,7 @@ fn mapped_styles(
     fonts: &mut BTreeSet<String>,
 ) -> Result<BTreeMap<String, BlockStyle>> {
     if required.len() > 128 {
-        return Err("Select a block with at most 128 styles".into());
+        return Err("sequenceLimit".into());
     }
     let mut reserved: BTreeSet<_> = destination
         .styles()
@@ -106,7 +106,7 @@ fn mapped_styles(
             .styles()
             .iter()
             .find(|s| s.name == name)
-            .ok_or_else(|| format!("Missing source style {name:?}"))?;
+            .ok_or_else(|| format!("missingStyle:{name}"))?;
         let existing = destination.styles().iter().find(|s| s.name == name);
         let conflict = existing.is_some_and(|s| s != original);
         let copied = existing.is_none() || (conflict && !reuse);
@@ -160,12 +160,17 @@ pub fn propose(
         || !request.reference_ms.is_multiple_of(10)
         || !request.destination_ms.is_multiple_of(10)
     {
-        return Err("Use ASS and centisecond reference times".into());
+        return Err("sequenceTime".into());
     }
-    let input = subtitle_file::parse_document(bytes, Some("ass"))?;
+    if std::str::from_utf8(bytes).is_err() {
+        return Err("sequenceEncoding".into());
+    }
+    let input = subtitle_file::parse_document(bytes, Some("ass")).map_err(|_| "sequenceFormat")?;
     let incoming = input.source.ass().ok_or("Choose an ASS source")?;
     let mut dest = source.ass().ok_or("Open an ASS destination")?.clone();
-    let mut events = incoming.block_events(request.first as usize, request.last as usize)?;
+    let mut events = incoming
+        .block_events(request.first as usize, request.last as usize)
+        .map_err(|_| "sequenceRange")?;
     let delta = i64::from(request.destination_ms) - i64::from(request.reference_ms);
     let mut required = BTreeSet::new();
     let mut fonts = BTreeSet::new();
@@ -174,7 +179,7 @@ pub fn propose(
         required.insert(ass_style_name(event.get("Style")).to_owned());
         let text = event.get("Text");
         if text.len() > MAX_CUE_BYTES {
-            return Err("Imported event exceeds 64 KiB".into());
+            return Err("sequenceLimit".into());
         }
         for range in super::styles::named_resets(text, None)? {
             required.insert(text[range].to_owned());
@@ -183,7 +188,7 @@ pub fn propose(
             for cmd in override_commands(&text[range]) {
                 if let Some(name) = cmd.trim().strip_prefix("fn").filter(|s| !s.is_empty()) {
                     if name.len() > 256 || fonts.len() >= 256 {
-                        return Err("Too many or oversized inline font names".into());
+                        return Err("sequenceLimit".into());
                     }
                     fonts.insert(name.to_owned());
                 }
@@ -203,14 +208,14 @@ pub fn propose(
         let start_ms = shifted(event.get("Start"), delta)?;
         let end_ms = shifted(event.get("End"), delta)?;
         if end_ms < start_ms {
-            return Err("Event ends before its start".into());
+            return Err("sequenceTime".into());
         }
         let layer = match event.get("Layer").trim() {
             "" => 0,
-            value => value.parse::<i32>().map_err(|_| "Invalid event layer")?,
+            value => value.parse::<i32>().map_err(|_| "sequenceLayer")?,
         }
         .checked_add(request.layer_offset)
-        .ok_or("Layer outside the supported range")?;
+        .ok_or("sequenceLayer")?;
         let style = styles[ass_style_name(event.get("Style"))].target.clone();
         let old = event.get("Text");
         let mut text = String::new();
@@ -220,12 +225,12 @@ pub fn propose(
             cursor = range.end;
             text.push_str(&styles[&old[range]].target);
             if text.len() > MAX_CUE_BYTES {
-                return Err("Expanded reset names exceed 64 KiB".into());
+                return Err("sequenceLimit".into());
             }
         }
         text.push_str(&old[cursor..]);
         if text.len() > MAX_CUE_BYTES {
-            return Err("Expanded event exceeds 64 KiB".into());
+            return Err("sequenceLimit".into());
         }
         let sample = text.chars().take(100).collect();
         event.set(

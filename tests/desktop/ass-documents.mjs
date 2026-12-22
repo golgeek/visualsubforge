@@ -210,11 +210,15 @@ export async function assDocuments({
       // fallback canvas alone cannot establish that the video is visible.
       await until('paused placement action', () =>
         browser.execute(() => {
-          const tools = document.querySelector('.editor select.tools:enabled');
-          if (!tools?.querySelector('option[value="place"]:enabled'))
+          const tools = document.querySelector('.editor button.tools:enabled');
+          if (
+            !tools?.nextElementSibling?.querySelector(
+              'button[value="place"]:enabled',
+            )
+          )
             return false;
-          tools.value = 'place';
-          tools.dispatchEvent(new Event('change', { bubbles: true }));
+          tools.click();
+          document.querySelector('.tool-menu [value=place]').click();
           return true;
         }),
       );

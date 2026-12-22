@@ -96,6 +96,31 @@
       "key": ""
     },
     {
+      "action": "exportVariants",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "placeSubtitle",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "editMotion",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "editLyrics",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "importSequence",
+      "mode": "global",
+      "key": ""
+    },
+    {
       "action": "closeMedia",
       "mode": "global",
       "key": ""
@@ -531,6 +556,31 @@
     },
     {
       "action": "convertSubtitles",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "exportVariants",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "placeSubtitle",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "editMotion",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "editLyrics",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "importSequence",
       "mode": "global",
       "key": ""
     },
@@ -1050,6 +1100,31 @@
     },
     {
       "action": "convertSubtitles",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "exportVariants",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "placeSubtitle",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "editMotion",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "editLyrics",
+      "mode": "global",
+      "key": ""
+    },
+    {
+      "action": "importSequence",
       "mode": "global",
       "key": ""
     },

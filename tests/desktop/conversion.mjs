@@ -68,7 +68,7 @@ export async function conversionWorkflow({
     until('conversion workspace ready', () =>
       browser.execute(() => {
         const convert = document.querySelector(
-          '.editor select.tools:enabled option[value="convert"]:enabled',
+          '.editor button.tools:enabled + .tool-menu button[value="convert"]:enabled',
         );
         return (
           document.querySelector('main')?.getAttribute('aria-busy') ===

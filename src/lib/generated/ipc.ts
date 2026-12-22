@@ -4231,10 +4231,21 @@ export type visualsubforge_project_Project =
   | visualsubforge_project_Project_Serialize
   | visualsubforge_project_Project_Deserialize;
 
-export type visualsubforge_document_translation_project_ProjectContext = {
-  reference: visualsubforge_document_translation_project_ProjectReference | null;
-  copiedFrom: visualsubforge_document_translation_project_ProjectOrigin | null;
-};
+export type visualsubforge_document_translation_project_ProjectContext =
+  | visualsubforge_document_translation_project_ProjectContext_Serialize
+  | visualsubforge_document_translation_project_ProjectContext_Deserialize;
+
+export type visualsubforge_document_translation_project_ProjectContext_Deserialize =
+  {
+    reference: visualsubforge_document_translation_project_ProjectReference_Deserialize | null;
+    copiedFrom: visualsubforge_document_translation_project_ProjectOrigin | null;
+  };
+
+export type visualsubforge_document_translation_project_ProjectContext_Serialize =
+  {
+    reference: visualsubforge_document_translation_project_ProjectReference_Serialize | null;
+    copiedFrom: visualsubforge_document_translation_project_ProjectOrigin | null;
+  };
 
 export type visualsubforge_project_ProjectOpenFailure =
   | { kind: 'read'; detail: string }
@@ -4256,13 +4267,27 @@ export type visualsubforge_document_review_ProjectOverride = {
   end?: boolean;
 };
 
-export type visualsubforge_document_translation_project_ProjectReference = {
-  path: string;
-  format: string;
-  sha256: string;
-  codec?: vsf_application_encoding_Codec | null;
-  offsetMs: number;
-};
+export type visualsubforge_document_translation_project_ProjectReference =
+  | visualsubforge_document_translation_project_ProjectReference_Serialize
+  | visualsubforge_document_translation_project_ProjectReference_Deserialize;
+
+export type visualsubforge_document_translation_project_ProjectReference_Deserialize =
+  {
+    path: string;
+    format: string;
+    sha256: string;
+    codec?: vsf_application_encoding_Codec | null;
+    offsetMs: number;
+  };
+
+export type visualsubforge_document_translation_project_ProjectReference_Serialize =
+  {
+    path: string;
+    format: string;
+    sha256: string;
+    codec?: vsf_application_encoding_Codec | null;
+    offsetMs: number;
+  };
 
 export type visualsubforge_project_save_failure_ProjectSaveFailure =
   | { kind: 'extension' }
@@ -4290,7 +4315,7 @@ export type visualsubforge_project_Project_Deserialize = {
   subtitlePath: string | null;
   subtitleFormat?: string | null;
   mediaIdentity: visualsubforge_project_MediaIdentity_Deserialize | null;
-  translation?: visualsubforge_document_translation_project_ProjectContext | null;
+  translation?: visualsubforge_document_translation_project_ProjectContext_Deserialize | null;
   review?: visualsubforge_document_review_ReviewProjectContext_Deserialize | null;
   timingGroups?: visualsubforge_document_assignments_TimingGroups | null;
   subtitleEncoding?: visualsubforge_document_codecs_SourceEncoding | null;
@@ -4306,7 +4331,7 @@ export type visualsubforge_project_Project_Serialize = {
   subtitlePath: string | null;
   subtitleFormat?: string | null;
   mediaIdentity: visualsubforge_project_MediaIdentity_Serialize | null;
-  translation?: visualsubforge_document_translation_project_ProjectContext | null;
+  translation?: visualsubforge_document_translation_project_ProjectContext_Serialize | null;
   review?: visualsubforge_document_review_ReviewProjectContext_Serialize | null;
   timingGroups?: visualsubforge_document_assignments_TimingGroups | null;
   subtitleEncoding?: visualsubforge_document_codecs_SourceEncoding | null;
@@ -4868,14 +4893,14 @@ export type visualsubforge_document_review_ReviewProjectContext =
   | visualsubforge_document_review_ReviewProjectContext_Deserialize;
 
 export type visualsubforge_document_review_ReviewProjectContext_Deserialize = {
-  reference: visualsubforge_document_translation_project_ProjectContext;
+  reference: visualsubforge_document_translation_project_ProjectContext_Deserialize;
   options: vsf_application_comparison_Options;
   discussion?: visualsubforge_document_review_discussion_Discussion_Deserialize;
   package?: visualsubforge_document_review_exchange_PackageLink_Deserialize | null;
 };
 
 export type visualsubforge_document_review_ReviewProjectContext_Serialize = {
-  reference: visualsubforge_document_translation_project_ProjectContext;
+  reference: visualsubforge_document_translation_project_ProjectContext_Serialize;
   options: vsf_application_comparison_Options;
   discussion?: visualsubforge_document_review_discussion_Discussion_Serialize;
   package?: visualsubforge_document_review_exchange_PackageLink_Serialize | null;
@@ -6242,6 +6267,11 @@ export type visualsubforge_desktop_WorkspaceAction =
   | 'save'
   | 'saveAs'
   | 'convertSubtitles'
+  | 'exportVariants'
+  | 'placeSubtitle'
+  | 'editMotion'
+  | 'editLyrics'
+  | 'importSequence'
   | 'closeMedia'
   | 'closeSubtitles'
   | 'undo'

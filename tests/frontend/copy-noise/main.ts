@@ -159,9 +159,7 @@ async function run() {
     );
     assert(
       host
-        .querySelector(
-          'select[aria-label="Subtitle tools"] option[value="convert"]',
-        )
+        .querySelector('.tool-menu [value="convert"]')
         ?.textContent?.trim() === 'Export subtitles…',
       'Export name remains visible in Tools',
     );

@@ -1190,6 +1190,61 @@
       case 'pasteCues':
       case 'pasteCuesAtCursor':
         return clipboard.run(action);
+      case 'exportVariants':
+      case 'placeSubtitle':
+      case 'editMotion':
+      case 'editLyrics':
+      case 'importSequence': {
+        if (cueEditing.composing || cueEditing.discarding) return;
+        const kind = (
+          {
+            exportVariants: 'variants',
+            placeSubtitle: 'placement',
+            editMotion: 'motion',
+            editLyrics: 'lyrics',
+            importSequence: 'block',
+          } as const
+        )[action];
+        gestures.cancelHeld();
+        return workspace
+          .task(async () => {
+            const id = subtitles.selected;
+            if (!(await subtitles.apply()) || subtitles.dirty) return;
+            const doc = subtitles.snapshot;
+            if (!doc.loaded || doc.format?.name === 'vtt') return;
+            if (kind === 'variants') {
+              if (doc.cues.length) await workspaceModal.open(kind);
+              return;
+            }
+            if (
+              kind === 'placement'
+                ? media.pending || status.seeking
+                : doc.format?.name !== 'ass'
+            )
+              return;
+            if (
+              kind !== 'block' &&
+              (!subtitles.cue || subtitles.selected !== id)
+            )
+              return;
+            if (
+              status.loaded &&
+              !status.paused &&
+              !(await commandMedia(mediaActions, {
+                kind: 'pause',
+                paused: true,
+              }))
+            )
+              return;
+            if (
+              subtitles.snapshot === doc &&
+              subtitles.selected === id &&
+              !subtitles.dirty
+            )
+              await workspaceModal.open(kind);
+          })
+          .then(() => {});
+      }
       case 'extractSubtitles':
         return workspace.task(() => extraction.open()).then(() => {});
       case 'closeSubtitles':
@@ -1899,35 +1954,6 @@
           reviewIssue: reviewCueIssue,
           fixCurrentCue: () => fixCurrentCue('editor'),
           openAuthoring: (kind: AuthoringModal) => dialogs.openAuthoring(kind),
-          sequence: (kind) =>
-            void workspace.task(async () => {
-              if (
-                !(await subtitles.apply()) ||
-                subtitles.dirty ||
-                subtitles.snapshot.format?.name !== 'ass'
-              )
-                return;
-              if (
-                status.loaded &&
-                !status.paused &&
-                !(await commandMedia(mediaActions, {
-                  kind: 'pause',
-                  paused: true,
-                }))
-              )
-                return;
-              if (kind === 'block' || subtitles.cue)
-                await workspaceModal.open(kind);
-            }),
-          variants: () =>
-            void workspace.task(async () => {
-              if (
-                (await subtitles.apply()) &&
-                !subtitles.dirty &&
-                subtitles.snapshot.cues.length
-              )
-                await workspaceModal.open('variants');
-            }),
           chooseEncoding: () =>
             void workspace.task(async () => {
               if (
@@ -1936,26 +1962,6 @@
                 subtitles.snapshot.decoding
               )
                 await workspaceModal.open('encoding');
-            }),
-          placeCue: () =>
-            void workspace.task(async () => {
-              const id = subtitles.selected;
-              if (!(await subtitles.apply())) return;
-              if (
-                status.loaded &&
-                !status.paused &&
-                !(await commandMedia(mediaActions, {
-                  kind: 'pause',
-                  paused: true,
-                }))
-              )
-                return;
-              if (
-                subtitles.selected === id &&
-                subtitles.cue &&
-                !subtitles.dirty
-              )
-                await workspaceModal.open('placement');
             }),
           formatSelection: () => void workspaceModal.open('selection'),
           formatText: (style) =>

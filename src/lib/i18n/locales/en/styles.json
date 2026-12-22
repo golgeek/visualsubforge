@@ -264,8 +264,20 @@
   "motionUnknown": "Check manually",
   "motionLimited": "Only the first 64 simultaneous events are shown.",
   "motionLoading": "Reading motion…",
-  "motionUnsupported": "Check the source for competing positions, transforms, fractional coordinates or unsupported clips. The cue is unchanged.",
+  "motionUnsupported": "Check the source for competing positions, transforms or unsupported clips. The cue is unchanged.",
   "motionConfirm": "I reviewed the stack and linked paths.",
   "motionRange": "Choose increasing bounds inside the current cue duration.",
-  "motionApply": "Apply motion"
+  "motionApply": "Apply motion",
+  "anchorKeys": "Anchor shortcuts",
+  "anchorHint": "Use 1–9 like a number pad outside input fields. Choosing an assigned key swaps the two shortcuts.",
+  "anchorReset": "Reset anchor keys",
+  "sequenceStyle": "The source is missing the style “{{name}}”. Add it before importing.",
+  "sequenceEncoding": "Sequence import requires UTF-8. Open the source and save a UTF-8 copy.",
+  "sequenceFormat": "Choose a valid ASS script.",
+  "sequenceRange": "Select up to 1,000 existing events in file order.",
+  "sequenceTime": "Check the time shift and use multiples of 10 ms.",
+  "sequenceLayer": "Check the layer numbers and offset.",
+  "sequenceLimit": "Use at most 128 styles. Check long events and font names.",
+  "sequenceFile": "Choose another readable ASS file.",
+  "sequenceTimeout": "The review stopped. Try a shorter sequence."
 }

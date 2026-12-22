@@ -14,7 +14,8 @@ async function publish(page: Page, project: boolean) {
   );
   await expect(page.locator('.tools')).toBeEnabled();
   await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
-  await page.locator('.tools').selectOption('variants');
+  await page.locator('.tools').click();
+  await page.locator('.tool-menu [value=variants]').click();
   const d = page.locator('dialog[open]');
   await expect(d.locator('.remember')).toHaveCount(project ? 1 : 0);
   for (const name of ['Browse…', 'Review files', 'Write files'])
@@ -89,3 +90,35 @@ for (const cmd of ['save', 'saveAs', 'saveProject'])
     );
     await expect(page.locator('.codec')).toHaveText('WINDOWS-1252 ?');
   });
+
+test('Tools requires confirmation and restores focus on Escape', async ({
+  page,
+}) => {
+  await page.goto(
+    '/tests/frontend/projects/?releaseTrial&launch=/captions.srt',
+  );
+  const tools = page.getByRole('button', { name: 'Subtitle tools' });
+  await expect(tools).toBeEnabled();
+  await tools.focus();
+  const bounds = await tools.boundingBox();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('e');
+  await expect(page.locator('.tool-menu [value=convert]')).toBeFocused();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(tools).toBeFocused();
+  expect(await tools.boundingBox()).toEqual(bounds);
+  await page.keyboard.press('e');
+  await page.keyboard.press('End');
+  await expect(page.locator('.tool-menu [value=variants]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('dialog', { name: 'Export variants' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tools).toBeFocused();
+  await action(page, 'exportVariants');
+  await expect(
+    page.getByRole('dialog', { name: 'Export variants' }),
+  ).toBeVisible();
+});

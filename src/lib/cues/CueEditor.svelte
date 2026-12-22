@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SubtitleTools from './SubtitleTools.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
   import { getContext } from 'svelte';
   import { LiveFeedback } from '../authoring/live-feedback.svelte';
@@ -68,10 +69,7 @@
       fixCurrentCue: () => void;
       reviewIssue: (rule: QualityRule) => void;
       openAuthoring: (kind: AuthoringModal) => Promise<void>;
-      sequence: (kind: 'block' | 'lyrics' | 'motion') => void;
-      variants: () => void;
       chooseEncoding: () => void;
-      placeCue: () => void;
       formatSelection: () => void;
       formatText: (style: TextFormat) => Promise<void>;
     };
@@ -345,45 +343,18 @@
       <small title={t('vttHelp')}>{t('vtt')}</small>
     {/if}
     {#if doc.loaded && doc.format?.name !== 'vtt'}
-      <select
-        class="tools"
-        aria-label={t('subtitleTools')}
+      <SubtitleTools
         disabled={busy ||
           confirming ||
           !ready ||
           editing.composing ||
           editing.discarding}
-        onchange={(event) => {
-          const item = event.currentTarget.value;
-          event.currentTarget.value = '';
-          if (item === 'place') actions.placeCue();
-          if (item === 'convert') void workspace.run('convertSubtitles');
-          if (item === 'motion' || item === 'block' || item === 'lyrics')
-            actions.sequence(item);
-          if (item === 'variants') actions.variants();
-        }}
-      >
-        <option value="" disabled selected>{t('tools')}</option>
-        <option
-          value="place"
-          disabled={!cue || media.pending || media.status.seeking}
-          >{interfaceText().t('styles:place')}</option
-        >
-        {#if doc.format?.name === 'ass'}
-          <option value="motion" disabled={!cue}
-            >{interfaceText().t('styles:motionTitle')}</option
-          >
-          <option value="lyrics" disabled={!cue}
-            >{interfaceText().t('styles:lyricTitle')}</option
-          >
-          <option value="block">{interfaceText().t('styles:blockTitle')}</option
-          >
-        {/if}
-        <option value="convert">{t('export')}</option>
-        <option value="variants" disabled={!doc.cues.length}
-          >{interfaceText().t('conversion:releaseTitle')}</option
-        >
-      </select>
+        ass={doc.format?.name === 'ass'}
+        cue={!!cue}
+        cues={!!doc.cues.length}
+        canPlace={!!cue && !media.pending && !media.status.seeking}
+        run={(item) => void workspace.run(item)}
+      />
     {/if}
   </div>
   <div
@@ -656,12 +627,6 @@
 </section>
 
 <style>
-  .editorbar select.tools {
-    width: 7em;
-    height: max(var(--control-height), 2.15em);
-    padding-block: 0;
-    max-width: 100%;
-  }
   .codec {
     min-width: 10ch;
     font-variant-numeric: tabular-nums;

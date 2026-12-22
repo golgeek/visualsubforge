@@ -21,7 +21,7 @@ impl Documents {
         let loaded = store.loaded.as_ref().ok_or(STALE)?;
         if path.is_empty() || path.len() > 32768 || loaded.path.as_deref() == Some(Path::new(&path))
         {
-            return Err("Choose a different ASS file".into());
+            return Err("sequenceFile".into());
         }
         let doc = loaded.editor.document().clone();
         let source = loaded.source().clone();
@@ -32,13 +32,14 @@ impl Documents {
                 let start = Instant::now();
                 let check = || {
                     if cancel.load(Ordering::Relaxed) || start.elapsed() > Duration::from_secs(15) {
-                        Err("Block import cancelled or timed out".into())
+                        Err("sequenceTimeout".into())
                     } else {
                         Ok(())
                     }
                 };
                 check()?;
-                let bytes = vsf_application::subtitle_file::read(Path::new(&path))?;
+                let bytes = vsf_application::subtitle_file::read(Path::new(&path))
+                    .map_err(|_| "sequenceFile")?;
                 let plan = block::propose(&doc, &source, &bytes, &request, check)?;
                 Ok(Prepared::Block(Box::new(plan)))
             })

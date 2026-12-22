@@ -105,6 +105,8 @@ export class WorkspaceCommands {
       cues: !!doc.cues.length,
       draft: subtitles.dirty,
       styled: !!subtitles.styled,
+      ass: doc.format?.name === 'ass',
+      positioningBusy: !!media.pending || status.seeking,
       webvtt: doc.format?.name === 'vtt',
       undo: doc.canUndo,
       redo: doc.canRedo,

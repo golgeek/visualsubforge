@@ -221,7 +221,7 @@ export async function webvttWorkflow({
       await browser.$('[aria-label="Cue style"]').isExisting(),
       false,
     );
-    assert.equal(await browser.$('.editor select.tools').isExisting(), false);
+    assert.equal(await browser.$('.editor button.tools').isExisting(), false);
     await preview('webvtt-css-voice', 1.5);
     await preview('webvtt-timed-ruby', 4.5);
     await preview('webvtt-literal-ass', 6);

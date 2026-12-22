@@ -161,6 +161,8 @@ export interface ActionContext {
   cues: boolean;
   draft: boolean;
   styled: boolean;
+  ass?: boolean;
+  positioningBusy?: boolean;
   webvtt: boolean;
   undo: boolean;
   redo: boolean;
@@ -257,6 +259,17 @@ export function unavailable(
     case 'styles':
     case 'fonts':
       return state.styled ? null : t('styled');
+    case 'exportVariants':
+    case 'placeSubtitle':
+      if (!state.document) return t('subtitles');
+      if (state.webvtt) return t('noWebvttTools');
+      if (id === 'exportVariants') return state.cues ? null : t('cues');
+      return !state.cue ? t('cue') : state.positioningBusy ? t('settle') : null;
+    case 'editMotion':
+    case 'editLyrics':
+    case 'importSequence':
+      if (!state.ass) return t('assOnly');
+      return id === 'importSequence' || state.cue ? null : t('cue');
     case 'convertSubtitles':
       return !state.document
         ? t('subtitles')

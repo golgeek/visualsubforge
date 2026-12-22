@@ -86,14 +86,14 @@ export async function richEditing({
   assert.equal((await status()).revision, revision);
   await until('station visible in the editor', () =>
     browser.execute(
-      () => !!document.querySelector('.editor select.tools:not(:disabled)'),
+      () => !!document.querySelector('.editor button.tools:not(:disabled)'),
     ),
   );
   await browser.execute(() => {
-    const select = document.querySelector('.editor select.tools');
+    const select = document.querySelector('.editor button.tools');
     select.focus();
-    select.value = 'variants';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+    select.click();
+    document.querySelector('.tool-menu [value=variants]').click();
   });
   await until('variant preview', () =>
     browser.execute(() => !!document.querySelector('dialog[open] .body input')),

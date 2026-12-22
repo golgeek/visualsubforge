@@ -38,5 +38,7 @@
   "within": "The split point must be strictly inside the cue.",
   "merge": "There is no cue on that side to merge.",
   "minimum_one": "The new cue needs a range of at least {{count}} millisecond.",
-  "minimum_other": "The new cue needs a range of at least {{count}} milliseconds."
+  "minimum_other": "The new cue needs a range of at least {{count}} milliseconds.",
+  "assOnly": "Open ASS subtitles",
+  "noWebvttTools": "This tool is unavailable for WebVTT"
 }

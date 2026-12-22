@@ -70,3 +70,18 @@ test('Cancel before acceptance', async ({ page }) => {
     page.getByRole('button', { name: t('blockApply') }),
   ).toBeDisabled();
 });
+
+test('Sequence import explains missing styles and UTF-8 input in French', async ({
+  page,
+}) => {
+  const t = localeText('fr').getFixedT(null, 'styles');
+  for (const [code, label] of [
+    ['missingStyle:Gare', t('sequenceStyle', { name: 'Gare' })],
+    ['sequenceEncoding', t('sequenceEncoding')],
+  ] as const) {
+    await page.goto('/tests/frontend/block/?language=fr&failure=' + code);
+    for (const name of [t('blockChoose'), t('blockReview')])
+      await page.getByRole('button', { name }).click();
+    await expect(page.getByText(label)).toBeVisible();
+  }
+});

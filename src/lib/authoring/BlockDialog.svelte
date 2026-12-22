@@ -73,6 +73,26 @@
       retire();
     };
   });
+  function explain(reason: unknown) {
+    if (typeof reason !== 'string') return t('blockFailure');
+    if (reason.startsWith('missingStyle:'))
+      return t('sequenceStyle', { name: reason.slice('missingStyle:'.length) });
+    switch (reason) {
+      case 'stale':
+        return t('outdated');
+      case 'sequenceEncoding':
+      case 'sequenceFormat':
+      case 'sequenceRange':
+      case 'sequenceTime':
+      case 'sequenceLayer':
+      case 'sequenceLimit':
+      case 'sequenceFile':
+      case 'sequenceTimeout':
+        return t(reason);
+      default:
+        return t('blockFailure');
+    }
+  }
   async function choose() {
     picking = true;
     try {
@@ -82,7 +102,7 @@
         path = next;
       }
     } catch (e) {
-      error = String(e);
+      error = explain(e);
     } finally {
       picking = false;
     }
@@ -117,7 +137,7 @@
         await new Promise((resolve) => setTimeout(resolve, 150));
       }
     } catch (e) {
-      if (epoch === current) error = String(e);
+      if (epoch === current) error = explain(e);
     } finally {
       if (epoch === current) busy = false;
     }
@@ -141,7 +161,7 @@
       }
     } catch (e) {
       retire();
-      error = String(e);
+      error = explain(e);
     } finally {
       accepting = false;
     }
@@ -307,15 +327,12 @@
       {stale && !accepting
         ? t('outdated')
         : error
-          ? t('blockFailure')
+          ? error
           : busy
             ? t('blockPending')
             : report
               ? t('blockCount', { amount: report.rows.length })
               : ''}
-      {#if error}<details>
-          <summary>{t('blockDetails')}</summary>{error}
-        </details>{/if}
     </div>
     <button
       data-variant="primary"
@@ -416,8 +433,7 @@
     height: 4.5em;
     overflow: auto;
   }
-  .warning,
-  details {
+  .warning {
     color: var(--warn);
   }
   dialog::backdrop {
