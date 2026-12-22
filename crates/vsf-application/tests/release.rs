@@ -606,3 +606,46 @@ fn legacy_station_edit_repair_release_reopen_and_undo() {
     assert_eq!(ed.properties().serialize(ed.document()).unwrap(), ASS);
     assert_eq!(fs::read(path).unwrap(), bytes);
 }
+
+/// Generate with scripts/ass-fixtures.py first. Keep timing diagnostics
+/// separate from correctness gates and from the existing editing benchmark.
+#[test]
+#[ignore = "requires generated 10k ASS and SSA fixtures"]
+fn dense_font_requirements_and_release_preflight() {
+    use std::time::Instant;
+    use vsf_application::{authoring::font_use, subtitle_file::import_document};
+    let root = tempfile::tempdir().unwrap();
+    let recipe = request(root.path());
+    for format in ["ass", "ssa"] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/generated/ass-ssa")
+            .join(format!("10000.{format}"));
+        let bytes = fs::read(path).unwrap();
+        let (parsed, _) = import_document(&bytes, Some(format), None).unwrap();
+        assert_eq!(parsed.document.cues().len(), 10_000);
+        for _ in 0..3 {
+            let at = Instant::now();
+            let fonts = font_use::collect(&parsed.document, &parsed.source, || Ok(())).unwrap();
+            let collected = at.elapsed();
+            assert!(!fonts.families.is_empty());
+            let start = Instant::now();
+            let plan = variants::prepare(&parsed.document, &parsed.source, &recipe, &[], || Ok(()))
+                .unwrap();
+            let elapsed = start.elapsed();
+            assert!(!plan.summary.blocked, "{:?}", plan.summary);
+            assert_eq!(plan.summary.files.len(), 3);
+            assert!(plan.summary.files.iter().all(|f| f.cues == 10_000));
+            println!("{format} font requirements {collected:?}, three-file preflight {elapsed:?}");
+        }
+        let mut calls = 0;
+        let result = variants::prepare(&parsed.document, &parsed.source, &recipe, &[], || {
+            calls += 1;
+            if calls >= 500 {
+                return Err("cancelled".into());
+            }
+            Ok(())
+        });
+        assert!(result.is_err());
+        assert_eq!(root.path().read_dir().unwrap().count(), 0);
+    }
+}
