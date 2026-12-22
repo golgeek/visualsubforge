@@ -2450,29 +2450,19 @@ export type vsf_application_quality_timing_fix_effects_EffectSegment = {
 };
 
 export type visualsubforge_document_codecs_EncodingChange =
-  | ({
+  | {
       kind: 'project';
       path: string;
       discard: boolean;
       encoding: visualsubforge_document_codecs_SourceEncoding;
-    } & { backup?: never; codec?: never })
-  | ({ kind: 'confirm'; codec: vsf_application_encoding_Codec } & {
-      backup?: never;
-      discard?: never;
-      encoding?: never;
-      path?: never;
-    })
-  | ({
+    }
+  | { kind: 'confirm'; codec: vsf_application_encoding_Codec }
+  | {
       kind: 'reopen';
       codec: vsf_application_encoding_Codec;
       backup: string | null;
-    } & { discard?: never; encoding?: never; path?: never })
-  | ({ kind: 'utf8Copy'; path: string } & {
-      backup?: never;
-      codec?: never;
-      discard?: never;
-      encoding?: never;
-    });
+    }
+  | { kind: 'utf8Copy'; path: string };
 
 export type vsf_application_encoding_EncodingSample = {
   codec: vsf_application_encoding_Codec;
