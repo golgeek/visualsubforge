@@ -76,6 +76,7 @@ impl std::fmt::Display for SaveWarning {
 pub enum SaveError {
     ConfirmEncoding,
     Unrepresentable,
+    TooLarge(String),
     ChangedOnDisk,
     Busy,
     SaveAs(&'static str),
@@ -96,6 +97,7 @@ impl std::fmt::Display for SaveError {
             Self::ConfirmEncoding => {
                 f.write_str("Confirm the detected encoding or save a new UTF-8 copy.")
             }
+            Self::TooLarge(reason) => f.write_str(reason),
             Self::Unrepresentable => f.write_str(
                 "This text cannot be preserved in the current encoding. Save a new UTF-8 copy.",
             ),
@@ -275,9 +277,10 @@ impl Session<'_> {
                 let text = source
                     .serialize(self.editor.document())
                     .map_err(SaveError::Format)?;
-                output
-                    .encode(&text)
-                    .map_err(|_| SaveError::Unrepresentable)?
+                output.encode_checked(&text).map_err(|error| match error {
+                    crate::encoding::EncodeError::TooLarge(reason) => SaveError::TooLarge(reason),
+                    crate::encoding::EncodeError::Unrepresentable => SaveError::Unrepresentable,
+                })?
             }
         } else {
             source
@@ -285,7 +288,7 @@ impl Session<'_> {
                 .map_err(SaveError::Format)?
                 .into_bytes()
         };
-        crate::srt_limits::validate_size(bytes.len())?;
+        crate::srt_limits::validate_size(bytes.len()).map_err(SaveError::TooLarge)?;
         let _lease = crate::save_lease::acquire_detailed(&target, std::time::Duration::ZERO)
             .map_err(|e| match e {
                 crate::save_lease::AcquireError::Busy => SaveError::Busy,

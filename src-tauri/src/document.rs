@@ -91,6 +91,7 @@ pub enum Rejection {
     OpenTimestamp(u32),
     ConfirmEncoding,
     Unrepresentable,
+    SaveTooLarge,
     OpenWorkspaceChanged,
     SaveChangedOnDisk,
     SaveBusy,
@@ -196,6 +197,7 @@ impl CommandError {
         let reason = match &error {
             SaveError::ChangedOnDisk => Rejection::SaveChangedOnDisk,
             SaveError::ConfirmEncoding => Rejection::ConfirmEncoding,
+            SaveError::TooLarge(_) => Rejection::SaveTooLarge,
             SaveError::Unrepresentable => Rejection::Unrepresentable,
             SaveError::Busy => Rejection::SaveBusy,
             SaveError::SaveAs(_) => Rejection::SaveAsRequired,

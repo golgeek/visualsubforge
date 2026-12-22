@@ -31,6 +31,7 @@ export function documentFailureText(
         case 'openEncoding':
         case 'confirmEncoding':
         case 'unrepresentable':
+        case 'saveTooLarge':
         case 'openWorkspaceChanged':
           return text.t(`workspace:${reason.kind}`);
         case 'openTimestamp':

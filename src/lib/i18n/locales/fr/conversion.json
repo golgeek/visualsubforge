@@ -180,5 +180,6 @@
   "releaseError_write": "Écriture impossible. Vérifiez le chemin, l’espace disponible et les droits d’accès avant de réessayer.",
   "releaseError_invalidOutput": "Validation impossible pour ce fichier. Vérifiez le texte et les temps de la source.",
   "releaseError_substitution": "Annulez les substitutions et saisissez du texte brut compatible avec cet encodage.",
-  "releaseError_encoding": "Cet encodage ne conserve pas tous les caractères. Sélectionnez UTF-8 pour cette variante ou vérifiez une substitution du texte visible."
+  "releaseError_encoding": "Cet encodage ne conserve pas tous les caractères. Sélectionnez UTF-8 pour cette variante ou vérifiez une substitution du texte visible.",
+  "releaseError_tooLarge": "Cette variante dépasse 16 Mio. Incluez moins de sous-titres ou choisissez un encodage plus compact."
 }

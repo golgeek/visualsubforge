@@ -4524,6 +4524,7 @@ export type visualsubforge_document_Rejection =
   | { kind: 'openTimestamp'; value: number }
   | { kind: 'confirmEncoding' }
   | { kind: 'unrepresentable' }
+  | { kind: 'saveTooLarge' }
   | { kind: 'openWorkspaceChanged' }
   | { kind: 'saveChangedOnDisk' }
   | { kind: 'saveBusy' }

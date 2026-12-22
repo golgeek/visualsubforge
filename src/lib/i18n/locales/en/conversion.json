@@ -177,5 +177,6 @@
   "releaseError_write": "Could not write this file. Check its path, available space and permissions before retrying.",
   "releaseError_invalidOutput": "This output could not be validated. Check the source text and timing.",
   "releaseError_substitution": "Undo the substitutions and enter plain text supported by this encoding.",
-  "releaseError_encoding": "This encoding cannot preserve all characters. Select UTF-8 for this variant or review a substitution for visible text."
+  "releaseError_encoding": "This encoding cannot preserve all characters. Select UTF-8 for this variant or review a substitution for visible text.",
+  "releaseError_tooLarge": "This variant exceeds 16 MiB. Include fewer cues or choose a more compact encoding."
 }

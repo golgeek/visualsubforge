@@ -116,7 +116,12 @@ test('save guidance uses the actual action label and preserves extensions and di
       );
     for (const kind of ['saveChangedOnDisk', 'saveAsRequired'] as const)
       assert.ok(reject({ kind }).includes(text.t('actions:saveAs')));
-    for (const kind of ['saveBusy', 'saveProtected'] as const)
+    for (const kind of [
+      'saveBusy',
+      'saveProtected',
+      'saveTooLarge',
+      'unrepresentable',
+    ] as const)
       assert.equal(reject({ kind }), text.t(`workspace:${kind}`));
     for (const extension of ['srt', 'ass', 'ssa', 'vtt'])
       assert.ok(

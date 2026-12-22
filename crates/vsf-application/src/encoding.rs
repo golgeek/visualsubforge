@@ -33,6 +33,12 @@ pub const LEGACY: [Codec; 4] = [
     Codec::Cyrillic,
     Codec::Japanese,
 ];
+#[derive(Debug)]
+pub(crate) enum EncodeError {
+    TooLarge(String),
+    Unrepresentable,
+}
+
 impl Codec {
     fn encoding(self) -> &'static Encoding {
         match self {
@@ -81,20 +87,26 @@ impl Codec {
             }
         }
     }
-    pub fn encode(self, text: &str) -> Result<Vec<u8>> {
-        srt_limits::validate_size(text.len())?;
-        let bytes = self.exact(text).ok_or_else(|| {
-            let detail = self
-                .unsupported(text)
-                .map(|c| format!("U+{:04X} {c}", c as u32))
-                .unwrap_or_default();
-            format!(
-                "Cannot preserve {detail} in {}. Save as UTF-8.",
-                self.label()
-            )
-        })?;
-        srt_limits::validate_size(bytes.len())?;
+    pub(crate) fn encode_checked(self, text: &str) -> std::result::Result<Vec<u8>, EncodeError> {
+        srt_limits::validate_size(text.len()).map_err(EncodeError::TooLarge)?;
+        let bytes = self.exact(text).ok_or(EncodeError::Unrepresentable)?;
+        srt_limits::validate_size(bytes.len()).map_err(EncodeError::TooLarge)?;
         Ok(bytes)
+    }
+    pub fn encode(self, text: &str) -> Result<Vec<u8>> {
+        self.encode_checked(text).map_err(|error| match error {
+            EncodeError::TooLarge(reason) => reason,
+            EncodeError::Unrepresentable => {
+                let detail = self
+                    .unsupported(text)
+                    .map(|c| format!("U+{:04X} {c}", c as u32))
+                    .unwrap_or_default();
+                format!(
+                    "Cannot preserve {detail} in {}. Save as UTF-8.",
+                    self.label()
+                )
+            }
+        })
     }
     pub fn unsupported(self, text: &str) -> Option<char> {
         text.chars()
@@ -313,6 +325,22 @@ pub fn samples(bytes: &[u8]) -> Vec<EncodingSample> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn size_and_character_loss_have_distinct_refusals() {
+        let expanded = "a".repeat(srt_limits::MAX_BYTES / 2 + 1);
+        assert!(matches!(
+            Codec::Utf16Le.encode_checked(&expanded),
+            Err(EncodeError::TooLarge(_))
+        ));
+        assert!(matches!(
+            Codec::Western.encode_checked("東京"),
+            Err(EncodeError::Unrepresentable)
+        ));
+        assert!(matches!(
+            Codec::Utf8.encode_checked(&"x".repeat(srt_limits::MAX_BYTES + 1)),
+            Err(EncodeError::TooLarge(_))
+        ));
+    }
     #[test]
     fn exact_legacy_round_trips_and_non_round_trippable_code_points() {
         for (codec, text) in [

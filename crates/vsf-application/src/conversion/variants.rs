@@ -345,9 +345,10 @@ fn make_file(
             let clipped: String = cue.text().chars().take(300).collect();
             format!("{}–{} ms · {clipped}", cue.start().get(), cue.end().get())
         });
-    let bytes = match variant.codec.encode(text) {
+    let bytes = match variant.codec.encode_checked(text) {
         Ok(bytes) => bytes,
-        Err(_) => {
+        Err(crate::encoding::EncodeError::TooLarge(_)) => return Err("tooLarge".into()),
+        Err(crate::encoding::EncodeError::Unrepresentable) => {
             substitution::suggest(view, &parsed, &ids, variant.codec, check)?;
             encoding_losses(
                 view,
@@ -480,7 +481,7 @@ pub fn prepare(
         let bytes =
             make_file(&mut view, source, doc, request, variant, &mut check).unwrap_or_else(|e| {
                 view.errors.push(match e.as_str() {
-                    "substitution" | "encoding" => e,
+                    "substitution" | "encoding" | "tooLarge" => e,
                     _ => "invalidOutput".into(),
                 });
                 vec![]
