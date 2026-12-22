@@ -1603,3 +1603,15 @@ For a VSS split preview, the application retains the original document
 and inserts a provisional pair into the helper snapshot. It validates both
 results and checks the original again at acceptance. A single structural
 edit retains the left ID and lets the editor allocate a fresh right ID.
+
+## Reading styled text
+
+The application’s optional `text::reading::Reading` view borrows one cue and
+maps visible UTF-8 ranges back to complete source ranges. A selection spans
+whole grapheme clusters. Its source envelope can contain protected tags,
+so callers must distinguish a range for inspection from an editable span.
+Named resets identify the style from which unset properties inherit. Drawing
+commands and lyric timing stay in the source while the reading view exposes
+only words. The existing text tools retain their conservative protection for
+complex markup. The reading view is bounded to 64 KiB of input per cue and
+is never retained in editor history or built during playback.

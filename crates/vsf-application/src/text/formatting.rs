@@ -102,6 +102,11 @@ fn format_selection_inherited(
             "Select text within one formatting span, without tags or ASS escapes.".into(),
         ));
     }
+    if !super::reading::selects_whole_graphemes(&p, a..b) {
+        return Err(Error::Invalid(
+            "Selection splits a Unicode character.".into(),
+        ));
+    }
     let style = match style {
         Format::Bold => 'b',
         Format::Italic => 'i',

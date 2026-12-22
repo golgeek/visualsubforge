@@ -1,6 +1,7 @@
 //! Pure, bounded text proposals. Accepted source is never replaced with stripped
 //! quality text. An immutable baseline plus source offsets protects tags/history.
 mod formatting;
+pub mod reading;
 mod reflow;
 use crate::quality::{self, Error, Profile, Result};
 use crate::subtitle_markup::Projection;
