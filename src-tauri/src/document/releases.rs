@@ -121,7 +121,7 @@ impl Documents {
                 Ok(())
             }
         })?;
-        // Only final no-clobber renames run under the accepted-state lock.
+        // Only the last identity checks and renames run under the accepted-state lock.
         let mut store = self.0.lock().map_err(|_| UNAVAILABLE)?;
         let review = store.review_mut(id)?;
         if !Arc::ptr_eq(&cancelled, &review.cancelled) {

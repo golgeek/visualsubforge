@@ -81,3 +81,43 @@ test('Encoding losses stop publication and retry excludes completed files', asyn
   await button('Write files').click();
   await expect(page.getByRole('status')).toHaveText('Export complete');
 });
+
+test('Each release decision requires fresh review and stays out of project options', async ({
+  page,
+}) => {
+  const t = localeText('fr').getFixedT(null, 'conversion');
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  await page.goto(
+    '/tests/frontend/variants/?language=fr&exact&replace&project=a',
+  );
+  await button(t('releaseBrowse')).click();
+  await page
+    .getByRole('checkbox', { name: t('releaseVariant', { index: 4 }) })
+    .check();
+  await button(t('releaseReview')).click();
+  await expect(
+    page.getByText(t('issue_precision_required')).first(),
+  ).toBeVisible();
+  await button(t('nearest')).click();
+  await expect(page.getByText('/demo/release/E03.ass')).toBeVisible();
+  await button(t('releaseReplace')).click();
+  await expect(button(t('releasePublish'))).toBeDisabled();
+  await page.getByLabel(t('releaseChange', { text: '東京' })).fill('Tokyo');
+  await button(t('releaseTry')).click();
+  await expect(page.getByText('#5 · 東京 → Tokyo')).toBeVisible();
+  await button(t('releasePublish')).click();
+  await expect(page.getByRole('status')).toHaveText(t('complete'));
+  await expect(page.locator('#test')).not.toHaveAttribute(
+    'data-recipe',
+    /digest|Tokyo|demo/,
+  );
+  await page.reload();
+  await expect(page.getByLabel(t('releaseFolder'))).toHaveValue(
+    '/demo/release',
+  );
+  await button(t('releaseReview')).click();
+  await expect(button(t('releaseReplace'))).toBeVisible();
+  await page.goto('/tests/frontend/variants/?language=fr&project=b');
+  await expect(page.getByLabel(t('releaseFolder'))).toHaveValue('/demo/');
+});

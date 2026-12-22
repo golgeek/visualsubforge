@@ -1,11 +1,13 @@
 //! One immutable release plan per review. Stage every output before publishing
 //! any. A late race is reported for each affected file, never overwritten.
+mod destination;
+mod substitution;
 use super::{
     ConversionFormat, ConversionIssue, ConversionOptions, ConversionPrecision, ConversionSeverity,
     release::{self, SrtFlavor},
 };
 use crate::{
-    Result, atomic_file,
+    Result,
     encoding::{Codec, LEGACY},
     new_output, subtitle_file,
 };
@@ -90,18 +92,33 @@ impl ReleaseRecipe {
     }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReleaseChange {
+    pub index: u32,
+    pub cue_id: String,
+    pub original: String,
+    pub before: String,
+    pub replacement: String,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ReleaseFile {
     pub index: u32,
     pub name: String,
+    pub path: String,
+    pub existing: Option<String>,
     pub cues: u32,
     pub sample: Option<String>,
     pub issues: Vec<ConversionIssue>,
     pub errors: Vec<String>,
     pub loss_count: u32,
     pub losses: Vec<String>,
+    pub proposal: Option<ReleaseChange>,
+    pub changes: Vec<String>,
     pub bytes: u32,
 }
 impl ReleaseFile {
@@ -141,13 +158,18 @@ pub struct ReleaseRequest {
     pub recipe: ReleaseRecipe,
     pub sample_id: String,
     pub loss_offset: u32,
+    #[serde(default)]
+    pub changes: Vec<ReleaseChange>,
+    #[serde(default)]
+    pub approvals: Vec<String>,
 }
 
 pub struct Plan {
     pub summary: ReleaseSummary,
     outputs: Vec<(PathBuf, Vec<u8>)>,
+    protected: Vec<PathBuf>,
 }
-pub struct Staged(Vec<(u32, String, atomic_file::Prepared)>);
+pub struct Staged(Vec<(u32, String, destination::Target)>);
 impl Staged {
     pub fn publish(self) -> Vec<ReleaseWrite> {
         self.0
@@ -155,7 +177,7 @@ impl Staged {
             .map(|(index, name, file)| ReleaseWrite {
                 index,
                 name,
-                error: file.commit_new().err(),
+                error: file.commit().err(),
             })
             .collect()
     }
@@ -165,14 +187,16 @@ impl Plan {
         if self.summary.blocked || self.outputs.len() != self.summary.files.len() {
             return Err("Fix blocked outputs and review again.".into());
         }
-        for (path, _) in &self.outputs {
-            check()?;
-            new_output::require_absent(path).map_err(|e| e.to_string())?;
-        }
         let mut files = Vec::new();
         for ((path, data), view) in self.outputs.into_iter().zip(self.summary.files) {
-            let file = atomic_file::prepare_with_checkpoint(&path, &data, &mut check)?;
+            check()?;
+            let file = destination::Target::stage(path, view.existing, &data, &mut check)?;
             files.push((view.index, view.name, file));
+        }
+        // Verify all replacements after staging and before the document lock.
+        for (_, _, file) in &mut files {
+            check()?;
+            file.verify(&self.protected)?;
         }
         Ok(Staged(files))
     }
@@ -297,7 +321,7 @@ fn make_file(
     view.cues = ids.len() as u32;
     let Some(text) = text else { return Ok(vec![]) };
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    let parsed = subtitle_file::parse_document(text.as_bytes(), Some(ext))?;
+    let mut parsed = subtitle_file::parse_document(text.as_bytes(), Some(ext))?;
     if parsed.document.cues().len() != ids.len() {
         return Err("Release changed the number of cues.".into());
     }
@@ -311,6 +335,8 @@ fn make_file(
     {
         return Err("The ASS release changed source text or timing.".into());
     }
+    let edited = substitution::apply(view, &mut parsed, &ids, variant.codec, &request.changes)?;
+    let text = edited.as_deref().unwrap_or(text);
     view.sample = ids
         .iter()
         .position(|id| id.0.to_string() == request.sample_id)
@@ -321,7 +347,8 @@ fn make_file(
         });
     let bytes = match variant.codec.encode(text) {
         Ok(bytes) => bytes,
-        Err(message) => {
+        Err(_) => {
+            substitution::suggest(view, &parsed, &ids, variant.codec, check)?;
             encoding_losses(
                 view,
                 variant.codec,
@@ -331,7 +358,7 @@ fn make_file(
                 request.loss_offset,
                 check,
             )?;
-            return Err(message);
+            return Err("encoding".into());
         }
     };
     check()?;
@@ -351,16 +378,19 @@ pub fn prepare(
     mut check: impl FnMut() -> Result<()>,
 ) -> Result<Plan> {
     check()?;
-    request.recipe.validate()?;
+    if request.changes.len() > 128 {
+        return Err("substitution".into());
+    }
+    request.recipe.validate().map_err(|_| "pattern")?;
     if source.format() == Format::WebVtt
         || !filename(&request.episode)
         || request.episode.contains(['{', '}'])
         || request.sample_id.len() > 20
     {
-        return Err("Check the episode name and source format.".into());
+        return Err("episode".into());
     }
     if !Path::new(&request.folder).is_absolute() {
-        return Err("Select an output folder.".into());
+        return Err("folder".into());
     }
     let mut omitted = 0;
     let mut omitted_ids = vec![];
@@ -389,7 +419,7 @@ pub fn prepare(
         &filtered
     };
     if doc.cues().is_empty() {
-        return Err("No cues match this selection.".into());
+        return Err("empty".into());
     }
     let mut files = vec![];
     let mut outputs: Vec<(PathBuf, Vec<u8>)> = vec![];
@@ -403,11 +433,13 @@ pub fn prepare(
         check()?;
         let name = variant.pattern.replace("{episode}", &request.episode);
         if !filename(&name) {
-            return Err("Check the output filenames.".into());
+            return Err("pattern".into());
         }
         let mut view = ReleaseFile {
             index: index as u32,
             name,
+            path: String::new(),
+            existing: None,
             cues: 0,
             sample: None,
             issues: vec![],
@@ -415,35 +447,55 @@ pub fn prepare(
             loss_count: 0,
             losses: vec![],
             bytes: 0,
+            proposal: None,
+            changes: vec![],
         };
         let raw = Path::new(&request.folder).join(&view.name);
-        let path = match new_output::resolve(&raw) {
+        let path = match new_output::location(&raw) {
             Ok(path) => path,
-            Err(error) => {
-                view.errors.push(error.to_string());
+            Err(_) => {
+                view.errors.push("folder".into());
                 raw
             }
         };
-        for source_path in protected {
-            if let Err(e) = new_output::protect_source(&path, source_path) {
-                view.errors.push(e.to_string())
+        view.path = path.display().to_string();
+        if view.errors.is_empty() {
+            match destination::inspect(&path, protected) {
+                Ok(Some(id)) => {
+                    if !request.approvals.contains(&id) {
+                        view.errors.push("exists".into());
+                    }
+                    view.existing = Some(id);
+                }
+                Ok(None) => {}
+                Err(error) => view.errors.push(error),
             }
         }
         if outputs
             .iter()
             .any(|(target, _)| new_output::equivalent_name(target, &path))
         {
-            view.errors
-                .push("Each variant needs a different filename.".into())
+            view.errors.push("duplicate".into())
         }
         let bytes =
             make_file(&mut view, source, doc, request, variant, &mut check).unwrap_or_else(|e| {
-                view.errors.push(e);
+                view.errors.push(match e.as_str() {
+                    "substitution" | "encoding" => e,
+                    _ => "invalidOutput".into(),
+                });
                 vec![]
             });
         check()?;
         outputs.push((path, bytes));
         files.push(view);
+    }
+    if request.approvals.len() > 4
+        || request
+            .approvals
+            .iter()
+            .any(|id| !files.iter().any(|f| f.existing.as_ref() == Some(id)))
+    {
+        return Err("changed".into());
     }
     let blocked = files.iter().any(ReleaseFile::blocked);
     if blocked {
@@ -457,5 +509,6 @@ pub fn prepare(
             files,
         },
         outputs,
+        protected: protected.to_vec(),
     })
 }

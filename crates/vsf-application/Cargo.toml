@@ -14,6 +14,7 @@ regex = "=1.13.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+same-file = "1"
 subtitle-core = { path = "../subtitle-core" }
 subtitle-formats = { path = "../subtitle-formats" }
 tempfile = "3"

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { interfaceText } from '../i18n/interface.svelte';
+  import { lastFolder, rememberFolder } from './release-folder';
   import { catalogs } from '../i18n/catalogs';
   import { projectDefaults } from '../project/create-project';
   import {
@@ -18,12 +19,14 @@
   let {
     doc,
     selected,
+    projectPath,
     saved,
     onremember,
     onclose,
   }: {
     doc: DocumentSnapshot;
     selected: number | null;
+    projectPath?: string | undefined;
     saved: ReleaseRecipe | null;
     onremember: ((recipe: ReleaseRecipe) => void) | undefined;
     onclose: () => Promise<void>;
@@ -74,7 +77,30 @@
     untrack(() => structuredClone(saved ?? initial)),
   );
   let episode = $state(defaults.projectName);
-  let folder = $state('');
+  let folder = $state(
+    untrack(() => lastFolder(projectPath) || defaults.folder),
+  );
+  type Change = NonNullable<ReleaseSummary['files'][number]['proposal']>;
+  let changes = $state<Change[]>([]);
+  let replacements = $state<Record<number, string>>({});
+  let approvals = $state<string[]>([]);
+  function resetReview() {
+    approvals = [];
+    changes = [];
+    replacements = {};
+    forget();
+  }
+  async function substitute(change: Change) {
+    changes.push({ ...change, replacement: replacements[change.index] ?? '' });
+    replacements[change.index] = '';
+    await review();
+  }
+  async function approve(id: string) {
+    approvals = approvals.includes(id)
+      ? approvals.filter((v) => v !== id)
+      : [...approvals, id];
+    await review();
+  }
   let index = $state(
     untrack(() =>
       Math.max(
@@ -119,14 +145,23 @@
   );
   type FindingKey = Extract<
     keyof typeof catalogs.en.conversion,
-    `issue_${string}`
+    `issue_${string}` | `detail_${string}` | `releaseError_${string}`
   >;
-  function finding(code: string, fallback: string, srt: boolean) {
+  function finding(
+    code: string,
+    fallback: string,
+    srt: boolean,
+    detail = false,
+  ) {
     const key =
-      'issue_' + code + (srt && code === 'event_fields_removed' ? '_srt' : '');
+      (detail ? 'detail_' : 'issue_') +
+      code +
+      (srt && code === 'event_fields_removed' ? '_srt' : '');
     return Object.hasOwn(catalogs.en.conversion, key)
       ? t(key as FindingKey)
-      : fallback;
+      : detail
+        ? fallback
+        : t('releaseFailed');
   }
   function forget() {
     if (ticket) void releaseCancel(ticket).catch(() => {});
@@ -152,11 +187,11 @@
     try {
       const path = await chooseReleaseFolder(folder || defaults.folder);
       if (path && alive) {
-        forget();
+        resetReview();
         folder = path;
       }
     } catch (error) {
-      message = error instanceof Error ? error.message : t('releaseFailed');
+      message = explain(error);
     } finally {
       busy = null;
     }
@@ -169,14 +204,14 @@
       /\.(ass|srt)$/i,
       next.key ? '.srt' : '.ass',
     );
-    forget();
+    resetReview();
   }
   function explain(error: unknown) {
-    return error === 'stale'
-      ? t('stale')
-      : typeof error === 'string'
-        ? error
-        : t('releaseFailed');
+    if (error === 'stale') return t('stale');
+    const key = 'releaseError_' + String(error);
+    return Object.hasOwn(catalogs.en.conversion, key)
+      ? t(key as FindingKey)
+      : t('releaseFailed');
   }
   async function review(at = 0) {
     if (!canReview || !sample) return;
@@ -196,6 +231,8 @@
           recipe: $state.snapshot(recipe),
           sampleId: String(sample.id),
           lossOffset: at,
+          approvals: [...approvals],
+          changes: $state.snapshot(changes),
         },
       );
       if (!alive || ticket !== id || stale) {
@@ -208,7 +245,10 @@
       results.focus({ preventScroll: true });
       results.scrollIntoView({ block: 'nearest' });
     } catch (error) {
-      if (alive && id === ticket) message = explain(error);
+      if (alive && id === ticket) {
+        approvals = [];
+        message = explain(error);
+      }
     } finally {
       if (alive) busy = null;
     }
@@ -227,6 +267,7 @@
       ];
       const partial = replies.some((r) => r.error !== null);
       message = partial ? t('releasePartial') : t('complete');
+      if (!partial && projectPath) rememberFolder(projectPath, folder);
       if (!partial && remember && onremember) {
         const reusable = $state.snapshot(recipe);
         for (const row of written)
@@ -236,12 +277,16 @@
       if (partial)
         for (const r of replies)
           if (!r.error) recipe.files[r.index]!.enabled = false;
+      changes = changes.filter((c) =>
+        replies.some((r) => r.index === c.index && !!r.error),
+      );
       report = null;
       results.scrollTop = 0;
     } catch (error) {
       report = null;
       message = explain(error);
     } finally {
+      approvals = [];
       busy = null;
     }
   }
@@ -263,14 +308,13 @@
     >
   </header>
   <div class="body">
-    <fieldset disabled={!!busy || stale} oninput={forget} onchange={forget}>
+    <fieldset
+      disabled={!!busy || stale}
+      oninput={resetReview}
+      onchange={resetReview}
+    >
       <div class="path">
-        <label
-          >{t('releaseFolder')}<input
-            bind:value={folder}
-            placeholder={defaults.folder}
-          /></label
-        >
+        <label>{t('releaseFolder')}<input bind:value={folder} /></label>
         <button onclick={() => void browse()}>{t('releaseBrowse')}</button>
       </div>
       <div class="pair">
@@ -340,7 +384,9 @@
     >
       {#each written as result (result.index)}
         <p class:problem={!!result.error} class:success={!result.error}>
-          {result.name} · {result.error ?? t('releaseWritten')}
+          {result.name} · {result.error
+            ? explain(result.error)
+            : t('releaseWritten')}
         </p>
       {/each}
       {#if report}
@@ -364,8 +410,67 @@
             >
             <pre>{file.sample ?? t('releaseSkipped')}</pre>
             {#each file.errors as error, i (i)}<p class="problem">
-                {error}
+                {explain(error)}
               </p>{/each}
+            {#if file.existing}
+              {@const id = file.existing}
+              <p>{file.path}</p>
+              <button
+                disabled={!!busy || stale}
+                onclick={() => void approve(id)}
+                >{approvals.includes(id)
+                  ? t('releaseRevoke')
+                  : t('releaseReplace')}</button
+              >
+            {/if}
+            {#each file.changes as line, i (i)}<p>{line}</p>{/each}
+            {#if changes.some((c) => c.index === file.index)}
+              <button
+                disabled={!!busy || stale}
+                onclick={() => {
+                  changes = changes.filter((c) => c.index !== file.index);
+                  void review();
+                }}>{t('releaseResetChanges')}</button
+              >
+            {/if}
+            {#if file.proposal}
+              {@const change = file.proposal}
+              <p>#{change.cueId} · {change.before}</p>
+              <label
+                >{t('releaseChange', { text: change.original })}
+                <input
+                  maxlength="256"
+                  disabled={!!busy || stale}
+                  bind:value={replacements[file.index]}
+                />
+              </label>
+              <button
+                disabled={!!busy ||
+                  stale ||
+                  !replacements[file.index]?.trim() ||
+                  changes.length >= 128}
+                onclick={() => void substitute(change)}
+                >{t('releaseTry')}</button
+              >
+            {/if}
+            {#each file.issues.filter((i) => i.severity === 'blocked') as issue (issue.code)}
+              <p class="problem">
+                {finding(
+                  issue.code,
+                  issue.message,
+                  !!recipe.files[file.index]?.srt,
+                )}
+              </p>
+              {#if issue.code === 'precision_required'}
+                <button
+                  disabled={!!busy || stale}
+                  onclick={() => {
+                    recipe.precision = 'nearest';
+                    void review();
+                  }}>{t('nearest')}</button
+                >
+              {/if}
+            {/each}
             {#if file.lossCount}
               <strong class="problem"
                 >{t('releaseLosses', { total: file.lossCount })}</strong
@@ -388,7 +493,12 @@
                   {#each issue.examples as example, i (i)}<div class="example">
                       {example.cueId
                         ? '#' + example.cueId + ' · '
-                        : ''}{example.detail}
+                        : ''}{finding(
+                        issue.code,
+                        example.detail,
+                        !!recipe.files[file.index]?.srt,
+                        true,
+                      )}
                     </div>{/each}
                 {/each}
               </details>

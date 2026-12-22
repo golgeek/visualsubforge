@@ -1726,11 +1726,22 @@ outputs share the capture. Rust keeps the exact reviewed bytes in one slot
 and returns bounded examples to the UI. A new review, cancellation or changed
 key invalidates the slot. The worker checks every destination, uses strict
 encoding, reparses each output and stages all bytes before the final key check.
-The final no-clobber renames run under the document lock. They are individually
-atomic, so a late collision can produce a partial result. The UI shows each
+New paths use no-clobber publication. Replacement requires per-file approval
+bound to the resolved path, file identity, timestamp, size and SHA-256 digest.
+The application uses same-file for cross-platform identity checks, rejects
+links to protected inputs and holds a save lease through each replacement.
+It verifies the bytes after staging, outside the document lock. A final
+identity check and atomic renames run under the lock. Other applications
+can bypass the lease. A last-moment external write between verification and
+rename cannot be excluded. A late failure can produce a partial result. The UI shows each
 outcome and excludes completed files on retry. Project version 9 can store
 filename templates, selection, scope, precision and encoding options. Output
 folders, write authority, temporary files and publication state stay local.
+The UI caches the last successful folder for up to 20 project paths on this
+device. Neither substitutions nor replacement approvals enter the recipe.
+Rust replays each substitution on the first unsupported visible run of the
+specified output cue and checks the original context. The strict encode and
+reopen comparison includes all substitutions.
 The attached project owns a pending recipe. A clean quit autosaves it with
 the view. Replacement and other unsaved work share one project decision.
 Standalone export cannot change Save behavior.

@@ -29,17 +29,20 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       }
       if (name === 'release_prepare') {
         active = args.id;
-        const { recipe, episode } = args.request;
+        const { recipe, episode, changes, approvals } = args.request;
+        const exact = query.has('exact') && recipe.precision === 'exact';
+        const replace = query.has('replace') && !approvals?.includes('digest');
+        const corrected = changes?.[0]?.replacement === 'Tokyo';
         const blocked = recipe.files.some(
-          (f) => f.enabled && f.codec === 'windows-1252',
+          (f) => f.enabled && !corrected && f.codec === 'windows-1252',
         );
         last = {
-          blocked,
+          blocked: blocked || exact || !!replace,
           omitted: 0,
           omittedIds: [],
           files: recipe.files.flatMap((f, index) => {
             if (!f.enabled) return [];
-            const lossy = f.codec === 'windows-1252';
+            const lossy = !corrected && f.codec === 'windows-1252';
             return [
               {
                 index,
@@ -52,7 +55,23 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   '0–6000 ms · <b>West Gate</b>',
                   '0–6000 ms · West Gate',
                 ][index]!,
-                errors: lossy ? ['U+6771'] : [],
+                errors: lossy
+                  ? ['encoding']
+                  : index === 0 && replace
+                    ? ['exists']
+                    : [],
+                path: '/demo/release/E03.ass',
+                existing: index === 0 && query.has('replace') ? 'digest' : null,
+                changes: index === 3 && corrected ? ['#5 · 東京 → Tokyo'] : [],
+                proposal: lossy
+                  ? {
+                      index,
+                      cueId: '5',
+                      original: '東京',
+                      before: '東京',
+                      replacement: '',
+                    }
+                  : null,
                 issues: index
                   ? [
                       {
@@ -63,7 +82,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                         message: 'Overlap',
                       },
                     ]
-                  : [],
+                  : exact
+                    ? [
+                        {
+                          code: 'precision_required',
+                          severity: 'blocked',
+                          message: 'raw',
+                          examples: [],
+                          count: 1,
+                        },
+                      ]
+                    : [],
                 losses: lossy ? ['#5 · U+6771 東 · 東京'] : [],
                 lossCount: lossy ? 1 : 0,
               },
@@ -108,6 +137,7 @@ mount(ReleaseDialog, {
       })),
     },
     saved: null,
+    projectPath: query.get('project') ?? undefined,
     selected: 1,
     onremember: (recipe) => (target.dataset.recipe = JSON.stringify(recipe)),
     onclose: async () => {

@@ -178,6 +178,8 @@ fn request(root: &Path) -> ReleaseRequest {
         episode: "E03".into(),
         sample_id: "1".into(),
         loss_offset: 0,
+        changes: vec![],
+        approvals: vec![],
         recipe: ReleaseRecipe {
             files,
             precision: ConversionPrecision::Exact,
@@ -696,4 +698,84 @@ fn empty_ass_lines_are_reported_without_invalidating_other_files() {
             assert_eq!(result.document.cues()[1].text(), expected);
         }
     }
+}
+
+#[test]
+fn legacy_changes_are_explicit_per_output_and_revalidated() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut r = request(dir.path());
+    r.recipe.files[3].enabled = true;
+    let plan = prepare(ASS, &r);
+    let mut change = plan.summary.files[3].proposal.clone().unwrap();
+    assert_eq!(change.original, "東京");
+    assert_eq!(change.cue_id, "5");
+    for invalid in ["", "東", "<i>X", r"{\b1}", "X\nY", "X\\N"] {
+        change.replacement = invalid.into();
+        r.changes = vec![change.clone()];
+        assert!(prepare(ASS, &r).summary.blocked);
+    }
+    change.replacement = "Tokio".into();
+    r.changes = vec![change.clone()];
+    let plan = prepare(ASS, &r);
+    assert!(!plan.summary.blocked, "{:?}", plan.summary);
+    assert!(plan.summary.files[3].changes[0].contains("Tokio"));
+    assert!(
+        plan.stage(|| Ok(()))
+            .unwrap()
+            .publish()
+            .iter()
+            .all(|w| w.error.is_none())
+    );
+    for ext in ["ass", "srt", "no-tags.srt", "ansi.srt"] {
+        let data = fs::read(dir.path().join(format!("E03.{ext}"))).unwrap();
+        let wanted = if ext == "ansi.srt" { "Tokio" } else { "東京" };
+        assert!(data.windows(wanted.len()).any(|w| w == wanted.as_bytes()));
+    }
+    r.episode = "E04".into();
+    r.changes[0].cue_id = "3".into();
+    assert!(prepare(ASS, &r).summary.blocked);
+    let protected = ASS.replace("東京", r"{\fn東京}West");
+    r.recipe.files[0].codec = Codec::Western;
+    r.changes.clear();
+    let plan = prepare(&protected, &r);
+    assert!(plan.summary.files[0].loss_count > 0);
+    assert!(plan.summary.files[0].proposal.is_none());
+}
+
+#[test]
+fn replacing_a_reviewed_file_requires_fresh_consent_and_an_unchanged_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut r = request(dir.path());
+    let path = dir.path().join("E03.srt");
+    fs::write(&path, "previous release").unwrap();
+    let blocked = prepare(ASS, &r);
+    let view = &blocked.summary.files[1];
+    assert!(blocked.summary.blocked && view.errors == ["exists"]);
+    assert_eq!(Path::new(&view.path).file_name(), path.file_name());
+    r.approvals.push(view.existing.clone().unwrap());
+    let plan = prepare(ASS, &r);
+    fs::write(&path, "changed by another author").unwrap();
+    assert!(plan.stage(|| Ok(())).is_err());
+    let input = subtitle_formats::parse(ASS, None).unwrap();
+    assert!(variants::prepare(&input.document, &input.source, &r, &[], || Ok(())).is_err());
+    r.approvals.clear();
+    let source = dir.path().join("original.srt");
+    fs::hard_link(&path, &source).unwrap();
+    let alias = variants::prepare(
+        &input.document,
+        &input.source,
+        &r,
+        std::slice::from_ref(&source),
+        || Ok(()),
+    )
+    .unwrap();
+    assert_eq!(alias.summary.files[1].errors, ["protected"]);
+    assert!(alias.summary.files[1].existing.is_none());
+    fs::remove_file(source).unwrap();
+    let id = prepare(ASS, &r).summary.files[1].existing.clone().unwrap();
+    r.approvals.push(id);
+    let stage = prepare(ASS, &r).stage(|| Ok(())).unwrap();
+    assert!(prepare(ASS, &r).stage(|| Ok(())).is_err());
+    assert!(stage.publish().iter().all(|w| w.error.is_none()));
+    assert!(fs::read_to_string(path).unwrap().contains("West Gate"));
 }

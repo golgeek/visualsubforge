@@ -4524,15 +4524,27 @@ export type visualsubforge_document_Rejection =
   | { kind: 'cueTooLarge'; value: number }
   | { kind: 'cueText'; value: visualsubforge_document_CueTextProblem };
 
+export type vsf_application_conversion_variants_ReleaseChange = {
+  index: number;
+  cueId: string;
+  original: string;
+  before: string;
+  replacement: string;
+};
+
 export type vsf_application_conversion_variants_ReleaseFile = {
   index: number;
   name: string;
+  path: string;
+  existing: string | null;
   cues: number;
   sample: string | null;
   issues: vsf_application_conversion_ConversionIssue[];
   errors: string[];
   lossCount: number;
   losses: string[];
+  proposal: vsf_application_conversion_variants_ReleaseChange | null;
+  changes: string[];
   bytes: number;
 };
 
@@ -4548,6 +4560,8 @@ export type vsf_application_conversion_variants_ReleaseRequest = {
   recipe: vsf_application_conversion_variants_ReleaseRecipe;
   sampleId: string;
   lossOffset: number;
+  changes?: vsf_application_conversion_variants_ReleaseChange[];
+  approvals?: string[];
 };
 
 export type vsf_application_conversion_variants_ReleaseScope =

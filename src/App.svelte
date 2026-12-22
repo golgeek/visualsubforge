@@ -2031,6 +2031,7 @@
       {doc}
       selected={subtitles.selected}
       saved={projects.release ?? null}
+      projectPath={projects.path || undefined}
       onremember={projects.path
         ? (recipe) => {
             if (projects.path) projects.release = recipe;

@@ -317,6 +317,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               issues: [],
               losses: [],
               lossCount: 0,
+              changes: [],
+              proposal: null,
+              existing: null,
             })),
           };
         case 'release_publish':
