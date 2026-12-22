@@ -1677,3 +1677,14 @@ Rust validates the original cue again and applies one event edit preserving
 identity, timing and project assignments. Only that cue's text and metadata
 enter the replacement span. Extended SRT requires explicit consent on each
 placement. Unrelated commands are preserved and timed movement blocks edits.
+
+## Subtitle encoding
+
+The import boundary in vsf-application checks byte-order marks, then strict
+UTF-8, then scores bounded line-aligned samples from the start, middle and
+end using chardetng. It validates the complete decoded text and format before
+returning. Both file and Unicode text budgets are 16 MiB. encoding_rs supplies
+Windows-1250, 1251, 1252 and the Windows Shift JIS mapping for CP932. A guess
+never authorizes a source overwrite. Output must decode back to identical
+Unicode. The quality CLI shares import and keeps encoding notices on stderr.
+Strict UTF-8 consumers such as review-package validators use a separate path.

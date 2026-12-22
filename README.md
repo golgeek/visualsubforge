@@ -47,6 +47,10 @@ Check a subtitle file against the default quality profile with the `vsf` CLI.
 vsf check --subtitles bluray.en.srt --profile vsf-default
 ```
 
+For older SRT, ASS or SSA files, `vsf check` and `vsf stats` report encoding
+guesses on standard error. Use `--encoding windows-1250`, `windows-1251`,
+`windows-1252` or `cp932` for a known code page. WebVTT requires UTF-8.
+
 See the [command line guide](https://visualsubforge.app/cli/) for more commands and examples.
 
 ## Try it and send feedback

@@ -59,6 +59,29 @@ pub fn parse_document(
     Ok(parsed)
 }
 
+/// Explicit import boundary. Byte-oriented callers such as package validators
+/// retain their strict UTF-8 contract through parse_document.
+pub fn import_document(
+    bytes: &[u8],
+    extension: Option<&str>,
+    codec: Option<crate::encoding::Codec>,
+) -> Result<(subtitle_formats::Parsed, crate::encoding::Decoding), String> {
+    let expected = extension.and_then(subtitle_formats::Format::from_extension);
+    let (choice, text) = crate::encoding::detect(
+        bytes,
+        codec,
+        expected == Some(subtitle_formats::Format::WebVtt),
+    )?;
+    let parsed = subtitle_formats::parse(&text, expected)?;
+    if parsed.source.format() == subtitle_formats::Format::WebVtt
+        && choice.codec != crate::encoding::Codec::Utf8
+    {
+        return Err("WebVTT requires UTF-8".into());
+    }
+    validate_document(&parsed.document, &parsed.source)?;
+    Ok((parsed, choice))
+}
+
 pub fn validate_document(
     document: &subtitle_core::Document,
     source: &subtitle_formats::Source,

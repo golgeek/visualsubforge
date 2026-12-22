@@ -11,6 +11,7 @@ pub mod conversion;
 pub mod create_project;
 pub mod cue_transfer;
 pub mod document_save;
+pub mod encoding;
 pub mod file_lease;
 pub mod language;
 pub mod legacy_project;
