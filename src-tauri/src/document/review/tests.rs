@@ -2008,6 +2008,20 @@ fn confirmed_legacy_copy_and_package_keep_bytes_and_reading() {
     d.publish_review(key(&d), &output, OutputKind::Package, "Ana", 0, false)
         .unwrap();
     let package = vsf_application::review_file::read(&output).unwrap();
+    let peer = Documents::default();
+    let info = peer
+        .import_review(key(&peer), &output, None)
+        .unwrap()
+        .inspection
+        .unwrap();
+    peer.import_review(
+        key(&peer),
+        &output,
+        Some((&info.digest, exchange::ImportChoice::Open, true)),
+    )
+    .unwrap();
+    assert_eq!(snapshot(&peer).cues[0].text, "Příští vlak");
+    peer.shutdown_quality().unwrap();
     for file in [package.original, package.revised] {
         assert_eq!(file.decode().unwrap(), bytes);
         assert_eq!(

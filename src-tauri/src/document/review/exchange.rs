@@ -116,12 +116,10 @@ impl Documents {
                 .loaded
                 .as_ref()
                 .filter(|local| {
-                    local
-                        .review
-                        .reference
-                        .reference
-                        .as_ref()
-                        .is_some_and(|r| r.reference.fingerprint() == p.original.sha256)
+                    local.review.reference.reference.as_ref().is_some_and(|r| {
+                        r.reference.fingerprint() == p.original.sha256
+                            && r.reference.legacy_codec() == p.original.codec
+                    })
                 })
                 .map(|local| (local.editor.document().clone(), local.source().clone()))
         };
@@ -181,7 +179,13 @@ impl Context {
     pub(crate) fn verify_source(&self) -> Result<()> {
         if let Some(link) = &self.package {
             let p = vsf_application::review_file::read(Path::new(&link.path))?;
-            if p.original.sha256 != link.sha256 {
+            if p.original.sha256 != link.sha256
+                || self
+                    .reference
+                    .reference
+                    .as_ref()
+                    .is_some_and(|r| r.reference.legacy_codec() != p.original.codec)
+            {
                 return Err("Review package original changed".into());
             }
             Ok(())
