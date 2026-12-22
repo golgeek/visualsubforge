@@ -76,6 +76,8 @@
   "minimumRs": "At least {{value}} RS",
   "belowRs": "Below {{value}} RS",
   "finiteCps": "Finite CPS",
+  "reviewText": "Review visible text",
+  "why_text_coverage": "The count is uncertain. Check the markup and line lengths.",
   "finiteRs": "Finite RS",
   "maximumLines_one": "At most {{count}} line",
   "maximumLines_other": "At most {{count}} lines",

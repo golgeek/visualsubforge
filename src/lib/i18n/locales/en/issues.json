@@ -18,6 +18,7 @@
   "capitalization": "Capitalization",
   "dialogue_marker": "Dialogue marker",
   "language_coverage": "Language coverage",
+  "text_coverage": "Uncertain text count",
   "fast": "Too fast",
   "slow": "Too slow",
   "longLine": "Line too long",

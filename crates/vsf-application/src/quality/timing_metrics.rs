@@ -3,7 +3,7 @@
 use super::{
     Error, MAX_CUES, MAX_TEXT_BYTES, Result,
     metrics::{self, Rate, Rating, ReadingPrior},
-    profile::SpeedBasis,
+    profile::{SpeedBasis, TextAlgorithm},
 };
 use subtitle_core::{CueId, Document, Milliseconds};
 use subtitle_formats::Format;
@@ -40,6 +40,16 @@ impl Context {
         format: Format,
         basis: SpeedBasis,
     ) -> Result<Self> {
+        Self::prepare_with_algorithm(document, id, format, basis, TextAlgorithm::VssUtf16V1)
+    }
+
+    pub fn prepare_with_algorithm(
+        document: &Document,
+        id: CueId,
+        format: Format,
+        basis: SpeedBasis,
+        algorithm: TextAlgorithm,
+    ) -> Result<Self> {
         let cues = document.cues();
         if cues.len() > MAX_CUES {
             return Err(Error::Limit(
@@ -60,7 +70,7 @@ impl Context {
         if bytes > MAX_TEXT_BYTES {
             return Err(Error::Limit("Timing metric text exceeds 16 MiB".into()));
         }
-        let counted = metrics::text_for_format(original.text(), format, || Ok(()))?;
+        let counted = metrics::for_algorithm(original.text(), format, algorithm, || Ok(()))?;
         let mut neighbors: Vec<_> = cues
             .iter()
             .enumerate()
@@ -83,7 +93,10 @@ impl Context {
                 let reading_start =
                     metrics::reading_floor(basis, neighbor.start, prior).min(neighbor.end);
                 let count =
-                    metrics::text_for_format(cues[neighbor.index].text(), format, || Ok(()))?.count;
+                    metrics::for_algorithm(cues[neighbor.index].text(), format, algorithm, || {
+                        Ok(())
+                    })?
+                    .count;
                 prior = Some(ReadingPrior {
                     start: reading_start,
                     end: neighbor.end,

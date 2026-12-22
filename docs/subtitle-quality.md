@@ -30,9 +30,33 @@ libass without rounding cue times. See the [tag contract](subtitle-tags.md) for
 cue opt-in, literal/malformed handling and fixed SRT preview defaults. The VSS
 counting policy can exclude syntax which preview renders literally; it counts
 ASS text escapes and drawing instructions outside blocks as source characters,
-not rendered layout. Its name and details remain available in Settings → Quality profile → About this profile. SRT
+not rendered layout. Settings → Advanced → Text counting calls it **Source (VSS)**. SRT
 preserves original tags on save. [Full ASS/SSA documents](ass-ssa-documents.md)
 retain styles and metadata while sharing this same named counting policy.
+
+### Measuring dialogue in styled subtitles
+
+In **Settings → Quality profile**, customize a profile. Then choose **Advanced →
+Text counting → Visible text**. The saved preset records `visible_utf16_v1`.
+Use the same preset with the CLI's `--profile` option. Existing presets keep
+their previous counts.
+
+- In ASS and SSA, VSF skips comments, override blocks and drawing paths. For
+  example, `{\p1}m 0 0 l 20 20{\p0}East\NGate` has two four-unit lines and ten
+  units for speed. A style reset also ends drawing mode. Karaoke syllables
+  count once. A drawing by itself has no speed and no empty-cue warning.
+  Statistics include it in the count of cues without readable text.
+- A comment alone or whitespace alone still counts as empty. A hard space
+  counts as one unit. Both `\N` and `\n` count as line breaks in this estimate.
+  The renderer can lay out soft breaks differently.
+- SRT recognizes balanced bold, italic and underline tags and interprets ASS
+  escapes in cues with overrides. A plain path such as `C:\New` stays literal.
+  WebVTT keeps its decoded caption count under either setting.
+- An uncertain count makes the report incomplete and adds a manual review
+  advisory. Inspect the source before acting on those line lengths or rates.
+
+This setting measures UTF-16 units. Use the picture to check pixel width,
+wrapping and whether another sign obscures the words.
 
 For count N and effective duration D milliseconds, CPS = N*1000/D and
 RS = N*1000/(D-500). Empty/whitespace-only text, invalid duration and RS durations

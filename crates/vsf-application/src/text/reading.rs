@@ -79,6 +79,10 @@ impl<'a> Reading<'a> {
         self.projection.ambiguous
     }
 
+    pub fn has_drawing(&self) -> bool {
+        self.projection.drawing
+    }
+
     pub fn timed(&self) -> bool {
         self.projection.timed
     }

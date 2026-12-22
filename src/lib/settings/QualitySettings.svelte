@@ -122,10 +122,6 @@
   </div>
   <div hidden={page !== 'advanced'}>
     <p>
-      {t('algorithm', {
-        algorithm: value.textAlgorithm,
-        basis: value.speedBasis,
-      })}
       {t('countHelp')}
     </p>
     <p>{t('rsHelp')}</p>
@@ -334,6 +330,22 @@
       >
     </div>
     <div class="rules wide" hidden={page !== 'advanced'}>
+      <label class="wide"
+        >{t('measure')}
+        <select
+          aria-label={t('measure')}
+          value={value.textAlgorithm}
+          onchange={(e) =>
+            edit(
+              (p) =>
+                (p.textAlgorithm = e.currentTarget
+                  .value as QualityProfile['textAlgorithm']),
+            )}
+        >
+          <option value="vss_utf16_v1">{t('historical')}</option>
+          <option value="visible_utf16_v1">{t('visible')}</option>
+        </select>
+      </label>
       <label class="wide"
         >{t('basis')}
         <select

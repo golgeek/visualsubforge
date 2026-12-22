@@ -71,6 +71,8 @@ pub struct TextMetrics {
     pub count: u32,
     pub lines: Vec<u32>,
     pub empty: bool,
+    pub(crate) uncertain: bool,
+    pub(crate) graphic_only: bool,
 }
 
 /// WebVTT counts decoded caption text, excluding voice/language/class labels and
@@ -92,6 +94,8 @@ pub fn text_for_format(
         count: 0,
         lines: vec![0],
         empty: true,
+        uncertain: false,
+        graphic_only: false,
     };
     let mut checked = 0;
     let mut cr = false;
@@ -169,11 +173,50 @@ pub fn text(text: &str, mut checkpoint: impl FnMut() -> Result<()>) -> Result<Te
         stripped.push(c);
         at += c.len_utf8();
     }
+    count_units(&stripped, checkpoint)
+}
+
+/// Count the projected text directly. Running the historical stripper here
+/// would consume literal angle brackets and escaped source a second time.
+pub(crate) fn for_algorithm(
+    source: &str,
+    format: subtitle_formats::Format,
+    algorithm: super::profile::TextAlgorithm,
+    mut checkpoint: impl FnMut() -> Result<()>,
+) -> Result<TextMetrics> {
+    use super::profile::TextAlgorithm;
+    if algorithm == TextAlgorithm::VssUtf16V1 || format == subtitle_formats::Format::WebVtt {
+        return text_for_format(source, format, checkpoint);
+    }
+    if source.len() > super::MAX_TEXT_BYTES {
+        return Err(super::Error::Limit("Quality text exceeds 16 MiB".into()));
+    }
+    checkpoint()?;
+    // Most speech has no markup. Avoid allocating a source map for it.
+    if !source.contains(['<', '{', '\\']) {
+        return count_units(source, checkpoint);
+    }
+    let Some(view) = crate::text::reading::Reading::new(source, format) else {
+        return Ok(TextMetrics {
+            count: 0,
+            lines: vec![0],
+            empty: true,
+            uncertain: true,
+            graphic_only: false,
+        });
+    };
+    let mut result = count_units(view.visible(), checkpoint)?;
+    result.uncertain = view.warning().is_some();
+    result.graphic_only = result.empty && view.has_drawing();
+    Ok(result)
+}
+
+fn count_units(stripped: &str, mut checkpoint: impl FnMut() -> Result<()>) -> Result<TextMetrics> {
     let mut count = 0u32;
     let mut lines = vec![0u32];
     let mut empty = true;
     let mut chars = stripped.char_indices().peekable();
-    checked = 0;
+    let mut checked = 0;
     while let Some((at, c)) = chars.next() {
         if at >= checked {
             checkpoint()?;
@@ -196,6 +239,8 @@ pub fn text(text: &str, mut checkpoint: impl FnMut() -> Result<()>) -> Result<Te
         count,
         lines,
         empty,
+        uncertain: false,
+        graphic_only: false,
     })
 }
 
@@ -288,5 +333,46 @@ pub(super) fn reading_floor(
             .max(start)
     } else {
         start
+    }
+}
+
+#[cfg(test)]
+mod visible_tests {
+    use super::*;
+    use crate::quality::{Error, profile::TextAlgorithm};
+    use subtitle_formats::Format;
+
+    fn visible(s: &str, format: Format) -> TextMetrics {
+        for_algorithm(s, format, TextAlgorithm::VisibleUtf16V1, || Ok(())).unwrap()
+    }
+
+    #[test]
+    fn drawing_ends_and_markup_is_interpreted_once_in_the_source_dialect() {
+        let text = visible(r"{\p1}m 2 0 l 3 4{\p0}{comment}é😀\N{\k5}猫", Format::Ass);
+        assert_eq!((text.count, text.lines), (6, vec![3, 1]));
+        assert!(!text.uncertain && !text.graphic_only);
+        assert_eq!(visible(r"<i>abc</i>", Format::Ass).count, 10);
+        assert_eq!(visible(r"<i>abc</i>", Format::Srt).count, 3);
+        assert_eq!(visible(r"C:\New", Format::Srt).lines, [6]);
+        assert_eq!(visible(r"{\an8}a\Nb", Format::Srt).lines, [1, 1]);
+        assert_eq!(visible(r"{\an8}a\Nb", Format::WebVtt).lines, [10]);
+        assert!(visible(r"{\p1}m 0 0", Format::Ass).graphic_only);
+        assert!(!visible("{comment}", Format::Ass).graphic_only);
+        assert!(visible(r"{\unsupported}Text", Format::Ass).uncertain);
+        assert!(visible(r"{\p?", Format::Ass).uncertain);
+    }
+
+    #[test]
+    fn over_limit_markup_is_uncertain_and_cancellation_propagates() {
+        assert!(visible(&r"{\b1}".repeat(15000), Format::Ass).uncertain);
+        assert_eq!(
+            for_algorithm(
+                r"{\p1}m 0 0",
+                Format::Ass,
+                TextAlgorithm::VisibleUtf16V1,
+                || Err(Error::Cancelled)
+            ),
+            Err(Error::Cancelled)
+        );
     }
 }

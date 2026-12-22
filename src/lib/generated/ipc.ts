@@ -2194,6 +2194,7 @@ export type vsf_application_quality_check_Expectation =
   | { kind: 'language'; value: vsf_application_language_advice_LanguageAdvice }
   | { kind: 'scene'; value: vsf_application_quality_scene_SceneWindow }
   | { kind: 'nonempty' }
+  | { kind: 'reviewText' }
   | { kind: 'disjoint' }
   | { kind: 'minimumMs'; value: number }
   | { kind: 'maximumMs'; value: number }
@@ -4457,7 +4458,8 @@ export type vsf_application_quality_check_Rule =
   | 'typography'
   | 'capitalization'
   | 'dialogue_marker'
-  | 'language_coverage';
+  | 'language_coverage'
+  | 'text_coverage';
 
 export type vsf_application_quality_statistics_RuleCount = {
   rule: vsf_application_quality_check_Rule;
@@ -5203,7 +5205,8 @@ export type vsf_application_create_project_TargetError =
   | { kind: 'exists'; path: string }
   | { kind: 'destination'; detail: string };
 
-export type vsf_application_quality_profile_TextAlgorithm = 'vss_utf16_v1';
+export type vsf_application_quality_profile_TextAlgorithm =
+  'vss_utf16_v1' | 'visible_utf16_v1';
 
 export type visualsubforge_plugin_review_TextChunk = {
   offset: number;

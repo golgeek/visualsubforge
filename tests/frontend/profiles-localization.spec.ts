@@ -210,6 +210,19 @@ for (const language of layoutLocales) {
         );
         await capture('basis', field(t('basis')).locator('..'));
         await expect(field(t('basis'))).toHaveValue('vss_overlap_v1');
+        const counting = field(t('measure'));
+        await expect(counting).toHaveValue('vss_utf16_v1');
+        await counting.focus();
+        await expectStableLayout(
+          dialog,
+          'main, [data-profile-rules] select, footer button',
+          async () => {
+            await counting.selectOption('visible_utf16_v1');
+            await expect(counting).toHaveValue('visible_utf16_v1');
+            await expect(counting).toBeFocused();
+          },
+        );
+        await capture('visible-text', counting.locator('..'));
         await button(settings('quality')).click();
         await expect(field(t('customName'))).toHaveValue('Été <東京>');
         await button(t('export')).click();
@@ -218,6 +231,7 @@ for (const language of layoutLocales) {
           JSON.parse((await host.getAttribute('data-export'))!).profile,
         ).toMatchObject({
           name: 'Été <東京>',
+          textAlgorithm: 'visible_utf16_v1',
           languageTools: { dictionary: 'en-US' },
           rules: { duration: { minimumMs: 900 } },
           limitations: pack.limitations,

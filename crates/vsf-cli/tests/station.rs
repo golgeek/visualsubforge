@@ -114,3 +114,59 @@ fn historical_source_count_includes_the_vector_path() {
         );
     }
 }
+
+#[test]
+fn visible_profile_round_trips_and_agrees_across_checks_preview_and_stats() {
+    use vsf_application::quality::{self, profile::TextAlgorithm, timing_metrics::Context};
+    let temp = tempfile::tempdir().unwrap();
+    let preset = temp.path().join("visible.vsfpreset");
+    let path = temp.path().join("station.ass");
+    let mut profile = quality::Profile::default().custom("display".into(), "On screen".into());
+    let hash = profile.fingerprint().unwrap();
+    profile.text_algorithm = TextAlgorithm::VisibleUtf16V1;
+    assert_ne!(profile.fingerprint().unwrap(), hash);
+    quality::write_profile(&preset, &profile).unwrap();
+    assert_eq!(quality::read_profile(&preset).unwrap(), profile);
+    fs::write(&path, SCENE).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_vsf"))
+        .args(["check", "--subtitles"])
+        .arg(&path)
+        .arg("--profile")
+        .arg(&preset)
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    let result: quality::Report = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result.profile, profile);
+    assert_eq!(result.metrics[3].characters, 0);
+    assert!(result.metrics[3].cps.value().is_none());
+    assert!(!result.findings.iter().any(|f| f.cue_index == 3));
+    assert_eq!(result.metrics[5].characters, 10);
+    let parsed = subtitle_file::parse_document(SCENE.as_bytes(), Some("ass")).unwrap();
+    let cue = &parsed.document.cues()[5];
+    let timing = Context::prepare_with_algorithm(
+        &parsed.document,
+        cue.id(),
+        parsed.source.format(),
+        profile.speed_basis,
+        profile.text_algorithm,
+    )
+    .unwrap();
+    let rates = timing.measure(cue.start(), cue.end()).unwrap();
+    assert_eq!(rates.cps, result.metrics[5].cps);
+    assert_eq!(rates.rs, result.metrics[5].rs);
+    let summary = quality::statistics::summarize(
+        result,
+        quality::statistics::Selection {
+            range: None,
+            excluded: vec![],
+        },
+        || Ok(()),
+    )
+    .unwrap()
+    .summary;
+    assert_eq!(summary.cps.count, 5);
+    assert_eq!(summary.empty_text_cues, 1);
+    assert_eq!(fs::read(&path).unwrap(), SCENE.as_bytes());
+}

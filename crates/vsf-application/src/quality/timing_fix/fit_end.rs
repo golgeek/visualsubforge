@@ -88,7 +88,12 @@ pub fn fit_end(
         result.limit = Some(FitEndLimit::AmbiguousMarkup);
         return Ok(result);
     }
-    let text = metrics::text_for_format(cue.text(), context.format, || Ok(()))?;
+    let text = metrics::for_algorithm(
+        cue.text(),
+        context.format,
+        context.profile.text_algorithm,
+        || Ok(()),
+    )?;
     if text.empty {
         result.limit = Some(FitEndLimit::EmptyText);
         return Ok(result);
@@ -321,7 +326,12 @@ fn reading_prior(
     let mut prior = None;
     for &index in &earlier[first..] {
         let cue = &cues[index];
-        let text = metrics::text_for_format(cue.text(), context.format, || Ok(()))?;
+        let text = metrics::for_algorithm(
+            cue.text(),
+            context.format,
+            context.profile.text_algorithm,
+            || Ok(()),
+        )?;
         let end = cue.end().get();
         let start = metrics::reading_floor(context.profile.speed_basis, cue.start().get(), prior);
         prior = Some(ReadingPrior {
@@ -352,7 +362,12 @@ fn worsened_reader(
         if old == new {
             break;
         }
-        let text = metrics::text_for_format(cue.text(), context.format, || Ok(()))?;
+        let text = metrics::for_algorithm(
+            cue.text(),
+            context.format,
+            context.profile.text_algorithm,
+            || Ok(()),
+        )?;
         if Bounds::from_count(text.count, text.empty, profile).worsens_speed(end - old, end - new) {
             return Ok(Some(index + 1));
         }

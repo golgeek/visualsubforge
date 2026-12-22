@@ -87,6 +87,7 @@ pub(super) struct Projection {
     pub layout: bool,
     pub escapes: bool,
     pub timed: bool,
+    pub drawing: bool,
     pub implicit_voice_end: bool,
     pub ass_document: bool,
     pub format: subtitle_formats::Format,
@@ -128,6 +129,7 @@ impl Projection {
             layout: false,
             escapes: false,
             timed: false,
+            drawing: false,
             implicit_voice_end: false,
             ass_document: false,
             format: subtitle_formats::Format::WebVtt,
@@ -176,6 +178,7 @@ impl Projection {
             layout: false,
             escapes: false,
             timed: false,
+            drawing: false,
             implicit_voice_end: false,
             ass_document,
             format: if ass_document {
@@ -207,6 +210,7 @@ impl Projection {
                 break;
             }
             if READING && drawing {
+                result.drawing = true;
                 let next = rest.find('{').unwrap_or(rest.len()).max(1);
                 result.protected.push(at..at + next);
                 at += next;

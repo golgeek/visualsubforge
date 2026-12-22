@@ -14,7 +14,10 @@ pub(super) fn retimed_cue(cue: &Cue, start: Milliseconds, end: Milliseconds) -> 
 }
 
 fn timing(rule: Rule) -> bool {
-    !matches!(rule, Rule::Empty | Rule::LineCount | Rule::LineLength)
+    !matches!(
+        rule,
+        Rule::Empty | Rule::TextCoverage | Rule::LineCount | Rule::LineLength
+    )
 }
 pub(super) type Findings<'a> = HashMap<(u32, Rule, Option<&'a str>, &'a str), Option<f64>>;
 pub(super) fn timing_findings(report: &Report) -> Findings<'_> {

@@ -40,11 +40,12 @@ impl Documents {
             )
         };
         let context = Arc::new(
-            Context::prepare(
+            Context::prepare_with_algorithm(
                 &document,
                 id,
                 format,
                 quality.evaluation().profile.speed_basis,
+                quality.evaluation().profile.text_algorithm,
             )
             .map_err(|e| e.to_string())?,
         );

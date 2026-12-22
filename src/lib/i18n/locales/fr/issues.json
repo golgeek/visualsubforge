@@ -18,6 +18,7 @@
   "capitalization": "Majuscules",
   "dialogue_marker": "Marque de dialogue",
   "language_coverage": "Couverture linguistique",
+  "text_coverage": "Comptage incertain",
   "fast": "Trop rapide",
   "slow": "Trop lent",
   "longLine": "Ligne trop longue",
