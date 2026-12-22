@@ -7,13 +7,16 @@
   import AlignmentGrid from './AlignmentGrid.svelte';
   import FontFamily from './FontFamily.svelte';
 
+  import ShotReview from './ShotReview.svelte';
   let {
+    frames,
     fields,
     doc,
     styleName,
     disabled,
     change,
   }: {
+    frames: import('./style-properties').StyleFrames | null;
     fields: StyleForm['fields'];
     doc: DocumentSnapshot;
     styleName: string | null;
@@ -43,10 +46,12 @@
       (a) => (ssa ? a.ssa : a.ass) === Number(value('alignment')),
     ),
   );
+  let expanded = $state(false);
+  let picked = $state(0);
+  const example = $derived(references.samples[picked] ?? references.samples[0]);
   const sample = $derived(
-    references.samples[0]?.text
-      .replace(/\{[^{}]*\}/g, '')
-      .replaceAll('\\N', ' ') || t('example'),
+    example?.text.replace(/\{[^{}]*\}/g, '').replaceAll('\\N', ' ') ||
+      t('example'),
   );
   const emphasis = ['bold', 'italic', 'underline', 'strikeout'];
   const numbers = ['outline', 'shadow', 'marginl', 'marginr', 'marginv'];
@@ -95,42 +100,46 @@
       ? t('unassigned')
       : t('scope', { name: styleName, total: references.total })}</strong
   >
-  <div
-    class="sample"
-    aria-label={t('sample')}
-    role="img"
-    style:justify-items={['start', 'center', 'end'][
-      (position < 0 ? 7 : position) % 3
-    ]}
-    style:align-items={['start', 'center', 'end'][
-      Math.floor((position < 0 ? 7 : position) / 3)
-    ]}
-  >
-    <span
-      style:font-family={['serif', 'monospace', 'sans-serif'].includes(face)
-        ? face
-        : '"' + CSS.escape(face) + '", sans-serif'}
-      style:font-size={Math.max(8, number('fontsize', 72)) + 'px'}
-      style:font-weight={toggle('bold') ? 'bold' : 'normal'}
-      style:font-style={toggle('italic') ? 'italic' : 'normal'}
-      style:text-decoration={[
-        toggle('underline') ? 'underline' : '',
-        toggle('strikeout') ? 'line-through' : '',
-      ]
-        .join(' ')
-        .trim() || 'none'}
-      style:color={primary?.rgb ?? '#ffffff'}
-      style:opacity={alpha / 255}
-      style:-webkit-text-stroke={number('outline', 6) +
-        'px ' +
-        (outline?.rgb ?? '#000000')}
-      style:text-shadow={number('shadow', 12) +
-        'px ' +
-        number('shadow', 12) +
-        'px ' +
-        (shadow?.rgb ?? '#000000')}>{sample}</span
+  {#snippet swatch(onFrame: boolean)}
+    <div
+      class="sample"
+      class:onFrame
+      aria-label={t('sample')}
+      role="img"
+      style:justify-items={['start', 'center', 'end'][
+        (position < 0 ? 7 : position) % 3
+      ]}
+      style:align-items={['start', 'center', 'end'][
+        Math.floor((position < 0 ? 7 : position) / 3)
+      ]}
     >
-  </div>
+      <span
+        style:font-family={['serif', 'monospace', 'sans-serif'].includes(face)
+          ? face
+          : '"' + CSS.escape(face) + '", sans-serif'}
+        style:font-size={Math.max(8, number('fontsize', 72)) + 'px'}
+        style:font-weight={toggle('bold') ? 'bold' : 'normal'}
+        style:font-style={toggle('italic') ? 'italic' : 'normal'}
+        style:text-decoration={[
+          toggle('underline') ? 'underline' : '',
+          toggle('strikeout') ? 'line-through' : '',
+        ]
+          .join(' ')
+          .trim() || 'none'}
+        style:color={primary?.rgb ?? '#ffffff'}
+        style:opacity={alpha / 255}
+        style:-webkit-text-stroke={number('outline', 6) +
+          'px ' +
+          (outline?.rgb ?? '#000000')}
+        style:text-shadow={number('shadow', 12) +
+          'px ' +
+          number('shadow', 12) +
+          'px ' +
+          (shadow?.rgb ?? '#000000')}>{sample}</span
+      >
+    </div>
+  {/snippet}
+  {@render swatch(false)}
   <small
     >{t('approximate')} {t('overrides', { total: references.overrides })}</small
   >
@@ -251,11 +260,27 @@
     </div>
   </div>
   {#if references.samples.length}
-    <details>
+    <details bind:open={expanded}>
       <summary>{t('examples')}</summary>
-      {#each references.samples as cue (cue.index)}
-        <p>#{cue.index + 1} · {formatTime(cue.startMs)} · {cue.text}</p>
+      {#each references.samples as cue, i (cue.index)}
+        <p>
+          <button aria-pressed={cue === example} onclick={() => (picked = i)}
+            >#{cue.index + 1} · {formatTime(cue.startMs)}</button
+          >
+          {cue.text}
+        </p>
       {/each}
+      {#if expanded && frames && example}
+        <ShotReview
+          {...frames}
+          start={example.startMs}
+          end={doc.cues[example.index]!.endMs}
+          cuts={[]}
+        >
+          {#snippet overlay()}{@render swatch(true)}{/snippet}
+        </ShotReview>
+        <small>{t('approximate')}</small>
+      {/if}
     </details>
   {/if}
 </section>
@@ -282,6 +307,13 @@
     padding: 12px;
     border-radius: 5px;
     overflow: hidden;
+  }
+  .sample.onFrame {
+    background: transparent;
+    height: 100%;
+  }
+  details button[aria-pressed='true'] {
+    border-color: var(--accent);
   }
   .sample span {
     paint-order: stroke fill;

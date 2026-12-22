@@ -13,8 +13,11 @@ set the margins in script units. ASS color controls show opacity from
 numbers. Fields absent in the source stay unavailable.
 
 The sample is approximate. Inline overrides can hide a shared change.
-Expand the samples to find cue times, preview the proposed changes, then
-accept or cancel. Check those times on the video after applying. One Undo
+Expand **Sample cues and times**. Select one of the first five direct
+assignments. With video loaded, choose the start, middle or last frame to
+check the draft against the paused picture. This uses approximate text and
+alignment. Check inline overrides and final placement during playback.
+Review the proposed changes, then accept or cancel. Check those times on the video after applying. One Undo
 restores the previous style and references.
 
 For one word, use [Format selection](text-editing.md#format-selection).

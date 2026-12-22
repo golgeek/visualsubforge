@@ -269,3 +269,29 @@ for (const language of layoutLocales) {
     });
   }
 }
+
+test('Sample the shared style on a paused picture only when expanded', async ({
+  page,
+}, info) => {
+  const text = localeText('en'),
+    t = text.getFixedT(null, 'styles');
+  await page.goto('/tests/frontend/style-authoring/?language=en&frames');
+  const dialog = page.getByRole('dialog'),
+    host = page.locator('#test');
+  await dialog.getByRole('button', { name: text.t('fonts:discard') }).click();
+  await dialog.getByRole('button', { name: t('edit'), exact: true }).click();
+  const examples = dialog.getByText(t('examples'), { exact: true });
+  await expect(examples).toBeVisible();
+  await expect(host).not.toHaveAttribute('data-captures');
+  await examples.click();
+  const middle = dialog.getByRole('button', { name: /Middle · 1980 ms/ });
+  await middle.click();
+  await expect(host).toHaveAttribute('data-seek', '1.98');
+  await expect(dialog.locator('.onFrame')).toContainText('Red title');
+  await expect(host).toHaveAttribute('data-captures', '1');
+  await dialog
+    .locator('.picture')
+    .screenshot({ path: info.outputPath('shot.png') });
+  await examples.click();
+  await expect(dialog.locator('.picture')).toHaveCount(0);
+});

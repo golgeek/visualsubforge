@@ -1,3 +1,4 @@
+import { emptyStatus } from '../../../src/lib/client';
 import { visualCheckpoint } from '../visual-checkpoint';
 import '@fontsource-variable/inter/wght.css';
 import '../../../src/lib/ui/tokens.css';
@@ -76,6 +77,15 @@ let failAccept = false;
 Object.defineProperty(window, '__TAURI_INTERNALS__', {
   configurable: true,
   value: {
+    convertFileSrc: () => {
+      host.dataset.captures = String(Number(host.dataset.captures ?? 0) + 1);
+      return (
+        'data:image/svg+xml,' +
+        encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect fill="#25435d" width="640" height="360"/></svg>',
+        )
+      );
+    },
     invoke: async (
       command: string,
       args: { operation?: StyleOperation; name?: string | null },
@@ -218,6 +228,23 @@ async function show() {
     props: {
       subtitles,
       initial: 'Title',
+      frames: new URLSearchParams(location.search).has('frames')
+        ? {
+            status: {
+              ...emptyStatus,
+              session: 13,
+              paused: true,
+              loaded: true,
+              videoStream: 0,
+              nominalFrameRate: 25,
+            },
+            settled: 1.98,
+            onseek: async (seconds: number) => {
+              host.dataset.seek = String(seconds);
+              return true;
+            },
+          }
+        : null,
       onclose: () => {},
       onaccepted: () => {
         accepted++;

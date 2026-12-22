@@ -1,4 +1,10 @@
-import type { DocumentSnapshot } from '../client';
+import type { DocumentSnapshot, MediaStatus } from '../client';
+
+export type StyleFrames = {
+  status: MediaStatus;
+  settled: number | null;
+  onseek: (seconds: number) => Promise<boolean>;
+};
 
 // ASS and SSA store blue, green, red from high to low byte. Some
 // editors use signed decimal words. Keep all untouched bytes on edits.

@@ -1641,7 +1641,7 @@ visible characters on demand and reads bounded font files for cmap checks,
 preferring script attachments, then explicitly requested video fonts, then
 installed families. One sampled face per family cannot predict shaping or
 renderer fallback. Only a summary with cue IDs returns to the dialog.
-No font files go to the webview. A fixed-size CSS sample uses the draft values.
+No font files go to the webview. A fixed-size CSS sample uses the draft values. Expanding the assigned cue samples can reuse the paused picture protocol. Closing the samples removes the frame without changing the document.
 Availability is advisory since embedded faces and native renderer fallback
 may differ. Counting direct assignments and collecting five examples depends
 on the accepted cue list and selected style, independent of keystrokes.

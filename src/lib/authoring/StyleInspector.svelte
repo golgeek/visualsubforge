@@ -9,11 +9,13 @@
   } from './style-session.svelte';
   let {
     subtitles,
+    frames = null,
     initial,
     onclose,
     onaccepted,
   }: {
     subtitles: DocumentSession;
+    frames?: import('./style-properties').StyleFrames | null;
     initial: string;
     onclose: () => void;
     onaccepted: () => void;
@@ -131,6 +133,7 @@
     <p>{t('help')}</p>
     {#if !session.formCurrent}<p role="alert">{t('outdated')}</p>{/if}
     <VisualStyle
+      {frames}
       fields={session.fields}
       doc={subtitles.snapshot}
       styleName={session.mode === 'edit' ? name : null}

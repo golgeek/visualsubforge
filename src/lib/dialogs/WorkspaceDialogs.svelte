@@ -80,6 +80,24 @@
 
 {#if workspaceModal.identity === 'styles' && doc.format && subtitles.styled}
   <StyleInspector
+    frames={status.loaded && status.videoStream !== null
+      ? {
+          status,
+          settled: media.settledPosition,
+          onseek: async (seconds) => {
+            const session = status.session;
+            if (
+              !status.paused &&
+              !(await media.command({ kind: 'pause', paused: true }))
+            )
+              return false;
+            return (
+              status.session === session &&
+              media.command({ kind: 'seek', seconds })
+            );
+          },
+        }
+      : null}
     {subtitles}
     initial={subtitles.style}
     onclose={() => void dialogs.closeAuthoring()}
