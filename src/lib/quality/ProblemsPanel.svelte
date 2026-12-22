@@ -322,7 +322,11 @@
 
 <section class="problems" aria-label={t('region')}>
   <header>
-    <div class="status-slot" data-summary={summary || t('open')}>
+    <div
+      class="status-slot"
+      data-summary={summary || t('open')}
+      data-failure={t('failed')}
+    >
       {#if view?.languageCoverage?.enabled}
         <!-- Keep the largest translated retry message in the same grid cell
              so an unsuccessful dictionary write cannot push findings down. -->
@@ -715,9 +719,14 @@
     display: grid;
     min-width: 0;
   }
+  .status-slot::after,
   .status-slot span,
   .status-slot::before {
     grid-area: 1 / 1;
+  }
+  .status-slot::after {
+    content: attr(data-failure);
+    visibility: hidden;
   }
   .status-slot .reserve {
     visibility: hidden;

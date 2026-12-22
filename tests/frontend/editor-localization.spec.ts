@@ -230,7 +230,10 @@ for (const language of layoutLocales) {
           '.editor :is(button, span, strong, select, small, label, input), dialog[open] {font-size:16px!important} .editor textarea {font-size:20px!important}',
       });
       await expect(panel.locator('.editorbar small')).toContainText('\\N');
-      const style = panel.locator('.editorbar select');
+      const style = panel.getByRole('combobox', {
+        name: text.t('editor:cueStyle'),
+        exact: true,
+      });
       await expect(style).toHaveAttribute(
         'title',
         text.t('editor:undefinedStyle', { name: await style.inputValue() }),
