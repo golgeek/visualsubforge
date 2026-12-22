@@ -220,6 +220,12 @@ fn render(
     let mut nest = [0usize; 3];
     let mut skip = 0;
     let mut effects = false;
+    // SRT uses blank lines as cue separators. Defer a break until the
+    // next nonempty line so leading, repeated and final gaps cannot split a cue.
+    let mut lines = projection.visible.split('\n');
+    let mut blank = lines.next().is_none_or(|line| line.trim().is_empty());
+    let mut removed = blank;
+    let mut pending_break = false;
     let mut tokens = projection.protected.iter().peekable();
     for unit in &projection.units {
         while let Some(range) = tokens.next_if(|r| r.start <= unit.source.start) {
@@ -227,6 +233,9 @@ fn render(
             if format == Format::Srt
                 && let Some((_, key, close)) = html(raw)
             {
+                // Unbalanced source tags also have visible source units.
+                // Consume each tag exactly once while rebuilding the nesting.
+                skip = range.end;
                 let index = match key {
                     'b' => 0,
                     'i' => 1,
@@ -276,6 +285,22 @@ fn render(
             continue;
         }
         let value = &projection.visible[unit.visible.clone()];
+        if value == "\n" {
+            if !blank && flavor != SrtFlavor::Plain {
+                transition(&mut result, &mut flags, emphasis(local, base));
+            }
+            pending_break = visible;
+            blank = lines.next().is_none_or(|line| line.trim().is_empty());
+            removed |= blank;
+            continue;
+        }
+        if blank {
+            continue;
+        }
+        if pending_break {
+            result.push('\n');
+            pending_break = false;
+        }
         visible |= !value.trim().is_empty();
         if flavor != SrtFlavor::Plain {
             transition(&mut result, &mut flags, emphasis(local, base));
@@ -283,6 +308,14 @@ fn render(
         result.push_str(value);
     }
     transition(&mut result, &mut flags, [false; 3]);
+    if removed && visible {
+        loss(
+            report,
+            cue,
+            "blank_lines_removed",
+            "Blank lines cannot be retained inside a SubRip cue.",
+        );
+    }
     if missing {
         loss(
             report,

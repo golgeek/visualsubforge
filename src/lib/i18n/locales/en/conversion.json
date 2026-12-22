@@ -152,10 +152,11 @@
   "issue_placement_conflict": "Animated, repeated or malformed positioning is omitted.",
   "issue_estimated_canvas": "Estimated script resolution. Check the mapped SRT coordinates.",
   "issue_extended_position": "Positioning depends on the player and its reference canvas.",
-  "issue_ambiguous_text": "Check ambiguous or incomplete formatting.",
+  "issue_ambiguous_text": "Check incomplete markup. Recognized emphasis is balanced or removed in plain text. Unknown text is retained.",
   "issue_inline_removed": "Unsupported inline styling or effects are omitted.",
   "issue_missing_style": "Unresolved styles use basic defaults.",
   "issue_ass_columns": "Events use standard ASS column order. Listed custom columns are omitted.",
   "issue_overlap": "Simultaneous cues can overlap or disappear in some players.",
-  "issue_empty_release": "No readable cues remain."
+  "issue_empty_release": "No readable cues remain.",
+  "issue_blank_lines_removed": "Empty lines are removed inside SRT cues. Check vertical spacing."
 }

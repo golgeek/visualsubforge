@@ -236,6 +236,21 @@ impl Projection {
             // Unknown HTML is visible in preview, but edits must not alter its syntax.
             if !ass_document && rest.starts_with('<') && !no_angle_closer {
                 if let Some(end) = rest.find('>') {
+                    if READING
+                        && hide_html
+                        && let Some(closing) = srt_font(&rest[1..end])
+                    {
+                        if closing {
+                            if styles.pop() != Some('f') {
+                                result.unbalanced = true;
+                            }
+                        } else {
+                            styles.push('f');
+                        }
+                        result.protected.push(at..at + end + 1);
+                        at += end + 1;
+                        continue;
+                    }
                     result.ambiguous = Some(MarkupWarning::UnsupportedHtml);
                     result.protected.push(at..at + end + 1);
                     for (offset, c) in rest[..=end].char_indices() {
@@ -353,6 +368,40 @@ pub(super) fn override_commands(block: &str) -> impl Iterator<Item = &str> {
         .and_then(|s| s.strip_suffix('}'))
         .into_iter()
         .flat_map(|body| body.split('\\').skip(1))
+}
+
+// Recognize conventional SubRip font attributes only in the readable view.
+// Unexpected attributes and malformed quotes remain visible and uncertain.
+fn srt_font(tag: &str) -> Option<bool> {
+    if tag.eq_ignore_ascii_case("/font") {
+        return Some(true);
+    }
+    let mut tail = tag.get(4..)?;
+    if !tag[..4].eq_ignore_ascii_case("font") {
+        return None;
+    }
+    while !tail.is_empty() {
+        let attr = tail.trim_start();
+        if attr.is_empty() {
+            break;
+        }
+        if attr.len() == tail.len() {
+            return None;
+        }
+        let (key, value) = attr.split_once('=')?;
+        if !["color", "face", "size"]
+            .iter()
+            .any(|k| key.trim_end().eq_ignore_ascii_case(k))
+        {
+            return None;
+        }
+        let value = value.trim_start();
+        tail = match value.chars().next()? {
+            q @ ('\'' | '"') => value[1..].split_once(q)?.1,
+            _ => &value[value.find(char::is_whitespace).unwrap_or(value.len())..],
+        };
+    }
+    Some(false)
 }
 
 pub(super) fn html(rest: &str) -> Option<(usize, char, bool)> {

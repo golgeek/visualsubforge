@@ -353,6 +353,14 @@ mod visible_tests {
         assert!(!text.uncertain && !text.graphic_only);
         assert_eq!(visible(r"<i>abc</i>", Format::Ass).count, 10);
         assert_eq!(visible(r"<i>abc</i>", Format::Srt).count, 3);
+        let font = visible(
+            r#"<FONT face="A B" color='red' size=12><i>Hi</i></FONT>"#,
+            Format::Srt,
+        );
+        assert_eq!(font.count, 2);
+        assert!(!font.uncertain);
+        assert!(visible("<font color='red'>Hi", Format::Srt).uncertain);
+        assert!(visible("<font extra=1>Hi</font>", Format::Srt).uncertain);
         assert_eq!(visible(r"C:\New", Format::Srt).lines, [6]);
         assert_eq!(visible(r"{\an8}a\Nb", Format::Srt).lines, [1, 1]);
         assert_eq!(visible(r"{\an8}a\Nb", Format::WebVtt).lines, [10]);

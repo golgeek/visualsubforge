@@ -656,3 +656,44 @@ fn dense_font_requirements_and_release_preflight() {
         assert_eq!(root.path().read_dir().unwrap().count(), 0);
     }
 }
+
+#[test]
+fn srt_rebuilds_recognized_unbalanced_tags_once() {
+    for (input, styled) in [
+        ("<i>Hello", "<i>Hello</i>"),
+        ("Hello</b>", "Hello"),
+        ("<i><b>Hello</i>", "<b><i>Hello</i></b>"),
+        ("<u>Hello", "<u>Hello</u>"),
+    ] {
+        for mode in [Extended, Basic, Plain] {
+            let result = project(&single(input), mode);
+            assert!(has(&result, "ambiguous_text"));
+            assert_eq!(
+                result.document.cues()[0].text(),
+                if mode == Plain { "Hello" } else { styled }
+            );
+        }
+    }
+    assert_eq!(
+        project(&single("<mystery>Hello"), Plain).document.cues()[0].text(),
+        "<mystery>Hello"
+    );
+}
+
+#[test]
+fn empty_ass_lines_are_reported_without_invalidating_other_files() {
+    for (input, expected) in [
+        (r"A\N\NB", "A\nB"),
+        (r"A\N", "A"),
+        (r"\NA", "A"),
+        (r"\NA\N  \NB\N", "A\nB"),
+    ] {
+        let source = ASS.replace("Where are you?", input);
+        for mode in [Extended, Basic, Plain] {
+            let result = project(&source, mode);
+            assert!(result.output.is_some());
+            assert!(has(&result, "blank_lines_removed"));
+            assert_eq!(result.document.cues()[1].text(), expected);
+        }
+    }
+}
