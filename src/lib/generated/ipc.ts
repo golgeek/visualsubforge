@@ -439,10 +439,15 @@ export const commands = {
       request,
     }),
   blockView: (id: number) =>
-    __TAURI_INVOKE<vsf_application_authoring_block_BlockSummary | null>(
-      'block_view',
-      { id },
-    ),
+    __TAURI_INVOKE<{
+      rows: vsf_application_authoring_block_BlockEventSummary[];
+      styles: vsf_application_authoring_block_BlockStyle[];
+      fonts: string[];
+      sourceCanvas: [number, number];
+      destinationCanvas: [number, number];
+      confirmCoordinates: boolean;
+      attachments: number;
+    } | null>('block_view', { id }),
   blockCancel: (id: number) => __TAURI_INVOKE<null>('block_cancel', { id }),
   blockAccept: (id: number, keepCoordinates: boolean) =>
     __TAURI_INVOKE<visualsubforge_document_Snapshot_Serialize>('block_accept', {
@@ -3422,6 +3427,7 @@ export type vsf_application_authoring_lyrics_LyricSegment = {
   cs: number;
   sweep: boolean;
 };
+
 export type vsf_application_authoring_lyrics_LyricView = {
   segments: vsf_application_authoring_lyrics_LyricSegment[];
   text: string;
