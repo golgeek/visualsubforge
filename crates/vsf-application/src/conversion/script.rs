@@ -405,7 +405,10 @@ fn omitted_records(
                 | "[graphics]"
         );
         // Encoded attachment lines may themselves look like bracketed sections.
-        if matches!(section.as_str(), "[fonts]" | "[graphics]") && !known_header {
+        if matches!(section.as_str(), "[fonts]" | "[graphics]")
+            && !known_header
+            && !subtitle_formats::ass::section_header(line, true)
+        {
             continue;
         }
         if line.starts_with('[') && line.ends_with(']') {

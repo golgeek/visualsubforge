@@ -3,7 +3,7 @@
 //! records so history does not copy an entire script for a style change.
 mod attachments;
 mod styles;
-pub use attachments::{Attachment, AttachmentInventory, AttachmentKind};
+pub use attachments::{Attachment, AttachmentInventory, AttachmentKind, section_header};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     sync::Arc,

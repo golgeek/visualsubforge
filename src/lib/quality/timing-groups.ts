@@ -7,17 +7,17 @@ export function suggestedRole(cue: Cue): Role {
   const name = cue.style?.toLowerCase() ?? '';
   if (
     /mask|drawing|shape|masque/.test(name) ||
-    /\{[^}]*\\p[1-9]/.test(cue.text)
+    /\{[^{}]*\\p[1-9]/.test(cue.text)
   )
     return 'mask';
   if (
     /song|lyric|karaoke|chanson|paroles|^(op|ed)\b/.test(name) ||
-    /\{[^}]*\\[kK][fo]?\d/.test(cue.text)
+    /\{[^{}]*\\[kK][fo]?\d/.test(cue.text)
   )
     return 'lyric';
   if (
     /sign|title|panel|panneau|titre/.test(name) ||
-    /\{[^}]*\\(pos|move)\(/.test(cue.text)
+    /\{[^{}]*\\(pos|move)\(/.test(cue.text)
   )
     return 'sign';
   return 'speech';

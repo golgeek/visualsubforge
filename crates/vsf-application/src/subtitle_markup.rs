@@ -196,18 +196,22 @@ impl Projection {
         while at < source.len() {
             let rest = &source[at..];
             if rest.starts_with("{\\") || (ass_document && rest.starts_with('{')) {
-                if let Some(end) = rest.find('}') {
-                    let block = &rest[..=end];
-                    result.inspect_override::<READING>(block, &mut drawing);
-                    result.protected.push(at..at + end + 1);
-                    at += end + 1;
-                    continue;
+                match crate::subtitle_text::override_end(rest) {
+                    Ok(end) => {
+                        let block = &rest[..=end];
+                        result.inspect_override::<READING>(block, &mut drawing);
+                        result.protected.push(at..at + end + 1);
+                        at += end + 1;
+                    }
+                    Err(length) => {
+                        result.ambiguous = Some(MarkupWarning::IncompleteAss);
+                        for (offset, c) in rest[..length].char_indices() {
+                            result.push(c, at + offset..at + offset + c.len_utf8());
+                        }
+                        at += length;
+                    }
                 }
-                result.ambiguous = Some(MarkupWarning::IncompleteAss);
-                for (offset, c) in rest.char_indices() {
-                    result.push(c, at + offset..at + offset + c.len_utf8());
-                }
-                break;
+                continue;
             }
             if READING && drawing {
                 result.drawing = true;
