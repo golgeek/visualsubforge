@@ -715,3 +715,76 @@ fn release_recipe_round_trips_without_folder_or_write_authority() {
     assert_eq!(fs::read(&target).unwrap(), SRT.as_bytes());
     docs.shutdown_quality().unwrap();
 }
+
+#[test]
+fn patch_view_and_saved_codec_without_publishing_other_pending_changes() {
+    use store::ProjectPatch;
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let (mut project, target, _) = fixture(&root, "srt", SRT);
+    project.translation = None;
+    let path = root.join("partial.vsfproject");
+    let source = SRT.replace("Été 世界", "Příští vlak");
+    let bytes = vsf_application::encoding::Codec::Central
+        .encode(&source)
+        .unwrap();
+    fs::write(&target, &bytes).unwrap();
+    let docs = Documents::default();
+    let start = open_target(&docs, &target);
+    let command = |action| {
+        let s = snapshot(&docs);
+        docs.apply(
+            serde_json::from_value(action).unwrap(),
+            s.generation,
+            s.revision,
+        )
+        .unwrap();
+    };
+    assert_eq!(start.revision, 0);
+    command(
+        json!({"kind":"changeEncoding","change":{"kind":"reopen","codec":"windows-1250","backup":null}}),
+    );
+    command(
+        json!({"kind":"assignGroups","replaceStale":false,"rows":[{"group":2,"role":"sign","locked":false}]}),
+    );
+    let projects = Projects::default();
+    let SaveOutcome::Saved { attachment } = projects
+        .save_document(&docs, Some(&target), &path, None, project, false)
+        .unwrap()
+    else {
+        panic!("expected attached project")
+    };
+    let saved = || serde_json::from_slice::<serde_json::Value>(&fs::read(&path).unwrap()).unwrap();
+    let before = saved();
+    command(json!({"kind":"edit","cueId":1,"startMs":1000,"endMs":3000,"text":"Příští vlak 2"}));
+    let view = projects
+        .patch(
+            &path,
+            attachment.token,
+            ProjectPatch::Layout(Some(Default::default())),
+        )
+        .unwrap();
+    assert!(snapshot(&docs).dirty);
+    assert_eq!(fs::read(&target).unwrap(), bytes);
+    assert!(saved()["options"]["layout"].is_object());
+    assert_eq!(saved()["timingGroups"], before["timingGroups"]);
+    assert_eq!(saved()["subtitleEncoding"], before["subtitleEncoding"]);
+    command(json!({"kind":"save","path":null}));
+    let patch = || ProjectPatch::Encoding(target.clone(), docs.confirmed_source(&target).unwrap());
+    assert!(projects.patch(&path, attachment.token, patch()).is_err());
+    let updated = projects.patch(&path, view.token, patch()).unwrap();
+    assert_ne!(saved()["subtitleEncoding"], before["subtitleEncoding"]);
+    assert_eq!(saved()["timingGroups"], before["timingGroups"]);
+    let reopened = serde_json::to_value(Projects::default().open(&path).unwrap()).unwrap();
+    assert_eq!(reopened["subtitleEncoding"]["codec"], "windows-1250");
+    fs::write(&target, source).unwrap();
+    assert!(projects.patch(&path, updated.token, patch()).is_err());
+    fs::write(&path, "external changes").unwrap();
+    assert!(
+        projects
+            .patch(&path, updated.token, ProjectPatch::Layout(None))
+            .is_err()
+    );
+    assert_eq!(fs::read_to_string(path).unwrap(), "external changes");
+    docs.shutdown_quality().unwrap();
+}

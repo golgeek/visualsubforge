@@ -398,6 +398,7 @@
       () => review.drafts.size,
       {
         dirty: (): boolean => projects.releaseDirty,
+        saveSubtitles: (): Promise<boolean> => projects.saveSubtitles(false),
         discard: (): void => projects.discardRelease(),
       },
     ),

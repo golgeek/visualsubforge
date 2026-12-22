@@ -26,10 +26,14 @@ export class UnsavedChanges {
     private show: () => void,
     private restoreTiming: (timing: TimingSettings) => void,
     private countUnsent: () => number,
-    private recipe: { dirty(): boolean; discard(): void },
+    private recipe: {
+      dirty(): boolean;
+      discard(): void;
+      saveSubtitles(): Promise<boolean>;
+    },
   ) {}
   private saveSubtitles = async () => {
-    const saved = await this.subtitles.save(false);
+    const saved = await this.recipe.saveSubtitles();
     if (saved)
       this.workspace.notice = interfaceText().t('project:subtitleSuccess');
     return saved;

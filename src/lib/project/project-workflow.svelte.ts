@@ -576,7 +576,27 @@ export class ProjectWorkflow {
   }
   async saveView() {
     if (!this.path) throw new Error(interfaceText().t('project:saveFirst'));
-    return this.saveAt(++this.operation, false, false);
+    return this.patchProject('layoutOnly');
+  }
+  private async patchProject(kind: 'layoutOnly' | 'encodingOnly') {
+    const attachment = this.attachment;
+    if (!attachment) return false;
+    const outcome = await this.client.saveProject({
+      ...this.workspaceInput(this.media.status.session),
+      path: attachment.path,
+      token: attachment.token,
+      [kind]: true,
+    });
+    if (
+      !this.alive ||
+      this.attachment !== attachment ||
+      outcome.kind !== 'saved'
+    )
+      return false;
+    if (this.unconfirmedSaveToken === attachment.token)
+      this.unconfirmedSaveToken = outcome.attachment.token;
+    this.attachment = outcome.attachment;
+    return true;
   }
   async save(as: boolean) {
     const operation = ++this.operation;
@@ -615,6 +635,19 @@ export class ProjectWorkflow {
   async saveSubtitles(as: boolean) {
     if (!(await this.document.save(as))) return false;
     const { generation, path } = this.document.snapshot;
+    if (
+      this.path &&
+      path &&
+      path === this.savedSubtitle &&
+      this.document.snapshot.decoding?.evidence === 'confirmed'
+    ) {
+      try {
+        if (!(await this.patchProject('encodingOnly'))) return false;
+      } catch {
+        this.workspace.notify(interfaceText().t('project:encodingPending'));
+        return false;
+      }
+    }
     if (!this.path && path) this.standalone = { generation, path };
     this.workspace.notify(interfaceText().t('project:subtitleSuccess'));
     return true;

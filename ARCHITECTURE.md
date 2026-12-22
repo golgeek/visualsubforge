@@ -1703,6 +1703,10 @@ the document generation. Save checks the original on disk before replacing
 it. A confirmed per-file choice in project version 8 is bound to the digest
 of the saved bytes. Recovery version 10 stores a legacy baseline as base64
 separately from accepted Unicode edits. Older files keep their minimum versions.
+Layout-only and confirmed-encoding updates patch the attached project baseline
+under its writer lease. They rotate the attachment token without checkpointing
+pending document or project changes. Encoding updates also verify the original
+project reference and current on-disk subtitle digest.
 
 Release SRT is an independent projection in the application conversion module.
 The projection resolves named styles and local overrides before removing the

@@ -5083,12 +5083,16 @@ export type visualsubforge_project_SaveRequest =
   | visualsubforge_project_SaveRequest_Deserialize;
 
 export type visualsubforge_project_SaveRequest_Deserialize = {
+  layoutOnly?: boolean;
+  encodingOnly?: boolean;
   updateSubtitleReference?: boolean;
   path: string;
   token?: number | null;
 } & visualsubforge_project_WorkspaceInput_Deserialize;
 
 export type visualsubforge_project_SaveRequest_Serialize = {
+  layoutOnly: boolean;
+  encodingOnly: boolean;
   updateSubtitleReference: boolean;
   path: string;
   token: number | null;

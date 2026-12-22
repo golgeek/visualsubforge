@@ -72,7 +72,76 @@ impl Store {
         Ok(self.next_token)
     }
 }
+pub(super) enum ProjectPatch {
+    Layout(Option<Box<crate::preferences::layout::LayoutPreferences>>),
+    Encoding(PathBuf, crate::document::codecs::SourceEncoding),
+}
+
 impl Projects {
+    // Scope these writes to the attached baseline. In particular, never
+    // checkpoint pending rules, markers or timing groups on a layout save.
+    pub(super) fn patch(
+        &self,
+        path: &Path,
+        token: u64,
+        change: ProjectPatch,
+    ) -> SaveResult<Attachment> {
+        let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
+        let saved = store
+            .active
+            .as_ref()
+            .filter(|s| s.token == token && s.path == path)
+            .ok_or(ProjectSaveFailure::AttachmentChanged)?;
+        let mut project: Project =
+            serde_json::from_slice(&saved.bytes).map_err(|_| ProjectSaveFailure::ChangedOnDisk)?;
+        match change {
+            ProjectPatch::Layout(layout) => project.options.layout = layout.map(|l| *l),
+            ProjectPatch::Encoding(subtitle, encoding) => {
+                let base = path.parent().ok_or(ProjectSaveFailure::SubtitleChanged)?;
+                let reference = project
+                    .subtitle_path
+                    .as_deref()
+                    .ok_or(ProjectSaveFailure::SubtitleChanged)?;
+                if absolute(base, reference).canonicalize().ok().as_deref() != Some(&subtitle)
+                    || !encoding.matches(&crate::document::read_file(&subtitle)?)
+                {
+                    return Err(ProjectSaveFailure::SubtitleChanged);
+                }
+                project.subtitle_encoding = Some(encoding);
+            }
+        }
+        project.version = project.version_for_save();
+        let bytes = serialize_for_save(path, &project, true)?;
+        let _lease = crate::save_lease::acquire_detailed(path, std::time::Duration::ZERO).map_err(
+            |error| match error {
+                crate::save_lease::AcquireError::Busy => ProjectSaveFailure::Busy,
+                crate::save_lease::AcquireError::Other(detail) => {
+                    ProjectSaveFailure::Destination { detail }
+                }
+            },
+        )?;
+        if read_bytes(path).map_err(|e| ProjectSaveFailure::Destination {
+            detail: e.to_string(),
+        })? != saved.bytes
+        {
+            return Err(ProjectSaveFailure::ChangedOnDisk);
+        }
+        if bytes == saved.bytes {
+            return Ok(saved.attachment());
+        }
+        let next = store.token()?;
+        let saved = store
+            .active
+            .as_mut()
+            .ok_or(ProjectSaveFailure::AttachmentChanged)?;
+        crate::atomic_file::prepare(path, &bytes)
+            .and_then(|file| file.commit())
+            .map_err(|detail| ProjectSaveFailure::Write { detail })?;
+        saved.bytes = bytes;
+        saved.token = next;
+        Ok(saved.attachment())
+    }
+
     pub(super) fn subtitle_reference(
         &self,
         token: u64,

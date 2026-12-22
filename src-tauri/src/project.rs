@@ -907,6 +907,10 @@ pub enum SaveOutcome {
 #[serde(rename_all = "camelCase")]
 pub struct SaveRequest {
     #[serde(default)]
+    layout_only: bool,
+    #[serde(default)]
+    encoding_only: bool,
+    #[serde(default)]
     update_subtitle_reference: bool,
     path: String,
     #[serde(default, with = "crate::ipc_number::optional")]
@@ -954,6 +958,27 @@ fn save(app: &tauri::AppHandle, request: SaveRequest) -> SaveResult<SaveOutcome>
         .map_err(|e| ProjectSaveFailure::Subtitle {
             detail: e.to_string(),
         })?;
+    if request.layout_only || request.encoding_only {
+        if request.layout_only && request.encoding_only {
+            return Err(ProjectSaveFailure::AttachmentChanged);
+        }
+        let patch = if request.layout_only {
+            store::ProjectPatch::Layout(request.workspace.options.layout.map(Box::new))
+        } else {
+            let path = subtitle.ok_or(ProjectSaveFailure::SubtitleChanged)?;
+            let encoding = app
+                .state::<crate::document::Documents>()
+                .confirmed_source(&path)
+                .ok_or(ProjectSaveFailure::SubtitleChanged)?;
+            store::ProjectPatch::Encoding(path, encoding)
+        };
+        let attachment = app.state::<Projects>().patch(
+            &destination,
+            request.token.ok_or(ProjectSaveFailure::AttachmentChanged)?,
+            patch,
+        )?;
+        return Ok(SaveOutcome::Saved { attachment });
+    }
     // Keep the typed save result inside the shared media guard. Only an
     // actual write can advance the scene checkpoint, including on retry.
     with_workspace(

@@ -46,6 +46,16 @@ pub enum EncodingChange {
 
 pub(crate) type ProjectSource = (Option<assignments::TimingGroups>, Option<SourceEncoding>);
 
+impl Documents {
+    pub(crate) fn confirmed_source(&self, path: &Path) -> Option<SourceEncoding> {
+        let store = self.0.lock().ok()?;
+        let loaded = store.loaded.as_ref()?;
+        (loaded.path.as_deref() == Some(path))
+            .then(|| loaded.project_encoding())
+            .flatten()
+    }
+}
+
 impl Loaded {
     pub(super) fn project_encoding(&self) -> Option<SourceEncoding> {
         let choice = self.decoding?;
