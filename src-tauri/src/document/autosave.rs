@@ -65,6 +65,7 @@ impl Documents {
                                     d.source().clone(),
                                     d.path.clone(),
                                     d.saved_bytes.clone(),
+                                    d.decoding,
                                     d.translation.clone(),
                                     d.extracted_from.clone(),
                                     d.review.clone(),
@@ -85,12 +86,14 @@ impl Documents {
                                     source,
                                     path,
                                     saved,
+                                    decoding,
                                     translation,
                                     extracted_from,
                                     review,
                                 )) => {
-                                    let saved =
-                                        String::from_utf8(saved).map_err(|e| e.to_string())?;
+                                    let saved = crate::recovery_store::Record::encode_baseline(
+                                        saved, decoding,
+                                    )?;
                                     let mut record = crate::recovery_store::Record::new_document(
                                         source.format(),
                                         path.map(|path| path.to_string_lossy().into_owned()),
@@ -106,6 +109,7 @@ impl Documents {
                                     record.set_extracted_from(extracted_from);
                                     record.set_review(review.stored()?);
                                     record.set_groups(&document);
+                                    record.set_decoding(decoding);
                                     session.prepare(&record).map(Some)
                                 }
                                 None => Ok(None),

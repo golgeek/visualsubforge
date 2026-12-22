@@ -62,7 +62,7 @@ impl Documents {
             Option<subtitle_formats::Format>,
             &translation::Context,
             &super::review::Context,
-            Option<super::assignments::TimingGroups>,
+            super::codecs::ProjectSource,
         ) -> SaveResult<T>,
     ) -> SaveResult<T> {
         let mut store = self.0.lock().map_err(|_| "Document worker unavailable")?;
@@ -79,7 +79,7 @@ impl Store {
             Option<subtitle_formats::Format>,
             &translation::Context,
             &super::review::Context,
-            Option<super::assignments::TimingGroups>,
+            super::codecs::ProjectSource,
         ) -> SaveResult<T>,
     ) -> SaveResult<T> {
         if self
@@ -124,7 +124,10 @@ impl Store {
             self.loaded
                 .as_ref()
                 .map_or(&empty_review, |loaded| &loaded.review),
-            groups,
+            (
+                groups,
+                self.loaded.as_ref().and_then(Loaded::project_encoding),
+            ),
         )?;
         self.quality.project_published(epoch);
         if let Some(loaded) = &mut self.loaded {

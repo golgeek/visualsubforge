@@ -121,6 +121,7 @@ enum Operation {
     EditStyled,
     AssignGroups,
     PlaceCue,
+    ChangeEncoding,
     Undo,
     Redo,
 }

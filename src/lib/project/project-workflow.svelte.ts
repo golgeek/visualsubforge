@@ -458,11 +458,23 @@ export class ProjectWorkflow {
       }
       if (project.subtitlePath) {
         if (
-          !(await this.document.command({
-            kind: 'open',
-            path: project.subtitlePath,
-            discard: true,
-          }))
+          !(await this.document.command(
+            project.subtitleEncoding
+              ? {
+                  kind: 'changeEncoding',
+                  change: {
+                    kind: 'project',
+                    path: project.subtitlePath,
+                    discard: true,
+                    encoding: project.subtitleEncoding,
+                  },
+                }
+              : {
+                  kind: 'open',
+                  path: project.subtitlePath,
+                  discard: true,
+                },
+          ))
         )
           return;
       } else if (this.document.snapshot.loaded) {

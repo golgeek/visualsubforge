@@ -21,6 +21,7 @@
   import { Appearance } from './lib/ui/appearance';
   import { timingFamily } from './lib/quality/quality-display';
   import { CueFixes } from './lib/quality/cue-fixes.svelte';
+  import EncodingDialog from './lib/authoring/EncodingDialog.svelte';
   import PlacementDialog from './lib/authoring/PlacementDialog.svelte';
   import SelectionDialog from './lib/authoring/SelectionDialog.svelte';
   import TimingGroups from './lib/quality/TimingGroups.svelte';
@@ -1885,6 +1886,15 @@
           reviewIssue: reviewCueIssue,
           fixCurrentCue: () => fixCurrentCue('editor'),
           openAuthoring: (kind: AuthoringModal) => dialogs.openAuthoring(kind),
+          chooseEncoding: () =>
+            void workspace.task(async () => {
+              if (
+                (await subtitles.apply()) &&
+                !subtitles.dirty &&
+                subtitles.snapshot.decoding
+              )
+                await workspaceModal.open('encoding');
+            }),
           placeCue: () =>
             void workspace.task(async () => {
               const id = subtitles.selected;
@@ -1922,6 +1932,17 @@
   </div>
   <FontDiagnostics {media} />
   <TooltipLayer owner={tooltips} context={actionContext} />
+  {#if workspaceModal.identity === 'encoding' && doc.decoding}
+    <EncodingDialog
+      {doc}
+      onchange={(version, change) =>
+        subtitles.command(
+          { kind: 'changeEncoding', change },
+          { version, preserveDraft: change.kind === 'confirm' },
+        )}
+      onclose={() => workspaceModal.close()}
+    />
+  {/if}
   {#if workspaceModal.identity === 'placement' && subtitles.selected !== null}
     <PlacementDialog
       {doc}

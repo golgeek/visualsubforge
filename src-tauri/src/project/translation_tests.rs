@@ -663,3 +663,31 @@ fn timing_groups_survive_project_save_but_never_follow_changed_file_indices() {
     }
     original.shutdown_quality().unwrap();
 }
+
+#[test]
+fn confirmed_encoding_is_bound_to_the_saved_project_subtitle_bytes() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let (mut project, target, _) = fixture(&root, "srt", SRT);
+    project.translation = None;
+    let path = root.join("episode.vsfproject");
+    let source = SRT.replace("Été 世界", "Příští vlak");
+    let bytes = vsf_application::encoding::Codec::Central
+        .encode(&source)
+        .unwrap();
+    fs::write(&target, &bytes).unwrap();
+    let docs = Documents::default();
+    let start = open_target(&docs, &target);
+    docs.apply(serde_json::from_value(json!({"kind":"changeEncoding","change":{"kind":"reopen","codec":"windows-1250","backup":null}})).unwrap(),start.generation,start.revision).unwrap();
+    Projects::default()
+        .save_document(&docs, Some(&target), &path, None, project, false)
+        .unwrap();
+    let opened = || serde_json::to_value(Projects::default().open(&path).unwrap()).unwrap();
+    let saved = opened();
+    assert_eq!(saved["version"], 8);
+    assert_eq!(saved["subtitleEncoding"]["codec"], "windows-1250");
+    assert_eq!(fs::read(&target).unwrap(), bytes);
+    fs::write(&target, source).unwrap();
+    assert!(opened().get("subtitleEncoding").is_none());
+    docs.shutdown_quality().unwrap();
+}

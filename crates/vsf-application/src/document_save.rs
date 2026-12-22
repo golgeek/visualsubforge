@@ -159,7 +159,7 @@ impl Session<'_> {
         destination: Option<&Path>,
         protected: impl IntoIterator<Item = &'a Path>,
     ) -> Result<Option<SaveWarning>, SaveError> {
-        self.publish(revision, destination, protected, false, copy_tags)
+        self.publish(revision, destination, protected, false, None, copy_tags)
     }
 
     pub fn save_new<'a>(
@@ -178,8 +178,31 @@ impl Session<'_> {
         path: &Path,
         protected: impl IntoIterator<Item = &'a Path>,
     ) -> Result<(), SaveError> {
-        self.publish(revision, Some(path), protected, true, copy_tags)
+        self.publish(revision, Some(path), protected, true, None, copy_tags)
             .map(|_| ())
+    }
+
+    /// A Unicode copy always uses a new path. Ordinary saves preserve the
+    /// accepted source encoding, including original bytes on a no-op.
+    pub fn save_encoded<'a>(
+        self,
+        revision: u64,
+        destination: Option<&Path>,
+        protected: impl IntoIterator<Item = &'a Path>,
+        source: crate::encoding::Decoding,
+        utf8_copy: bool,
+    ) -> Result<Option<SaveWarning>, SaveError> {
+        if utf8_copy && destination.is_none() {
+            return Err(SaveError::SaveAs("Choose a new UTF-8 file"));
+        }
+        self.publish(
+            revision,
+            destination,
+            protected,
+            utf8_copy,
+            Some(source),
+            copy_tags,
+        )
     }
 
     fn publish<'a>(
@@ -188,6 +211,7 @@ impl Session<'_> {
         destination: Option<&Path>,
         protected: impl IntoIterator<Item = &'a Path>,
         new_file: bool,
+        encoding: Option<crate::encoding::Decoding>,
         copy: impl FnOnce(&Path, &crate::atomic_file::Prepared) -> std::io::Result<()>,
     ) -> Result<Option<SaveWarning>, SaveError> {
         if revision != self.editor.revision() {
@@ -226,10 +250,33 @@ impl Session<'_> {
         source
             .validate_save_extension(target.extension().and_then(|s| s.to_str()))
             .map_err(SaveError::Format)?;
-        let bytes = source
-            .serialize(self.editor.document())
-            .map_err(SaveError::Format)?
-            .into_bytes();
+        let unchanged =
+            !self.editor.dirty() && !*self.recovered && !*self.resynced && self.path.is_some();
+        let bytes = if let Some(input) = encoding {
+            if unchanged && !new_file {
+                self.saved_bytes.clone()
+            } else {
+                if input.guessed() && !new_file {
+                    return Err(SaveError::Other(
+                        "Confirm the detected encoding or save a new UTF-8 copy.".into(),
+                    ));
+                }
+                let output = if new_file {
+                    crate::encoding::Codec::Utf8
+                } else {
+                    input.codec
+                };
+                let text = source
+                    .serialize(self.editor.document())
+                    .map_err(SaveError::Format)?;
+                output.encode(&text)?
+            }
+        } else {
+            source
+                .serialize(self.editor.document())
+                .map_err(SaveError::Format)?
+                .into_bytes()
+        };
         crate::srt_limits::validate_size(bytes.len())?;
         let _lease = crate::save_lease::acquire_detailed(&target, std::time::Duration::ZERO)
             .map_err(|e| match e {
@@ -315,6 +362,78 @@ mod tests {
     use subtitle_core::{CueId, Edit, Milliseconds};
 
     const ORIGINAL: &str = "1\n00:00:01,000 --> 00:00:02,000\nOriginal\n\n";
+
+    #[test]
+    fn legacy_noop_guess_confirmation_and_failed_encoding_preserve_source() {
+        use crate::encoding::{Codec, Decoding};
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("input.srt");
+        let text = "007\r\n00:00:01,000 --> 00:00:02,000\r\nCafé";
+        let bytes = Codec::Western.encode(text).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        let (parsed, choice) =
+            crate::subtitle_file::import_document(&bytes, Some("srt"), None).unwrap();
+        let mut state = State {
+            editor: Editor::with_properties(parsed.document, parsed.source),
+            path: Some(path.clone()),
+            bytes: bytes.clone(),
+            recovered: false,
+            resynced: false,
+        };
+        state
+            .session()
+            .save_encoded(0, None, [], choice, false)
+            .unwrap();
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        let change = |text: &str| Edit::Text {
+            id: CueId(1),
+            start: Milliseconds::new(1000).unwrap(),
+            end: Milliseconds::new(2000).unwrap(),
+            text: text.into(),
+        };
+        state
+            .editor
+            .apply_edit(0, change("Café — 5 €"), |_| Ok(()))
+            .unwrap();
+        assert!(
+            state
+                .session()
+                .save_encoded(1, None, [], choice, false)
+                .is_err()
+        );
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        let confirmed = Decoding::confirmed(Codec::Western);
+        state
+            .session()
+            .save_encoded(1, None, [], confirmed, false)
+            .unwrap();
+        let saved = fs::read(&path).unwrap();
+        assert!(
+            Codec::Western
+                .decode(&saved)
+                .unwrap()
+                .contains("Café — 5 €")
+        );
+        state
+            .editor
+            .apply_edit(1, change("Tōkyō"), |_| Ok(()))
+            .unwrap();
+        assert!(
+            state
+                .session()
+                .save_encoded(2, None, [], confirmed, false)
+                .is_err()
+        );
+        assert_eq!(fs::read(&path).unwrap(), saved);
+        assert!(state.editor.dirty());
+        let target = root.path().join("unicode.srt");
+        state
+            .session()
+            .save_encoded(2, Some(&target), [], confirmed, true)
+            .unwrap();
+        assert!(fs::read_to_string(target).unwrap().contains("Tōkyō"));
+        assert_eq!(fs::read(&path).unwrap(), saved);
+    }
 
     struct State {
         editor: Editor<Source>,
@@ -417,7 +536,7 @@ mod tests {
             recovered: &mut state.recovered,
             resynced: &mut state.resynced,
         }
-        .publish(1, None, [], false, |_, _| {
+        .publish(1, None, [], false, None, |_, _| {
             Err(std::io::Error::other("tag copy refused"))
         })
         .unwrap()

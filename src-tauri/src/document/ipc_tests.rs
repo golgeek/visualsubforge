@@ -58,6 +58,7 @@ pub(crate) fn samples() -> Vec<(&'static str, &'static str, Value)> {
         subtitle_formats::parse(super::ass_tests::ASS, Some(subtitle_formats::Format::Ass))
             .unwrap();
     store.loaded = Some(Loaded {
+        decoding: None,
         groups: Default::default(),
         extracted_from: None,
         editor: Editor::with_properties(parsed.document, parsed.source),
@@ -216,7 +217,7 @@ fn open_errors_leave_the_active_document_and_undo_history_intact() {
         .unwrap();
     for (bytes, reason) in [
         (None, "openMissing"),
-        (Some(&b"\xff\xfe"[..]), "openEncoding"),
+        (Some(&b"\xff\xfe\x80"[..]), "openEncoding"),
         (Some(&b"1\nnot a timing line\ntext\n"[..]), "openInput"),
     ] {
         if let Some(bytes) = bytes {

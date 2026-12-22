@@ -79,7 +79,7 @@
   "openMissing": "Fichier de sous-titres introuvable. Vérifiez son emplacement et ouvrez-le à nouveau.",
   "openFailed": "VSF ne peut pas lire le fichier de sous-titres. {{detail}}",
   "openInput": "Vérifiez le format et le minutage des sous-titres. {{detail}}",
-  "openEncoding": "Convertissez le fichier de sous-titres en UTF-8, puis ouvrez-le à nouveau.",
+  "openEncoding": "Vérifiez le format et l’encodage du fichier. WebVTT exige UTF-8.",
   "openWorkspaceChanged": "L’espace de travail a changé pendant l’ouverture des sous-titres. Ouvrez à nouveau le fichier.",
   "saveChangedOnDisk": "Le fichier a changé sur le disque. Choisissez « {{action}} » pour garder les deux versions.",
   "saveBusy": "VSF enregistre déjà ce fichier dans une autre fenêtre. Attendez la fin, puis réessayez.",

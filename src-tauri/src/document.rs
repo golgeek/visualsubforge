@@ -13,6 +13,8 @@ use vsf_application::document_save::{SaveError, SaveWarning};
 use vsf_application::subtitle_operations::GroupOperation;
 
 pub(crate) mod assignments;
+pub(crate) mod codecs;
+use vsf_application::encoding::Decoding;
 mod autosave;
 mod checks;
 mod create_project;
@@ -241,6 +243,7 @@ struct Store {
     plugins: plugins::State,
 }
 struct Loaded {
+    decoding: Option<Decoding>,
     groups: assignments::Baseline,
     editor: Editor<Source>,
     path: Option<PathBuf>,
@@ -261,6 +264,9 @@ struct Loaded {
     rename_all_fields = "camelCase"
 )]
 pub enum Action {
+    ChangeEncoding {
+        change: codecs::EncodingChange,
+    },
     PlaceCue {
         #[serde(with = "crate::ipc_number")]
         #[specta(type = crate::ipc_number::SafeU64)]
@@ -357,6 +363,8 @@ pub enum Action {
 #[derive(Serialize, Debug, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    decoding: Option<Decoding>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     groups_dirty: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -426,6 +434,12 @@ struct StyleView {
 
 impl Loaded {
     fn read(path: &Path) -> std::result::Result<Self, CommandError> {
+        Self::read_as(path, None)
+    }
+    fn read_as(
+        path: &Path,
+        reference: Option<&codecs::SourceEncoding>,
+    ) -> std::result::Result<Self, CommandError> {
         let failure = |error: std::io::Error, opening: bool| {
             let message = if opening {
                 format!("Cannot open subtitles: {error}")
@@ -442,9 +456,10 @@ impl Loaded {
         let path = path.canonicalize().map_err(|e| failure(e, true))?;
         let bytes =
             vsf_application::subtitle_file::read_bounded(&path).map_err(|e| failure(e, false))?;
-        let parsed = vsf_application::subtitle_file::parse_document(
+        let (parsed, choice) = vsf_application::subtitle_file::import_document(
             &bytes,
             path.extension().and_then(|s| s.to_str()),
+            reference.filter(|r| r.matches(&bytes)).map(|r| r.codec()),
         )
         .map_err(|message| {
             // Only recheck encoding on a failed parse. The shared parser owns
@@ -457,6 +472,8 @@ impl Loaded {
             CommandError::refusal(reason, message)
         })?;
         Ok(Self {
+            decoding: (parsed.source.format() != subtitle_formats::Format::WebVtt)
+                .then_some(choice),
             editor: Editor::with_properties(parsed.document, parsed.source),
             path: Some(path),
             groups: Default::default(),
@@ -500,13 +517,17 @@ impl Loaded {
             resynced: &mut self.resynced,
         };
         if new_file {
-            session
-                .save_new_detailed(
-                    revision,
-                    destination.ok_or(SaveError::SaveAs("Choose a companion filename"))?,
-                    protected,
-                )
-                .map(|_| None)
+            session.save_new_detailed(
+                revision,
+                destination.ok_or(SaveError::SaveAs("Choose a companion filename"))?,
+                protected,
+            )?;
+            if self.decoding.is_some() {
+                self.decoding = Some(Decoding::default())
+            }
+            Ok(None)
+        } else if let Some(input) = self.decoding {
+            session.save_encoded(revision, destination, protected, input, false)
         } else {
             session.save_detailed(revision, destination, protected)
         }
@@ -568,6 +589,7 @@ impl Store {
                 .as_ref()
                 .filter(|(g, _)| *g == self.generation)
                 .map(|(_, warning)| warning.clone()),
+            decoding: loaded.and_then(|d| d.decoding),
             groups_dirty: loaded.is_some_and(Loaded::groups_dirty),
             groups_conflict: loaded.is_some_and(|d| d.groups.conflict),
             project_rules_dirty: self.quality.unsaved_project_baseline().is_some(),
@@ -713,13 +735,17 @@ impl Store {
                     let message = failure.to_string();
                     CommandError::refusal(Rejection::Recovery(failure), message)
                 })?;
+            let saved_bytes = record
+                .original_bytes()
+                .map_err(|e| CommandError::rejected(e.to_string()))?;
             self.loaded = Some(Loaded {
+                decoding: record.decoding,
                 groups: assignments::Baseline::recovered(&parsed.document),
                 editor: Editor::with_properties(parsed.document, parsed.source),
                 path: record.source_path.map(|path| {
                     save_path(Path::new(&path)).unwrap_or_else(|_| PathBuf::from(path))
                 }),
-                saved_bytes: record.saved_srt.into_bytes(),
+                saved_bytes,
                 recovered: true,
                 resynced: record.resynced,
                 translation,
@@ -739,6 +765,7 @@ impl Store {
         text_session: Option<String>,
     ) -> std::result::Result<Snapshot, CommandError> {
         match action {
+            Action::ChangeEncoding { change } => self.encoding_change(change, revision)?,
             Action::PlaceCue { cue_id, placement } => {
                 let loaded = self.loaded_mut()?;
                 let cue = loaded
@@ -845,6 +872,7 @@ impl Store {
                 let mut untitled = if self.loaded.is_none() {
                     let parsed = srt::parse("").map_err(String::from)?;
                     Some(Loaded {
+                        decoding: None,
                         editor: Editor::with_properties(parsed.document, parsed.source.into()),
                         path: None,
                         groups: Default::default(),
@@ -1093,6 +1121,20 @@ impl Documents {
         text_session: Option<String>,
     ) -> std::result::Result<Snapshot, CommandError> {
         if text_session.is_none()
+            && let Action::ChangeEncoding {
+                change:
+                    codecs::EncodingChange::Project {
+                        path,
+                        discard,
+                        encoding,
+                    },
+            } = action
+        {
+            return self.open_with(generation, revision, discard, || {
+                Loaded::read_as(Path::new(&path), Some(&encoding))
+            });
+        }
+        if text_session.is_none()
             && let Action::Open { path, discard } = action
         {
             return self.open_with(generation, revision, discard, || {
@@ -1114,6 +1156,7 @@ impl Documents {
 // editor revision. Recovery publication and proposal acceptance recheck all fields.
 #[derive(Clone, PartialEq, Eq)]
 struct CheckpointKey {
+    decoding: Option<Decoding>,
     saved_state: u64,
     generation: u64,
     revision: u64,
@@ -1151,6 +1194,7 @@ impl Store {
     }
     fn checkpoint_key(&self) -> CheckpointKey {
         CheckpointKey {
+            decoding: self.loaded.as_ref().and_then(|d| d.decoding),
             saved_state: self.loaded.as_ref().map_or(0, |d| d.editor.saved_state()),
             generation: self.generation,
             revision: self.revision(),

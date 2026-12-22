@@ -1688,3 +1688,12 @@ Windows-1250, 1251, 1252 and the Windows Shift JIS mapping for CP932. A guess
 never authorizes a source overwrite. Output must decode back to identical
 Unicode. The quality CLI shares import and keeps encoding notices on stderr.
 Strict UTF-8 consumers such as review-package validators use a separate path.
+
+The desktop retains the original byte baseline beside the detected codec.
+Samples are decoded on demand in a blocking worker. Confirming the current
+reading keeps the editor and its history. A different reading validates the
+saved bytes first, protects unsaved work with a new UTF-8 copy and advances
+the document generation. Save checks the original on disk before replacing
+it. A confirmed per-file choice in project version 8 is bound to the digest
+of the saved bytes. Recovery version 10 stores a legacy baseline as base64
+separately from accepted Unicode edits. Older files keep their minimum versions.

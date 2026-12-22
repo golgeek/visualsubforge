@@ -68,6 +68,7 @@
       fixCurrentCue: () => void;
       reviewIssue: (rule: QualityRule) => void;
       openAuthoring: (kind: AuthoringModal) => Promise<void>;
+      chooseEncoding: () => void;
       placeCue: () => void;
       formatSelection: () => void;
       formatText: (style: TextFormat) => Promise<void>;
@@ -340,6 +341,22 @@
       >
     {:else if doc.format?.name === 'vtt'}
       <small title={t('vttHelp')}>{t('vtt')}</small>
+    {/if}
+    {#if doc.decoding}
+      {@const guess =
+        doc.decoding.evidence === 'ambiguous' ||
+        doc.decoding.evidence === 'likely'}
+      <button
+        class="codec"
+        title={t('encodingTitle')}
+        disabled={busy ||
+          confirming ||
+          !ready ||
+          editing.composing ||
+          editing.discarding}
+        onclick={actions.chooseEncoding}
+        >{doc.decoding.codec.toUpperCase()}{guess ? ' ?' : ''}</button
+      >
     {/if}
     {#if doc.loaded && doc.format?.name !== 'vtt'}
       <button
@@ -615,6 +632,10 @@
 </section>
 
 <style>
+  .codec {
+    min-width: 10ch;
+    font-variant-numeric: tabular-nums;
+  }
   .removal-nav {
     display: flex;
     align-items: center;

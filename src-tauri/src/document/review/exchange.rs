@@ -317,6 +317,7 @@ impl Documents {
                 utf16_le,
             };
             store.loaded = Some(Loaded {
+                decoding: None,
                 groups: Default::default(),
                 editor: Editor::with_properties(parsed.document, parsed.source),
                 path: None,

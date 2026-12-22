@@ -367,6 +367,11 @@ export const textAccept = (id: number, target: TextTarget = null) =>
 export function placementFrame(session: number, clock: number) {
   return convertFileSrc(String(session) + '-' + String(clock), 'vsfframe');
 }
+export const encodingSamples = commands.encodingSamples;
+export type EncodingSample = Awaited<
+  ReturnType<typeof encodingSamples>
+>[number];
+export type Codec = EncodingSample['codec'];
 export const cuePlacement = commands.cuePlacement;
 export type PlacementView = Awaited<ReturnType<typeof cuePlacement>>;
 export type Placement = PlacementView['placement'];

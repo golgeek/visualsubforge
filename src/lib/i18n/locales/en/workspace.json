@@ -78,7 +78,7 @@
   "openMissing": "Subtitle file not found. Check its location and open it again.",
   "openFailed": "VSF could not read the subtitle file. {{detail}}",
   "openInput": "Check the subtitle format and timing. {{detail}}",
-  "openEncoding": "Convert the subtitle file to UTF-8, then open it again.",
+  "openEncoding": "Check the file format and encoding. WebVTT requires UTF-8.",
   "openWorkspaceChanged": "The workspace changed while opening subtitles. Open the file again.",
   "saveChangedOnDisk": "The file changed on disk. Choose “{{action}}” to keep both versions.",
   "saveBusy": "Another VSF window is saving this file. Wait for it to finish, then retry.",

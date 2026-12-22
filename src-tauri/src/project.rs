@@ -110,6 +110,8 @@ pub struct Project {
     pub review: Option<crate::document::review::ReviewProjectContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     timing_groups: Option<crate::document::assignments::TimingGroups>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    subtitle_encoding: Option<crate::document::codecs::SourceEncoding>,
     #[serde(with = "crate::ipc_number::finite")]
     #[specta(type = crate::ipc_number::finite::FiniteF64)]
     pub position_seconds: f64,
@@ -137,7 +139,9 @@ impl Project {
     // Layout is the only v3 feature. Ordinary view saves (including quit) must
     // retain the oldest format that represents the actual project contents.
     fn version_for_save(&self) -> u32 {
-        if self.timing_groups.is_some() {
+        if self.subtitle_encoding.is_some() {
+            8
+        } else if self.timing_groups.is_some() {
             7
         } else if self.manual_markers.is_some() {
             6
@@ -159,7 +163,7 @@ impl Project {
         if let Some(profile) = &self.options.quality {
             crate::quality_profile::Policy::new(profile.clone(), self.options.timing.clone())?;
         }
-        if !matches!(self.version, 1..=7) {
+        if !matches!(self.version, 1..=8) {
             return Err("Unsupported VSF project version".into());
         }
         if let Some(layout) = &self.options.layout {
@@ -178,6 +182,9 @@ impl Project {
             return Err(
                 "Project media/identity or subtitle-only references are inconsistent".into(),
             );
+        }
+        if self.subtitle_encoding.is_some() && (self.version < 8 || self.subtitle_path.is_none()) {
+            return Err("Saved encoding choices require version 8 and a subtitle file".into());
         }
         if let Some(groups) = &self.timing_groups {
             if self.version < 7 || self.subtitle_path.is_none() {
@@ -449,12 +456,20 @@ fn resolve(
         // Opening the project must not touch the active workspace until references validate.
         let bytes = crate::document::read_file(&subtitle)
             .map_err(|detail| ProjectOpenFailure::ReadSubtitles { detail })?;
-        let parsed = vsf_application::subtitle_file::parse_document(
+        if project
+            .subtitle_encoding
+            .as_ref()
+            .is_some_and(|choice| !choice.matches(&bytes))
+        {
+            project.subtitle_encoding = None;
+        }
+        let (parsed, _) = vsf_application::subtitle_file::import_document(
             &bytes,
             project
                 .subtitle_format
                 .as_deref()
                 .or_else(|| subtitle.extension().and_then(|s| s.to_str())),
+            project.subtitle_encoding.as_ref().map(|c| c.codec()),
         )
         .map_err(|e| ProjectOpenFailure::InvalidSubtitles {
             detail: format!("Project subtitles: {e}"),
@@ -1001,6 +1016,7 @@ fn with_workspace<T>(
         translation: None,
         review: None,
         timing_groups: None,
+        subtitle_encoding: None,
         position_seconds: request.position_seconds,
         options: request.options,
         scenes,
@@ -1058,7 +1074,7 @@ impl Projects {
             subtitle,
             |context, format, translation, review, timing_groups| {
                 let mut project = project;
-                project.timing_groups = timing_groups;
+                (project.timing_groups, project.subtitle_encoding) = timing_groups;
                 let project =
                     project.with_document(destination, context, format, translation, review)?;
                 self.save(destination, token, &project)
@@ -1192,6 +1208,7 @@ pub(crate) mod tests {
             scenes: None,
             manual_markers: None,
             timing_groups: None,
+            subtitle_encoding: None,
             marker_session: None,
             retain_saved_markers: false,
         }
