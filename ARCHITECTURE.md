@@ -1748,7 +1748,10 @@ protocol on explicit seeks, including visible scene boundaries.
 
 ## Lyric timing
 
-The Lyrics dialog holds a segment draft for one accepted ASS cue. Playback
+The Lyrics dialog holds a segment draft for one accepted ASS cue. A fixed
+ruler uses one bounded peak window from the current timeline analysis.
+The generation and component lifetime guard late responses. Scrubbing
+changes the markers without requesting audio or rebuilding the peak path. Playback
 uses the existing media run and settled clock. The modal stops its loop on
 exit. Taps round absolute offsets to centiseconds before calculating
 durations. A marker edit keeps later boundaries where possible and never

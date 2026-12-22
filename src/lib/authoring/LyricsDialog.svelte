@@ -10,7 +10,9 @@
     type LyricSegment,
   } from '../client';
   import { boundaries, mark, splitLyric } from './lyrics';
+  import LyricWave from './LyricWave.svelte';
   let {
+    waveformGeneration,
     doc,
     cue,
     status,
@@ -19,6 +21,7 @@
     onapply,
     onclose,
   }: {
+    waveformGeneration: number | null;
     doc: DocumentSnapshot;
     cue: Cue;
     status: MediaStatus;
@@ -335,17 +338,18 @@
             >+10 ms</button
           >
         </div>
-        <label class="boundary"
-          >{t('lyricBoundary')} · {timing.end * 10} ms
-          <input
-            type="range"
-            min={timing.start}
-            max={Math.max(duration, total)}
-            value={timing.end}
-            disabled={locked}
-            oninput={(e) => move(e.currentTarget.valueAsNumber)}
-          />
-        </label>
+        <div>{t('lyricBoundary')} · {timing.end * 10} ms</div>
+        <LyricWave
+          generation={stale ? null : waveformGeneration}
+          startMs={source.startMs}
+          endMs={source.endMs}
+          {times}
+          selected={timing}
+          {clock}
+          {locked}
+          label={t('lyricBoundary')}
+          onmove={move}
+        />
       </fieldset>
       <p>{locked ? t('lyricLock') : t('lyricHint')}</p>
     {/if}
@@ -504,8 +508,7 @@
     border: 0;
     min-width: 0;
   }
-  .words input,
-  .boundary input {
+  .words input {
     display: block;
     width: 100%;
     margin-top: 4px;

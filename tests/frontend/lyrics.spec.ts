@@ -19,6 +19,7 @@ for (const lang of layoutLocales) {
         dialog.getByRole('button', { name, exact: true });
       const words = dialog.getByRole('textbox');
       await expect(words).toHaveValue('東京');
+      await expect(dialog.locator('path.audio')).toBeAttached();
       await words.press('Home');
       await words.press('ArrowRight');
       await button(t('lyricSplit')).click();
@@ -64,6 +65,7 @@ for (const lang of layoutLocales) {
         ),
       ).toEqual([]);
       await dialog.screenshot({ path: info.outputPath('lyrics.png') });
+      await expect(host).toHaveAttribute('data-reads', '1');
       await button(t('lyricApply')).click();
       await expect(host).toHaveAttribute('data-edit', 'updated');
       expect(JSON.parse((await host.getAttribute('data-parts'))!)).toEqual([
@@ -86,4 +88,23 @@ test('Timing locks and composite effects', async ({ page }) => {
   await expect(
     page.getByRole('button', { name: t('lyricApply') }),
   ).toBeDisabled();
+});
+
+test('Nudge the endpoint on a fixed ruler and discard a replaced waveform', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/lyrics/?language=en&replaced');
+  const end = page.getByRole('slider', { name: 'End in phrase' });
+  await expect(page.locator('#test')).toHaveAttribute('data-reads', '1');
+  await expect(page.locator('path.audio')).toHaveCount(0);
+  await end.focus();
+  await expectStableLayout(
+    page.getByRole('dialog'),
+    '.phrase,footer button',
+    async () => {
+      await end.press('ArrowLeft');
+      await expect(end).toHaveValue('199');
+      await expect(end).toHaveAttribute('aria-valuetext', '1990 ms');
+    },
+  );
 });

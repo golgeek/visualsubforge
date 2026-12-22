@@ -14,7 +14,11 @@ Choose **Tools → Time lyrics** for a plain ASS cue or separate `\k` and
 segment for a rest. Divide Japanese text manually and time romanization and
 translation on their own cues. Check the duration in centiseconds. Use
 **Loop phrase**, tap **T** outside text fields, then drag or nudge a boundary.
-**Sweep** changes the highlight. The local sample estimates playback.
+When audio analysis is ready the ruler shows this phrase’s waveform.
+The orange handle sets the selected segment’s end. The other markers show
+boundaries and the listening position. Without audio, the same time ruler
+and arrow keys work. **Sweep** changes the highlight. The local sample
+estimates playback.
 
 Apply records a single edit. A timing lock protects existing segment durations.
 Review gaps or overruns after changing cue length. Composite commands and

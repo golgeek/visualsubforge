@@ -1981,6 +1981,11 @@
   {/if}
   {#if workspaceModal.identity === 'lyrics' && subtitles.cue}
     <LyricsDialog
+      waveformGeneration={timeline.wave &&
+      !timeline.wave.running &&
+      !timeline.wave.error
+        ? timeline.wave.generation
+        : null}
       {doc}
       cue={subtitles.cue}
       {status}

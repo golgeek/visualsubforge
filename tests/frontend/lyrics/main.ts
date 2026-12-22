@@ -27,6 +27,20 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       command: string,
       { draft }: { draft: LyricSegment[] | null },
     ) => {
+      if (command === 'waveform_view') {
+        target.dataset.reads = String(Number(target.dataset.reads ?? '0') + 1);
+        return {
+          generation: query.has('replaced') ? 13 : 12,
+          startSeconds: 13,
+          secondsPerPeak: 0.01,
+          peaks: Array.from({ length: 200 }, (_, i) => {
+            const amplitude = Math.abs(
+              Math.sin(i * 0.037) * Math.cos(i * 0.47),
+            );
+            return [-amplitude, amplitude];
+          }),
+        };
+      }
       if (command !== 'lyric_review' || query.has('complex'))
         throw new Error(command);
       if (draft) target.dataset.parts = JSON.stringify(draft);
@@ -57,6 +71,7 @@ mount(LyricsDialog, {
       videoStream: 0,
     },
     settled: 13.9,
+    waveformGeneration: 12,
     oncommand: async (action) => {
       target.dataset.command = JSON.stringify(action);
       return true;
