@@ -1073,14 +1073,17 @@ mod tests {
             state.defaults.profile
         );
         assert!(
-            docs.with_project_subtitle::<()>(None, |_, _, _, _| Err("failed publication".into()))
-                .is_err()
+            docs.with_project_subtitle::<()>(
+                None,
+                |_, _, _, _, _| Err("failed publication".into())
+            )
+            .is_err()
         );
         assert!(
             docs.apply(crate::document::Action::Close { discard: false }, 0, 0)
                 .is_err()
         );
-        docs.with_project_subtitle(None, |ctx, _, _, _| {
+        docs.with_project_subtitle(None, |ctx, _, _, _, _| {
             assert_eq!(ctx.profile, state.defaults.profile);
             assert_eq!(ctx.timing, state.defaults.timing);
             Ok(())

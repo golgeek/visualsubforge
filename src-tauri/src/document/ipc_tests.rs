@@ -58,6 +58,7 @@ pub(crate) fn samples() -> Vec<(&'static str, &'static str, Value)> {
         subtitle_formats::parse(super::ass_tests::ASS, Some(subtitle_formats::Format::Ass))
             .unwrap();
     store.loaded = Some(Loaded {
+        groups: Default::default(),
         extracted_from: None,
         editor: Editor::with_properties(parsed.document, parsed.source),
         path: None,
@@ -143,6 +144,7 @@ fn response_codecs_reject_lossy_ids_times_revisions_and_optional_metadata() {
         text: "A".into(),
         style: None,
         actor: None,
+        assignment: None,
     };
     assert_eq!(
         serde_json::to_value(&valid).unwrap()["id"],
@@ -160,6 +162,7 @@ fn response_codecs_reject_lossy_ids_times_revisions_and_optional_metadata() {
             text: "A".into(),
             style: None,
             actor: None,
+            assignment: None,
         },
         CueView {
             id: 1,
@@ -168,6 +171,7 @@ fn response_codecs_reject_lossy_ids_times_revisions_and_optional_metadata() {
             text: "A".into(),
             style: None,
             actor: None,
+            assignment: None,
         },
     ] {
         assert!(serde_json::to_value(cue).is_err());

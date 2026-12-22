@@ -74,6 +74,8 @@ pub(crate) struct Record {
     translation: Option<crate::document::translation::Stored>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     review: Option<crate::document::review::Stored>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    groups: Option<crate::document::assignments::TimingGroups>,
 }
 impl Record {
     #[cfg(test)]
@@ -117,6 +119,7 @@ impl Record {
             translation: None,
             extracted_from: None,
             review: None,
+            groups: None,
             captured_ms: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_err(|e| e.to_string())?
@@ -147,6 +150,16 @@ impl Record {
         self.extracted_from = provenance;
     }
 
+    pub(crate) fn set_groups(&mut self, document: &subtitle_core::Document) {
+        self.groups = crate::document::assignments::TimingGroups::capture(
+            document,
+            self.accepted_srt.as_bytes(),
+        );
+        if self.groups.is_some() {
+            self.version = 9;
+        }
+    }
+
     pub(crate) fn set_review(&mut self, review: Option<crate::document::review::Stored>) {
         if review.is_some() {
             self.version =
@@ -168,7 +181,8 @@ impl Record {
         crate::document::translation::Context,
         crate::document::review::Context,
     )> {
-        if !matches!(self.version, 1..=8)
+        if !matches!(self.version, 1..=9)
+            || (self.version < 9 && self.groups.is_some())
             || (self.version < 3 && self.resynced)
             || (self.version < 4 && self.format.is_some())
             || (self.version < 5 && self.translation.is_some())
@@ -205,10 +219,13 @@ impl Record {
             self.saved_srt.as_bytes(),
             Some(self.format_extension()),
         )?;
-        let parsed = vsf_application::subtitle_file::parse_document(
+        let mut parsed = vsf_application::subtitle_file::parse_document(
             self.accepted_srt.as_bytes(),
             Some(self.format_extension()),
         )?;
+        if let Some(groups) = &self.groups {
+            parsed.document = groups.restore(&parsed.document, self.accepted_srt.as_bytes())?;
+        }
         let translation = self
             .translation
             .as_ref()
@@ -908,4 +925,28 @@ mod tests {
         );
         assert_eq!(fs::read(snapshot_path).unwrap(), before);
     }
+}
+
+#[test]
+fn recovery_rejects_mismatched_timing_groups() {
+    let text = "1\n00:00:00,000 --> 00:00:03,000\nStation\n\n";
+    let parsed =
+        vsf_application::subtitle_file::parse_document(text.as_bytes(), Some("srt")).unwrap();
+    let assignment = subtitle_core::Assignment {
+        role: subtitle_core::Role::Sign,
+        group: 2.try_into().unwrap(),
+        locked: true,
+    };
+    let grouped = subtitle_core::Document::new(vec![
+        parsed.document.cues()[0]
+            .clone()
+            .with_assignment(Some(assignment)),
+    ])
+    .unwrap();
+    let mut record = Record::new(None, text.into(), text.into(), 1, 1).unwrap();
+    record.set_groups(&grouped);
+    assert_eq!(record.version, 9);
+    assert_eq!(record.validate().unwrap().0.document, grouped);
+    record.accepted_srt = text.replace("Station", "Elsewhere");
+    assert!(record.validate().is_err());
 }

@@ -129,7 +129,7 @@ fn subtitle_only_translation_projects_roundtrip_all_formats_and_keep_target_hist
         let info = summary.reference.unwrap();
         assert_eq!(info.format, extension);
         assert_eq!(info.offset_ms, -1500);
-        docs.with_project_subtitle(Some(&target), |_, format, context, _| {
+        docs.with_project_subtitle(Some(&target), |_, format, context, _, _| {
             assert_eq!(format.unwrap().extension(), extension);
             let description = context.project_description(&root)?.unwrap();
             assert_eq!(
@@ -187,7 +187,7 @@ fn missing_changed_and_relocated_references_require_explicit_choices_before_atta
         replacement.to_string_lossy()
     );
     // Original copy provenance remains protected even after deletion/relocation.
-    docs.with_project_subtitle(Some(&target), |_, _, context, _| {
+    docs.with_project_subtitle(Some(&target), |_, _, context, _, _| {
         assert!(context.protect(&reference).is_err());
         Ok(())
     })
@@ -255,7 +255,7 @@ fn staged_reference_is_captured_once_and_attach_checks_media_target_revision_and
     );
     fs::write(&reference, SRT.replace("Été", "Changed after preflight")).unwrap();
     attach(&projects, &docs, opened.token).unwrap();
-    docs.with_project_subtitle(Some(&target), |_, _, context, _| {
+    docs.with_project_subtitle(Some(&target), |_, _, context, _, _| {
         assert_eq!(
             context
                 .reference
@@ -287,11 +287,11 @@ fn failed_project_publication_keeps_context_dirty_and_success_cleans_only_contex
     let before = open_target(&docs, &target);
     attach(&projects, &docs, opened.token).unwrap();
     let failed: SaveResult<()> =
-        docs.with_project_subtitle(Some(&target), |_, _, _, _| Err("write failed".into()));
+        docs.with_project_subtitle(Some(&target), |_, _, _, _, _| Err("write failed".into()));
     assert!(failed.is_err());
     assert!(snapshot(&docs).translation.unwrap().dirty);
     let output = root.join("saved.vsfproject");
-    docs.with_project_subtitle(Some(&target), |_, _, context, _| {
+    docs.with_project_subtitle(Some(&target), |_, _, context, _, _| {
         context.verify_project_reference()?;
         let mut saved = project.clone();
         saved.translation = context.project_description(&root)?;
@@ -394,7 +394,7 @@ fn review_project_roundtrip_options_independent_translation_and_missing_original
     let docs = Documents::default();
     open_target(&docs, &target);
     attach(&projects, &docs, opened.token).unwrap();
-    docs.with_project_subtitle(Some(&target), |_, _, translation, review| {
+    docs.with_project_subtitle(Some(&target), |_, _, translation, review, _| {
         assert!(translation.project_description(&root)?.is_some());
         assert_eq!(
             serde_json::to_value(review.project_description(&root)?).unwrap(),
@@ -574,4 +574,92 @@ fn failed_open_classifies_the_project_and_its_subtitles_before_attachment() {
         projects.open(&path),
         Err(ProjectOpenFailure::ReadSubtitles { .. })
     ));
+}
+
+#[test]
+fn timing_groups_survive_project_save_but_never_follow_changed_file_indices() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let (mut project, target, _) = fixture(&root, "srt", SRT);
+    project.translation = None;
+    let path = root.join("groups.vsfproject");
+    let status =
+        |docs: &Documents| serde_json::to_value(docs.apply(Action::Status, 0, 0).unwrap()).unwrap();
+    let assign = |group: u16| {
+        serde_json::from_value::<Action>(json!({"kind":"assignGroups","replaceStale":false,"rows":[{"group":group,"role":"sign","locked":true}]})).unwrap()
+    };
+    let original = Documents::default();
+    let start = open_target(&original, &target);
+    assert!(
+        original
+            .apply(assign(0), start.generation, start.revision)
+            .is_err()
+    );
+    original
+        .apply(assign(2), start.generation, start.revision)
+        .unwrap();
+    assert!(
+        original
+            .apply(assign(1), start.generation, start.revision)
+            .is_err()
+    );
+    let saved = status(&original);
+    assert_eq!(saved["groupsDirty"], true);
+    assert_eq!(saved["dirty"], false);
+    assert!(
+        original
+            .with_project_subtitle::<()>(Some(&target), |_, _, _, _, _| Err("failed".into()))
+            .is_err()
+    );
+    assert_eq!(status(&original), saved);
+    let projects = Projects::default();
+    projects
+        .save_document(
+            &original,
+            Some(&target),
+            &path,
+            None,
+            project.clone(),
+            false,
+        )
+        .unwrap();
+    assert!(status(&original).get("groupsDirty").is_none());
+    let bytes = fs::read(&path).unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(json["version"], 7);
+    assert_eq!(fs::read(&target).unwrap(), SRT.as_bytes());
+    for stale in [false, true] {
+        if stale {
+            fs::write(&target, SRT.replace("Été", "Hiver")).unwrap();
+        }
+        let projects = Projects::default();
+        let docs = Documents::default();
+        let token = projects.open(&path).unwrap().token;
+        open_target(&docs, &target);
+        attach(&projects, &docs, token).unwrap();
+        let restored = status(&docs);
+        assert_eq!(restored["canUndo"], false);
+        if stale {
+            assert_eq!(restored["groupsConflict"], true);
+            assert!(restored["cues"][0].get("assignment").is_none());
+            assert!(
+                projects
+                    .save_document(
+                        &docs,
+                        Some(&target),
+                        &path,
+                        Some(token),
+                        project.clone(),
+                        false
+                    )
+                    .is_err()
+            );
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+        } else {
+            assert_eq!(restored["cues"], saved["cues"]);
+            assert!(restored.get("groupsDirty").is_none());
+        }
+        docs.shutdown_quality().unwrap();
+    }
+    original.shutdown_quality().unwrap();
 }

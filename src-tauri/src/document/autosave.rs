@@ -105,6 +105,7 @@ impl Documents {
                                     record.set_translation(translation.stored()?);
                                     record.set_extracted_from(extracted_from);
                                     record.set_review(review.stored()?);
+                                    record.set_groups(&document);
                                     session.prepare(&record).map(Some)
                                 }
                                 None => Ok(None),

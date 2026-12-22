@@ -96,6 +96,7 @@ pub(super) fn inspect(
             },
             scenes: None,
             manual_markers: None,
+            timing_groups: None,
             marker_session: None,
             retain_saved_markers: false,
         }),

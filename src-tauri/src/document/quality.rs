@@ -358,7 +358,7 @@ impl Documents {
             token,
             media_path,
             subtitle_path.as_deref(),
-            |policy, translation, review| {
+            |policy, translation, review, groups| {
                 store.quality.project_baseline = Some(policy.clone());
                 store.quality.effective_epoch = next;
                 store.quality.current = policy.clone();
@@ -366,6 +366,9 @@ impl Documents {
                 if let Some(loaded) = &mut store.loaded {
                     loaded.translation = translation;
                     loaded.review = review;
+                    if let Some(groups) = groups {
+                        loaded.restore_groups(groups);
+                    }
                 }
                 store.translation.epoch = translation_epoch;
                 store.review.epoch += 1;

@@ -62,6 +62,7 @@ impl Documents {
             Option<subtitle_formats::Format>,
             &translation::Context,
             &super::review::Context,
+            Option<super::assignments::TimingGroups>,
         ) -> SaveResult<T>,
     ) -> SaveResult<T> {
         let mut store = self.0.lock().map_err(|_| "Document worker unavailable")?;
@@ -78,6 +79,7 @@ impl Store {
             Option<subtitle_formats::Format>,
             &translation::Context,
             &super::review::Context,
+            Option<super::assignments::TimingGroups>,
         ) -> SaveResult<T>,
     ) -> SaveResult<T> {
         if self
@@ -103,6 +105,13 @@ impl Store {
         // Each publication replaces the attachment token, including Save As.
         // Reserve its writer epoch before committing bytes.
         let epoch = self.quality.next_epoch()?;
+        let groups = self
+            .loaded
+            .as_ref()
+            .map(Loaded::project_groups)
+            .transpose()?
+            .flatten();
+        let has_groups = groups.is_some();
         let result = publish(
             &self.quality.context(),
             self.loaded
@@ -115,9 +124,11 @@ impl Store {
             self.loaded
                 .as_ref()
                 .map_or(&empty_review, |loaded| &loaded.review),
+            groups,
         )?;
         self.quality.project_published(epoch);
         if let Some(loaded) = &mut self.loaded {
+            loaded.published_groups(has_groups);
             loaded.translation.dirty = false;
             loaded.review.reference.dirty = false;
         }

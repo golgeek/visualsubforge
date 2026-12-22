@@ -119,6 +119,7 @@ enum Operation {
     DeleteMany,
     Edit,
     EditStyled,
+    AssignGroups,
     Undo,
     Redo,
 }

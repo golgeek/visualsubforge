@@ -108,6 +108,8 @@ pub struct Project {
     pub translation: Option<ProjectContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<crate::document::review::ReviewProjectContext>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    timing_groups: Option<crate::document::assignments::TimingGroups>,
     #[serde(with = "crate::ipc_number::finite")]
     #[specta(type = crate::ipc_number::finite::FiniteF64)]
     pub position_seconds: f64,
@@ -135,7 +137,9 @@ impl Project {
     // Layout is the only v3 feature. Ordinary view saves (including quit) must
     // retain the oldest format that represents the actual project contents.
     fn version_for_save(&self) -> u32 {
-        if self.manual_markers.is_some() {
+        if self.timing_groups.is_some() {
+            7
+        } else if self.manual_markers.is_some() {
             6
         } else if self.review.as_ref().is_some_and(|r| r.has_discussion()) {
             5
@@ -155,7 +159,7 @@ impl Project {
         if let Some(profile) = &self.options.quality {
             crate::quality_profile::Policy::new(profile.clone(), self.options.timing.clone())?;
         }
-        if !matches!(self.version, 1..=6) {
+        if !matches!(self.version, 1..=7) {
             return Err("Unsupported VSF project version".into());
         }
         if let Some(layout) = &self.options.layout {
@@ -174,6 +178,12 @@ impl Project {
             return Err(
                 "Project media/identity or subtitle-only references are inconsistent".into(),
             );
+        }
+        if let Some(groups) = &self.timing_groups {
+            if self.version < 7 || self.subtitle_path.is_none() {
+                return Err("Timing groups require saved subtitles and project version 7".into());
+            }
+            groups.validate()?;
         }
         if let Some(review) = &self.review {
             if (self.version < 5 && review.has_discussion())
@@ -990,6 +1000,7 @@ fn with_workspace<T>(
         media_identity: identity,
         translation: None,
         review: None,
+        timing_groups: None,
         position_seconds: request.position_seconds,
         options: request.options,
         scenes,
@@ -1043,12 +1054,17 @@ impl Projects {
         } else {
             self.require_unattached()?;
         }
-        documents.with_project_subtitle(subtitle, |context, format, translation, review| {
-            let project =
-                project.with_document(destination, context, format, translation, review)?;
-            self.save(destination, token, &project)
-                .map(|attachment| SaveOutcome::Saved { attachment })
-        })
+        documents.with_project_subtitle(
+            subtitle,
+            |context, format, translation, review, timing_groups| {
+                let mut project = project;
+                project.timing_groups = timing_groups;
+                let project =
+                    project.with_document(destination, context, format, translation, review)?;
+                self.save(destination, token, &project)
+                    .map(|attachment| SaveOutcome::Saved { attachment })
+            },
+        )
     }
 }
 impl Project {
@@ -1175,6 +1191,7 @@ pub(crate) mod tests {
             },
             scenes: None,
             manual_markers: None,
+            timing_groups: None,
             marker_session: None,
             retain_saved_markers: false,
         }

@@ -780,6 +780,26 @@ export type visualsubforge_updates_ActionFailure =
 
 export type visualsubforge_document_Action_Deserialize =
   | ({
+      kind: 'assignGroups';
+      rows: (visualsubforge_document_assignments_TimingAssignment | null)[];
+      replaceStale: boolean;
+    } & {
+      afterId?: never;
+      atMs?: never;
+      cueId?: never;
+      dialogue?: never;
+      discard?: never;
+      endMs?: never;
+      firstId?: never;
+      id?: never;
+      ids?: never;
+      path?: never;
+      secondId?: never;
+      startMs?: never;
+      style?: never;
+      text?: never;
+    })
+  | ({
       kind: 'editStyled';
       cueId: number;
       startMs: number;
@@ -795,6 +815,8 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
     })
   | ({ kind: 'status' } & {
@@ -808,6 +830,8 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -822,6 +846,8 @@ export type visualsubforge_document_Action_Deserialize =
       firstId?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -836,6 +862,8 @@ export type visualsubforge_document_Action_Deserialize =
       firstId?: never;
       id?: never;
       ids?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -851,6 +879,8 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -871,6 +901,8 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       style?: never;
     })
@@ -889,6 +921,8 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       style?: never;
     })
@@ -902,6 +936,8 @@ export type visualsubforge_document_Action_Deserialize =
       firstId?: never;
       id?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -916,6 +952,8 @@ export type visualsubforge_document_Action_Deserialize =
       firstId?: never;
       id?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -931,6 +969,8 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -945,6 +985,8 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -960,6 +1002,8 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       startMs?: never;
       style?: never;
       text?: never;
@@ -975,6 +1019,8 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -991,6 +1037,8 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1006,6 +1054,8 @@ export type visualsubforge_document_Action_Deserialize =
       firstId?: never;
       id?: never;
       ids?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1013,6 +1063,26 @@ export type visualsubforge_document_Action_Deserialize =
     });
 
 export type visualsubforge_document_Action_Serialize =
+  | ({
+      kind: 'assignGroups';
+      rows: (visualsubforge_document_assignments_TimingAssignment | null)[];
+      replaceStale: boolean;
+    } & {
+      afterId?: never;
+      atMs?: never;
+      cueId?: never;
+      dialogue?: never;
+      discard?: never;
+      endMs?: never;
+      firstId?: never;
+      id?: never;
+      ids?: never;
+      path?: never;
+      secondId?: never;
+      startMs?: never;
+      style?: never;
+      text?: never;
+    })
   | ({
       kind: 'editStyled';
       cueId: number;
@@ -1029,6 +1099,8 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
     })
   | ({ kind: 'status' } & {
@@ -1042,6 +1114,8 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1056,6 +1130,8 @@ export type visualsubforge_document_Action_Serialize =
       firstId?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1070,6 +1146,8 @@ export type visualsubforge_document_Action_Serialize =
       firstId?: never;
       id?: never;
       ids?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1085,6 +1163,8 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1105,6 +1185,8 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       style?: never;
     })
@@ -1123,6 +1205,8 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       style?: never;
     })
@@ -1136,6 +1220,8 @@ export type visualsubforge_document_Action_Serialize =
       firstId?: never;
       id?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1150,6 +1236,8 @@ export type visualsubforge_document_Action_Serialize =
       firstId?: never;
       id?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1165,6 +1253,8 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1179,6 +1269,8 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1194,6 +1286,8 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       startMs?: never;
       style?: never;
       text?: never;
@@ -1209,6 +1303,8 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1225,6 +1321,8 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1240,6 +1338,8 @@ export type visualsubforge_document_Action_Serialize =
       firstId?: never;
       id?: never;
       ids?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1994,6 +2094,9 @@ export type vsf_application_subtitle_operations_CueRefusal = {
   detail: string;
 };
 
+export type visualsubforge_document_assignments_CueRole =
+  'speech' | 'sign' | 'lyric' | 'mask';
+
 export type visualsubforge_resync_view_CueRow = {
   id: string;
   text: string;
@@ -2037,6 +2140,7 @@ export type visualsubforge_document_CueView =
   | visualsubforge_document_CueView_Deserialize;
 
 export type visualsubforge_document_CueView_Deserialize = {
+  assignment: visualsubforge_document_assignments_TimingAssignment | null;
   actor: string | null;
   style: string | null;
   id: number;
@@ -2046,6 +2150,7 @@ export type visualsubforge_document_CueView_Deserialize = {
 };
 
 export type visualsubforge_document_CueView_Serialize = {
+  assignment?: visualsubforge_document_assignments_TimingAssignment | null;
   actor?: string | null;
   style?: string | null;
   id: number;
@@ -3270,6 +3375,7 @@ export type visualsubforge_workflow_trace_Operation =
   | 'deleteMany'
   | 'edit'
   | 'editStyled'
+  | 'assignGroups'
   | 'undo'
   | 'redo';
 
@@ -3782,6 +3888,7 @@ export type visualsubforge_project_Project_Deserialize = {
   mediaIdentity: visualsubforge_project_MediaIdentity_Deserialize | null;
   translation?: visualsubforge_document_translation_project_ProjectContext | null;
   review?: visualsubforge_document_review_ReviewProjectContext_Deserialize | null;
+  timingGroups?: visualsubforge_document_assignments_TimingGroups | null;
   positionSeconds: number;
   options: visualsubforge_project_Options_Deserialize;
   scenes: visualsubforge_scenes_Saved_Deserialize | null;
@@ -3796,6 +3903,7 @@ export type visualsubforge_project_Project_Serialize = {
   mediaIdentity: visualsubforge_project_MediaIdentity_Serialize | null;
   translation?: visualsubforge_document_translation_project_ProjectContext | null;
   review?: visualsubforge_document_review_ReviewProjectContext_Serialize | null;
+  timingGroups?: visualsubforge_document_assignments_TimingGroups | null;
   positionSeconds: number;
   options: visualsubforge_project_Options_Serialize;
   scenes: visualsubforge_scenes_Saved_Serialize | null;
@@ -4847,6 +4955,8 @@ export type vsf_application_review_package_threads_SnapshotCue = {
 };
 
 export type visualsubforge_document_Snapshot_Deserialize = {
+  groupsDirty: boolean;
+  groupsConflict: boolean;
   saveWarning: vsf_application_document_save_SaveWarning | null;
   projectRulesDirty: boolean;
   suggestedSavePath: string | null;
@@ -4866,6 +4976,8 @@ export type visualsubforge_document_Snapshot_Deserialize = {
 };
 
 export type visualsubforge_document_Snapshot_Serialize = {
+  groupsDirty?: boolean;
+  groupsConflict?: boolean;
   saveWarning?: vsf_application_document_save_SaveWarning | null;
   projectRulesDirty?: boolean;
   suggestedSavePath?: string | null;
@@ -5270,6 +5382,17 @@ export type visualsubforge_timing_review_TimingApplyError =
   | { kind: 'publicationRace'; message: string }
   | { kind: 'sceneChanged'; message: string }
   | { kind: 'other'; message: string };
+
+export type visualsubforge_document_assignments_TimingAssignment = {
+  role: visualsubforge_document_assignments_CueRole;
+  group: number;
+  locked: boolean;
+};
+
+export type visualsubforge_document_assignments_TimingGroups = {
+  sha256: string;
+  rows: (visualsubforge_document_assignments_TimingAssignment | null)[];
+};
 
 export type visualsubforge_quality_check_TimingMetric = {
   cps: vsf_application_quality_metrics_Rate;

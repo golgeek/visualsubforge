@@ -12,6 +12,7 @@ use subtitle_formats::{Source, srt};
 use vsf_application::document_save::{SaveError, SaveWarning};
 use vsf_application::subtitle_operations::GroupOperation;
 
+pub(crate) mod assignments;
 mod autosave;
 mod checks;
 mod create_project;
@@ -240,6 +241,7 @@ struct Store {
     plugins: plugins::State,
 }
 struct Loaded {
+    groups: assignments::Baseline,
     editor: Editor<Source>,
     path: Option<PathBuf>,
     // Used to reject overwriting a file changed outside this application.
@@ -259,6 +261,10 @@ struct Loaded {
     rename_all_fields = "camelCase"
 )]
 pub enum Action {
+    AssignGroups {
+        rows: Vec<Option<assignments::TimingAssignment>>,
+        replace_stale: bool,
+    },
     EditStyled {
         #[serde(with = "crate::ipc_number")]
         #[specta(type = crate::ipc_number::SafeU64)]
@@ -345,6 +351,10 @@ pub enum Action {
 #[derive(Serialize, Debug, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    groups_dirty: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    groups_conflict: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     save_warning: Option<SaveWarning>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -376,6 +386,8 @@ pub struct Snapshot {
 #[derive(Serialize, Debug, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct CueView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    assignment: Option<assignments::TimingAssignment>,
     #[serde(skip_serializing_if = "Option::is_none")]
     actor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -441,6 +453,7 @@ impl Loaded {
         Ok(Self {
             editor: Editor::with_properties(parsed.document, parsed.source),
             path: Some(path),
+            groups: Default::default(),
             saved_bytes: bytes,
             recovered: false,
             resynced: false,
@@ -549,6 +562,8 @@ impl Store {
                 .as_ref()
                 .filter(|(g, _)| *g == self.generation)
                 .map(|(_, warning)| warning.clone()),
+            groups_dirty: loaded.is_some_and(Loaded::groups_dirty),
+            groups_conflict: loaded.is_some_and(|d| d.groups.conflict),
             project_rules_dirty: self.quality.unsaved_project_baseline().is_some(),
             translation: self.translation_summary(),
             suggested_save_path: extracted_from
@@ -595,6 +610,7 @@ impl Store {
                     .cues()
                     .iter()
                     .map(|c| CueView {
+                        assignment: c.assignment().map(Into::into),
                         actor: c.metadata().and_then(|m| m.actor()).map(str::to_owned),
                         style: c.metadata().and_then(|m| m.style_name()).map(str::to_owned),
                         id: c.id().0,
@@ -692,6 +708,7 @@ impl Store {
                     CommandError::refusal(Rejection::Recovery(failure), message)
                 })?;
             self.loaded = Some(Loaded {
+                groups: assignments::Baseline::recovered(&parsed.document),
                 editor: Editor::with_properties(parsed.document, parsed.source),
                 path: record.source_path.map(|path| {
                     save_path(Path::new(&path)).unwrap_or_else(|_| PathBuf::from(path))
@@ -716,6 +733,14 @@ impl Store {
         text_session: Option<String>,
     ) -> std::result::Result<Snapshot, CommandError> {
         match action {
+            Action::AssignGroups {
+                rows,
+                replace_stale,
+            } => {
+                self.loaded_mut()?
+                    .assign_groups(revision, rows, replace_stale)?;
+                self.invalidate_checks();
+            }
             Action::EditStyled {
                 cue_id,
                 start_ms,
@@ -802,6 +827,7 @@ impl Store {
                     Some(Loaded {
                         editor: Editor::with_properties(parsed.document, parsed.source.into()),
                         path: None,
+                        groups: Default::default(),
                         saved_bytes: Vec::new(),
                         recovered: false,
                         resynced: false,
@@ -916,7 +942,10 @@ impl Store {
         }
         if !discard
             && self.loaded.as_ref().is_some_and(|d| {
-                d.subtitle_dirty() || (d.translation.dirty || d.review.reference.dirty)
+                d.subtitle_dirty()
+                    || d.groups_dirty()
+                    || d.translation.dirty
+                    || d.review.reference.dirty
             })
         {
             return Err("Save or explicitly discard subtitle changes first".into());
@@ -1106,7 +1135,10 @@ impl Store {
             generation: self.generation,
             revision: self.revision(),
             dirty: self.loaded.as_ref().is_some_and(|d| {
-                d.subtitle_dirty() || (d.translation.dirty || d.review.reference.dirty)
+                d.subtitle_dirty()
+                    || d.groups_dirty()
+                    || d.translation.dirty
+                    || d.review.reference.dirty
             }),
             path: self.loaded.as_ref().and_then(|d| d.path.clone()),
             resynced: self.loaded.as_ref().is_some_and(|d| d.resynced),
@@ -1348,14 +1380,17 @@ mod tests {
         let version = (draft.generation, draft.revision);
         use crate::project::{ProjectSaveFailure, create::CreateFailure};
         assert!(matches!(
-            documents.create_project((version.0, version.1 + 1), None, &targets, |_, _, _, _| Ok(
-                ()
-            )),
+            documents.create_project(
+                (version.0, version.1 + 1),
+                None,
+                &targets,
+                |_, _, _, _, _| Ok(())
+            ),
             Err(CreateFailure::DocumentChanged)
         ));
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
         let partial = documents
-            .create_project(version, None, &targets, |_, _, _, _| {
+            .create_project(version, None, &targets, |_, _, _, _, _| {
                 Err::<(), _>(ProjectSaveFailure::Busy)
             })
             .unwrap();
@@ -1371,7 +1406,7 @@ mod tests {
         fs::write(path, b"external edit").unwrap();
         let retry = Targets::new(dir.path(), "work.vsfproject", None).unwrap();
         let result = documents
-            .create_project(version, Some(path), &retry, |_, _, _, _| {
+            .create_project(version, Some(path), &retry, |_, _, _, _, _| {
                 crate::atomic_file::prepare(&retry.project, b"project")?.commit_new()?;
                 Ok(())
             })

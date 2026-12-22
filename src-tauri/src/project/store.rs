@@ -31,6 +31,7 @@ struct Baseline {
     subtitle_path: Option<PathBuf>,
     translation: TranslationContext,
     review: crate::document::review::Context,
+    timing_groups: Option<crate::document::assignments::TimingGroups>,
 }
 #[derive(Serialize, specta::Type)]
 pub struct Attachment {
@@ -202,6 +203,7 @@ impl Projects {
                 path,
                 bytes,
                 policy: project.policy()?,
+                timing_groups: project.timing_groups.clone(),
                 media_path: project.media_path.as_ref().map(PathBuf::from),
                 subtitle_path: project.subtitle_path.as_ref().map(PathBuf::from),
                 translation,
@@ -274,7 +276,12 @@ impl Projects {
                 .ok_or("Project open unavailable")?;
             (pending.media_path.clone(), pending.subtitle_path.clone())
         };
-        self.attach_with(token, media.as_deref(), subtitles.as_deref(), |_, _, _| {})
+        self.attach_with(
+            token,
+            media.as_deref(),
+            subtitles.as_deref(),
+            |_, _, _, _| {},
+        )
     }
     pub(crate) fn attach_with(
         &self,
@@ -285,6 +292,7 @@ impl Projects {
             &crate::quality_profile::Policy,
             TranslationContext,
             crate::document::review::Context,
+            Option<crate::document::assignments::TimingGroups>,
         ),
     ) -> Result<Attachment> {
         let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
@@ -307,6 +315,7 @@ impl Projects {
             &pending.policy,
             std::mem::take(&mut pending.translation),
             std::mem::take(&mut pending.review),
+            pending.timing_groups.take(),
         );
         let attachment = pending.attachment();
         store.active = Some(pending);
@@ -458,6 +467,7 @@ impl Projects {
                 .map(|p| absolute(path.parent().unwrap_or(Path::new(".")), p)),
             translation: TranslationContext::default(),
             review: crate::document::review::Context::default(),
+            timing_groups: None,
         };
         let attachment = saved.attachment();
         store.active = Some(saved);
