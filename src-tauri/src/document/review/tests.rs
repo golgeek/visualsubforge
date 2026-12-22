@@ -2022,6 +2022,28 @@ fn confirmed_legacy_copy_and_package_keep_bytes_and_reading() {
     .unwrap();
     assert_eq!(snapshot(&peer).cues[0].text, "Příští vlak");
     peer.shutdown_quality().unwrap();
+    let cue = &snapshot(&d).cues[0];
+    action(
+        &d,
+        super::super::Action::Edit {
+            cue_id: cue.id,
+            start_ms: cue.start_ms,
+            end_ms: cue.end_ms,
+            text: "東京".into(),
+        },
+    );
+    ready(&d);
+    let revised = dir.path().join("edited.vsfreview");
+    d.publish_review(key(&d), &revised, OutputKind::Package, "Ana", 0, false)
+        .unwrap();
+    let edited = vsf_application::review_file::read(&revised).unwrap();
+    assert_eq!(edited.original.decode().unwrap(), bytes);
+    assert_eq!(edited.revised.codec, None);
+    assert_eq!(
+        edited.revised.parsed().unwrap().document.cues()[0].text(),
+        "東京"
+    );
+    assert_eq!(fs::read(&copy).unwrap(), bytes);
     for file in [package.original, package.revised] {
         assert_eq!(file.decode().unwrap(), bytes);
         assert_eq!(

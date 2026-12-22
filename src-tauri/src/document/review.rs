@@ -68,6 +68,7 @@ impl Context {
         self.reference.reference.as_ref().is_some_and(|current| {
             current.origin.path == incoming.origin.path
                 && current.reference.fingerprint() == incoming.reference.fingerprint()
+                && current.reference.legacy_codec() == incoming.reference.legacy_codec()
         })
     }
     fn has_discussion(&self) -> bool {

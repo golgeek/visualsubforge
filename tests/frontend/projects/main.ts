@@ -494,6 +494,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           currentAttachment = null;
           return true;
         case 'project_save':
+          if (
+            query.has('releaseTrial') &&
+            query.has('retryRelease') &&
+            !document.body.dataset.retryRelease
+          ) {
+            document.body.dataset.retryRelease = 'yes';
+            throw { kind: 'busy' };
+          }
           if (saving) {
             document.body.dataset.projectWrites = String(++projectWrites);
             if (query.has('partial') && projectWrites === 1) {

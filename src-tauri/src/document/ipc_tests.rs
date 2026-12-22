@@ -241,6 +241,9 @@ fn open_errors_leave_the_active_document_and_undo_history_intact() {
         let wire = serde_json::to_value(&err).unwrap();
         assert_eq!(wire["kind"], "rejected");
         assert_eq!(wire["reason"]["kind"], reason);
+        if reason == "openTimestamp" {
+            assert_eq!(wire["reason"]["value"], 1);
+        }
         assert!(!err.message().is_empty());
         let after = docs.apply_command(Action::Status, 0, 0).unwrap();
         assert_eq!(

@@ -732,3 +732,42 @@ fn background_recovery_captures_context_only_changes_and_normal_quit_clears_it()
     assert_eq!(fs::read_to_string(reference).unwrap(), SRT);
     docs.shutdown_quality().unwrap();
 }
+
+#[test]
+fn legacy_reference_uses_matching_confirmation_and_survives_recovery() {
+    use vsf_application::encoding::Codec;
+    let (dir, docs, reference) = fixture();
+    let bytes = Codec::Central
+        .encode(&SRT.replace("Été 世界", "Příští vlak"))
+        .unwrap();
+    let working = dir.path().join("czech.srt");
+    fs::write(&reference, &bytes).unwrap();
+    fs::write(&working, &bytes).unwrap();
+    doc_action(
+        &docs,
+        DocumentAction::Open {
+            path: working.to_string_lossy().into(),
+            discard: true,
+        },
+    );
+    doc_action(&docs,serde_json::from_value(serde_json::json!({"kind":"changeEncoding","change":{"kind":"reopen","codec":"windows-1250","backup":null}})).unwrap());
+    attach(&docs, &reference);
+    let state = docs
+        .0
+        .lock()
+        .unwrap()
+        .loaded
+        .as_ref()
+        .unwrap()
+        .translation
+        .stored()
+        .unwrap()
+        .unwrap();
+    fs::remove_file(reference).unwrap();
+    let context = state.restore().unwrap();
+    let original = context.reference.unwrap().reference;
+    assert_eq!(original.original_bytes(), bytes);
+    assert_eq!(original.legacy_codec(), Some(Codec::Central));
+    assert!(original.cues()[0].text().contains("Příští vlak"));
+    docs.shutdown_quality().unwrap();
+}

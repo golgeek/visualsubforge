@@ -7,9 +7,11 @@ async function action(page: Page, cmd: string) {
     cmd,
   );
 }
-async function publish(page: Page, project: boolean) {
+async function publish(page: Page, project: boolean, retry = false) {
   await page.goto(
-    '/tests/frontend/projects/?releaseTrial&launch=' +
+    '/tests/frontend/projects/?releaseTrial&' +
+      (retry ? 'retryRelease&' : '') +
+      'launch=' +
       (project ? '/work.vsfproject' : '/captions.srt'),
   );
   await expect(page.locator('.tools')).toBeEnabled();
@@ -121,4 +123,22 @@ test('Tools requires confirmation and restores focus on Escape', async ({
   await expect(
     page.getByRole('dialog', { name: 'Export variants' }),
   ).toBeVisible();
+});
+
+test('A failed quit autosave retains the release options until retry succeeds', async ({
+  page,
+}) => {
+  await publish(page, true, true);
+  await action(page, 'quit');
+  const dialog = page.getByRole('dialog');
+  await expect(
+    dialog.getByRole('button', { name: 'Cancel Quit' }),
+  ).toBeFocused();
+  await expect(page.locator('body')).not.toHaveAttribute('data-exited', 'yes');
+  await dialog.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-saved-options',
+    /"release":\{"scope":"all"/,
+  );
+  await expect(page.locator('body')).toHaveAttribute('data-exited', 'yes');
 });
