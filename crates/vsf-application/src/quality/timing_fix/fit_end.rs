@@ -16,6 +16,7 @@ pub enum FitEndLimit {
     Profile,
     EmptyText,
     AmbiguousMarkup,
+    Locked,
     OverlappingCues,
     NeighbourSpeed { number: usize },
 }
@@ -34,6 +35,7 @@ impl FitEndLimit {
             Self::FormatPrecision => "Subtitle format precision or time limit".into(),
             Self::Profile => "Quality profile timing limits".into(),
             Self::EmptyText => "Cue has no readable text".into(),
+            Self::Locked => "Timing is locked for this cue".into(),
             Self::AmbiguousMarkup => "Cue markup or effects need manual timing".into(),
             Self::OverlappingCues => "Overlapping cues need manual timing here".into(),
             Self::NeighbourSpeed { number } => {
@@ -84,6 +86,10 @@ pub fn fit_end(
         limit: None,
         scene_coverage: windows.coverage(),
     };
+    if cue.timing_locked() {
+        result.limit = Some(FitEndLimit::Locked);
+        return Ok(result);
+    }
     if crate::subtitle_markup::retiming_is_ambiguous(cue, context.format) {
         result.limit = Some(FitEndLimit::AmbiguousMarkup);
         return Ok(result);
@@ -99,7 +105,9 @@ pub fn fit_end(
         return Ok(result);
     }
 
-    let mut order: Vec<_> = (0..cues.len()).collect();
+    let mut order: Vec<_> = (0..cues.len())
+        .filter(|&i| cues[i].timing_group() == cue.timing_group())
+        .collect();
     order.sort_by_key(|&index| (cues[index].start(), index));
     let position =
         order.partition_point(|&other| (cues[other].start(), other) < (cue.start(), index));

@@ -373,6 +373,19 @@ project save prompt. Subtitle history stays independent. The Settings epoch reje
 so saving appearance or inactive defaults retains a valid report.
 The frontend and analysis workers do not own the live accepted editor.
 
+A cue may carry a project role, timing group and automated repair lock.
+Assignment steps change the editor history position while retaining the
+subtitle content identity and render revision. An annotation-only Undo leaves
+the native subtitle track alone. Splits inherit assignments and merges require
+matching assignments. The project binds assignments in document order to
+the saved subtitle digest. Recovery uses its own accepted bytes. The desktop
+keeps stale mappings out of timing checks and requires explicit replacement
+before saving over them. The quality engine scans each group chronologically
+with a separate reading floor and overlap frontier. Original indices still
+identify findings, repair dependencies and edits. The frontend holds a draft
+only while the dialog is mounted. It scans shared intervals independently
+of group membership for visual review.
+
 `Editor<Source>` owns cues, immutable format properties, revision and undo/redo
 history. Cue IDs remain stable independently of table position. Each operation
 records one step with its changed document properties and cue spans. Retiming,

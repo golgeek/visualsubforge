@@ -527,39 +527,41 @@ fn selection_geometry(
     windows: &Windows,
     checkpoint: &mut impl FnMut() -> Result<()>,
 ) -> Result<Vec<usize>> {
-    let mut order: Vec<_> = (0..before.cues().len()).collect();
-    order.sort_by_key(|&i| (before.cues()[i].start(), i));
-    let mut prior_start = None;
-    let mut frontier = 0;
-    for (pos, &i) in order.iter().enumerate() {
-        checkpoint()?;
-        let old = &before.cues()[i];
-        let new = &after.cues()[i];
-        let (s, e) = (new.start().get(), new.end().get());
-        let (os, oe) = (old.start().get(), old.end().get());
-        if prior_start.is_some_and(|p| p > (s, i))
-            || (s != os
-                && (windows.containing(s).is_some()
-                    || s.abs_diff(os) > options.start_tolerance_ms.into()
-                        && !windows.containing(os).is_some_and(|w| w.1 == s as i64)))
-            || (e != oe && windows.containing(e).is_some())
-        {
-            return Ok(vec![i]);
-        }
-        if s < os && s < frontier {
-            return Ok(vec![i]);
-        }
-        if let Some(&next) = order.get(pos + 1) {
-            let old_gap = before.cues()[next].start().get() as i64 - oe as i64;
-            let new_gap = after.cues()[next].start().get() as i64 - e as i64;
-            if new_gap < old_gap.min(context.profile.timing.cue_gap_ms.into())
-                || e > oe && new_gap < 0
+    let indices = super::timing_order(before);
+    for order in super::timing_groups(before, &indices) {
+        let mut prior_start = None;
+        let mut frontier = 0;
+        for (pos, &i) in order.iter().enumerate() {
+            checkpoint()?;
+            let old = &before.cues()[i];
+            let new = &after.cues()[i];
+            let (s, e) = (new.start().get(), new.end().get());
+            let (os, oe) = (old.start().get(), old.end().get());
+            if (old.timing_locked() && (s, e) != (os, oe))
+                || prior_start.is_some_and(|p| p > (s, i))
+                || (s != os
+                    && (windows.containing(s).is_some()
+                        || s.abs_diff(os) > options.start_tolerance_ms.into()
+                            && !windows.containing(os).is_some_and(|w| w.1 == s as i64)))
+                || (e != oe && windows.containing(e).is_some())
             {
-                return Ok(vec![i, next]);
+                return Ok(vec![i]);
             }
+            if s < os && s < frontier {
+                return Ok(vec![i]);
+            }
+            if let Some(&next) = order.get(pos + 1) {
+                let old_gap = before.cues()[next].start().get() as i64 - oe as i64;
+                let new_gap = after.cues()[next].start().get() as i64 - e as i64;
+                if new_gap < old_gap.min(context.profile.timing.cue_gap_ms.into())
+                    || e > oe && new_gap < 0
+                {
+                    return Ok(vec![i, next]);
+                }
+            }
+            frontier = frontier.max(e);
+            prior_start = Some((s, i));
         }
-        frontier = frontier.max(e);
-        prior_start = Some((s, i));
     }
     Ok(Vec::new())
 }
@@ -649,14 +651,14 @@ impl PlanningInputs<'_> {
         let mut points = endpoints(document);
         let mut units = Vec::new();
         let mut partial_timings = HashMap::new();
-        let mut prior = None;
-        let mut frontier = 0;
-        let mut locked = false;
+
         let mut provenance = dependencies::Provenance::new(points.len());
         let mut alternatives = dependencies::PartialReads::new(points.len());
         let blocked = |index: usize| {
             if !scope.contains(&document.cues()[index].id()) {
                 Some("Outside the selected scope.")
+            } else if document.cues()[index].timing_locked() {
+                Some("Timing is locked for this cue.")
             } else if ambiguous[groups[index]] {
                 Some("Equal starts or nested cues need manual timing.")
             } else if crate::subtitle_markup::retiming_is_ambiguous(
@@ -669,73 +671,83 @@ impl PlanningInputs<'_> {
             }
         };
         let blocked_reasons: Vec<_> = (0..points.len()).map(blocked).collect();
-        for (position, &index) in order.iter().enumerate() {
-            checkpoint()?;
-            let next = order.get(position + 1).copied();
-            let mut lock_next = false;
-            if targets.contains(&document.cues()[index].id()) && blocked_reasons[index].is_none() {
-                let search = search::Search {
-                    index,
-                    next,
-                    remaining_order: &order[position..],
-                    previous: position.checked_sub(1).map(|p| order[p]),
-                    following: order
-                        .get(position + 2)
-                        .map(|&neighbour| points[neighbour].start_ms),
-                    prior,
-                    frontier,
-                    locked,
-                    can_delay: next.is_some_and(|neighbour| blocked_reasons[neighbour].is_none()),
-                    context,
-                    request,
-                    before,
-                    points: &points,
-                    windows,
-                };
-                if let Some((mut unit, effective)) = search.choose() {
-                    unit.depends_on =
-                        provenance.prerequisites(index, next, order.get(position + 2).copied());
-                    unit.conflicts_with =
-                        alternatives.read_by(index, next, order.get(position + 2).copied());
-                    if unit.partial {
-                        alternatives.record(&unit);
-                        let at = unit
-                            .endpoints
-                            .iter()
-                            .find(|endpoint| endpoint.index as usize == index)
-                            .map_or(points[index], |endpoint| endpoint.after);
-                        partial_timings.insert(index, (at, effective));
-                    } else {
-                        provenance.applied(&unit);
-                        for change in &unit.endpoints {
-                            points[change.index as usize] = change.after;
+        for order in super::timing_groups(document, order) {
+            let mut prior = None;
+            let mut frontier = 0;
+            let mut locked = false;
+            provenance.reset_group();
+            alternatives.reset_group();
+            for (position, &index) in order.iter().enumerate() {
+                checkpoint()?;
+                let next = order.get(position + 1).copied();
+                let mut lock_next = false;
+                if targets.contains(&document.cues()[index].id())
+                    && blocked_reasons[index].is_none()
+                {
+                    let search = search::Search {
+                        index,
+                        next,
+                        remaining_order: &order[position..],
+                        previous: position.checked_sub(1).map(|p| order[p]),
+                        following: order
+                            .get(position + 2)
+                            .map(|&neighbour| points[neighbour].start_ms),
+                        prior,
+                        frontier,
+                        locked,
+                        can_delay: next
+                            .is_some_and(|neighbour| blocked_reasons[neighbour].is_none()),
+                        context,
+                        request,
+                        before,
+                        points: &points,
+                        windows,
+                    };
+                    if let Some((mut unit, effective)) = search.choose() {
+                        unit.depends_on =
+                            provenance.prerequisites(index, next, order.get(position + 2).copied());
+                        unit.conflicts_with =
+                            alternatives.read_by(index, next, order.get(position + 2).copied());
+                        if unit.partial {
+                            alternatives.record(&unit);
+                            let at = unit
+                                .endpoints
+                                .iter()
+                                .find(|endpoint| endpoint.index as usize == index)
+                                .map_or(points[index], |endpoint| endpoint.after);
+                            partial_timings.insert(index, (at, effective));
+                        } else {
+                            provenance.applied(&unit);
+                            for change in &unit.endpoints {
+                                points[change.index as usize] = change.after;
+                            }
+                            lock_next = unit
+                                .endpoints
+                                .iter()
+                                .any(|change| Some(change.index as usize) == next);
                         }
-                        lock_next = unit
-                            .endpoints
-                            .iter()
-                            .any(|change| Some(change.index as usize) == next);
+                        units.push(unit);
                     }
-                    units.push(unit);
                 }
+                locked = lock_next;
+                let planned = points[index];
+                let overlap_chain = context.profile.speed_basis == SpeedBasis::VssOverlapV1
+                    && position > 0
+                    && (prior.is_some_and(|previous: metrics::ReadingPrior| {
+                        previous.end > planned.start_ms
+                    }) || document.cues()[order[position - 1]].end()
+                        > document.cues()[index].start());
+                provenance.advance(index, planned.end_ms >= frontier, overlap_chain);
+                alternatives.advance(index, planned.end_ms >= frontier, overlap_chain);
+                let floor =
+                    metrics::reading_floor(context.profile.speed_basis, planned.start_ms, prior);
+                prior = Some(metrics::ReadingPrior {
+                    start: floor.min(planned.end_ms),
+                    end: planned.end_ms,
+                    count: before.metrics[index].characters,
+                });
+                frontier = frontier.max(planned.end_ms);
             }
-            locked = lock_next;
-            let planned = points[index];
-            let overlap_chain = context.profile.speed_basis == SpeedBasis::VssOverlapV1
-                && position > 0
-                && (prior.is_some_and(|previous: metrics::ReadingPrior| {
-                    previous.end > planned.start_ms
-                }) || document.cues()[order[position - 1]].end()
-                    > document.cues()[index].start());
-            provenance.advance(index, planned.end_ms >= frontier, overlap_chain);
-            alternatives.advance(index, planned.end_ms >= frontier, overlap_chain);
-            let floor =
-                metrics::reading_floor(context.profile.speed_basis, planned.start_ms, prior);
-            prior = Some(metrics::ReadingPrior {
-                start: floor.min(planned.end_ms),
-                end: planned.end_ms,
-                count: before.metrics[index].characters,
-            });
-            frontier = frontier.max(planned.end_ms);
         }
         if context.profile.speed_basis == SpeedBasis::VssOverlapV1 {
             dependencies::couple_readers(document, &points, order, &mut units);
@@ -951,21 +963,23 @@ fn overlap_groups(
     let cues = document.cues();
     let mut groups = vec![0; cues.len()];
     let mut ambiguous = Vec::new();
-    let mut frontier = 0;
-    let mut last_start = None;
-    for &i in order {
-        checkpoint()?;
-        let cue = &cues[i];
-        if ambiguous.is_empty() || cue.start().get() >= frontier {
-            ambiguous.push(false);
-            frontier = cue.end().get();
-        } else {
-            let group = ambiguous.last_mut().expect("a current group exists");
-            *group |= cue.end().get() <= frontier || last_start == Some(cue.start());
-            frontier = frontier.max(cue.end().get());
+    for order in super::timing_groups(document, order) {
+        let mut frontier = 0;
+        let mut last_start = None;
+        for &i in order {
+            checkpoint()?;
+            let cue = &cues[i];
+            if ambiguous.is_empty() || cue.start().get() >= frontier {
+                ambiguous.push(false);
+                frontier = cue.end().get();
+            } else {
+                let group = ambiguous.last_mut().expect("a current group exists");
+                *group |= cue.end().get() <= frontier || last_start == Some(cue.start());
+                frontier = frontier.max(cue.end().get());
+            }
+            groups[i] = ambiguous.len() - 1;
+            last_start = Some(cue.start());
         }
-        groups[i] = ambiguous.len() - 1;
-        last_start = Some(cue.start());
     }
     Ok((groups, ambiguous))
 }
@@ -1003,8 +1017,7 @@ fn propose_with_limit(
     } else {
         all
     };
-    let mut order: Vec<_> = (0..document.cues().len()).collect();
-    order.sort_by_key(|&i| (document.cues()[i].start(), i));
+    let order = super::timing_order(&document);
     let (groups, ambiguous) = overlap_groups(&document, &order, &mut checkpoint)?;
     let inputs = PlanningInputs {
         document: &document,

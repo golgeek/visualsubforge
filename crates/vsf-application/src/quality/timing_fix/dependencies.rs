@@ -14,6 +14,10 @@ pub(super) struct Provenance {
 }
 
 impl Provenance {
+    pub fn reset_group(&mut self) {
+        self.frontier = None;
+        self.reading.clear();
+    }
     pub fn new(count: usize) -> Self {
         Self {
             endpoints: vec![Writers::default(); count],
@@ -76,6 +80,10 @@ pub(super) struct PartialReads {
     reading: Vec<u32>,
 }
 impl PartialReads {
+    pub fn reset_group(&mut self) {
+        self.frontier.clear();
+        self.reading.clear();
+    }
     pub fn new(count: usize) -> Self {
         Self {
             endpoints: vec![Default::default(); count],
@@ -364,17 +372,19 @@ pub(super) fn couple_readers(
 ) {
     let mut group = vec![0; points.len()];
     let mut sizes = Vec::new();
-    let mut frontier = 0;
-    for &index in order {
-        let original = &document.cues()[index];
-        let start = original.start().get().min(points[index].start_ms);
-        if sizes.is_empty() || start >= frontier {
-            sizes.push(0);
+    for order in crate::quality::timing_groups(document, order) {
+        let mut frontier = 0;
+        for &index in order {
+            let original = &document.cues()[index];
+            let start = original.start().get().min(points[index].start_ms);
+            if sizes.is_empty() || start >= frontier {
+                sizes.push(0);
+            }
+            let id = sizes.len() - 1;
+            sizes[id] += 1;
+            group[index] = id;
+            frontier = frontier.max(original.end().get()).max(points[index].end_ms);
         }
-        let id = sizes.len() - 1;
-        sizes[id] += 1;
-        group[index] = id;
-        frontier = frontier.max(original.end().get()).max(points[index].end_ms);
     }
     let mut previous = vec![None; sizes.len()];
     let mut edges = Vec::new();

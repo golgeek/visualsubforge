@@ -22,8 +22,7 @@ impl<'a> SelectionEffects<'a> {
         candidate: &Document,
     ) -> Self {
         let original = endpoints(&proposal.document);
-        let mut order: Vec<_> = (0..original.len()).collect();
-        order.sort_unstable_by_key(|&i| (original[i].start_ms, i));
+        let order = crate::quality::timing_order(&proposal.document);
         let mut positions = vec![0; order.len()];
         for (position, &index) in order.iter().enumerate() {
             positions[index] = position;
@@ -79,7 +78,9 @@ impl<'a> SelectionEffects<'a> {
         let pos = self.positions[index];
         let mut first = pos;
         if self.proposal.before.profile.speed_basis == SpeedBasis::VssOverlapV1 {
+            let cues = self.proposal.document.cues();
             while first > 0
+                && cues[self.order[first - 1]].timing_group() == cues[index].timing_group()
                 && point(self.order[first - 1]).end_ms > point(self.order[first]).start_ms
             {
                 first -= 1;

@@ -4,7 +4,7 @@ use std::collections::{HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 mod history;
-use history::{Change, install_spans};
+use history::{Change, State, install_spans};
 
 /// Maximum idle interval between accepted text commits in one focus session.
 pub const TEXT_COALESCE_WINDOW: Duration = Duration::from_secs(5);
@@ -142,7 +142,7 @@ pub struct Editor<P = ()> {
     redo: Vec<Change<P>>,
     revision: u64,
     workspace_only_revisions: u64,
-    state: u64,
+    state: State,
     next_state: u64,
     saved_state: u64,
     // Never rewound by Undo: discarded history must not alias a later cue.
@@ -199,7 +199,7 @@ impl<P: Clone + PartialEq> Editor<P> {
             redo: Vec::new(),
             revision: 0,
             workspace_only_revisions: 0,
-            state: 0,
+            state: State::default(),
             next_state: 1,
             saved_state: 0,
             next_cue,
@@ -221,7 +221,7 @@ impl<P: Clone + PartialEq> Editor<P> {
     }
     /// Position in cue history, restored by Undo and Redo.
     pub fn content_state(&self) -> u64 {
-        self.state
+        self.state.position
     }
     /// Advances only on a new accepted subtitle edit, including a coalesced edit.
     pub fn edit_sequence(&self) -> u64 {
@@ -242,7 +242,7 @@ impl<P: Clone + PartialEq> Editor<P> {
         self.saved_state
     }
     pub fn dirty(&self) -> bool {
-        self.state != self.saved_state
+        self.state.subtitle != self.saved_state
     }
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
@@ -254,7 +254,7 @@ impl<P: Clone + PartialEq> Editor<P> {
     pub fn mark_saved(&mut self, revision: u64) -> Result<()> {
         self.expect_revision(revision)?;
         self.text_group = None;
-        self.saved_state = self.state;
+        self.saved_state = self.state.subtitle;
         Ok(())
     }
     fn expect_revision(&self, expected: u64) -> Result<()> {
@@ -372,6 +372,7 @@ impl<P: Clone + PartialEq> Editor<P> {
                         end,
                         text,
                         metadata: Some(metadata),
+                        assignment: self.document.cues[index].assignment,
                     }],
                 )
             }
@@ -484,6 +485,7 @@ impl<P: Clone + PartialEq> Editor<P> {
                         end,
                         text,
                         metadata,
+                        assignment: None,
                     }],
                 )
             }
@@ -604,7 +606,7 @@ impl<P: Clone + PartialEq> Editor<P> {
                             .back()
                             .is_some_and(|last| last.after_state == self.state)
                 });
-        let mut state = self.next_state;
+        let mut state = State::edited(self.next_state);
         if merge {
             // The original before span/state survives; the latest accepted
             // after span/state becomes the redo target. Revision still advances.
@@ -612,7 +614,7 @@ impl<P: Clone + PartialEq> Editor<P> {
             let previous_bytes = last.bytes;
             self.history_bytes -= previous_bytes;
             last.spans[0].after = std::mem::take(&mut spans[0].after);
-            last.after_state = self.next_state;
+            last.after_state = state;
             if last.spans[0].before == last.spans[0].after {
                 state = last.before_state;
                 self.undo.pop_back();
@@ -627,7 +629,7 @@ impl<P: Clone + PartialEq> Editor<P> {
                 }
             }
         } else {
-            self.push_change(Change::new(spans, self.state, self.next_state, None));
+            self.push_change(Change::new(spans, self.state, state, None));
         }
         self.text_group = incoming;
         self.state = state;
@@ -646,11 +648,16 @@ impl<P: Clone + PartialEq> Editor<P> {
         let mut created = None;
         let mut next = self.next_cue;
         let mut after = Vec::with_capacity(cues.len());
-        let current_ids: HashSet<_> = self.document.cues.iter().map(Cue::id).collect();
+        let current_ids: std::collections::HashMap<_, _> = self
+            .document
+            .cues
+            .iter()
+            .map(|cue| (cue.id(), cue.assignment()))
+            .collect();
         let mut identities = HashSet::with_capacity(cues.len());
         for replacement in cues {
             let id = match replacement.id {
-                Some(id) if current_ids.contains(&id) => id,
+                Some(id) if current_ids.contains_key(&id) => id,
                 Some(id) => return Err(Error::MissingCue { id }),
                 None => {
                     let id = CueId(next.ok_or(Error::InvalidCueBatch)?);
@@ -664,6 +671,7 @@ impl<P: Clone + PartialEq> Editor<P> {
             }
             let mut cue = Cue::new(id, replacement.start, replacement.end, replacement.text)?;
             cue.metadata = replacement.metadata;
+            cue.assignment = current_ids.get(&id).copied().flatten();
             after.push(cue);
         }
         Ok((after, created))
@@ -717,7 +725,37 @@ impl<P: Clone + PartialEq> Editor<P> {
         }
         Ok(self.install_document(document, properties))
     }
+    /// Confirm the complete assignment table in document order. Reject a
+    /// stale or partial table before changing any cue or advancing history.
+    pub fn set_assignments(
+        &mut self,
+        expected: u64,
+        assignments: &[(CueId, Option<crate::Assignment>)],
+    ) -> Result<bool> {
+        self.expect_revision(expected)?;
+        if !self
+            .document
+            .cues
+            .iter()
+            .map(Cue::id)
+            .eq(assignments.iter().map(|a| a.0))
+        {
+            return Err(Error::InvalidCueBatch);
+        }
+        let mut document = self.document.clone();
+        for (cue, &(_, assignment)) in document.cues.iter_mut().zip(assignments) {
+            cue.assignment = assignment;
+        }
+        let state = State {
+            position: self.next_state,
+            subtitle: self.state.subtitle,
+        };
+        Ok(self.install_state(document, self.properties.clone(), state))
+    }
     fn install_document(&mut self, document: Document, properties: P) -> bool {
+        self.install_state(document, properties, State::edited(self.next_state))
+    }
+    fn install_state(&mut self, document: Document, properties: P, state: State) -> bool {
         if self.document == document && self.properties == properties {
             self.text_group = None;
             return false;
@@ -729,13 +767,9 @@ impl<P: Clone + PartialEq> Editor<P> {
             let before = std::mem::replace(&mut self.properties, properties);
             Box::new((before, self.properties.clone()))
         });
-        self.push_change(Change::new(
-            spans,
-            self.state,
-            self.next_state,
-            property_change,
-        ));
-        self.state = self.next_state;
+        self.push_change(Change::new(spans, self.state, state, property_change));
+        self.workspace_only_revisions += u64::from(state.subtitle == self.state.subtitle);
+        self.state = state;
         self.next_state += 1;
         self.revision += 1;
         true
@@ -775,6 +809,7 @@ impl<P: Clone + PartialEq> Editor<P> {
             });
         let mut merged = Cue::new(first.id, start, end, text(cues))?;
         merged.metadata = first.metadata.clone();
+        merged.assignment = first.assignment;
         Ok((range.start, range.len(), vec![merged]))
     }
     fn index(&self, id: CueId) -> Result<usize> {
@@ -871,6 +906,8 @@ impl<P: Clone + PartialEq> Editor<P> {
         if let Some((before, _)) = change.properties.as_deref() {
             self.properties = before.clone();
         }
+        self.workspace_only_revisions +=
+            u64::from(change.before_state.subtitle == change.after_state.subtitle);
         self.state = change.before_state;
         self.revision += 1;
         self.redo_bytes += change.bytes;
@@ -889,6 +926,8 @@ impl<P: Clone + PartialEq> Editor<P> {
         if let Some((_, after)) = change.properties.as_deref() {
             self.properties = after.clone();
         }
+        self.workspace_only_revisions +=
+            u64::from(change.before_state.subtitle == change.after_state.subtitle);
         self.state = change.after_state;
         self.revision += 1;
         self.redo_bytes -= change.bytes;

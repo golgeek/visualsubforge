@@ -74,7 +74,9 @@ impl Context {
         let mut neighbors: Vec<_> = cues
             .iter()
             .enumerate()
-            .filter(|(index, _)| *index != original_index)
+            .filter(|(index, cue)| {
+                *index != original_index && cue.timing_group() == original.timing_group()
+            })
             .map(|(index, cue)| Neighbor {
                 index,
                 start: cue.start().get(),

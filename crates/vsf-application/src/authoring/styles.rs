@@ -269,7 +269,9 @@ pub fn propose_detailed(
             } else {
                 metadata.clone()
             };
-            Cue::new(cue.id(), cue.start(), cue.end(), text)?.with_metadata(metadata)
+            Cue::new(cue.id(), cue.start(), cue.end(), text)?
+                .with_metadata(metadata)
+                .with_assignment(cue.assignment())
         } else {
             cue.clone()
         };

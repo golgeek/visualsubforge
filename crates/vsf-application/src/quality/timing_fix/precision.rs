@@ -232,67 +232,69 @@ pub(super) fn refine(
     }
     let mut keep = HashSet::new();
     let mut constraints = Vec::new();
-    let mut first = 0;
-    let mut frontier = 0;
-    for (pos, &cue) in order.iter().enumerate() {
-        checkpoint()?;
-        if envelope[cue].start_ms >= frontier {
-            first = pos;
-        }
-        frontier = frontier.max(envelope[cue].end_ms);
-        let next = order.get(pos + 1).copied();
-        let end = pos + 1 + usize::from(next.is_some());
-        // Bound both reading-chain traversal and subset enumeration. Dense
-        // ambiguous neighbourhoods keep their existing conservative links.
-        if pos - first > 24 {
-            // On entering a long component, preserve links for its entire
-            // prefix once. Later members can read any earlier reading floor.
-            let start = if pos - first == 25 { first } else { pos };
-            for &index in &order[start..=pos] {
-                for &writer in &written[index] {
-                    keep.extend(&candidates[writer]);
-                }
+    for order in crate::quality::timing_groups(inputs.document, order) {
+        let mut first = 0;
+        let mut frontier = 0;
+        for (pos, &cue) in order.iter().enumerate() {
+            checkpoint()?;
+            if envelope[cue].start_ms >= frontier {
+                first = pos;
             }
-            continue;
+            frontier = frontier.max(envelope[cue].end_ms);
+            let next = order.get(pos + 1).copied();
+            let end = pos + 1 + usize::from(next.is_some());
+            // Bound both reading-chain traversal and subset enumeration. Dense
+            // ambiguous neighbourhoods keep their existing conservative links.
+            if pos - first > 24 {
+                // On entering a long component, preserve links for its entire
+                // prefix once. Later members can read any earlier reading floor.
+                let start = if pos - first == 25 { first } else { pos };
+                for &index in &order[start..=pos] {
+                    for &writer in &written[index] {
+                        keep.extend(&candidates[writer]);
+                    }
+                }
+                continue;
+            }
+            let local = &order[first..end];
+            let mut writers: Vec<_> = local
+                .iter()
+                .flat_map(|&i| written[i].iter().copied())
+                .collect();
+            writers.sort_unstable();
+            writers.dedup();
+            if writers.len() < 2 {
+                continue;
+            }
+            let mut edges: Vec<_> = writers
+                .iter()
+                .flat_map(|&w| candidates[w].iter().copied())
+                .filter(|e| {
+                    let (a, b) = e.ends();
+                    writers.binary_search(&a).is_ok() && writers.binary_search(&b).is_ok()
+                })
+                .collect();
+            edges.sort_unstable();
+            edges.dedup();
+            if edges.is_empty() {
+                continue;
+            }
+            if writers.len() > 8 {
+                keep.extend(edges);
+                continue;
+            }
+            let original_points: Vec<_> = local.iter().map(|&i| original[i]).collect();
+            Neighbourhood {
+                inputs,
+                order: local,
+                position: pos - first,
+                next,
+                bounds: Bounds::new(&inputs.before.metrics[cue], inputs.context.profile),
+                writers: &writers,
+                units,
+            }
+            .clauses(&original_points, &edges, &mut constraints);
         }
-        let local = &order[first..end];
-        let mut writers: Vec<_> = local
-            .iter()
-            .flat_map(|&i| written[i].iter().copied())
-            .collect();
-        writers.sort_unstable();
-        writers.dedup();
-        if writers.len() < 2 {
-            continue;
-        }
-        let mut edges: Vec<_> = writers
-            .iter()
-            .flat_map(|&w| candidates[w].iter().copied())
-            .filter(|e| {
-                let (a, b) = e.ends();
-                writers.binary_search(&a).is_ok() && writers.binary_search(&b).is_ok()
-            })
-            .collect();
-        edges.sort_unstable();
-        edges.dedup();
-        if edges.is_empty() {
-            continue;
-        }
-        if writers.len() > 8 {
-            keep.extend(edges);
-            continue;
-        }
-        let original_points: Vec<_> = local.iter().map(|&i| original[i]).collect();
-        Neighbourhood {
-            inputs,
-            order: local,
-            position: pos - first,
-            next,
-            bounds: Bounds::new(&inputs.before.metrics[cue], inputs.context.profile),
-            writers: &writers,
-            units,
-        }
-        .clauses(&original_points, &edges, &mut constraints);
     }
     // Every inadmissible local assignment needs at least one blocking edge.
     // Prefer forced choices first; identical witnesses reuse the same edge.

@@ -10,7 +10,7 @@ pub(super) fn retimed_cue(cue: &Cue, start: Milliseconds, end: Milliseconds) -> 
     if let Some(metadata) = cue.metadata() {
         candidate = candidate.with_metadata(metadata.clone());
     }
-    Ok(candidate)
+    Ok(candidate.with_assignment(cue.assignment()))
 }
 
 fn timing(rule: Rule) -> bool {

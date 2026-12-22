@@ -3,7 +3,8 @@ mod document;
 mod editor;
 mod error;
 pub use document::{
-    Cue, CueId, CueMetadata, Document, Milliseconds, ass_style_name, replace_ass_style_name,
+    Assignment, Cue, CueId, CueMetadata, Document, Milliseconds, Role, ass_style_name,
+    replace_ass_style_name,
 };
 pub use error::Error;
 

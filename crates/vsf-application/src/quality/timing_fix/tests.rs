@@ -524,3 +524,159 @@ fn partial_scope_validates_the_linked_neighbours_full_buffer_before_apply() {
             .unwrap()
     );
 }
+
+fn assign(group: u16, locked: bool) -> Option<subtitle_core::Assignment> {
+    Some(subtitle_core::Assignment {
+        role: if locked {
+            subtitle_core::Role::Sign
+        } else {
+            subtitle_core::Role::Speech
+        },
+        group: group.try_into().unwrap(),
+        locked,
+    })
+}
+
+#[test]
+fn station_separates_signs_before_neighbor_search_and_preserves_history() {
+    let source = include_str!("../../../../../tests/fixtures/subtitles/station.ass");
+    let parsed = crate::subtitle_file::parse_document(source.as_bytes(), Some("ass")).unwrap();
+    let doc = parsed.document;
+    let profile = Profile::default();
+    let context = Evaluation::from(&profile).with_format(Format::Ass);
+    let mut editor = Editor::new(doc.clone());
+    let ids = doc.cues().iter().map(Cue::id).collect::<Vec<_>>();
+    let mut assignments = ids
+        .iter()
+        .enumerate()
+        .map(|(i, &id)| {
+            (
+                id,
+                match i {
+                    0 => assign(2, true),
+                    1 | 2 => assign(1, false),
+                    _ => None,
+                },
+            )
+        })
+        .collect::<Vec<_>>();
+    assert!(editor.set_assignments(0, &assignments).unwrap());
+    assert_eq!(editor.subtitle_revision(), 0);
+    assert!(!editor.dirty());
+    let grouped = editor.document().clone();
+    assert_eq!(parsed.source.serialize(&grouped).unwrap(), source);
+    let check = crate::quality::evaluate(&grouped, context, |_, _| Ok(())).unwrap();
+    let overlaps = check
+        .findings
+        .iter()
+        .filter(|f| f.rule == Rule::Overlap)
+        .collect::<Vec<_>>();
+    assert_eq!(overlaps.len(), 1);
+    assert_eq!(overlaps[0].cue_index, 1);
+    assert_eq!(overlaps[0].measured, Some(-100.0));
+    assert_eq!(check.metrics[0].gap_ms, None);
+    let preview = crate::quality::timing_metrics::Context::prepare(
+        &grouped,
+        ids[2],
+        Format::Ass,
+        profile.speed_basis,
+    )
+    .unwrap()
+    .measure(ms(2900), ms(5000))
+    .unwrap();
+    assert_eq!(preview.previous_gap_ms, Some(-100));
+    assert_eq!(preview.rs, check.metrics[2].rs);
+    let fit = fit_end(&grouped, context, &Scenes::NoMedia, ids[0], None).unwrap();
+    assert_eq!(fit.limit, Some(FitEndLimit::Locked));
+    for scope in [None, Some(vec![ids[1], ids[2]]), Some(vec![ids[1]])] {
+        let request = Request {
+            scope,
+            families: Families {
+                gaps: true,
+                speed: false,
+                shots: false,
+            },
+            ..Default::default()
+        };
+        let plan = propose(grouped.clone(), context, &Scenes::NoMedia, request, || {
+            Ok(())
+        })
+        .unwrap();
+        let selection = plan.select(&plan.default_units(), || Ok(())).unwrap();
+        let revision = editor.revision();
+        editor
+            .apply_edit(revision, selection.edit(&grouped).unwrap(), |_| Ok(()))
+            .unwrap();
+        assert_eq!(editor.document().cues()[1].end(), ms(2820));
+        assert_eq!(editor.document().cues()[0], grouped.cues()[0]);
+        assert_eq!(
+            parsed.source.serialize(editor.document()).unwrap(),
+            source.replace("0:00:03.00", "0:00:02.82")
+        );
+        editor.undo(revision + 1).unwrap();
+        assert!(!editor.dirty());
+        assert_eq!(editor.document(), &grouped);
+    }
+    assignments[2].1 = assign(3, false);
+    editor
+        .set_assignments(editor.revision(), &assignments)
+        .unwrap();
+    let separate = crate::quality::evaluate(editor.document(), context, |_, _| Ok(())).unwrap();
+    assert!(!separate.findings.iter().any(|f| f.rule == Rule::Overlap));
+    editor.undo(editor.revision()).unwrap();
+    editor.undo(editor.revision()).unwrap();
+    assert_eq!(editor.document(), &doc);
+    assert!(!editor.dirty());
+    editor.redo(editor.revision()).unwrap();
+    assert_eq!(editor.document(), &grouped);
+}
+
+#[test]
+fn interleaved_groups_allow_independent_subset_repair() {
+    let mut editor = Editor::new(doc(&[
+        (0, 2000, "First speaker"),
+        (0, 2000, "Second speaker"),
+        (1900, 4000, "First answer"),
+        (1900, 4000, "Second answer"),
+    ]));
+    let roles = [
+        (CueId(1), assign(1, false)),
+        (CueId(2), assign(2, false)),
+        (CueId(3), assign(1, false)),
+        (CueId(4), assign(2, false)),
+    ];
+    editor.set_assignments(0, &roles).unwrap();
+    let p = profile();
+    let request = Request {
+        families: Families {
+            gaps: true,
+            speed: false,
+            shots: false,
+        },
+        ..Default::default()
+    };
+    let plan = propose(
+        editor.document().clone(),
+        (&p).into(),
+        &Scenes::NoMedia,
+        request,
+        || Ok(()),
+    )
+    .unwrap();
+    let ids = plan.default_units();
+    assert_eq!(ids.len(), 2);
+    for id in ids {
+        let selected = plan.select(&[id], || Ok(())).unwrap();
+        let edit = selected.edit(editor.document()).unwrap();
+        editor
+            .apply_edit(editor.revision(), edit, |_| Ok(()))
+            .unwrap();
+        let mut ends = editor.document().cues()[..2]
+            .iter()
+            .map(Cue::end)
+            .collect::<Vec<_>>();
+        ends.sort();
+        assert_eq!(ends, [ms(1820), ms(2000)]);
+        editor.undo(editor.revision()).unwrap();
+    }
+}

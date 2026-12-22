@@ -167,36 +167,40 @@ fn evaluate_report(
             || checkpoint(index, total),
         )?);
     }
-    let mut chronological: Vec<usize> = (0..total).collect();
-    chronological.sort_by_key(|&i| (cues[i].start().get(), i));
+    let order = super::timing_order(document);
     checkpoint(0, total)?;
     let mut starts = vec![0; total];
     let mut next = vec![None; total];
     // Furthest preceding endpoint supplies one representative nested-overlap
     // relationship per later cue. Enumerating all pairs could be quadratic.
     let mut overlaps = vec![None; total];
-    let mut frontier: Option<usize> = None;
-    for (position, &i) in chronological.iter().enumerate() {
-        checkpoint(position, total)?;
-        let cue = &cues[i];
-        let start = cue.start().get();
-        let prior = position.checked_sub(1).map(|p| {
-            let j = chronological[p];
-            metrics::ReadingPrior {
-                start: starts[j],
-                end: cues[j].end().get(),
-                count: texts[j].count,
+    let mut scanned = 0;
+    for chronological in super::timing_groups(document, &order) {
+        let mut frontier: Option<usize> = None;
+        for (position, &i) in chronological.iter().enumerate() {
+            checkpoint(scanned, total)?;
+            scanned += 1;
+            let cue = &cues[i];
+            let start = cue.start().get();
+            let prior = position.checked_sub(1).map(|p| {
+                let j = chronological[p];
+                metrics::ReadingPrior {
+                    start: starts[j],
+                    end: cues[j].end().get(),
+                    count: texts[j].count,
+                }
+            });
+            starts[i] =
+                metrics::reading_floor(profile.speed_basis, start, prior).min(cue.end().get());
+            next[i] = chronological.get(position + 1).copied();
+            if let Some(prior) = frontier
+                && cues[prior].end().get() > start
+            {
+                overlaps[i] = Some(prior);
             }
-        });
-        starts[i] = metrics::reading_floor(profile.speed_basis, start, prior).min(cue.end().get());
-        next[i] = chronological.get(position + 1).copied();
-        if let Some(prior) = frontier
-            && cues[prior].end().get() > start
-        {
-            overlaps[i] = Some(prior);
-        }
-        if frontier.is_none_or(|prior| cue.end() > cues[prior].end()) {
-            frontier = Some(i);
+            if frontier.is_none_or(|prior| cue.end() > cues[prior].end()) {
+                frontier = Some(i);
+            }
         }
     }
     let mut report = Report {
