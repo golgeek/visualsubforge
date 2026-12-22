@@ -392,11 +392,36 @@ export type EncodingSample = Awaited<
   ReturnType<typeof encodingSamples>
 >[number];
 export type Codec = EncodingSample['codec'];
-export const { motionApply, motionView } = commands;
-export type Motion = Parameters<typeof motionApply>[3];
-export type MotionView = NonNullable<
-  Awaited<ReturnType<typeof motionView>>[number]
+export const { motionApply } = commands;
+type WireMotionView = NonNullable<
+  Awaited<ReturnType<typeof commands.motionView>>[number]
 >;
+export type Motion = Omit<WireMotionView['motion'], 'start' | 'end'> & {
+  start: [number, number] | null;
+  end: [number, number] | null;
+};
+export type MotionView = Omit<WireMotionView, 'motion'> & { motion: Motion };
+export async function motionView(
+  ...args: Parameters<typeof commands.motionView>
+): Promise<(MotionView | null)[]> {
+  const views = await commands.motionView(...args);
+  function point(value: WireMotionView['motion']['start']): Motion['start'] {
+    if (!value) return null;
+    if (!value.every(Number.isFinite)) throw new Error('Invalid motion');
+    return [value[0]!, value[1]!];
+  }
+  return views.map(
+    (v) =>
+      v && {
+        ...v,
+        motion: {
+          ...v.motion,
+          start: point(v.motion.start),
+          end: point(v.motion.end),
+        },
+      },
+  );
+}
 export const lyricReview = commands.lyricReview;
 export type LyricSegment = Awaited<
   ReturnType<typeof lyricReview>

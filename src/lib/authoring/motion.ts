@@ -68,8 +68,8 @@ export function importTrack(raw: string, duration: number) {
   }
   const first = points[0]!,
     last = points.at(-1)!;
-  const start = first.point.map(Math.round) as Point,
-    end = last.point.map(Math.round) as Point;
+  const start = first.point,
+    end = last.point;
   let error = 0;
   for (const { ms, point } of points) {
     const [x, y] = interpolate(

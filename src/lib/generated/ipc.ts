@@ -3685,8 +3685,8 @@ export type visualsubforge_preferences_shortcuts_Mode =
 export type visualsubforge_scenes_Mode = 'keyframes' | 'visual';
 
 export type vsf_application_authoring_motion_Motion = {
-  start: [number, number] | null;
-  end: [number, number] | null;
+  start: [number | null, number | null] | null;
+  end: [number | null, number | null] | null;
   bounds: [number, number] | null;
   rotation: number | null;
   pitch: number | null;

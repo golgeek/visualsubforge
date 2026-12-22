@@ -255,7 +255,7 @@
   "motionBounds": "Limiter le mouvement dans la réplique",
   "motionClip": "Découpe rectangulaire",
   "motionCsv": "Importer des points de suivi",
-  "motionCsvHelp": "Collez 2 à 2 048 lignes ms,x,y en pixels du script. Temps relatifs au début de la réplique. Le mouvement relie les extrémités arrondies en ligne droite.",
+  "motionCsvHelp": "Collez 2 à 2 048 lignes ms,x,y en pixels du script. Temps relatifs au début de la réplique. Le mouvement relie les extrémités en ligne droite.",
   "motionDeviation": "Points · {{amount}} · Écart maximal de {{error}} px",
   "motionCsvError": "Utilisez des millisecondes entières croissantes dans la réplique, sans en-tête.",
   "motionLoad": "Utiliser les extrémités",

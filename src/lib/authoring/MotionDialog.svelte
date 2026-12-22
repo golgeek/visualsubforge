@@ -108,9 +108,11 @@
     ['scaleX', t('motionScaleX')],
     ['scaleY', t('motionScaleY')],
   ] as const);
+  let explicitStart = false;
   function reset() {
     if (!view) return;
     const value = structuredClone(view.motion);
+    explicitStart = !!value.start;
     value.start ??= defaultPoint(view.anchor, view.canvas);
     draft = value;
     confirmed = false;
@@ -148,8 +150,9 @@
       return;
     applying = true;
     try {
-      if (await onapply(original, main.id, $state.snapshot(draft), [...links]))
-        await onclose();
+      const edit = $state.snapshot(draft);
+      if (!explicitStart && !edit.end) edit.start = null;
+      if (await onapply(original, main.id, edit, [...links])) await onclose();
       else problem = t('outdated');
     } catch (e) {
       problem = String(e) === 'locked' ? t('motionLocked') : t('motionInvalid');
@@ -196,6 +199,8 @@
                 {axis}<input
                   type="number"
                   required
+                  step="any"
+                  oninput={() => (explicitStart = true)}
                   bind:value={draft.start[i]}
                 /></label
               >
@@ -220,6 +225,7 @@
                   {axis}<input
                     type="number"
                     required
+                    step="any"
                     bind:value={draft.end[i]}
                   /></label
                 >
@@ -317,6 +323,7 @@
               disabled={!trackData}
               onclick={() => {
                 if (draft && trackData) {
+                  explicitStart = true;
                   Object.assign(draft, structuredClone(trackData.path));
                   update();
                 }

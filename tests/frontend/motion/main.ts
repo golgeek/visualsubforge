@@ -33,6 +33,10 @@ const view: MotionView = {
   layer: '2',
   assumed: false,
 };
+if (query.has('implicit')) {
+  view.motion.start = view.motion.end = view.motion.bounds = null;
+  view.anchor = 8;
+}
 Object.defineProperty(window, '__TAURI_INTERNALS__', {
   configurable: true,
   value: {
@@ -63,7 +67,7 @@ mount(MotionDialog, {
       ...emptyDocument,
       generation: 1,
       loaded: true,
-      cues: [mask, cue],
+      cues: query.has('implicit') ? [cue] : [mask, cue],
       format: { name: 'ass', styles: [], timeStepMs: 10, scriptInfo: [] },
     },
     cue,

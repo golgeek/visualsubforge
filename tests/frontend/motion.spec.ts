@@ -71,3 +71,14 @@ test('Protect conflicting transforms', async ({ page }) => {
     page.getByRole('button', { name: t('motionApply') }),
   ).toBeDisabled();
 });
+
+test('Rotation keeps style placement implicit', async ({ page }) => {
+  const t = localeText('en').getFixedT(null, 'styles');
+  await page.goto('/tests/frontend/motion/?language=en&implicit');
+  await page.getByLabel(t('motionRoll')).fill('15');
+  await page.getByRole('button', { name: t('motionApply') }).click();
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-edit',
+    /"start":null.*"rotation":15/,
+  );
+});

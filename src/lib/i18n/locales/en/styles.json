@@ -251,7 +251,7 @@
   "motionBounds": "Limit movement within the cue",
   "motionClip": "Rectangular clip",
   "motionCsv": "Import track samples",
-  "motionCsvHelp": "Paste 2–2,048 rows of ms,x,y in script pixels. Times start at the cue. A single straight move uses the rounded endpoints.",
+  "motionCsvHelp": "Paste 2–2,048 rows of ms,x,y in script pixels. Times start at the cue. A single straight move uses the endpoints.",
   "motionDeviation": "Samples · {{amount}} · Maximum deviation {{error}} px",
   "motionCsvError": "Use ascending whole milliseconds within the cue and no header.",
   "motionLoad": "Use endpoints",

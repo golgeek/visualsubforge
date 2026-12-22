@@ -16,8 +16,8 @@ const LIMIT: i32 = 1_000_000;
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Motion {
-    pub start: Option<[i32; 2]>,
-    pub end: Option<[i32; 2]>,
+    pub start: Option<[f64; 2]>,
+    pub end: Option<[f64; 2]>,
     pub bounds: Option<[u32; 2]>,
     pub rotation: Option<f64>,
     pub pitch: Option<f64>,
@@ -44,17 +44,16 @@ fn once<T>(field: &mut Option<T>, value: T) -> Result<()> {
     }
     Ok(())
 }
-fn args(body: &str) -> Result<Vec<i32>> {
+fn args(body: &str) -> Result<Vec<&str>> {
     let values = body
         .trim()
         .strip_prefix('(')
         .and_then(|s| s.strip_suffix(')'))
         .ok_or(CONFLICT)?;
-    values
-        .split(',')
-        .take(7)
-        .map(|p| p.trim().parse::<i32>().map_err(|_| CONFLICT.into()))
-        .collect()
+    values.split(',').take(7).map(|p| Ok(p.trim())).collect()
+}
+fn parse<T: std::str::FromStr>(s: &str) -> Result<T> {
+    s.parse().map_err(|_| CONFLICT.into())
 }
 fn take(command: &str, m: &mut Motion) -> Result<bool> {
     if command.starts_with("t(")
@@ -65,22 +64,21 @@ fn take(command: &str, m: &mut Motion) -> Result<bool> {
         return Err(CONFLICT.into());
     }
     if let Some(rest) = command.strip_prefix("pos") {
-        once(&mut m.start, args(rest)?.try_into().map_err(|_| CONFLICT)?)?;
+        let [x, y]: [&str; 2] = args(rest)?.try_into().map_err(|_| CONFLICT)?;
+        once(&mut m.start, [parse(x)?, parse(y)?])?;
     } else if let Some(rest) = command.strip_prefix("move") {
         let parts = args(rest)?;
         if !matches!(parts.len(), 4 | 6) {
             return Err(CONFLICT.into());
         }
-        once(&mut m.start, [parts[0], parts[1]])?;
-        m.end = Some([parts[2], parts[3]]);
+        once(&mut m.start, [parse(parts[0])?, parse(parts[1])?])?;
+        m.end = Some([parse(parts[2])?, parse(parts[3])?]);
         if parts.len() == 6 {
-            m.bounds = Some([
-                parts[4].try_into().map_err(|_| CONFLICT)?,
-                parts[5].try_into().map_err(|_| CONFLICT)?,
-            ])
+            m.bounds = Some([parse(parts[4])?, parse(parts[5])?])
         }
     } else if let Some(rest) = command.strip_prefix("clip") {
-        once(&mut m.clip, args(rest)?.try_into().map_err(|_| CONFLICT)?)?;
+        let [l, t, r, b]: [&str; 4] = args(rest)?.try_into().map_err(|_| CONFLICT)?;
+        once(&mut m.clip, [parse(l)?, parse(t)?, parse(r)?, parse(b)?])?;
     } else {
         for (prefix, slot) in [
             ("frx", &mut m.pitch),
@@ -157,8 +155,11 @@ fn render(m: &Motion, duration: u64) -> Result<String> {
         .iter()
         .flatten()
         .chain(m.end.iter().flatten())
-        .chain(m.clip.iter().flatten())
-        .any(|n| !(-LIMIT..=LIMIT).contains(n))
+        .any(|n| !n.is_finite() || n.abs() > f64::from(LIMIT))
+        || m.clip
+            .iter()
+            .flatten()
+            .any(|n| !(-LIMIT..=LIMIT).contains(n))
     {
         return Err(INVALID.into());
     }
@@ -300,18 +301,13 @@ pub fn edit(
             }
             let (before, base) = extract(cue.text())?;
             let start = before.start.ok_or(CONFLICT)?;
-            let translate = |point: [i32; 2]| -> Result<[i32; 2]> {
-                let axis = |i: usize| {
-                    point[i]
-                        .checked_sub(origin[i])
-                        .and_then(|n| n.checked_add(start[i]))
-                        .ok_or(INVALID)
-                };
-                Ok([axis(0)?, axis(1)?])
+            let translate = |point: [f64; 2]| {
+                let axis = |i: usize| start[i] + (point[i] - origin[i]);
+                [axis(0), axis(1)]
             };
             let after = Motion {
-                start: Some(translate(next.start.ok_or(INVALID)?)?),
-                end: next.end.map(translate).transpose()?,
+                start: Some(translate(next.start.ok_or(INVALID)?)),
+                end: next.end.map(translate),
                 bounds: next.bounds,
                 ..before.clone()
             };
@@ -344,7 +340,7 @@ mod tests {
             .unwrap()
             .motion;
         assert_eq!(motion.bounds, Some([100, 1800]));
-        motion.start = Some([160, 50]);
+        motion.start = Some([160.25, 50.5]);
         motion.rotation = Some(12.5);
         motion.pitch = Some(20.);
         motion.yaw = Some(-5.);
@@ -363,7 +359,7 @@ mod tests {
             .apply_edit_with_properties(0, edit, crate::subtitle_file::validate_document)
             .unwrap();
         let bytes = editor.properties().serialize(editor.document()).unwrap();
-        assert!(bytes.contains(r"{\move(150,42,430,32,100,1800)\frz8}{\p1}m 0 0"));
+        assert!(bytes.contains(r"{\move(150.25,42.5,430,32,100,1800)\frz8}{\p1}m 0 0"));
         assert!(bytes.contains(r"\clip(100,10,430,200)}東京{\rDefault} Tokyo"));
         let next = subtitle_formats::parse(&bytes, None).unwrap();
         assert_eq!(
@@ -382,8 +378,22 @@ mod tests {
     fn preserve_unrelated_tags_and_refuse_conflicts_and_out_of_range_times() {
         let (old, clean) = extract(r"{note\an7\pos(3,5)\i1}A{\i0}B").unwrap();
         assert_eq!(clean, r"{note\an7\i1}A{\i0}B");
-        assert_eq!(old.start, Some([3, 5]));
+        assert_eq!(old.start, Some([3., 5.]));
+        let (m, _) = extract(r"{\pos(600,337.5)}X").unwrap();
+        assert_eq!(render(&m, 1000).unwrap(), r"{\pos(600,337.5)}");
+        assert_eq!(
+            render(
+                &Motion {
+                    rotation: Some(15.),
+                    ..Motion::default()
+                },
+                1000
+            )
+            .unwrap(),
+            r"{\frz15}"
+        );
         for tag in [
+            r"{\move(0,0,1.2,3.4,0,10.5)}X",
             r"{\pos(1,2)\move(1,2,3,4)}A",
             r"{\t(\frz5)}A",
             r"A{\frx3}B",
