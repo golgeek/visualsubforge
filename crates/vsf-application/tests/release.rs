@@ -411,3 +411,147 @@ fn ass_release_reorders_only_event_columns_and_keeps_attachments_and_comments() 
     let source = subtitle_formats::parse(input, Some(Format::Ass)).unwrap();
     assert_eq!(source.source.serialize(&source.document).unwrap(), input);
 }
+/// A complete accepted edit history and four files, including a non-UTF-8
+/// copy. Each transformation sees the previous one's actual result.
+#[test]
+fn legacy_station_edit_repair_release_reopen_and_undo() {
+    use subtitle_core::{Assignment, CueId, Edit, Editor, Role};
+    use vsf_application::{
+        placement,
+        quality::{
+            Evaluation, Profile,
+            scene::Scenes,
+            timing_fix::{Families, Request, propose},
+        },
+        subtitle_file::{import_document, validate_document},
+        text::selection::{self, Property, Selection},
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("input.ass");
+    let bytes = Codec::Japanese.encode(ASS).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let (parsed, _) = import_document(&bytes, Some("ass"), Some(Codec::Japanese)).unwrap();
+    let mut ed = Editor::with_properties(parsed.document, parsed.source);
+    let groups = ed
+        .document()
+        .cues()
+        .iter()
+        .map(|cue| {
+            let (role, group, locked) = match cue.id().0 {
+                1 | 5 => (Role::Sign, 2u16, true),
+                4 => (Role::Mask, 2, true),
+                6 => (Role::Lyric, 3, false),
+                _ => (Role::Speech, 1, false),
+            };
+            (
+                cue.id(),
+                Some(Assignment {
+                    role,
+                    group: group.try_into().unwrap(),
+                    locked,
+                }),
+            )
+        })
+        .collect::<Vec<_>>();
+    ed.set_assignments(0, &groups).unwrap();
+    let cue = &ed.document().cues()[0];
+    let mut pos = placement::inspect(ed.properties(), cue).unwrap().placement;
+    pos.anchor = Some(3);
+    pos.point = Some([600., 337.5]);
+    let edit = placement::edit(ed.properties(), cue, pos).unwrap();
+    ed.apply_edit_with_properties(1, edit, validate_document)
+        .unwrap();
+    let cue = &ed.document().cues()[0];
+    let word = selection::inspect(
+        Selection {
+            text: cue.text(),
+            start: 0,
+            end: 4,
+            visible: true,
+            change: Some((Property::Fill, Some("#ABCDEF"))),
+        },
+        Format::Ass,
+        "Title",
+        ed.properties().ass().unwrap().styles(),
+    )
+    .unwrap()
+    .result
+    .unwrap();
+    let edit = Edit::Text {
+        id: CueId(1),
+        start: cue.start(),
+        end: cue.end(),
+        text: word.text,
+    };
+    ed.apply_edit_with_properties(2, edit, validate_document)
+        .unwrap();
+    let profile = Profile::default();
+    let plan = propose(
+        ed.document().clone(),
+        Evaluation::from(&profile).with_format(Format::Ass),
+        &Scenes::NoMedia,
+        Request {
+            families: Families {
+                gaps: true,
+                speed: false,
+                shots: false,
+            },
+            ..Default::default()
+        },
+        || Ok(()),
+    )
+    .unwrap();
+    let edit = plan
+        .select(&plan.default_units(), || Ok(()))
+        .unwrap()
+        .edit(ed.document())
+        .unwrap();
+    ed.apply_edit_with_properties(3, edit, validate_document)
+        .unwrap();
+    let mut request = request(folder.path());
+    request.recipe.files[3].codec = Codec::Japanese;
+    request.recipe.files[3].enabled = true;
+    let plan = variants::prepare(
+        ed.document(),
+        ed.properties(),
+        &request,
+        std::slice::from_ref(&path),
+        || Ok(()),
+    )
+    .unwrap();
+    assert!(!plan.summary.blocked, "{:?}", plan.summary);
+    let files = plan.stage(|| Ok(())).unwrap().publish();
+    assert_eq!(files.len(), 4);
+    for f in files {
+        assert!(f.error.is_none());
+        let data = fs::read(folder.path().join(&f.name)).unwrap();
+        let codec = request.recipe.files[f.index as usize].codec;
+        let (released, _) = import_document(&data, f.name.rsplit('.').next(), Some(codec)).unwrap();
+        let cues = released.document.cues();
+        assert_eq!(cues[0].end().get(), 6000);
+        assert_eq!(cues[1].end().get(), 2820);
+        assert_eq!(cues[2].start().get(), 2900);
+        assert!(cues[cues.len() - 2].text().contains("東京"));
+        match f.index {
+            0 => {
+                assert!(cues[0].text().contains(r"\pos(600,337.5)"));
+                assert!(cues[0].text().contains(r"{\1c&HEFCDAB&}West"));
+                assert!(cues[4].text().contains(r"\move("));
+                assert_eq!(cues[5].text(), r"{\k50}Next {\kf150}train");
+            }
+            1 => assert_eq!(cues[0].text(), r"{\an3}{\pos(360,270)}<b>West Gate</b>"),
+            2 => assert_eq!(cues[0].text(), "<b>West Gate</b>"),
+            3 => assert_eq!(cues[0].text(), "West Gate"),
+            _ => unreachable!(),
+        }
+        if f.index != 0 {
+            assert_eq!(cues[4].text(), "Next train");
+        }
+    }
+    assert_eq!(ed.revision(), 4);
+    for _ in 0..4 {
+        assert!(ed.undo(ed.revision()).unwrap());
+    }
+    assert_eq!(ed.properties().serialize(ed.document()).unwrap(), ASS);
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
