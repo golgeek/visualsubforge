@@ -28,6 +28,10 @@ function preview(stem: string, width: number, height: number): Scene {
 }
 
 export const scenes: Record<string, Scene> = {
+  richWord: preview('rich-selection', 630, 480),
+  richPosition: preview('rich-placement', 920, 630),
+  richMotion: preview('rich-motion', 1024, 704),
+  richRelease: preview('rich-variants', 1020, 700),
   vssColumns: {
     stem: 'ui-vss-columns',
     source: 'preview',

@@ -1,0 +1,83 @@
+---
+title: Place a sign and export an episode
+description: Style one word, keep a station sign above overlapping dialogue and prepare three subtitle files. About 15 minutes.
+prev:
+  label: Compare and review
+  link: ../review/
+next: false
+---
+
+import Callout from '../../../components/Callout.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import { sitePath } from '../../../lib/paths.ts';
+
+<Callout kind="need" title="What you'll need">
+  <p><strong>Development preview.</strong> These controls are awaiting release. Use a development build, a fresh output folder and a working copy of <a href="https://github.com/golgeek/visualsubforge/blob/304c37a7faba7d1fd255e382c4a7a2fe27e4d713/tests/fixtures/subtitles/station.ass">station.ass</a>. A paused video is optional. The examples below use sample data.</p>
+</Callout>
+
+A station sign stays up for six seconds while two people speak. Give the sign its own space and adjust the conversation underneath. The same steps work for an interview caption, a map label or an animated title.
+
+## Choose a format
+
+| File | What travels with it |
+| --- | --- |
+| ASS | Named styles, fonts attached to the script, layers, motion and lyric timing. Use this for the master. |
+| SSA | Older style fields and alignment numbers. Check any ASS extensions in the target player. |
+| Extended SRT | Basic emphasis plus static alignment and coordinates in players that understand them. |
+| Basic SRT | Text, times and optional bold, italic and underline. Choose plain text to remove emphasis too. |
+
+For a dialogue-only SRT, keep typing and saving as usual. Positioning is optional.
+
+## Check the letters first
+
+Open the working copy. For an older file, select the encoding in the editor and compare lines with accents or Japanese text. Confirm a good guess or choose the correct code page and **Reopen**. Switching readings clears Undo. If you have edits, save the offered UTF-8 copy first. Changing the interface language has no effect on decoding.
+
+## Protect the sign
+
+In **Issues → Timing groups**, assign the Title style to group 2 as a locked sign. Assign Default to speech in group 1. Apply groups and save the project to remember them. In the first five seconds, look for the overlap between the two spoken lines. The sign should stay at 0–6 seconds during repairs. Give the final song its own role if you plan to export by role.
+
+## Change one word
+
+In the first cue select **West** and choose **Format selection**. Pick a font available on your machine, or change the color. Check the sample and apply. **Gate** should retain its earlier appearance. To change every title together, edit the shared style instead.
+
+<Screenshot scene="richWord" variant="docs" caption="The two text fields show the same cue with and without its override. Only West appears in the sample." />
+
+Use the font review to check for missing characters, especially in the fifth cue. A family available on your computer may be absent on someone else's. Preview the actual file on the destination player.
+
+## Position the sign
+
+In the cue editor choose **Tools → Place**. Pick the top middle cell, then drag the anchor or enter X 320 and Y 40 on this script’s 640 × 360 canvas. Coordinates start at the top left. Arrow keys move one unit. Shift with an arrow moves one grid step. Apply and check the shot.
+
+In an SRT copy, first enable **Use extended SRT for this cue**. Each pair below gives the modern `\an` number followed by the older `\a` number.
+
+| Row | Left | Center | Right |
+| --- | --- | --- | --- |
+| Top | 7 / 5 | 8 / 6 | 9 / 7 |
+| Middle | 4 / 9 | 5 / 10 | 6 / 11 |
+| Bottom | 1 / 1 | 2 / 2 | 3 / 3 |
+
+<Screenshot scene="richPosition" variant="docs" caption="A separate SRT example anchors West Gate by its bottom right corner on the assumed 384 × 288 canvas." />
+
+The extended form for that example is `{\an3}{\pos(360,270)}West Gate`. FFmpeg 7.1.5 retained separate modern tags in our decoder check. It lost positioning with the legacy or combined forms we tried. SRT carries no script resolution, so even a compatible player may place the words differently.
+
+## Check the moving title
+
+Select cue 5 in the ASS file and choose **Tools → Sign motion and clipping**. Inspect the start, middle and end. The title waits 100 ms before moving and stops after 1,800 ms. Check nearby cuts too. The overlay estimates the path. Review the rendered result after applying any edit.
+
+<Screenshot scene="richMotion" variant="docs" caption="A separate moving sign with a shadow. The dotted path continues past the edge of the rectangular clip." />
+
+## Write three files
+
+Choose **Tools → Export variants**. Browse to the empty folder, enter **E03**, include all cues and choose **Review files**. Inspect the sample and expand the findings for each file.
+
+<Screenshot scene="richRelease" variant="docs" caption="Compare cue 1 across the three outputs before choosing Write files." />
+
+- **E03.ass** keeps the drawing and timed effects. Review custom columns omitted for player compatibility.
+- **E03.srt** maps the static position to X 192 and Y 32 on the SRT canvas. The drawing disappears and the last lyric reads “Next train” without animation.
+- **E03.no-tags.srt** drops the positioning. **No extra tags** keeps basic emphasis. **Plain text** removes it.
+
+Use UTF-8 unless the player needs a specific code page. For an “ANSI” device check its manual. For example, Windows-1252 cannot encode 東京. VSF lists the affected characters and blocks writing until you change the encoding, revise the text or uncheck that file and review again.
+
+Choose **Write files**. Reopen all three and play the first six seconds. Check both voices, the sign and the last lyric. Keep your original and project for further edits.
+
+Continue with <a href={sitePath('guides/timing/')}>waveform timing</a> or <a href={sitePath('guides/quality/')}>quality checks and repairs</a>.

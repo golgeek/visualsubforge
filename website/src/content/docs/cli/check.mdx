@@ -16,6 +16,8 @@ Choose a built-in profile or a version-2 quality `.vsfpreset`. Use `./` to disti
 
 This command reads the subtitle file and profile only. A quality gate that expects full coverage should use a profile with rules the command can evaluate. Rules needing scene data can make the report incomplete. All twelve SW presets from [Subfactory](https://www.subfactory.fr/) report partial coverage. For example, use `--profile sw4-us-fr-subset` for the French SW4 US rules.
 
+**Development preview.** For older SRT, ASS or SSA files, compare any encoding guess on standard error with the text you expect. Use `--encoding windows-1250`, `windows-1251`, `windows-1252` or `cp932` for a known code page. WebVTT requires UTF-8.
+
 ## Usage
 
 <CliHelp command="check" part="usage" />

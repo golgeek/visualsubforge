@@ -80,6 +80,14 @@ The `ui-save-menu-*` and `ui-project-*` close-ups show the Save controls
 from the 0.2.2 development build. Their source components are
 `WorkspaceToolbar.svelte` (Git blob `12cd24081e37c8d8e81aaf84c059f79b8c4288ae`)
 and `CreateProjectDialog.svelte` (Git blob `a3b609206d4fa0b869612756b49772cb0ee21f81`).
+
+The four `ui-rich-*` series show the development frontend at
+`304c37a7faba7d1fd255e382c4a7a2fe27e4d713` in Chromium on Linux.
+The selection, placement, motion and variants fixtures provide the original
+station text, geometric SVG backgrounds, modeled local font list and sample
+release summaries. The sizes, paths and counts in these examples are
+illustrative. No native video or third-party media was used.
+
 The remaining browser `ui-*.webp` close-ups show the VisualSubForge frontend at revision
 `63a10129f48583f0b7bb4fd49df6b74be4d5817d`. Playwright captured both app
 themes in Chromium 156.0.8078.79 on Linux using the repository's frontend

@@ -5,6 +5,14 @@ export const sources = {
 };
 
 export const alt = {
+  richWord:
+    'The sample shows West in Noto Sans. The source keeps the italic override before West Gate.',
+  richPosition:
+    'West Gate sits near the lower right of the frame. The bottom-right anchor is at X 360 and Y 270 on a 384 by 288 canvas.',
+  richMotion:
+    'A dotted line traces the path of West Gate. The cyan rectangle clips the path at X 420. A second layer is linked for review.',
+  richRelease:
+    'E03.ass keeps the sign positioning, E03.srt adds bold text to the two position tags, and E03.no-tags.srt keeps only the bold text.',
   firstCue:
     'The waveform highlights 2.4 to 6.4 seconds. Create cue from range shows the same times above the empty list.',
   tracks:
