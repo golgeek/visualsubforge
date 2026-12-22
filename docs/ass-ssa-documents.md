@@ -61,7 +61,7 @@ style, text and timing together, so one Undo restores all three. **Inspect style
 shows original style fields and script settings without assigning or editing them;
 opening it preserves the current draft. Undefined existing style names remain
 preserved but must be replaced with an existing definition before using formatting
-shortcuts. There is no style designer or font attachment manager.
+shortcuts. See the [style editor and font manager](style-authoring.md).
 
 Typed endpoints must be representable exactly. Playhead, creation, splitting and
 waveform gestures quantize to the source grid before committing; waveform previews

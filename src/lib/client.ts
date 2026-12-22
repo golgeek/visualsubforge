@@ -293,6 +293,7 @@ export async function pluginCancel(id: number): Promise<void> {
 export type StyleForm = Awaited<ReturnType<typeof commands.styleForm>>;
 export type StyleReview = Awaited<ReturnType<typeof commands.styleView>>;
 export type StyleOperation = Parameters<typeof commands.styleStart>[2];
+export const fontFamilies = () => commands.fontFamilies();
 export const styleForm = (
   document: Pick<DocumentSnapshot, 'generation' | 'revision'>,
   name: string | null,

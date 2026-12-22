@@ -1,4 +1,23 @@
-# Style, attachment and conversion milestone
+# Editing shared styles
+
+Open **Inspect styles…**, choose a style and select **Edit style**.
+Check the direct assignment count before applying. To leave other cues
+alone, use **Copy style**, give the copy a unique name and assign it to
+the intended cues in the cue editor.
+
+Type part of a family name or enter it exactly. A missing local match can
+still be supplied by an attachment. Use the nine buttons for alignment and
+set the margins in script units. ASS color controls show opacity from
+0 (transparent) to 255 (opaque). SSA has one transparency field.
+**Exact field values** exposes the original color order, alpha and alignment
+numbers. Fields absent in the source stay unavailable.
+
+The sample is approximate. Inline overrides can hide a shared change.
+Expand the samples to find cue times, preview the proposed changes, then
+accept or cancel. Check those times on the video after applying. One Undo
+restores the previous style and references.
+
+## Style, attachment and conversion milestone
 
 Task022 is complete within its recorded Mac runtime scope. Reviewed ASS/SSA style creation, copying and editing now
 join style inspection/assignment and loss-preserving same-format editing. Reviewed

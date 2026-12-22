@@ -1,4 +1,5 @@
 <script lang="ts">
+  import VisualStyle from './VisualStyle.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
   import { onMount, untrack } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
@@ -129,6 +130,17 @@
     <h3>{t(session.mode === 'new' ? 'create' : session.mode)}</h3>
     <p>{t('help')}</p>
     {#if !session.formCurrent}<p role="alert">{t('outdated')}</p>{/if}
+    <VisualStyle
+      fields={session.fields}
+      doc={subtitles.snapshot}
+      styleName={session.mode === 'edit' ? name : null}
+      disabled={session.pending || session.accepting}
+      change={(key, value) => {
+        const field = session.fields.find((f) => f.name.toLowerCase() === key);
+        if (field?.editable) field.value = value;
+      }}
+    />
+    <h3>{t('exactFields')}</h3>
     <table aria-label={t('editFields')}>
       <thead><tr><th>{t('field')}</th><th>{t('value')}</th></tr></thead><tbody>
         {#each session.fields as field (field.name)}

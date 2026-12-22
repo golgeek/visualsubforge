@@ -80,6 +80,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       command: string,
       args: { operation?: StyleOperation; name?: string | null },
     ) => {
+      if (command === 'font_families')
+        return ['Inter', 'Noto Sans', 'DejaVu Serif'];
       if (command === 'style_form') {
         if (host.dataset.problem === 'form')
           throw new Error('Style field size limit');

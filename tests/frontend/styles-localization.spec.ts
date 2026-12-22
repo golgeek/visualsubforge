@@ -83,7 +83,35 @@ for (const language of layoutLocales) {
         await button(t('edit')).click();
         await expect(name).toHaveValue('Title');
         await expect(input(t('field_primarycolour'))).toHaveValue('&H000000FF');
+        const visual = dialog.getByRole('region', { name: t('visual') });
+        const family = visual.getByRole('combobox', { name: t('family') });
+        await expect(family).toHaveValue('sans-serif');
+        await family.focus();
+        await family.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await expectStableLayout(visual, '.sample,input[list]', async () => {
+          await family.fill('Missing fixture family');
+          await expect(visual).toContainText(t('missingFamily'));
+          await expect(family).toBeFocused();
+          await family.fill('sans-serif');
+        });
+        await button(t('bottomRight')).press('Enter');
+        await expect(input(t('field_alignment'))).toHaveValue('3');
+        await button(t('topCenter')).press('Enter');
+        const opacity = visual.getByLabel(
+          t('opacityOf', { name: t('visual_primarycolour') }),
+          { exact: true },
+        );
+        await opacity.fill('127');
+        await opacity.press('Tab');
+        await expect(input(t('field_primarycolour'))).toHaveValue('&H800000FF');
+        await opacity.fill('255');
+        await opacity.press('Tab');
         await size.fill('42');
+        await expect(
+          visual.getByRole('spinbutton', { name: t('size'), exact: true }),
+        ).toHaveValue('42');
+        await capture('visual', visual);
+        await capture('colors', visual.locator('.color').first());
         await capture('edit', dialog.locator('h3').first());
         const table = dialog.getByRole('table', { name: t('editFields') });
         await capture('fields', table);

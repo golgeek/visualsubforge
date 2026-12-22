@@ -1628,3 +1628,14 @@ commands and lyric timing stay in the source while the reading view exposes
 only words. The existing text tools retain their conservative protection for
 complex markup. The reading view is bounded to 64 KiB of input per cue and
 is never retained in editor history or built during playback.
+
+## Local font names and style samples
+
+The style inspector edits the existing draft field list. Only the reviewed
+Rust style proposal writes the document. The shared family picker asks a
+blocking worker to enumerate local names with fontdb on first use. The worker
+keeps a bounded list of names for the process lifetime and drops the database.
+No font files go to the webview. A fixed-size CSS sample uses the draft values.
+Availability is advisory since embedded faces and native renderer fallback
+may differ. Counting direct assignments and collecting five examples depends
+on the accepted cue list and selected style, independent of keystrokes.

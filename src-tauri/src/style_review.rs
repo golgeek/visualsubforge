@@ -87,3 +87,37 @@ pub(crate) async fn style_accept(app: tauri::AppHandle, id: SafeU64) -> Result<S
         .await
         .map_err(|e| e.to_string())?
 }
+
+// Discover fonts lazily outside the document lock. Only names cross IPC.
+// Cache names for this application session, releasing all font data after
+// discovery. Availability here does not imply a particular player fallback.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn font_families() -> Result<Vec<String>, String> {
+    static FAMILIES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    tauri::async_runtime::spawn_blocking(|| {
+        FAMILIES
+            .get_or_init(|| {
+                let mut db = fontdb::Database::new();
+                db.load_system_fonts();
+                let mut names = std::collections::BTreeSet::new();
+                for face in db.faces() {
+                    for (name, _) in &face.families {
+                        if !name.trim().is_empty()
+                            && name.len() <= 256
+                            && !name.contains([',', '\n', '\r', '\0'])
+                        {
+                            names.insert(name.clone());
+                            if names.len() >= 16_384 {
+                                return names.into_iter().collect();
+                            }
+                        }
+                    }
+                }
+                names.into_iter().collect()
+            })
+            .clone()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}

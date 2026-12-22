@@ -367,6 +367,7 @@ export const commands = {
       'fit_cue_end',
       { session, generation, revision, cueId, confirmation },
     ),
+  fontFamilies: () => __TAURI_INVOKE<string[]>('font_families'),
   styleForm: (generation: number, revision: number, name: string | null) =>
     __TAURI_INVOKE<visualsubforge_style_review_StyleForm>('style_form', {
       generation,

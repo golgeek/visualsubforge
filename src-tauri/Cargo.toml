@@ -37,6 +37,7 @@ ring = "0.17"
 serde_json = { version = "1", features = ["float_roundtrip"] }
 serde = { version = "1", features = ["derive"] }
 media-player = { path = "../crates/media-player", optional = true }
+fontdb = { version = "=0.24.0", default-features = false, features = ["fontconfig"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
