@@ -32,6 +32,20 @@ fn has(p: &SrtProjection, code: &str) -> bool {
     p.report.issues.iter().any(|issue| issue.code == code)
 }
 #[test]
+fn positions_use_the_srt_canvas_once_and_warn_on_estimated_script_sizes() {
+    let source = include_str!("../../../tests/fixtures/subtitles/styles.ssa")
+        .replace("Red title", r"{\a3\pos(600,337.5)}Red title");
+    let result = project(&source, Extended);
+    assert!(!has(&result, "estimated_canvas"));
+    let srt = result.output.unwrap();
+    assert!(srt.contains(r"{\an3}{\pos(360,270)}<b>Red title</b>"));
+    assert_eq!(project(&srt, Extended).output.unwrap(), srt);
+    let unknown = source.replace("PlayResY: 360", "");
+    assert!(has(&project(&unknown, Extended), "estimated_canvas"));
+    assert!(!has(&project(&unknown, Basic), "estimated_canvas"));
+}
+
+#[test]
 fn station_omit_paths_resolve_emphasis_and_keep_lyrics_once() {
     for mode in [Extended, Basic, Plain] {
         let result = project(ASS, mode);
@@ -40,7 +54,7 @@ fn station_omit_paths_resolve_emphasis_and_keep_lyrics_once() {
         assert_eq!(
             cues[0].text(),
             match mode {
-                Extended => r"{\an8}{\pos(320,40)}<b>West Gate</b>",
+                Extended => r"{\an8}{\pos(192,32)}<b>West Gate</b>",
                 Basic => "<b>West Gate</b>",
                 Plain => "West Gate",
             }
@@ -195,7 +209,7 @@ fn three_outputs_use_one_source_and_legacy_loss_blocks_the_whole_set() {
             .sample
             .as_ref()
             .unwrap()
-            .contains(r"\pos(320,40)")
+            .contains(r"\pos(192,32)")
     );
     let written = plan.stage(|| Ok(())).unwrap().publish();
     assert_eq!(written.len(), 4);

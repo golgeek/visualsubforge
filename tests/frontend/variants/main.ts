@@ -48,7 +48,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 cues: index === 0 ? 6 : 5,
                 sample: [
                   '0–6000 ms · {\\an8\\pos(320,40)}West Gate',
-                  '0–6000 ms · {\\an8}{\\pos(320,40)}<b>West Gate</b>',
+                  '0–6000 ms · {\\an8}{\\pos(192,32)}<b>West Gate</b>',
                   '0–6000 ms · <b>West Gate</b>',
                   '0–6000 ms · West Gate',
                 ][index]!,

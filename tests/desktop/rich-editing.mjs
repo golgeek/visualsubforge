@@ -79,7 +79,7 @@ export async function richEditing({
     results.map((file) => readFile(join(root, file.name), 'utf8')),
   );
   assert.match(outputs[0], /\\kf150/);
-  assert.match(outputs[1], /\\pos\(320,40\)/);
+  assert.match(outputs[1], /\\pos\(192,32\)/);
   assert.doesNotMatch(outputs[2], /\{\\/);
   assert.equal(outputs[2].split('Next train').length, 2);
   assert.deepEqual(await readFile(source), bytes);

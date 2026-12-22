@@ -116,6 +116,7 @@ fn extra_html(raw: &str) -> bool {
 fn render(
     cue: &Cue,
     source: &Source,
+    canvas: ([u32; 2], bool),
     styles: &Styles<'_>,
     flavor: SrtFlavor,
     report: &mut ConversionReport,
@@ -160,7 +161,31 @@ fn render(
             Ok((_, explicit, point)) => {
                 let anchor = explicit.or(original.alignment.filter(|&n| n != 2 || point.is_some()));
                 if point.is_some() || anchor.is_some() {
-                    result = placement::prefix(Format::Srt, anchor, point)?;
+                    // Extended SRT carries no PlayRes. Use the same fixed reference
+                    // as Place and the preview, including on non-4:3 scripts.
+                    let ([width, height], estimated) = canvas;
+                    let mapped = if format == Format::Srt {
+                        point
+                    } else {
+                        point.map(|[x, y]| {
+                            let scale = |value: f64, from: u32, to: u32| {
+                                (value * f64::from(to) * 1000. / f64::from(from)).round() / 1000.
+                            };
+                            let [w, h] = placement::SRT_CANVAS;
+                            [scale(x, width, w), scale(y, height, h)]
+                        })
+                    };
+                    if estimated && point.is_some() {
+                        report.issue(
+                            "estimated_canvas",
+                            ConversionSeverity::Notice,
+                            "Estimated script resolution. Check the mapped SRT coordinates.",
+                            1,
+                            Some(cue),
+                            &format!("{width} × {height}"),
+                        );
+                    }
+                    result = placement::prefix(Format::Srt, anchor, mapped)?;
                     report.issue(
                         "extended_position",
                         ConversionSeverity::Notice,
@@ -308,6 +333,7 @@ pub fn project(
         )?;
     }
     let styles = styles(source);
+    let canvas = placement::canvas(source);
     let mut cues = Vec::with_capacity(document.cues().len());
     let mut budget = 0;
     for cue in document.cues() {
@@ -335,7 +361,7 @@ pub fn project(
                 "Timestamp coordinates are omitted.",
             );
         }
-        let text = render(cue, source, &styles, flavor, &mut report)?;
+        let text = render(cue, source, canvas, &styles, flavor, &mut report)?;
         if text.is_empty() {
             loss(
                 &mut report,

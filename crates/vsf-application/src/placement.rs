@@ -58,9 +58,11 @@ fn coord(value: &str) -> Result<f64> {
         .ok_or_else(|| CONFLICT.into())
 }
 
+pub const SRT_CANVAS: [u32; 2] = [384, 288];
+
 pub fn canvas(source: &Source) -> ([u32; 2], bool) {
     if source.format() == Format::Srt {
-        return ([384, 288], false);
+        return (SRT_CANVAS, false);
     }
     let read = |name: &str| {
         source

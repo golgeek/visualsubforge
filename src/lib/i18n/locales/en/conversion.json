@@ -150,6 +150,7 @@
   "issue_timed_removed": "Motion, transforms and karaoke timing are omitted. Lyrics remain.",
   "issue_placement_removed": "Positions and alignment are omitted.",
   "issue_placement_conflict": "Animated, repeated or malformed positioning is omitted.",
+  "issue_estimated_canvas": "Estimated script resolution. Check the mapped SRT coordinates.",
   "issue_extended_position": "Positioning depends on the player and its reference canvas.",
   "issue_ambiguous_text": "Check ambiguous or incomplete formatting.",
   "issue_inline_removed": "Unsupported inline styling or effects are omitted.",
