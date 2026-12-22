@@ -279,7 +279,6 @@ mod tests {
     }
     #[test]
     fn structural_edits_renumber_and_undo_restores_source_labels() {
-        use std::collections::HashMap;
         use subtitle_core::Editor;
         let input = "\u{feff}007\r\n00:00:01,000 --> 00:00:03,000\r\n 日本語 \r\n\r\n002\r\n00:00:04,000 --> 00:00:05,000\r\nB\r\n\r\n";
         let parsed = parse(input).unwrap();

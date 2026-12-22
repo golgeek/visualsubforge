@@ -34,7 +34,7 @@ pub fn run(args: Stats, cancel: &Cancellation) -> quality::Result<u8> {
         quality::check_encoded(&args.subtitles, &profile, args.encoding, |_, _| {
             checkpoint()
         })?;
-    crate::check::encoding_notice(choice, args.encoding.is_some());
+    super::check::encoding_notice(choice, args.encoding.is_some());
     let report = statistics::summarize(
         quality,
         Selection {
