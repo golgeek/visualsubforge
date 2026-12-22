@@ -435,3 +435,33 @@ fn exact_byte_identity_keeps_encoding_and_line_ending_differences() {
     assert_ne!(plain.fingerprint(), marked.fingerprint());
     assert_eq!(plain.fingerprint().len(), 64);
 }
+
+#[test]
+fn legacy_reference_keeps_exact_bytes_and_explicit_reading_in_reviews() {
+    use crate::encoding::Codec;
+    let text = "1\r\n00:00:00,000 --> 00:00:01,000\r\nPříští vlak\r\n\r\n";
+    let original = Codec::Central.encode(text).unwrap();
+    let reference =
+        Reference::parse_with(original.clone(), Some("srt"), Some(Codec::Central), || {
+            Ok(())
+        })
+        .unwrap();
+    let embedded = reference.embedded("Czech.srt");
+    assert_eq!(embedded.decode().unwrap(), original);
+    assert_eq!(
+        embedded.parsed().unwrap().document.cues()[0].text(),
+        "Příští vlak"
+    );
+    let restored = Reference::from_embedded(&embedded).unwrap();
+    assert_eq!(restored.fingerprint(), reference.fingerprint());
+    assert_eq!(restored.cues()[0].text(), "Příští vlak");
+    let west = Reference::parse_with(original.clone(), Some("srt"), Some(Codec::Western), || {
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        west.embedded("other.srt").parsed().unwrap().document.cues()[0].text(),
+        "Pøíští vlak"
+    );
+    assert!(Reference::parse(original, Some("vtt"), || Ok(())).is_err());
+}

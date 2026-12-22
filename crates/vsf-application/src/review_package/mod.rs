@@ -41,6 +41,8 @@ pub struct Subtitle {
     pub format: String,
     pub sha256: String,
     pub bytes: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codec: Option<crate::encoding::Codec>,
 }
 impl Subtitle {
     pub fn capture(name: &str, format: Format, bytes: &[u8]) -> Self {
@@ -49,7 +51,22 @@ impl Subtitle {
             format: format.extension().into(),
             sha256: digest(bytes),
             bytes: STANDARD.encode(bytes),
+            codec: None,
         }
+    }
+    pub fn with_codec(mut self, codec: Option<crate::encoding::Codec>) -> Self {
+        self.codec = codec.filter(|c| crate::encoding::LEGACY.contains(c));
+        self
+    }
+    pub fn text<'a>(&self, bytes: &'a [u8]) -> Result<std::borrow::Cow<'a, [u8]>> {
+        if let Some(codec) = self.codec {
+            if !crate::encoding::LEGACY.contains(&codec) || self.format == "vtt" {
+                return Err("Invalid review subtitle encoding".into());
+            }
+            let (_, text) = crate::encoding::detect(bytes, Some(codec), false)?;
+            return Ok(std::borrow::Cow::Owned(text.into_owned().into_bytes()));
+        }
+        embedded_text(bytes)
     }
     pub fn decode(&self) -> Result<Vec<u8>> {
         let n = self.bytes.len();
@@ -80,7 +97,8 @@ impl Subtitle {
         let format = Format::from_extension(&self.format)
             .filter(|f| f.extension() == self.format)
             .ok_or("Unknown review subtitle format")?;
-        parse_embedded(&bytes, format)
+        let text = self.text(&bytes)?;
+        subtitle_file::parse_document(text.as_ref(), Some(format.extension()))
     }
 }
 /// BOM-marked UTF-16 is decoded only for parsing. The envelope retains its exact bytes.

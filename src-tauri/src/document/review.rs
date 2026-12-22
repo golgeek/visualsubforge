@@ -633,7 +633,14 @@ impl Documents {
             }
             return exchange::reference(path, &package.original).map_err(ReviewFailure::Detail);
         }
-        ReferenceFile::load(path, || Ok(())).map_err(ReviewFailure::Detail)
+        let choice = self
+            .0
+            .lock()
+            .map_err(|_| "Document unavailable")?
+            .loaded
+            .as_ref()
+            .and_then(Loaded::project_encoding);
+        ReferenceFile::load_with(path, choice.as_ref(), || Ok(())).map_err(ReviewFailure::Detail)
     }
     pub(crate) fn review_action(
         &self,
@@ -705,7 +712,7 @@ impl Documents {
             return Ok(reply);
         }
         if let ReviewAction::Start { key, path, discard } = action {
-            let (checkpoint, source, saved, protected) = {
+            let (checkpoint, source, saved, protected, choice) = {
                 let store = self.0.lock().map_err(|_| "Document unavailable")?;
                 store.check_review_key(key)?;
                 let loaded = store.loaded.as_ref().ok_or("Open subtitles first")?;
@@ -728,9 +735,10 @@ impl Documents {
                     source,
                     loaded.saved_bytes.clone(),
                     protected,
+                    loaded.project_encoding(),
                 )
             };
-            let original = ReferenceFile::load(&source, || Ok(()))?;
+            let original = ReferenceFile::load_with(&source, choice.as_ref(), || Ok(()))?;
             if original.reference.original_bytes() != saved {
                 return Err(ReviewFailure::File(ReviewFileFailure::OriginalChanged));
             }

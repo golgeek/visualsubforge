@@ -379,10 +379,13 @@ impl Documents {
                 if !copy && store.loaded.is_none() {
                     return Err("Open target subtitles first, or start a translation copy".into());
                 }
+                let choice = store.loaded.as_ref().and_then(Loaded::project_encoding);
                 store.translation.launch(key, copy, move |cancel| {
                     let start = Instant::now();
-                    ReferenceFile::load(Path::new(&path), || checkpoint(&cancel, start))
-                        .map(Prepared::Reference)
+                    ReferenceFile::load_with(Path::new(&path), choice.as_ref(), || {
+                        checkpoint(&cancel, start)
+                    })
+                    .map(Prepared::Reference)
                 })?;
             }
             Action::Query {
@@ -528,7 +531,8 @@ impl Documents {
             store.check_discard(discard)?;
             let generation = next(store.generation, "Subtitle document")?;
             let origin = reference.origin.clone();
-            let saved_bytes = reference.reference.original_bytes().to_vec();
+            // An untitled target uses a Unicode baseline. The reference owns the exact disk bytes.
+            let saved_bytes = target.source.serialize(&target.document)?.into_bytes();
             store.loaded = Some(Loaded {
                 decoding: None,
                 groups: Default::default(),

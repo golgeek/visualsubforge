@@ -15,6 +15,8 @@ struct ProjectReference {
     path: String,
     format: String,
     sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    codec: Option<vsf_application::encoding::Codec>,
     offset_ms: SafeI64,
 }
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
@@ -82,6 +84,7 @@ impl Context {
                         path: portable(base, &file.origin.path),
                         format: file.reference.format().extension().into(),
                         sha256: file.reference.fingerprint().into(),
+                        codec: file.reference.legacy_codec(),
                         offset_ms: file.offset.get().try_into()?,
                     })
                 })
@@ -186,6 +189,18 @@ impl ProjectContext {
                     || file.reference.format().extension() != expected.format;
                 if changed && !overrides.reload {
                     return Err(issue("The reference content changed. Explicitly reload it or choose the expected reference file.".into(), FileIssueReason::ReferenceChanged));
+                }
+                if !changed
+                    && expected.codec.is_some()
+                    && expected.codec != file.reference.legacy_codec()
+                {
+                    file.reference = engine::Reference::parse_with(
+                        file.reference.original_bytes().to_vec(),
+                        Some(&expected.format),
+                        expected.codec,
+                        || Ok(()),
+                    )
+                    .map_err(|e| issue(e, FileIssueReason::ReferenceUnavailable))?;
                 }
                 file.offset = engine::Offset::new(expected.offset_ms.get())
                     .map_err(|e| issue(e, FileIssueReason::ReferenceUnavailable))?;

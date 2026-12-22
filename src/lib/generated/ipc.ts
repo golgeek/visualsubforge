@@ -4260,6 +4260,7 @@ export type visualsubforge_document_translation_project_ProjectReference = {
   path: string;
   format: string;
   sha256: string;
+  codec?: vsf_application_encoding_Codec | null;
   offsetMs: number;
 };
 

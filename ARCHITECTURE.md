@@ -1693,7 +1693,10 @@ returning. Both file and Unicode text budgets are 16 MiB. encoding_rs supplies
 Windows-1250, 1251, 1252 and the Windows Shift JIS mapping for CP932. A guess
 never authorizes a source overwrite. Output must decode back to identical
 Unicode. The quality CLI shares import and keeps encoding notices on stderr.
-Strict UTF-8 consumers such as review-package validators use a separate path.
+Reference readers keep the original fingerprint and a decoded Unicode view.
+Portable reviews and recovery can carry a legacy codec alongside the original
+bytes. Untagged package members retain strict UTF-8 and BOM-marked UTF-16
+validation. Project reference choices apply only to matching byte identities.
 
 The desktop retains the original byte baseline beside the detected codec.
 Samples are decoded on demand in a blocking worker. Confirming the current

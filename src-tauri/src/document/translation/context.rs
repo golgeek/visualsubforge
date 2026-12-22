@@ -34,7 +34,14 @@ pub(crate) struct ReferenceFile {
     pub(crate) offset: engine::Offset,
 }
 impl ReferenceFile {
-    pub(crate) fn load(path: &Path, mut checkpoint: impl FnMut() -> Result<()>) -> Result<Self> {
+    pub(crate) fn load(path: &Path, checkpoint: impl FnMut() -> Result<()>) -> Result<Self> {
+        Self::load_with(path, None, checkpoint)
+    }
+    pub(crate) fn load_with(
+        path: &Path,
+        choice: Option<&super::super::codecs::SourceEncoding>,
+        mut checkpoint: impl FnMut() -> Result<()>,
+    ) -> Result<Self> {
         if path.as_os_str().is_empty() || path.as_os_str().len() > 32_768 {
             return Err("Choose a reference filename with a supported path length".into());
         }
@@ -46,9 +53,11 @@ impl ReferenceFile {
         let origin = Origin { path, selected };
         origin.validate()?;
         let bytes = read_file(&origin.path)?;
-        let reference = engine::Reference::parse(
+        let codec = choice.filter(|c| c.matches(&bytes)).map(|c| c.codec());
+        let reference = engine::Reference::parse_with(
             bytes,
             origin.path.extension().and_then(|s| s.to_str()),
+            codec,
             &mut checkpoint,
         )?;
         Ok(Self {
@@ -128,18 +137,16 @@ impl Context {
                         origin: file.origin.clone(),
                         format: file.reference.format().extension().into(),
                         sha256: file.reference.fingerprint().into(),
-                        text: std::str::from_utf8(file.reference.original_bytes())
-                            .unwrap_or_default()
-                            .to_owned(),
-                        encoded: std::str::from_utf8(file.reference.original_bytes())
-                            .is_err()
-                            .then(|| {
-                                vsf_application::review_package::Subtitle::capture(
-                                    "Original",
-                                    file.reference.format(),
-                                    file.reference.original_bytes(),
-                                )
-                            }),
+                        text: if file.reference.legacy_codec().is_some() {
+                            String::new()
+                        } else {
+                            std::str::from_utf8(file.reference.original_bytes())
+                                .unwrap_or_default()
+                                .into()
+                        },
+                        encoded: (file.reference.legacy_codec().is_some()
+                            || std::str::from_utf8(file.reference.original_bytes()).is_err())
+                        .then(|| file.reference.embedded("Original")),
                         offset_ms: file.offset.get(),
                     })
                 })
