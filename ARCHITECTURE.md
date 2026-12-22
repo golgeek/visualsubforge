@@ -1661,3 +1661,9 @@ of PNG data and drops the directory. Requests never queue behind another
 capture. The response disables caching. No ordinary command carries a video
 frame. The native surface, ongoing playback and render callback stay under
 their existing owners.
+
+SRT timestamp rectangles belong to the imported format source. A sparse map
+keyed by original cue identity preserves validated coordinate text, spacing
+and padding through ordinary edits and Undo. Newly created identities have
+no rectangle. Conversion reports this metadata as a separate loss because
+the timestamp carries no reference resolution.

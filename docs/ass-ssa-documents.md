@@ -270,3 +270,12 @@ and retained failures are in the [ASS/SSA integration guide](ass-ssa-documents.m
 Style design, attachment management and conversion were deferred at that milestone;
 their subsequent increments and ASS/SSA resync are recorded above. Windows/Linux feature execution, Linux picker
 filters, installation and physical GPU/audio acceptance remain unverified.
+
+### Legacy SubRip rectangles
+
+A timing line may end with four ordered, nonnegative coordinates such as
+`X1:48 X2:144 Y1:36 Y2:108`. VSF preserves the suffix on the original cue.
+Right and bottom cannot precede left and top. Incomplete, reversed or extra
+fields prevent opening. A rectangle has no declared reference image size.
+VSF does not translate it into an inline anchor. Reviewed ASS and SSA
+conversion warns before omitting it.

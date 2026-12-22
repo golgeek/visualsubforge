@@ -113,5 +113,6 @@
   "draftFailed": "Vérifiez le brouillon et réessayez.",
   "reviewFailed": "Préparation impossible. Vérifiez les options et relancez la conversion.",
   "pickerFailed": "Sélection du fichier de sortie impossible. Réessayez.",
-  "cancelFailed": "Annulation non confirmée. Vérifiez l’état et réessayez."
+  "cancelFailed": "Annulation non confirmée. Vérifiez l’état et réessayez.",
+  "issue_srt_rectangle": "Le rectangle de la ligne de temps n’a pas de résolution de référence et sera omis."
 }

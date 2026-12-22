@@ -110,5 +110,6 @@
   "draftFailed": "Check the cue draft and try again.",
   "reviewFailed": "Could not prepare the conversion. Check the options and retry.",
   "pickerFailed": "Could not select the output file. Try again.",
-  "cancelFailed": "Could not confirm cancellation. Check progress and retry."
+  "cancelFailed": "Could not confirm cancellation. Check progress and retry.",
+  "issue_srt_rectangle": "The timestamp rectangle has no reference resolution and will be omitted."
 }
