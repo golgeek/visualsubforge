@@ -206,6 +206,42 @@ export async function assDocuments({
       assert.equal(opened.cues[0].style, 'Title');
       await preview(`${extension}-source`);
 
+      // Exercise the real media owner and webview image transport. The
+      // fallback canvas alone cannot establish that the video is visible.
+      await until('paused placement action', () =>
+        browser.execute(() => {
+          const tools = document.querySelector('.editor select.tools:enabled');
+          if (!tools?.querySelector('option[value="place"]:enabled'))
+            return false;
+          tools.value = 'place';
+          tools.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        }),
+      );
+      await until('decoded paused picture in placement overlay', () =>
+        browser.execute(() => {
+          const frame = document.querySelector('dialog[open] img');
+          return (
+            frame?.complete &&
+            frame.naturalWidth === 640 &&
+            frame.naturalHeight === 360
+          );
+        }),
+      );
+      await browser.saveScreenshot(
+        join(evidence, `${extension}-paused-placement.png`),
+      );
+      await browser.execute(() =>
+        document
+          .querySelector('dialog[open]')
+          .dispatchEvent(new Event('cancel', { cancelable: true })),
+      );
+      await until('cancelled placement', () =>
+        browser.execute(() => !document.querySelector('dialog[open]')),
+      );
+      await ready();
+      assert.deepEqual(await status(), opened);
+
       await click('Inspect styles…');
       const dialog = await browser.$(
         'dialog[aria-labelledby="style-inspector-title"]',

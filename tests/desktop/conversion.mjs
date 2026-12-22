@@ -67,14 +67,14 @@ export async function conversionWorkflow({
   const ready = () =>
     until('conversion workspace ready', () =>
       browser.execute(() => {
-        const convert = [
-          ...document.querySelectorAll('button:not(dialog:not([open]) button)'),
-        ].find((b) => b.textContent.trim() === 'Export subtitles…');
+        const convert = document.querySelector(
+          '.editor select.tools:enabled option[value="convert"]:enabled',
+        );
         return (
           document.querySelector('main')?.getAttribute('aria-busy') ===
             'false' &&
           !document.querySelector('dialog[open]') &&
-          (!document.querySelector('.cue-row') || !convert?.disabled)
+          (!document.querySelector('.cue-row') || !!convert)
         );
       }),
     );
