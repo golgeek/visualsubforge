@@ -18,6 +18,7 @@ mod extraction;
 #[path = "../../tests/support/fifo.rs"]
 mod fifo_test;
 mod file_lease;
+mod font_audit;
 mod font_review;
 mod ipc;
 mod ipc_number;

@@ -158,6 +158,10 @@ export class FontSession {
       if (this.alive) this.pending = this.applyingDraft = false;
     }
   }
+  async audit(video: string | null) {
+    if (this.canStart && !this.subtitles.dirty)
+      await this.launch({ kind: 'audit', video });
+  }
   async inspect() {
     if (this.canStart) await this.launch({ kind: 'inspect' });
   }
@@ -281,6 +285,7 @@ export class FontSession {
       this.pending ||
       this.accepting ||
       this.view?.phase === 'failed' ||
+      (this.view?.audit && this.current) ||
       this.polling ||
       this.id === null
     )

@@ -6,11 +6,13 @@
   let {
     subtitles,
     mediaPath = '',
+    oncue,
     onclose,
     onaccepted,
   }: {
     subtitles: DocumentSession;
     mediaPath?: string;
+    oncue?: (id: number) => void;
     onclose: () => void;
     onaccepted: () => void;
   } = $props();
@@ -24,6 +26,7 @@
   const defaultVideo = $derived(
     subtitles.snapshot.extractedFrom?.media_path || mediaPath,
   );
+  const audit = $derived(session.view?.audit);
   const summary = $derived(session.view?.summary);
   function reveal(node: HTMLElement) {
     (node.closest('.feedback') ?? node).scrollIntoView({ block: 'nearest' });
@@ -122,6 +125,60 @@
       >
     {/if}
   </div>
+  <div class="video-actions">
+    <button
+      aria-disabled={!session.canStart || subtitles.dirty}
+      onclick={() => void session.audit(null)}>{t('audit')}</button
+    >
+    {#if defaultVideo}<button
+        aria-disabled={!session.canStart || subtitles.dirty}
+        onclick={() => void session.audit(defaultVideo)}
+        >{t('auditVideo')}</button
+      >{/if}
+  </div>
+  {#if audit && session.current}
+    <section class="coverage" aria-label={t('auditTitle')}>
+      <h3>{t('auditTitle')}</h3>
+      <p>{t('auditHint')}</p>
+      {#if !audit.videoChecked}<p>{t('notScanned')}</p>{/if}
+      {#if audit.previewOmitted}<p class="warn">{t('auditOmitted')}</p>{/if}
+      {#if audit.incomplete}<p class="warn">{t('auditPartial')}</p>{/if}
+      {#each audit.uncertain as id (id)}<button
+          onclick={() => oncue?.(Number(id))}>{t('auditCue', { id })}</button
+        >{/each}
+      {#each audit.rows as row (row.name)}
+        <article>
+          <strong>{row.name}</strong>
+          {#if row.cue}<button onclick={() => oncue?.(Number(row.cue))}
+              >{t('auditCue', { id: row.cue })}</button
+            >{/if}
+          <div class="tags">
+            {#if row.embedded}<span>{t('embedded')}</span>{/if}
+            {#if row.attached}<span>{t('attached')}</span>{/if}
+            {#if row.installed}<span>{t('installed')}</span>{/if}
+            {#if !row.embedded && !row.attached && !row.installed}
+              <span class="warn"
+                >{row.substitute
+                  ? t('substitute', { family: row.substitute })
+                  : t('unresolved')}</span
+              >
+            {/if}
+          </div>
+          {#if row.styles.length}<small>{row.styles.join(' · ')}</small>{/if}
+          <p class:warn={!row.checked || row.missing > 0}>
+            {row.checked
+              ? t('auditCounts', {
+                  total: row.characters,
+                  missing: row.missing,
+                })
+              : t('auditUnknown')}
+            {row.examples.join(' · ')}
+          </p>
+        </article>
+      {/each}
+      <p>{t('auditRelease')}</p>
+    </section>
+  {/if}
   {#if session.view?.videoFonts}
     {#if session.view.videoFonts.length}
       <label
@@ -241,6 +298,39 @@
 </dialog>
 
 <style>
+  .coverage {
+    margin-block: 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface-raised);
+  }
+  .coverage p,
+  .coverage h3 {
+    margin: 6px 0;
+  }
+  .coverage article {
+    border-top: 1px solid var(--line);
+    padding-block: 8px;
+  }
+  .coverage strong {
+    margin-inline-end: 12px;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-block: 6px;
+  }
+  .tags span {
+    background: var(--surface-base);
+    padding: 3px 6px;
+    border-radius: 4px;
+  }
+  .warn {
+    color: var(--warn);
+  }
+
   dialog {
     color: var(--text);
     background: var(--surface-panel);

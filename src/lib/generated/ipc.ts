@@ -2865,6 +2865,28 @@ export type media_analysis_subtitle_tracks_FontAttachment = {
   mimetype: string | null;
 };
 
+export type visualsubforge_font_audit_FontAudit = {
+  rows: visualsubforge_font_audit_FontCoverage[];
+  uncertain: string[];
+  incomplete: boolean;
+  previewOmitted: boolean;
+  videoChecked: boolean;
+};
+
+export type visualsubforge_font_audit_FontCoverage = {
+  name: string;
+  styles: string[];
+  embedded: boolean;
+  attached: boolean;
+  installed: boolean;
+  substitute: string | null;
+  checked: boolean;
+  characters: number;
+  missing: number;
+  examples: string[];
+  cue: string | null;
+};
+
 export type vsf_application_authoring_fonts_sfnt_FontInfo = {
   kind: vsf_application_authoring_fonts_sfnt_FontKind;
   tables: number;
@@ -2877,6 +2899,7 @@ export type vsf_application_authoring_fonts_sfnt_FontKind =
 
 export type visualsubforge_font_review_FontOperation =
   | { kind: 'inspect' }
+  | { kind: 'audit'; video: string | null }
   | { kind: 'videoFonts'; path: string }
   | { kind: 'embedVideoFont'; path: string; index: number }
   | { kind: 'add'; path: string }
@@ -2905,6 +2928,7 @@ export type visualsubforge_font_review_FontReview_Deserialize = {
   phase: visualsubforge_text_review_Phase;
   operation: visualsubforge_font_review_FontOperation;
   inventory: vsf_application_authoring_attachments_AttachmentInventory | null;
+  audit: visualsubforge_font_audit_FontAudit | null;
   videoFonts: media_analysis_subtitle_tracks_FontAttachment[] | null;
   summary: vsf_application_authoring_attachments_AttachmentSummary | null;
   changed: boolean;
@@ -2918,6 +2942,7 @@ export type visualsubforge_font_review_FontReview_Serialize = {
   phase: visualsubforge_text_review_Phase;
   operation: visualsubforge_font_review_FontOperation;
   inventory: vsf_application_authoring_attachments_AttachmentInventory | null;
+  audit?: visualsubforge_font_audit_FontAudit | null;
   videoFonts?: media_analysis_subtitle_tracks_FontAttachment[] | null;
   summary: vsf_application_authoring_attachments_AttachmentSummary | null;
   changed: boolean;

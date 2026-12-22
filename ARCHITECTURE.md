@@ -1634,7 +1634,13 @@ is never retained in editor history or built during playback.
 The style inspector edits the existing draft field list. Only the reviewed
 Rust style proposal writes the document. The shared family picker asks a
 blocking worker to enumerate local names with fontdb on first use. The worker
-keeps a bounded list of names for the process lifetime and drops the database.
+caches the database of face metadata and paths for the process lifetime
+alongside a bounded list of picker names. The optional font audit uses the
+same metadata on the cancellable font review worker. It collects distinct
+visible characters on demand and reads bounded font files for cmap checks,
+preferring script attachments, then explicitly requested video fonts, then
+installed families. One sampled face per family cannot predict shaping or
+renderer fallback. Only a summary with cue IDs returns to the dialog.
 No font files go to the webview. A fixed-size CSS sample uses the draft values.
 Availability is advisory since embedded faces and native renderer fallback
 may differ. Counting direct assignments and collecting five examples depends

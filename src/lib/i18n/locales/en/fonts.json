@@ -86,5 +86,21 @@
   "draftFailed": "Check the cue draft and try again.",
   "previewFailed": "Refresh the attachments and try again.",
   "cancelFailed": "Cancellation unconfirmed. Refresh the attachments.",
-  "acceptFailed": "Change unconfirmed. Check the attachments."
+  "acceptFailed": "Change unconfirmed. Check the attachments.",
+  "audit": "Check font coverage",
+  "auditVideo": "Include video fonts",
+  "auditTitle": "Font coverage",
+  "auditHint": "Checks one face per family, preferring embedded fonts, then video, then installed fonts. Players can choose different weights, shaping and fallback fonts.",
+  "notScanned": "Video fonts were not checked.",
+  "auditOmitted": "The preview header exceeds its transport limit. Embedded fonts may be absent from playback.",
+  "auditPartial": "Coverage is uncertain for some fonts or commands. Check these cues and the attachment list.",
+  "auditCue": "Go to cue {{id}}",
+  "embedded": "Embedded in script",
+  "attached": "Attached to video",
+  "installed": "Installed locally",
+  "substitute": "Possible substitute · {{family}}",
+  "unresolved": "Family not found",
+  "auditCounts": "Distinct characters · {{total}} · Missing · {{missing}}",
+  "auditUnknown": "Glyph coverage unknown",
+  "auditRelease": "SRT carries no fonts. ASS carries script attachments. Check the font license before embedding or sharing."
 }

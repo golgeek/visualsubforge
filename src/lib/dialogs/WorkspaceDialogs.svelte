@@ -52,6 +52,7 @@
 {/if}
 {#if workspaceModal.identity === 'fonts' && doc.format && subtitles.styled}
   <FontDialog
+    oncue={(id) => void dialogs.openAuthoringCue(id, 'fonts')}
     {mediaPath}
     {subtitles}
     onclose={() => void dialogs.closeAuthoring()}

@@ -126,6 +126,31 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           ) as FontReview['problem'];
           return requested;
         }
+        if (operation.kind === 'audit') {
+          view.summary = null;
+          view.changed = false;
+          view.audit = {
+            rows: [
+              {
+                name: 'VSF Fixture Font',
+                styles: ['Title'],
+                embedded: true,
+                attached: !!operation.video,
+                installed: false,
+                substitute: null,
+                checked: true,
+                characters: 4,
+                missing: 2,
+                examples: ['U+6771 東', 'U+4EAC 京'],
+                cue: '2',
+              },
+            ],
+            uncertain: [],
+            incomplete: false,
+            previewOmitted: true,
+            videoChecked: !!operation.video,
+          };
+        }
         if (operation.kind === 'videoFonts') {
           view.summary = null;
           view.videoFonts = [
@@ -519,6 +544,9 @@ async function preview() {
     props: {
       subtitles,
       mediaPath: '/fixture/current.mkv',
+      oncue: (id) => {
+        host.dataset.cue = String(id);
+      },
       onclose: close,
       onaccepted: close,
     },

@@ -132,6 +132,38 @@ for (const language of layoutLocales) {
       }
     });
 
+    test(`font audit ${language} at ${width}x${height}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/tests/frontend/font-authoring/?language=' + query);
+      const dialog = page.getByRole('dialog');
+      const report = dialog.getByRole('region', { name: t('auditTitle') });
+      const button = (name: string) =>
+        dialog.getByRole('button', { name, exact: true });
+      await expect(dialog.getByRole('status')).toHaveText(t('reviewing'));
+      await button(t('discard')).click();
+      const audit = button(t('audit'));
+      await audit.focus();
+      await audit.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await expectStableLayout(dialog, '.video-actions button', async () => {
+        await audit.press('Enter');
+        await expect(report).toContainText(t('notScanned'));
+        await expect(audit).toBeFocused();
+      });
+      await expect(report).toContainText(t('auditOmitted'));
+      await expect(report).toContainText('U+6771 東');
+      await button(t('auditVideo')).click();
+      await expect(report).toContainText(t('attached'));
+      await expect(report).not.toContainText(t('notScanned'));
+      await report.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      expect(
+        await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      await dialog.screenshot({ path: info.outputPath('coverage.png') });
+      await button(t('auditCue', { id: '2' })).press('Enter');
+      await expect(page.locator('#test')).toHaveAttribute('data-cue', '2');
+    });
     test(`font failures ${language} at ${width}x${height}`, async ({
       page,
     }, info) => {
