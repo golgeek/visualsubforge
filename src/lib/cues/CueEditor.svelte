@@ -644,7 +644,9 @@
 
 <style>
   .editorbar select.tools {
-    width: 9em;
+    width: 7em;
+    height: max(var(--control-height), 2.15em);
+    padding-block: 0;
     max-width: 100%;
   }
   .codec {
@@ -865,6 +867,15 @@
     gap: 8px;
     flex-wrap: wrap;
     flex-shrink: 0;
+  }
+
+  /* Native select metrics differ across webviews. Keep compact rows
+     within the measured pane allowance even when a control wraps. */
+  @container (max-width: 70rem) {
+    .editorbar,
+    .editorfooter {
+      gap: 4px;
+    }
   }
 
   /* Fallback glyphs can otherwise increase both bars by several pixels.
