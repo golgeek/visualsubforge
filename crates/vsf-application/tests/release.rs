@@ -343,6 +343,9 @@ fn export_episode_for_external_review() {
         std::env::var_os("VSF_RELEASE_FIXTURES").expect("Choose a new absolute output folder"),
     );
     fs::create_dir(&root).unwrap();
+    let edited = root.join("edited");
+    fs::create_dir(&edited).unwrap();
+    edit_station(&edited);
     // Start from the Windows-1250 reading of a short ambiguous file.
     let bytes = Codec::Central.encode(&single("Příští vlak")).unwrap();
     let open = |codec| {
@@ -415,6 +418,11 @@ fn ass_release_reorders_only_event_columns_and_keeps_attachments_and_comments() 
 /// copy. Each transformation sees the previous one's actual result.
 #[test]
 fn legacy_station_edit_repair_release_reopen_and_undo() {
+    let folder = tempfile::tempdir().unwrap();
+    edit_station(folder.path());
+}
+
+fn edit_station(folder: &Path) {
     use subtitle_core::{Assignment, CueId, Edit, Editor, Role};
     use vsf_application::{
         placement,
@@ -426,8 +434,7 @@ fn legacy_station_edit_repair_release_reopen_and_undo() {
         subtitle_file::{import_document, validate_document},
         text::selection::{self, Property, Selection},
     };
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("input.ass");
+    let path = folder.join("input.ass");
     let bytes = Codec::Japanese.encode(ASS).unwrap();
     fs::write(&path, &bytes).unwrap();
     let (parsed, _) = import_document(&bytes, Some("ass"), Some(Codec::Japanese)).unwrap();
@@ -508,7 +515,7 @@ fn legacy_station_edit_repair_release_reopen_and_undo() {
         .unwrap();
     ed.apply_edit_with_properties(3, edit, validate_document)
         .unwrap();
-    let mut request = request(folder.path());
+    let mut request = request(folder);
     request.recipe.files[3].codec = Codec::Japanese;
     request.recipe.files[3].enabled = true;
     let plan = variants::prepare(
@@ -524,7 +531,7 @@ fn legacy_station_edit_repair_release_reopen_and_undo() {
     assert_eq!(files.len(), 4);
     for f in files {
         assert!(f.error.is_none());
-        let data = fs::read(folder.path().join(&f.name)).unwrap();
+        let data = fs::read(folder.join(&f.name)).unwrap();
         let codec = request.recipe.files[f.index as usize].codec;
         let (released, _) = import_document(&data, f.name.rsplit('.').next(), Some(codec)).unwrap();
         let cues = released.document.cues();
@@ -580,7 +587,7 @@ fn legacy_station_edit_repair_release_reopen_and_undo() {
         );
         for f in scoped.stage(|| Ok(())).unwrap().publish() {
             assert!(f.error.is_none());
-            let data = fs::read(folder.path().join(&f.name)).unwrap();
+            let data = fs::read(folder.join(&f.name)).unwrap();
             let codec = request.recipe.files[f.index as usize].codec;
             let (reopened, _) =
                 import_document(&data, f.name.rsplit('.').next(), Some(codec)).unwrap();
