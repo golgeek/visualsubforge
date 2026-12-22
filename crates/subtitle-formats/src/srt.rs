@@ -93,6 +93,14 @@ impl Source {
         self.rectangles.get(&id)
     }
 
+    /// Renumber surviving cues but keep their optional timestamp coordinates.
+    pub fn renumbered(&self, ending: LineEnding) -> Self {
+        Self {
+            rectangles: self.rectangles.clone(),
+            ..Self::canonical(ending)
+        }
+    }
+
     /// Renumber all cues and omit the BOM, independently of any imported source.
     pub fn canonical(ending: LineEnding) -> Self {
         Self {

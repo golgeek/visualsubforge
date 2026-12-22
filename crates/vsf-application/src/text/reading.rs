@@ -25,7 +25,7 @@ pub struct Overrides<'a> {
 }
 
 impl<'a> Overrides<'a> {
-    pub(super) fn apply(&mut self, command: &'a str) {
+    pub(crate) fn apply(&mut self, command: &'a str) {
         let value = |s: &'a str| (!s.is_empty()).then_some(s);
         if let Some((&name, rest)) = command.as_bytes().split_first()
             && matches!(name, b'b' | b'i' | b'u')

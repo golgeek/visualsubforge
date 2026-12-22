@@ -1697,3 +1697,9 @@ the document generation. Save checks the original on disk before replacing
 it. A confirmed per-file choice in project version 8 is bound to the digest
 of the saved bytes. Recovery version 10 stores a legacy baseline as base64
 separately from accepted Unicode edits. Older files keep their minimum versions.
+
+Release SRT is an independent projection in the application conversion module.
+The projection resolves named styles and local overrides before removing the
+style sheet, closes and reopens overlapping emphasis in nesting order, and
+keeps cue identity through review. Only the writer renumbers the surviving
+cues. The clean and plain outputs share timing and differ in basic emphasis.

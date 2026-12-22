@@ -1,5 +1,6 @@
 //! Immutable, explicitly lossy export proposals. No accepted-state mutation or IO.
 use crate::Result;
+pub mod release;
 mod script;
 mod text;
 pub(crate) use text::ass_to_srt;
