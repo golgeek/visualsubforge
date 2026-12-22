@@ -789,6 +789,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           return structuredClone(media);
         }
+        case 'encoding_samples':
+          return [{ codec: 'windows-1252', lines: ['Café'] }];
         case 'document_action': {
           const action = args.action as DocumentAction;
           if (action.kind === 'status' && startupFailure === 'status')
@@ -807,6 +809,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 { id: 1, startMs: 1000, endMs: 2000, text: 'Project cue' },
               ],
             };
+          }
+          if (query.has('legacyTrial')) {
+            if (action.kind === 'open') {
+              doc.decoding = { codec: 'windows-1252', evidence: 'likely' };
+              doc.dirty = true;
+            }
+            if (action.kind === 'changeEncoding')
+              doc.decoding = { codec: 'windows-1252', evidence: 'confirmed' };
+            if (action.kind === 'save')
+              document.body.dataset.legacyWritten = 'yes';
           }
           if (saving && action.kind === 'open') {
             doc.dirty = true;

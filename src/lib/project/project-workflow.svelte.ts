@@ -101,6 +101,7 @@ export interface ProjectWorkspace {
   detachLayout?(check: () => void): Promise<void>;
   refreshMarkers?(attaching?: boolean): Promise<MarkerStatus | null>;
   markersDirty?(): boolean;
+  reviewEncoding?(): Promise<void>;
   protect(
     saveContext: () => Promise<boolean>,
     onDiscard?: () => void,
@@ -632,7 +633,19 @@ export class ProjectWorkflow {
       !this.needsProject()
     );
   }
+  private async needsEncodingReview() {
+    const { dirty, decoding } = this.document.snapshot;
+    if (
+      !this.workspace.reviewEncoding ||
+      (!dirty && !this.document.dirty) ||
+      (decoding?.evidence !== 'likely' && decoding?.evidence !== 'ambiguous')
+    )
+      return false;
+    if (await this.document.apply()) await this.workspace.reviewEncoding();
+    return true;
+  }
   async saveSubtitles(as: boolean) {
+    if (await this.needsEncodingReview()) return false;
     if (!(await this.document.save(as))) return false;
     const { generation, path } = this.document.snapshot;
     if (
@@ -678,6 +691,7 @@ export class ProjectWorkflow {
     };
   }
   private async createAt(operation: number, allowStandalone = false) {
+    if (await this.needsEncodingReview()) return false;
     if (this.document.committing) await this.waitForCueCommit();
     this.check(operation);
     const opening = this.document.snapshot;
@@ -825,6 +839,7 @@ export class ProjectWorkflow {
       saveSubtitles &&
       doc.loaded &&
       (doc.dirty || this.document.dirty || doc.requiresSaveAs);
+    if (write && (await this.needsEncodingReview())) return false;
     const plan = write ? await this.document.prepareSave(false) : null;
     if (write && !plan) return false;
     if (plan) doc = plan.document; // Applying the draft may advance the revision.

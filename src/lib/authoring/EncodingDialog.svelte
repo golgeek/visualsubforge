@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DocumentFailure } from '../client';
   import { onMount, untrack } from 'svelte';
   import { interfaceText } from '../i18n/interface.svelte';
   import {
@@ -75,7 +76,16 @@
       else problem = t('encodingFailed');
     } catch (error) {
       if (live)
-        problem = error instanceof Error ? error.message : t('encodingFailed');
+        problem =
+          error instanceof DocumentFailure &&
+          error.detail.kind === 'rejected' &&
+          error.detail.reason
+            ? error.message
+            : t(
+                copy || (!same && original.dirty)
+                  ? 'encodingWriteFailed'
+                  : 'encodingFailed',
+              );
     } finally {
       if (live) busy = false;
     }
@@ -96,6 +106,9 @@
   </header>
   <div class="scroll">
     <p>{explanation} {t('encodingHint')}</p>
+    {#if original.dirty && (input.evidence === 'ambiguous' || input.evidence === 'likely')}
+      <p>{t('encodingRetry')}</p>
+    {/if}
     <div class="samples" aria-busy={!samples.length && !problem}>
       {#each samples as sample (sample.codec)}
         <label class:chosen={selected === sample.codec}>

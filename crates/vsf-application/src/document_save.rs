@@ -74,6 +74,8 @@ impl std::fmt::Display for SaveWarning {
 /// text-only callers. The save transaction and its lease have one owner.
 #[derive(Debug)]
 pub enum SaveError {
+    ConfirmEncoding,
+    Unrepresentable,
     ChangedOnDisk,
     Busy,
     SaveAs(&'static str),
@@ -91,6 +93,12 @@ pub enum SaveError {
 impl std::fmt::Display for SaveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::ConfirmEncoding => {
+                f.write_str("Confirm the detected encoding or save a new UTF-8 copy.")
+            }
+            Self::Unrepresentable => f.write_str(
+                "This text cannot be preserved in the current encoding. Save a new UTF-8 copy.",
+            ),
             Self::ChangedOnDisk => {
                 f.write_str("Subtitle file changed on disk. Use Save As to preserve both versions")
             }
@@ -257,9 +265,7 @@ impl Session<'_> {
                 self.saved_bytes.clone()
             } else {
                 if input.guessed() && !new_file {
-                    return Err(SaveError::Other(
-                        "Confirm the detected encoding or save a new UTF-8 copy.".into(),
-                    ));
+                    return Err(SaveError::ConfirmEncoding);
                 }
                 let output = if new_file {
                     crate::encoding::Codec::Utf8
@@ -269,7 +275,9 @@ impl Session<'_> {
                 let text = source
                     .serialize(self.editor.document())
                     .map_err(SaveError::Format)?;
-                output.encode(&text)?
+                output
+                    .encode(&text)
+                    .map_err(|_| SaveError::Unrepresentable)?
             }
         } else {
             source

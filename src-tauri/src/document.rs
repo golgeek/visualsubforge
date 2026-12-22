@@ -88,6 +88,9 @@ pub enum Rejection {
     OpenFailed(String),
     OpenInput,
     OpenEncoding,
+    OpenTimestamp(u32),
+    ConfirmEncoding,
+    Unrepresentable,
     OpenWorkspaceChanged,
     SaveChangedOnDisk,
     SaveBusy,
@@ -192,6 +195,8 @@ impl CommandError {
     fn save(error: SaveError) -> Self {
         let reason = match &error {
             SaveError::ChangedOnDisk => Rejection::SaveChangedOnDisk,
+            SaveError::ConfirmEncoding => Rejection::ConfirmEncoding,
+            SaveError::Unrepresentable => Rejection::Unrepresentable,
             SaveError::Busy => Rejection::SaveBusy,
             SaveError::SaveAs(_) => Rejection::SaveAsRequired,
             SaveError::Protected(_) => Rejection::SaveProtected,
@@ -458,20 +463,29 @@ impl Loaded {
         let path = path.canonicalize().map_err(|e| failure(e, true))?;
         let bytes =
             vsf_application::subtitle_file::read_bounded(&path).map_err(|e| failure(e, false))?;
-        let (parsed, choice) = vsf_application::subtitle_file::import_document(
+        let (parsed, choice) = vsf_application::subtitle_file::import_detailed(
             &bytes,
             path.extension().and_then(|s| s.to_str()),
             reference.filter(|r| r.matches(&bytes)).map(|r| r.codec()),
         )
-        .map_err(|message| {
-            // Only recheck encoding on a failed parse. The shared parser owns
-            // format detection and its original diagnostic stays available.
-            let reason = if std::str::from_utf8(&bytes).is_err() {
-                Rejection::OpenEncoding
-            } else {
-                Rejection::OpenInput
+        .map_err(|error| {
+            use subtitle_formats::Error;
+            use vsf_application::subtitle_file::ImportError;
+            let reason = match &error {
+                ImportError::Encoding(_) => Rejection::OpenEncoding,
+                ImportError::Format(Error::SrtLine { line, source })
+                    if matches!(
+                        source.as_ref(),
+                        Error::InvalidSrtTimestamp { .. }
+                            | Error::SrtTimestampComponent { .. }
+                            | Error::InvalidTimestampNumber
+                    ) =>
+                {
+                    Rejection::OpenTimestamp(*line as u32)
+                }
+                _ => Rejection::OpenInput,
             };
-            CommandError::refusal(reason, message)
+            CommandError::refusal(reason, error.message())
         })?;
         Ok(Self {
             decoding: (parsed.source.format() != subtitle_formats::Format::WebVtt)

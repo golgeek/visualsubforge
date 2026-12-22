@@ -111,5 +111,8 @@
   "closeMediaUnconfirmed": "Could not confirm that the media closed.",
   "openMediaUnconfirmed": "Could not confirm which file is open.",
   "discardGroupsWarning": "Save the project to keep timing group changes.",
-  "discardRecipeWarning": "Save the project to keep your export settings."
+  "discardRecipeWarning": "Save the project to keep your export settings.",
+  "confirmEncoding": "Select the encoding marked “?” below the cue. Confirm it or save a UTF-8 copy, then retry.",
+  "unrepresentable": "Some characters cannot be saved in this encoding. Select the encoding below the cue and save as UTF-8.",
+  "openTimestamp": "Invalid SRT timestamp in the cue starting on line {{line}}. Use HH:MM:SS,mmm."
 }

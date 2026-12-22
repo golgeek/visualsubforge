@@ -140,16 +140,13 @@ impl Loaded {
         }
     }
 
-    pub(super) fn project_groups(&self) -> Result<Option<TimingGroups>> {
+    pub(super) fn project_groups(&self) -> crate::project::SaveResult<Option<TimingGroups>> {
         if self.groups.conflict {
-            return Err(
-                "Review the changed subtitles in Issues before replacing the saved timing groups."
-                    .into(),
-            );
+            return Err(crate::project::ProjectSaveFailure::GroupConflict);
         }
         let groups = TimingGroups::capture(self.editor.document(), &self.saved_bytes);
         if groups.is_some() && (self.path.is_none() || self.subtitle_dirty()) {
-            return Err("Save the subtitles before saving timing groups.".into());
+            return Err(crate::project::ProjectSaveFailure::SaveGroupsFirst);
         }
         Ok(groups)
     }

@@ -30,6 +30,8 @@ export function projectFailureText(
     case 'translationTarget':
     case 'resynced':
     case 'subtitleChanged':
+    case 'groupConflict':
+    case 'saveGroupsFirst':
     case 'attachmentChanged':
     case 'tooLarge':
       return t(reason.kind);

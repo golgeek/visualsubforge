@@ -649,6 +649,10 @@
       restoreScenes: (session, generation) =>
         scenes.restore(session, generation),
       markersDirty: () => !!markers.status?.dirty,
+      reviewEncoding: async (): Promise<void> => {
+        workspace.notice = interfaceText().t('workspace:confirmEncoding');
+        await workspaceModal.open('encoding');
+      },
       refreshMarkers: (attaching) => markers.refresh(attaching),
       protect: unsaved.protect,
       createProject: (prompt) => createDecision.request(prompt),

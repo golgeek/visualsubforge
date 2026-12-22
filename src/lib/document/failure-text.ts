@@ -29,8 +29,12 @@ export function documentFailureText(
         case 'saveProtected':
         case 'openMissing':
         case 'openEncoding':
+        case 'confirmEncoding':
+        case 'unrepresentable':
         case 'openWorkspaceChanged':
           return text.t(`workspace:${reason.kind}`);
+        case 'openTimestamp':
+          return text.t('workspace:openTimestamp', { line: reason.value });
         case 'saveDirectory':
         case 'saveReplace':
         case 'openFailed':

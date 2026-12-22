@@ -69,3 +69,23 @@ test('Opening another project protects a pending recipe', async ({ page }) => {
     /.+/,
   );
 });
+
+for (const cmd of ['save', 'saveAs', 'saveProject'])
+  test('Review the guessed encoding before ' + cmd, async ({ page }) => {
+    await page.goto(
+      '/tests/frontend/projects/?releaseTrial&legacyTrial&language=fr&launch=/captions.srt',
+    );
+    await expect(page.locator('.tools')).toBeEnabled();
+    await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+    await action(page, cmd);
+    const d = page.locator('dialog[open]');
+    await expect(d).toContainText('confirmez l’encodage');
+    await expect(d.getByRole('radio', { name: 'WINDOWS-1252' })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(d).toHaveCount(0);
+    await expect(page.locator('body')).not.toHaveAttribute(
+      'data-legacy-written',
+      'yes',
+    );
+    await expect(page.locator('.codec')).toHaveText('WINDOWS-1252 ?');
+  });

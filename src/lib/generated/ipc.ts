@@ -4274,6 +4274,8 @@ export type visualsubforge_project_save_failure_ProjectSaveFailure =
   | { kind: 'translationTarget' }
   | { kind: 'resynced' }
   | { kind: 'subtitleChanged' }
+  | { kind: 'groupConflict' }
+  | { kind: 'saveGroupsFirst' }
   | { kind: 'tooLarge' }
   | { kind: 'destination'; detail: string }
   | { kind: 'subtitle'; detail: string }
@@ -4494,6 +4496,9 @@ export type visualsubforge_document_Rejection =
   | { kind: 'openFailed'; value: string }
   | { kind: 'openInput' }
   | { kind: 'openEncoding' }
+  | { kind: 'openTimestamp'; value: number }
+  | { kind: 'confirmEncoding' }
+  | { kind: 'unrepresentable' }
   | { kind: 'openWorkspaceChanged' }
   | { kind: 'saveChangedOnDisk' }
   | { kind: 'saveBusy' }

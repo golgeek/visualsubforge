@@ -118,5 +118,7 @@
   "encodingCopy": "Save as UTF-8",
   "encodingOpen": "Reopen",
   "encodingStale": "The document changed. Close this window and try again.",
-  "encodingBackupAction": "Save copy and reopen"
+  "encodingBackupAction": "Save copy and reopen",
+  "encodingRetry": "To keep editing in this encoding, check the text, confirm the encoding and retry Save. You can also save a new UTF-8 copy.",
+  "encodingWriteFailed": "Check the encoding and choose a new writable filename in the same format. The original is unchanged."
 }

@@ -217,6 +217,10 @@ fn open_errors_leave_the_active_document_and_undo_history_intact() {
         .unwrap();
     for (bytes, reason) in [
         (None, "openMissing"),
+        (
+            Some(&b"1\n00:00:00,000 --> bad\nCaf\xe9\n"[..]),
+            "openTimestamp",
+        ),
         (Some(&b"\xff\xfe\x80"[..]), "openEncoding"),
         (Some(&b"1\nnot a timing line\ntext\n"[..]), "openInput"),
     ] {

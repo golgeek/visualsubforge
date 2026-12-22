@@ -120,5 +120,7 @@
   "encodingCopy": "Enregistrer en UTF-8",
   "encodingOpen": "Rouvrir",
   "encodingStale": "Le document a changé. Fermez cette fenêtre et réessayez.",
-  "encodingBackupAction": "Copier et rouvrir"
+  "encodingBackupAction": "Copier et rouvrir",
+  "encodingRetry": "Pour conserver cet encodage, vérifiez le texte, confirmez l’encodage et relancez l’enregistrement. Vous pouvez aussi enregistrer une nouvelle copie en UTF-8.",
+  "encodingWriteFailed": "Vérifiez l’encodage et choisissez un nouveau nom de fichier accessible en écriture dans le même format. L’original est intact."
 }

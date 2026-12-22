@@ -112,5 +112,8 @@
   "closeMediaUnconfirmed": "Fermeture du média non confirmée.",
   "openMediaUnconfirmed": "Impossible de confirmer le fichier ouvert.",
   "discardGroupsWarning": "Enregistrez le projet pour conserver les modifications des groupes de calage.",
-  "discardRecipeWarning": "Enregistrez le projet pour conserver vos paramètres d’exportation."
+  "discardRecipeWarning": "Enregistrez le projet pour conserver vos paramètres d’exportation.",
+  "confirmEncoding": "Sélectionnez l’encodage marqué « ? » sous le sous-titre. Confirmez-le ou enregistrez une copie en UTF-8, puis réessayez.",
+  "unrepresentable": "Certains caractères sont incompatibles avec cet encodage. Sélectionnez l’encodage sous le sous-titre et enregistrez en UTF-8.",
+  "openTimestamp": "Code temporel SRT incorrect dans le sous-titre commençant à la ligne {{line}}. Utilisez HH:MM:SS,mmm."
 }
