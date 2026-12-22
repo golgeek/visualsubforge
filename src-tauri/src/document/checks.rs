@@ -276,6 +276,7 @@ impl Store {
         })
     }
     pub(super) fn invalidate_checks(&mut self) {
+        self.invalidate_release();
         if let Ok(key) = self.translation_key() {
             self.translation.invalidate(key);
         }

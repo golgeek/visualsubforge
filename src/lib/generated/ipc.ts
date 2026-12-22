@@ -37,6 +37,22 @@ export const commands = {
       'encoding_samples',
       { generation, revision },
     ),
+  releasePrepare: (
+    generation: number,
+    revision: number,
+    id: string,
+    request: vsf_application_conversion_variants_ReleaseRequest,
+  ) =>
+    __TAURI_INVOKE<vsf_application_conversion_variants_ReleaseSummary>(
+      'release_prepare',
+      { generation, revision, id, request },
+    ),
+  releasePublish: (id: string) =>
+    __TAURI_INVOKE<vsf_application_conversion_variants_ReleaseWrite[]>(
+      'release_publish',
+      { id },
+    ),
+  releaseCancel: (id: string) => __TAURI_INVOKE<null>('release_cancel', { id }),
   copyCues: (generation: number, revision: number, ids: number[]) =>
     __TAURI_INVOKE<visualsubforge_document_cue_clipboard_CueTransferSummary>(
       'copy_cues',
@@ -3638,6 +3654,7 @@ export type vsf_application_quality_timing_fix_Options = {
 };
 
 export type visualsubforge_project_Options_Deserialize = {
+  release?: vsf_application_conversion_variants_ReleaseRecipe | null;
   layout?: visualsubforge_preferences_layout_LayoutPreferences_Deserialize | null;
   waveformStart: number;
   waveformSpan: number;
@@ -3649,6 +3666,7 @@ export type visualsubforge_project_Options_Deserialize = {
 };
 
 export type visualsubforge_project_Options_Serialize = {
+  release?: vsf_application_conversion_variants_ReleaseRecipe | null;
   layout?: visualsubforge_preferences_layout_LayoutPreferences_Serialize | null;
   waveformStart: number;
   waveformSpan: number;
@@ -4348,6 +4366,55 @@ export type visualsubforge_document_Rejection =
   | { kind: 'noSelection' }
   | { kind: 'cueTooLarge'; value: number }
   | { kind: 'cueText'; value: visualsubforge_document_CueTextProblem };
+
+export type vsf_application_conversion_variants_ReleaseFile = {
+  index: number;
+  name: string;
+  cues: number;
+  sample: string | null;
+  issues: vsf_application_conversion_ConversionIssue[];
+  errors: string[];
+  lossCount: number;
+  losses: string[];
+  bytes: number;
+};
+
+export type vsf_application_conversion_variants_ReleaseRecipe = {
+  files: vsf_application_conversion_variants_ReleaseVariant[];
+  precision: vsf_application_conversion_ConversionPrecision;
+  scope: vsf_application_conversion_variants_ReleaseScope;
+};
+
+export type vsf_application_conversion_variants_ReleaseRequest = {
+  folder: string;
+  episode: string;
+  recipe: vsf_application_conversion_variants_ReleaseRecipe;
+  sampleId: string;
+  lossOffset: number;
+};
+
+export type vsf_application_conversion_variants_ReleaseScope =
+  'all' | 'speech' | 'signsAndSongs';
+
+export type vsf_application_conversion_variants_ReleaseSummary = {
+  blocked: boolean;
+  omitted: number;
+  omittedIds: string[];
+  files: vsf_application_conversion_variants_ReleaseFile[];
+};
+
+export type vsf_application_conversion_variants_ReleaseVariant = {
+  enabled: boolean;
+  pattern: string;
+  codec: vsf_application_encoding_Codec;
+  srt: vsf_application_conversion_release_SrtFlavor | null;
+};
+
+export type vsf_application_conversion_variants_ReleaseWrite = {
+  index: number;
+  name: string;
+  error: string | null;
+};
 
 export type visualsubforge_scenes_markers_RemoveTarget =
   | visualsubforge_scenes_markers_RemoveTarget_Serialize
@@ -5265,6 +5332,9 @@ export type vsf_application_quality_profile_SpeedRule = {
 };
 
 export type vsf_application_plugins_SplitPart = 'first' | 'second';
+
+export type vsf_application_conversion_release_SrtFlavor =
+  'extended' | 'basic' | 'plain';
 
 export type vsf_application_comparison_Statistics = {
   original_cues: number;

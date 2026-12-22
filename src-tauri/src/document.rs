@@ -14,6 +14,7 @@ use vsf_application::subtitle_operations::GroupOperation;
 
 pub(crate) mod assignments;
 pub(crate) mod codecs;
+pub(crate) mod releases;
 use vsf_application::encoding::Decoding;
 mod autosave;
 mod checks;
@@ -224,6 +225,7 @@ impl CommandError {
 pub struct Documents(Arc<Mutex<Store>>, Arc<RecoveryControl>);
 #[derive(Default)]
 struct Store {
+    release: Option<releases::Review>,
     save_warning: Option<(u64, SaveWarning)>,
     markers: marker_history::History,
     media_only_revision: u64,

@@ -68,6 +68,7 @@
       fixCurrentCue: () => void;
       reviewIssue: (rule: QualityRule) => void;
       openAuthoring: (kind: AuthoringModal) => Promise<void>;
+      variants: () => void;
       chooseEncoding: () => void;
       placeCue: () => void;
       formatSelection: () => void;
@@ -375,6 +376,16 @@
         disabled={busy || confirming || !ready}
         onclick={() => void workspace.run('convertSubtitles')}
         >{t('export')}</button
+      >
+      <button
+        disabled={!doc.cues.length ||
+          busy ||
+          confirming ||
+          !ready ||
+          editing.composing ||
+          editing.discarding}
+        onclick={actions.variants}
+        >{interfaceText().t('conversion:releaseTitle')}</button
       >
     {/if}
   </div>

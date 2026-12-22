@@ -1703,3 +1703,15 @@ The projection resolves named styles and local overrides before removing the
 style sheet, closes and reopens overlapping emphasis in nesting order, and
 keeps cue identity through review. Only the writer renumbers the surviving
 cues. The clean and plain outputs share timing and differ in basic emphasis.
+
+Release review runs on a blocking worker, capturing the document, source,
+protected paths and checkpoint key under the document lock. At most four
+outputs share the capture. Rust keeps the exact reviewed bytes in one slot
+and returns bounded examples to the UI. A new review, cancellation or changed
+key invalidates the slot. The worker checks every destination, uses strict
+encoding, reparses each output and stages all bytes before the final key check.
+The final no-clobber renames run under the document lock. They are individually
+atomic, so a late collision can produce a partial result. The UI shows each
+outcome and excludes completed files on retry. Project version 9 can store
+filename templates, selection, scope, precision and encoding options. Output
+folders, write authority, temporary files and publication state stay local.

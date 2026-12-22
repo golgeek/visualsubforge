@@ -85,6 +85,7 @@ pub(super) fn inspect(
             review: None,
             position_seconds: f64::from(inspection.project.view.focused_ms.unwrap_or(0)) / 1000.,
             options: Options {
+                release: None,
                 layout: None,
                 waveform_start: f64::from(inspection.project.view.start_ms) / 1000.,
                 waveform_span: f64::from(inspection.project.view.span_ms) / 1000.,

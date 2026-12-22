@@ -367,6 +367,24 @@ export const textAccept = (id: number, target: TextTarget = null) =>
 export function placementFrame(session: number, clock: number) {
   return convertFileSrc(String(session) + '-' + String(clock), 'vsfframe');
 }
+export const releasePrepare = commands.releasePrepare;
+export const releaseCancel = commands.releaseCancel;
+export const releasePublish = commands.releasePublish;
+export type ReleaseRequest = Parameters<typeof releasePrepare>[3];
+export type ReleaseRecipe = ReleaseRequest['recipe'];
+export type ReleaseSummary = Awaited<ReturnType<typeof releasePrepare>>;
+export type ReleaseWrite = Awaited<ReturnType<typeof releasePublish>>[number];
+export async function chooseReleaseFolder(current: string) {
+  const text = interfaceText();
+  try {
+    return await commands.chooseFile('projectFolder', current || null, {
+      title: text.t('conversion:releaseFolder'),
+      filter: '',
+    });
+  } catch (cause) {
+    throw new FileDialogError(cause, text);
+  }
+}
 export const encodingSamples = commands.encodingSamples;
 export type EncodingSample = Awaited<
   ReturnType<typeof encodingSamples>

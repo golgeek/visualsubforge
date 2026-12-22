@@ -120,6 +120,8 @@ export interface ProjectWorkspace {
 // a complete restore/save. A failed open cannot autosave the old project path.
 export class ProjectWorkflow {
   private attachment = $state.raw<ProjectAttachment | null>(null);
+  release = $state.raw<ProjectOptions['release']>(null);
+  private savedRelease = $state.raw<ProjectOptions['release']>(null);
   private savedSubtitle = $state<string | null>(null);
   get referenceChanged() {
     return (
@@ -217,6 +219,7 @@ export class ProjectWorkflow {
         return;
       }
       this.attachment = null;
+      this.release = this.savedRelease = null;
       await this.workspace.refreshMarkers?.();
       if (
         this.document.snapshot.projectRulesDirty ||
@@ -414,6 +417,7 @@ export class ProjectWorkflow {
       originalSession = this.media.status.session;
       originalGeneration = this.document.snapshot.generation;
       this.attachment = null;
+      this.release = this.savedRelease = null;
 
       let session = this.media.status.session;
       if (project.mediaPath) {
@@ -519,6 +523,7 @@ export class ProjectWorkflow {
       );
       this.check(operation, session);
       this.savedSubtitle = project.subtitlePath;
+      this.release = this.savedRelease = project.options.release ?? null;
       this.attachment = attached;
       completed = true;
       this.workspace.notify(
@@ -578,6 +583,7 @@ export class ProjectWorkflow {
       markers ||
       doc.projectRulesDirty ||
       doc.groupsDirty ||
+      this.release !== this.savedRelease ||
       doc.translation?.dirty ||
       doc.review?.dirty
     );
@@ -619,7 +625,9 @@ export class ProjectWorkflow {
       subtitlePath: this.document.snapshot.path,
       session,
       positionSeconds: this.media.projectPosition ?? 0,
-      options: current.options,
+      options: this.release
+        ? { ...current.options, release: this.release }
+        : current.options,
     };
   }
   private async createAt(operation: number, allowStandalone = false) {
@@ -684,7 +692,10 @@ export class ProjectWorkflow {
           try {
             await this.document.command({ kind: 'status' });
             expected = this.document.snapshot;
-            if (outcome.kind === 'created') this.savedSubtitle = expected.path;
+            if (outcome.kind === 'created') {
+              this.savedSubtitle = expected.path;
+              this.savedRelease = this.release;
+            }
             const markers = await this.workspace.refreshMarkers?.();
             if (markers && !markers.dirty) omitted = false;
           } catch (error) {
@@ -857,6 +868,7 @@ export class ProjectWorkflow {
       check();
       if (outcome.kind === 'saved') {
         this.savedSubtitle = request.subtitlePath;
+        this.savedRelease = this.release;
         this.attachment = outcome.attachment;
         break;
       }

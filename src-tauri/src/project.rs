@@ -80,6 +80,8 @@ pub fn identify(path: &Path) -> Result<MediaIdentity> {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Options {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<vsf_application::conversion::variants::ReleaseRecipe>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<crate::preferences::layout::LayoutPreferences>,
     #[serde(with = "crate::ipc_number::finite")]
     #[specta(type = crate::ipc_number::finite::FiniteF64)]
@@ -139,7 +141,9 @@ impl Project {
     // Layout is the only v3 feature. Ordinary view saves (including quit) must
     // retain the oldest format that represents the actual project contents.
     fn version_for_save(&self) -> u32 {
-        if self.subtitle_encoding.is_some() {
+        if self.options.release.is_some() {
+            9
+        } else if self.subtitle_encoding.is_some() {
             8
         } else if self.timing_groups.is_some() {
             7
@@ -160,10 +164,16 @@ impl Project {
 
     fn validate(&self) -> Result<()> {
         self.options.timing.validate()?;
+        if let Some(recipe) = &self.options.release {
+            if self.version < 9 {
+                return Err("Release recipes require project version 9.".into());
+            }
+            recipe.validate()?;
+        }
         if let Some(profile) = &self.options.quality {
             crate::quality_profile::Policy::new(profile.clone(), self.options.timing.clone())?;
         }
-        if !matches!(self.version, 1..=8) {
+        if !matches!(self.version, 1..=9) {
             return Err("Unsupported VSF project version".into());
         }
         if let Some(layout) = &self.options.layout {
@@ -1196,6 +1206,7 @@ pub(crate) mod tests {
             review: None,
             position_seconds: 12.5,
             options: Options {
+                release: None,
                 layout: None,
                 waveform_start: 10.,
                 waveform_span: 20.,

@@ -129,3 +129,191 @@ fn only_syntax_is_removed_and_ambiguous_cases_are_reported() {
     let drawing = project(&single(r"{\p1}m 0 0 l 6 6{\p0}"), Basic);
     assert!(drawing.output.is_none() && has(&drawing, "empty_release"));
 }
+
+use std::{fs, path::Path};
+use vsf_application::{
+    conversion::{
+        ConversionPrecision,
+        variants::{self, ReleaseRecipe, ReleaseRequest, ReleaseScope, ReleaseVariant},
+    },
+    encoding::Codec,
+};
+
+fn request(root: &Path) -> ReleaseRequest {
+    let files = [
+        ("{episode}.ass", None),
+        ("{episode}.srt", Some(Extended)),
+        ("{episode}.no-tags.srt", Some(Basic)),
+        ("{episode}.ansi.srt", Some(Plain)),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, (pattern, srt))| ReleaseVariant {
+        pattern: pattern.into(),
+        srt,
+        enabled: index < 3,
+        codec: if index == 3 {
+            Codec::Western
+        } else {
+            Codec::Utf8
+        },
+    })
+    .collect();
+    ReleaseRequest {
+        folder: root.display().to_string(),
+        episode: "E03".into(),
+        sample_id: "1".into(),
+        loss_offset: 0,
+        recipe: ReleaseRecipe {
+            files,
+            precision: ConversionPrecision::Exact,
+            scope: ReleaseScope::All,
+        },
+    }
+}
+fn prepare(text: &str, request: &ReleaseRequest) -> variants::Plan {
+    let input = subtitle_formats::parse(text, None).unwrap();
+    variants::prepare(&input.document, &input.source, request, &[], || Ok(())).unwrap()
+}
+#[test]
+fn three_outputs_use_one_source_and_legacy_loss_blocks_the_whole_set() {
+    let root = tempfile::tempdir().unwrap();
+    let mut r = request(root.path());
+    r.recipe.files[3].enabled = true;
+    let plan = prepare(ASS, &r);
+    let loss = &plan.summary.files[3];
+    assert!(plan.summary.blocked);
+    assert_eq!(loss.loss_count, 2);
+    assert!(loss.losses[0].contains("#5 ") && loss.losses[0].contains("東京"));
+    assert!(plan.stage(|| Ok(())).is_err());
+    assert_eq!(root.path().read_dir().unwrap().count(), 0);
+    r.recipe.files[3].codec = Codec::Japanese;
+    let plan = prepare(ASS, &r);
+    assert!(!plan.summary.blocked, "{:?}", plan.summary);
+    assert!(
+        plan.summary.files[1]
+            .sample
+            .as_ref()
+            .unwrap()
+            .contains(r"\pos(320,40)")
+    );
+    let written = plan.stage(|| Ok(())).unwrap().publish();
+    assert_eq!(written.len(), 4);
+    assert!(written.iter().all(|w| w.error.is_none()));
+    let read = |name: &str| fs::read(root.path().join(name)).unwrap();
+    assert_eq!(read("E03.ass"), ASS.as_bytes());
+    assert!(
+        String::from_utf8(read("E03.no-tags.srt"))
+            .unwrap()
+            .contains("<b>West Gate</b>")
+    );
+    let legacy = read("E03.ansi.srt");
+    let (reopened, _) = vsf_application::subtitle_file::import_document(
+        &legacy,
+        Some("srt"),
+        Some(Codec::Japanese),
+    )
+    .unwrap();
+    assert_eq!(reopened.document.cues()[3].text(), "東京 Tokyo");
+    assert!(prepare(ASS, &r).summary.blocked);
+}
+#[test]
+fn preflight_rejects_equivalent_names_removed_sources_bad_timing_and_cancel() {
+    let root = tempfile::tempdir().unwrap();
+    let mut r = request(root.path());
+    let p = prepare(SRT, &r);
+    assert!(p.summary.blocked);
+    assert!(
+        p.summary.files[0]
+            .issues
+            .iter()
+            .any(|i| i.code == "precision_required")
+    );
+    r.recipe.precision = ConversionPrecision::Nearest;
+    let plan = prepare(SRT, &r);
+    assert!(!plan.summary.blocked);
+    assert!(
+        plan.summary.files[0]
+            .issues
+            .iter()
+            .any(|i| i.code == "rounded")
+    );
+    let mut ticks = 0;
+    assert!(
+        plan.stage(|| {
+            ticks += 1;
+            if ticks > 6 {
+                Err("cancelled".into())
+            } else {
+                Ok(())
+            }
+        })
+        .is_err()
+    );
+    assert_eq!(root.path().read_dir().unwrap().count(), 0);
+    let input = subtitle_formats::parse(SRT, None).unwrap();
+    assert!(
+        variants::prepare(
+            &input.document,
+            &input.source,
+            &r,
+            &[root.path().join("e03.srt")],
+            || Ok(())
+        )
+        .unwrap()
+        .summary
+        .blocked
+    );
+    r.recipe.files[2].pattern = "{episode}.SRT".into();
+    assert!(prepare(SRT, &r).summary.blocked);
+    r.recipe.files[2].pattern = "../{episode}.srt".into();
+    assert!(r.recipe.validate().is_err());
+}
+#[test]
+fn partial_late_race_does_not_overwrite_and_failed_file_can_be_retried() {
+    let root = tempfile::tempdir().unwrap();
+    let mut r = request(root.path());
+    let stage = prepare(ASS, &r).stage(|| Ok(())).unwrap();
+    let occupied = root.path().join("E03.srt");
+    fs::write(&occupied, "other writer").unwrap();
+    let result = stage.publish();
+    assert!(result[0].error.is_none() && result[1].error.is_some() && result[2].error.is_none());
+    assert_eq!(fs::read_to_string(&occupied).unwrap(), "other writer");
+    for (file, status) in r.recipe.files.iter_mut().zip(result) {
+        file.enabled = status.error.is_some()
+    }
+    r.recipe.files[1].pattern = "{episode}.new.srt".into();
+    let retry = prepare(ASS, &r).stage(|| Ok(())).unwrap().publish();
+    assert_eq!(retry.len(), 1);
+    assert!(retry[0].error.is_none());
+}
+#[test]
+fn legacy_variant_diagnostics_cover_metadata_and_paged_unsupported_characters() {
+    let root = tempfile::tempdir().unwrap();
+    let mut r = request(root.path());
+    r.recipe.files[0].codec = Codec::Western;
+    let input = ASS.replace("West Gate", &"ō".repeat(48));
+    let p = prepare(&input, &r);
+    let output = &p.summary.files[0];
+    assert_eq!(output.loss_count, 52);
+    assert_eq!(output.losses.len(), 40);
+    assert!(output.losses[0].contains("Title:"));
+    r.loss_offset = 40;
+    let p = prepare(&input, &r);
+    assert_eq!(p.summary.files[0].losses.len(), 12);
+    r.recipe.files[0].codec = Codec::Utf8;
+    r.recipe.files[2].codec = Codec::Western;
+    let compatible = single("Café — 5 €");
+    r.recipe.precision = ConversionPrecision::Nearest;
+    let plan = prepare(&compatible, &r);
+    assert!(!plan.summary.blocked, "{:?}", plan.summary);
+    plan.stage(|| Ok(())).unwrap().publish();
+    let bytes = fs::read(root.path().join("E03.no-tags.srt")).unwrap();
+    assert!(!bytes.starts_with(b"\xef\xbb\xbf"));
+    assert!(
+        Codec::Western
+            .decode(&bytes)
+            .unwrap()
+            .contains("Café — 5 €")
+    );
+}

@@ -3,6 +3,7 @@ use crate::Result;
 pub mod release;
 mod script;
 mod text;
+pub mod variants;
 pub(crate) use text::ass_to_srt;
 
 use serde::{Deserialize, Serialize};

@@ -691,3 +691,27 @@ fn confirmed_encoding_is_bound_to_the_saved_project_subtitle_bytes() {
     assert!(opened().get("subtitleEncoding").is_none());
     docs.shutdown_quality().unwrap();
 }
+
+#[test]
+fn release_recipe_round_trips_without_folder_or_write_authority() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let (mut project, target, _) = fixture(&root, "srt", SRT);
+    project.translation = None;
+    let path = root.join("episode.vsfproject");
+    let docs = Documents::default();
+    open_target(&docs, &target);
+    let recipe = json!({"precision":"nearest","scope":"signsAndSongs","files":[
+        {"pattern":"{episode}.srt","enabled":false,"codec":"cp932","srt":"extended"},
+        {"pattern":"{episode}.no-tags.srt","enabled":true,"codec":"windows-1252","srt":"plain"}
+    ]});
+    project.options.release = Some(serde_json::from_value(recipe.clone()).unwrap());
+    Projects::default()
+        .save_document(&docs, Some(&target), &path, None, project, false)
+        .unwrap();
+    let saved = serde_json::to_value(Projects::default().open(&path).unwrap()).unwrap();
+    assert_eq!(saved["version"], 9);
+    assert_eq!(saved["options"]["release"], recipe);
+    assert_eq!(fs::read(&target).unwrap(), SRT.as_bytes());
+    docs.shutdown_quality().unwrap();
+}
