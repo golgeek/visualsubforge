@@ -52,7 +52,7 @@ def draft(tag, commit, notes):
 
 
 def verify(release, tag, commit, notes, files, *, partial=False, public=False):
-    require(release["tag_name"] == tag and release["draft"] is (not public) and release["prerelease"] is is_beta(tag)
+    require(release["tag_name"] == tag and release["draft"] is (not public) and release["prerelease"] == is_beta(tag)
             and release["target_commitish"] == commit and release["name"] == f"VisualSubForge {tag[1:]}"
             and release["body"].replace("\r\n", "\n").rstrip() == notes.rstrip(),
             "Release state, commit or notes differ from the verified candidate")

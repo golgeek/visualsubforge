@@ -408,6 +408,22 @@ async function checkInteractive(browser) {
       waitUntil: 'networkidle',
     });
     await page.waitForSelector('.os-primary[data-platform="windows"]');
+    const beta = page.locator('#beta');
+    if (await beta.count()) {
+      assert.equal(await beta.evaluate((el) => el.open), false);
+      const primary = page.locator('.os-primary .asset').first();
+      const before = await primary.textContent();
+      assert.doesNotMatch(before, /-beta\./);
+      await beta.locator('summary').focus();
+      await page.keyboard.press('Enter');
+      await beta.locator('pre').waitFor();
+      assert.match(await beta.locator('pre').textContent(), /-beta\./);
+      assert.equal(await primary.textContent(), before);
+      assert.equal(
+        await beta.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        true,
+      );
+    }
     const selected = page.getByRole('tab', { selected: true });
     await selected.waitFor();
     assert.equal(await selected.getAttribute('data-tab'), 'windows');

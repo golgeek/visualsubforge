@@ -251,6 +251,14 @@ class Publication(unittest.TestCase):
                                            {"draft": False, "prerelease": False, "make_latest": "true"})
         self.upload.assert_not_called()
 
+    def test_beta_publishes_without_taking_latest(self):
+        tag = TAG + "-beta.12"
+        self.release.update(tag_name=tag, prerelease=True, name="VisualSubForge " + tag[1:])
+        self.remote.side_effect = [self.release, self.release, dict(self.release, draft=False)]
+        publication.publish(tag, OBJECT, BASE, "publish", *self.args)
+        self.write.assert_called_once_with("PATCH", "releases/45",
+                                           {"draft": False, "prerelease": True, "make_latest": "false"})
+
     def test_failed_final_recheck_leaves_draft_unpublished(self):
         self.check.side_effect = [None, ValueError("main has moved")]
         with self.assertRaisesRegex(ValueError, "main has moved"):

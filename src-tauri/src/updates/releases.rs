@@ -54,6 +54,20 @@ mod tests {
         }
     }
     #[test]
+    fn stable_skips_betas_and_beta_users_can_move_to_the_final_release() {
+        let candidates = br#"[{"draft":false,"tag_name":"v0.3.2-beta.10","prerelease":true},
+                              {"draft":true,"tag_name":"v0.3.2"}]"#;
+        let stable = Version::new(0, 3, 1);
+        let beta = Version::parse("0.3.2-beta.2").unwrap();
+        assert_eq!(newest(candidates, &stable), Ok(None));
+        assert_eq!(
+            newest(candidates, &beta),
+            Ok(Some(Version::parse("0.3.2-beta.10").unwrap()))
+        );
+        let published = br#"[{"draft":false,"tag_name":"v0.3.2"}]"#;
+        assert_eq!(newest(published, &beta), Ok(Some(Version::new(0, 3, 2))));
+    }
+    #[test]
     fn bounds_and_invalid_responses() {
         let v = Version::new(0, 1, 0);
         assert_eq!(newest(b"[]", &v), Ok(None));

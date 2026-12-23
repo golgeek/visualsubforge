@@ -157,11 +157,14 @@ export function materialize(release, checksums, isFixture = false) {
 // Compare numeric components, so beta.10 supersedes beta.9 independently of
 // the order of API pages, release edits or publication timestamps.
 function order(entry) {
-  const match = /^v(\d+)\.(\d+)\.(\d+)(?:-beta\.([1-9]\d{0,4}))?$/.exec(
-    entry.tag_name,
-  );
+  const match =
+    /^v(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})(?:-beta\.([1-9]\d{0,4}))?$/.exec(
+      entry.tag_name,
+    );
   if (!match || Boolean(match[4]) !== Boolean(entry.prerelease)) return;
-  return [...match.slice(1, 4).map(Number), Number(match[4] ?? Infinity)];
+  const base = match.slice(1, 4).map(Number);
+  if (!base.some(Boolean) || Math.max(...base) > 65535) return;
+  return [...base, Number(match[4] ?? Infinity)];
 }
 
 function newer(entry, previous) {

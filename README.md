@@ -27,14 +27,18 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 - [Extract an embedded subtitle track](docs/subtitle-extraction.md) and edit it with the video open.
 - [Create and edit ASS/SSA styles](docs/style-authoring.md) and apply them to dialogue cues.
 
-## Style a sign and release an episode
+## Rich subtitle editing
 
 **In development.** [Try the station example](docs/episode-release.md) to
 format one word, drag a sign into position and check two speakers without
 moving the sign. ASS and SSA carry named styles. ASS also supports the new
 motion and lyric tools. Ordinary SRT still works without any setup.
 
-[Export variants](docs/format-conversion.md#export-variants) prepares an ASS
+See the [rich subtitle editing guide](https://visualsubforge.app/guides/signs/).
+
+## Export variants
+
+**In development.** [Export variants](https://visualsubforge.app/guides/export-variants/) prepares an ASS
 master, an extended SRT with player-dependent positioning and an SRT without
 extra tags. The default names group these files and the optional ANSI copy
 under the same prefix in your chosen folder, for example `E03.export.ass`
@@ -72,6 +76,8 @@ guesses on standard error. Use `--encoding windows-1250`, `windows-1251`,
 See the [command line guide](https://visualsubforge.app/cli/) for more commands and examples.
 
 ## Try it and send feedback
+
+The [download page](https://visualsubforge.app/download/) keeps stable packages first. When a newer beta is available, expand **Test the next release** for separate downloads and checksums. Back up projects and work on copies. Beta installers can replace the stable app.
 
 [Download VisualSubForge](https://visualsubforge.app/download/) and follow the [15-minute guide](docs/testing-v0.1.md) with the **VisualSubForge-…-test-media.zip** asset for your version on [GitHub Releases](https://github.com/golgeek/visualsubforge/releases).
 Found a problem? [Send a test report](https://github.com/golgeek/visualsubforge/issues/new?template=test-report.yml).

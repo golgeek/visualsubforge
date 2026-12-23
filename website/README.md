@@ -26,9 +26,11 @@ contract test.
 ## Release data and preview builds
 
 `npm run build` is the production entry point. Set `GITHUB_TOKEN` in CI.
-The build reads GitHub's releases API, sorts published releases by publication
-date and includes pre-releases. The asset filename, size, URL and SHA-256
-manifest come from that release. An unavailable API, missing release or
+The build reads all pages of GitHub releases. The highest published stable
+version supplies the main downloads, metadata and guide samples. A newer
+`vX.Y.Z-beta.N` marked as a prerelease appears separately under
+`/download/#beta`. The final version supersedes it. Each channel verifies
+its own asset names, sizes, URLs and SHA-256 manifest. An unavailable API, missing release or
 invalid manifest fails the build.
 
 `npm run dev` and `npm run build:fixture` use `VSF_RELEASE_DATA=fixture`

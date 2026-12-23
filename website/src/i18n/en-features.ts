@@ -145,10 +145,16 @@ export const featureGroups: {
           'Edit SRT, ASS/SSA and WebVTT. Review a loss report before converting between SRT and ASS/SSA.',
       },
       {
-        title: 'Signs and releases (preview)',
+        title: 'Rich subtitle editing (preview)',
         guide: 'signs/',
         description:
-          'In development. Style a word, place a sign over the picture and prepare three files for different players.',
+          'Style individual words, position a sign on a paused frame and review its motion.',
+      },
+      {
+        title: 'Export variants (preview)',
+        guide: 'export-variants/',
+        description:
+          'Create ASS and SRT copies in one pass. Review formatting loss and choose an encoding for each player.',
       },
       {
         title: 'Styles and fonts',

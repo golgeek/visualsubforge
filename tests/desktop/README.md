@@ -653,3 +653,60 @@ and recognition can misread text. An empty capture is inconclusive. Confirm
 unexpected counts with the reader before changing the app. No images, audio
 or full transcripts are archived. These tests do not establish pronunciation
 or physical keyboard behavior.
+
+## Native station playback
+
+Use **Actions → Native station playback → Run workflow** on the revision
+under test. The workflow also runs on PRs that edit the lane. It generates
+a 16-second 640 × 360 clip at 60 fps, with a frame counter and matching
+48 kHz pulses. It uses synthetic inputs only. The unsigned desktop test build
+uses this revision's Rust and Svelte code, the 0.3.1 x86-64 Linux package's
+checksum-pinned private playback libraries and a dedicated Xvfb display with
+software GL. The runtime recorder checks the loaded library in the editor
+process. Ubuntu 24.04's libmpv development package supplies the headers.
+The workflow selects the private library only for this test executable.
+
+To generate the same controls locally, install FFmpeg with libx264, libass
+and drawtext, NumPy and a Japanese font. Use a fresh output directory.
+These commands do not need a display.
+
+```sh
+mkdir -p test-results
+export VSF_RELEASE_FIXTURES="$PWD/test-results/station"
+cargo test --locked -p vsf-application --test release export_episode_for_external_review -- --ignored
+python3 tests/native/station/make_station.py "$VSF_RELEASE_FIXTURES"
+python3 tests/native/station/verify.py "$VSF_RELEASE_FIXTURES" > test-results/control.json
+```
+
+With a compatible native runtime, the media-enabled desktop test build
+described above, the sibling CLI and an English interface, run
+`npm run test:desktop -- --station`. Set `VSF_EXPECT_MPV` to the absolute path
+of the loaded library for an identity check. Local WebView screenshots can
+omit native video. Use the private CI display for automated desktop capture.
+
+Inspect the `station-linux-<commit>-<attempt>` artifact within 14 days.
+
+- `control.json` verifies 960 frames, the 15 audio pulses, mask, motion,
+  single-word color and karaoke against FFmpeg/libass. It is an independent
+  rendering control. `station/` includes the clip and exported subtitle files.
+- Under `desktop-*/`, compare baseline, selected word, cancelled placement,
+  placed sign and both Undo images. Check the paused picture in the modal,
+  return focus in `station.json` and the unobstructed native picture after it
+  closes. Review the numbered captures at cuts, the mask at frame 480,
+  motion at 606/657/708 and lyrics at 780/810/855/899. The report pairs
+  requested frames with the current document generation and revision,
+  measured seek offsets and observed playback across the 13–15 second loop.
+- `station.audio.json` measures both channels of the isolated editor stream
+  on a PulseAudio null sink. The 880 Hz pulses should be 500, 1500 and
+  500 ms apart across one loop and the start of the next. The diagnostic
+  allows a frame of peak jitter. This does not measure speaker latency.
+  For this check on Linux, set `VSF_PROCESS_AUDIO_CAPTURE` to the absolute
+  path of `tests/native/pulse-stream-capture.py` before the station run and
+  run `python3 tests/native/station/verify_audio.py <evidence>/station.f32`.
+  The separate `--native-audio` EOF and replacement test is tracked in
+  [#458](https://github.com/golgeek/visualsubforge/issues/458).
+
+Record results and link evidence on [#453](https://github.com/golgeek/visualsubforge/issues/453).
+Review screenshots before claiming correct rendering. Physical scaling, human
+tap timing, output latency, GPU-specific artifacts, other platforms, French
+layout and external players still require separate acceptance.

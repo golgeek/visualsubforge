@@ -319,7 +319,8 @@ class LinuxAssembly(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, error):
                         PACKAGER.assemble(trial)
             with patch.object(PACKAGER, "platform_runtime", return_value=platform), \
-                    patch.object(PACKAGER, "collect_distro_sources", side_effect=no_sources):
+                    patch.object(PACKAGER, "collect_distro_sources", side_effect=no_sources), \
+                    patch.object(PACKAGER, "release_version", return_value="0.3.2-beta.10"):
                 PACKAGER.assemble(args)
             self.assertEqual(originals, {path: PACKAGER.digest(path) for path in originals})
             sdk.rename(root / "hidden-sdk")
@@ -339,6 +340,11 @@ class LinuxAssembly(unittest.TestCase):
             with tarfile.open(args.output / receipt["tarball"]["file"]) as tar:
                 tar.extractall(extracted, filter="data")
             distribution, = extracted.iterdir()
+            self.assertEqual(receipt["version"], "0.3.2-beta.10")
+            self.assertEqual(subprocess.check_output(["dpkg-deb", "-f", deb, "Version"], text=True).strip(),
+                             "0.3.2~beta.10")
+            subprocess.run([sys.executable, ROOT / "tests/release/linux-runtime-receipt.py",
+                            distribution, deb], check=True)
             payload = {p.relative_to(private): p.read_bytes() for p in private.rglob("*") if p.is_file()}
             self.assertEqual(payload, {p.relative_to(distribution): p.read_bytes()
                                        for p in distribution.rglob("*") if p.is_file()})

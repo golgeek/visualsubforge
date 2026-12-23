@@ -131,10 +131,20 @@ fn identity(root: &Path, version: &str) -> Option<String> {
                 Some(version)
             })
             .collect();
-        if let [tag] = releases.as_slice()
-            && version == "0.0.0"
+        // A tested commit can carry both the beta and its final tag. Retain
+        // the development identity if tags disagree about the base version.
+        if version == "0.0.0"
+            && let Some(first) = releases.first()
         {
-            return Some((*tag).into());
+            let base = first.split('-').next()?;
+            if releases.iter().all(|v| v.split('-').next() == Some(base)) {
+                let latest = releases.iter().max_by_key(|v| {
+                    v.split_once("-beta.")
+                        .and_then(|(_, n)| n.parse::<u32>().ok())
+                        .unwrap_or(u32::MAX)
+                })?;
+                return Some((*latest).into());
+            }
         }
         git(root, &["log", "-1", "--format=%cs"])?
     } else {

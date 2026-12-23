@@ -32,12 +32,12 @@ const states = {
   unavailable: { tone: 'info', label: labels.unavailable },
 };
 function choices(assets: typeof release.assets) {
-return {
-  mac: [[labels.apple, assets.macArm], [labels.intel, assets.macIntel]],
-  windows: [[labels.windowsSetup, assets.windowsSetup], [labels.windowsZip, assets.windowsZip]],
-  linux: [[labels.deb, assets.linuxDeb], [labels.tar, assets.linuxTar],
-    [`${labels.arm} · .deb`, assets.linuxArmDeb], [`${labels.arm} · .tar.gz`, assets.linuxArmTar]],
-} as const;
+  return {
+    mac: [[labels.apple, assets.macArm], [labels.intel, assets.macIntel]],
+    windows: [[labels.windowsSetup, assets.windowsSetup], [labels.windowsZip, assets.windowsZip]],
+    linux: [[labels.deb, assets.linuxDeb], [labels.tar, assets.linuxTar],
+      [`${labels.arm} · .deb`, assets.linuxArmDeb], [`${labels.arm} · .tar.gz`, assets.linuxArmTar]],
+  } as const;
 }
 const packages = choices(assets);
 const tested = (['ubuntu', 'debian', 'fedora', 'arch'] as const).filter((name) => release.testedLinux.includes(name));
@@ -108,6 +108,8 @@ const verify = {
       <p class="description">{copy.beta.warning}</p>
       <div class="dl-meta">
         <time datetime={beta.date}>{beta.date}</time>
+        <Status tone={beta.signedMac ? 'ok' : 'warn'}>{labels.mac} · {beta.signedMac ? labels.signedMac : labels.unsigned}</Status>
+        <Status tone={beta.windowsSigning === 'signed' ? 'ok' : 'warn'}>{labels.windows} · {beta.windowsSigning === 'signed' ? labels.signedWindows : labels.unsigned}</Status>
         <a href={beta.isFixture ? releases : beta.notes}>{site.releaseNotes}</a>
         <a href={issueForms}>{copy.beta.feedback}</a>
       </div>

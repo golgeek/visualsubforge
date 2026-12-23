@@ -40,6 +40,10 @@ export default defineConfig({
             { slug: 'guides/translation', label: docs.guideLabels.translation },
             { slug: 'guides/review', label: docs.guideLabels.review },
             { slug: 'guides/signs', label: docs.guideLabels.signs },
+            {
+              slug: 'guides/export-variants',
+              label: docs.guideLabels.exportVariants,
+            },
           ],
         },
         {

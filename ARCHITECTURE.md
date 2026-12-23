@@ -9,7 +9,10 @@ describes reproducible commands and their scope.
 The design keeps accepted subtitle state in Rust, transient interaction state in
 Svelte, and native playback behind a narrow boundary. Desktop and CLI callers
 share application operations without requiring a running GUI. Native playback
-remains experimental; its implementation does not establish platform acceptance.
+remains experimental. The [station workflow](tests/desktop/README.md#native-station-playback)
+uses the desktop harness, a pinned Linux runtime and a virtual display and
+audio sink. It records playback evidence separately from reference decoding
+and physical device acceptance.
 
 The three platform package workflows own assembly, source capture and native
 checks. The tag listener requests a dispatch on main without checking out tag code.
@@ -17,7 +20,11 @@ The release workflow pins the tag object and its commit, verifies the package
 receipts and downloaded images, then checks the draft against that same
 collection. Only a protected tag dispatch can publish automatically after
 [rollout](docs/releases.md). A separate job refreshes and verifies the website
-and can be retried independently. The Mac package workflow owns signing on main.
+and can be retried independently. The validated tag determines the channel.
+Only stable builds request GitHub Latest. For promotion, the gate resolves
+the highest published beta tag of that version to the same green main commit
+before signing and publication. Notes always start from the preceding stable
+release. The Mac package workflow owns signing on main.
 Windows version resources identify the GUI, CLI/plugin runner and
 installer as VSF. FFmpeg and ffprobe retain their upstream identity. Linux natively builds its private media SDKs on Ubuntu 22.04 for each architecture.
 One payload supplies both the portable archive and the Debian package. The assembler
@@ -59,7 +66,9 @@ and lockfile. It reads the desktop action labels and shortcuts from
 uses committed data generated from a locked `vsf-cli` build. The website
 workflow regenerates that data to detect drift. The site has no other
 dependency on the application code. GitHub release data
-is fetched only during a production build, and the browser serves local
+is fetched only during a production build. Stable and beta downloads
+use independent checksums. Only a higher beta with a matching prerelease
+flag appears in the optional download section. The browser serves local
 styles, scripts, fonts and media. See the [website guide](website/README.md).
 
 ## Build identity

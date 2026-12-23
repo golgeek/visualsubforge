@@ -113,7 +113,8 @@ jobs:
           test "${#tar_roots[@]}" -eq 1
           deb_root="$RUNNER_TEMP/unpacked/deb/usr/lib/visualsubforge"
           if [[ -n "$VSF_RELEASE_TAG" ]]; then
-            test "$(dpkg-deb -f ./*.deb Version)" = "${VSF_RELEASE_TAG#v}"
+            version=${VSF_RELEASE_TAG#v}
+            test "$(dpkg-deb -f ./*.deb Version)" = "${version/-/\~}"
             test "$("$deb_root/bin/vsf" --version)" = "vsf ${VSF_RELEASE_TAG#v}"
           fi
           diff --no-dereference -qr "${tar_roots[0]}" "$deb_root"

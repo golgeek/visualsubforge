@@ -1,12 +1,50 @@
 // Real native playback, production editor dialogs and synthetic media only.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { previewAcknowledged } from './preview-acknowledgement.mjs';
 
 const run = promisify(execFile);
+
+// The existing Pulse helper selects exactly one stream by editor PID.
+// Save the signal even when a playback assertion fails.
+async function monitor(pid, evidence, until, playback) {
+  const helper = process.env.VSF_PROCESS_AUDIO_CAPTURE;
+  if (!helper || process.platform !== 'linux') return playback();
+  const child = spawn(
+    helper,
+    [String(pid), '25', join(evidence, 'station.f32')],
+    { stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  let log = '';
+  for (const stream of [child.stdout, child.stderr])
+    stream.on('data', (data) => {
+      log += data;
+    });
+  const exit = new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', (code) => resolve(code));
+  });
+  void exit.catch(() => {});
+  try {
+    await until(
+      'station audio monitor',
+      () => {
+        assert.equal(child.exitCode, null, log);
+        return log.includes('READY pulse-single-stream');
+      },
+      8000,
+    );
+    await playback();
+  } finally {
+    child.kill('SIGTERM');
+    const code = await exit;
+    await writeFile(join(evidence, 'station-audio.log'), log);
+    assert.equal(code, 0, log);
+  }
+}
 
 export async function stationWorkflow({
   restart,
@@ -277,28 +315,33 @@ export async function stationWorkflow({
     return !m.seeking && Math.abs(m.positionSeconds - 13) < 0.02;
   });
   await act({ kind: 'loop', start: 13, end: 15 });
-  await act({ kind: 'pause', paused: false });
-  let late = false;
-  try {
-    await until(
-      'lyric loop returns to first syllable',
-      async () => {
-        const m = await state();
-        assert.equal(m.error, null);
-        assert.equal(m.session, session);
-        if (m.seeking || m.paused || m.positionSeconds === null) return false;
-        const t = m.positionSeconds;
-        report.loop.push(t);
-        if (t > 14.5 && t <= 15.05) late = true;
-        return late && t >= 12.95 && t < 13.5;
-      },
-      12000,
-    );
-  } finally {
-    await act({ kind: 'pause', paused: true });
-    await act({ kind: 'clearLoop' });
-    await save();
-  }
+  await monitor(pid, evidence, until, async () => {
+    await act({ kind: 'pause', paused: false });
+    let late = false,
+      wrapped = false;
+    try {
+      await until(
+        'lyric loop returns to first syllable',
+        async () => {
+          const m = await state();
+          assert.equal(m.error, null);
+          assert.equal(m.session, session);
+          if (m.seeking || m.paused || m.positionSeconds === null) return false;
+          const t = m.positionSeconds;
+          report.loop.push(t);
+          if (t > 14.5 && t <= 15.05) late = true;
+          assert.equal(m.loopActive, true);
+          if (late && t >= 12.95 && t < 13.5) wrapped = true;
+          return wrapped && t > 14 && t < 15;
+        },
+        12000,
+      );
+    } finally {
+      await act({ kind: 'pause', paused: true });
+      await act({ kind: 'clearLoop' });
+      await save();
+    }
+  });
   await capture('dialogue-after-loop', 177);
   assert.deepEqual((await status()).cues, original.cues);
   assert.deepEqual(await readFile(source), bytes);

@@ -28,8 +28,12 @@ jobs:
           cache: npm
       - uses: ./.github/actions/install-apt
         with:
-          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg fonts-noto-cjk libepoxy-dev libmpv-dev libgl1-mesa-dri mesa-utils python3-numpy pulseaudio pulseaudio-utils patchelf
+          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg fonts-noto-cjk libepoxy-dev libmpv-dev libgl1-mesa-dri mesa-utils x11-utils python3-numpy pulseaudio pulseaudio-utils patchelf
       - run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+          key: station-x11
       - name: Generate the station and verify the independent signal and renderer
         run: |
           export VSF_RELEASE_FIXTURES="$PWD/test-results/station"
@@ -60,18 +64,15 @@ jobs:
           pactl load-module module-null-sink sink_name=station rate=48000 channels=2
           pactl set-default-sink station
           echo 'PULSE_SINK=station' >> "$GITHUB_ENV"
+          echo "VSF_PROCESS_AUDIO_CAPTURE=$PWD/tests/native/pulse-stream-capture.py" >> "$GITHUB_ENV"
       - name: Capture the station with the native video surface
         id: playback
         run: |
           xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- bash -ec '
             { glxinfo -B; xdpyinfo | grep resolution; locale; fc-match sans-serif; fc-match :lang=ja; ffmpeg -version; } > test-results/display.txt
             npm run test:desktop -- --station'
-      - name: Verify the editor audio stream and loop content
-        if: ${{ !cancelled() && steps.playback.outcome != 'skipped' }}
-        run: |
-          export VSF_PROCESS_AUDIO_CAPTURE="$PWD/tests/native/pulse-stream-capture.py"
-          export VSF_AUDIO_ANALYSIS_PYTHON=/usr/bin/python3
-          xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --native-audio
+      - name: Verify captured syllable pulses in the editor stream
+        run: /usr/bin/python3 tests/native/station/verify_audio.py test-results/desktop-*/station.f32
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

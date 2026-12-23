@@ -73,8 +73,26 @@ class ReleaseVersion(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "disagrees"):
                     PACKAGED.check_version(bundle, cli)
 
+    def test_beta_stamp_and_platform_identity(self):
+        version = "0.3.2-beta.10"
+        versions.stamp("v" + version, self.commit, self.root)
+        self.assertEqual(versions.check(self.root), version)
+        self.assertEqual(versions.source_inventory(self.root)["version"], version)
+        bundle = self.root / "beta.app"
+        resources = bundle / "Contents/Resources"
+        resources.mkdir(parents=True)
+        (resources / "native-runtime.json").write_text(json.dumps({"version": version}))
+        info = bundle / "Contents/Info.plist"
+        fields = dict(CFBundleVersion="0.3.2", CFBundleShortVersionString="0.3.2", VSFReleaseVersion=version)
+        info.write_bytes(plistlib.dumps(fields))
+        self.assertEqual(PACKAGED.check_version(bundle, "vsf " + version), version)
+        info.write_bytes(plistlib.dumps(dict(fields, VSFReleaseVersion="0.3.2")))
+        with self.assertRaises(ValueError):
+            PACKAGED.check_version(bundle, "vsf " + version)
+
     def test_strict_tags_and_clean_approved_checkout(self):
-        for tag in ("v0.0.0", "v65536.0.0", "v0.2.0-rc1", "v00.2.0", "v0.2", "0.2.0", "v1.0.0\n"):
+        for tag in ("v0.0.0-beta.1", "v1.0.0-beta", "v1.0.0-beta.0", "v1.0.0-beta.01",
+                    "v1.0.0-beta.100000", "v1.0.0-beta.1+build", "v0.0.0", "v65536.0.0", "v0.2.0-rc1", "v00.2.0", "v0.2", "0.2.0", "v1.0.0\n"):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 versions.tag_version(tag)
         with self.assertRaises(ValueError):
@@ -195,6 +213,8 @@ class ReleaseVersion(unittest.TestCase):
         for path, timestamp in times.items():
             os.utime(path, ns=(timestamp, timestamp))
         self.assertEqual(run(linked), development)
+        git(root, "tag", "v0.3.0-beta.1")
+        self.assertEqual(run(linked), "0.3.0-beta.1")
         git(root, "tag", "v0.3.0")
         git(root, "pack-refs", "--all")
         self.assertEqual(run(linked), "0.3.0")
