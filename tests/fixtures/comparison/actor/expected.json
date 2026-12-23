@@ -33,9 +33,7 @@
           "style": "Default",
           "actor": "Actor",
           "characters": 13,
-          "line_lengths": [
-            13
-          ],
+          "line_lengths": [13],
           "speed_band": "slow_acceptable",
           "cps": {
             "status": "finite",
@@ -58,9 +56,7 @@
           "style": "Default",
           "actor": "Other",
           "characters": 13,
-          "line_lengths": [
-            13
-          ],
+          "line_lengths": [13],
           "speed_band": "slow_acceptable",
           "cps": {
             "status": "finite",

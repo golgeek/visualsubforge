@@ -43,9 +43,7 @@
           "style": null,
           "actor": null,
           "characters": 39,
-          "line_lengths": [
-            39
-          ],
+          "line_lengths": [39],
           "speed_band": "good_fast",
           "cps": {
             "status": "finite",
@@ -69,9 +67,7 @@
           "style": null,
           "actor": null,
           "characters": 42,
-          "line_lengths": [
-            42
-          ],
+          "line_lengths": [42],
           "speed_band": "a_bit_fast",
           "cps": {
             "status": "finite",
@@ -129,9 +125,7 @@
           "style": null,
           "actor": null,
           "characters": 4,
-          "line_lengths": [
-            4
-          ],
+          "line_lengths": [4],
           "cps": {
             "status": "finite",
             "value": 13.333333333333334

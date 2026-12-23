@@ -34,9 +34,7 @@
           "style": null,
           "actor": null,
           "characters": 12,
-          "line_lengths": [
-            12
-          ],
+          "line_lengths": [12],
           "speed_band": "too_fast",
           "cps": {
             "status": "finite",
@@ -60,9 +58,7 @@
           "style": null,
           "actor": null,
           "characters": 12,
-          "line_lengths": [
-            12
-          ],
+          "line_lengths": [12],
           "speed_band": "too_fast",
           "cps": {
             "status": "finite",
@@ -99,9 +95,7 @@
           "style": null,
           "actor": null,
           "characters": 12,
-          "line_lengths": [
-            12
-          ],
+          "line_lengths": [12],
           "speed_band": "too_fast",
           "cps": {
             "status": "finite",
@@ -125,9 +119,7 @@
           "style": null,
           "actor": null,
           "characters": 12,
-          "line_lengths": [
-            12
-          ],
+          "line_lengths": [12],
           "speed_band": "too_fast",
           "cps": {
             "status": "finite",
@@ -164,9 +156,7 @@
           "style": null,
           "actor": null,
           "characters": 12,
-          "line_lengths": [
-            12
-          ],
+          "line_lengths": [12],
           "speed_band": "too_fast",
           "cps": {
             "status": "finite",
@@ -190,9 +180,7 @@
           "style": null,
           "actor": null,
           "characters": 12,
-          "line_lengths": [
-            12
-          ],
+          "line_lengths": [12],
           "speed_band": "too_fast",
           "cps": {
             "status": "finite",
@@ -229,9 +217,7 @@
           "style": null,
           "actor": null,
           "characters": 12,
-          "line_lengths": [
-            12
-          ],
+          "line_lengths": [12],
           "speed_band": "too_fast",
           "cps": {
             "status": "finite",
@@ -255,9 +241,7 @@
           "style": null,
           "actor": null,
           "characters": 12,
-          "line_lengths": [
-            12
-          ],
+          "line_lengths": [12],
           "speed_band": "too_fast",
           "cps": {
             "status": "finite",
@@ -294,9 +278,7 @@
           "style": null,
           "actor": null,
           "characters": 12,
-          "line_lengths": [
-            12
-          ],
+          "line_lengths": [12],
           "speed_band": "too_fast",
           "cps": {
             "status": "finite",
@@ -320,9 +302,7 @@
           "style": null,
           "actor": null,
           "characters": 12,
-          "line_lengths": [
-            12
-          ],
+          "line_lengths": [12],
           "speed_band": "too_fast",
           "cps": {
             "status": "finite",

@@ -34,9 +34,7 @@
           "style": null,
           "actor": null,
           "characters": 5,
-          "line_lengths": [
-            5
-          ],
+          "line_lengths": [5],
           "cps": {
             "status": "finite",
             "value": 12.5
@@ -59,9 +57,7 @@
           "style": null,
           "actor": null,
           "characters": 3,
-          "line_lengths": [
-            3
-          ],
+          "line_lengths": [3],
           "cps": {
             "status": "finite",
             "value": 7.5

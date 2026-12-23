@@ -44,9 +44,7 @@
           "style": null,
           "actor": null,
           "characters": 1,
-          "line_lengths": [
-            1
-          ],
+          "line_lengths": [1],
           "speed_band": "too_slow",
           "cps": {
             "status": "finite",
