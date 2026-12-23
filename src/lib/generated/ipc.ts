@@ -819,10 +819,7 @@ export type visualsubforge_document_translation_Action =
       path: string;
       copy: boolean;
     }
-  | {
-      kind: 'encodings';
-      key: visualsubforge_document_translation_Key;
-    }
+  | { kind: 'encodings'; key: visualsubforge_document_translation_Key }
   | {
       kind: 'recode';
       key: visualsubforge_document_translation_Key;
