@@ -111,7 +111,7 @@ embedded. Alignment stops with an error above 4 million candidate visits or
 
 For a desktop regression check, use a desktop-test build with FFmpeg on PATH
 and run `node tests/desktop/version-comparison.mjs --binary target/debug/visualsubforge --detection`.
-This exercises short rewrites, both filters, Revert and Undo, strict options
+This exercises short rewrites, both filters, Revert and Undo, strict options, scoped batch revert
 and project reopen. Run the same command with `--legacy` in place of `--detection` for independent encoding choices, cancellation and project reopen. Use `--context` for dual attachments, HTML export and project reopen. See the [desktop prerequisites](../tests/desktop/README.md).
 
 ## Alignment and output
@@ -235,10 +235,18 @@ a linked timeline overview, two-column word differences and before/after reading
 keys. The writer accepts explicit trusted extension sections for the head, each
 change element ID (including the occurrence suffix for duplicates) and the end, which carry escaped discussions and optional inert review data. See [review packages](review-packages.md).
 
+In an offline report, select **Only text and timing together** to override
+the kind switches and isolate combined edits. **Keep discussed rows** brings
+back rows with comments across kinds, including resolved discussions. **Only
+with open threads** still limits those results. Print expands the full change
+list. Browsers without CSS `:has()` show the unfiltered list. Time ranges and
+the local editing baseline stay in the desktop session. HTML exports cover
+the whole comparison.
+
 Unlike Comparo², VSF groups uniform retimes into collapsible blocks. The JSON `blocks` array gives half-open `first..end` indices into the complete ordered changes, signed `delta_ms` and the union timeline span `start_ms..end_ms`, and the revised span `revised_start_ms..revised_end_ms` shown in block labels. At least three consecutive timing-only rows must agree on the offset of both endpoints within tolerance. Other kinds, including unchanged cues, break a block. Statistics, anchors and keys stay per cue.
 
 Compared with Comparo², VSF detects splits/merges, defines its own percentages,
-accepts no `.scenechange` input, and supports file-based discussions. Source code
+accepts optional VisualSubSync scene cuts and supports file-based discussions. Source code
 and wording from that service are not reused.
 
 ## Desktop review context
@@ -272,7 +280,32 @@ is 528 MiB including the version 8 thread budget and metadata. Version 5 project
 
 ## Reviewing in context
 
-Changes offers text, timing, additions, removals, split/merge and style filters.
+Use a quick filter to replace the current selection. **Text** and **Timing**
+each include combined edits. **Text and timing** isolates those edits. In
+**Combine filters**, check any combination of kinds to see their union. Leave
+all kinds unchecked to see every change.
+
+Choose **Select range on graph** and activate two buckets in either order
+by click or keyboard. Both buckets are included. Alternatively enter **From**
+and **Until** as HH:MM:SS.mmm and choose **Apply range**. Either end can be
+blank. A change qualifies if any revised cue overlaps the interval. Removals
+use their original times. A cue ending at From or starting at Until is outside.
+**Clear range** keeps the other options. **Reset filters** restores All.
+
+**Keep discussed rows** includes attached discussions, even after resolution.
+**Keep local edits** compares working cues by ID against the working copy at
+attachment or review start, or the first comparison after reopening. New or
+modified surviving cues count. Pre-existing revisions, deleted cues and edits
+undone back to that baseline do not. Both options respect the time range.
+The baseline stays in memory and resets with a new review. Detached threads
+remain accessible in All and the thread views.
+
+Combined filters show individual timing block members. Paging and F6 follow
+that same list, including rows marked **Context only**. The batch button counts
+and restores only matching changes across all pages. Context rows and block
+members outside the range stay untouched. Undo restores the batch in one step.
+
+
 The cue list has All cues, Changed only and With threads filters. Original is a
 movable, resizable column while a review is attached. A removal marks the next
 surviving cue. Its tooltip previews the first removal. The table shows up to three removal checkboxes per row. Select the successor and use First, Previous, Next or Last in the editor to check or revert any individual removal. Trailing removals remain available in Changes. Checked marks

@@ -80,6 +80,10 @@ fn filters(out: &mut String, c: &Comparison, unchanged: bool) {
             "<input type=\"checkbox\" class=\"vh\" id=\"f-{k}\" checked><label class=\"toggle\" for=\"f-{k}\"><span class=\"sw k-{k}\"></span>{label}<span class=\"count\">{count}</span></label>"
         );
     }
+    if c.changes.iter().any(|row| row.kind == Kind::TextAndTiming) {
+        out.push_str(r#"<input type="checkbox" class="vh" id="f-both"><label class="toggle" for="f-both">Only text and timing together</label>"#);
+    }
+    out.push_str(r#"<input type="checkbox" class="vh" id="f-keep"><label class="toggle" for="f-keep">Keep discussed rows</label>"#);
     if unchanged {
         let checked = if c.statistics.changes == 0 {
             " checked"

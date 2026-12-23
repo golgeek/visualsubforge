@@ -345,6 +345,7 @@ impl Documents {
                 extracted_from: None,
                 review: Context {
                     scenes: Default::default(),
+                    baseline: None,
                     reference: translation::Context {
                         reference: Some(original),
                         dirty: true,

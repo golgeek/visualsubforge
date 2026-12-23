@@ -1206,6 +1206,42 @@ async function detectionWorkflow() {
     (await compared()).rows.map((row) => row.kind),
     ['text_and_timing', 'text_and_timing'],
   );
+  await (await panel.$('nav').$('button=Text and timing')).click();
+  await (await panel.$('.scope summary')).click();
+  await (
+    await panel.$('.scope label:first-of-type input[placeholder]')
+  ).setValue('00:00:03.000');
+  await click('Apply range');
+  await until(
+    'one combined edit in range',
+    async () =>
+      (await panel.$$('article')).length === 1 &&
+      (await panel.$('.scope summary').getText()).includes(
+        'Matches for revert · 1',
+      ),
+  );
+  await click('Revert 1 Change');
+  await until(
+    'range reverted',
+    async () => (await compared()).statistics.changes === 1,
+  );
+  const partial = await status();
+  assert.deepEqual(partial.cues[0], after.cues[0]);
+  assert.equal(partial.cues[1].text, 'Hello world');
+  await click('Undo');
+  await until(
+    'range undo',
+    async () => (await compared()).statistics.changes === 2,
+  );
+  assert.deepEqual((await status()).cues, after.cues);
+  await click('Reset filters');
+  await until(
+    'both rows visible',
+    async () => (await panel.$$('article')).length === 2,
+  );
+  await record(
+    'Combined-only range reverts just the second edit, Undo restores both cues and reset shows both rows',
+  );
   await menu('saveProject');
   await submitCreateProject(browser, project);
   await until(

@@ -530,7 +530,7 @@ fn filtered_batch_and_duplicate_single_revert_are_atomic() {
         key: key(&d),
         change_key: None,
         source_index: None,
-        filter: Some(engine::Kind::Text),
+        filter: Some(ReviewFilter::Kind(engine::Kind::Text)),
     })
     .unwrap();
     assert_eq!(ready(&d).total, 1);
@@ -572,7 +572,7 @@ fn timing_and_text_batches_only_revert_matching_kinds() {
                 key: key(&d),
                 change_key: None,
                 source_index: None,
-                filter: Some(filter),
+                filter: Some(ReviewFilter::Kind(filter)),
             });
             if kind == filter || kind == TextAndTiming {
                 applied.unwrap();
@@ -607,7 +607,7 @@ fn shift_block_is_one_stop_and_one_undo_step() {
             expanded: vec![0],
             offset: 2,
             limit: 2,
-            filter: Some(engine::Kind::Timing),
+            filter: Some(ReviewFilter::Kind(engine::Kind::Timing)),
         })
         .unwrap();
     assert_eq!(expanded.total, 5);
@@ -1684,7 +1684,7 @@ fn revert_simultaneous_removals_preserves_source_neighbors_and_undo() {
         key: key(&d),
         change_key: None,
         source_index: None,
-        filter: Some(engine::Kind::Removed),
+        filter: Some(ReviewFilter::Kind(engine::Kind::Removed)),
     })
     .unwrap();
     let restored = snapshot(&d);
@@ -1845,7 +1845,7 @@ fn measure_trailing_removal_revert() {
             key: key(&d),
             change_key: None,
             source_index: None,
-            filter: Some(engine::Kind::Removed),
+            filter: Some(ReviewFilter::Kind(engine::Kind::Removed)),
         })
         .unwrap();
         println!(
@@ -2360,4 +2360,250 @@ fn review_scene_changes_are_guarded_transient_and_non_destructive() {
         (after.revision, after.dirty, after.can_undo),
         (saved.revision, saved.dirty, saved.can_undo)
     );
+}
+
+fn scope(
+    kinds: Vec<engine::Kind>,
+    start: u64,
+    end: u64,
+    keep_discussed: bool,
+    keep_local: bool,
+) -> Option<ReviewFilter> {
+    Some(ReviewFilter::Selection(operations::Selection {
+        kinds,
+        start_ms: Some(start.try_into().unwrap()),
+        end_ms: Some(end.try_into().unwrap()),
+        keep_discussed,
+        keep_local,
+    }))
+}
+fn filtered(d: &Documents, offset: u32, filter: Option<ReviewFilter>) -> ReviewReply {
+    d.review_action(ReviewAction::Query {
+        key: key(d),
+        offset,
+        limit: 100,
+        presentation: true,
+        expanded: vec![],
+        filter,
+    })
+    .unwrap()
+}
+#[test]
+fn scoped_partial_block_reverts_only_overlapping_members_and_undo_restores_all() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/comparison/block");
+    let d = Documents::default();
+    action(
+        &d,
+        super::super::Action::Open {
+            path: dir.join("revised.srt").to_string_lossy().into(),
+            discard: false,
+        },
+    );
+    attach(&d, &dir.join("original.srt"));
+    assert_eq!(ready(&d).total, 1);
+    let range = || {
+        scope(
+            vec![engine::Kind::Timing, engine::Kind::Added],
+            1200,
+            3400,
+            false,
+            false,
+        )
+    };
+    let page = filtered(&d, 0, range());
+    assert_eq!(page.visible_indices, Some(vec![1, 2]));
+    assert_eq!((page.total, page.matched), (2, 2));
+    assert!(page.blocks.is_empty());
+    let before = serde_json::to_value(snapshot(&d).cues).unwrap();
+    d.review_action(ReviewAction::Revert {
+        key: key(&d),
+        change_key: None,
+        source_index: None,
+        filter: range(),
+    })
+    .unwrap();
+    assert_eq!(ready(&d).matched, 3);
+    let after = serde_json::to_value(snapshot(&d).cues).unwrap();
+    for i in 0..5 {
+        assert_eq!(before[i] != after[i], i == 1 || i == 2);
+    }
+    let undone = action(&d, super::super::Action::Undo);
+    assert_eq!(serde_json::to_value(undone.cues).unwrap(), before);
+    assert_eq!(ready(&d).total, 1);
+    assert_eq!(filtered(&d, 0, range()).rows, page.rows);
+}
+#[test]
+fn scoped_local_and_resolved_pins_are_independent_and_never_expand_bulk_revert() {
+    let (_dir, d, original, _) = fixture();
+    attach(&d, &original);
+    ready(&d);
+    let pins = |talk, local| scope(vec![engine::Kind::Added], 0, 3000, talk, local);
+    assert_eq!(filtered(&d, 0, pins(true, true)).total, 0);
+    action(
+        &d,
+        super::super::Action::Edit {
+            cue_id: snapshot(&d).cues[0].id,
+            start_ms: 1000,
+            end_ms: 3000,
+            text: "local wording".into(),
+        },
+    );
+    let row = ready(&d).rows.remove(0);
+    assert_eq!(filtered(&d, 0, pins(false, true)).context_rows, vec![0]);
+    assert_eq!(filtered(&d, 0, pins(true, false)).total, 0);
+    let post = |edit| {
+        d.review_action(ReviewAction::Comment {
+            key: key(&d),
+            author: "Ana".into(),
+            edit,
+        })
+        .unwrap()
+    };
+    post(CommentEdit::Post {
+        change_key: row.key,
+        source_index: 0,
+        text: "Check".into(),
+    });
+    let thread = ready(&d)
+        .discussion
+        .unwrap()
+        .rows
+        .into_values()
+        .next()
+        .unwrap()
+        .remove(0);
+    post(CommentEdit::Reply {
+        thread_id: thread.id,
+        event: review_package::Event::Resolve,
+        text: None,
+    });
+    assert_eq!(ready(&d).discussion.unwrap().open, 0);
+    let page = filtered(&d, 0, pins(true, false));
+    assert_eq!((page.total, page.matched), (1, 0));
+    assert_eq!(filtered(&d, 0, pins(true, true)).context_rows, vec![0]);
+    assert_eq!(
+        filtered(&d, 0, scope(vec![], 3000, 4000, true, true)).total,
+        0
+    );
+    assert!(
+        d.review_action(ReviewAction::Revert {
+            key: key(&d),
+            change_key: None,
+            source_index: None,
+            filter: pins(true, true)
+        })
+        .is_err()
+    );
+    assert_eq!(snapshot(&d).cues[0].text, "local wording");
+    action(&d, super::super::Action::Undo);
+    ready(&d);
+    assert_eq!(filtered(&d, 0, pins(false, true)).total, 0);
+}
+#[test]
+fn scoped_navigation_pages_duplicate_removals_in_both_directions() {
+    let (_dir, d, original, _) = fixture();
+    let mut text = String::new();
+    for i in 0..205 {
+        let t = i + 5;
+        let q = format!(
+            "{}\n00:{:02}:{:02},000 --> 00:{:02}:{:02},500\nLine {i}\n\n",
+            i + 2,
+            t / 60,
+            t % 60,
+            t / 60,
+            t % 60
+        );
+        text.push_str(&q);
+        if i == 99 {
+            text.push_str(&q);
+        }
+    }
+    fs::write(&original, format!("{ORIGINAL}{text}")).unwrap();
+    attach(&d, &original);
+    ready(&d);
+    let range = || scope(vec![engine::Kind::Removed], 5000, 210000, false, false);
+    let pages: Vec<_> = [0, 100, 200]
+        .map(|offset| filtered(&d, offset, range()))
+        .into_iter()
+        .flat_map(|p| p.rows)
+        .collect();
+    assert_eq!(pages.len(), 206);
+    assert_eq!(pages[99].key, pages[100].key);
+    let capture = key(&d);
+    for (i, j) in [(99, 100), (100, 99), (199, 200), (200, 199)] {
+        let r = d
+            .review_action(ReviewAction::Navigate {
+                key: capture,
+                expanded: vec![],
+                filter: range(),
+                cue_id: None,
+                forward: j > i,
+                from: Some(NavigationStop {
+                    capture,
+                    change_key: pages[i].key.clone(),
+                    source_index: pages[i].original[0].source_index,
+                }),
+            })
+            .unwrap();
+        assert_eq!(r.position, Some(j as u32 + 1));
+        assert_eq!(r.rows[0], pages[j]);
+    }
+    assert_eq!(
+        filtered(
+            &d,
+            0,
+            scope(vec![engine::Kind::Removed], 0, 5000, false, false)
+        )
+        .total,
+        0
+    );
+}
+
+#[test]
+fn scoped_combined_revert_leaves_visible_local_timing_context_intact() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/comparison/block");
+    let d = Documents::default();
+    let opened = action(
+        &d,
+        super::super::Action::Open {
+            path: dir.join("revised.srt").to_string_lossy().into(),
+            discard: false,
+        },
+    );
+    attach(&d, &dir.join("original.srt"));
+    for (i, start_ms, end_ms, text) in [
+        (0, 400, 1200, "Edited line 0"),
+        (1, 1450, 2200, "Scene line 1"),
+    ] {
+        action(
+            &d,
+            super::super::Action::Edit {
+                cue_id: opened.cues[i].id,
+                start_ms,
+                end_ms,
+                text: text.into(),
+            },
+        );
+    }
+    ready(&d);
+    let combined = || scope(vec![engine::Kind::TextAndTiming], 0, 6000, false, true);
+    let page = filtered(&d, 0, combined());
+    assert_eq!((page.total, page.matched), (2, 1));
+    assert_eq!(page.context_rows, vec![1]);
+    let before = serde_json::to_value(snapshot(&d).cues).unwrap();
+    d.review_action(ReviewAction::Revert {
+        key: key(&d),
+        change_key: None,
+        source_index: None,
+        filter: combined(),
+    })
+    .unwrap();
+    let after = serde_json::to_value(snapshot(&d).cues).unwrap();
+    assert_ne!(before[0], after[0]);
+    assert_eq!(
+        before.as_array().unwrap()[1..],
+        after.as_array().unwrap()[1..]
+    );
+    let undone = action(&d, super::super::Action::Undo);
+    assert_eq!(serde_json::to_value(undone.cues).unwrap(), before);
 }

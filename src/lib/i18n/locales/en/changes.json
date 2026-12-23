@@ -105,5 +105,19 @@
   "startFailed": "Check the review copy and its destination.",
   "packageFailed": "Check the package and reopen it.",
   "exportFailed": "Check the review export and its destination.",
-  "editFailed": "Review update unconfirmed. Check Changes."
+  "editFailed": "Review update unconfirmed. Check Changes.",
+  "combine": "Combine filters",
+  "keepDiscussed": "Keep discussed rows",
+  "keepLocal": "Keep local edits",
+  "matches": "Matches for revert · {{count}}",
+  "pickRange": "Select range on graph",
+  "firstBucket": "Choose first bucket",
+  "lastBucket": "Choose last bucket",
+  "rangeStart": "From",
+  "rangeEnd": "Until",
+  "applyRange": "Apply range",
+  "clearRange": "Clear range",
+  "resetFilters": "Reset filters",
+  "invalidRange": "Use HH:MM:SS.mmm with the end later than the start.",
+  "contextOnly": "Context only · excluded from revert"
 }

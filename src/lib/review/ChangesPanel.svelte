@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatTime } from '../timeline/timeline';
+  import { formatTime, parseTime } from '../timeline/timeline';
   import type { ReviewSession } from './review-session.svelte';
   import CommentThreads from './CommentThreads.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
@@ -59,6 +59,7 @@
     '',
     'text',
     'timing',
+    'text_and_timing',
     'added',
     'removed',
     'split',
@@ -69,7 +70,7 @@
     'ignore_line_breaks',
     'ignore_whitespace',
   ] as const;
-  function filterName(value: NonNullable<ReviewSession['filter']> | '') {
+  function filterName(value: Extract<ReviewSession['filter'], string> | '') {
     return !value
       ? t('all')
       : value === 'split'
@@ -85,6 +86,47 @@
       categories: list.format(notice.categories.map((category) => t(category))),
     });
   });
+  type Scope = NonNullable<ReviewSession['scope']>;
+  const selection = $derived<Scope>(
+    review.scope ?? {
+      kinds: typeof review.filter === 'string' ? [review.filter] : [],
+      startMs: null,
+      endMs: null,
+      keepDiscussed: false,
+      keepLocal: false,
+    },
+  );
+  let picking = $state(false);
+  let anchor = $state<number | null>(null);
+  let start = $state('');
+  let end = $state('');
+  let invalid = $state(false);
+  $effect(() => {
+    const a = selection.startMs,
+      b = selection.endMs;
+    start = a == null ? '' : formatTime(a);
+    end = b == null ? '' : formatTime(b);
+    anchor = null;
+    picking = false;
+    invalid = false;
+  });
+  function update(patch: Partial<Scope>) {
+    review.setFilter({ ...selection, ...patch });
+  }
+  function applyRange() {
+    try {
+      const startMs = start.trim() ? parseTime(start.trim()) : null;
+      const endMs = end.trim() ? parseTime(end.trim()) : null;
+      if ((startMs ?? 0) >= (endMs ?? Infinity)) {
+        invalid = true;
+        return;
+      }
+      update({ startMs, endMs });
+    } catch {
+      invalid = true;
+    }
+  }
+  const width = $derived(review.summary?.overview.width_ms ?? 0);
   const buckets = $derived(review.summary?.overview.buckets ?? []);
   const maximum = $derived(Math.max(1, ...buckets.map((b) => b.total)));
   const colours = ['added', 'removed', 'group', 'text', 'style', 'timing'];
@@ -144,9 +186,25 @@
                 count: bucket.total,
                 time: formatTime(i * (review.summary?.overview.width_ms ?? 0)),
               })}
-              disabled={bucket.first == null}
+              disabled={!picking && bucket.first == null}
+              class:marked={anchor === i ||
+                ((selection.startMs != null || selection.endMs != null) &&
+                  i * width < (selection.endMs ?? Infinity) &&
+                  (i + 1) * width > (selection.startMs ?? 0))}
               style:height={`${(100 * bucket.total) / maximum}%`}
               onclick={() => {
+                if (picking) {
+                  if (anchor === null) anchor = i;
+                  else
+                    update({
+                      startMs: Math.min(anchor, i) * width,
+                      endMs: Math.min(
+                        (Math.max(anchor, i) + 1) * width,
+                        parseTime('9999:59:59.999'),
+                      ),
+                    });
+                  return;
+                }
                 const row = review.summary?.rows.find(
                   (r) => r.index === bucket.first,
                 );
@@ -273,26 +331,108 @@
           aria-label={label}
           data-count={counts[value]}
           style:--swatch={value
-            ? `var(--kind-${value === 'split' ? 'group' : value})`
+            ? `var(--kind-${value === 'split' ? 'group' : value === 'text_and_timing' ? 'text' : value})`
             : undefined}
           aria-pressed={!review.threadFilter && (review.filter ?? '') === value}
-          onclick={() => {
-            review.threadFilter = null;
-            review.offset = 0;
-            review.filter = value || null;
-          }}
+          onclick={() => review.setFilter(value || null)}
           >{#if value}<i class="swatch"></i>{/if}{label}</button
         >{/each}
       {#each ['open', 'commented'] as const as f (f)}<button
           aria-pressed={review.threadFilter === f}
-          onclick={() => {
-            review.threadFilter = f;
-            review.offset = 0;
-            review.filter = null;
-          }}>{t(f === 'open' ? 'threads' : 'commented')}</button
+          onclick={() => review.setFilter(null, f)}
+          >{t(f === 'open' ? 'threads' : 'commented')}</button
         >{/each}
     </nav>
   </div>
+  {#if review.attached}
+    <details class="scope">
+      <summary
+        >{t('combine')}
+        {#if review.scope}
+          · {selection.kinds.map(filterName).join(' + ') || t('all')}
+          {#if selection.startMs !== null || selection.endMs !== null}
+            · {selection.startMs === null ? '…' : formatTime(selection.startMs)} –
+            {selection.endMs === null ? '…' : formatTime(selection.endMs)}{/if}
+          {#if selection.keepDiscussed}
+            · {t('keepDiscussed')}{/if}
+          {#if selection.keepLocal}
+            · {t('keepLocal')}{/if}
+          {#if !review.loadingPage && review.bulkPage?.filter === review.filter}
+            · {t('matches', { count: review.bulkPage.matched })}{/if}
+        {/if}
+      </summary>
+      <div>
+        {#each filters as value (value)}
+          {#if value}
+            <label
+              ><input
+                type="checkbox"
+                checked={selection.kinds.includes(value)}
+                onchange={(e) =>
+                  update({
+                    kinds: e.currentTarget.checked
+                      ? [...selection.kinds, value]
+                      : selection.kinds.filter((k) => k !== value),
+                  })}
+              />{filterName(value)}</label
+            >
+          {/if}
+        {/each}
+      </div>
+      <div>
+        <label
+          ><input
+            type="checkbox"
+            checked={selection.keepDiscussed}
+            onchange={(e) => update({ keepDiscussed: e.currentTarget.checked })}
+          />{t('keepDiscussed')}</label
+        >
+        <label
+          ><input
+            type="checkbox"
+            checked={selection.keepLocal}
+            onchange={(e) => update({ keepLocal: e.currentTarget.checked })}
+          />{t('keepLocal')}</label
+        >
+      </div>
+      <div>
+        <button
+          aria-pressed={picking}
+          onclick={() => {
+            picking = !picking;
+            anchor = null;
+          }}
+          >{t(
+            picking
+              ? anchor === null
+                ? 'firstBucket'
+                : 'lastBucket'
+              : 'pickRange',
+          )}</button
+        >
+        <label
+          >{t('rangeStart')}<input
+            placeholder="00:00:00.000"
+            bind:value={start}
+          /></label
+        >
+        <label
+          >{t('rangeEnd')}<input
+            placeholder="00:00:00.000"
+            bind:value={end}
+          /></label
+        >
+        <button onclick={applyRange}>{t('applyRange')}</button>
+        <button onclick={() => update({ startMs: null, endMs: null })}
+          >{t('clearRange')}</button
+        >
+        <button onclick={() => review.setFilter(null)}
+          >{t('resetFilters')}</button
+        >
+      </div>
+      {#if invalid}<p role="alert">{t('invalidRange')}</p>{/if}
+    </details>
+  {/if}
   {#if review.attached && showDrafts}
     <section class="unsent" aria-label={t('drafts')}>
       <p>
@@ -312,7 +452,9 @@
   {#each review.page?.rows ?? [] as change, index (review.rowId(change))}{@const block =
       review.page?.blocks?.find((b) => b.row === index)}
     {@const summary = review.rowSummary(change)}
+    {@const context = review.page?.contextRows?.includes(index)}
     <article class:selected={review.activeRowId === review.rowId(change)}>
+      {#if context}<strong>{t('contextOnly')}</strong>{/if}
       {#if block}{@const threadCount =
           review.page?.discussion?.blockCounts[block.block.first]}
         <div class="block-card">
@@ -350,7 +492,7 @@
           >
           <button
             title={review.revertDisabledReason}
-            disabled={!review.canRevert}
+            disabled={!review.canRevert || review.loadingPage}
             onclick={() => void review.revertBlock(block.block.first)}
             >{t('revertBlock')}</button
           >
@@ -378,10 +520,10 @@
               />
               {t('checked')}</label
             >{/if}
-          {#if change.kind !== 'unchanged'}<button
+          {#if !context && change.kind !== 'unchanged'}<button
               class="revert"
               title={review.revertDisabledReason}
-              disabled={!review.canRevert}
+              disabled={!review.canRevert || review.loadingPage}
               onclick={() => void review.revert(change)}>{t('revert')}</button
             >{/if}
         </div>
@@ -423,7 +565,7 @@
       title={review.revertDisabledReason}
       disabled={!review.canRevertPage}
       onclick={() => void review.revert(null)}
-      >{review.bulkPage?.filter
+      >{typeof review.bulkPage?.filter === 'string'
         ? t('revertFiltered', {
             count: review.bulkPage.matched,
             filter: filterName(review.bulkPage.filter),
@@ -474,6 +616,36 @@
 </section>
 
 <style>
+  .scope {
+    margin: 4px 8px;
+    font-size: 12px;
+  }
+  .scope summary {
+    cursor: pointer;
+  }
+  .scope div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin-block: 6px;
+  }
+  .scope label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .scope input:not([type]) {
+    width: 14ch;
+    font-variant-numeric: tabular-nums;
+  }
+  .spark button.marked {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .spark:has(button:enabled) button {
+    min-height: 3px;
+  }
   .reference {
     white-space: pre-wrap;
     overflow-wrap: anywhere;

@@ -133,11 +133,35 @@ const blockRow = {
   firstCue: 1,
   lastCue: 3,
 };
-function displayed(expanded: readonly number[], filter: string | null) {
-  const filtered = rows.filter(
-    (c) => c.kind !== 'unchanged' && (!filter || c.kind === filter),
+type Filter = Extract<ReviewAction, { kind: 'query' }>['filter'];
+function filterKey(filter: Filter) {
+  return typeof filter === 'object' && filter
+    ? JSON.stringify(filter)
+    : (filter ?? 'all');
+}
+function matches(c: ReviewChange, filter: Filter) {
+  if (c.kind === 'unchanged') return false;
+  if (!filter) return true;
+  const kinds = typeof filter === 'string' ? [filter] : filter.kinds;
+  const cues = c.revised.length ? c.revised : c.original;
+  return (
+    (typeof filter === 'string' ||
+      cues.some(
+        (q) =>
+          q.end_ms > (filter.startMs ?? -1) &&
+          q.start_ms < (filter.endMs ?? Infinity),
+      )) &&
+    (!kinds.length ||
+      kinds.includes(c.kind) ||
+      (c.kind === 'text_and_timing' &&
+        (kinds.includes('text') || kinds.includes('timing'))))
   );
-  return blockMode && !expanded.includes(0)
+}
+function displayed(expanded: readonly number[], filter: Filter) {
+  const filtered = rows.filter((c) => matches(c, filter));
+  return (!filter || typeof filter === 'string') &&
+    blockMode &&
+    !expanded.includes(0)
     ? filtered.filter((c) => c !== rows[1] && c !== rows[2])
     : filtered;
 }
@@ -349,6 +373,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'media_action': {
           const a = args.action as MediaAction;
           modelPlayback(media, a);
+          if (a.kind === 'seek') host.dataset.lastSeek = String(a.seconds);
           if (safety && a.kind === 'seek')
             media = { ...media, positionSeconds: a.seconds };
           if (a.kind === 'open')
@@ -517,6 +542,31 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             r.total = r.rows.length + (r.discussion?.detached.length ?? 0);
             r.position = 1;
             r.threadId = discussion?.id ?? null;
+            if (
+              a.kind === 'navigateThread' &&
+              host.dataset.delayThread &&
+              discussion &&
+              r.discussion
+            ) {
+              const delayed = host.dataset.delayThread;
+              delete host.dataset.delayThread;
+              host.dataset.waitingThread = delayed;
+              await new Promise<void>((resolve) =>
+                host.addEventListener('release-thread', () => resolve(), {
+                  once: true,
+                }),
+              );
+              host.dataset.finishedThread = delayed;
+              if (delayed === 'error')
+                throw new Error('Old thread lookup failed');
+              r.position = 201;
+              r.rows = [];
+              r.threadId = 'older';
+              const detached = structuredClone(discussion);
+              detached.id = 'older';
+              detached.anchor.revised[0]!.start_ms = 17000;
+              r.discussion.detached = [detached];
+            }
             return r;
           }
           if (a.kind === 'inspect') return { ...reply(), newerOriginal: newer };
@@ -567,8 +617,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           if (a.kind === 'query') {
             const captured = reply();
-            if (host.dataset.holdFilter === (a.filter ?? 'all')) {
-              const filter = a.filter ?? 'all';
+            const filter = filterKey(a.filter);
+            if (host.dataset.holdFilter === filter) {
               host.dataset.waitingFilter = filter;
               await new Promise<void>((resolve) =>
                 host.addEventListener('release-' + filter, () => resolve(), {
@@ -576,8 +626,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 }),
               );
             }
-            if (host.dataset.rejectFilter === (a.filter ?? 'all')) {
-              host.dataset.rejectedFilter = a.filter ?? 'all';
+            if (host.dataset.rejectFilter === filter) {
+              host.dataset.rejectedFilter = filter;
               throw new Error('Comparison page read failed');
             }
             queryCount++;
@@ -607,12 +657,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               }),
               presentation: a.presentation ? presentation() : undefined,
               blocks:
-                blockMode && a.offset === 0 && filtered[0] === rows[0]
+                (!a.filter || typeof a.filter === 'string') &&
+                blockMode &&
+                a.offset === 0 &&
+                filtered[0] === rows[0]
                   ? [blockRow]
                   : [],
               rows: filtered.slice(a.offset, a.offset + a.limit),
               total: filtered.length,
               matched: filtered.length,
+              visibleIndices: filtered.map((c) => rows.indexOf(c)),
             };
           }
           if (a.kind === 'projectRemovals') {
@@ -657,12 +711,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
           }
           if (a.kind === 'revert') {
-            host.dataset.revertedFilter = a.filter ?? 'all';
+            host.dataset.revertedFilter = filterKey(a.filter);
             const before = rows.length;
             history.push(structuredClone(rows));
             rows = a.changeKey
               ? rows.filter((c) => c.key !== a.changeKey)
-              : rows.filter((c) => a.filter && c.kind !== a.filter);
+              : rows.filter((c) => !matches(c, a.filter));
             host.dataset.reverted = String(before - rows.length);
             doc.revision++;
             doc.dirty = true;

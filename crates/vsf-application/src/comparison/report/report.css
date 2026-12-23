@@ -567,9 +567,24 @@ body:has(#f-removed:not(:checked)) .change.k-removed,
 body:has(#f-split:not(:checked)) .change.k-split,
 body:has(#f-style:not(:checked)) .change.k-style,
 body:has(#f-unchanged:not(:checked)) .change.k-unchanged,
-body:has(#f-open:checked) .change:not(.has-open),
-body:has(#f-open:checked) .shift:not(:has(.has-open)) {
+body:has(#f-both:checked) .change:not(.k-text.k-timing),
+body:has(#f-both:checked) .shift {
   display: none;
+}
+@media screen {
+  /* Combined-only replaces the inclusive kind switches. Discussion pins
+     survive kind filters but still respect the open-thread restriction. */
+  body:has(#f-both:checked) .change.k-text.k-timing,
+  body:has(#f-keep:checked) .change:has(.threads) {
+    display: grid !important;
+  }
+  body:has(#f-keep:checked) .shift:has(.threads) {
+    display: block !important;
+  }
+  body:has(#f-open:checked) #changes .change:not(.has-open),
+  body:has(#f-open:checked) #changes .shift:not(:has(.has-open)) {
+    display: none !important;
+  }
 }
 
 /* ---- Change rows ---- */

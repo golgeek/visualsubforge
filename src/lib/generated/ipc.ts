@@ -4775,7 +4775,7 @@ export type visualsubforge_document_review_ReviewAction =
       key: visualsubforge_document_review_ReviewKey;
       changeKey: string | null;
       sourceIndex: number | null;
-      filter: vsf_application_comparison_Kind | null;
+      filter: visualsubforge_document_review_operations_ReviewFilter | null;
     }
   | {
       kind: 'inspectPackage';
@@ -4830,7 +4830,7 @@ export type visualsubforge_document_review_ReviewAction =
       from: visualsubforge_document_review_NavigationStop | null;
       cueId: number | null;
       forward: boolean;
-      filter: vsf_application_comparison_Kind | null;
+      filter: visualsubforge_document_review_operations_ReviewFilter | null;
     }
   | { kind: 'inspect'; original: string; revised: string | null }
   | {
@@ -4863,7 +4863,7 @@ export type visualsubforge_document_review_ReviewAction =
       key: visualsubforge_document_review_ReviewKey;
       offset: number;
       limit: number;
-      filter: vsf_application_comparison_Kind | null;
+      filter: visualsubforge_document_review_operations_ReviewFilter | null;
     };
 
 export type visualsubforge_document_review_presentation_ReviewBandChange = {
@@ -4887,6 +4887,14 @@ export type visualsubforge_document_review_ReviewFileFailure =
   | { kind: 'saveFirst' }
   | { kind: 'reviewChanged' }
   | { kind: 'wrongExtension'; detail: string };
+
+/**
+ *  A single quick filter keeps the original IPC representation. Combined
+ *  filters display individual members, never an out-of-scope shift block.
+ */
+export type visualsubforge_document_review_operations_ReviewFilter =
+  | vsf_application_comparison_Kind
+  | visualsubforge_document_review_operations_Selection;
 
 export type visualsubforge_document_review_ReviewFormatMismatch = {
   working: string;
@@ -4964,6 +4972,8 @@ export type visualsubforge_document_review_ReviewReply =
   | visualsubforge_document_review_ReviewReply_Deserialize;
 
 export type visualsubforge_document_review_ReviewReply_Deserialize = {
+  visibleIndices: number[] | null;
+  contextRows: number[];
   sceneWindows: vsf_application_comparison_scenes_SceneWindow[];
   presentation: visualsubforge_document_review_presentation_Presentation_Deserialize | null;
   blocks: visualsubforge_document_review_BlockRow[];
@@ -4990,6 +5000,8 @@ export type visualsubforge_document_review_ReviewReply_Deserialize = {
 };
 
 export type visualsubforge_document_review_ReviewReply_Serialize = {
+  visibleIndices?: number[] | null;
+  contextRows?: number[];
   sceneWindows?: vsf_application_comparison_scenes_SceneWindow[];
   presentation?: visualsubforge_document_review_presentation_Presentation_Serialize | null;
   blocks?: visualsubforge_document_review_BlockRow[];
@@ -5385,6 +5397,14 @@ export type visualsubforge_resync_view_SectionRow = {
   targetEndUs: number;
   anchors: number;
   maxResidualUs: number;
+};
+
+export type visualsubforge_document_review_operations_Selection = {
+  kinds: vsf_application_comparison_Kind[];
+  startMs: number | null;
+  endMs: number | null;
+  keepDiscussed: boolean;
+  keepLocal: boolean;
 };
 
 export type visualsubforge_review_selection_Selection = {

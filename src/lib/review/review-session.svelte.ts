@@ -17,6 +17,7 @@ import {
   type ReviewThread,
   chooseFile,
   reviewAction,
+  type ReviewAction,
   type ReviewChange,
   type ReviewReply,
 } from '../client';
@@ -129,10 +130,12 @@ export class ReviewSession {
     }
     this.checked = next;
   }
+  private readonly visible = $derived(new Set(this.page?.visibleIndices));
   private readonly stops = $derived(
     (this.summary?.rows ?? []).filter((row) => {
       if (this.threadFilter)
         return this.threadFilter === 'open' ? row.open : row.hasThreads;
+      if (this.scope) return this.visible.has(row.index);
       if (row.kind === 'unchanged') return false;
       if (
         row.block != null &&
@@ -165,6 +168,7 @@ export class ReviewSession {
       if (!candidate) continue;
       const row =
         !this.threadFilter &&
+        !this.scope &&
         candidate.block != null &&
         !this.expanded.includes(candidate.block)
           ? this.index.blocks.get(candidate.block)?.[0]
@@ -241,7 +245,19 @@ export class ReviewSession {
   private documentCapture = '';
   private expandedCapture = '';
   offset = $state(0);
-  filter = $state<ReviewReply['rows'][number]['kind'] | null>(null);
+  filter = $state.raw<Extract<ReviewAction, { kind: 'query' }>['filter']>(null);
+  get scope() {
+    return typeof this.filter === 'object' ? this.filter : null;
+  }
+  setFilter(
+    filter: typeof this.filter,
+    threads: typeof this.threadFilter = null,
+  ) {
+    ++this.moveSequence;
+    this.offset = 0;
+    this.threadFilter = threads;
+    this.filter = filter;
+  }
   private selectedCue = $state<number | null>(null);
   // A failure without a readable diagnostic still needs a visible alert.
   failureDetail = $state<string | null>(null);
@@ -359,6 +375,7 @@ export class ReviewSession {
   async navigateThread(forward: boolean) {
     if (!this.workspace.canAct || !this.page?.statistics) return;
     const key = this.key();
+    const sequence = ++this.moveSequence;
     try {
       const r = await reviewAction({
         kind: 'navigateThread',
@@ -369,21 +386,28 @@ export class ReviewSession {
       if (
         !this.alive ||
         JSON.stringify(key) !== JSON.stringify(this.key()) ||
+        sequence !== this.moveSequence ||
         !r.threadId
       )
         return;
       this.view.openReview('changes');
       this.currentThread = r.threadId;
-      this.threadFilter = 'open';
+      this.setFilter(null, 'open');
       this.offset = Math.floor(((r.position ?? 1) - 1) / 100) * 100;
       if (r.rows[0]) await this.select(r.rows[0], undefined, r.key);
       else if (r.discussion?.detached[0])
         this.frameThread(r.discussion.detached[0]);
     } catch (error) {
-      if (this.alive) this.failureDetail = diagnosticDetail(error);
+      if (
+        this.alive &&
+        sequence === this.moveSequence &&
+        JSON.stringify(key) === JSON.stringify(this.key())
+      )
+        this.failureDetail = diagnosticDetail(error);
     }
   }
   frameThread(t: ReviewThread) {
+    ++this.moveSequence;
     const q =
       t.anchor.revised[0] ??
       (t.anchor.kind === 'change' ? t.anchor.original[0] : null);
@@ -475,12 +499,10 @@ export class ReviewSession {
         this.expanded = [];
       }
       const expanded = this.expanded;
-      const offset = this.offset;
-      const filter = this.filter;
-      const threadFilter = this.threadFilter;
-      const sequence = ++this.sequence;
       if (this.documentCapture !== documentCapture) {
         this.documentCapture = documentCapture;
+        this.setFilter(null);
+        this.currentThread = null;
         this.drafts.clear();
         this.checked = new Set();
         this.summary = null;
@@ -493,6 +515,10 @@ export class ReviewSession {
         this.removalDetails = new Map();
         this.visibleDiscussion = undefined;
       }
+      const offset = this.offset;
+      const filter = this.filter;
+      const threadFilter = this.threadFilter;
+      const sequence = ++this.sequence;
       if (!snapshot.review?.path) return;
       this.loadingPage = true;
       const timer = setTimeout(
@@ -584,7 +610,12 @@ export class ReviewSession {
       JSON.stringify(key) !== JSON.stringify(this.key())
     )
       return;
-    if (!(await this.navigateTo(change, block))) return;
+    const sequence = ++this.moveSequence;
+    if (
+      !(await this.navigateTo(change, block)) ||
+      sequence !== this.moveSequence
+    )
+      return;
     if (this.alive && JSON.stringify(key) === JSON.stringify(this.key())) {
       this.selectedCapture = JSON.stringify(key);
       this.selectedRow = this.rowId(change);
@@ -646,7 +677,12 @@ export class ReviewSession {
         );
       }
     } catch (error) {
-      if (this.alive) this.failureDetail = diagnosticDetail(error);
+      if (
+        this.alive &&
+        sequence === this.moveSequence &&
+        JSON.stringify(key) === JSON.stringify(this.key())
+      )
+        this.failureDetail = diagnosticDetail(error);
     }
   }
   async revert(change: ReviewChange | null) {
@@ -962,6 +998,23 @@ export class ReviewSession {
         return;
       }
       if (presentation && !reply.working) {
+        // A refresh can change the epoch while leaving a selected removal
+        // intact. Several removals can share a key and the same successor.
+        if (this.selectedRow) {
+          const selected = this.selectedRow;
+          const previous = this.index.bySource.get(selected);
+          const retained =
+            previous &&
+            this.selectedCue === this.subtitles.selected &&
+            presentation.rows.some(
+              (row) =>
+                row.key + '/' + row.sourceIndex === selected &&
+                row.occurrence === previous.occurrence &&
+                row.nextCue === previous.nextCue,
+            );
+          if (retained) this.selectedCapture = JSON.stringify(reply.key);
+          else this.selectedRow = null;
+        }
         this.summary = presentation;
         this.summaryCapture = capture;
         this.checked = retainedChecks(presentation.rows, this.checked);

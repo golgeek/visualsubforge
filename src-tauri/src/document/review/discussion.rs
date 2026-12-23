@@ -200,12 +200,14 @@ impl Store {
 }
 /// The worker's indices are valid only for its matching revision and review epoch.
 pub(super) struct ThreadIndex {
+    pub(super) local: BTreeSet<usize>,
     attached: BTreeMap<usize, Vec<usize>>,
     pub(super) detached: Vec<usize>,
 }
 impl ThreadIndex {
     pub(super) fn new(positions: Vec<Option<usize>>) -> Self {
         let mut index = Self {
+            local: BTreeSet::new(),
             attached: BTreeMap::new(),
             detached: Vec::new(),
         };

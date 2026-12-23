@@ -5,6 +5,7 @@ mod discussion;
 mod exchange;
 use exchange::{ImportChoice, Inspection, OutputKind, PackageLink};
 mod operations;
+use operations::ReviewFilter;
 mod presentation;
 use crate::ipc_number::SafeU64;
 use discussion::{CommentEdit, CommentFailure, Discussion, DiscussionPage, ThreadIndex};
@@ -69,6 +70,7 @@ impl From<String> for ReviewFailure {
 pub(crate) struct Context {
     // Session only. Never serialized into projects, recovery or review packages.
     scenes: engine::SceneCuts,
+    baseline: Option<Arc<[subtitle_core::Cue]>>,
     pub(crate) reference: translation::Context,
     pub(crate) options: engine::Options,
     discussion: Discussion,
@@ -128,6 +130,7 @@ impl Stored {
         }
         let context = Context {
             scenes: Default::default(),
+            baseline: None,
             reference: self
                 .reference
                 .as_ref()
@@ -211,7 +214,7 @@ pub enum ReviewAction {
         key: ReviewKey,
         change_key: Option<String>,
         source_index: Option<u32>,
-        filter: Option<engine::Kind>,
+        filter: Option<ReviewFilter>,
     },
     InspectPackage {
         key: ReviewKey,
@@ -263,7 +266,7 @@ pub enum ReviewAction {
         from: Option<NavigationStop>,
         cue_id: Option<SafeU64>,
         forward: bool,
-        filter: Option<engine::Kind>,
+        filter: Option<ReviewFilter>,
     },
     Inspect {
         original: String,
@@ -299,7 +302,7 @@ pub enum ReviewAction {
         key: ReviewKey,
         offset: u32,
         limit: u32,
-        filter: Option<engine::Kind>,
+        filter: Option<ReviewFilter>,
     },
 }
 #[derive(Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
@@ -311,6 +314,10 @@ pub struct ReviewImportCounts {
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewReply {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    visible_indices: Option<Vec<u32>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    context_rows: Vec<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     scene_windows: Vec<engine::SceneWindow>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -358,7 +365,7 @@ struct BlockRow {
 }
 enum ComparisonInput {
     Retained(engine::Comparison),
-    Cues(Vec<subtitle_core::Cue>, subtitle_formats::Source),
+    Cues(subtitle_formats::Source),
 }
 struct Job {
     key: ReviewKey,
@@ -540,7 +547,7 @@ impl Store {
         document: Option<Snapshot>,
         offset: u32,
         limit: u32,
-        filter: Option<engine::Kind>,
+        filter: Option<&ReviewFilter>,
     ) -> Result<ReviewReply> {
         self.review_page(document, offset, limit, filter, &[])
     }
@@ -549,12 +556,14 @@ impl Store {
         document: Option<Snapshot>,
         offset: u32,
         limit: u32,
-        filter: Option<engine::Kind>,
+        filter: Option<&ReviewFilter>,
         expanded: &[u32],
     ) -> Result<ReviewReply> {
         let key = self.review_key()?;
         let context = self.review_summary();
         let mut reply = ReviewReply {
+            visible_indices: None,
+            context_rows: Vec::new(),
             scene_windows: Vec::new(),
             presentation: None,
             blocks: Vec::new(),
@@ -601,7 +610,12 @@ impl Store {
                         open: discussion.threads.iter().filter(|t| !t.resolved()).count() as u32,
                         ..Default::default()
                     };
-                    let stops = operations::stops(result, filter, expanded);
+                    operations::validate(filter)?;
+                    let stops = operations::stops(result, filter, expanded, index);
+                    if matches!(filter, Some(ReviewFilter::Selection(_))) {
+                        reply.visible_indices =
+                            Some(stops.iter().map(|stop| stop.first as u32).collect());
+                    }
                     reply.matched = result
                         .changes
                         .iter()
@@ -628,6 +642,9 @@ impl Store {
                                     .cue_id
                                     .try_into()?,
                             });
+                        }
+                        if !operations::matches(&result.changes[stop.first], filter) {
+                            reply.context_rows.push(reply.rows.len() as u32);
                         }
                         reply.rows.push(result.changes[stop.first].clone());
                     }
@@ -934,6 +951,7 @@ impl Documents {
                 loaded.review.options = engine::Options::for_format(original.reference.format());
                 loaded.review.reference.reference = Some(original.clone());
             }
+            loaded.review.baseline = Some(loaded.editor.document().cues().into());
             loaded.review.reference.copied_from = Some(original.origin);
             loaded.review.reference.dirty = true;
             loaded.path = Some(output);
@@ -976,6 +994,7 @@ impl Documents {
             let options = engine::Options::for_format(original.reference.format());
             loaded.review = Context {
                 scenes: Default::default(),
+                baseline: Some(loaded.editor.document().cues().into()),
                 reference: translation::Context {
                     reference: Some(original),
                     copied_from: loaded.review.reference.copied_from.clone(),
@@ -1034,7 +1053,13 @@ impl Documents {
                 source_index,
                 filter,
             } => {
-                store.revert_review(key, change_key.as_deref(), source_index, filter, None)?;
+                store.revert_review(
+                    key,
+                    change_key.as_deref(),
+                    source_index,
+                    filter.as_ref(),
+                    None,
+                )?;
                 document = Some(store.snapshot());
                 store.invalidate_checks();
             }
@@ -1078,7 +1103,7 @@ impl Documents {
                         from.as_ref(),
                         cue_id.map(|id| id.get()),
                         forward,
-                        filter,
+                        filter.as_ref(),
                         &expanded,
                     )
                     .map_err(ReviewFailure::Detail);
@@ -1091,6 +1116,7 @@ impl Documents {
                 c.discussion = Discussion::default();
                 c.package = None;
                 c.scenes = Default::default();
+                c.baseline = None;
                 c.reference.dirty = true;
                 store.next_review_epoch()?;
                 document = Some(store.snapshot());
@@ -1133,7 +1159,13 @@ impl Documents {
                         .as_mut()
                         .filter(|j| j.key == key)
                         .and_then(|j| j.result.take());
-                    let loaded = store.loaded.as_ref().ok_or("Open subtitles first")?;
+                    let loaded = store.loaded_mut()?;
+                    let baseline = loaded
+                        .review
+                        .baseline
+                        .get_or_insert_with(|| loaded.editor.document().cues().into())
+                        .clone();
+                    let current = loaded.editor.document().cues().to_vec();
                     let original = loaded
                         .review
                         .reference
@@ -1144,10 +1176,7 @@ impl Documents {
                         .clone();
                     let input = match retained {
                         Some(c) => ComparisonInput::Retained(c),
-                        None => ComparisonInput::Cues(
-                            loaded.editor.document().cues().to_vec(),
-                            loaded.source().clone(),
-                        ),
+                        None => ComparisonInput::Cues(loaded.source().clone()),
                     };
                     let format = loaded.source().format();
                     let options = loaded.review.options.clone();
@@ -1170,10 +1199,10 @@ impl Documents {
                             };
                             let c = match input {
                                 ComparisonInput::Retained(c) => c,
-                                ComparisonInput::Cues(cues, source) => engine::compare_sources(
+                                ComparisonInput::Cues(source) => engine::compare_sources(
                                     original.cues(),
                                     original.source(),
-                                    &cues,
+                                    &current,
                                     &source,
                                     options,
                                     checkpoint,
@@ -1186,7 +1215,23 @@ impl Documents {
                                 format,
                                 checkpoint,
                             )?;
-                            Ok((c, ThreadIndex::new(positions)))
+                            let mut index = ThreadIndex::new(positions);
+                            let initial = baseline
+                                .iter()
+                                .map(|q| (q.id(), q))
+                                .collect::<std::collections::HashMap<_, _>>();
+                            for (i, change) in c.changes.iter().enumerate() {
+                                if i % 256 == 0 {
+                                    checkpoint()?;
+                                }
+                                if change.revised.iter().any(|q| {
+                                    let cue = &current[q.source_index as usize];
+                                    initial.get(&cue.id()).copied() != Some(cue)
+                                }) {
+                                    index.local.insert(i);
+                                }
+                            }
+                            Ok((c, index))
                         })
                         .map_err(|e| e.to_string())?;
                     store.review.job = Some(Job {
@@ -1201,7 +1246,7 @@ impl Documents {
                 }
             }
         }
-        let mut reply = store.review_page(document, offset, limit, filter, &expanded)?;
+        let mut reply = store.review_page(document, offset, limit, filter.as_ref(), &expanded)?;
         if include_presentation
             && reply.statistics.is_some()
             && let Some(job) = &store.review.job
@@ -1310,6 +1355,7 @@ impl ReviewProjectContext {
         });
         Ok(Context {
             scenes: Default::default(),
+            baseline: None,
             reference,
             options: self.options.clone(),
             discussion: self.discussion.clone(),

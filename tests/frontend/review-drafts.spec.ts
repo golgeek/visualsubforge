@@ -484,3 +484,74 @@ test('keyboard timing diagrams share a scale and detach review cuts without losi
   await expect(diagram).toContainText('No scene cuts');
   await expect(first.locator('textarea')).toHaveValue('PRIVATE DRAFT');
 });
+
+test('combined filters keep a half-open range, reset and handle zero matches', async ({
+  page,
+}) => {
+  const { panel, rows } = await setup(page);
+  const scope = panel.locator('.scope');
+  await scope.locator('summary').click();
+  const kind = (name: string) =>
+    scope.getByRole('checkbox', { name, exact: true });
+  await kind('Text').check();
+  await expect(rows).toHaveCount(2);
+  await kind('Timing').check();
+  await expect(rows).toHaveCount(3);
+  await scope.getByLabel('From', { exact: true }).fill('00:00:03.000');
+  await scope.getByLabel('Until', { exact: true }).fill('00:00:02.000');
+  await button(scope, 'Apply range').click();
+  await expect(scope.getByRole('alert')).toBeVisible();
+  await scope.getByLabel('Until', { exact: true }).fill('00:00:04.000');
+  await button(scope, 'Apply range').click();
+  await expect(rows).toHaveCount(1);
+  await expect(button(panel, 'Revert 1 Change')).toBeEnabled();
+  await rows.first().locator('button.select').click();
+  await expect(rows.first()).toHaveClass(/selected/);
+  await panel.getByText('Comparison options').click();
+  await button(panel, 'Use strict comparison').click();
+  await expect(panel).toHaveAttribute('aria-busy', 'false');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveClass(/selected/);
+  await expect(scope.locator('summary')).toContainText(
+    'Matches for revert · 1',
+  );
+  await kind('Timing').uncheck();
+  await expect(rows).toHaveCount(0);
+  await expect(button(panel, 'Revert 0 Changes')).toBeDisabled();
+  await button(scope, 'Clear range').click();
+  await expect(rows).toHaveCount(2);
+  await button(scope, 'Reset filters').click();
+  await expect(rows).toHaveCount(3);
+  await button(scope, 'Select range on graph').click();
+  const bucket = panel.locator('.spark button').first();
+  await bucket.focus();
+  await page.keyboard.press('Enter');
+  await expect(button(scope, 'Choose last bucket')).toBeVisible();
+  await bucket.click();
+  await expect(scope.locator('summary')).toContainText('00:00:00');
+  await button(scope, 'Reset filters').click();
+  await expect(rows).toHaveCount(3);
+});
+
+test('superseded detached thread navigation and failures cannot move the latest selection', async ({
+  page,
+}) => {
+  const { a, panel } = await setup(page, true);
+  for (const delay of ['detached', 'error']) {
+    await host(page).evaluate((el, mode) => {
+      el.dataset.delayThread = mode;
+    }, delay);
+    await command(page, 'previousOpenThread');
+    await expect(host(page)).toHaveAttribute('data-waiting-thread', delay);
+    await command(page, 'nextOpenThread');
+    await expect(a).toHaveClass(/current/);
+    const seek = await host(page).getAttribute('data-last-seek');
+    await host(page).evaluate((el) =>
+      el.dispatchEvent(new Event('release-thread')),
+    );
+    await expect(host(page)).toHaveAttribute('data-finished-thread', delay);
+    await expect(a).toHaveClass(/current/);
+    await expect(panel).not.toContainText('Old thread lookup failed');
+    expect(await host(page).getAttribute('data-last-seek')).toBe(seek);
+  }
+});

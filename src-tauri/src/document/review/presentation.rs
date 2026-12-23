@@ -73,7 +73,8 @@ pub(super) fn build(
             }
         }
         let threads = index.row(i);
-        if change.kind == engine::Kind::Unchanged && threads.is_empty() {
+        if change.kind == engine::Kind::Unchanged && threads.is_empty() && !index.local.contains(&i)
+        {
             continue;
         }
         while blocks.peek().is_some_and(|b| b.end as usize <= i) {

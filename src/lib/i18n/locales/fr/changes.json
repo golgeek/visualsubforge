@@ -111,5 +111,19 @@
   "startFailed": "Vérifiez la copie de révision et sa destination.",
   "packageFailed": "Vérifiez le dossier de révision et rouvrez-le.",
   "exportFailed": "Vérifiez l’export de révision et sa destination.",
-  "editFailed": "Mise à jour non confirmée. Vérifiez les modifications."
+  "editFailed": "Mise à jour non confirmée. Vérifiez les modifications.",
+  "combine": "Combiner les filtres",
+  "keepDiscussed": "Garder les lignes commentées",
+  "keepLocal": "Garder les modifications locales",
+  "matches": "Modifications ciblées · {{count}}",
+  "pickRange": "Sélectionner sur le graphique",
+  "firstBucket": "Choisir le début",
+  "lastBucket": "Choisir la fin",
+  "rangeStart": "De",
+  "rangeEnd": "À",
+  "applyRange": "Appliquer la plage",
+  "clearRange": "Effacer la plage",
+  "resetFilters": "Réinitialiser les filtres",
+  "invalidRange": "Utilisez HH:MM:SS.mmm avec une fin postérieure au début.",
+  "contextOnly": "Contexte uniquement · exclu du rétablissement"
 }
