@@ -17,6 +17,8 @@ pub struct ReportOptions<'a> {
 /// them has already passed through escape_html.
 #[derive(Default)]
 pub struct ExtraSections {
+    /// Desktop exports capture the active profile. CLI uses the authoring default.
+    pub line_limit: Option<u32>,
     pub scene_cuts: SceneCuts,
     pub head_html: String,
     pub(super) reference: BTreeMap<String, Vec<ReferenceLine>>,
@@ -224,6 +226,12 @@ pub fn html(c: &Comparison, opts: &ReportOptions<'_>, extra: &ExtraSections) -> 
     }
     // Preserve all visible discussion, including comments on unchanged cues.
     if s.changes > 0 || extra.total > 0 || (opts.include_unchanged && !c.changes.is_empty()) {
+        let limit = extra.line_limit.unwrap_or_else(|| {
+            crate::quality::Profile::default()
+                .rules
+                .lines
+                .maximum_characters
+        });
         let ids = change_ids(&c.changes);
         if s.changes > 0 {
             chart::render(&mut out, c, &ids, extra, opts.include_unchanged);
@@ -268,7 +276,7 @@ pub fn html(c: &Comparison, opts: &ReportOptions<'_>, extra: &ExtraSections) -> 
                     rows::timecode(b.revised_end_ms, opts.revised_format)
                 );
             }
-            rows::row(&mut out, row, id, opts, extra);
+            rows::row(&mut out, row, id, opts, extra, limit);
             if blocks.peek().is_some_and(|(_, b)| b.end as usize == i + 1) {
                 out.push_str("</div></div>");
                 blocks.next();

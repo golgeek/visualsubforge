@@ -189,6 +189,30 @@ Schema 2 keeps the original fields. When additions exist, the optional
 `total_percent`. Readers of older JSON can derive these from the original
 counts and `added_cues`. With no additions, use the existing measures.
 
+### Identifiers and readability
+
+Changes and HTML show the identifier from each SRT file, including leading
+zeroes and duplicate labels. The original and revised sides can have different
+numbers. Only the working file’s cue identity and order determine whether its
+imported labels still apply. A structural edit that would renumber the SRT on
+save uses one-based positions until the original order is restored. Cues without
+SRT labels also show positions. Numbering has no effect on matching, navigation,
+discussion anchors or revert.
+
+Each side lists the length of every line in order. A line is flagged when it
+exceeds the active profile’s maximum characters per line. A line exactly at
+that limit is allowed. Desktop HTML captures this limit at export. Standalone
+CLI reports use the authoring default of 42. The [quality counting policy](subtitle-quality.md#metrics-and-source-evidence)
+strips recognized tags and counts UTF-16 units. Each combining mark counts
+separately. Line breaks add two units to the cue total and none to either line.
+
+At 1500 ms, `1234567890123😀` counts as 15 units here and 14 code points in
+Comparo². Reading speed uses the full cue duration less a 500 ms allowance.
+For nonempty cues of 500 ms or less, the review shows insufficient reading
+time. Bands use the exact duration and count before rounding for display.
+For example, 15 units in 1501 ms can display as 15.0 while remaining below
+the 15 threshold. These review values leave quality checks and repairs unchanged.
+
 ### Rendering scope
 
 A comparison can report **No cue changes** and still show **Rendering changed**
@@ -218,7 +242,9 @@ and a list of `categories`, or kind `across_formats`. An absent field means no
 notice was recorded. Each change has `kind`, `original`, `revised`,
 `words` and independent change flags. Sides carry source positions, cue IDs,
 integer millisecond endpoints, complete text/reading text, style/actor and the
-existing character/CPS/reading-speed metrics. IDs and positions are navigation
+existing character/CPS/reading-speed metrics. New snapshots include
+`line_lengths`, plus `srt_label` and `speed_band` when available. Older JSON
+can omit all three. IDs and positions are navigation
 hints; snapshots remain meaningful without them. A change `key` is lowercase
 SHA-256 over the JSON tuple of kind and both sides' (start, end, text) tuples,
 excluding IDs and positions. Identical content produces identical keys.

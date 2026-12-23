@@ -92,6 +92,8 @@ pub enum Kind {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct CueSnapshot {
     pub source_index: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub srt_label: Option<String>,
     #[cfg_attr(feature = "specta", specta(type = u32))]
     pub cue_id: u64,
     #[cfg_attr(feature = "specta", specta(type = u32))]
@@ -103,6 +105,10 @@ pub struct CueSnapshot {
     pub style: Option<String>,
     pub actor: Option<String>,
     pub characters: u32,
+    #[serde(default)]
+    pub line_lengths: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_band: Option<metrics::Rating>,
     pub cps: metrics::Rate,
     pub reading_speed: metrics::Rate,
 }
@@ -330,13 +336,14 @@ fn snapshots(
             checkpoint().map_err(crate::quality::Error::Invalid)
         })
         .map_err(|e| e.to_string())?;
-        let (cps, reading_speed, _) = metrics::rates(
+        let (cps, reading_speed, speed_band) = metrics::rates(
             metrics.count,
             cue.end().get() - cue.start().get(),
             metrics.empty,
         );
         result.push(CueSnapshot {
             source_index: index as u32,
+            srt_label: None,
             cue_id: cue.id().0,
             start_ms: cue.start().get(),
             end_ms: cue.end().get(),
@@ -348,6 +355,8 @@ fn snapshots(
                 .map(str::to_owned),
             actor: cue.metadata().and_then(|m| m.actor()).map(str::to_owned),
             characters: metrics.count,
+            line_lengths: metrics.lines,
+            speed_band,
             cps,
             reading_speed,
         });

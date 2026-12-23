@@ -26,7 +26,37 @@ fn text(out: &mut String, value: &str, kind: TokenKind) {
         }
     }
 }
-fn side(out: &mut String, c: &Change, revised: bool, format: Format) {
+fn identifier(cue: &CueSnapshot) -> String {
+    cue.srt_label.as_ref().map_or_else(
+        || format!("Position {}", cue.source_index + 1),
+        |label| format!("#{}", escape_html(label)),
+    )
+}
+fn measurements(out: &mut String, cue: &CueSnapshot, limit: u32) {
+    out.push_str(r#"<small class="cue-details">Line lengths "#);
+    for (i, n) in cue.line_lengths.iter().enumerate() {
+        if i > 0 {
+            out.push_str(" / ");
+        }
+        if *n > limit {
+            let _ = write!(out, r#"<strong class="rs-bad">{n} (over {limit})</strong>"#);
+        } else {
+            let _ = write!(out, "{n}");
+        }
+    }
+    if let Some(band) = cue.speed_band {
+        let _ = write!(out, " · {}", band.label());
+    } else if matches!(
+        cue.reading_speed,
+        metrics::Rate::Unavailable {
+            reason: metrics::Unavailable::ReadingAllowance
+        }
+    ) {
+        out.push_str(r#" · <strong class="rs-bad">Insufficient reading time (≤ 500 ms)</strong>"#);
+    }
+    out.push_str("</small>");
+}
+fn side(out: &mut String, c: &Change, revised: bool, format: Format, limit: u32) {
     let (cues, other, cls, skip, empty) = if revised {
         (
             &c.revised,
@@ -68,12 +98,9 @@ fn side(out: &mut String, c: &Change, revised: bool, format: Format) {
             };
         }
         if grouped {
-            let _ = write!(
-                out,
-                "<div class=\"cue\"><span class=\"cn\">#{}</span><div class=\"tx\">",
-                q.source_index + 1
-            );
+            out.push_str(r#"<div class="cue"><div class="tx">"#);
         }
+        let _ = write!(out, r#"<span class="cn">{}</span>"#, identifier(q));
         if c.timing_changed {
             out.push_str("<span class=\"times\">");
             for (i, t) in [q.start_ms, q.end_ms].into_iter().enumerate() {
@@ -114,6 +141,7 @@ fn side(out: &mut String, c: &Change, revised: bool, format: Format) {
                 escape_html(q.actor.as_deref().unwrap_or(""))
             );
         }
+        measurements(out, q, limit);
         if grouped {
             out.push_str("</div></div>");
         }
@@ -126,6 +154,7 @@ pub(super) fn row(
     id: &str,
     opts: &ReportOptions<'_>,
     extra: &ExtraSections,
+    limit: u32,
 ) {
     let (class, label) = match c.kind {
         Kind::Text => ("k-text", "Text"),
@@ -149,7 +178,7 @@ pub(super) fn row(
         &c.revised
     }
     .iter()
-    .map(|q| format!("#{}", q.source_index + 1))
+    .map(identifier)
     .collect::<Vec<_>>()
     .join(", ");
     let was = if c.revised.is_empty() { "was " } else { "" };
@@ -175,8 +204,8 @@ pub(super) fn row(
         }
     }
     out.push_str("</div>");
-    side(out, c, false, opts.original_format);
-    side(out, c, true, opts.revised_format);
+    side(out, c, false, opts.original_format, limit);
+    side(out, c, true, opts.revised_format, limit);
     out.push_str("<div class=\"rs\">");
     let metrics = |cues: &[CueSnapshot]| {
         let rate = |r: &metrics::Rate| r.value().map_or_else(|| "—".into(), |v| format!("{v:.1}"));

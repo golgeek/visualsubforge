@@ -1302,3 +1302,38 @@ fn scene_changes_are_bounded_unicode_sorted_and_half_open() {
     assert!(SceneCuts::parse(&vec![0; MAX_SCENE_BYTES + 1]).is_err());
     assert!(SceneCuts::parse("00:00:01.000\n".repeat(100_001).as_bytes()).is_err());
 }
+
+#[test]
+fn snapshot_speed_bands_use_exact_duration_and_utf16_counts() {
+    use metrics::Rating::*;
+    for (ms, band) in [
+        (499, None),
+        (500, None),
+        (501, Some(TooFast)),
+        (1500, Some(Perfect)),
+        (1501, Some(GoodSlow)),
+    ] {
+        let c = run(&[cue(1, 0, ms, "1234567890123😀")], &[], Options::default());
+        let q = &c.changes[0].original[0];
+        assert_eq!(q.characters, 15);
+        assert_eq!(q.speed_band, band);
+        assert_eq!(q.duration_rating(), band);
+        let page = html(
+            &c,
+            &ReportOptions {
+                original_name: "a",
+                revised_name: "b",
+                original_format: Format::Srt,
+                revised_format: Format::Srt,
+                date: "",
+                include_unchanged: false,
+            },
+            &ExtraSections::default(),
+        );
+        assert_eq!(page.contains("Insufficient reading time"), ms <= 500);
+        if ms == 1501 {
+            assert_eq!(format!("{:.1}", q.reading_speed.value().unwrap()), "15.0");
+            assert!(page.contains("Good (slow side)"));
+        }
+    }
+}

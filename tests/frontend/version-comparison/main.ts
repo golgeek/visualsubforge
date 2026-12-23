@@ -41,6 +41,7 @@ let queryCount = 0;
 let discussion: ReviewThread | null = null;
 let secondThread: ReviewThread | null = null;
 const inclusive = new URLSearchParams(location.search).has('inclusive');
+const reviewMetrics = new URLSearchParams(location.search).has('metrics');
 const reviewDrafts = new URLSearchParams(location.search).has('reviewDrafts');
 let commentedKey = '';
 function discussionPage() {
@@ -91,6 +92,8 @@ function cue(id: number, text: string, start = 1000) {
     style: null,
     actor: null,
     characters: text.length,
+    line_lengths: [text.length],
+    speed_band: 'a_bit_slow' as const,
     cps: { status: 'finite' as const, value: 5 },
     reading_speed: { status: 'finite' as const, value: 10 },
   };
@@ -336,8 +339,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             }),
             layout: storedLayout,
           });
-        case 'quality_read':
-          return emptyQuality(args);
+        case 'quality_read': {
+          const result = emptyQuality(args);
+          if (reviewMetrics) result.profile.rules.lines.maximumCharacters = 4;
+          return result;
+        }
         case 'quality_cancel':
           return null;
         case 'quality_settings':
@@ -1725,6 +1731,29 @@ if (safety) {
       };
     blockMode = false;
     rows = [change(1), change(2), { ...change(3), key: 'change2' }];
+    if (reviewMetrics) {
+      const c = rows[0]!;
+      c.original = [
+        {
+          ...c.original[0]!,
+          srt_label: '42',
+          line_lengths: [4, 5],
+          characters: 11,
+          reading_speed: { status: 'unavailable', reason: 'reading_allowance' },
+          speed_band: null,
+        },
+      ];
+      c.revised = [
+        {
+          ...c.revised[0]!,
+          srt_label: '87',
+          line_lengths: [5, 4],
+          characters: 11,
+          reading_speed: { status: 'finite', value: 14.985 },
+          speed_band: 'good_slow',
+        },
+      ];
+    }
     if (inclusive) {
       rows = Array.from({ length: 100 }, (_, i) => change(i + 2));
       rows.push({ ...change(102), kind: 'added', original: [] });

@@ -119,5 +119,10 @@
   "clearRange": "Clear range",
   "resetFilters": "Reset filters",
   "invalidRange": "Use HH:MM:SS.mmm with the end later than the start.",
-  "contextOnly": "Context only · excluded from revert"
+  "contextOnly": "Context only · excluded from revert",
+  "cuePosition": "Position {{position}}",
+  "characterTotal": "{{total}} chars",
+  "lineLengths": "Line lengths",
+  "overLimit": "{{length}} (over {{limit}})",
+  "insufficientTime": "Insufficient reading time (≤ 500 ms)"
 }

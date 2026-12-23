@@ -125,5 +125,10 @@
   "clearRange": "Effacer la plage",
   "resetFilters": "Réinitialiser les filtres",
   "invalidRange": "Utilisez HH:MM:SS.mmm avec une fin postérieure au début.",
-  "contextOnly": "Contexte uniquement · exclu du rétablissement"
+  "contextOnly": "Contexte uniquement · exclu du rétablissement",
+  "cuePosition": "Position {{position}}",
+  "characterTotal": "{{total}} car.",
+  "lineLengths": "Longueurs des lignes",
+  "overLimit": "{{length}} (dépasse {{limit}})",
+  "insufficientTime": "Temps de lecture insuffisant (≤ 500 ms)"
 }

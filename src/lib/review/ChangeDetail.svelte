@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { defaultQualityProfile } from '../generated/quality-defaults';
   import { interfaceText } from '../i18n/interface.svelte';
   import type { ReviewChange } from '../client';
   import type { ReviewSession } from './review-session.svelte';
@@ -17,6 +18,12 @@
   } = $props();
   const text = $derived(interfaceText());
   const t = $derived(text.getFixedT(null, 'changes'));
+  const limit = $derived(
+    review?.lineLimit() ?? defaultQualityProfile.rules.lines.maximumCharacters,
+  );
+  const number = $derived(
+    new Intl.NumberFormat(text.language, { maximumFractionDigits: 1 }),
+  );
   const row = $derived(review?.rowSummary(change));
   const band = $derived.by(() => {
     const change = row?.bandChange;
@@ -80,13 +87,47 @@
         <div>
           {#each change[side] as cue, i (cue.source_index)}
             <div>
-              {#if change.original.length > 1 || change.revised.length > 1}<small
-                  >#{cue.source_index + 1}
-                </small>{/if}<DiffText
-                words={cueWords(change, side, i)}
-                {side}
-              />
+              <small class="identifier"
+                >{cue.srt_label != null
+                  ? '#' + cue.srt_label
+                  : t('cuePosition', { position: cue.source_index + 1 })}</small
+              >
+              <DiffText words={cueWords(change, side, i)} {side} />
             </div>
+            <small class="readability">
+              <span>{t('characterTotal', { total: cue.characters })}</span>
+              {#if cue.line_lengths.length}
+                <span
+                  >{t('lineLengths')}
+                  {#each cue.line_lengths as length, line (line)}
+                    {#if line > 0}
+                      /
+                    {/if}
+                    {#if length > limit}<strong
+                        >{t('overLimit', { length, limit })}</strong
+                      >{:else}{length}{/if}
+                  {/each}</span
+                >
+              {/if}
+              {#if cue.reading_speed.status === 'finite'}
+                <span
+                  >{text.t('measurements:ratedSpeed', {
+                    rate:
+                      cue.reading_speed.value == null
+                        ? t('unrated')
+                        : number.format(cue.reading_speed.value),
+                    rating: cue.speed_band
+                      ? text.t(`measurements:${cue.speed_band}`)
+                      : t('unrated'),
+                  })}</span
+                >
+              {:else if cue.reading_speed.reason === 'reading_allowance'}
+                <strong>{t('insufficientTime')}</strong>
+              {:else}
+                <span>{text.t(`measurements:${cue.reading_speed.reason}`)}</span
+                >
+              {/if}
+            </small>
             {#if editor && change.timing_changed}<small
                 >{formatTime(cue.start_ms)} → {formatTime(cue.end_ms)}</small
               >{/if}
@@ -154,6 +195,19 @@
     display: block;
     color: var(--text-muted);
     font-size: 10.5px;
+  }
+  .identifier {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  small.readability {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.8em;
+    font-size: 11px;
+  }
+  .readability strong {
+    color: var(--err);
   }
   .label {
     text-transform: uppercase;

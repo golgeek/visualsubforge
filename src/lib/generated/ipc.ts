@@ -1917,21 +1917,36 @@ export type visualsubforge_language_tools_Change =
     }
   | { kind: 'clearIgnored' };
 
-export type vsf_application_comparison_Change = {
+export type vsf_application_comparison_Change =
+  | vsf_application_comparison_Change_Serialize
+  | vsf_application_comparison_Change_Deserialize;
+
+export type vsf_application_quality_timing_fix_Change = {
+  index: number;
+  before: vsf_application_quality_timing_fix_Endpoints;
+  after: vsf_application_quality_timing_fix_Endpoints;
+};
+
+export type vsf_application_comparison_Change_Deserialize = {
   key: string;
   kind: vsf_application_comparison_Kind;
-  original: vsf_application_comparison_CueSnapshot[];
-  revised: vsf_application_comparison_CueSnapshot[];
+  original: vsf_application_comparison_CueSnapshot_Deserialize[];
+  revised: vsf_application_comparison_CueSnapshot_Deserialize[];
   words: vsf_application_comparison_words_TokenChange[];
   text_changed: boolean;
   timing_changed: boolean;
   style_changed: boolean;
 };
 
-export type vsf_application_quality_timing_fix_Change = {
-  index: number;
-  before: vsf_application_quality_timing_fix_Endpoints;
-  after: vsf_application_quality_timing_fix_Endpoints;
+export type vsf_application_comparison_Change_Serialize = {
+  key: string;
+  kind: vsf_application_comparison_Kind;
+  original: vsf_application_comparison_CueSnapshot_Serialize[];
+  revised: vsf_application_comparison_CueSnapshot_Serialize[];
+  words: vsf_application_comparison_words_TokenChange[];
+  text_changed: boolean;
+  timing_changed: boolean;
+  style_changed: boolean;
 };
 
 export type vsf_application_encoding_Codec =
@@ -2410,8 +2425,13 @@ export type visualsubforge_resync_view_CueRow = {
   issue: visualsubforge_resync_view_MappingIssue | null;
 };
 
-export type vsf_application_comparison_CueSnapshot = {
+export type vsf_application_comparison_CueSnapshot =
+  | vsf_application_comparison_CueSnapshot_Serialize
+  | vsf_application_comparison_CueSnapshot_Deserialize;
+
+export type vsf_application_comparison_CueSnapshot_Deserialize = {
   source_index: number;
+  srt_label?: string | null;
   cue_id: number;
   start_ms: number;
   end_ms: number;
@@ -2420,6 +2440,25 @@ export type vsf_application_comparison_CueSnapshot = {
   style: string | null;
   actor: string | null;
   characters: number;
+  line_lengths?: number[];
+  speed_band?: vsf_application_quality_metrics_Rating | null;
+  cps: vsf_application_quality_metrics_Rate;
+  reading_speed: vsf_application_quality_metrics_Rate;
+};
+
+export type vsf_application_comparison_CueSnapshot_Serialize = {
+  source_index: number;
+  srt_label?: string | null;
+  cue_id: number;
+  start_ms: number;
+  end_ms: number;
+  text: string;
+  reading: string;
+  style: string | null;
+  actor: string | null;
+  characters: number;
+  line_lengths: number[];
+  speed_band?: vsf_application_quality_metrics_Rating | null;
   cps: vsf_application_quality_metrics_Rate;
   reading_speed: vsf_application_quality_metrics_Rate;
 };
@@ -4989,7 +5028,7 @@ export type visualsubforge_document_review_ReviewReply_Deserialize = {
   statistics: vsf_application_comparison_Statistics_Deserialize | null;
   renderingNotice: vsf_application_comparison_rendering_RenderingNotice | null;
   referenceRows: vsf_application_comparison_reference_ReferenceLine[][] | null;
-  rows: vsf_application_comparison_Change[];
+  rows: vsf_application_comparison_Change_Deserialize[];
   total: number;
   position: number | null;
   error: string | null;
@@ -5017,7 +5056,7 @@ export type visualsubforge_document_review_ReviewReply_Serialize = {
   statistics: vsf_application_comparison_Statistics_Serialize | null;
   renderingNotice?: vsf_application_comparison_rendering_RenderingNotice | null;
   referenceRows?: vsf_application_comparison_reference_ReferenceLine[][] | null;
-  rows: vsf_application_comparison_Change[];
+  rows: vsf_application_comparison_Change_Serialize[];
   total: number;
   position?: number | null;
   error: string | null;

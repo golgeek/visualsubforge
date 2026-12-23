@@ -29,6 +29,12 @@ test('offline discussion pins survive kind filtering and print expands every cha
   await toggle('f-keep');
   await expect(discussed).toBeHidden();
   await page.emulateMedia({ media: 'print' });
+  for (const side of ['orig', 'rev']) {
+    await expect(discussed.locator('.' + side + ' .cn')).toBeVisible();
+    await expect(discussed.locator('.' + side + ' .cue-details')).toContainText(
+      'Line lengths',
+    );
+  }
   await expect(discussed).toBeVisible();
   await expect(discussed.locator('.thread-body').first()).toBeVisible();
   await expect(page.locator('.change.k-timing').first()).toBeVisible();

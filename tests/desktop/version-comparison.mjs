@@ -152,7 +152,7 @@ if (values.detection) {
   await writeFile(original, (await readFile(before, 'utf8')) + extra);
   await writeFile(
     revised,
-    (await readFile(after, 'utf8')) +
+    (await readFile(after, 'utf8')).replace(/^42/, '87') +
       extra.replace('03,000', '03,001').replace('Hello world', 'Hello  world'),
   );
   choices.splice(
@@ -1185,6 +1185,20 @@ async function detectionWorkflow() {
   );
   const panel = browser.$('section[aria-label="Changes"]');
   assert.equal((await compared()).statistics.changes, 1);
+  await until(
+    'original and revised SRT labels and reading allowance',
+    async () => {
+      const card = await panel.$('article');
+      const ids = await card.$$('.identifier').map((label) => label.getText());
+      return (
+        ids.join(',') === '#42,#87' &&
+        (await card.getText()).includes('Insufficient reading time')
+      );
+    },
+  );
+  await record(
+    'Review shows original #42, revised #87 and insufficient reading time for a 400 ms rewrite',
+  );
   await checkShortRewrite(panel);
   const before = await status();
   await (await panel.$('.overview summary')).click();

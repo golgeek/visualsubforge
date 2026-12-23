@@ -555,3 +555,29 @@ test('superseded detached thread navigation and failures cannot move the latest 
     expect(await host(page).getAttribute('data-last-seek')).toBe(seek);
   }
 });
+
+test('narrow review uses file numbers, active line limit and the unrounded speed band', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 400, height: 540 });
+  await page.goto(
+    '/tests/frontend/version-comparison/?draftSafety&reviewDrafts&metrics',
+  );
+  await page.locator('button.comparison').click();
+  const first = page
+    .getByRole('region', { name: 'Changes', exact: true })
+    .getByRole('article')
+    .first();
+  await expect(first.locator('.identifier')).toHaveText(['#42', '#87']);
+  const details = first.locator('.readability');
+  await expect(details.first()).toContainText('Insufficient reading time');
+  await expect(details.last()).toContainText('Reading speed 15, good slow');
+  await expect(
+    details.locator('strong').filter({ hasText: '5 (over 4)' }),
+  ).toHaveCount(2);
+  await expect(first).not.toContainText('4 (over 4)');
+  await expect(details.first()).toContainText('11 chars');
+  expect(
+    await first.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+});

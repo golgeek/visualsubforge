@@ -424,7 +424,7 @@ impl Documents {
             return Err("Translation context is available only in HTML".into());
         }
         let importable = !matches!(kind, OutputKind::Readable);
-        let (checkpoint, comparison, p, scenes, reference) = {
+        let (checkpoint, comparison, p, scenes, line_limit, reference) = {
             let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
             store.check_review_key(key)?;
             let c = if matches!(kind, OutputKind::Package) {
@@ -477,6 +477,13 @@ impl Documents {
                 c,
                 p,
                 r.scenes.clone(),
+                store
+                    .quality
+                    .context()
+                    .profile
+                    .rules
+                    .lines
+                    .maximum_characters,
                 reference_epoch
                     .map(|epoch| store.review_reference(epoch))
                     .transpose()?,
@@ -490,6 +497,7 @@ impl Documents {
                 offset_minutes,
             )?;
             sections.scene_cuts = scenes;
+            sections.line_limit = Some(line_limit);
             if let Some(file) = reference {
                 engine::ReferenceContext::new(&file.reference, file.offset).include_in_report(
                     &c,

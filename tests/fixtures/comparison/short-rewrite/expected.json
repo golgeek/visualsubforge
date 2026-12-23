@@ -25,6 +25,7 @@
       "original": [
         {
           "source_index": 0,
+          "srt_label": "42",
           "cue_id": 1,
           "start_ms": 1000,
           "end_ms": 1400,
@@ -33,6 +34,9 @@
           "style": null,
           "actor": null,
           "characters": 5,
+          "line_lengths": [
+            5
+          ],
           "cps": {
             "status": "finite",
             "value": 12.5
@@ -46,6 +50,7 @@
       "revised": [
         {
           "source_index": 0,
+          "srt_label": "42",
           "cue_id": 1,
           "start_ms": 1150,
           "end_ms": 1550,
@@ -54,6 +59,9 @@
           "style": null,
           "actor": null,
           "characters": 3,
+          "line_lengths": [
+            3
+          ],
           "cps": {
             "status": "finite",
             "value": 7.5

@@ -737,6 +737,7 @@
       [...tableView.visibleCues, ...timeline.waveCues].map((cue) => cue.id),
     ),
   ];
+  review.lineLimit = () => quality.view?.profile.rules.lines.maximumCharacters;
   review.name = () => preferences.preferences.reviewName ?? '';
   review.saveName = async (name) => {
     const session = new SettingsSession(

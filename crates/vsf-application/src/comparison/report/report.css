@@ -700,9 +700,16 @@ body:has(#f-both:checked) .shift {
 .cue + .cue {
   margin-top: 4px;
 }
+.cue-details,
+.cn {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .cn {
   font: 500 11px var(--font-mono);
-  color: var(--faint);
   padding-top: 3px;
   flex: none;
   min-width: 24px;

@@ -320,6 +320,7 @@ export class ReviewSession {
   }
   visibleDiscussion = $state.raw<ReviewReply['discussion']>(undefined);
   currentThread = $state<string | null>(null);
+  lineLimit: () => number | undefined = () => undefined;
   name: () => string = () => '';
   saveName: (name: string) => Promise<void> = async () => {};
   goToTime: (ms: number) => void = () => {};
